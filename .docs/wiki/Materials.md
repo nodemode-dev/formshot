@@ -20,7 +20,7 @@ A texture can drive a material's base colour, roughness, metalness, specular wei
 
 ## Where you see it
 
-Both path tracers (processor and graphics card) render slots, graphs and labels, with PNG, JPEG, HDR and EXR images filtered to the pixel's size, and they agree with each other. An image that is missing or cannot be read shows the slot's fallback colour, and the render status says which. The viewport's **Material preview** mode shows slots and graphs from small maps the engine bakes, on parts with texture coordinates; it shows image slots and labels as their fallback colours for now.
+Both path tracers (processor and graphics card) render slots, graphs and labels, with PNG, JPEG, HDR and EXR images filtered to the pixel's size, and they agree with each other. An image that is missing or cannot be read shows the slot's fallback colour, and the render status says which. The viewport's **Material preview** mode shows slots and graphs from small maps the engine bakes, on parts with texture coordinates; projected and procedural materials are approximated there, image slots and labels show their images. Images you choose (for slots, labels or the environment) are stored inside the project, so it can be moved.
 
 ## Labels
 

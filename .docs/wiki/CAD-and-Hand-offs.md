@@ -7,7 +7,7 @@ STEP and IGES files are opened by FormCAD's kernel worker, a separate program bu
 - **Quality.** Draft, Medium (default), High, Ultra, or Custom (the largest gap between the mesh and the surface as a share of the model's size, and an angle). The default is set on the CAD Import page.
 - **What comes in.** Assemblies as groups, one part per body, colours as materials (face colours of STEP files and solid colours of IGES files are read from the file itself), identical bodies sharing one mesh. The STEP or IGES file is kept inside the project.
 - **Re-tessellate.** **Scene > Re-tessellate CAD Parts** rebuilds the selected CAD parts, or all of them, at another quality. Each part keeps its name, position, material, visibility and selection, and it is one undo step.
-- **Limits.** The worker reports no progress inside one body, so a big file waits on one step. Starting the worker can take a while on a busy machine. Only tested on Linux.
+- **Limits.** The worker reports no progress inside one body, so a big file waits on one step. Starting the worker can take a while on a busy machine; FormShot waits up to 120 s for it (`FORMSHOT_CAD_HELLO_TIMEOUT` changes that). Only tested on Linux.
 
 ## Hand-offs from the Form apps
 

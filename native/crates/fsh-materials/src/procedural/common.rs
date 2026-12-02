@@ -87,10 +87,6 @@ pub(super) fn splat(v: f32) -> V4 {
     [v, v, v, v]
 }
 
-pub(super) fn colour(c: [f32; 3]) -> V4 {
-    [c[0], c[1], c[2], 1.0]
-}
-
 pub(super) fn mix3(a: V4, b: V4, t: f32) -> V4 {
     [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), 1.0]
 }

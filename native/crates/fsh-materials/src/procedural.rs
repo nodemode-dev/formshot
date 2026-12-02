@@ -105,10 +105,6 @@ pub fn procedural(kind: ProcKind, output: u32, args: &[[f32; 4]]) -> [f32; 4] {
         ProcKind::Brushed => patterns::brushed(at),
         ProcKind::Flakes => cells::flakes(output, at),
         ProcKind::Wood => patterns::wood(output, at),
-        _ => match kind.outputs().get(output as usize) {
-            Some(ProcOutput::Value) | Some(ProcOutput::Colour) => [0.5, 0.5, 0.5, 1.0],
-            Some(ProcOutput::Vector) => at(0),
-            Some(ProcOutput::Normal) | None => [0.0; 4],
-        },
+        ProcKind::Marble => patterns::marble(output, at),
     }
 }

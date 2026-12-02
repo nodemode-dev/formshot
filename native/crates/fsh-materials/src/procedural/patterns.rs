@@ -1,6 +1,6 @@
 use super::common::{aa, coord, footprint, lerp, mix3, mode, num, octave_seed, position, seed_of, splat, V4};
-use super::noise::{fractal, perlin, Fractal};
-use std::f32::consts::TAU;
+use super::noise::{fractal, perlin, Fractal, TURBULENCE_MEAN};
+use std::f32::consts::{PI, TAU};
 
 const CHECKER_OFFSET: f32 = 1.0e-4;
 
@@ -95,6 +95,33 @@ pub(super) fn wood(output: u32, at: impl Fn(usize) -> V4) -> V4 {
     let q = [coord(p[0] * GRAIN_ACROSS), coord(p[1] * GRAIN_ALONG), coord(p[2] * GRAIN_ACROSS)];
     let grain = perlin(q, octave_seed(seed, 7)) * aa(fw * GRAIN_ACROSS);
     let value = (0.85 * ring + 0.15 * (0.5 + grain)).clamp(0.0, 1.0);
+    if output == 1 {
+        splat(value)
+    } else {
+        mix3(at(4), at(5), value)
+    }
+}
+
+const TURBULENCE_FREQUENCY: f32 = 3.0;
+const VEIN_MEAN: f32 = 0.1309;
+
+pub(super) fn marble(output: u32, at: impl Fn(usize) -> V4) -> V4 {
+    let v = at(0);
+    let scale = num(at(1)[0]);
+    let veins = num(at(2)[0]);
+    let distortion = num(at(3)[0]);
+    let seed = seed_of(at(6)[0]);
+    let fw = footprint(v) * scale.abs();
+    let p = position(v, scale);
+    let f = Fractal { octaves: 5.0, lacunarity: 2.0, gain: 0.5 };
+    let q = p.map(|x| coord(x * TURBULENCE_FREQUENCY));
+    let turbulence = TURBULENCE_MEAN + fractal(q, seed, &f, fw * TURBULENCE_FREQUENCY, true);
+    let phase = veins * p[0] + distortion * 2.0 * turbulence;
+    let fr = phase - phase.floor();
+    let u = 1.0 - (PI * fr).sin();
+    let u2 = u * u;
+    let vein = u2 * u2;
+    let value = lerp(VEIN_MEAN, vein, aa(fw * veins.abs() * (1.0 + distortion.abs())));
     if output == 1 {
         splat(value)
     } else {

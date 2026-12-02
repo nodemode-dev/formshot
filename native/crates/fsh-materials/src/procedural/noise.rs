@@ -1,6 +1,6 @@
 use super::common::{aa, channel_seed, footprint, hash, lerp, num, octave_seed, position, seed_of, splat, V4};
 
-pub(super) const TURBULENCE_MEAN: f32 = 0.5;
+pub(super) const TURBULENCE_MEAN: f32 = 0.2199;
 
 fn fade(t: f32) -> f32 {
     t * t * t * (t * (t * 6.0 - 15.0) + 10.0)

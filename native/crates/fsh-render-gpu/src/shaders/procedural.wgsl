@@ -257,6 +257,40 @@ fn proc_nearest(p: vec3<f32>, seed: u32, randomness: f32, metric: u32) -> ProcNe
     return best;
 }
 
+fn proc_flakes(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let scale = proc_num(proc_arg(args, count, 1u).x);
+    let density = clamp(proc_num(proc_arg(args, count, 2u).x), 0.0, 1.0);
+    let spread = clamp(proc_num(proc_arg(args, count, 3u).x), 0.0, 1.0);
+    let seed = proc_seed(proc_arg(args, count, 4u).x);
+    let t = proc_aa(proc_footprint(v) * abs(scale));
+    let n = proc_nearest(proc_position(v, scale), seed, 1.0, 0u);
+    let h = proc_pcg3d(n.hash);
+    let on = proc_unit(h.x) < density;
+    let mask = proc_lerp(density, select(0.0, 1.0, on), t);
+    var tilt = vec3<f32>(0.0, 0.0, 1.0);
+    if (on) {
+        let cos_t = 1.0 - proc_unit(h.y) * spread;
+        let sin_t = sqrt(max(1.0 - cos_t * cos_t, 0.0));
+        let phi = PROC_TAU * proc_unit(h.z);
+        tilt = vec3<f32>(sin_t * cos(phi), sin_t * sin(phi), cos_t);
+    }
+    var m = vec3<f32>(tilt.x * t, tilt.y * t, proc_lerp(1.0, tilt.z, t));
+    let len = sqrt(m.x * m.x + m.y * m.y + m.z * m.z);
+    if (len > 0.0) {
+        m = vec3<f32>(m.x / len, m.y / len, m.z / len);
+    } else {
+        m = vec3<f32>(0.0, 0.0, 1.0);
+    }
+    if (output == 1u) {
+        return vec4<f32>(mask);
+    }
+    if (output == 2u) {
+        return vec4<f32>(0.5 + 0.5 * m.x, 0.5 + 0.5 * m.y, 0.5 + 0.5 * m.z, 1.0);
+    }
+    return vec4<f32>(m, 0.0);
+}
+
 fn proc_voronoi(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
     let v = proc_arg(args, count, 0u);
     let scale = proc_num(proc_arg(args, count, 1u).x);
@@ -416,6 +450,9 @@ fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>,
         }
         case 6u: {
             return proc_brushed(args, count);
+        }
+        case 7u: {
+            return proc_flakes(output, args, count);
         }
         default: {
             return proc_neutral(kind, output, args, count);

@@ -8,12 +8,14 @@ import { chooseViewportEngine, registerViewportEngine, type ViewportEngine } fro
 import { frameLater, type Workspace } from './context';
 import { glyph } from './glyphs';
 import { IslandMenu } from './island-menu';
+import { rayAt } from '../engine/raster/renderer';
+import { createPicker } from './picking';
+import { attachInput } from './viewport-input';
 import { RasterView } from './raster-view';
 import { CAMERA_SET, ViewCamera } from './view-camera';
 import { MODE_LABEL, VIEW_MODES, ViewState, type ViewMode } from './view-state';
 
 const DEFAULT_SIZE = { width: 1920, height: 1080 };
-const DRAG_SLOP_PX = 2;
 
 export interface ViewportApi {
   frameAll(): void;
@@ -41,7 +43,6 @@ export function mountViewport(ws: Workspace): ViewportControls {
   const { client, render, ctx } = ws;
   const view = new ViewState();
   const camera = new ViewCamera(ws);
-  let dragging = false;
   let fitted = { width: 0, height: 0 };
   let stage: HTMLElement | null = null;
   let raster: RasterView | null = null;
@@ -241,7 +242,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
       render.onFrame(() => { setClass(frame, 'has-frame', true); paintState(); });
       paintState();
       applyMode();
-      navigation(stage, root);
+      inputs(stage, root, frame);
       void chooseEngine(frame);
     },
   });
@@ -269,51 +270,43 @@ export function mountViewport(ws: Workspace): ViewportControls {
     }
   }
 
-  function navigation(target: HTMLElement, root: HTMLElement): void {
-    let mode: 'orbit' | 'pan' | null = null;
-    let lastX = 0, lastY = 0, startX = 0, startY = 0, moved = false, pointer = -1;
-    target.addEventListener('pointerdown', (e) => {
-      if (!ws.canRun(CAMERA_SET) || pointer !== -1) return;
-      if (e.button === 0) mode = e.shiftKey ? 'pan' : 'orbit';
-      else if (e.button === 1) mode = 'pan';
-      else return;
-      e.preventDefault();
-      camera.sync();
-      camera.hold(true);
-      pointer = e.pointerId;
-      lastX = startX = e.clientX;
-      lastY = startY = e.clientY;
-      moved = false;
-      target.setPointerCapture(e.pointerId);
+  function inputs(target: HTMLElement, root: HTMLElement, frame: HTMLElement): void {
+    const box = q(root, '.fsh-ws-vp-box');
+    const dpr = (): number => Math.min(window.devicePixelRatio || 1, 2);
+    const picker = createPicker(ws, () => raster, dpr);
+    attachInput(target, camera, view, {
+      frame: () => frame.getBoundingClientRect(),
+      pointAt: (p) => {
+        const m = raster?.renderer.matrices();
+        if (!m || fitted.width <= 0 || fitted.height <= 0) return null;
+        const ray = rayAt(m, (p.x / fitted.width) * 2 - 1, 1 - (p.y / fitted.height) * 2);
+        const n = m.back;
+        const denom = ray.dir[0] * n[0] + ray.dir[1] * n[1] + ray.dir[2] * n[2];
+        if (Math.abs(denom) < 1e-6) return null;
+        const tg = camera.pose.target;
+        const s = ((tg[0] - ray.origin[0]) * n[0] + (tg[1] - ray.origin[1]) * n[1] + (tg[2] - ray.origin[2]) * n[2]) / denom;
+        return s > 0 ? [ray.origin[0] + ray.dir[0] * s, ray.origin[1] + ray.dir[1] * s, ray.origin[2] + ray.dir[2] * s] : null;
+      },
+      gizmoHit: () => false,
+      gizmoStart: () => undefined,
+      gizmoMove: () => undefined,
+      gizmoEnd: () => undefined,
+      hover: () => undefined,
+      click: (p, m, double) => {
+        if (p.x < 0 || p.y < 0 || p.x > fitted.width || p.y > fitted.height) { if (!m.shift && !m.mod) void picker.clear(); return; }
+        void picker.click(p.x, p.y, fitted.width, fitted.height, m, double);
+      },
+      box: (a, b, m) => picker.box(a.x, a.y, b.x, b.y, m),
+      boxPreview: (a, b) => {
+        if (!a || !b) { setHidden(box, true); return; }
+        setStyleVar(box, '--fsh-ws-box-x', `${Math.min(a.x, b.x)}px`);
+        setStyleVar(box, '--fsh-ws-box-y', `${Math.min(a.y, b.y)}px`);
+        setStyleVar(box, '--fsh-ws-box-w', `${Math.abs(a.x - b.x)}px`);
+        setStyleVar(box, '--fsh-ws-box-h', `${Math.abs(a.y - b.y)}px`);
+        setHidden(box, false);
+      },
+      navigating: (on) => setClass(root, 'is-navigating', on),
     });
-    target.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== pointer || !mode) return;
-      if (!moved && Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_SLOP_PX) return;
-      if (!moved) { moved = true; dragging = true; setClass(root, 'is-navigating', true); }
-      const dx = e.clientX - lastX, dy = e.clientY - lastY;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      if (mode === 'orbit') camera.orbitBy(dx, dy);
-      else camera.panBy(dx, dy, fitted.height || target.clientHeight);
-    });
-    const end = (e: PointerEvent): void => {
-      if (e.pointerId !== pointer) return;
-      pointer = -1;
-      mode = null;
-      dragging = false;
-      camera.hold(false);
-      setClass(root, 'is-navigating', false);
-    };
-    target.addEventListener('pointerup', end);
-    target.addEventListener('pointercancel', end);
-    target.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
-    target.addEventListener('wheel', (e) => {
-      if (!ws.canRun(CAMERA_SET)) return;
-      e.preventDefault();
-      if (!dragging) camera.sync();
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-      camera.zoomBy(e.deltaY * unit);
-    }, { passive: false });
   }
 
   return api;

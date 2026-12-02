@@ -147,7 +147,7 @@ pub(crate) fn cpu(snapshot: Arc<RenderSnapshot>, env: Option<EnvImage>, threads:
     if env.is_some() {
         r.set_environment_image(env);
     }
-    Ok(Box::new(CpuPreview { r }))
+    Ok(Box::new(CpuPreview { r, base: 0 }))
 }
 
 /// The note a fallback carries: what was asked, why it could not render, and that the CPU renders instead.
@@ -166,11 +166,61 @@ pub(crate) fn failure_note(id: &str, e: &crate::error::EngineError, failed: &mut
 
 struct CpuPreview {
     r: Renderer,
+    base: u32,
+}
+
+/// Film pixels added around the changed parts' rectangle, for their soft edges and nearby reflections.
+const REGION_PAD: u32 = 6;
+
+fn emits(m: Option<&fsh_scene::RenderMaterial>) -> bool {
+    m.is_some_and(|m| m.params.emission_luminance > 0.0)
+}
+
+/// Snapshot instance indices whose material or part colour changed, when nothing else did; `None` when the change
+/// reaches further (lights, environment, ground, geometry, an emitting material) and the whole film must reset.
+fn changed_instances(old: &RenderSnapshot, new: &RenderSnapshot) -> Option<Vec<u32>> {
+    if old.lights != new.lights
+        || old.environment != new.environment
+        || old.ground != new.ground
+        || old.render != new.render
+        || old.cutaways != new.cutaways
+        || old.default_material != new.default_material
+        || old.instances.len() != new.instances.len()
+        || old.materials.len() != new.materials.len()
+    {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (i, (a, b)) in old.instances.iter().zip(&new.instances).enumerate() {
+        if a.mesh != b.mesh || a.transform != b.transform || a.rays != b.rays || a.flips_winding != b.flips_winding {
+            return None;
+        }
+        let (ma, mb) = (old.materials.get(a.material.index()), new.materials.get(b.material.index()));
+        if a.tint != b.tint || a.material != b.material || ma != mb {
+            if emits(ma) || emits(mb) {
+                return None;
+            }
+            out.push(i as u32);
+        }
+    }
+    Some(out)
 }
 
 fn cpu_region_update(r: &mut Renderer, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset> {
-    r.set_snapshot(Arc::clone(snapshot))?;
-    Ok(RegionReset::Full)
+    let Some(ids) = changed_instances(r.snapshot(), snapshot) else {
+        r.set_snapshot(Arc::clone(snapshot))?;
+        return Ok(RegionReset::Full);
+    };
+    if !r.update_materials(Arc::clone(snapshot))? {
+        return Ok(RegionReset::Full);
+    }
+    let (fw, fh) = r.film_size();
+    let rect = if ids.is_empty() { None } else { r.instances_rect(&ids).map(|q| q.padded(REGION_PAD, fw, fh)) };
+    if let Some(q) = rect {
+        r.reset_region(q);
+    }
+    let cleared = rect.map(|q| (q.x1 - q.x0) as u64 * (q.y1 - q.y0) as u64).unwrap_or(0);
+    Ok(RegionReset::Region { rect, cleared, total: fw as u64 * fh as u64 })
 }
 
 fn cpu_resolution_scale(r: &mut Renderer, scale: f32) -> f32 {
@@ -188,11 +238,18 @@ impl PreviewRenderer for CpuPreview {
     }
 
     fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
+        self.base = 0;
         self.r.set_snapshot(snapshot).map_err(Into::into)
     }
 
     fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset> {
-        cpu_region_update(&mut self.r, snapshot)
+        let reset = cpu_region_update(&mut self.r, snapshot)?;
+        self.base = match reset {
+            RegionReset::Region { rect: Some(_), .. } => self.r.stats().requested,
+            RegionReset::Region { rect: None, .. } => self.base,
+            RegionReset::Full => 0,
+        };
+        Ok(reset)
     }
 
     fn set_adaptive(&mut self, on: bool) {
@@ -200,6 +257,7 @@ impl PreviewRenderer for CpuPreview {
     }
 
     fn update_camera(&mut self, camera: &RenderCamera) {
+        self.base = 0;
         self.r.update_camera(camera);
     }
 
@@ -208,11 +266,17 @@ impl PreviewRenderer for CpuPreview {
     }
 
     fn set_environment_image(&mut self, image: Option<EnvImage>) {
+        self.base = 0;
         self.r.set_environment_image(image);
     }
 
     fn set_resolution_scale(&mut self, scale: f32) -> f32 {
-        cpu_resolution_scale(&mut self.r, scale)
+        let before = self.r.film_size();
+        let s = cpu_resolution_scale(&mut self.r, scale);
+        if self.r.film_size() != before {
+            self.base = 0;
+        }
+        s
     }
 
     fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
@@ -224,7 +288,11 @@ impl PreviewRenderer for CpuPreview {
     }
 
     fn stats(&self) -> Stats {
-        self.r.stats()
+        let mut s = self.r.stats();
+        if self.r.adaptive().enabled && self.base > 0 {
+            s.samples = s.requested.saturating_sub(self.base);
+        }
+        s
     }
 
     fn width(&self) -> u32 {

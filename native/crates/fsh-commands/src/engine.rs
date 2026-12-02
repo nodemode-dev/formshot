@@ -711,6 +711,47 @@ impl Engine {
                 let b = view::bounds(st.editor.document(), &snap, nodes.as_deref())?;
                 Ok(view::bounds_json(&b))
             }
+            "file.recover_list" => {
+                let Some(j) = st.journal.as_ref() else {
+                    return Ok(json!({"sessions": [], "journal": null, "note": "this engine session keeps no crash journal"}));
+                };
+                let found = fsh_format::recover(j.root())?;
+                let sessions: Vec<Value> = found
+                    .iter()
+                    .map(|s| {
+                        json!({
+                            "session": s.id, "project": s.project, "app_version": s.app_version,
+                            "started_ms": s.started_ms, "modified_ms": s.modified_ms, "commands": s.commands,
+                            "journal_error": s.journal_error,
+                        })
+                    })
+                    .collect();
+                let own = j.dir().map(|d| d.to_string_lossy().into_owned());
+                Ok(json!({"sessions": sessions, "journal": {"root": j.root().to_string_lossy(), "session": own, "error": j.error()}}))
+            }
+            "file.recover" => {
+                let id = get_str(args, "session").ok_or_else(|| EngineError::args("file.recover needs session (an id from file.recover_list)"))?;
+                let root = st.journal.as_ref().map(|j| j.root().to_path_buf()).ok_or_else(|| EngineError::state("this engine session keeps no crash journal"))?;
+                let found = fsh_format::recover(&root)?;
+                let crashed = found.into_iter().find(|s| s.id == id).ok_or_else(|| EngineError::state(format!("no recoverable session \"{id}\"")))?;
+                let rec = crashed.recover()?;
+                let strategy = match &rec.strategy {
+                    fsh_format::RecoveryStrategy::Journal { entries } => json!({"kind": "journal", "entries": entries}),
+                    fsh_format::RecoveryStrategy::SnapshotAndJournal { slot, entries } => json!({"kind": "snapshot_and_journal", "slot": slot, "entries": entries}),
+                    fsh_format::RecoveryStrategy::Snapshot { slot } => json!({"kind": "snapshot", "slot": slot}),
+                };
+                let path = crashed.project.clone().map(PathBuf::from);
+                let kept = Project { textures: rec.textures, ..Project::default() };
+                let commands = crashed.commands;
+                self.install_editor(st, rec.editor, path, kept);
+                self.render.clear_frame();
+                let discarded = crashed.discard().is_ok();
+                Ok(json!({
+                    "ok": true, "change": "full", "session": id, "strategy": strategy, "notes": rec.notes,
+                    "commands": commands, "discarded": discarded, "title": st.editor.document().info().name,
+                    "dirty": st.editor.history().is_dirty(), "undo_depth": st.editor.history().depth(), "revision": st.revision,
+                }))
+            }
             "render.interaction" => {
                 let active = get_bool(args, "active").ok_or_else(|| EngineError::args("render.interaction needs active (true or false)"))?;
                 self.render.set_interaction(active);

@@ -9,8 +9,10 @@ use crate::error::{GpuError, Result};
 use crate::host::{set_camera_film, set_settings, HostScene};
 use crate::layout::{
     BvhNode, Frame, Instance, Triangle, Vertex, B_FRAME, B_INSTANCES, B_LIGHTS, B_MATERIALS, B_NODES, B_SOBOL, B_TABLES,
-    B_TRIS, B_VERTS, FRAME_CAMERA_BYTES, FRAME_HW_TLAS, FRAME_SAMPLES_OFFSET,
+    B_TRIS, B_VERTS, FRAME_ADAPTIVE, FRAME_CAMERA_BYTES, FRAME_HW_TLAS, FRAME_SAMPLES_OFFSET,
 };
+
+const RUN_FLAGS: u32 = FRAME_ADAPTIVE;
 use crate::refusals::{Refusal, RefusalKind};
 
 /// What one update sent to the device.
@@ -94,6 +96,7 @@ pub struct GpuScene {
     group: wgpu::BindGroup,
     revision: u32,
     hw_tlas: bool,
+    run_flags: u32,
 }
 
 const S_NODES: usize = 0;
@@ -142,7 +145,7 @@ impl GpuScene {
         let slots = std::array::from_fn(|i| Slot { size: bytes[i].len() as u64, buffer: mk(SLOT_NAMES[i], &bytes[i], slot_usage(&ctx, i)) });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("scene"), entries: &scene_layout_entries() });
         let group = Self::bind(device, &layout, &frame, &sobol, &slots);
-        Ok(Self { ctx, host, snapshot, image, settings, frame, sobol, slots, layout, group, revision: 0, hw_tlas: false })
+        Ok(Self { ctx, host, snapshot, image, settings, frame, sobol, slots, layout, group, revision: 0, hw_tlas: false, run_flags: 0 })
     }
 
     fn check_sizes(ctx: &GpuContext, bytes: &[Vec<u8>; 7]) -> Result<()> {
@@ -200,6 +203,7 @@ impl GpuScene {
         } else {
             self.host.frame.flags &= !FRAME_HW_TLAS;
         }
+        self.host.frame.flags = (self.host.frame.flags & !RUN_FLAGS) | self.run_flags;
         self.ctx.queue().write_buffer(&self.frame, 0, bytemuck::bytes_of(&self.host.frame));
         changes.frame = true;
         changes.bytes += std::mem::size_of::<Frame>() as u64;
@@ -380,6 +384,21 @@ impl GpuScene {
         let mut c = Changes::default();
         if self.hw_tlas != on {
             self.hw_tlas = on;
+            self.write_frame(&mut c);
+        }
+        c
+    }
+
+    /// Sets or clears `FRAME_ADAPTIVE` (the megakernel skips retired pixels) and rewrites the frame when it changes.
+    pub fn set_adaptive_flag(&mut self, on: bool) -> Changes {
+        self.set_run_flag(FRAME_ADAPTIVE, on)
+    }
+
+    fn set_run_flag(&mut self, flag: u32, on: bool) -> Changes {
+        let mut c = Changes::default();
+        let want = if on { self.run_flags | flag } else { self.run_flags & !flag };
+        if want != self.run_flags {
+            self.run_flags = want;
             self.write_frame(&mut c);
         }
         c

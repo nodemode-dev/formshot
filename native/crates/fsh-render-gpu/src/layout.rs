@@ -78,6 +78,8 @@ pub const BG_TRANSPARENT: u32 = 2;
 pub const FRAME_BSDF_TABLES: u32 = 1 << 0;
 /// `Frame::flags`: group 2 holds a top-level acceleration structure.
 pub const FRAME_HW_TLAS: u32 = 1 << 1;
+/// `Frame::flags`: adaptive sampling is on; the megakernel skips retired pixels.
+pub const FRAME_ADAPTIVE: u32 = 1 << 2;
 
 /// `Instance::flags`: the transform swaps handedness.
 pub const INST_FLIP: u32 = 1 << 0;

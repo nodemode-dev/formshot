@@ -13,7 +13,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let p = ly * band.width + x;
     let pixel = y * frame.width + x;
     var acc = accum[p];
-    if USE_ADAPTIVE && (acc.spare1 & RETIRED_BIT) != 0u {
+    if (frame.flags & FRAME_ADAPTIVE) != 0u && (acc.spare1 & RETIRED_BIT) != 0u {
         return;
     }
     traced_rays = 0u;

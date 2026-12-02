@@ -42,6 +42,7 @@ const BG_COLOUR: u32 = 1u;
 const BG_TRANSPARENT: u32 = 2u;
 const FRAME_BSDF_TABLES: u32 = 1u;
 const FRAME_HW_TLAS: u32 = 2u;
+const FRAME_ADAPTIVE: u32 = 4u;
 
 const BSDF_NM: u32 = 32u;
 const BSDF_NR: u32 = 32u;

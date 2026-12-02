@@ -29,7 +29,8 @@ pub const DEFAULT_TIME_BUDGET: f64 = 0.1;
 const PROBE_INTERLEAVE: u32 = 16;
 
 /// Scene features the megakernel is specialised for through pipeline-overridable constants: code for a feature that is
-/// off is removed when the pipeline is built. Material edits never change these, so they never recompile.
+/// off is removed when the pipeline is built. Material edits never change these, so they never recompile; adaptive
+/// sampling is a run-time frame flag (`FRAME_ADAPTIVE`), so turning it on or off never recompiles either.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Features {
     /// Analytic lamps (snapshot lights or the sky's sun) exist: `USE_LAMPS`.
@@ -38,16 +39,14 @@ pub struct Features {
     pub catcher: bool,
     /// Some mesh has authored normals: `USE_NORMALS`.
     pub normals: bool,
-    /// Adaptive sampling may have retired pixels: `USE_ADAPTIVE`.
-    pub adaptive: bool,
 }
 
 impl Features {
     /// Every feature on: the kernel that runs any scene.
-    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, adaptive: true };
+    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true };
 
     /// The features a host scene uses.
-    pub fn of(host: &HostScene, snapshot: &RenderSnapshot, adaptive: bool) -> Self {
+    pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
         if cfg!(target_arch = "wasm32") {
             return Self::ALL;
         }
@@ -55,14 +54,13 @@ impl Features {
             lamps: host.lights.records.iter().any(|r| r.kind != LIGHT_EMISSIVE),
             catcher: snapshot.ground.shadow_catcher,
             normals: !host.vertices.is_empty(),
-            adaptive,
         }
     }
 
     /// The override constants of this specialisation.
     pub fn constants(&self) -> Constants {
         let b = |v: bool| if v { 1.0 } else { 0.0 };
-        vec![("USE_LAMPS", b(self.lamps)), ("USE_CATCHER", b(self.catcher)), ("USE_NORMALS", b(self.normals)), ("USE_ADAPTIVE", b(self.adaptive))]
+        vec![("USE_LAMPS", b(self.lamps)), ("USE_CATCHER", b(self.catcher)), ("USE_NORMALS", b(self.normals))]
     }
 }
 
@@ -194,7 +192,7 @@ impl GpuRenderer {
         }
         let accum = Accumulator::new(&ctx, width, height)?;
         let adaptive = AdaptiveSettings::default();
-        let features = Features::of(scene.host(), &snapshot, adaptive.enabled);
+        let features = Features::of(scene.host(), &snapshot);
         let layouts = [scene.layout(), accum.layout()];
         let (cache, dir) = (opts.cache_dir.as_deref(), opts.shader_dir.as_deref());
         let adaptive_kernel = Kernel::build(&ctx, ADAPTIVE_ENTRY, &layouts, &[], cache, dir).await?;
@@ -268,7 +266,7 @@ impl GpuRenderer {
     /// needed, falling back to the software traversal when the hardware kernel does not compile; WebAssembly always
     /// runs the software kernel with every feature on).
     fn specialise(&mut self) -> Result<()> {
-        let want = Features::of(self.scene.host(), self.scene.snapshot(), self.adaptive.enabled);
+        let want = Features::of(self.scene.host(), self.scene.snapshot());
         self.features = want;
         let active = self.traversal.active;
         if let Some(i) = self.kernels.iter().position(|(f, t, _)| *f == want && *t == active) {
@@ -483,10 +481,11 @@ impl GpuRenderer {
         c
     }
 
-    /// Changes adaptive sampling; keeps the samples and re-decides on the device which pixels are retired.
+    /// Changes adaptive sampling; keeps the samples and re-decides on the device which pixels are retired. Never
+    /// recompiles: the megakernel reads adaptive sampling from a frame flag.
     pub fn set_adaptive(&mut self, adaptive: AdaptiveSettings) -> Result<()> {
         self.adaptive = adaptive;
-        self.specialise()?;
+        self.scene.set_adaptive_flag(adaptive.enabled);
         self.refresh_refusals();
         let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("retire") });
         self.encode_retire(&mut enc);

@@ -46,6 +46,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
     cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
     cmd("view.pick", Nothing, false, true, "The visible part under a viewport pixel through the active camera: {node, distance, point, normal, locked}; node is null on a miss. Locked parts are picked and report locked true."),
+    cmd("scene.meshes", Nothing, false, true, "Raster view of the scene: meshes {key, vertices, triangles, revision} and every part as an instance {node, mesh, world (16 numbers, row-major), material, color (display sRGB), visible, selected}, with a revision that moves only when geometry, transforms, visibility, selection, assignments or part colours change."),
     cmd("view.frame", Full, true, false, "Move the active camera, keeping its view direction, so the given nodes (or every visible part) fill the given fraction of the view; one undo step that never merges with camera drags. Returns the camera."),
 ];
 

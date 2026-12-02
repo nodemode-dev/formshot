@@ -6,6 +6,7 @@ mod catalogue;
 mod engine;
 mod error;
 mod export;
+mod meshes;
 mod render;
 mod sample;
 mod summary;

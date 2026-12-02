@@ -2,6 +2,7 @@ use crate::alias;
 use crate::catalogue::{catalogue_value, ENGINE_COMMANDS};
 use crate::error::{EngineError, Result};
 use crate::export::raw_scene;
+use crate::meshes::MeshView;
 use crate::render::{Held, RenderControl};
 use crate::sample;
 use crate::summary::{summary, DocInfo};
@@ -88,6 +89,7 @@ struct State {
     renderer_env: Option<String>,
     png_cache: Option<(u64, Arc<String>)>,
     picks: view::PickCache,
+    mesh_view: MeshView,
 }
 
 /// One engine session: the document with its history and selection, the project it came from, and a background renderer.
@@ -229,6 +231,7 @@ impl Engine {
                 renderer_env: None,
                 png_cache: None,
                 picks: view::PickCache::default(),
+                mesh_view: MeshView::default(),
             }),
             render: RenderControl::new(opts.threaded),
         }
@@ -608,6 +611,10 @@ impl Engine {
                 let snap = st.editor.snapshot();
                 let b = view::bounds(st.editor.document(), &snap, nodes.as_deref())?;
                 Ok(view::bounds_json(&b))
+            }
+            "scene.meshes" => {
+                let State { editor, mesh_view, .. } = st;
+                Ok(mesh_view.listing(editor))
             }
             "view.pick" => {
                 let need = |k: &str| get_f32(args, k)?.ok_or_else(|| EngineError::args(format!("view.pick needs {k}")));

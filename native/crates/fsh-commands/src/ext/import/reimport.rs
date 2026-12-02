@@ -435,7 +435,7 @@ pub(crate) fn reimport(engine: &Engine, st: &mut State, nodes: Option<Vec<NodeId
     st.editor.end_group()?;
     st.note_end();
     if files.iter().any(|(_, r)| r.new_textures) {
-        super::textures::rebase_journal(st);
+        super::textures::journal_textures(st);
     }
     let total = |f: fn(&FileReport) -> usize| files.iter().map(|(_, r)| f(r)).sum::<usize>();
     let files_json: Vec<Value> = files

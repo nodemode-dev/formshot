@@ -41,14 +41,15 @@ pub(crate) fn keep(st: &mut State, members: &mut BTreeMap<String, Vec<u8>>) -> b
     added
 }
 
-/// Starts the crash journal again on the current document so its origin carries newly kept textures (a recovered
-/// session would otherwise name members it does not hold).
-pub(crate) fn rebase_journal(st: &mut State) {
+/// Hands newly kept textures to the crash journal and writes a snapshot that carries them, so a recovered session
+/// holds every member its replayed commands name (recovery gathers textures from origins and snapshots).
+pub(crate) fn journal_textures(st: &mut State) {
     if st.editor.history().group_depth() > 0 {
         return;
     }
-    if let Some(j) = st.journal.as_mut() {
-        j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+    if let Some(s) = st.journal.as_mut().and_then(|j| j.session.as_mut()) {
+        s.set_textures(&st.kept.textures);
+        let _ = s.snapshot(st.editor.document());
     }
 }
 

@@ -9,7 +9,7 @@ const SNAPSHOT_EVERY: u64 = 100;
 /// A write failure stops journalling for the rest of the document and is reported, never raised.
 pub(crate) struct CrashJournal {
     root: PathBuf,
-    session: Option<Session>,
+    pub(crate) session: Option<Session>,
     error: Option<String>,
     last_snapshot: u64,
 }

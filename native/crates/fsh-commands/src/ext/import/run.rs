@@ -131,7 +131,7 @@ pub(crate) fn apply(engine: &Engine, st: &mut State, mut p: Prepared, a: &Import
         }
     };
     if new_textures {
-        super::textures::rebase_journal(st);
+        super::textures::journal_textures(st);
     }
     let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
     reply["name"] = json!("file.import");

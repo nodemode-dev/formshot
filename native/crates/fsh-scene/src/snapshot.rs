@@ -1,0 +1,402 @@
+use crate::document::Document;
+use crate::material::SurfaceParams;
+use crate::mesh::Mesh;
+use crate::node::{CapMode, CutawayShape, Light, LightShape, NodeKind, PowerUnit, RayVisibility};
+use crate::settings::{Environment, Ground, ImageStyle, Projection, RenderSettings};
+use fsh_core::math::PI;
+use fsh_core::{Aabb, MaterialId, MaterialKey, MeshId, MeshKey, NodeId, Rgb, Transform, Vec3};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Scene-linear units per nit: emission values in the snapshot are photometric values times this (1 unit = 100 nits).
+pub const SCENE_UNITS_PER_NIT: f32 = 0.01;
+
+/// One placed mesh.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Instance {
+    /// Index into `RenderSnapshot::meshes`.
+    pub mesh: MeshId,
+    /// Index into `RenderSnapshot::materials`.
+    pub material: MaterialId,
+    /// Object-to-world transform.
+    pub transform: Transform,
+    /// True when the transform flips handedness (flip triangle winding for facing tests).
+    pub flips_winding: bool,
+    /// Ray visibility bits (`RayVisibility::CAMERA` and friends), ancestors included.
+    pub rays: u8,
+    /// Per-part colour, if set.
+    pub tint: Option<Rgb>,
+    /// World bounds.
+    pub bounds: Aabb,
+    /// Source node, for picking.
+    pub node: NodeId,
+}
+
+/// One material, by value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RenderMaterial {
+    /// Document key (`MaterialKey::NONE` for the default material).
+    pub key: MaterialKey,
+    /// Display name.
+    pub name: String,
+    /// Surface parameters.
+    pub params: SurfaceParams,
+}
+
+/// A light's world-space geometry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RenderLightShape {
+    /// Parallelogram `centre +- u/2 +- v/2`; `normal` is the emitting side.
+    Rect { centre: Vec3, u: Vec3, v: Vec3, normal: Vec3, area: f32 },
+    /// Ellipse `centre + cos(t) u + sin(t) v`; `normal` is the emitting side.
+    Disc { centre: Vec3, u: Vec3, v: Vec3, normal: Vec3, area: f32 },
+    /// Point (radius 0) or sphere.
+    Sphere { centre: Vec3, radius: f32 },
+    /// Spot cone with smooth falloff between `cos_inner` and `cos_outer`.
+    Spot { position: Vec3, direction: Vec3, radius: f32, cos_inner: f32, cos_outer: f32 },
+    /// Distant light; `direction` is where the light travels.
+    Sun { direction: Vec3, cos_half_angle: f32 },
+}
+
+/// A light in world space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RenderLight {
+    /// Geometry.
+    pub shape: RenderLightShape,
+    /// Scene-linear emission: radiance for rect and disc, intensity for sphere and spot, irradiance for sun.
+    pub emission: Rgb,
+    /// Emitter visible to camera rays.
+    pub camera: bool,
+    /// Contributes diffuse light.
+    pub diffuse: bool,
+    /// Appears in glossy reflections.
+    pub specular: bool,
+    /// Casts shadows.
+    pub shadows: bool,
+    /// Area light emits from both faces.
+    pub two_sided: bool,
+    /// Source node.
+    pub node: NodeId,
+}
+
+/// A cutaway in world space.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RenderCutaway {
+    /// Volume-to-world transform.
+    pub transform: Transform,
+    /// Shape in volume space.
+    pub shape: CutawayShape,
+    /// Cap.
+    pub cap: CapMode,
+    /// Instance indices it cuts; empty means all.
+    pub instances: Vec<u32>,
+    /// Source node.
+    pub node: NodeId,
+}
+
+/// The active camera, resolved.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RenderCamera {
+    /// Camera-to-world; the camera looks down local -Z with +Y up.
+    pub to_world: Transform,
+    /// Eye position.
+    pub position: Vec3,
+    /// Unit view direction.
+    pub forward: Vec3,
+    /// Unit up of the image.
+    pub up: Vec3,
+    /// Unit right of the image.
+    pub right: Vec3,
+    /// Projection.
+    pub projection: Projection,
+    /// Vertical field of view in radians (perspective).
+    pub vertical_fov: f32,
+    /// Image width over height.
+    pub aspect: f32,
+    /// Focal length in metres.
+    pub focal_length: f32,
+    /// Sensor width in metres.
+    pub sensor_width: f32,
+    /// Sensor height in metres.
+    pub sensor_height: f32,
+    /// Thin-lens aperture radius in metres (0 is a pinhole).
+    pub aperture_radius: f32,
+    /// Focus distance in metres.
+    pub focus_distance: f32,
+    /// View height in metres (orthographic).
+    pub ortho_height: f32,
+}
+
+/// Immutable render view of a document; everything a path tracer needs, in world space.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RenderSnapshot {
+    /// Meshes used by instances (shared with the document, so identity survives re-flattening).
+    pub meshes: Vec<Arc<Mesh>>,
+    /// Document key of each mesh.
+    pub mesh_keys: Vec<MeshKey>,
+    /// Visible instances.
+    pub instances: Vec<Instance>,
+    /// Every document material in key order, then the default material.
+    pub materials: Vec<RenderMaterial>,
+    /// Index of the default material (parts without one).
+    pub default_material: MaterialId,
+    /// Lights that are on.
+    pub lights: Vec<RenderLight>,
+    /// Enabled, visible cutaways.
+    pub cutaways: Vec<RenderCutaway>,
+    /// Environment.
+    pub environment: Environment,
+    /// Ground.
+    pub ground: Ground,
+    /// Active camera.
+    pub camera: RenderCamera,
+    /// Output settings.
+    pub render: RenderSettings,
+    /// Image development.
+    pub image: ImageStyle,
+    /// World bounds of all instances.
+    pub bounds: Aabb,
+}
+
+const _: fn() = || {
+    fn send_sync<T: Send + Sync>() {}
+    send_sync::<RenderSnapshot>();
+};
+
+impl RenderSnapshot {
+    /// Total triangle count over instances.
+    pub fn triangle_count(&self) -> usize {
+        self.instances.iter().map(|i| self.meshes.get(i.mesh.index()).map_or(0, |m| m.triangle_count())).sum()
+    }
+
+    /// Node that produced an instance.
+    pub fn instance_node(&self, instance: usize) -> Option<NodeId> {
+        self.instances.get(instance).map(|i| i.node)
+    }
+}
+
+fn camera(doc: &Document) -> RenderCamera {
+    let c = doc.active_camera();
+    let r = doc.render_settings();
+    let aspect = r.aspect();
+    let to_world = Transform::look_at(c.position, c.target, c.up).unwrap_or_else(|_| Transform::translate(c.position));
+    let forward = to_world.vector(Vec3::new(0.0, 0.0, -1.0)).normalize_or(Vec3::new(0.0, 0.0, -1.0));
+    let up = to_world.vector(Vec3::Y).normalize_or(Vec3::Y);
+    let right = to_world.vector(Vec3::X).normalize_or(Vec3::X);
+    RenderCamera {
+        to_world,
+        position: c.position,
+        forward,
+        up,
+        right,
+        projection: c.projection,
+        vertical_fov: c.vertical_fov(aspect),
+        aspect,
+        focal_length: c.focal_length_mm * 0.001,
+        sensor_width: c.sensor_width_mm * 0.001,
+        sensor_height: c.sensor_width_mm * 0.001 / aspect,
+        aperture_radius: c.aperture_radius(),
+        focus_distance: c.focus().max(1.0e-4),
+        ortho_height: c.ortho_height,
+    }
+}
+
+fn light(world: &Transform, l: &Light, node: NodeId) -> Option<RenderLight> {
+    let colour = l.colour.normalised();
+    let value = l.power.max(0.0);
+    let back = world.vector(Vec3::new(0.0, 0.0, -1.0));
+    let dir = back.normalize_or(Vec3::new(0.0, -1.0, 0.0));
+    let sides = if l.two_sided { 2.0 } else { 1.0 };
+    let mean_scale = (world.vector(Vec3::X).length() + world.vector(Vec3::Y).length() + world.vector(Vec3::Z).length()) / 3.0;
+    let (shape, amount) = match l.shape {
+        LightShape::AreaRect { width, height } => {
+            let u = world.vector(Vec3::X * width);
+            let v = world.vector(Vec3::Y * height);
+            let area = u.cross(v).length();
+            let nits = area_nits(l.unit, value, area * sides);
+            (RenderLightShape::Rect { centre: world.point(Vec3::ZERO), u, v, normal: dir, area }, nits)
+        }
+        LightShape::AreaDisc { radius } => {
+            let u = world.vector(Vec3::X * radius);
+            let v = world.vector(Vec3::Y * radius);
+            let area = PI * u.cross(v).length();
+            let nits = area_nits(l.unit, value, area * sides);
+            (RenderLightShape::Disc { centre: world.point(Vec3::ZERO), u, v, normal: dir, area }, nits)
+        }
+        LightShape::Point { radius } => {
+            let r = radius * mean_scale;
+            let cd = match l.unit {
+                PowerUnit::Candela => value,
+                PowerUnit::Nit if r > 0.0 => value * PI * r * r,
+                PowerUnit::Nit => value,
+                PowerUnit::Lumen | PowerUnit::Lux => value / (4.0 * PI),
+            };
+            (RenderLightShape::Sphere { centre: world.point(Vec3::ZERO), radius: r }, cd)
+        }
+        LightShape::Spot { radius, cone_angle, blend } => {
+            let r = radius * mean_scale;
+            let half = cone_angle * 0.5;
+            let cos_outer = half.cos();
+            let cos_inner = (half * (1.0 - blend)).cos();
+            let cd = match l.unit {
+                PowerUnit::Candela => value,
+                PowerUnit::Nit if r > 0.0 => value * PI * r * r,
+                PowerUnit::Nit => value,
+                PowerUnit::Lumen | PowerUnit::Lux => value / (2.0 * PI * (1.0 - cos_outer)).max(1.0e-6),
+            };
+            (RenderLightShape::Spot { position: world.point(Vec3::ZERO), direction: dir, radius: r, cos_inner, cos_outer }, cd)
+        }
+        LightShape::Sun { angular_diameter } => {
+            let half = angular_diameter * 0.5;
+            let lux = match l.unit {
+                PowerUnit::Nit => value * 2.0 * PI * (1.0 - half.cos()),
+                _ => value,
+            };
+            (RenderLightShape::Sun { direction: dir, cos_half_angle: half.cos() }, lux)
+        }
+    };
+    if !amount.is_finite() || amount <= 0.0 || colour.is_black() {
+        return None;
+    }
+    Some(RenderLight {
+        shape,
+        emission: colour * (amount * SCENE_UNITS_PER_NIT),
+        camera: l.camera,
+        diffuse: l.diffuse,
+        specular: l.specular,
+        shadows: l.shadows,
+        two_sided: l.two_sided,
+        node,
+    })
+}
+
+fn area_nits(unit: PowerUnit, value: f32, emitting_area: f32) -> f32 {
+    if emitting_area <= 0.0 {
+        return 0.0;
+    }
+    match unit {
+        PowerUnit::Nit => value,
+        PowerUnit::Candela => value / emitting_area,
+        PowerUnit::Lumen | PowerUnit::Lux => value / (PI * emitting_area),
+    }
+}
+
+type PartItem = (MeshKey, Option<MaterialKey>, Transform, u8, Option<Rgb>, NodeId);
+
+/// Resolves world transforms and inherited visibility into an immutable snapshot.
+pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
+    let mut materials: Vec<RenderMaterial> = Vec::with_capacity(doc.materials().len() + 1);
+    let mut material_index: BTreeMap<MaterialKey, MaterialId> = BTreeMap::new();
+    for (k, m) in doc.materials() {
+        material_index.insert(*k, MaterialId::from_index(materials.len()));
+        materials.push(RenderMaterial { key: *k, name: m.name.clone(), params: m.params });
+    }
+    let default_material = MaterialId::from_index(materials.len());
+    materials.push(RenderMaterial { key: MaterialKey::NONE, name: "Default".into(), params: SurfaceParams::default() });
+
+    let mut parts: Vec<PartItem> = Vec::new();
+    let mut lights = Vec::new();
+    let mut cut_nodes = Vec::new();
+    let mut stack: Vec<(NodeId, Transform, u8)> =
+        doc.roots().iter().rev().map(|r| (*r, Transform::IDENTITY, RayVisibility::MASK_ALL)).collect();
+    let mut guard = 0usize;
+    while let Some((id, parent, mask)) = stack.pop() {
+        guard += 1;
+        if guard > doc.nodes().len() * 2 + 16 {
+            break;
+        }
+        let Some(node) = doc.node(id) else { continue };
+        if !node.visible {
+            continue;
+        }
+        let local = node.transform.to_transform().unwrap_or(Transform::IDENTITY);
+        let world = parent.compose(&local);
+        let mask = mask & node.rays.to_mask();
+        match &node.kind {
+            NodeKind::Group => {}
+            NodeKind::Part { mesh, material } => parts.push((*mesh, *material, world, mask, node.colour, id)),
+            NodeKind::Light { light: l } => {
+                if let Some(rl) = light(&world, l, id) {
+                    lights.push(rl);
+                }
+            }
+            NodeKind::Cutaway { cutaway } => {
+                if cutaway.enabled {
+                    cut_nodes.push((id, world, cutaway.clone()));
+                }
+            }
+        }
+        stack.extend(node.children.iter().rev().map(|c| (*c, world, mask)));
+    }
+
+    let mut mesh_index: BTreeMap<MeshKey, MeshId> = BTreeMap::new();
+    for (k, _, _, _, _, _) in &parts {
+        if doc.mesh(*k).is_some_and(|m| m.triangle_count() > 0) {
+            mesh_index.insert(*k, MeshId::INVALID);
+        }
+    }
+    let mut meshes = Vec::with_capacity(mesh_index.len());
+    let mut mesh_keys = Vec::with_capacity(mesh_index.len());
+    for (k, slot) in mesh_index.iter_mut() {
+        if let Some(m) = doc.mesh(*k) {
+            *slot = MeshId::from_index(meshes.len());
+            meshes.push(Arc::clone(m));
+            mesh_keys.push(*k);
+        }
+    }
+
+    let mut instances = Vec::with_capacity(parts.len());
+    let mut bounds = Aabb::EMPTY;
+    let mut instance_of: BTreeMap<NodeId, u32> = BTreeMap::new();
+    for (mk, mat, world, rays, tint, node) in parts {
+        let Some(mesh) = mesh_index.get(&mk).copied() else { continue };
+        let material = mat.and_then(|m| material_index.get(&m).copied()).unwrap_or(default_material);
+        let b = world.aabb(&meshes[mesh.index()].bounds());
+        bounds = bounds.union(&b);
+        instance_of.insert(node, instances.len() as u32);
+        instances.push(Instance {
+            mesh,
+            material,
+            transform: world,
+            flips_winding: world.swaps_handedness(),
+            rays,
+            tint,
+            bounds: b,
+            node,
+        });
+    }
+
+    let mut cutaways = Vec::with_capacity(cut_nodes.len());
+    for (node, transform, c) in cut_nodes {
+        let mut affected = Vec::new();
+        for t in &c.targets {
+            for n in doc.subtree(*t) {
+                if let Some(i) = instance_of.get(&n) {
+                    affected.push(*i);
+                }
+            }
+        }
+        affected.sort_unstable();
+        affected.dedup();
+        if !c.targets.is_empty() && affected.is_empty() {
+            continue;
+        }
+        cutaways.push(RenderCutaway { transform, shape: c.shape, cap: c.cap, instances: affected, node });
+    }
+
+    Arc::new(RenderSnapshot {
+        meshes,
+        mesh_keys,
+        instances,
+        materials,
+        default_material,
+        lights,
+        cutaways,
+        environment: doc.environment().clone(),
+        ground: *doc.ground(),
+        camera: camera(doc),
+        render: *doc.render_settings(),
+        image: *doc.image_style(),
+        bounds,
+    })
+}

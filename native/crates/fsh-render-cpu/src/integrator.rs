@@ -1,12 +1,13 @@
 use fsh_accel::{Hit, Intersector};
 use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, SOBOL_DIMENSIONS};
 use fsh_core::sampling::power_heuristic;
-use fsh_core::{PixelSampler, Ray, Rgb, Vec3};
+use fsh_core::{PixelSampler, Ray, Rgb, Vec2, Vec3};
 use fsh_materials::{Bsdf, LobeFlags, ShadingFrame, SurfaceInputs};
 use fsh_scene::BackgroundMode;
 
 use crate::camera::{CameraModel, PixelFilter};
 use crate::env::EnvMap;
+use crate::film::NO_INSTANCE;
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::lights::LightSet;
 
@@ -147,6 +148,22 @@ impl Ctx<'_> {
         } else {
             1.0
         }
+    }
+
+    /// Instance index hit first by the pinhole ray through the pixel centre, or `NO_INSTANCE` (nothing, or the catcher nearer).
+    pub(crate) fn centre_instance(&self, x: u32, y: u32, rays: &mut u64) -> u32 {
+        let ray = self.cam.ray(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5));
+        *rays += 1;
+        let Some(h) = self.geo.scene.closest_hit(&ray, M_CAMERA) else { return NO_INSTANCE };
+        if let Some(g) = &self.ground {
+            if ray.direction.y < 0.0 && ray.origin.y > g.height {
+                let tg = (g.height - ray.origin.y) / ray.direction.y;
+                if tg > ray.tmin && tg < h.t {
+                    return NO_INSTANCE;
+                }
+            }
+        }
+        h.instance
     }
 
     pub(crate) fn sample(&self, x: u32, y: u32, pixel: u32, sample: u32, rays: &mut u64) -> SampleOut {

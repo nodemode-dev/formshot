@@ -19,7 +19,9 @@ pub use denoise::{denoise, denoise_with};
 pub use develop::{aces_fitted, agx, develop, display, pbr_neutral, Image};
 pub use env::EnvImage;
 pub use error::{RenderError, Result};
-pub use film::{relative_error, AdaptiveSettings, Framebuffer, PixelMean, PixelSums, ADAPTIVE_LUM_FLOOR, TILE};
+pub use film::{
+    instance_rect, relative_error, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, ADAPTIVE_LUM_FLOOR, NO_INSTANCE, TILE,
+};
 pub use geometry::surface_inputs;
 pub use integrator::IntegratorSettings;
 pub use renderer::{Execution, PassReport, Renderer, Stats, STUDIO_PATH};

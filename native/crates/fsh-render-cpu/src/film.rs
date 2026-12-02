@@ -24,6 +24,61 @@ pub struct PixelSums {
     pub count: u32,
     /// Adaptive sampling has stopped this pixel (always false with adaptive sampling off).
     pub retired: bool,
+    /// Snapshot instance index first hit by the pixel-centre pinhole ray, `NO_INSTANCE` for none; valid once `count > 0`.
+    pub instance: u32,
+}
+
+/// Instance id of a pixel whose centre ray hits nothing (or the shadow catcher), or that has no samples yet.
+pub const NO_INSTANCE: u32 = u32::MAX;
+
+/// A half-open pixel rectangle `[x0, x1) x [y0, y1)`, row 0 at the top.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PixelRect {
+    /// Left column.
+    pub x0: u32,
+    /// Top row.
+    pub y0: u32,
+    /// One past the right column.
+    pub x1: u32,
+    /// One past the bottom row.
+    pub y1: u32,
+}
+
+impl PixelRect {
+    /// True when it covers no pixel.
+    pub fn is_empty(&self) -> bool {
+        self.x1 <= self.x0 || self.y1 <= self.y0
+    }
+
+    /// Grown by `margin` pixels on every side and clipped to `width` x `height`.
+    pub fn padded(&self, margin: u32, width: u32, height: u32) -> Self {
+        Self {
+            x0: self.x0.saturating_sub(margin),
+            y0: self.y0.saturating_sub(margin),
+            x1: self.x1.saturating_add(margin).min(width),
+            y1: self.y1.saturating_add(margin).min(height),
+        }
+    }
+}
+
+/// Bounding rectangle of the pixels in a row-major first-hit id buffer of `width` columns whose id is in `instances`.
+pub fn instance_rect(ids: &[u32], width: u32, instances: &[u32]) -> Option<PixelRect> {
+    let w = width as usize;
+    if w == 0 {
+        return None;
+    }
+    let mut r: Option<PixelRect> = None;
+    for (i, id) in ids.iter().enumerate() {
+        if *id == NO_INSTANCE || !instances.contains(id) {
+            continue;
+        }
+        let (x, y) = ((i % w) as u32, (i / w) as u32);
+        r = Some(match r {
+            None => PixelRect { x0: x, y0: y, x1: x + 1, y1: y + 1 },
+            Some(q) => PixelRect { x0: q.x0.min(x), y0: q.y0.min(y), x1: q.x1.max(x + 1), y1: q.y1.max(y + 1) },
+        });
+    }
+    r
 }
 
 /// Adaptive sampling controls; off by default so parity renders sample every pixel equally.
@@ -121,6 +176,30 @@ impl Framebuffer {
         for p in self.pixels.iter_mut() {
             *p = PixelSums::default();
         }
+    }
+
+    /// Clears the sums inside `rect` (clipped to the image); every other pixel keeps its bits.
+    pub fn clear_region(&mut self, rect: PixelRect) {
+        let x1 = (rect.x1 as usize).min(self.width);
+        let y1 = (rect.y1 as usize).min(self.height);
+        for y in rect.y0 as usize..y1 {
+            for x in rect.x0 as usize..x1 {
+                let i = self.index(x, y);
+                self.pixels[i] = PixelSums::default();
+            }
+        }
+    }
+
+    /// Row-major first-hit instance ids (`NO_INSTANCE` where nothing was hit or no sample was taken).
+    pub fn instance_ids(&self) -> Vec<u32> {
+        let mut out = Vec::with_capacity(self.width * self.height);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let p = &self.pixels[self.index(x, y)];
+                out.push(if p.count > 0 { p.instance } else { NO_INSTANCE });
+            }
+        }
+        out
     }
 
     pub(crate) fn tiles_x(&self) -> usize {

@@ -12,7 +12,7 @@ use crate::denoise::denoise_with;
 use crate::develop::{develop, Image};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
-use crate::film::{AdaptiveSettings, Framebuffer, PixelMean, PixelSums, TILE};
+use crate::film::{instance_rect, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, TILE};
 use crate::geometry::Geometry;
 use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
 use crate::lights::{Lamp, LightSet};
@@ -348,6 +348,34 @@ impl Renderer {
         self.stats = Stats::default();
     }
 
+    /// Clears accumulation inside `rect` (film pixels) only; pixels outside keep every bit, and timings are kept.
+    pub fn reset_region(&mut self, rect: PixelRect) {
+        self.film.clear_region(rect);
+        self.refresh_progress();
+    }
+
+    /// Row-major first-hit instance ids of the film (snapshot instance indices, `NO_INSTANCE` for none).
+    pub fn instance_ids(&self) -> Vec<u32> {
+        self.film.instance_ids()
+    }
+
+    /// Film rectangle covered by the given snapshot instance indices in the first-hit id buffer.
+    pub fn instances_rect(&self, instances: &[u32]) -> Option<PixelRect> {
+        instance_rect(&self.film.instance_ids(), self.film.width(), instances)
+    }
+
+    /// Takes new materials from `snapshot` without touching acceleration structures or accumulation when its meshes,
+    /// transforms and visibility match the current ones (returns true); otherwise falls back to `set_snapshot`.
+    pub fn update_materials(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<bool> {
+        if !self.geometry.same_layout(&snapshot) {
+            self.set_snapshot(snapshot)?;
+            return Ok(false);
+        }
+        self.geometry.refresh_materials(&snapshot);
+        self.snapshot = snapshot;
+        Ok(true)
+    }
+
     /// Current snapshot.
     pub fn snapshot(&self) -> &Arc<RenderSnapshot> {
         &self.snapshot
@@ -442,6 +470,9 @@ impl Renderer {
                     let px = &mut tile[ly * TILE + lx];
                     if px.retired {
                         continue;
+                    }
+                    if px.count == 0 && samples > 0 {
+                        px.instance = ctx.centre_instance(x as u32, y as u32, &mut rays);
                     }
                     let pixel = (y * w + x) as u32;
                     for _ in 0..samples {

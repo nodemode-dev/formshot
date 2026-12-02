@@ -87,12 +87,12 @@ struct View {
     samples: Option<u32>,
 }
 
-struct State {
-    editor: Editor,
-    path: Option<PathBuf>,
-    kept: Project,
-    revision: u64,
-    content: u64,
+pub(crate) struct State {
+    pub(crate) editor: Editor,
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) kept: Project,
+    pub(crate) revision: u64,
+    pub(crate) content: u64,
     view: View,
     threads: usize,
     env_cache: Option<(String, EnvImage)>,
@@ -364,7 +364,7 @@ impl Engine {
         lock(&self.state).editor.document().clone()
     }
 
-    fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
+    pub(crate) fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
         st.revision += 1;
         if !camera_only {
             st.content += 1;
@@ -477,7 +477,7 @@ impl Engine {
         self.render.update_request(snap, env)
     }
 
-    fn refresh_render(&self, st: &mut State, level: ChangeLevel, camera_only: bool) -> Vec<String> {
+    pub(crate) fn refresh_render(&self, st: &mut State, level: ChangeLevel, camera_only: bool) -> Vec<String> {
         let mut warnings = Vec::new();
         st.png_cache = None;
         if level != ChangeLevel::None && self.render.building() && self.update_request(st, &mut warnings) {
@@ -560,7 +560,7 @@ impl Engine {
         self.install_editor(st, editor, path, kept);
     }
 
-    fn install_editor(&self, st: &mut State, editor: Editor, path: Option<PathBuf>, kept: Project) {
+    pub(crate) fn install_editor(&self, st: &mut State, editor: Editor, path: Option<PathBuf>, kept: Project) {
         st.editor = editor;
         st.path = path;
         st.kept = Project { document: Document::default(), ..kept };
@@ -937,11 +937,11 @@ impl Engine {
                 reply["bounds"] = view::bounds_json(&b);
                 Ok(reply)
             }
-            other => Err(EngineError::UnknownCommand(other.to_string())),
+            other => crate::ext::dispatch(self, st, other, args).unwrap_or_else(|| Err(EngineError::UnknownCommand(other.to_string()))),
         }
     }
 
-    fn import(&self, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
+    pub(crate) fn import(&self, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
         let empty = json!({});
         let opts = args.get("options").unwrap_or(&empty);
         let clean = clean_options(opts)?;

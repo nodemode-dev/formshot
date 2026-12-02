@@ -257,6 +257,9 @@ pub fn catalogue_value() -> Value {
     for e in ENGINE_COMMANDS {
         commands.push(entry(e.name, e.description, engine_schema(e.name), e.level, e.mutates, e.read_only, false));
     }
+    for e in crate::ext::commands() {
+        commands.push(entry(e.name, e.description, (e.schema)(), e.level, e.mutates, e.read_only, false));
+    }
     let mut aliases = Vec::new();
     for a in ALIASES {
         aliases.push(json!({"name": a.name, "target": a.target, "fields": a.fields}));

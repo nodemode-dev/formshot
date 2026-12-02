@@ -31,6 +31,12 @@ const SCOPE_DONE: Record<Scope, string> = {
   same_material: 'Applied {name} to every part with the same material',
 };
 
+const DROP_DONE: Record<Scope, string> = {
+  part: 'Applied {name} to {part}',
+  group: 'Applied {name} to the group of {part}',
+  same_material: 'Applied {name} to every part with the material of {part}',
+};
+
 export function libraryActions(ws: Workspace, panel: PanelLink): LibraryActions {
   let target: Preset | null = null;
   const details = new DetailsPopover(ws.ctx.slots.overlayRoot);
@@ -55,7 +61,8 @@ export function libraryActions(ws: Workspace, panel: PanelLink): LibraryActions 
         toast(err instanceof Error ? err.message : String(err), 'error');
         return false;
       }
-      ws.client.message(t(SCOPE_DONE[scope], { name: preset.name }));
+      const part = nodes?.length === 1 ? ws.client.summary?.nodes.find((n) => String(n.id) === nodes[0])?.name : undefined;
+      ws.client.message(part ? t(DROP_DONE[scope], { name: preset.name, part }) : t(SCOPE_DONE[scope], { name: preset.name }));
       if (panel.shelf() === 'recent') panel.reload();
       return true;
     },

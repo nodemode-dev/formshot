@@ -690,6 +690,163 @@ Release CLI. `devices` without an ICD: cpu and gpu:0 (GL, llvmpipe); with lavapi
 - logged: v0.3.0 · 2026-12-02
 Render jobs: the session numbers each full restart (a new renderer, a full-film reset from an edit or camera move, a new preview size; not region resets or display changes), tags frames with the job, and resets the counters at once. `render.status` carries `job`; `render.frame` carries `job` and answers `png_base64: null` until the current job has a frame, so a client never shows the previous camera's picture (during an orbit on the CPU that is common, and the window keeps its last picture). `file.save` previews and `file.export_image` use the current job's frame only. `render.region {x, y, width, height}` (fractions 0..1) or `{clear: true}` answers render.status plus `ok`, `change: "none"` and `applied`; the region lives in the session and follows device and preview-size changes. The GPU preview applies it (and again after a snapshot changes the size); the CPU answers `applied: false` with `region_note` "render regions are not supported on this device yet (cpu)" and renders the whole image, because fsh-render-cpu has no public way to restrict passes to a rectangle. `render.status` gains `region {x, y, width, height, active} | null` and `region_note`. `Engine::revisions()` and `Engine::reply_meta()` give `{revision, content_revision}` for the dispatch transport, and the catalogue documents it in a top-level `envelope` section. The catalogue has 88 entries (render.region added). Verified through `formshot-engine dispatch`: after `render.start` 320x240, stop, `environment.set` and start, status read `job 2, samples 0` and frame null until the first new pass, on the CPU and on lavapipe (the old build reported the previous film's 5 samples and picture); with a region on gpu:0 the image converged to 32 samples in 0.8 s and the picture showed a clean band through the region, and after clear the whole film resumed and converged in 5.4 s.
 
+### crates/fsh-commands/src/ext/mod.rs, engine.rs · command groups in their own modules
+- refers-to: src/ext/mod.rs :: ExtCommand, commands, dispatch; src/engine.rs :: Engine::dispatch_value, State, Engine::changed, refresh_render, install_editor, import, clean_options, has_parts, title_from, frame_values; src/catalogue.rs :: catalogue_value
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+From 0.5.0 on, each new command group lives in one module under `src/ext/` (import, cad, handoff, materials, library), so several people could write groups at once without touching the same lines. A module lists `ExtCommand {name, description, level, mutates, read_only, schema}` entries in `pub(super) static COMMANDS` and answers its names in `dispatch`, returning `None` for any other. The modules were reserved as empty files before their owners started (the reserved-module pattern), so ownership was settled by path. `catalogue_value` appends `ext::commands()` after the engine commands. `dispatch_value` needed `|| crate::ext::commands().any(|c| c.name == name)` beside the `ENGINE_COMMANDS` test: without it every ext name answered `unknown_command`, because the `other => crate::ext::dispatch` arm was unreachable. engine.rs opened what the groups need as `pub(crate)`: `State` and its fields `editor`, `path`, `kept`, `revision`, `content`, `journal`, `jobs`; `State::note`, `note_begin`, `note_end`, `note_sources` (new); `Engine::changed`, `refresh_render`, `install_editor`, `import`; `clean_options`, `has_parts`, `title_from`, `frame_values`. `dispatch_value` also calls `crate::ext::import::pump(self, &mut st)` before every command, and `install_editor` calls `crate::ext::import::document_changed(st)`. The catalogue now holds 114 entries by count of the tables (43 document, 38 engine, 22 ext, 11 aliases); `./formshot agents sync` regenerates the tool reference.
+
+### crates/fsh-commands/src/engine.rs · Engine::import delegates
+- refers-to: src/engine.rs :: Engine::import; src/ext/import.rs :: import_now; src/ext/import/run.rs :: prepare, apply
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`Engine::import` now sends CAD files to `crate::ext::cad::import` and everything else to `crate::ext::import::import_now`, whose `prepare` (read, clean, convert, merge, annotate, embed textures, without a document) and `apply` (one history group: the import, the root rename and framing, then `engine.changed`) split the old body so jobs can run `prepare` on a worker thread. The CAD branch must stay at the top. The `use fsh_io::{...}` line lost `ImportOptions` and `Watch`. The removed body, quoted in full:
+
+```rust
+    fn import(&self, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
+        let empty = json!({});
+        let opts = args.get("options").unwrap_or(&empty);
+        let clean = clean_options(opts)?;
+        let import = ImportOptions { parent: None, wrap_in_group: get_bool(opts, "wrap_in_group").unwrap_or(true) };
+        let was_empty = !has_parts(st.editor.document());
+        let (cmd, report) = fsh_io::import_file(path, st.editor.document(), &clean, &import, &Watch::new())?;
+        let label = format!("Import {}", get_str(args, "name").map(str::to_string).unwrap_or_else(|| title_from(path)));
+        st.editor.begin_group(&label);
+        st.note_begin(&label);
+        let result = (|| -> Result<Outcome> {
+            let out = st.editor.execute(cmd)?;
+            st.note(&out);
+            if let Some(name) = get_str(args, "name").filter(|n| !n.is_empty()) {
+                let stem = title_from(Path::new(name));
+                let roots: Vec<u64> = out
+                    .created
+                    .iter()
+                    .copied()
+                    .filter(|k| st.editor.document().node(NodeId::from_raw(*k)).is_some_and(|n| n.parent.is_none() && n.name == title_from(path)))
+                    .collect();
+                for r in roots {
+                    let renamed = st.editor.dispatch("scene.rename", json!({"id": r, "name": stem}))?;
+                    st.note(&renamed);
+                }
+            }
+            if frame.unwrap_or(was_empty) {
+                if let Ok(values) = frame_values(st.editor.document(), 1.15) {
+                    let index = st.editor.document().active_camera_index();
+                    let framed = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                    st.note(&framed);
+                }
+            }
+            Ok(out)
+        })();
+        let out = match result {
+            Ok(o) => {
+                st.editor.end_group()?;
+                st.note_end();
+                o
+            }
+            Err(e) => {
+                if let Ok(back) = st.editor.abandon_group() {
+                    st.note(&back);
+                }
+                return Err(e);
+            }
+        };
+        let mut reply = self.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
+        reply["name"] = json!("file.import");
+        reply["report"] = json!({
+            "triangles_dropped": report.triangles_dropped,
+            "vertices_welded": report.vertices_welded,
+            "unused_vertices_removed": report.unused_vertices_removed,
+            "meshes_given_normals": report.meshes_given_normals,
+            "instances_found": report.instances_found,
+            "unit": report.unit.as_str(),
+            "unit_guessed": report.unit_guessed,
+            "up_axis": report.up_axis.as_str(),
+            "warnings": report.warnings,
+        });
+        Ok(reply)
+    }
+```
+
+### crates/fsh-commands/src/ext/import.rs, import/options.rs, import/run.rs, import/source.rs · options and source tracking
+- refers-to: src/ext/import.rs :: COMMANDS, file_import_schema, file_open_schema, import_now, pump, dispatch; src/ext/import/options.rs :: ImportArgs::parse, CadQuality, properties; src/ext/import/run.rs :: prepare, apply, merge_under_group, payload_max_key; src/ext/import/source.rs :: annotate, absolute, import_top, file_name
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`file.import` keeps its 0.4.0 arguments and takes new top-level ones: `units` (auto, mm, cm, m, in, ft), `up_axis` (auto, y, z), `stand_on_floor`, `center`, `frame`, `merge`, `cad_quality` (draft, medium, high, ultra or `{chord, angle}`). `ImportArgs::parse` reads the old `options` object first (through `clean_options`), then the top-level names, which win; "auto" leaves the old value. Old calls give byte-identical documents and replies apart from the new `source.*` metadata (checked on five calls). `merge: true` guarantees one top group; otherwise several roots get a wrap group as before. The reply adds `options` (the resolved options) and `source` (the absolute path). Imported nodes carry `source.path` (canonical absolute path) and `source.node` (names joined by `/`, empty for a group holding the whole file); the import's top nodes also carry `source.options` (the geometry options with the resolved units and up axis) so a re-read cannot flip a unit guess. `file.open` of a model takes the same options (`file_open_schema()`); the catalogue's `file.import` and `file.open` schemas come from this module.
+
+### crates/fsh-commands/src/ext/import/jobs.rs · import jobs
+- refers-to: src/ext/import/jobs.rs :: Jobs, start, status, cancel, pump, document_changed
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`import.start` runs `prepare` (or fsh-cad's read for STEP and IGES, reading taking 90 % of `fraction`) on a worker thread against an empty document and answers `{job}` at once; the change is applied on the next dispatch by `pump`, because the worker cannot take the session lock (the Engine is not in an Arc). A result is never applied while a history group is open (stage `waiting`); jobs apply oldest first, one history group each, so an import is one undo step and one journal command. Cancel raises the Watch flag and drops the receiver, so a late result is discarded and the document stays untouched; a CAD cancel kills the worker. Jobs live in the engine's `State` (`Jobs {list, generation}`): they end with their engine (Drop cancels the running ones), another engine cannot see them, and `document_changed` (from `install_editor`: new, open, close, recover) cancels running jobs and marks them `stale`, with `error {code: "stale"}`; the pump also refuses any result from an older generation. Job ids come from one process-wide counter. On wasm32 the work runs inline. This replaced wave 1's process-wide table keyed by the engine's address, under which a dropped engine's job stayed until the process ended and another engine at the same address could apply it; removed:
+
+```rust
+static JOBS: Mutex<BTreeMap<u64, Job>> = Mutex::new(BTreeMap::new());
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+fn jobs() -> MutexGuard<'static, BTreeMap<u64, Job>> {
+    JOBS.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn owner(engine: &Engine) -> usize {
+    engine as *const Engine as usize
+}
+```
+
+### crates/fsh-commands/src/ext/import/probe.rs, reimport.rs · probe and re-import
+- refers-to: src/ext/import/probe.rs :: (module); src/ext/import/reimport.rs :: (module), replace_mesh
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`import.probe {path, worker?}` changes nothing and answers `{path, bytes, name, format, units_declared, units_guess, unit_guessed, up_axis, up_axis_declared, bounds {min, max, size, size_m}, triangles, meshes, nodes, materials, textures, images_in_file, texture_slots, warnings}`; STEP and IGES go to `cad::probe` (triangles and meshes null, plus a `cad` block). `file.reimport {nodes?}` reads each source file again with its stored options and matches parts by `source.node`, then by a name unique on both sides, then by a shape unique on both sides (so a renamed part keeps its material). Matched parts keep transform and material and take the file's name only if the person had not renamed them; reshaped parts get the new mesh through `mesh.add` plus `scene.set_part_mesh`, so they keep their ids (wave 1 rebuilt them with new ids before that command existed); new parts arrive; missing parts are hidden and marked `source.missing = "true"`, cleared when they return. A file whose top changes between a part and a group is split or wrapped so matching still works. CAD files are re-read through `cad::reread` at the quality the parts carry now, and matched parts take the file's `cad.*` and `source.cad` tags. One undo step. Re-import does not refresh a texture whose image changed in the source; new parts get the new images. The reply: `matched, added, hidden, updated, files: [{path, matched, added, hidden, updated, warnings, report, textures, error?}]`.
+
+### crates/fsh-commands/src/ext/import/textures.rs · embedding imported textures
+- refers-to: src/ext/import/textures.rs :: embed, Embeds, keep, journal_textures; src/ext/import/run.rs :: Prepared::textures
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+After the clean-up, `prepare` reads each distinct texture uri (`#embedded:<i>` images and absolute files that exist), sniffs the content and embeds PNG, JPEG, Radiance HDR and OpenEXR as `fshot:textures/<sha256-32>.<ext>`, deduplicated by content; WebP, KTX2, DDS, GIF, BMP, TIFF and unknown content are skipped and their slots dropped. Files above 256 MiB keep their absolute path with a warning; missing files keep their reference, made absolute inside the model's folder, so the slot samples its fallback; textures outside the model's folder are reported missing. `apply` adds the members to `State.kept.textures` and hands the crash journal the textures with a snapshot. The reply carries `textures: {embedded, referenced, missing, skipped, members, bytes}`. Two one-line visibility changes outside the module: `State.journal` and `CrashJournal.session` are `pub(crate)`.
+
+### crates/fsh-commands/src/ext/cad.rs · the CAD branch and retessellation
+- refers-to: src/ext/cad.rs :: COMMANDS, is_cad, read_cad, prepare, apply, import, probe, reread, keep_source, Reread; native/crates/fsh-commands/Cargo.toml :: fsh-cad (native only)
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`cad.status {probe?}` answers `{available, path, tag, origin, cache, installed[], protocol, capabilities, reason?, code?}` (with probe also `occt`, `worker_protocol`, `methods`); `capabilities` lists progress, body_colours, face_colours, iges_colours, instance_transforms and pmi, each `{supported, reason}`; on wasm32 it answers `available: false`. CAD imports read options like `file.import` (the older top-level spellings `unit`, `centre` and `wrap_in_group` are no longer read; they were never in the schema), keep the source in the project, and tag nodes: every node `source.path` and `source.node`, parts also `source.cad` (`fshot:sources/...` when kept, else the path), `cad.mesh` (`body:slot`), `cad.quality`, `cad.unit`, `cad.up`; top nodes `source.options`. The reply adds `cad {format, bodies, shared, quality, linear_mm, angular_deg, diagonal_mm, occt, worker_tag, source, kept, triangles}`, `options` and `source`. `merge` also wraps a file whose single top node is a part. `scene.retessellate {nodes?, quality}` groups CAD parts by source, unit and up axis, re-reads from the kept bytes (else the path, else `source.path`) with floor, centre and instancing off so the frame matches, adds one mesh per changed mesh and calls `scene.set_part_mesh` per part with `cad.quality` updated, in one history group; ids, names, transforms, materials, visibility, selection and shared meshes stay; locked parts are skipped with a warning; it runs inline (no job, no cancel). Wave 1 rebuilt each part with `scene.add_part`, copied its settings, reparented its children and removed the old one, changing ids; that path is gone.
+
+### crates/fsh-commands/src/ext/handoff.rs · hand-off commands
+- refers-to: src/ext/handoff.rs :: COMMANDS, dispatch
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`handoff.inspect {path, item?, read = true}` (read-only) answers the inspection (`kind, app, app_name, writer, title, model, format, design_unit, materials_only, gof, entry, mesh_from, template, texture_sets, maps[], roles, warnings`) plus `contents {meshes, triangles, nodes, materials[], textures, unit, up_axis, warnings}` when read; a read error lands in `contents.error`. `handoff.open {path, item?, as: add|new, frame?}` (Full): `new` installs a fresh empty-studio document titled after the hand-off outside the undo history, like `file.new`; either way the arrival is one history group labelled `Hand-off from <App>: <title>`, framed when the scene had no parts. Clean-up uses the `file.import` defaults with the GoF entry's `units`. Materials no mesh uses (maps without a mesh) arrive in the same `scene.import` payload. Every arriving node records `source.app`, `source.path`, `source.node` and `source.handoff`; roots also `source.title`, `source.writer`, `source.folder`, `source.design_unit`, `source.gof.*`, `source.template` and `source.maps`. Each map is a document texture with role and colour space, listed on its material (not yet as slots). Four engine.rs visibility lines were needed (`State::note`, `note_begin`, `note_end`, `frame_values`).
+
+### crates/fsh-commands/src/ext/materials.rs · read-only material commands
+- refers-to: src/ext/materials.rs :: COMMANDS, dispatch
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`material.types` (the 18 types with params, shown specs, preset and optional graphs, and the ten measured metals in ACEScg), `material.node_kinds` (the 18 graph kinds with sockets, defaults and settings), `material.program {key}` (constant flag, instructions, registers, needs, constants, outputs, encoded words, disassembly, base, textures) and `material.preview_maps {key, size = 128 (16..512)}` (four base64 PNGs and flat `values`, baked with `NoTextures` in this tree, so image slots show their fallbacks). There is no `material.get`: the material page and the graph editor read the project snapshot instead, which moves every mesh on each read; that command is the open request of both.
+
+### crates/fsh-commands/src/ext/library.rs, library/ · the material library commands
+- refers-to: src/ext/library.rs :: COMMANDS, dispatch; src/ext/library/locate.rs; preset.rs :: build_params, Preset::material, GraphMode, procedurals_live; store.rs; search.rs; state.rs; ball.rs; thumbs.rs; apply.rs; sha256.rs
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Nine commands (shapes in docs/LIBRARY.md): `library.list`, `get`, `favorite`, `recent`, `apply`, `save`, `remove`, `thumbnail`, `thumbnails`. Root: `FORMSHOT_LIBRARY` (must hold `materials/index.json`), then the bundle places Tauri's `resource_dir` uses (`../Resources/library` on macOS, `library` or `resources/library` beside the program on Windows, `../lib/FormShot/library`, `$APPDIR/usr/lib/FormShot/library` and `/usr/lib/FormShot/library` on Linux), then `assets/library` in any folder above the program. Reading is strict (unknown top-level or `params` keys refused with the preset named, values checked, `SurfaceParams::validate()`), and the index is checked against every file: each problem is one warning in `library.list` and the preset is left out, never a crash. Apply builds `SurfaceParams::default()`, then the type's preset, then `params`, gives the material its type graph tuned to the preset (wood colour1 1.3 and colour2 0.55 times base_color, marble 1.08 and 0.45, the flake lerps around the preset's roughness and metalness, found through the graph's outputs), reuses an identical material already in the document, and is one undo step at Region level. Favourites and recent (24) are in `<user data>/formshot/library/state.json`, re-read on every call and written atomically, so the CLI and the service agree. User presets are `user/<slug>` files under `<user data>/formshot/library/materials/` with licence `NOASSERTION`. Thumbnails render on one background worker thread per process with its own document and renderer, so dispatch is never blocked (a `library.list` answered in 0.02 s with twelve renders queued). SHA-256 is in-house (no hashing crate in the workspace then).
+
+### crates/fsh-commands/src/ext/library/thumbs.rs, ball.rs · thumbnails
+- refers-to: src/ext/library/thumbs.rs; src/ext/library/ball.rs
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The scene is our own ball: a 0.5 m sphere with a 0.035 m inset band between polar angles 1.22 and 1.46 rad, tilted 0.42 rad about X and turned -0.5 rad about Y, on a lathed pedestal (foot 0.36 m, neck 0.17 m), about 21k triangles with UV set 0; the pedestal wears a near-black plastic. The built-in studio environment, the shadow-catcher ground, one 1.4 by 1.0 m area key light of 1500 lm at 5600 K up left, a 64 mm lens on a 36 mm sensor at (0, 1.0, 2.55) looking at (0, 0.57, 0), square, 48 samples, 10 bounces, seed 7, the denoiser at strength 1, all cores on the CPU tracer. An emitting preset lowers the exposure by log2(nits x 0.01 / 1.5) stops. Cache: `<user cache>/formshot/library/thumbs/<sha256>-<size>.png`; a `.look` marker holds the scene version and whether procedurals were live ("ball-2 flat"), and when it differs the PNGs are dropped once per process. Bump the "ball-N" string in thumbs.rs whenever the scene changes. `procedurals_live()` evaluates the wood procedural at four points; it was run only against the neutral stub (false, so `library.get` said `graph: "flat"`). With the procedurals now in the tree it should answer true, which was not run, and neither tracer evaluates programs here yet, so graph presets still render as their constant tone. About 9 to 14 s per 128 px picture on a loaded 2-core machine.
+
+### crates/fsh-commands/src/meshes.rs · uv0, tangents and material revisions for the raster view
+- refers-to: src/meshes.rs :: scene.mesh_data, scene.meshes
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`scene.mesh_data` adds `uv0_b64` (f32 u, v per vertex) and `tangents_b64` (f32 xyz and a sign of exactly 1 or -1) only when the mesh carries them with one entry per vertex. `scene.meshes` adds `materials: [{key, revision}]` and per instance `tinted` (the part colour replaces the material's base colour, as in the tracers). A material's revision is a per-session counter that moves when its fingerprint changes: FNV of its JSON plus, for each texture it names, the path and, for absolute paths, the file's length and modified time; geometry, transform, assignment and selection changes do not move it. The catalogue descriptions of these two commands were not updated and do not mention the new fields.
+
+### crates/fsh-commands · import, CAD, hand-off and library verification
+- refers-to: crates/fsh-commands :: (crate)
+- kind: verification
+- logged: v0.6.0 · 2026-12-02
+All through the release `formshot-engine dispatch`. Import: probe leaves the document and content revision unchanged; a job and its undo behave like a synchronous import; a 1.8 million triangle OBJ (70 MB) cancelled at 23 % with the document unchanged; two parallel jobs applied in turn; a job started before `file.new` reported stale with nothing applied; a second engine saw no jobs. Re-import of renamed, added, removed and reshaped parts gave matched 3, added 1, hidden 1, updated 1 with undo exact; save and reopen identity on 10 models with 2 option sets, all equal. CAD: a gearbox STEP job finished in 1.2 to 5.4 s as one undo step; retessellation draft to ultra (498 to 13,640 triangles) kept every part id, the assigned material, a hidden bolt, the selection and the shared bolt mesh, with undo and redo exact; re-import of a changed STEP matched 10, updated 7, kept ids. Hand-offs: six opens succeeded, one undo removed a whole hand-off, save, reopen and save gave identical JSON members. Library: 249 presets in twelve categories with no warnings; searches ("gold" 15, "brushed steel" 1, "gÖLD Polished" finds gold-polished first); apply on the product-white template at part, group and same_material scope with reuse and four exact undos; save, remove, favourites and recent across processes; a corrupted library copy gave 247 presets and seven warnings; discovery in development, macOS, Linux and Windows folder layouts; twelve thumbnails looked at. Raster data: mesh blocks for a plane, a sphere and an imported cube with tangents read back with the right counts. `cargo clippy -p fsh-commands -p fsh-cli --all-targets -- -D warnings` clean; `cargo check --target wasm32-unknown-unknown -p fsh-commands` passes. Not run: macOS and Windows, a desktop bundle.
+
 ## fsh-cli
 
 ### crates/fsh-cli/src/main.rs · the formshot-engine command line
@@ -721,6 +878,12 @@ Binary `formshot-engine` with the subcommands render, info, convert, catalogue, 
 - kind: rationale
 - logged: v0.3.0 · 2026-12-02
 Every `dispatch` reply line, whether result, error or unreadable request, carries `meta: {revision, content_revision}`, and the usage text says so. The field is additive: a client reading `result` by id is unaffected. Run: `scene.summary` gave revision 1, content 1; `file.new` 2 and 2; `camera.set` 3 and 2; `environment.set` 4 and 3; `selection.clear` 5 and 3; an unknown command's error and an unreadable line both carried meta. Release CLI after the change: `render sample --samples 16` on the CPU 2.83 s, 4,613,856 rays; `--device gpu` on lavapipe 2.36 s, 4,613,858 rays.
+
+### crates/fsh-cli/src/main.rs · import options, probe and reimport
+- refers-to: src/main.rs :: probe, reimport, USAGE
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`render`, `convert` and `info` take import options for model files: `--units` (auto, mm, cm, m, in, ft), `--up` (auto, y, z), `--floor[=no]`, `--center[=yes]`, `--merge[=yes]`; a note says they apply to model files only. Models load through `import.start` with the stage on stderr, so STEP and IGES go through the CAD worker here too. New subcommands: `probe <file> [--json]` (`import.probe`) and `reimport <project.fshot> [output.fshot] [--json]` (`file.reimport` on every imported model, then save). `info` on a model adds the probe and the options the import used. There is no `--cad-quality` option; the CAD default quality (medium) applies. Run: options, info, probe and reimport, with `convert` output byte-identical to the previous build; `info` and `probe` on the gearbox IGES and STEP.
 
 ## fsh-py
 
@@ -868,6 +1031,12 @@ The megakernel entry above is superseded in three points. (1) Adaptive sampling 
 - kind: verification
 - logged: v0.3.0 · 2026-12-02
 On lavapipe at 320x240 with the shader cache off: before the change the first switch to adaptive took 1.01 s in `set_adaptive` and 5.34 s for the next pass (a new pipeline); after it every toggle took 0.000 s and the next 1-spp pass 0.13 to 0.24 s. Through the engine (release builds, shader cache off) the first switch reached 3 samples in 0.67 s instead of 7.18 s. Parity against the CPU is unchanged: sample 0.000010, spheres 0.000010, daylight 0.000001, a scene without lights and catcher 0.000011 mean absolute difference at 16 spp; adaptive retired flags 76,799 or 76,800 of 76,800 equal. Variants: `Some(Features::NONE)` built the scene's own kernel; an ALL renderer on a plain scene reported `needs_specialise`, `specialise_async` compiled in 0.99 s, a second call compiled nothing, and the two kernels drew 19,200 of 19,200 pixels bit-identical. Region (rect 80..240 x 60..120): 9,600 of 9,600 pixels inside reached 6 samples bit-identical to a full-film renderer, 67,200 of 67,200 outside kept 2; a region pass took 0.116 s against 1.137 s for the full film. naga: 24 reports OK, Frame 62 members and 288 bytes on both sides. Not run: a real GPU, the region on llvmpipe GL separately, a region over a film split into several bands; the wasm32 path (`specialise_async` awaited in the window) was compiled for wasm32 and run natively only, and the window does not call it yet.
+
+### crates/fsh-render-gpu/src/shaders/procedural.wgsl · the procedural port, not yet included
+- refers-to: src/shaders/procedural.wgsl :: procedural, proc_*, PROC_*, ProcNearest; src/shaders.rs
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32>` ports fsh-materials' ten kinds with the same pcg3d integer hashing, argument order and anti-aliasing, so the patterns agree with the CPU's: their integer parts bit for bit, floats within 1e-4 (largest measured 5.4e-7). The module is self-contained (helpers prefixed `proc_`, `PROC_`, `ProcNearest`) and is not yet in shaders.rs's table; the GPU program interpreter that calls it is the GPU texture work's. The interpreter passes at most 16 arguments, the WGSL array holds 12, and the largest kind uses 7. A check assembled kernel.wgsl with its includes plus procedural.wgsl into a shader module on lavapipe with no messages (no name clashes). Software driver only.
 
 ### (workspace) · clippy clean under the pinned toolchain
 - refers-to: crates/fsh-core/src/color.rs :: planckian_xy; crates/fsh-materials/src/bsdf.rs :: Bsdf::sample, Bsdf::prepare; crates/fsh-materials/src/tables.rs :: DielGroup, fill_diel; crates/fsh-scene/src/mesh.rs :: compute_normals; crates/fsh-io/src/clean.rs; crates/fsh-io/src/gltf.rs; crates/fsh-io/src/png.rs

@@ -144,8 +144,12 @@ impl TextureImage {
         Self::from_level(TextureLevel { width, height, texels: Texels::Rgba8(texels) }, colour_space, mipmaps)
     }
 
-    /// An image from linear float RGBA texels.
-    pub fn from_rgba_f32(width: u32, height: u32, texels: Vec<f32>, colour_space: ColourSpace, mipmaps: bool) -> Option<TextureImage> {
+    /// An image from linear float RGBA texels; values that are not finite (NaN or infinite, as EXR and HDR files may
+    /// hold) become 0 so filtering never spreads them.
+    pub fn from_rgba_f32(width: u32, height: u32, mut texels: Vec<f32>, colour_space: ColourSpace, mipmaps: bool) -> Option<TextureImage> {
+        for v in texels.iter_mut().filter(|v| !v.is_finite()) {
+            *v = 0.0;
+        }
         Self::from_level(TextureLevel { width, height, texels: Texels::RgbaF32(texels) }, colour_space, mipmaps)
     }
 

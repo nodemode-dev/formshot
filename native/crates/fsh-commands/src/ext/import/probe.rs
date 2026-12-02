@@ -50,6 +50,8 @@ pub(crate) fn probe(path: &Path) -> Result<Value> {
         "nodes": raw.nodes.len(),
         "materials": raw.materials.len(),
         "textures": raw.textures.len(),
+        "images_in_file": raw.images.len(),
+        "texture_slots": raw.extras.iter().map(|x| x.slots.len()).sum::<usize>(),
         "warnings": raw.warnings,
     }))
 }

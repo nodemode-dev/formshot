@@ -82,6 +82,7 @@
   "No project path was given",
   "No scene",
   "Node",
+  "Not drawing in the window because: {reason}",
   "Nothing selected",
   "Nothing to frame",
   "Open Project File",

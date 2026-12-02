@@ -180,5 +180,6 @@
   "{mode} · loading {n} meshes": "{mode} · loading {n} meshes",
   "{n} triangles": "{n} triangles",
   "{n}x MSAA": "{n}x MSAA",
-  "{p}% resolution": "{p}% resolution"
+  "{p}% resolution": "{p}% resolution",
+  "Not drawing in the window because: {reason}": "Not drawing in the window because: {reason}"
 }

@@ -26,6 +26,8 @@ export interface ViewportStatus {
 
 export interface ViewportEngine {
   readonly kind: string;
+  readonly label?: string;
+  readonly fallbackReason?: string;
   start(canvas?: HTMLCanvasElement): void | Promise<void>;
   stop(): void;
   setCamera(camera: ViewportCamera): void;
@@ -86,6 +88,10 @@ export function loadOptionalEngines(): Promise<void> {
   return optionalLoad;
 }
 
+export function drawingKind(engine: ViewportEngine, streamed: string): string {
+  return engine.fallbackReason ? streamed : engine.kind;
+}
+
 export async function chooseViewportEngine(fallback: string): Promise<{ provider: ViewportEngineProvider | null; reasons: string[] }> {
   await loadOptionalEngines();
   const reasons: string[] = [];
@@ -93,9 +99,9 @@ export async function chooseViewportEngine(fallback: string): Promise<{ provider
     if (p.kind === fallback) continue;
     try {
       if (await p.available()) return { provider: p, reasons };
-      reasons.push(`${p.label}: not available here`);
+      reasons.push(`${p.label} is not available here.`);
     } catch (err) {
-      reasons.push(`${p.label}: ${err instanceof Error ? err.message : String(err)}`);
+      reasons.push(err instanceof Error ? err.message : String(err));
     }
   }
   return { provider: providers.get(fallback) ?? null, reasons };

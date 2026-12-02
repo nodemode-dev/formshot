@@ -10,11 +10,18 @@ export interface HudInput {
   mode: ViewMode;
   status: ViewportStatus;
   engineLabel: string;
+  engineNote: string;
   raster: RasterView | null;
   paused: boolean;
 }
 
 export interface HudOutput { key: string; label: string; meta: string; noteTitle: string; noteText: string }
+
+export function hudTitle(i: HudInput, h: HudOutput): string {
+  const lines = [h.meta];
+  if (i.mode === 'rendered' && i.engineNote) lines.push(t('Not drawing in the window because: {reason}', { reason: t(i.engineNote) }));
+  return lines.filter(Boolean).join('\n');
+}
 
 const pct = (v: number): string => `${Math.floor(v * 100)}`;
 

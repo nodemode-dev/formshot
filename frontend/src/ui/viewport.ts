@@ -4,7 +4,7 @@ import { onCommandRun, refreshState, registerPanel } from '../shell/registry';
 import { t } from '../i18n';
 import { ENGINE_COMMANDS } from '../shell/commands';
 import { streamedProvider, STREAMED_KIND } from '../engine/render';
-import { chooseViewportEngine, registerViewportEngine, type ViewportEngine } from '../engine/viewport-engine';
+import { chooseViewportEngine, drawingKind, registerViewportEngine, type ViewportEngine } from '../engine/viewport-engine';
 import { frameLater, type Workspace } from './context';
 import { glyph } from './glyphs';
 import { IslandMenu } from './island-menu';
@@ -16,7 +16,7 @@ import { createPicker } from './picking';
 import { attachInput } from './viewport-input';
 import { GizmoControl } from './gizmo-control';
 import { Overlay } from './overlay';
-import { hud } from './hud';
+import { hud, hudTitle } from './hud';
 import { RasterView } from './raster-view';
 import { CAMERA_SET, ViewCamera } from './view-camera';
 import { GUIDE_LABEL, MODE_LABEL, VIEW_MODES, ViewState, type GuideName, type ViewMode } from './view-state';
@@ -71,9 +71,11 @@ export function mountViewport(ws: Workspace): ViewportControls {
   let engineCanvas: HTMLCanvasElement | null = null;
   let applyMode: () => void = () => undefined;
   let paintState: () => void = () => undefined;
-  let engineLabel = 'Streamed frames';
+  let providerLabel = 'Streamed frames';
+  let choiceNote = '';
   let applied: ViewMode | null = null;
   const sizeFns: ((w: number, h: number, dpr: number) => void)[] = [];
+  const streaming = (): boolean => drawingKind(engine, STREAMED_KIND) === STREAMED_KIND;
   registerViewportEngine(streamedProvider(render));
 
   const modeReady = (mode: ViewMode): boolean => mode === 'rendered' || (raster !== null && raster.state !== 'unsupported' && raster.state !== 'missing');
@@ -290,14 +292,17 @@ export function mountViewport(ws: Workspace): ViewportControls {
 
       paintState = (): void => {
         const shown = applied ?? view.mode;
-        const h = hud({
-          client: client.state, clientReason: client.reason, mode: shown, status: engine.status(), engineLabel,
-          raster, paused: engine === render && render.isPaused,
-        });
+        const input = {
+          client: client.state, clientReason: client.reason, mode: shown, status: engine.status(),
+          engineLabel: engine.label ?? providerLabel, engineNote: engine.fallbackReason || choiceNote,
+          raster, paused: streaming() && render.isPaused,
+        };
+        const h = hud(input);
+        setAttr(frame, 'data-engine', drawingKind(engine, STREAMED_KIND));
         setAttr(stateChip, 'data-state', h.key);
         setText(stateText, h.label);
         setText(stateMeta, h.meta);
-        setTitle(stateChip, h.meta);
+        setTitle(stateChip, hudTitle(input, h));
         const framed = shown === 'rendered' ? render.frameUrl !== null : raster?.usable === true;
         setHidden(note, !h.noteTitle || (framed && h.key !== 'off'));
         setText(noteTitle, h.noteTitle);
@@ -306,7 +311,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
         const pauseLabel = render.isPaused ? t('Resume Render') : t('Pause Render');
         setTitle(pauseBtn, pauseLabel);
         setAttr(pauseBtn, 'aria-label', pauseLabel);
-        setDisabled(pauseBtn, engine !== render || !render.active);
+        setDisabled(pauseBtn, !streaming() || !render.active);
         setDisabled(shotBtn, !api.hasFrame());
         const out = outputSize(ws);
         setText(sizeChip, `${out.width} × ${out.height}`);
@@ -329,7 +334,9 @@ export function mountViewport(ws: Workspace): ViewportControls {
   });
 
   async function chooseEngine(frame: HTMLElement): Promise<void> {
-    const { provider } = await chooseViewportEngine(STREAMED_KIND);
+    const { provider, reasons } = await chooseViewportEngine(STREAMED_KIND);
+    choiceNote = reasons.join(' ');
+    paintState();
     if (!provider || provider.kind === STREAMED_KIND) return;
     try {
       const next = provider.create();
@@ -340,15 +347,17 @@ export function mountViewport(ws: Workspace): ViewportControls {
       render.suspend(true);
       engine = next;
       engineCanvas = canvas;
-      engineLabel = provider.label;
+      providerLabel = provider.label;
+      choiceNote = '';
       next.onStatus?.(() => paintState());
-      setAttr(frame, 'data-engine', next.kind);
       next.onStatus?.(() => refreshState());
       next.setCamera(camera.engineCamera());
       camera.onChange(() => next.setCamera(camera.engineCamera()));
       applied = null;
       applyMode();
     } catch (err) {
+      choiceNote = err instanceof Error ? err.message : String(err);
+      paintState();
       console.warn('the chosen viewport engine did not start', err);
     }
   }

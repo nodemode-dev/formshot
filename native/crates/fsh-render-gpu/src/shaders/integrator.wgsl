@@ -101,6 +101,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var mirror_b = vec3<f32>(0.0);
     var mirror_f = 0.0;
     var mirror_w = vec3<f32>(0.0);
+    var cone = camera_cone();
 
     loop {
         let h = trace_closest_counted(ray, mask);
@@ -176,6 +177,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
 
         let dir = normalize_or(ray.dir, vec3<f32>(0.0));
         let wo = -dir;
+        cone.x = abs(cone.x + cone.y * select(h.t, t_ground, catcher) * length3(ray.dir));
         var p: vec3<f32>;
         var ng = UP;
         var ns = UP;
@@ -198,7 +200,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             ng = h.ng;
             let sn = shading_normal(h.instance, h.slot, h.u, h.v);
             ns = select(ng, sn.v, sn.ok);
-            m = instance_inputs(h.instance);
+            m = shade_inputs(h.instance, h.slot, h.u, h.v, p, ng, &ns, cone.x);
             if regularize {
                 m = bsdf_regularized(m, frame.roughness_floor);
             }
@@ -224,7 +226,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     continue;
                 }
             }
-            eta = instance_eta(h.instance);
+            eta = m.eta;
         }
         let bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
         var ctx = bsdf_prepare(bsdf, wo);

@@ -1,0 +1,106 @@
+# Import, CAD and family hand-offs
+
+This page describes how a model gets into a FormShot document: the formats read, the options, units and axes, background jobs, re-import, textures, STEP and IGES through FormCAD's kernel worker, and what the other Form apps hand over. The code is in `native/crates/fsh-io` (readers, clean-up, `family/`), `native/crates/fsh-cad`, `native/crates/fsh-commands/src/ext/` (`import.rs`, `import/`, `cad.rs`, `handoff.rs`), `backend/app/routers/` (`imports.py`, `cad.py`, `handoff.py`) and `frontend/src/ui/` (`import/`, `cad/`, `handoff/`). The rationale and what ran are in the HASHOUT logs beside that code.
+
+## Formats
+
+| Format | Extensions | Reader | Notes |
+| --- | --- | --- | --- |
+| glTF, GLB | .gltf, .glb | fsh-io | materials with texture slots, KHR_texture_transform and the material extensions listed below; tangents kept |
+| OBJ with MTL | .obj | fsh-io | `o` and `g` groups become nodes, one part per `usemtl`; polygons ear-clipped; MTL maps become slots |
+| STL | .stl | fsh-io | binary facet colours (VisCAM/SolidView and Materialise conventions) become vertex colours |
+| PLY | .ply | fsh-io | polygons ear-clipped; vertex colours |
+| 3MF | .3mf | fsh-io (roxmltree, own ZIP reader) | unit from the file, Z up, build items and components, base materials, colour groups, composites, texture groups, multiproperties (first layer) |
+| FBX | .fbx | fsh-io on ufbx, desktop engine only | the file's unit, Y up after conversion, Lambert, Phong and PBR materials, texture slots, embedded images; not in the browser engine |
+| STEP | .step, .stp | fsh-cad through FormCAD's kernel worker | assemblies, body colours, face colours read from the file, shared shapes |
+| IGES | .iges, .igs | fsh-cad through the worker | solid colours and names read from the file |
+
+Detection looks at content first (3MF a ZIP holding a `.model` part, FBX its binary magic or `FBXHeaderExtension`, STEP `ISO-10303-21;`, IGES an `S` in column 73), then the extension. Not read: 3MF slice, beam lattice, volumetric and boolean extensions; FBX NURBS, skins, blend shapes, cameras, lights and animation (reported as warnings); STEP PMI and layers.
+
+## Options
+
+`file.import {path, ...}` (and `import.start`, and `file.open` of a model) takes:
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `name` | the name of the imported top node | the file's stem |
+| `units` | auto, mm, cm, m, in, ft | auto: declared by the file, else guessed |
+| `up_axis` | auto, y, z | auto: declared by the format |
+| `stand_on_floor` | stand the model on the ground | true |
+| `center` | move the footprint's centre to the origin | false |
+| `frame` | frame the camera on the result | when the scene had no parts |
+| `merge` | put everything under one group | false (several roots get a wrap group) |
+| `cad_quality` | draft, medium, high, ultra, or `{chord, angle}` | medium |
+| `options` | the older clean-up object (`unit`, `up_axis`, `centre`, `stand_on_floor`, ...) | read first; top-level names win |
+
+Calls written for earlier engines keep working and give the same documents, apart from the new source metadata. The window's import sheet remembers up axis, the switches and the CAD quality in the browser, and defaults units to the probed unit with a warning when it was guessed.
+
+## Units and axes
+
+Every reader's result goes through one clean-up pass: validate, weld, normals (area weighted, 30 degrees), MikkTSpace tangents where a mesh has uvs and normals but no tangents, repeated parts found (also rotated or mirrored copies, matched through the shared triangle list), units, up axis (one linear map, local transforms conjugated), then floor and centre on the root transforms only.
+
+A unit comes from the option, else the file (3MF always declares one; FBX gives its scale; glTF is metres; STEP and IGES read through the worker in millimetres), else a guess from the bounding-box diagonal: under 0.5 the file is taken as metres, under 50 as centimetres, else millimetres. The guess carries a confidence (0.5 at a threshold, rising to 0.95 one decade away) and candidate units that give a 5 mm to 20 m object. A guessed unit is reported (`unit_guessed`), and the sheet says so, because a 1.2 m model is guessed as centimetres.
+
+`import.probe {path}` answers what a file holds without changing the document: format, declared and guessed units, up axis, bounds in file units and in metres at the guessed unit, triangles, meshes, nodes, materials, textures, images in the file, texture slots and warnings. For STEP and IGES it reads the header (schema, writing system, declared unit, entity counts) and, when the worker is installed, opens the file without tessellating (bodies, groups, faces, colours); triangles and meshes are then null.
+
+## Where nodes came from
+
+Every imported node records its origin in its metadata: `source.path` (the absolute file) and `source.node` (its path inside the file, names joined by `/`). The import's top nodes also hold `source.options` (the geometry options with the resolved unit and up axis), so a re-read cannot flip a unit guess. Parts whose mesh keeps vertex colours carry `material.vertex_colours = multiply`; masked glTF materials put their cutoff in `material.alpha_cutoff`. [`FILE-FORMAT.md`](FILE-FORMAT.md) lists every key.
+
+## Jobs
+
+`file.import` imports at once. `import.start` runs the read and the clean-up on a worker thread and answers `{job}` at once; the document changes on the first engine call after the worker finishes, as one undo step and one journal command, and never while a history group is open (stage `waiting`). `import.status {job}` answers `{job, state, stage, fraction, path, seconds, result?, error?}` with state running, done, failed, cancelled or stale; without `job` it lists this engine's jobs. `import.cancel {job}` stops it (a CAD job kills the worker) and the document stays exactly as it was. Opening, creating, closing or recovering a document while a job runs cancels it and marks it stale. Jobs belong to their engine session and end with it.
+
+## Re-import
+
+`file.reimport {nodes?}` reads the source files of the given imported nodes again (every imported node when none is given), with the options stored on their top nodes. Parts match by `source.node`, then by a name unique on both sides, then by a shape unique on both sides, so a part renamed in the file keeps its material. Matched parts keep their transform and material (and every slot edit), take the file's name only if the person had not renamed them, and get the new mesh in place (their ids stay); parts new in the file arrive; parts gone from the file are hidden and marked `source.missing`, and come back when they return. CAD files are re-read at the quality their parts carry now. One undo step. A texture whose image changed in the source is not refreshed on matched parts. A missing source file is an error for that file only. A model uploaded from a browser is kept in `<projects>/.imports/<id>/` for this, and the service removes upload folders after 24 hours without changes; re-import of those parts then reports the source as missing.
+
+## Textures
+
+Readers turn each material's maps into texture slots ([`MATERIALS.md`](MATERIALS.md)), with uvs stored v up:
+
+- **glTF.** baseColorTexture to base_color (multiplied by the factor), metallicRoughness to specular_roughness (g) and base_metalness (b), normal (with its scale), emissive (times emissive_strength), alpha in BLEND and MASK modes to geometry_opacity, texCoord sets, KHR_texture_transform, sampler wrap and filters. Extensions read: clearcoat, transmission, ior, specular, sheen, volume, iridescence, dispersion, anisotropy (strength), emissive_strength. Occlusion and inputs without a slot (transmission, specular colour, sheen, clearcoat normal, thickness, iridescence) are recorded on the material only.
+- **MTL.** map_Kd, map_Ks, map_Ns (inverted), map_Pr, map_Pm, bump, norm, map_d, map_Ke and disp, with -o, -s, -clamp, -bm and -imfchan.
+- **3MF.** texture2d parts with their tile style and filter, as a base_color slot.
+- **FBX.** base colour, roughness or glossiness, metalness, normal, emission, specular, bump, displacement and opacity maps, UV sets by name, the texture transform and embedded content.
+
+The import then reads each image it can find (beside the model or inside it: GLB buffers, data URIs, 3MF parts, FBX content) and embeds PNG, JPEG, Radiance HDR and OpenEXR files in the project as `fshot:textures/<sha256-32>.<ext>`, once per distinct content. Other formats (WebP, KTX2, DDS, GIF, BMP, TIFF) are skipped and their slots dropped; files above 256 MiB stay referenced by path; missing files and files outside the model's folder keep their reference and sample the slot's fallback. The reply's `textures` block lists what was embedded, referenced, missing and skipped. The path tracers do not sample textures yet in this tree (see [`MATERIALS.md`](MATERIALS.md)).
+
+## CAD: STEP and IGES
+
+STEP and IGES are opened by FormCAD's kernel worker (OpenCascade), a separate program FormShot starts and talks to in JSON lines; the engine never downloads anything.
+
+**Getting the worker.** `./formshot cad fetch` (or Download in Preferences > CAD Import, or the line under the import sheet's CAD row) downloads release `occt-8.0.1` from FormCAD's published binaries, checks a record pinned by SHA-256, the archive against `SHA256SUMS` and every unpacked file against the record, and installs it in `<user cache>/formshot/workers/occt-8.0.1/` (`FORMSHOT_CACHE`, else `~/.cache`, `~/Library/Caches` or `%LOCALAPPDATA%`). `./formshot cad status` and `cad.status` say whether it is there. The engine looks in `FORMSHOT_CAD_WORKER` first, then beside the program, then in the cache. `FORMSHOT_CAD_RELEASE_URL` points the download at a mirror; `FORMSHOT_CAD_TIMEOUT` sets the per-request timeout (600 s by default; starting the worker may take 90 s).
+
+**Quality.** Chord is the largest distance between a triangle and the surface, as a fraction of the model's bounding-box diagonal; angle is in degrees.
+
+| Preset | Chord | Angle |
+| --- | --- | --- |
+| draft | 0.002 | 30 |
+| medium | 0.0005 | 20 |
+| high | 0.00015 | 12 |
+| ultra | 0.00005 | 6 |
+| custom `{chord, angle}` | above 0, at most 0.1 | 1 to 90 |
+
+**What arrives.** Assembly groups and one part per body, in metres, Z up converted like any other file; one material per colour; bodies that are the same shape share one mesh. The worker reports body colours for STEP; FormShot reads STEP face colours and IGES solid colours and names from the file itself and applies them when they can be matched to the bodies, with a warning otherwise. Parts carry `source.cad`, `cad.mesh`, `cad.quality`, `cad.unit` and `cad.up`. The file is kept in the project under `sources/` (up to 64 MiB) and in the crash journal.
+
+**Tessellating again.** `scene.retessellate {nodes?, quality}` (Scene > Re-tessellate CAD Parts) rebuilds the meshes of CAD parts from the kept source at another quality, as one undo step; each part keeps its id, name, placement, material, visibility and selection, and shared meshes stay shared. Locked parts are skipped. It runs while you wait (no progress, no cancel).
+
+**Limits.** The worker sends no progress inside the open or one body's tessellation, no face colours, no IGES colours and no instance matrices; FormShot works around the colours and derives sharing by matching tessellations. Only tested on Linux x86_64.
+
+## Hand-offs from the other Form apps
+
+| App | What it writes | How FormShot takes it |
+| --- | --- | --- |
+| FormSculpt | GoF: `<stem>.glb`, `.obj` or `.fbx` in its watched folder with a `gof.json` manifest | the GoF folder is watched; entries for `any` (or a future `formshot` target) are offered |
+| FormFabric | GoF entries from `formfabric.gof.send`; glTF, GLB and OBJ exports | as FormSculpt; models through the usual readers |
+| FormSurface | `<data>/exports/<stem>/<stem>_<map>.<ext>` map folders, in its own names or one of twelve templates, texture sets and UDIM tiles, and a `# FormSurface` OBJ | its export folder is watched; maps become document textures with roles and colour spaces on the matching materials |
+| FormCAD | GLB with its title and design unit, 3MF, STEP | as models (the title and design unit are recorded); STEP through the CAD worker |
+
+The service scans the GoF folder (`FORMSHOT_HANDOFF_GOF`, `FORMSCULPT_GOF` or `~/Formsculpt/GoF`) and FormSurface's exports (found from `FORMSHOT_HANDOFF_SURFACE`, `FORMSURFACE_DATA`, FormSurface's running service, or `~/FormSurface`) every 2 s while the window is open. Nothing that was there before the first scan is offered. Each arrival is held: the window asks Decline, Open once or Always allow <App>, and whether to add it to this document or open it as a new one; per-app choices (ask, always, block) are in Preferences > Hand-offs. File > Open a Hand-off lists everything in both places. `handoff.inspect {path, item?}` says what a file or folder is and holds; `handoff.open {path, item?, as}` brings it in as one undo step, recording `source.app` and the other hand-off keys. Outside agents use the same commands through MCP, under the same consent as every other change.
+
+Files given to FormShot when it starts (by the system or by FormPortal) arrive as `formshot://open-paths`: a `.fshot` opens, models go to the import sheet. Folders given that way are not routed yet.
+
+## In the window
+
+File > Import Model (Mod+I), a drop on the viewport or on Home, or Open a Hand-off. In a browser, files are uploaded to `/api/imports` with their sibling files (glTF buffers and images, OBJ's MTL and maps); on the desktop the real path is used. The sheet shows the probe, the options and the progress of the job; Import All applies the options to the rest of a multi-file drop. File > Reimport reads the selection's sources again; File > Recent Imports reopens one of the last eight.

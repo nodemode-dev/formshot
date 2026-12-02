@@ -1,0 +1,14 @@
+import type { ShellModule } from './shell/app-shell';
+import { mount as workspace } from './ui/workspace';
+import { mount as settings } from './shell/settings';
+import { mount as menu } from './shell/topbar';
+import { mount as dock } from './shell/dock-adapter';
+import { mount as home } from './shell/home';
+
+export const MODULES: readonly ShellModule[] = [
+  { id: 'workspace', mount: workspace },
+  { id: 'settings', mount: settings },
+  { id: 'menu', mount: menu },
+  { id: 'dock', mount: dock },
+  { id: 'home', mount: home },
+];

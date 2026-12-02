@@ -29,6 +29,7 @@
 .fsh-ws-state-meta:empty { display: none; }
 .fsh-ws-dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-pill); border: 1.5px solid var(--text-faint); background: transparent; }
 [data-state="busy"] > .fsh-ws-dot { border-color: var(--warn); }
+[data-state="moving"] > .fsh-ws-dot { border-color: var(--accent-color); background: var(--accent-color); }
 [data-state="settled"] > .fsh-ws-dot { border-color: var(--ok); background: var(--ok); }
 [data-state="paused"] > .fsh-ws-dot, [data-state="idle"] > .fsh-ws-dot { border-color: var(--text-faint); }
 [data-state="off"] > .fsh-ws-dot, [data-state="error"] > .fsh-ws-dot { border-color: var(--danger); background: var(--danger); }

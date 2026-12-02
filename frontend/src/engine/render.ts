@@ -213,7 +213,7 @@ export class RenderLoop implements ViewportEngine {
       const reply = await api.get<unknown>('/api/render/status', { timeoutMs: 8000 });
       if (gen !== this.generation) return;
       this.apply(reply, this.info.state === 'starting' ? 'converging' : this.info.state);
-      if (this.info.samples !== this.shownSamples) void this.fetchFrame(gen);
+      if (this.info.samples > 0 && this.info.samples !== this.shownSamples) void this.fetchFrame(gen);
       this.schedulePoll(this.info.state === 'converging' ? FAST_MS : SLOW_MS);
     } catch (err) {
       if (gen !== this.generation) return;

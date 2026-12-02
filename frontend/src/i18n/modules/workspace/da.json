@@ -181,5 +181,10 @@
   "{n} triangles": "{n} triangles",
   "{n}x MSAA": "{n}x MSAA",
   "{p}% resolution": "{p}% resolution",
-  "Not drawing in the window because: {reason}": "Not drawing in the window because: {reason}"
+  "Not drawing in the window because: {reason}": "Not drawing in the window because: {reason}",
+  "Moving · {scale}% resolution": "Moving · {scale}% resolution",
+  "Refining · {n} of {total} · {p}% converged": "Refining · {n} of {total} · {p}% converged",
+  "Refining · {n} of {total} · {scale}% resolution": "Refining · {n} of {total} · {scale}% resolution",
+  "Refining · {n} of {total} · {scale}% resolution · {p}% converged": "Refining · {n} of {total} · {scale}% resolution · {p}% converged",
+  "Settled · {n} samples · {p}% converged": "Settled · {n} samples · {p}% converged"
 }

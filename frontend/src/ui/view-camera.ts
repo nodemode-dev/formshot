@@ -23,6 +23,7 @@ export class ViewCamera {
   aspect = 16 / 9;
   private holding = 0;
   private readonly fns = new Set<() => void>();
+  private readonly interactionFns = new Set<(active: boolean) => void>();
   private readonly sendPose: (p: Pose) => void;
   private readonly sendFocal: (f: number) => void;
 
@@ -103,7 +104,10 @@ export class ViewCamera {
     this.setPose(frameBounds(this.pose, min, max, this.fovY, this.aspect));
   }
 
+  onInteraction(fn: (active: boolean) => void): () => void { this.interactionFns.add(fn); return () => { this.interactionFns.delete(fn); }; }
+
   interaction(active: boolean): void {
+    for (const fn of this.interactionFns) fn(active);
     void this.quiet(INTERACTION, { active });
     if (!active) void this.quiet(BARRIER, {});
   }

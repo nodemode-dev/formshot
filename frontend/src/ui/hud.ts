@@ -34,19 +34,24 @@ export function hud(i: HudInput): HudOutput {
     return { key: 'off', label: t('Engine not available'), meta: '', noteTitle: t('The engine is not available'), noteText: s.state === 'unavailable' ? s.message : i.clientReason };
   }
   if (i.mode !== 'rendered') return rasterHud(i);
-  const scale = s.resolutionScale !== null && s.resolutionScale < 1 ? t('{p}% resolution', { p: pct(s.resolutionScale) }) : '';
-  const meta = [...new Set([s.device, s.backend].filter(Boolean)), scale, t(i.engineLabel)].filter(Boolean).join(' · ');
+  const meta = [...new Set([s.device, s.backend].filter(Boolean)), t(i.engineLabel)].filter(Boolean).join(' · ');
   const out = (key: string, label: string, noteTitle = '', noteText = ''): HudOutput => ({ key, label, meta, noteTitle, noteText });
   if (i.paused || s.state === 'paused') return out('paused', s.samples > 0 ? t('Paused · {n} samples', { n: s.samples }) : t('Paused'));
   if (s.state === 'error') return out('error', t('Render stopped'), t('The render stopped'), s.message);
   if (s.state === 'starting' || i.client === 'connecting') return out('busy', t('Starting'));
   if (s.state === 'idle' || s.state === 'suspended') return out('idle', t('Stopped'));
-  const conv = s.converged !== null && s.converged < 1 ? s.converged : null;
-  if (s.regime === 'moving') return out('busy', t('Moving'));
-  if (s.state === 'settled' || s.regime === 'settled') return out('settled', t('Settled · {n} samples', { n: s.samples }));
-  if (conv !== null && s.target > 0) return out('busy', t('Refining · {n} of {total} · {p}%', { n: s.samples, total: s.target, p: pct(conv) }));
-  if (s.target > 0) return out('busy', t('Refining · {n} of {total}', { n: s.samples, total: s.target }));
-  return out('busy', t('Refining · {n} samples', { n: s.samples }));
+  const scale = s.resolutionScale !== null && s.resolutionScale < 0.995 ? pct(s.resolutionScale) : null;
+  const conv = s.converged !== null && s.converged > 0 ? pct(s.converged) : null;
+  if (s.regime === 'moving') return out('moving', scale ? t('Moving · {scale}% resolution', { scale }) : t('Moving'));
+  if (s.state === 'settled' || s.regime === 'settled') {
+    return out('settled', conv ? t('Settled · {n} samples · {p}% converged', { n: s.samples, p: conv }) : t('Settled · {n} samples', { n: s.samples }));
+  }
+  const vars = { n: s.samples, total: s.target, scale: scale ?? '', p: conv ?? '' };
+  if (s.target <= 0) return out('busy', t('Refining · {n} samples', vars));
+  if (scale && conv) return out('busy', t('Refining · {n} of {total} · {scale}% resolution · {p}% converged', vars));
+  if (scale) return out('busy', t('Refining · {n} of {total} · {scale}% resolution', vars));
+  if (conv) return out('busy', t('Refining · {n} of {total} · {p}% converged', vars));
+  return out('busy', t('Refining · {n} of {total}', vars));
 }
 
 function rasterHud(i: HudInput): HudOutput {

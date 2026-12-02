@@ -187,6 +187,8 @@ export function mountViewport(ws: Workspace): ViewportControls {
       overlay = new Overlay(q<HTMLCanvasElement>(root, '.fsh-ws-vp-canvas.is-overlay'), view);
       gizmo = new GizmoControl(ws, view, raster, overlay);
       const ov = overlay, gz = gizmo;
+      gz.interacting = (active) => engine.setInteraction?.(active);
+      camera.onInteraction((active) => engine.setInteraction?.(active));
       sizeFns.push((w, h, dpr) => ov.setSize(w, h, dpr));
       camera.onChange(() => ov.invalidate());
       view.onChange((what) => { if (what === 'guides') ov.invalidate(); });

@@ -14,6 +14,7 @@ const END_GROUP = 'history.end_group';
 export class GizmoControl {
   readonly gizmo = new Gizmo();
   note = '';
+  interacting: (active: boolean) => void = () => undefined;
   private chain: Promise<unknown> = Promise.resolve();
   private busy = false;
   private pending: { id: string; transform: unknown }[] | null = null;
@@ -98,6 +99,7 @@ export class GizmoControl {
       this.started = true;
       this.grouped = this.gizmo.targets().length > 1 && this.ws.canRun(BEGIN_GROUP) && this.ws.canRun(END_GROUP);
       if (this.grouped) this.enqueue(() => this.quiet(BEGIN_GROUP, {}));
+      this.interacting(true);
       if (this.ws.canRun(INTERACTION)) this.enqueue(() => this.quiet(INTERACTION, { active: true }));
     }
     for (const tg of this.gizmo.targets()) {
@@ -127,6 +129,7 @@ export class GizmoControl {
     if (this.grouped) this.enqueue(() => this.quiet(END_GROUP, {}));
     this.enqueue(() => this.quiet(BARRIER, {}));
     if (this.ws.canRun(INTERACTION)) this.enqueue(() => this.quiet(INTERACTION, { active: false }));
+    this.interacting(false);
     this.enqueue(async () => {
       this.raster.hold(false);
       await this.ws.client.refresh();

@@ -1,5 +1,6 @@
 use crate::command::{ChangeLevel, TABLE};
 use crate::material::{SurfaceParams, TextureRef};
+use crate::slots::MaterialInput;
 use crate::node::{Light, RayVisibility};
 use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
 use serde::Serialize;
@@ -26,6 +27,7 @@ const MERGEABLE: &[&str] = &[
     "scene.set_cutaway",
     "scene.set_pivot",
     "material.set_params",
+    "material.set_slot",
     "camera.set",
     "environment.set",
     "ground.set",
@@ -266,13 +268,96 @@ fn mesh_schema() -> Value {
     )
 }
 
+fn type_ids() -> Vec<&'static str> {
+    crate::types::material_types().iter().map(|t| t.id).collect()
+}
+
+fn input_names(slottable: bool) -> Vec<&'static str> {
+    MaterialInput::ALL.iter().filter(|i| !slottable || i.slottable()).map(|i| i.name()).collect()
+}
+
+fn projection_schema() -> Value {
+    json!({"oneOf": [
+        {"type": "object", "properties": {"kind": {"const": "uv"}, "set": {"type": "integer", "minimum": 0, "maximum": 3, "default": 0}}, "required": ["kind"]},
+        {"type": "object", "properties": {"kind": {"const": "box"}, "blend": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5}}, "required": ["kind"]},
+        {"type": "object", "properties": {"kind": {"const": "planar"}}, "required": ["kind"]},
+        {"type": "object", "properties": {"kind": {"const": "cylindrical"}}, "required": ["kind"]},
+        {"type": "object", "properties": {"kind": {"const": "spherical"}}, "required": ["kind"]}
+    ], "description": "Coordinate source: a uv set, or a projection of the object-space position in metres"})
+}
+
+fn uv_transform_schema() -> Value {
+    let pair = |d: &str, v: f32| json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "default": [v, v], "description": d});
+    obj(
+        vec![
+            ("offset", pair("Added after rotation", 0.0)),
+            ("scale", pair("Repeats per uv unit, or per metre for projections", 1.0)),
+            ("rotation", json!({"type": "number", "default": 0.0, "description": "Radians, counter-clockwise"})),
+            ("space", str_enum(&["object", "world"], "Space projections read positions in")),
+        ],
+        &[],
+    )
+}
+
+fn colour_space_schema() -> Value {
+    opt(str_enum(&["srgb", "linear", "acescg", "data"], "Colour space; by default sRGB for colour inputs and data otherwise"))
+}
+
+fn slot_schema() -> Value {
+    obj(
+        vec![
+            ("texture", key("Document texture")),
+            ("projection", projection_schema()),
+            ("transform", uv_transform_schema()),
+            ("wrap", str_enum(&["repeat", "clamp", "mirror"], "Wrapping outside 0..1")),
+            ("filter", str_enum(&["nearest", "bilinear", "trilinear"], "Filtering")),
+            ("colour_space", colour_space_schema()),
+            ("channel", str_enum(&["rgb", "r", "g", "b", "a", "luminance"], "Channel a number input reads (rgb reads the luminance)")),
+            ("range", json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "default": [0.0, 1.0], "description": "Number inputs: value = range[0] + t * (range[1] - range[0])"})),
+            ("invert", boolean("t = 1 - t before the range")),
+            ("multiply", boolean("Multiply by the input's constant value")),
+            ("strength", json!({"type": "number", "description": "Normal: tangent xy scale; bump: metres of height per unit; displacement: metres per unit"})),
+            ("flip_y", boolean("Normal map green points down (DirectX)")),
+            ("fallback", opt(json!({"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "RGBA used when the image is missing; the input's constant when null"}))),
+        ],
+        &[],
+    )
+}
+
+fn graph_schema() -> Value {
+    let sock = json!({"type": "array", "prefixItems": [{"type": "integer", "minimum": 1}, {"type": "string"}], "minItems": 2, "maxItems": 2, "description": "[node id, socket name]"});
+    let kinds: Vec<&str> = crate::graph::graph_kinds().iter().map(|k| k.id).collect();
+    obj(
+        vec![
+            (
+                "nodes",
+                json!({"type": "object", "description": "Nodes by id (decimal string); settings sit beside kind (see material.node_kinds)",
+                    "additionalProperties": {"type": "object", "properties": {
+                        "kind": {"type": "string", "enum": kinds},
+                        "inputs": {"type": "object", "description": "Values of unlinked inputs: a number or [r, g, b]"},
+                        "position": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                        "label": {"type": "string"}
+                    }, "required": ["kind"]}}),
+            ),
+            ("links", json!({"type": "array", "items": {"type": "object", "properties": {"from": sock, "to": sock}, "required": ["from", "to"]}})),
+            (
+                "outputs",
+                json!({"type": "object", "description": "Material input driven by an output socket", "propertyNames": {"enum": input_names(false)}, "additionalProperties": sock}),
+            ),
+        ],
+        &[],
+    )
+}
+
 fn material_schema() -> Value {
     obj(
         vec![
             ("name", string("Display name")),
-            ("type_id", string("Catalogue type: generic, plastic, metal, glass, paint, ...")),
+            ("type_id", string("Material type id (material.types): generic, plastic, metal, glass, paint, ...")),
             ("params", describe(block::<SurfaceParams>(), "Surface parameters")),
             ("textures", keys("Texture keys")),
+            ("slots", json!({"type": "object", "description": "Texture slots by input", "propertyNames": {"enum": input_names(true)}, "additionalProperties": slot_schema()})),
+            ("graph", opt(describe(graph_schema(), "Node graph"))),
         ],
         &[],
     )
@@ -385,12 +470,45 @@ fn schema(name: &str) -> Value {
         ),
         "mesh.add" => obj(vec![("key", key("Key; allocated when absent")), ("mesh", mesh_schema())], &["mesh"]),
         "mesh.remove" => obj(vec![("key", key("Mesh"))], &["key"]),
-        "material.create" => obj(vec![("key", key("Key; allocated when absent")), ("material", material_schema())], &[]),
+        "material.create" => obj(
+            vec![
+                ("key", key("Key; allocated when absent")),
+                ("material", material_schema()),
+                ("type", str_enum(&type_ids(), "Start from this material type's preset (ignores material)")),
+                ("name", string("Name; the type's name when absent")),
+            ],
+            &[],
+        ),
+        "material.set_slot" => obj(
+            vec![
+                ("key", key("Material (alias: material)")),
+                ("input", str_enum(&input_names(true), "Input the texture drives")),
+                ("slot", describe(slot_schema(), "Only the slot fields to change; a new slot starts from the defaults")),
+                ("path", string("Image file to add as a new texture in the same step (instead of slot.texture)")),
+                ("colour_space", string("Colour-space hint for the new texture")),
+            ],
+            &["key", "input"],
+        ),
+        "material.clear_slot" => obj(
+            vec![("key", key("Material (alias: material)")), ("input", str_enum(&input_names(true), "Input"))],
+            &["key", "input"],
+        ),
+        "material.set_graph" => obj(
+            vec![("key", key("Material (alias: material)")), ("graph", opt(describe(graph_schema(), "The whole graph; null removes it")))],
+            &["key", "graph"],
+        ),
         "material.set_params" => obj(
             vec![("key", key("Material")), ("values", describe(block::<SurfaceParams>(), "Only the parameters to change"))],
             &["key", "values"],
         ),
-        "material.set_type" => obj(vec![("key", key("Material")), ("type_id", string("Catalogue type id"))], &["key", "type_id"]),
+        "material.set_type" => obj(
+            vec![
+                ("key", key("Material (alias: material)")),
+                ("type_id", string("Material type id (alias: type); see material.types")),
+                ("keep", json!({"type": "boolean", "default": true, "description": "Keep parameters and graph; false resets them to the type's preset"})),
+            ],
+            &["key", "type_id"],
+        ),
         "material.assign" => obj(
             vec![("ids", keys("Nodes; every part beneath is assigned")), ("material", opt(key("Material; null for default")))],
             &["ids"],

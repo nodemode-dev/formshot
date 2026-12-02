@@ -2,6 +2,7 @@
 //! buffers, accumulation, WGSL modules and the engine API shaped like fsh-render-cpu's.
 
 mod accum;
+mod bsdf_tables;
 mod context;
 mod emissive;
 mod env;
@@ -19,6 +20,7 @@ mod sky;
 pub mod validate;
 
 pub use accum::{film_layout_entries, rows_per_band, Accumulator, GpuFramebuffer};
+pub use bsdf_tables::BsdfTables;
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
 pub use emissive::{instance_inputs, EmissiveTable};
 pub use env::{build_environment, EnvTables};

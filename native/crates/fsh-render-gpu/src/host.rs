@@ -6,6 +6,7 @@ use fsh_materials::SurfaceInputs;
 use fsh_render_cpu::{surface_inputs, EnvImage, IntegratorSettings, PixelFilter};
 use fsh_scene::{BackgroundMode, Mesh, Projection, RayVisibility, RenderCamera, RenderSnapshot, SurfaceParams};
 
+use crate::bsdf_tables::BsdfTables;
 use crate::emissive::EmissiveTable;
 use crate::env::{build_environment, EnvTables};
 use crate::error::Result;
@@ -53,6 +54,8 @@ pub struct HostScene {
     pub tables: Vec<f32>,
     /// Floats of `tables` before the emissive block (the part a light-only update keeps).
     pub tables_fixed: usize,
+    /// Float offsets of the BSDF energy tables in `tables`: conductor, conductor average, dielectric, sheen.
+    pub bsdf_offsets: [u32; 4],
     /// Float offset of the emissive block, `NONE` without one.
     pub emissive_offset: u32,
     /// Sobol direction numbers.
@@ -239,7 +242,7 @@ impl HostScene {
             .collect();
         let instances = instance_records(snap, &bvh, &instance_ids, &vertex_bases);
         let materials = build_materials(snap);
-        let (env, sun, tables) = Self::environment(snap, image);
+        let (env, sun, tables, bsdf_offsets) = Self::environment(snap, image);
         let tables_fixed = tables.len();
         let mut s = Self {
             bvh,
@@ -259,6 +262,7 @@ impl HostScene {
             emissive_lights: settings.emissive_lights,
             tables,
             tables_fixed,
+            bsdf_offsets,
             emissive_offset: NONE,
             sobol: sobol_table(),
             frame: Frame::default(),
@@ -291,11 +295,13 @@ impl HostScene {
         Ok((Scene::new(accel)?, ids))
     }
 
-    fn environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvTables, Option<LampSpec>, Vec<f32>) {
+    fn environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvTables, Option<LampSpec>, Vec<f32>, [u32; 4]) {
         let (env, sun) = build_environment(snap, image);
-        let mut tables = Vec::with_capacity(env.float_len());
+        let bsdf = BsdfTables::build();
+        let mut tables = Vec::with_capacity(env.float_len() + bsdf.len());
         env.append(&mut tables);
-        (env, sun, tables)
+        let offsets = bsdf.append_to(&mut tables);
+        (env, sun, tables, offsets)
     }
 
     /// Light records, never empty (a zeroed record stands in when there is no lamp).
@@ -336,9 +342,10 @@ impl HostScene {
 
     /// Redoes the environment tables, the emissive table and the light table.
     pub fn update_lighting(&mut self, snap: &RenderSnapshot, image: Option<&EnvImage>) {
-        let (env, sun, tables) = Self::environment(snap, image);
+        let (env, sun, tables, bsdf_offsets) = Self::environment(snap, image);
         self.env = env;
         self.sun = sun;
+        self.bsdf_offsets = bsdf_offsets;
         self.tables_fixed = tables.len();
         self.tables = tables;
         self.relight(snap);
@@ -409,10 +416,7 @@ impl HostScene {
         f.node_count = self.nodes.len() as u32;
         f.triangle_count = self.triangles.len() as u32;
         f.stack_bound = self.bvh.stack_bound;
-        f.bsdf_cond = NONE;
-        f.bsdf_cond_avg = NONE;
-        f.bsdf_diel = NONE;
-        f.bsdf_sheen = NONE;
+        BsdfTables::set_frame(self.bsdf_offsets, f);
     }
 }
 

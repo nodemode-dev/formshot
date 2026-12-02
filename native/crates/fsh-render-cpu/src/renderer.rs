@@ -15,6 +15,7 @@ use crate::error::{RenderError, Result};
 use crate::film::{instance_rect, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, TILE};
 use crate::geometry::Geometry;
 use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
+use crate::emissive::EmissiveSet;
 use crate::lights::{Lamp, LightSet};
 use crate::sky::{studio_radiance, SkyModel};
 
@@ -116,6 +117,7 @@ pub struct Renderer {
     lights: LightSet,
     env: EnvMap,
     env_image: Option<EnvImage>,
+    sun: Option<Lamp>,
     camera: CameraModel,
     style: ImageStyle,
     settings: IntegratorSettings,
@@ -171,7 +173,7 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
     }
 }
 
-fn build_lights(snap: &RenderSnapshot, env: &EnvMap, sun: Option<Lamp>) -> LightSet {
+fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>) -> LightSet {
     let mut lamps: Vec<Lamp> = snap.lights.iter().filter_map(Lamp::from_render).collect();
     if let Some(s) = sun {
         lamps.push(s);
@@ -182,7 +184,8 @@ fn build_lights(snap: &RenderSnapshot, env: &EnvMap, sun: Option<Lamp>) -> Light
         (snap.bounds.centroid(), (snap.bounds.diagonal().length() * 0.5).max(1.0e-3))
     };
     let env_power = (!env.is_black()).then(|| env.power());
-    LightSet::new(lamps, env_power, centre, radius)
+    let tris = if emissive { EmissiveSet::build(geo, centre, radius) } else { EmissiveSet::default() };
+    LightSet::new(lamps, tris, env_power, centre, radius)
 }
 
 impl Renderer {
@@ -210,8 +213,8 @@ impl Renderer {
             let (env, sun) = build_environment(&snapshot, None, par);
             Ok((g, env, sun))
         })?;
-        let lights = build_lights(&snapshot, &env, sun);
         let settings = IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() };
+        let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun);
         Ok(Self {
             camera: CameraModel::new(&snapshot.camera, width, height),
             style: snapshot.image,
@@ -221,6 +224,7 @@ impl Renderer {
             lights,
             env,
             env_image: None,
+            sun,
             settings,
             adaptive: AdaptiveSettings::default(),
             width,
@@ -236,8 +240,9 @@ impl Renderer {
     pub fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
         let geometry = self.exec.run(|par| Geometry::build(&snapshot, Some(&self.geometry), par))?;
         let (env, sun) = self.exec.run(|par| build_environment(&snapshot, self.env_image.as_ref(), par));
-        self.lights = build_lights(&snapshot, &env, sun);
+        self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun);
         self.env = env;
+        self.sun = sun;
         self.geometry = geometry;
         self.style = snapshot.image;
         self.settings.max_bounces = snapshot.render.max_bounces;
@@ -258,9 +263,14 @@ impl Renderer {
     pub fn set_environment_image(&mut self, image: Option<EnvImage>) {
         self.env_image = image;
         let (env, sun) = self.exec.run(|par| build_environment(&self.snapshot, self.env_image.as_ref(), par));
-        self.lights = build_lights(&self.snapshot, &env, sun);
+        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &env, sun);
         self.env = env;
+        self.sun = sun;
         self.reset();
+    }
+
+    fn rebuild_lights(&mut self) {
+        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &self.env, self.sun);
     }
 
     /// Moves the camera without rebuilding anything; resets accumulation.
@@ -276,7 +286,11 @@ impl Renderer {
 
     /// Changes integrator settings; resets accumulation.
     pub fn set_settings(&mut self, settings: IntegratorSettings) {
+        let relight = settings.emissive_lights != self.settings.emissive_lights;
         self.settings = settings;
+        if relight {
+            self.rebuild_lights();
+        }
         self.reset();
     }
 
@@ -373,6 +387,7 @@ impl Renderer {
         }
         self.geometry.refresh_materials(&snapshot);
         self.snapshot = snapshot;
+        self.rebuild_lights();
         Ok(true)
     }
 

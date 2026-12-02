@@ -9,7 +9,17 @@ use crate::camera::{CameraModel, PixelFilter};
 use crate::env::EnvMap;
 use crate::film::NO_INSTANCE;
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
-use crate::lights::LightSet;
+use crate::lights::{LightChoice, LightSet};
+
+#[derive(Clone, Copy, Debug)]
+struct LightSample {
+    wi: Vec3,
+    radiance: Rgb,
+    pdf: f32,
+    delta: bool,
+    target: Option<Vec3>,
+    shadows: bool,
+}
 
 /// Path tracing controls.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,6 +38,8 @@ pub struct IntegratorSettings {
     pub pixel_filter: PixelFilter,
     /// Sampler seed.
     pub seed: u32,
+    /// Samples emissive triangles as lights (with MIS against BSDF sampling); off leaves them to BSDF sampling.
+    pub emissive_lights: bool,
 }
 
 impl Default for IntegratorSettings {
@@ -40,6 +52,7 @@ impl Default for IntegratorSettings {
             roughness_floor: 0.3,
             pixel_filter: PixelFilter::default(),
             seed: 0,
+            emissive_lights: true,
         }
     }
 }
@@ -100,6 +113,38 @@ impl Ctx<'_> {
         *l += c;
     }
 
+    fn sample_light(&self, choice: LightChoice, p: Vec3, u: Vec2) -> Option<LightSample> {
+        match choice {
+            LightChoice::Env => self.env.sample(u).map(|es| LightSample {
+                wi: es.wi,
+                radiance: es.radiance,
+                pdf: es.pdf,
+                delta: false,
+                target: None,
+                shadows: true,
+            }),
+            LightChoice::Lamp(i) => {
+                let lamp = &self.lights.lamps[i];
+                lamp.sample(p, u).map(|ls| LightSample {
+                    wi: ls.wi,
+                    radiance: ls.radiance,
+                    pdf: ls.pdf,
+                    delta: ls.delta,
+                    target: ls.target,
+                    shadows: lamp.shadows,
+                })
+            }
+            LightChoice::Emissive(k) => self.lights.emissive.sample(self.geo, k, 1.0, p, u).map(|es| LightSample {
+                wi: es.wi,
+                radiance: es.radiance,
+                pdf: es.pdf,
+                delta: false,
+                target: Some(es.target),
+                shadows: true,
+            }),
+        }
+    }
+
     fn catcher_ratio(&self, sp: &PixelSampler, vertex: u32, p: Vec3, rays: &mut u64) -> f32 {
         let up = Vec3::Y;
         let mut lit = 0.0f32;
@@ -118,15 +163,14 @@ impl Ctx<'_> {
             }
         }
         let base = CATCHER_DIM + vertex * 4;
-        if let Some((i, pl)) = self.lights.pick_lamp(sp.get_1d(base)) {
-            let lamp = &self.lights.lamps[i];
-            if let Some(ls) = lamp.sample(p, sp.get_2d(base + 1)) {
+        if let Some((choice, pl)) = self.lights.pick_lamp(sp.get_1d(base)) {
+            if let Some(ls) = self.sample_light(choice, p, sp.get_2d(base + 1)) {
                 let cos = ls.wi.y;
                 if cos > 0.0 && ls.pdf > 0.0 {
                     let c = ls.radiance.luminance() * cos / (ls.pdf * pl);
                     if c.is_finite() && c > 0.0 {
                         total += c;
-                        let visible = if lamp.shadows {
+                        let visible = if ls.shadows {
                             *rays += 1;
                             let r = match ls.target {
                                 Some(q) => Ray::spawn_to(p, up, q),
@@ -332,7 +376,14 @@ impl Ctx<'_> {
             }
             let e = bsdf.emission(wo);
             if !e.is_black() {
-                self.add(&mut l, t * e, arrive_direct, rr_scale);
+                let w = match self.lights.emissive.index_of(h.instance_id, h.prim) {
+                    Some(k) if !prev_delta => {
+                        let dist = (surf.p - ray.origin).length();
+                        power_heuristic(1.0, prev_pdf, 1.0, self.lights.emissive.pdf(k, self.lights.emissive_prob(), dist, dir))
+                    }
+                    _ => 1.0,
+                };
+                self.add(&mut l, t * e * w, arrive_direct, rr_scale);
             }
             if bounces >= s.max_bounces {
                 break;
@@ -341,13 +392,7 @@ impl Ctx<'_> {
             if !bsdf.is_delta_only() {
                 if let Some((choice, psel)) = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT))) {
                     let u = sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT));
-                    let sampled = match choice {
-                        None => self.env.sample(u).map(|es| (es.wi, es.radiance, es.pdf * psel, false, None, true)),
-                        Some(i) => {
-                            let lamp = &self.lights.lamps[i];
-                            lamp.sample(surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, lamp.shadows))
-                        }
-                    };
+                    let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows));
                     if let Some((wi, li, pdf_l, delta, target, shadows)) = sampled {
                         if pdf_l > 0.0 && !li.is_black() {
                             let (f, pdf_b) = bsdf.eval(wo, wi);

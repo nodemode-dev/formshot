@@ -3,6 +3,8 @@ use fsh_core::sampling::{concentric_disk, uniform_cone, uniform_cone_pdf};
 use fsh_core::{Frame, Ray, Rgb, Vec2, Vec3};
 use fsh_scene::{RenderLight, RenderLightShape};
 
+use crate::emissive::EmissiveSet;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Shape {
     Rect { centre: Vec3, u: Vec3, v: Vec3, normal: Vec3, area: f32 },
@@ -308,21 +310,42 @@ fn sphere_hit(o: Vec3, d: Vec3, c: Vec3, r: f32) -> Option<f32> {
     }
 }
 
-/// All analytic lamps with a selection distribution (environment included as slot `lamps.len()` when present).
+/// What one light-selection draw chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LightChoice {
+    Env,
+    Lamp(usize),
+    Emissive(usize),
+}
+
+/// All lights with a selection distribution: the environment first (probability `env_prob`), then one slot per
+/// lamp, then one slot for the whole emissive-triangle group, inside which a triangle is chosen by power.
 pub(crate) struct LightSet {
     pub lamps: Vec<Lamp>,
+    pub emissive: EmissiveSet,
     cdf: Vec<f32>,
     probs: Vec<f32>,
     env_prob: f32,
 }
 
+fn rescale(u: f32, lo: f32, width: f32) -> f32 {
+    if width > 0.0 {
+        ((u - lo) / width).clamp(0.0, ONE_MINUS_EPSILON)
+    } else {
+        0.5
+    }
+}
+
+const ONE_MINUS_EPSILON: f32 = 1.0 - f32::EPSILON / 2.0;
+
 impl LightSet {
-    pub(crate) fn new(lamps: Vec<Lamp>, env_power: Option<f32>, centre: Vec3, radius: f32) -> Self {
+    pub(crate) fn new(lamps: Vec<Lamp>, emissive: EmissiveSet, env_power: Option<f32>, centre: Vec3, radius: f32) -> Self {
         let mut w: Vec<f32> = lamps
             .iter()
             .map(|l| if l.lights_surfaces { l.importance(centre, radius).max(0.0) } else { 0.0 })
             .map(|x| if x.is_finite() { x } else { 0.0 })
             .collect();
+        w.push(if emissive.is_empty() { 0.0 } else { emissive.importance.max(0.0) });
         let lamp_sum: f32 = w.iter().sum();
         let env_prob = match env_power {
             Some(e) if lamp_sum > 0.0 => (e / (e + lamp_sum)).clamp(0.2, 0.8),
@@ -341,7 +364,7 @@ impl LightSet {
             acc += *x;
             cdf.push(acc);
         }
-        Self { lamps, cdf, probs: w, env_prob }
+        Self { lamps, emissive, cdf, probs: w, env_prob }
     }
 
     pub(crate) fn env_prob(&self) -> f32 {
@@ -349,48 +372,62 @@ impl LightSet {
     }
 
     pub(crate) fn lamp_prob(&self, i: usize) -> f32 {
-        self.probs.get(i).copied().unwrap_or(0.0)
+        if i < self.lamps.len() {
+            self.probs[i]
+        } else {
+            0.0
+        }
     }
 
-    /// Picks the environment (`None`) or a lamp index; returns the choice and its probability.
-    pub(crate) fn pick(&self, u: f32) -> Option<(Option<usize>, f32)> {
-        if u < self.env_prob {
-            return Some((None, self.env_prob));
-        }
-        let lamp_total = *self.cdf.last()?;
-        if !(lamp_total > 0.0) {
+    /// Probability of choosing the emissive group (before the per-triangle choice).
+    pub(crate) fn emissive_prob(&self) -> f32 {
+        self.probs.get(self.lamps.len()).copied().unwrap_or(0.0)
+    }
+
+    /// Selection probabilities: environment, then each lamp, then the emissive group.
+    pub(crate) fn table(&self) -> (f32, &[f32], &[f32]) {
+        (self.env_prob, &self.probs, &self.cdf)
+    }
+
+    fn slot(&self, t: f32, total: f32) -> Option<(LightChoice, f32, f32)> {
+        let n = if self.emissive.is_empty() { self.lamps.len() } else { self.probs.len() };
+        if n == 0 {
             return None;
         }
-        let t = (u - self.env_prob).max(0.0);
-        let k = self.cdf.partition_point(|&c| c <= t).clamp(1, self.probs.len()) - 1;
-        let mut k = k;
-        while k + 1 < self.probs.len() && !(self.probs[k] > 0.0) {
+        let mut k = self.cdf.partition_point(|&c| c <= t).clamp(1, n) - 1;
+        while k + 1 < n && self.probs[k] <= 0.0 {
             k += 1;
         }
         let p = self.probs[k];
-        if p > 0.0 {
-            Some((Some(k), p))
-        } else {
-            None
-        }
-    }
-
-    /// Picks a lamp only (for the catcher probe), with its probability among lamps.
-    pub(crate) fn pick_lamp(&self, u: f32) -> Option<(usize, f32)> {
-        let lamp_total = *self.cdf.last()?;
-        if !(lamp_total > 0.0) {
+        if p <= 0.0 || p.is_nan() {
             return None;
         }
-        let t = u * lamp_total;
-        let mut k = self.cdf.partition_point(|&c| c <= t).clamp(1, self.probs.len()) - 1;
-        while k + 1 < self.probs.len() && !(self.probs[k] > 0.0) {
-            k += 1;
+        let ur = rescale(t, self.cdf[k], p);
+        if k < self.lamps.len() {
+            return Some((LightChoice::Lamp(k), p / total, ur));
         }
-        let p = self.probs[k] / lamp_total;
-        if p > 0.0 {
-            Some((k, p))
-        } else {
-            None
+        let (tri, pt) = self.emissive.pick(ur)?;
+        Some((LightChoice::Emissive(tri), p / total * pt, ur))
+    }
+
+    /// One light from `u`: the choice and its total probability (for a triangle, group times triangle).
+    pub(crate) fn pick(&self, u: f32) -> Option<(LightChoice, f32)> {
+        if u < self.env_prob {
+            return Some((LightChoice::Env, self.env_prob));
         }
+        let lamp_total = *self.cdf.last()?;
+        if lamp_total <= 0.0 || lamp_total.is_nan() {
+            return None;
+        }
+        self.slot((u - self.env_prob).max(0.0), 1.0).map(|(c, p, _)| (c, p))
+    }
+
+    /// A lamp or emissive triangle only (for the catcher probe), with its probability among them.
+    pub(crate) fn pick_lamp(&self, u: f32) -> Option<(LightChoice, f32)> {
+        let lamp_total = *self.cdf.last()?;
+        if lamp_total <= 0.0 || lamp_total.is_nan() {
+            return None;
+        }
+        self.slot(u * lamp_total, lamp_total).map(|(c, p, _)| (c, p))
     }
 }

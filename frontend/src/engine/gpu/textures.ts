@@ -195,6 +195,7 @@ export class TextureFeed {
     let changed = false;
     const byPath = new Map<string, Listed[]>();
     for (const e of list) byPath.set(e.path, [...(byPath.get(e.path) ?? []), e]);
+    for (const path of [...this.tags.keys()]) if (!byPath.has(path)) this.tags.delete(path);
     for (const [path, entries] of byPath) {
       if (this.closed) return changed;
       const todo = entries.filter((e) => e.state === 'pending');

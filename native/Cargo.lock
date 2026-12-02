@@ -219,7 +219,9 @@ dependencies = [
  "fsh-format",
  "fsh-io",
  "fsh-render-cpu",
+ "fsh-render-gpu",
  "fsh-scene",
+ "pollster",
  "serde_json",
 ]
 
@@ -300,8 +302,20 @@ dependencies = [
 name = "fsh-wasm"
 version = "0.2.0"
 dependencies = [
+ "bytemuck",
  "fsh-commands",
+ "fsh-core",
+ "fsh-format",
+ "fsh-io",
+ "fsh-render-cpu",
+ "fsh-render-gpu",
+ "fsh-scene",
+ "js-sys",
+ "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
 ]
 
 [[package]]

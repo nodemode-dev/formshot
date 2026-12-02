@@ -57,6 +57,8 @@ pub struct MaterialType {
     pub needs_graph: bool,
     /// Graph a new material of this type starts with.
     pub graph: Option<MaterialGraph>,
+    /// A graph the user may switch on (the brushed bump of brushed metal); a new material does not start with it.
+    pub optional_graph: Option<MaterialGraph>,
 }
 
 impl MaterialType {
@@ -81,6 +83,7 @@ impl MaterialType {
                 v
             }).collect::<Vec<_>>(),
             "graph": self.graph.as_ref().and_then(|g| serde_json::to_value(g).ok()).unwrap_or(Value::Null),
+            "optional_graph": self.optional_graph.as_ref().and_then(|g| serde_json::to_value(g).ok()).unwrap_or(Value::Null),
         })
     }
 }
@@ -232,6 +235,21 @@ fn wood_graph() -> MaterialGraph {
     )
 }
 
+fn brushed_graph() -> MaterialGraph {
+    let mut g = MaterialGraph::new();
+    let lines = g.add(
+        GraphNode::new(GraphOp::Brushed { seed: 0 })
+            .with("scale", SocketValue::Float(1000.0))
+            .with("length", SocketValue::Float(0.02))
+            .with("strength", SocketValue::Float(1.0)),
+    );
+    let bump = g.add(GraphNode::new(GraphOp::Bump {}).with("strength", SocketValue::Float(3.0e-5)));
+    g.link(lines, "value", bump, "height");
+    g.output(MaterialInput::Normal, bump, "normal");
+    g.nodes.entry(bump).and_modify(|n| n.position = [240.0, 0.0]);
+    g
+}
+
 fn marble_graph() -> MaterialGraph {
     pattern_graph(
         GraphNode::new(GraphOp::Marble { seed: 0 })
@@ -266,6 +284,7 @@ fn build() -> Vec<MaterialType> {
         shown,
         needs_graph: graph.is_some(),
         graph,
+        optional_graph: None,
     };
     vec![
         t("generic", "Generic", "Generic", d(), GENERIC, None),
@@ -286,14 +305,17 @@ fn build() -> Vec<MaterialType> {
             None,
         ),
         t("metal", "Metal", "Metal", metal, METAL_PAGE, None),
-        t(
-            "metal_brushed",
-            "Brushed metal",
-            "Metal",
-            SurfaceParams { specular_roughness: 0.3, specular_roughness_anisotropy: 0.7, ..metal },
-            METAL_PAGE,
-            None,
-        ),
+        MaterialType {
+            optional_graph: Some(brushed_graph()),
+            ..t(
+                "metal_brushed",
+                "Brushed metal",
+                "Metal",
+                SurfaceParams { specular_roughness: 0.3, specular_roughness_anisotropy: 0.7, ..metal },
+                METAL_PAGE,
+                None,
+            )
+        },
         t(
             "paint",
             "Paint",

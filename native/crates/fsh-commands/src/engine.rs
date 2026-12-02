@@ -1212,7 +1212,7 @@ impl StillJob {
         }
         let seconds = t1.elapsed().as_secs_f64();
         let image = r.develop(self.denoise.then_some(1.0))?;
-        Ok((image, r.stats().samples, rays, seconds))
+        Ok((image, r.stats().samples, rays.max(r.stats().rays), seconds))
     }
 
     fn run(self, failed: &mut device::Failed, progress: &mut dyn FnMut(u32, u32)) -> Result<StillOut> {

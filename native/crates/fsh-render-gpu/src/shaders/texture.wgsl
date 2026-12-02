@@ -4,6 +4,7 @@
 const TEX_SPACE_SRGB: u32 = 0u;
 const TEX_SPACE_LINEAR: u32 = 1u;
 const TEX_STORAGE_RGBA8: u32 = 0u;
+const TEX_STORAGE_RGB8: u32 = 2u;
 const TEX_WRAP_CLAMP: u32 = 1u;
 const TEX_WRAP_MIRROR: u32 = 2u;
 const TEX_FILTER_NEAREST: u32 = 0u;
@@ -41,6 +42,15 @@ fn tex_level(img: TexImage, l: u32) -> TexLevel {
 
 fn tex_texel(img: TexImage, lv: TexLevel, x: u32, y: u32) -> vec4<f32> {
     let i = y * lv.width + x;
+    if img.storage == TEX_STORAGE_RGB8 {
+        let w = tex_word(lv.base + i);
+        let c = vec3<u32>(w & 255u, (w >> 8u) & 255u, w >> 16u);
+        if img.space == TEX_SPACE_SRGB {
+            let lut = frame.textures + tex_word(frame.textures + 1u);
+            return vec4<f32>(tables[lut + c.x], tables[lut + c.y], tables[lut + c.z], 1.0);
+        }
+        return vec4<f32>(f32(c.x) / 255.0, f32(c.y) / 255.0, f32(c.z) / 255.0, 1.0);
+    }
     if img.storage == TEX_STORAGE_RGBA8 {
         let o = lv.base + 2u * i;
         let rg = tex_word(o);

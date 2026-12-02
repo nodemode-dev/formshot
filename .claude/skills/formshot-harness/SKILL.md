@@ -1,6 +1,6 @@
 ---
 name: formshot-harness
-description: "Guides work on formshot, the Form-family 3D product renderer by nodemode-ai: Rust engine workspace (fsh-*), CPU and GPU (wgpu, WGSL) path tracers, the live viewport (WebGL2 raster modes, the WebAssembly engine on WebGPU), layered materials, the .fshot project file, MCP tools, FastAPI service, Tauri desktop. Use whenever a task touches the document, commands, undo, the render snapshot, the BVH, BSDFs, sampling, tone mapping, glTF or OBJ import, the .fshot format or journal, the command registry or catalogue, the MCP endpoint or consent, the agent dock, the window shell, Home, the workspace, the service, the Tauri sidecar, doctor and notices runs, version bumps (0.x from 0.5.0), or any file under native/, frontend/src, backend/app, src-tauri or setup/. Enforces project laws (SEDO, zero DOM flicker, z-index tokens, no tests). Not for formsculpt or formsurface."
+description: "Guides work on formshot, the Form-family 3D product renderer by nodemode-ai: Rust engine workspace (fsh-*), CPU and GPU (wgpu, WGSL) path tracers, the live viewport (WebGL2 raster modes, the WebAssembly engine on WebGPU), layered materials, the .fshot project file, MCP tools, FastAPI service, Tauri desktop. Use whenever a task touches the document, commands, undo, the render snapshot, the BVH, BSDFs, sampling, tone mapping, model import (glTF, OBJ, 3MF, FBX, STEP, IGES), hand-offs, material types, slots and graphs, the material library, the .fshot format or journal, the command registry or catalogue, the MCP endpoint or consent, the agent dock, the window shell, Home, the workspace, the service, the Tauri sidecar, doctor and notices runs, version bumps (0.x from 0.5.0), or any file under native/, frontend/src, backend/app, src-tauri or setup/. Enforces project laws (SEDO, zero DOM flicker, z-index tokens, no tests). Not for formsculpt or formsurface."
 license: Apache-2.0
 metadata:
   nodemode.author: nodemode-ai
@@ -9,7 +9,7 @@ metadata:
 
 # Formshot Harness
 
-formshot is the Form family's 3D product renderer by nodemode-ai (Apache-2.0): open a model, drag materials onto parts, light it, watch a physically based picture converge, then render stills, animations and variants. It is modeled on its siblings formsurface (shell and service), formsculpt (launcher, setup and engine bridge) and formvis (the shared dock). Current state: v0.2.0, unreleased. The shell, the document and project file, the CPU path tracer and the command line render exist; everything else is planned with the version the plan gives it, and the sub-skills mark it planned. Since then the GPU path tracer (fsh-render-gpu, held to the CPU picture), device choice with a fallback to the CPU, the live viewport (WebGL2 raster modes, picking, gizmo, interaction regimes, an optional WebAssembly engine on WebGPU with a streamed fallback) and the engine-driven crash journal have landed. GPU work has run only on software drivers (lavapipe, SwiftShader, llvmpipe), and the path tracer in the window has not drawn a frame yet. Read the code before trusting a claim here.
+formshot is the Form family's 3D product renderer by nodemode-ai (Apache-2.0): open a model, drag materials onto parts, light it, watch a physically based picture converge, then render stills, animations and variants. It is modeled on its siblings formsurface (shell and service), formsculpt (launcher, setup and engine bridge) and formvis (the shared dock). Current state: v0.2.0, unreleased. The shell, the document and project file, the CPU path tracer and the command line render exist; everything else is planned with the version the plan gives it, and the sub-skills mark it planned. Since then the GPU path tracer (fsh-render-gpu, held to the CPU picture), device choice with a fallback to the CPU, the live viewport (WebGL2 raster modes, picking, gizmo, interaction regimes, an optional WebAssembly engine on WebGPU with a streamed fallback) and the engine-driven crash journal have landed. GPU work has run only on software drivers (lavapipe, SwiftShader, llvmpipe), and the path tracer in the window has not drawn a frame yet. After that came import (3MF, FBX, background jobs, reimport, embedded textures), STEP and IGES through FormCAD's kernel worker (fsh-cad), family hand-offs, material types, texture slots, graphs compiled to a material program, and the material library; the path tracers do not evaluate material programs yet. Read the code before trusting a claim here.
 
 This pack exists so that an agent entering the repo cold edits the right layer, in the right order, under the project laws, and proves the result.
 
@@ -21,8 +21,8 @@ formshot-harness/
   references/evals.md           three evaluations and the trigger list
   sub-skills/[skill-name]/SUB-SKILL.md
     engine-core  scene-document  cpu-tracer  gpu-tracer  materials  io-formats
-    command-registry  agent-substrate  ui-shell  viewport  engine-service
-    desktop-shell  verification
+    cad-and-handoffs  material-library  command-registry  agent-substrate
+    ui-shell  viewport  engine-service  desktop-shell  verification
 ```
 
 Sub-skill paths resolve as `sub-skills/[skill-name]/SUB-SKILL.md` from this folder.
@@ -33,18 +33,20 @@ Sub-skill paths resolve as `sub-skills/[skill-name]/SUB-SKILL.md` from this fold
 | --- | --- | --- |
 | Rust engine | `native/` (one Cargo workspace, edition 2021, all crates 0.5.0) | everything that knows about scenes, rays and pixels |
 | fsh-core | `native/crates/fsh-core` | maths, Transform, Ray, Aabb, Rgb in ACEScg, typed ids and document keys, units, the deterministic sampler, warps and MIS heuristics; std only |
-| fsh-scene | `native/crates/fsh-scene` | the document, the command enum and its table, undo and redo with merge and groups, change levels, selection, `flatten()` to `RenderSnapshot` |
+| fsh-scene | `native/crates/fsh-scene` | the document, the command enum and its table, undo and redo with merge and groups, change levels, selection, `flatten()` to `RenderSnapshot`; the 18 material types, texture slots, material graphs, the compiler to programs and the preview bake |
 | fsh-accel | `native/crates/fsh-accel` | two-level binned-SAH BVH, watertight triangle test, `Intersector` |
-| fsh-materials | `native/crates/fsh-materials` | the layered surface BSDF (diffuse, GGX, coat, transmission, fuzz) with energy compensation tables |
-| fsh-io | `native/crates/fsh-io` | glTF/GLB and OBJ readers to a raw scene, clean-up, PNG and HDR or EXR writers |
-| fsh-format | `native/crates/fsh-format` | the `.fshot` stored ZIP, deterministic save, validated load, atomic write, the command journal and recovery |
+| fsh-materials | `native/crates/fsh-materials` | the layered surface BSDF (diffuse, GGX, coat, transmission, fuzz) with energy compensation tables; the material program (24 opcodes), its interpreter, texture pixel types and the ten procedural patterns |
+| fsh-io | `native/crates/fsh-io` | glTF/GLB, OBJ, STL, PLY, 3MF and FBX (ufbx, native only) readers to a raw scene with texture slots, clean-up with tangents, `probe`, the Form family hand-off readers (`family/`), PNG and HDR or EXR writers |
+| fsh-cad | `native/crates/fsh-cad` | STEP and IGES through FormCAD's kernel worker (a child process, JSON lines): locate, client, quality, `.mesh` parsing, colours and shared shapes, file scans; native only |
+| fsh-format | `native/crates/fsh-format` | the `.fshot` stored ZIP, deterministic save, validated load, atomic write, embedded textures named by SHA-256, kept CAD sources, the command journal and recovery |
 | fsh-render-cpu | `native/crates/fsh-render-cpu` | the CPU path tracer (the specification engine), progressive passes, develop, the a-trous denoiser |
 | fsh-render-gpu | `native/crates/fsh-render-gpu` | the GPU path tracer on wgpu 30: one WGSL megakernel, software BVH and ray-query traversal, refusals, bands, readback; held to fsh-render-cpu's picture (the planned-for-0.3.0 tracer, now built) |
-| fsh-commands | `native/crates/fsh-commands` | the one catalogue (88 entries) and `dispatch(session, name, args)` over an engine session; device choice and the GPU fallback ladder, interaction regimes, render jobs and the render region, picking and framing, the crash journal |
+| fsh-commands | `native/crates/fsh-commands` | the one catalogue (114 entries) and `dispatch(session, name, args)` over an engine session; device choice and the GPU fallback ladder, interaction regimes, render jobs and the render region, picking and framing, the crash journal; command groups in `src/ext/` (import with jobs and reimport, cad, handoff, materials, library with its thumbnail worker) |
 | fsh-cli | `native/crates/fsh-cli` | `formshot-engine`: render (`--device`), info, convert, devices, bench, catalogue, dispatch (`--journal`) over stdin JSON lines |
 | fsh-py, fsh-wasm | `native/crates/fsh-py`, `fsh-wasm` | PyO3 module `fsh_py` and the wasm-bindgen package (session, service mirror, `create_viewport` on WebGPU), both outside the default members |
-| Frontend | `frontend/` (vanilla TypeScript, Vite, port 5300) | `src/shell/` frame, registry, menus, Home, settings, dock adapter; `src/ui/` workspace and viewport; `src/engine/` client, streamed render loop, `raster/` (WebGL2), `gpu/` (WebGPU engine), `pkg/` (built wasm, ignored); `src/dock/` shared dock |
-| Backend | `backend/app/` (FastAPI, 127.0.0.1:8300) | window key and local guard, projects library, engine bridge (with the journal folder), render routes, mesh and snapshot byte routes, `/mcp`, consent, the agent bus |
+| Frontend | `frontend/` (vanilla TypeScript, Vite, port 5300) | `src/shell/` frame, registry, menus, Home, settings, dock adapter; `src/ui/` workspace and viewport, `import/`, `cad/`, `handoff/`, the Material page (`pages/material.ts`, `material/`), the graph editor (`graph/`), the library panel (`library/`); `src/engine/` client, streamed render loop, `raster/` (WebGL2), `gpu/` (WebGPU engine), `pkg/` (built wasm, ignored); `src/dock/` shared dock |
+| Backend | `backend/app/` (FastAPI, 127.0.0.1:8300) | window key and local guard, projects library, engine bridge (with the journal folder), render routes, mesh and snapshot byte routes, `/mcp`, consent, the agent bus; `routers/` imports (uploads, sweep), cad (worker fetch), handoff (watcher, offers), textures, library (thumbnails) |
+| Material presets | `assets/library/` | 249 preset JSON files and the generated `materials/index.json`, bundled as a Tauri resource |
 | Sidecar entry | `backend/formshot_engine.py` | PyInstaller entry, frozen as `formshot-engine-backend` |
 | Desktop | `src-tauri/` (Tauri 2) | splash, sidecar start, window key, main window, `.fshot` association, updater |
 | Dispatcher | `./formshot`, `./build_app` and `setup/` | one script per task |
@@ -53,10 +55,12 @@ Sub-skill paths resolve as `sub-skills/[skill-name]/SUB-SKILL.md` from this fold
 
 ```
 fsh-core  <-  fsh-scene, fsh-accel, fsh-materials
+fsh-scene  ->  fsh-materials (the program types; re-exported as fsh_scene::fsh_materials)
 fsh-io, fsh-format  ->  fsh-core, fsh-scene
+fsh-cad  ->  fsh-core, fsh-io (and FormCAD's kernel worker as a child process, never linked)
 fsh-render-cpu  ->  fsh-core, fsh-scene, fsh-accel, fsh-materials (rayon)
 fsh-render-gpu  ->  fsh-core, fsh-scene, fsh-accel, fsh-materials, fsh-render-cpu (wgpu, bytemuck; pollster natively)
-fsh-commands  ->  every crate above (fsh-render-gpu natively only)
+fsh-commands  ->  every crate above (fsh-render-gpu and fsh-cad natively only)
 fsh-cli, fsh-py, fsh-wasm  ->  fsh-commands; fsh-cli also fsh-io; fsh-wasm on wasm32 also fsh-render-gpu (WebGPU)
 backend/app/engine.py  ->  fsh_py (Binding) or formshot-engine dispatch --journal (Process, JSON lines)
 backend/app/routers/mcp.py  ->  the engine catalogue, through consent
@@ -95,8 +99,10 @@ These come from the dev-rules operating mode and apply to every sub-skill.
 | Nodes, meshes, materials as data, cameras, environment, commands, undo, merge, groups, selection, the render snapshot | `sub-skills/scene-document/SUB-SKILL.md` |
 | The BVH, the CPU path tracer, lights, sky, ground, camera rays, develop, tone maps, denoise, determinism | `sub-skills/cpu-tracer/SUB-SKILL.md` |
 | The GPU path tracer: WGSL modules, buffer layouts, traversal (BVH or ray queries), refusals, device choice and the CPU fallback, parity with the CPU, software Vulkan runs | `sub-skills/gpu-tracer/SUB-SKILL.md` |
-| BSDF lobes, Fresnel, energy tables, layering | `sub-skills/materials/SUB-SKILL.md` |
-| glTF/GLB, OBJ, PNG, HDR or EXR, the `.fshot` file, the journal and recovery | `sub-skills/io-formats/SUB-SKILL.md` |
+| BSDF lobes, Fresnel, energy tables, layering; material types, texture slots, graphs and node kinds, the program and its opcodes, procedurals, texture filtering, preview maps | `sub-skills/materials/SUB-SKILL.md` |
+| glTF/GLB, OBJ, STL, PLY, 3MF, FBX, import options, units, jobs, reimport, imported textures, PNG, HDR or EXR, the `.fshot` file, the journal and recovery | `sub-skills/io-formats/SUB-SKILL.md` |
+| STEP and IGES, fsh-cad, the CAD worker and its fetch, retessellation, hand-offs from FormCAD, FormSculpt, FormSurface and FormFabric | `sub-skills/cad-and-handoffs/SUB-SKILL.md` |
+| Material presets in `assets/library`, the `library.*` commands, thumbnails, the library panel | `sub-skills/material-library/SUB-SKILL.md` |
 | Adding or changing an engine command end to end | `sub-skills/command-registry/SUB-SKILL.md` |
 | MCP endpoint, stdio bridge, consent, agent configs, skills, the dock and its tabs | `sub-skills/agent-substrate/SUB-SKILL.md` |
 | Window shell, registry, menus, palette, shortcuts, Home, workspace, settings, tokens, icons, languages | `sub-skills/ui-shell/SUB-SKILL.md` |

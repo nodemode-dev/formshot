@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-eef0f4?style=flat-square">
+  <img alt="version 0.4.0" src="https://img.shields.io/badge/version-0.4.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -65,7 +65,7 @@
 
 ## Features
 
-FormShot is at 0.3.0 and has not been released. This is what exists in the repository today:
+FormShot is at 0.4.0 and has not been released. This is what exists in the repository today:
 
 - **The window.** Home with recent projects, four starting templates and a Trash you can restore from; the workspace with the live viewport, a material library panel, an inspector (Scene, Camera, Environment, Image and more) and a status bar; menus, a command palette, Preferences with a shortcut editor, 29 themes and the interface in English and 23 more languages.
 - **The live viewport.** Rendered, Material preview, Solid and Wireframe modes (the last three drawn in the window with WebGL2); click and box selection with a selection outline; a move, rotate and scale gizmo in world or local space with snapping; navigation presets for mouse, trackpad and touch; Frame Selection, Frame All, the six views and composition guides; light and camera outlines. While you move the camera the path tracer drops to fast low-resolution passes and climbs back to full resolution when you stop. A chip says what is drawing, on which device, and why the window is not drawing itself when it is not; the island menu picks the device, the viewport quality and adaptive sampling.
@@ -108,12 +108,12 @@ The output names the device that drew the picture, and adds a `note:` line when 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <h4>Today (0.3.0)</h4>
-      Home and projects · Scene tree · Camera, environment and image settings · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Device choice and bench · Develop and tone maps · <code>.fshot</code> projects · Crash recovery commands · Command line render · MCP · Agent dock
+      <h4>Today (0.4.0)</h4>
+      Home and projects · Scene tree · Camera, environment and image settings · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Develop and tone maps · <code>.fshot</code> projects · Crash recovery commands · Command line render · MCP · Agent dock
     </td>
     <td width="33%" valign="top">
       <h4>Planned</h4>
-      The WebGPU path tracer in the window proven on a real graphics card, and region render (0.4.0) · Import, CAD through FormCAD's kernel, materials and the library (0.5.0 to 0.6.0) · Lighting, cameras, output and denoising (0.7.0 to 0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
+      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Import, CAD through FormCAD's kernel, materials and the library (0.5.0 to 0.6.0) · Lighting, cameras, output and denoising (0.7.0 to 0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
     </td>
     <td width="33%" valign="top">
       <h4>Formats</h4>
@@ -172,7 +172,7 @@ cd formshot
 Render from the command line with `./formshot render model.glb out.png --samples 256` (also `--width`, `--height`, `--threads`, `--seed`, `--denoise` and `--device`). `./formshot engine wasm` builds the optional in-window engine; the window works without it. `./formshot desktop dev` opens the desktop window instead, after `./formshot install-desktop`. On Windows use `formshot_oc_install.bat` and `formshot.bat`. `FORMSHOT_DATA` moves the data folder and `FORMSHOT_PROJECTS` the projects folder (`~/Documents/FormShot` by default).
 
 > [!IMPORTANT]
-> **Status:** pre-release. FormShot 0.3.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
+> **Status:** pre-release. FormShot 0.4.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport with region render on the GPU, and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 

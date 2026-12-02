@@ -22,7 +22,10 @@
 .fsh-ws-island.is-l { top: 50%; left: var(--space-3); flex-direction: column; transform: translateY(-50%); }
 .fsh-ws-island-sep { flex: none; width: 60%; height: 1px; margin: var(--space-0) auto; background: var(--line-1); }
 .fsh-ws-chip { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-sm); padding: 0 var(--space-2); color: var(--text-secondary); font-size: var(--fs-11); white-space: nowrap; }
-.fsh-ws-state { min-width: 30ch; }
+.fsh-ws-state { min-width: 30ch; max-width: min(64ch, 52vw); }
+.fsh-ws-state-text { flex: none; }
+.fsh-ws-state-meta { min-width: 0; overflow: hidden; color: var(--text-faint); text-overflow: ellipsis; }
+.fsh-ws-state-meta:empty { display: none; }
 .fsh-ws-dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-pill); border: 1.5px solid var(--text-faint); background: transparent; }
 [data-state="busy"] > .fsh-ws-dot { border-color: var(--warn); }
 [data-state="settled"] > .fsh-ws-dot { border-color: var(--ok); background: var(--ok); }

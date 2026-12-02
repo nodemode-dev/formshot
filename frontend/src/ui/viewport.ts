@@ -16,6 +16,7 @@ import { createPicker } from './picking';
 import { attachInput } from './viewport-input';
 import { GizmoControl } from './gizmo-control';
 import { Overlay } from './overlay';
+import { hud } from './hud';
 import { RasterView } from './raster-view';
 import { CAMERA_SET, ViewCamera } from './view-camera';
 import { GUIDE_LABEL, MODE_LABEL, VIEW_MODES, ViewState, type GuideName, type ViewMode } from './view-state';
@@ -69,6 +70,8 @@ export function mountViewport(ws: Workspace): ViewportControls {
   let engine: ViewportEngine = render;
   let engineCanvas: HTMLCanvasElement | null = null;
   let applyMode: () => void = () => undefined;
+  let paintState: () => void = () => undefined;
+  let engineLabel = 'Streamed frames';
   let applied: ViewMode | null = null;
   const sizeFns: ((w: number, h: number, dpr: number) => void)[] = [];
   registerViewportEngine(streamedProvider(render));
@@ -155,7 +158,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
   </div>
   <div class="fsh-ws-vp-note" role="status"><p class="fsh-ws-vp-note-title"></p><p class="fsh-ws-vp-note-text fsh-selectable"></p></div>
 </div>
-<div class="fsh-ws-island is-tl"><span class="fsh-ws-chip fsh-ws-state" role="status"><span class="fsh-ws-dot"></span><span class="fsh-ws-state-text fsh-tabular"></span></span></div>
+<div class="fsh-ws-island is-tl"><span class="fsh-ws-chip fsh-ws-state" role="status"><span class="fsh-ws-dot"></span><span class="fsh-ws-state-text fsh-tabular"></span><span class="fsh-ws-state-meta" data-no-i18n></span></span></div>
 <div class="fsh-ws-island is-tr">
   <button class="fsh-ws-tool" type="button" data-cmd="view.frame" title="Frame All" aria-label="Frame All">${glyph('frame')}</button>
   <button class="fsh-ws-tool fsh-ws-shading-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Shading" aria-label="Shading">${glyph('shading')}<span class="fsh-ws-tool-text fsh-ws-mode-text"></span>${icon('chevronDown', 12)}</button>
@@ -192,6 +195,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
       const noteText = q(root, '.fsh-ws-vp-note-text');
       const stateChip = q(root, '.fsh-ws-state');
       const stateText = q(root, '.fsh-ws-state-text');
+      const stateMeta = q(root, '.fsh-ws-state-meta');
       const sizeChip = q(root, '.fsh-ws-size');
       const pauseBtn = q<HTMLButtonElement>(root, '.fsh-ws-pause');
       const shotBtn = q<HTMLButtonElement>(root, '[data-cmd="viewport.screenshot"]');
@@ -284,35 +288,26 @@ export function mountViewport(ws: Workspace): ViewportControls {
       new ResizeObserver(layout).observe(stage);
       layout();
 
-      const paintState = (): void => {
-        const info = render.info;
-        let key: string, title = '', text = '';
-        let label: string;
-        if (client.state === 'offline' || info.state === 'offline') {
-          key = 'off'; label = t('Service not reachable');
-          title = t('The FormShot service is not reachable'); text = client.reason || info.message;
-        } else if (client.state === 'unavailable' || info.state === 'unavailable') {
-          key = 'off'; label = t('Engine not available');
-          title = t('The engine is not available'); text = info.state === 'unavailable' ? info.message : client.reason;
-        } else if (info.state === 'paused') { key = 'paused'; label = t('Paused'); }
-        else if (info.state === 'settled') { key = 'settled'; label = t('Settled · {n} samples', { n: info.samples }); }
-        else if (info.state === 'converging') {
-          key = 'busy';
-          label = info.target > 0 ? t('Converging · {n} of {total}', { n: info.samples, total: info.target }) : t('Converging · {n} samples', { n: info.samples });
-        } else if (info.state === 'starting' || client.state === 'connecting') { key = 'busy'; label = t('Starting'); }
-        else if (info.state === 'error') { key = 'error'; label = t('Render stopped'); title = t('The render stopped'); text = info.message; }
-        else { key = 'idle'; label = t('Stopped'); }
-        setAttr(stateChip, 'data-state', key);
-        setText(stateText, label);
-        setHidden(note, !title || (render.frameUrl !== null && key !== 'off'));
-        setText(noteTitle, title);
-        setText(noteText, text);
+      paintState = (): void => {
+        const shown = applied ?? view.mode;
+        const h = hud({
+          client: client.state, clientReason: client.reason, mode: shown, status: engine.status(), engineLabel,
+          raster, paused: engine === render && render.isPaused,
+        });
+        setAttr(stateChip, 'data-state', h.key);
+        setText(stateText, h.label);
+        setText(stateMeta, h.meta);
+        setTitle(stateChip, h.meta);
+        const framed = shown === 'rendered' ? render.frameUrl !== null : raster?.usable === true;
+        setHidden(note, !h.noteTitle || (framed && h.key !== 'off'));
+        setText(noteTitle, h.noteTitle);
+        setText(noteText, h.noteText);
         setPressed(pauseBtn, render.isPaused);
         const pauseLabel = render.isPaused ? t('Resume Render') : t('Pause Render');
         setTitle(pauseBtn, pauseLabel);
         setAttr(pauseBtn, 'aria-label', pauseLabel);
-        setDisabled(pauseBtn, !render.active);
-        setDisabled(shotBtn, render.frameBlob === null);
+        setDisabled(pauseBtn, engine !== render || !render.active);
+        setDisabled(shotBtn, !api.hasFrame());
         const out = outputSize(ws);
         setText(sizeChip, `${out.width} × ${out.height}`);
         setClass(root, 'can-navigate', ws.canRun(CAMERA_SET));
@@ -345,6 +340,8 @@ export function mountViewport(ws: Workspace): ViewportControls {
       render.suspend(true);
       engine = next;
       engineCanvas = canvas;
+      engineLabel = provider.label;
+      next.onStatus?.(() => paintState());
       setAttr(frame, 'data-engine', next.kind);
       next.onStatus?.(() => refreshState());
       next.setCamera(camera.engineCamera());

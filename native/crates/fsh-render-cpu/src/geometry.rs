@@ -62,15 +62,18 @@ pub fn surface_inputs(p: &SurfaceParams, tint: Option<fsh_core::Rgb>) -> Surface
     .sanitized()
 }
 
+/// Constant inputs of an instance: its material program's `base` block (sanitised parameters, emission in scene
+/// units), then the part tint replacing `base_color` and sanitised again, as the GPU builds them.
 fn instance_inputs(snap: &RenderSnapshot, idx: usize) -> SurfaceInputs {
     let Some(inst) = snap.instances.get(idx) else { return SurfaceInputs::default().sanitized() };
-    let params = snap
-        .materials
-        .get(inst.material.index())
-        .or_else(|| snap.materials.get(snap.default_material.index()))
-        .map(|m| m.params)
-        .unwrap_or_default();
-    surface_inputs(&params, inst.tint)
+    let material = snap.materials.get(inst.material.index()).or_else(|| snap.materials.get(snap.default_material.index()));
+    let Some(m) = material else { return surface_inputs(&SurfaceParams::default(), inst.tint) };
+    let mut inputs = m.program.base;
+    if let Some(t) = inst.tint {
+        inputs.base_color = t;
+        inputs = inputs.sanitized();
+    }
+    inputs
 }
 
 fn instance_program(snap: &RenderSnapshot, idx: usize) -> Option<Arc<Program>> {

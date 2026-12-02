@@ -118,6 +118,28 @@ pub(crate) fn radius(b: &Aabb) -> f32 {
     (b.diagonal().length() * 0.5).max(1.0e-3)
 }
 
+/// Camera values (`position`, `target`, and `ortho_height` for orthographic cameras) that put the bounding sphere
+/// of `b` at `fill` of the shorter side of a viewport of `aspect`, keeping the camera's view direction.
+pub(crate) fn frame_values(cam: &fsh_scene::Camera, b: &Aabb, fill: f32, aspect: f32) -> Value {
+    let fill = fill.clamp(0.05, 1.0);
+    let centre = b.centroid();
+    let r = radius(b);
+    let dir = (cam.position - cam.target).try_normalize().unwrap_or(Vec3::new(0.45, 0.35, 0.82).normalize());
+    match cam.projection {
+        Projection::Perspective => {
+            let half = 0.5 * cam.horizontal_fov().min(cam.vertical_fov(aspect.max(1.0e-3)));
+            let alpha = (fill * half.tan()).atan();
+            let dist = r / alpha.sin().max(1.0e-4);
+            json!({"position": vec3_json(centre + dir * dist), "target": vec3_json(centre)})
+        }
+        Projection::Orthographic => {
+            let height = 2.0 * r / (fill * aspect.clamp(1.0e-3, 1.0));
+            let dist = (cam.position - cam.target).length().max(3.0 * r);
+            json!({"position": vec3_json(centre + dir * dist), "target": vec3_json(centre), "ortho_height": num(height)})
+        }
+    }
+}
+
 /// `{min, max, center, radius}` of a box.
 pub(crate) fn bounds_json(b: &Aabb) -> Value {
     json!({"min": vec3_json(b.min), "max": vec3_json(b.max), "center": vec3_json(b.centroid()), "radius": num(radius(b))})

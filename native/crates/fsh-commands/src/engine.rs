@@ -616,6 +616,27 @@ impl Engine {
                 let State { editor, picks, .. } = st;
                 view::pick(editor.document(), &snap, picks, x, y, w, h)
             }
+            "view.frame" => {
+                let fill = get_f32(args, "fill")?.unwrap_or(0.8);
+                let doc = st.editor.document();
+                let nodes = view::node_list(doc, args)?;
+                let snap = st.editor.snapshot();
+                let b = view::bounds(doc, &snap, nodes.as_deref())?;
+                let aspect = match (get_f32(args, "width")?, get_f32(args, "height")?) {
+                    (Some(w), Some(h)) if w >= 1.0 && h >= 1.0 => w / h,
+                    _ => doc.render_settings().aspect(),
+                };
+                let values = view::frame_values(doc.active_camera(), &b, fill, aspect);
+                let index = doc.active_camera_index();
+                st.editor.barrier();
+                let out = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                st.editor.barrier();
+                let mut reply = self.changed(st, &out, true);
+                reply["name"] = json!("view.frame");
+                reply["camera"] = serde_json::to_value(st.editor.document().active_camera()).unwrap_or(Value::Null);
+                reply["bounds"] = view::bounds_json(&b);
+                Ok(reply)
+            }
             other => Err(EngineError::UnknownCommand(other.to_string())),
         }
     }

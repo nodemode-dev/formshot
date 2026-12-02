@@ -46,6 +46,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
     cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
     cmd("view.pick", Nothing, false, true, "The visible part under a viewport pixel through the active camera: {node, distance, point, normal, locked}; node is null on a miss. Locked parts are picked and report locked true."),
+    cmd("view.frame", Full, true, false, "Move the active camera, keeping its view direction, so the given nodes (or every visible part) fill the given fraction of the view; one undo step that never merges with camera drags. Returns the camera."),
 ];
 
 fn s(desc: &str) -> Value {
@@ -160,6 +161,15 @@ pub(crate) fn engine_schema(name: &str) -> Value {
                 ("height", json!({"type": "number", "minimum": 1, "description": "Viewport height in pixels"})),
             ],
             &["x", "y", "width", "height"],
+        ),
+        "view.frame" => obj(
+            vec![
+                ("nodes", id_list()),
+                ("fill", json!({"type": "number", "minimum": 0.05, "maximum": 1, "default": 0.8, "description": "Fraction of the shorter side of the view the framed parts take"})),
+                ("width", json!({"type": "number", "minimum": 1, "description": "Viewport width in pixels (aspect only); the document's when absent"})),
+                ("height", json!({"type": "number", "minimum": 1, "description": "Viewport height in pixels (aspect only)"})),
+            ],
+            &[],
         ),
         _ => obj(vec![], &[]),
     }

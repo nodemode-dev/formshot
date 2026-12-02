@@ -399,6 +399,33 @@ fn proc_brushed(args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f
     return vec4<f32>(clamp(0.5 + strength * (0.6 * a + 0.4 * b), 0.0, 1.0));
 }
 
+const PROC_GRAIN_ACROSS: f32 = 120.0;
+const PROC_GRAIN_ALONG: f32 = 3.75;
+const PROC_RING_MEAN: f32 = 0.25;
+
+fn proc_wood(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let scale = proc_num(proc_arg(args, count, 1u).x);
+    let rings = abs(proc_num(proc_arg(args, count, 2u).x));
+    let distortion = proc_num(proc_arg(args, count, 3u).x);
+    let seed = proc_seed(proc_arg(args, count, 6u).x);
+    let fw = proc_footprint(v) * abs(scale);
+    let p = proc_position(v, scale);
+    let wq = vec3<f32>(proc_coord(p.x * 2.0), proc_coord(p.y * 0.25), proc_coord(p.z * 2.0));
+    let wobble = proc_fractal(wq, seed, 2.0, 2.0, 0.5, fw * 2.0, false);
+    let r = sqrt(p.x * p.x + p.z * p.z);
+    let t = r * rings + distortion * 2.0 * wobble;
+    let s = t - floor(t);
+    let ring = proc_lerp(PROC_RING_MEAN, s * s * s, proc_aa(fw * rings * (1.0 + abs(distortion))));
+    let q = vec3<f32>(proc_coord(p.x * PROC_GRAIN_ACROSS), proc_coord(p.y * PROC_GRAIN_ALONG), proc_coord(p.z * PROC_GRAIN_ACROSS));
+    let grain = proc_perlin(q, proc_octave_seed(seed, 7u)) * proc_aa(fw * PROC_GRAIN_ACROSS);
+    let value = clamp(0.85 * ring + 0.15 * (0.5 + grain), 0.0, 1.0);
+    if (output == 1u) {
+        return vec4<f32>(value);
+    }
+    return proc_mix3(proc_arg(args, count, 4u), proc_arg(args, count, 5u), value);
+}
+
 fn proc_gradient(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
     let v = proc_arg(args, count, 0u);
     let p = proc_position(v, 1.0);
@@ -453,6 +480,9 @@ fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>,
         }
         case 7u: {
             return proc_flakes(output, args, count);
+        }
+        case 8u: {
+            return proc_wood(output, args, count);
         }
         default: {
             return proc_neutral(kind, output, args, count);

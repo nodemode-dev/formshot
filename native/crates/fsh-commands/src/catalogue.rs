@@ -34,7 +34,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("file.new", Full, true, false, "Start a new document, empty or from a template (empty-studio, product-white, studio-light, studio-dark, spheres, turntable, daylight, sample)."),
     cmd("file.open", Full, true, false, "Open a .fshot project, or a model file as a new document."),
     cmd("file.save", Nothing, false, false, "Save the document as .fshot to path, or to its own path."),
-    cmd("file.import", Full, true, false, "Import a model (glb, gltf, obj, stl, ply) with clean-up as one undoable step."),
+    cmd("file.import", Full, true, false, "Import a model (glb, gltf, obj, stl, ply) with clean-up as one undoable step; units, up_axis, stand_on_floor, center, merge and cad_quality are optional."),
     cmd("file.close", Full, true, false, "Close the document, leaving an empty one, and stop rendering."),
     cmd("file.export_image", Nothing, false, false, "Write the latest progressive frame to png, hdr or exr."),
     cmd("file.export_model", Nothing, false, false, "Write the visible document as a binary glTF (.glb)."),
@@ -109,31 +109,7 @@ pub(crate) fn engine_schema(name: &str) -> Value {
         ),
         "file.open" => obj(vec![("path", s("A .fshot project or a model file"))], &["path"]),
         "file.save" => obj(vec![("path", s("Target .fshot; the document's own path when absent"))], &[]),
-        "file.import" => obj(
-            vec![
-                ("path", s("Model file: glb, gltf, obj, stl or ply")),
-                ("name", s("Name for the imported group (the original file name)")),
-                ("frame", b("Frame the camera on the result (default: only when the document was empty)")),
-                (
-                    "options",
-                    obj(
-                        vec![
-                            ("unit", json!({"type": "string", "enum": ["m", "cm", "mm", "in", "ft"], "description": "Unit the file is in"})),
-                            ("up_axis", json!({"type": "string", "enum": ["y", "z", "x", "-y", "-z", "-x"]})),
-                            ("smoothing_angle_deg", json!({"type": "number", "default": 30})),
-                            ("weld", json!({"type": "boolean", "default": true})),
-                            ("generate_normals", json!({"type": "boolean", "default": true})),
-                            ("detect_instances", json!({"type": "boolean", "default": true})),
-                            ("stand_on_floor", json!({"type": "boolean", "default": true})),
-                            ("centre", json!({"type": "boolean", "default": false})),
-                            ("wrap_in_group", json!({"type": "boolean", "default": true})),
-                        ],
-                        &[],
-                    ),
-                ),
-            ],
-            &["path"],
-        ),
+        "file.import" => crate::ext::import::file_import_schema(),
         "file.export_image" => obj(vec![("path", s("Target file")), ("format", picture_format()), ("denoise", b("Denoise first"))], &["path"]),
         "file.export_model" => obj(vec![("path", s("Target .glb"))], &["path"]),
         "render.start" => obj(

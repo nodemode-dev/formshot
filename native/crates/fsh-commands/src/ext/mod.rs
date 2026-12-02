@@ -8,7 +8,7 @@ use serde_json::Value;
 
 pub(crate) mod cad;
 mod handoff;
-mod import;
+pub(crate) mod import;
 mod library;
 mod materials;
 

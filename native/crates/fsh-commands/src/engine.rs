@@ -11,7 +11,7 @@ use crate::util::{base64, get_bool, get_f32, get_str, get_u32, key_of, numeric_k
 use crate::view;
 use fsh_core::{DocKey, LengthUnit, NodeId, Rgb, Vec3};
 use fsh_format::{Project, SaveOptions};
-use fsh_io::{CleanOptions, FloatPicture, ImportOptions, UpAxis, Watch};
+use fsh_io::{CleanOptions, FloatPicture, UpAxis};
 use crate::device::{self, PreviewRenderer, RegionReset};
 use fsh_render_cpu::{EnvImage, Image, STUDIO_PATH};
 use fsh_scene::{
@@ -207,7 +207,7 @@ fn parse_unit(s: &str) -> Result<LengthUnit> {
     s.parse::<LengthUnit>().map_err(|e| EngineError::args(e.to_string()))
 }
 
-fn clean_options(o: &Value) -> Result<CleanOptions> {
+pub(crate) fn clean_options(o: &Value) -> Result<CleanOptions> {
     let mut c = CleanOptions::default();
     if let Some(u) = get_str(o, "unit") {
         c.unit = Some(parse_unit(u)?);
@@ -232,7 +232,7 @@ fn clean_options(o: &Value) -> Result<CleanOptions> {
     Ok(c)
 }
 
-fn has_parts(doc: &Document) -> bool {
+pub(crate) fn has_parts(doc: &Document) -> bool {
     doc.nodes().values().any(|n| matches!(n.kind, NodeKind::Part { .. }))
 }
 
@@ -241,7 +241,7 @@ fn is_model(path: &Path) -> bool {
     fsh_io::ModelFormat::from_extension(&ext).is_some()
 }
 
-fn title_from(path: &Path) -> String {
+pub(crate) fn title_from(path: &Path) -> String {
     path.file_stem().and_then(|s| s.to_str()).unwrap_or("Untitled").to_string()
 }
 
@@ -945,67 +945,7 @@ impl Engine {
         if crate::ext::cad::is_cad(path) {
             return crate::ext::cad::import(self, st, path, args, frame);
         }
-        let empty = json!({});
-        let opts = args.get("options").unwrap_or(&empty);
-        let clean = clean_options(opts)?;
-        let import = ImportOptions { parent: None, wrap_in_group: get_bool(opts, "wrap_in_group").unwrap_or(true) };
-        let was_empty = !has_parts(st.editor.document());
-        let (cmd, report) = fsh_io::import_file(path, st.editor.document(), &clean, &import, &Watch::new())?;
-        let label = format!("Import {}", get_str(args, "name").map(str::to_string).unwrap_or_else(|| title_from(path)));
-        st.editor.begin_group(&label);
-        st.note_begin(&label);
-        let result = (|| -> Result<Outcome> {
-            let out = st.editor.execute(cmd)?;
-            st.note(&out);
-            if let Some(name) = get_str(args, "name").filter(|n| !n.is_empty()) {
-                let stem = title_from(Path::new(name));
-                let roots: Vec<u64> = out
-                    .created
-                    .iter()
-                    .copied()
-                    .filter(|k| st.editor.document().node(NodeId::from_raw(*k)).is_some_and(|n| n.parent.is_none() && n.name == title_from(path)))
-                    .collect();
-                for r in roots {
-                    let renamed = st.editor.dispatch("scene.rename", json!({"id": r, "name": stem}))?;
-                    st.note(&renamed);
-                }
-            }
-            if frame.unwrap_or(was_empty) {
-                if let Ok(values) = frame_values(st.editor.document(), 1.15) {
-                    let index = st.editor.document().active_camera_index();
-                    let framed = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
-                    st.note(&framed);
-                }
-            }
-            Ok(out)
-        })();
-        let out = match result {
-            Ok(o) => {
-                st.editor.end_group()?;
-                st.note_end();
-                o
-            }
-            Err(e) => {
-                if let Ok(back) = st.editor.abandon_group() {
-                    st.note(&back);
-                }
-                return Err(e);
-            }
-        };
-        let mut reply = self.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
-        reply["name"] = json!("file.import");
-        reply["report"] = json!({
-            "triangles_dropped": report.triangles_dropped,
-            "vertices_welded": report.vertices_welded,
-            "unused_vertices_removed": report.unused_vertices_removed,
-            "meshes_given_normals": report.meshes_given_normals,
-            "instances_found": report.instances_found,
-            "unit": report.unit.as_str(),
-            "unit_guessed": report.unit_guessed,
-            "up_axis": report.up_axis.as_str(),
-            "warnings": report.warnings,
-        });
-        Ok(reply)
+        crate::ext::import::import_now(self, st, path, args, frame)
     }
 
     fn render_start(&self, st: &mut State, args: &Value) -> Result<Value> {

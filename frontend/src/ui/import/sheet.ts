@@ -292,6 +292,7 @@ export class ImportSheet {
     this.phase = phase;
     for (const c of [this.units, this.up, this.cad, ...Object.values(this.boxes)]) setDisabled(c, phase === 'running');
     this.syncButtons();
+    if (phase === 'finished' && !this.closed) this.cancelBtn.focus();
   }
 
   private syncButtons(): void {

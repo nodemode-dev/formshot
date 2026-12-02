@@ -247,7 +247,7 @@ export class ImportSheet {
 
   private fill(p: Probe): void {
     this.probed = p;
-    if (p.format) this.field('format', p.format.toUpperCase());
+    if (p.format) this.field('format', formatName(`file.${p.format}`) || p.format.toUpperCase());
     this.field('triangles', numberText(p.triangles));
     this.field('parts', numberText(p.meshes ?? p.nodes));
     this.field('materials', numberText(p.materials));

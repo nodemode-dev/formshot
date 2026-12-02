@@ -11,7 +11,7 @@ Own `fsh-commands`, the single source of truth for every engine action. One regi
 
 ## Preconditions
 
-State at 0.2.0: document commands are declared in `fsh-scene`'s `commands!` table; session commands (documents, rendering, history) in `fsh-commands`. Read both before adding one. The catalogue now has 87 entries (39 document, 37 engine, 11 aliases), including the view group (`view.pick`, `view.frame`, `view.bounds`), `scene.meshes`, `scene.mesh_data`, the render device and viewport commands and `file.snapshot`, `file.recover_list` and `file.recover`. Window-only commands (`terminal.*`, `chat.*` and the rest) live on the service's bus and never reach the engine.
+State at 0.2.0: document commands are declared in `fsh-scene`'s `commands!` table; session commands (documents, rendering, history) in `fsh-commands`. Read both before adding one. The catalogue now has 88 entries (39 document, 38 engine, 11 aliases), including the view group (`view.pick`, `view.frame`, `view.bounds`), `scene.meshes`, `scene.mesh_data`, the render device, viewport and region commands and `file.snapshot`, `file.recover_list` and `file.recover`, plus a top-level `envelope` section: every `formshot-engine dispatch` reply carries `meta: {revision, content_revision}`. After adding a command, run `./formshot agents sync`. Window-only commands (`terminal.*`, `chat.*` and the rest) live on the service's bus and never reach the engine.
 
 ## Procedure
 

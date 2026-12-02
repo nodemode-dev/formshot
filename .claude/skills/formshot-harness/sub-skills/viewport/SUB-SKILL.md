@@ -11,7 +11,7 @@ Own `frontend/src/ui/viewport.ts` and its helpers, `frontend/src/engine/raster/`
 
 ## Preconditions
 
-State now: raster modes, picking, outline, gizmo, presets, framing, guides, chip and device menu ran in headless Chrome against the real engine. Streamed frames are the working path for Rendered. The WebAssembly engine on WebGPU is built by `./formshot engine wasm` and chosen automatically, but its kernel has never finished compiling in software WebGPU, so the 45 s guard falls back; it has not drawn a frame on a real GPU. No region render (the engine has no `render.region`). Read `docs/VIEWPORT.md` and `frontend/HASHOUT_LOG.md` § The live viewport first.
+State now: raster modes, picking, outline, gizmo, presets, framing, guides, chip and device menu ran in headless Chrome against the real engine. Streamed frames are the working path for Rendered. The WebAssembly engine on WebGPU is built by `./formshot engine wasm` and chosen automatically, but its kernel has never finished compiling in software WebGPU, so the 45 s guard falls back; it has not drawn a frame on a real GPU. The engine has `render.region`, so the Render Region row is enabled; the region renders on the GPU engine only (the CPU replies `applied: false` with a `region_note`), and the drag in the window has not been run against such an engine. `render.status` and `render.frame` carry the render `job`, and `render.frame` gives no picture until the current job has one: keep the last picture. Read `docs/VIEWPORT.md` and `frontend/HASHOUT_LOG.md` § The live viewport first.
 
 ## Procedure
 

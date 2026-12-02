@@ -98,7 +98,7 @@ The output names the device that drew the picture, and adds a `note:` line when 
 - Metal and Direct3D 12 have not been run.
 - Hardware ray queries have run only on a software implementation (lavapipe), never on ray-tracing hardware.
 - The path tracer in the window (WebGPU) has not drawn a frame anywhere yet: the software WebGPU compiler runs out of memory on the kernel, and no browser with a real graphics card was available. The window uses streamed frames unless a real GPU proves otherwise.
-- There is no region render yet: the Render Region controls are disabled until the engine has the command.
+- Region render works on the GPU engine only: on the processor `render.region` answers that regions are not supported on that device yet and the whole picture renders.
 - The GPU engine restarts the whole picture after a material change; only the CPU engine keeps the samples outside the edited parts.
 - Edits made outside the window (by an agent or the command line) show in the window only after its next own change.
 - The Tauri desktop build has not been run on any platform.
@@ -124,7 +124,7 @@ The output names the device that drew the picture, and adds a `note:` line when 
 
 ## Built for agents
 
-The engine's 87 commands (39 document commands, 37 engine commands and 11 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
+The engine's 88 commands (39 document commands, 38 engine commands and 11 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
 ./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity

@@ -34,7 +34,7 @@ Twelve bindings in at most three groups. The scene and film groups use exactly 8
 
 | Group | Binding | WGSL | Element | Holds |
 | --- | --- | --- | --- | --- |
-| 0 | 0 | `var<uniform> frame: Frame` | 272 B | camera, film, settings, counts and offsets |
+| 0 | 0 | `var<uniform> frame: Frame` | 288 B | camera, film, settings, counts, offsets and the render region |
 | 0 | 1 | `var<uniform> sobol: Sobol` | 8192 B | Sobol direction numbers, 64 dimensions by 32 bits |
 | 0 | 2 | `var<storage, read> nodes: array<BvhNode>` | 32 B | top level, then every mesh's nodes |
 | 0 | 3 | `var<storage, read> tris: array<Triangle>` | 48 B | object-space corners in leaf order |
@@ -53,7 +53,7 @@ Every buffer holds at least one zeroed element. Counts come from the Frame, neve
 
 Offsets are in bytes; `vec3` fields take 12 bytes and share their 16-byte row with the scalar after them.
 
-**Frame (272).**
+**Frame (288).**
 
 | Offset | Fields |
 | --- | --- |
@@ -73,7 +73,8 @@ Offsets are in bytes; `vec3` fields take 12 bytes and share their 16-byte row wi
 | 208 | env_prob, lamp_total, instance_count, material_count |
 | 224 | top_count, node_count, triangle_count, stack_bound |
 | 240 | bsdf_cond, bsdf_cond_avg, bsdf_diel, bsdf_sheen (float offsets into `tables`) |
-| 256 | flags (bit 0 BSDF tables present, bit 1 acceleration structure bound), revision, samples, pass_index |
+| 256 | flags (bit 0 BSDF tables present, bit 1 acceleration structure bound, bit 2 adaptive sampling on, bit 3 render region on), revision, samples, pass_index |
+| 272 | region_x0, region_y0, region_x1, region_y1 (film pixels; with flag bit 3, pixels outside return at once) |
 
 The first 76 bytes are the camera block: a camera move writes only those. Camera values are derived exactly as the CPU's `CameraModel` derives them.
 
@@ -119,7 +120,7 @@ Twenty-one WGSL files live in `src/shaders/`, embedded into the binary and assem
 | `bindings.wgsl` | constants, every struct, groups 0 and 1, run-time infinity, mask and instance helpers |
 | `bindings_hw.wgsl` | `enable wgpu_ray_query;` and group 2 |
 | `math.wgsl` | pure helpers with no bindings: NaN-safe min, max and clamp, an accurate `sin_cos`, frames, warps, MIS heuristics, ray offset |
-| `features.wgsl` | the override constants `USE_LAMPS`, `USE_CATCHER`, `USE_NORMALS`, `USE_ADAPTIVE` |
+| `features.wgsl` | the override constants `USE_LAMPS`, `USE_CATCHER`, `USE_NORMALS` |
 | `sampler.wgsl` | the sampler, bit-identical to `fsh-core` |
 | `traverse_common.wgsl` | slab test, watertight triangle test, ray validity, world normal |
 | `traverse_sw.wgsl` | the software two-level BVH traversal with an ordered 64-entry stack |
@@ -142,7 +143,11 @@ Rules for kernel authors: never write an infinity, a NaN or the largest float as
 
 ## Specialisation and kernel cache
 
-The four override constants switch off the code for lamps, the shadow catcher, authored normals and adaptive sampling when a scene does not need it. Natively the renderer keeps up to four compiled variants and recompiles when a scene's features change; the window always uses the variant with everything on. Where the driver offers a pipeline cache (Vulkan yes, OpenGL no) compiled kernels are kept on disk, keyed by adapter, driver, WGSL hash and constants.
+The three override constants switch off the code for lamps, the shadow catcher and authored normals when a scene does not need it. Adaptive sampling is not a constant: the kernel skips retired pixels when the Frame's adaptive flag is set, so switching adaptive sampling on or off never compiles a kernel. The renderer keeps up to four compiled variants. `RendererOptions::features` asks for at least a set of features (`Features::NONE` means exactly the scene's own variant); by default the native renderer builds the scene's variant and the window uses the variant with everything on. A scene change uses the renderer's own variant or a kept one that covers the scene. Natively a missing variant is compiled when the scene changes; on WebAssembly, when no kept kernel covers the scene, the pass returns a shader error before any dispatch instead of drawing a wrong picture, `needs_specialise()` says so, and `specialise_async()` compiles the missing variant (it works on any target). The window does not call it yet. Where the driver offers a pipeline cache (Vulkan yes, OpenGL no) compiled kernels are kept on disk, keyed by adapter, driver, WGSL hash and constants.
+
+## Render region
+
+`GpuRenderer::set_region` takes a rectangle in output pixels (or none) and maps it through the resolution scale onto the film; with the Frame's region flag set, kernel invocations outside it return at once. Samples are kept when a region is set or cleared, the whole picture is still developed, and the statistics (samples, fewest, most, converged fraction) count only the region's pixels, so clearing a region lets adaptive sampling carry on over the rest of the film. The engine's `render.region` takes fractions of the image and keeps the region across device and preview-size changes; the CPU engine has no region pass yet and answers so in `region_note`. On lavapipe at 320x240 a region pass over a sixth of the image took 0.116 s against 1.137 s for the full film, and the pixels inside were bit-identical to a full-film render at the same samples.
 
 ## Traversal choice
 

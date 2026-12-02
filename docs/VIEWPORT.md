@@ -56,7 +56,11 @@ Every engine command reports the change it actually caused, and the renderers ac
 | region | material edits on the CPU engine clear the screen rectangle of the parts that use the material, padded by 6 pixels, and keep every other pixel's samples; the reply carries `region {rect, cleared, total}`. The GPU engine resets fully | the listing revision moves and colours are redrawn |
 | full | restart accumulation; uploads are partial (a camera move writes 76 bytes on the GPU, a transform rewrites the top-level tree and instances, a material its records) | refetch only meshes whose revision changed |
 
-A camera move restarts the picture through the camera path, not a full rebuild. Content changes move `content_revision` in `scene.summary`; camera changes do not, which lets the window's engine ignore them in its poll.
+A camera move restarts the picture through the camera path, not a full rebuild. Content changes move `content_revision` in `scene.summary`; camera changes do not, which lets the window's engine ignore them in its poll. Every reply of `formshot-engine dispatch` also carries `meta: {revision, content_revision}`.
+
+Each full restart (a new renderer, a full-film reset from an edit or a camera move, a new preview size) starts a new render job. `render.status` and `render.frame` carry its number as `job`, and `render.frame` answers no picture until the current job has one, so the window keeps its last picture rather than showing the previous camera's film; while orbiting on the CPU this is the usual case.
+
+**Render region.** `render.region {x, y, width, height}` (fractions of the image) or `{clear: true}` limits passes to a rectangle on the GPU engine; the pixels outside keep their samples, the whole picture is still developed, and `render.status` reports `region` and counts samples and convergence inside it. The region stays across device and preview-size changes. The CPU engine answers `applied: false` with a `region_note` and renders the whole image.
 
 ## Selection, the gizmo and navigation
 
@@ -69,12 +73,12 @@ A camera move restarts the picture through the camera path, not a full rebuild. 
 
 ## The chip, the device menu and the status bar
 
-The state chip names the regime (Moving at a percentage of the resolution, Refining with samples and the converged share, Settled), the device, the backend and the engine drawing ("Streamed frames" or "WebGPU in the window"); it reads the active engine at every paint, so after a fallback it names the streamed engine. The island's device menu lists `render.devices` (unavailable devices disabled with their reason), Viewport quality, Adaptive sampling, a Render Region row (disabled: the engine has no `render.region` command yet) and a link to Preferences > Rendering. Its choices apply to the session; the saved choice lives on the Preferences page and is re-applied by the service whenever an engine session starts. Text that changes is laid out with all its possible labels stacked in one cell, so the chip and the status bar never change width.
+The state chip names the regime (Moving at a percentage of the resolution, Refining with samples and the converged share, Settled), the device, the backend and the engine drawing ("Streamed frames" or "WebGPU in the window"); it reads the active engine at every paint, so after a fallback it names the streamed engine. The island's device menu lists `render.devices` (unavailable devices disabled with their reason), Viewport quality, Adaptive sampling, a Render Region row (enabled when the engine lists `render.region`: choose it, then drag a rectangle in the viewport; choose it again to render the whole frame) and a link to Preferences > Rendering. Its choices apply to the session; the saved choice lives on the Preferences page and is re-applied by the service whenever an engine session starts. Text that changes is laid out with all its possible labels stacked in one cell, so the chip and the status bar never change width.
 
 ## Known limits
 
 - The path tracer in the window has not drawn a frame: software WebGPU runs out of memory compiling the kernel, and no real GPU browser has been tried. Streamed frames are the working path.
-- No region render: the Render Region controls stay disabled until the engine has `render.region`.
+- Region render works on the GPU engine only. On the processor `render.region` replies `applied: false` with the `region_note` "render regions are not supported on this device yet (cpu)" and the whole image renders; the window does not show that note yet. The region drag in the window has not been run against an engine that has the command.
 - The GPU engine resets fully on a material edit; only the CPU engine keeps samples outside the edited region.
 - The window learns of edits made outside it (by agents or the command line) only at its own next dispatch, or through the WebGPU engine's poll; the service publishes no scene-changed event yet.
 - An HDRI environment cannot reach the window's engine: the project carries a file path on the service's machine.

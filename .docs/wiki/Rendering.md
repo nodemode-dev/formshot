@@ -22,7 +22,7 @@ The engine falls back to the processor and says why, in the command line's `note
 
 ## Adaptive sampling and quality
 
-Adaptive sampling stops spending samples on pixels that are already clean, so noisy ones get them; it is on by default for the viewport and switchable in Preferences > Rendering. Viewport quality (smooth, balanced, sharp) sets how far the resolution drops while the camera moves. Changing a material on the CPU engine restarts only the part of the picture around the parts that use it.
+Adaptive sampling stops spending samples on pixels that are already clean, so noisy ones get them; it is on by default for the viewport and switchable in Preferences > Rendering. On the GPU engine switching it is a flag, so it never recompiles the kernel. Viewport quality (smooth, balanced, sharp) sets how far the resolution drops while the camera moves. Changing a material on the CPU engine restarts only the part of the picture around the parts that use it.
 
 ## Crash recovery
 
@@ -34,7 +34,7 @@ The engine keeps a journal of every change in the data folder's `sessions` folde
 - Metal and Direct3D 12 have not been run.
 - Hardware ray queries have run only on a software implementation, never on ray-tracing hardware.
 - The path tracer in the window (WebGPU) has not drawn a frame anywhere yet: the software WebGPU compiler runs out of memory on the kernel. The window uses streamed frames unless a real GPU proves otherwise.
-- No region render yet.
+- Region render (`render.region`) works on the GPU engine only; on the processor it answers that regions are not supported on that device yet and the whole picture renders.
 - The Tauri desktop build has not been run.
 
 More detail: [GPU Engine](GPU-Engine), [Viewport](Viewport), and `docs/GPU-ENGINE.md` in the repository.

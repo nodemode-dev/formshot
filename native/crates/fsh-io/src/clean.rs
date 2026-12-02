@@ -418,6 +418,9 @@ fn weld(m: &mut RawMesh, t: &mut Vec<Vec4>, watch: &Watch) -> Result<(usize, usi
     Ok((welded, unused))
 }
 
+const BUSY_VERTEX: usize = 256;
+const MAX_CLUSTERS: usize = 64;
+
 fn smooth_normals(m: &mut RawMesh, cos_limit: f32, watch: &Watch) -> Result<()> {
     let tris = m.indices.len() / 3;
     let mut face = Vec::with_capacity(tris);
@@ -453,6 +456,33 @@ fn smooth_normals(m: &mut RawMesh, cos_limit: f32, watch: &Watch) -> Result<()> 
         inc[fill[p] as usize] = (k / 3) as u32;
         fill[p] += 1;
     }
+    let mut busy: HashMap<usize, Vec<(Vec3, Vec3)>> = HashMap::new();
+    for p in 0..np {
+        let list = &inc[start[p] as usize..start[p + 1] as usize];
+        if list.len() <= BUSY_VERTEX {
+            continue;
+        }
+        watch.poll(0)?;
+        let mut clusters: Vec<(Vec3, Vec3)> = Vec::new();
+        let mut last = u32::MAX;
+        for &g in list {
+            if g == last {
+                continue;
+            }
+            last = g;
+            let (u, f) = (unit[g as usize], face[g as usize]);
+            let near = clusters.iter().position(|c| c.0.dot(u) >= 0.9999);
+            match near {
+                Some(i) => clusters[i].1 += f,
+                None if clusters.len() < MAX_CLUSTERS => clusters.push((u, f)),
+                None => {
+                    let best = (0..clusters.len()).max_by(|&a, &b| clusters[a].0.dot(u).total_cmp(&clusters[b].0.dot(u))).unwrap_or(0);
+                    clusters[best].1 += f;
+                }
+            }
+        }
+        busy.insert(p, clusters);
+    }
     let mut map: HashMap<(u32, [u32; 3]), u32> = HashMap::new();
     let mut order: Vec<u32> = Vec::new();
     let mut normals: Vec<Vec3> = Vec::new();
@@ -462,14 +492,22 @@ fn smooth_normals(m: &mut RawMesh, cos_limit: f32, watch: &Watch) -> Result<()> 
         let t = k / 3;
         let p = pid[v as usize] as usize;
         let mut sum = Vec3::ZERO;
-        let mut last = u32::MAX;
-        for &g in &inc[start[p] as usize..start[p + 1] as usize] {
-            if g == last {
-                continue;
+        if let Some(clusters) = busy.get(&p) {
+            for c in clusters {
+                if unit[t].dot(c.0) >= cos_limit {
+                    sum += c.1;
+                }
             }
-            last = g;
-            if unit[t].dot(unit[g as usize]) >= cos_limit {
-                sum += face[g as usize];
+        } else {
+            let mut last = u32::MAX;
+            for &g in &inc[start[p] as usize..start[p + 1] as usize] {
+                if g == last {
+                    continue;
+                }
+                last = g;
+                if unit[t].dot(unit[g as usize]) >= cos_limit {
+                    sum += face[g as usize];
+                }
             }
         }
         let n = sum.normalize_or(unit[t]);

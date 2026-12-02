@@ -301,6 +301,46 @@ fn exr_rle(data: &[u8], max_out: usize) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// PXR24 chunk: zlib, then per line and channel the byte planes of differences (uint 4, half 2, float 3 high
+/// bytes) summed back into values, written in the uncompressed line layout.
+fn exr_pxr24(data: &[u8], width: usize, lines: usize, channels: &[ExrChannel]) -> Result<Vec<u8>> {
+    let planes = |k: u32| match k {
+        0 => 4,
+        1 => 2,
+        _ => 3,
+    };
+    let packed: usize = channels.iter().map(|c| planes(c.kind) * width).sum::<usize>() * lines;
+    let raw = crate::deflate::zlib_decompress(data, packed)?;
+    if raw.len() != packed {
+        return exr_bad("PXR24 chunk decodes to the wrong size");
+    }
+    let mut out = Vec::with_capacity(lines * channels.iter().map(|c| if c.kind == 1 { 2 } else { 4 } * width).sum::<usize>());
+    let mut at = 0;
+    for _ in 0..lines {
+        for c in channels {
+            let np = planes(c.kind);
+            let p = &raw[at..at + np * width];
+            at += np * width;
+            let mut pixel = 0u32;
+            for j in 0..width {
+                let mut diff = 0u32;
+                for k in 0..np {
+                    diff = (diff << 8) | p[k * width + j] as u32;
+                }
+                if c.kind == 2 {
+                    diff <<= 8;
+                }
+                pixel = pixel.wrapping_add(diff);
+                match c.kind {
+                    1 => out.extend_from_slice(&(pixel as u16).to_le_bytes()),
+                    _ => out.extend_from_slice(&pixel.to_le_bytes()),
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn read_exr_rgba(b: &[u8]) -> Result<(u32, u32, u8, ImagePixels)> {
     if !b.starts_with(&EXR_MAGIC) || b.len() < 8 {
         return exr_bad("not an OpenEXR file");
@@ -363,7 +403,8 @@ fn read_exr_rgba(b: &[u8]) -> Result<(u32, u32, u8, ImagePixels)> {
         0..=2 => 1,
         3 => 16,
         4 => 32,
-        c => return Err(IoError::Unsupported(format!("OpenEXR compression {c} (none, RLE, ZIPS, ZIP and PIZ are read)"))),
+        5 => 16,
+        c => return Err(IoError::Unsupported(format!("OpenEXR compression {c} (none, RLE, ZIPS, ZIP, PIZ and PXR24 are read)"))),
     };
     if channels.is_empty() {
         return exr_bad("no channels");
@@ -408,6 +449,7 @@ fn read_exr_rgba(b: &[u8]) -> Result<(u32, u32, u8, ImagePixels)> {
                 1 => exr_unpredict(exr_rle(data, want)?),
                 2 | 3 => exr_unpredict(crate::deflate::zlib_decompress(data, want)?),
                 4 => piz::decode(data, w, n, &sizes.iter().map(|s| s / 2).collect::<Vec<_>>())?,
+                5 => exr_pxr24(data, w, n, &channels)?,
                 _ => return exr_bad("uncompressed chunk of the wrong size"),
             }
         };

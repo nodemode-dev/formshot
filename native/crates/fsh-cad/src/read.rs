@@ -569,9 +569,8 @@ pub fn read(path: &Path, opts: &ReadOptions, watch: &Watch) -> Result<CadRead> {
     }
     worker.shutdown();
     if scene.meshes.is_empty() {
-        return Err(CadError::File(format!(
-            "the file holds no surfaces to draw: its {total} bodies are curves or points only"
-        )));
+        let what = if total == 1 { "its one body is".to_string() } else { format!("all {total} of its bodies are") };
+        return Err(CadError::File(format!("the file holds no surfaces to draw: {what} curves or points only")));
     }
     if empty > 0 {
         warnings.push(format!("{empty} bodies have no surfaces (curves or points only) and were left out"));

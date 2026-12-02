@@ -22,7 +22,8 @@ backend/
   app/project_library.py      the Home library on disk: projects, templates, Trash, previews, stored model, project file
   app/projects.py             routes over the library
   app/engine.py               engine bridge: Binding (fsh_py) and Process (formshot-engine dispatch --journal) transports,
-                              frame_bytes, mesh_bytes (FSHM v1), snapshot_bytes, journal_dir, apply_preferences
+                              frame_bytes, mesh_bytes (FSHM v1), snapshot_bytes, journal_dir, apply_preferences,
+                              change_event, Engine.dispatch_outside (relays outside edits to the window)
   app/engine_routes.py        /api/engine/* (catalogue, dispatch, status, mesh/{key}, snapshot, texture) and /api/render/*
   app/routers/mcp.py          HTTP MCP endpoint /mcp over the engine catalogue
   app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
@@ -123,6 +124,12 @@ Each project is a folder `<name>/` with `project.fshot`, `info.json`, `thumb.web
 - logged: v0.2.0 · 2026-12-02
 FormSculpt's JSON-RPC endpoint (initialize, tools/list, tools/call, ping, prompts/list, server/discover): the tools are the engine catalogue under the same dotted names, and calls go through consent. It sits at `app/routers/mcp.py` because `setup/agents.py` looks for that path. `mcp/server.py` forwards stdio to it with `x-formshot-tab` and `x-formshot-agent`.
 
+### app/engine.py, app/main.py, app/routers/mcp.py · outside edits reach the window
+- refers-to: app/engine.py :: change_event, Engine.dispatch_outside, Engine.read_only; app/main.py :: /api/agent; app/routers/mcp.py :: call_tool
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+An edit made by an agent left the window's summary stale until the window's own next dispatch. Commands that arrive from outside the window client (`/api/agent` and MCP's `call_tool`) now go through `Engine.dispatch_outside(name, args, source)`, which dispatches and, for a successful command the catalogue does not mark read-only, publishes on `/api/events` `document.changed` (file.* and document.*), `selection.changed`, `history.changed` or `scene.changed` with `{source: "agent"|"mcp", command, change, revision}`; the workspace already refreshes on those. `formshot cli dispatch` runs its own engine process and so never reaches the window. Run (polish): an `/api/agent` material.create and an MCP rename appeared in the open material list, the events seen on `/api/events`.
+
 ### app/agent/consent.py · who may change the scene
 - refers-to: app/agent/consent.py :: permit, requests; app/main.py :: /api/agent; app/settings.py :: agents
 - kind: rationale
@@ -165,7 +172,7 @@ Anything another program can send is held for the person's consent first, as the
 - refers-to: app/routers/textures.py :: POST /api/textures, DELETE /api/textures/{id}
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
-`POST /api/textures` (window key, multipart, one PNG, JPEG, HDR or EXR image under any file part name, `file` or `image`) stores the file at `<projects>/.textures/<16 hex id>/<clean name>` and answers `{id, path, name, bytes}`; `DELETE /api/textures/{id}` removes it. It reuses `clean_name`, `receive` and `FIELD_LIMIT` from imports.py, so no python-multipart. 512 MiB per image (413, also from Content-Length before reading), an empty image 400, one image per upload, failed uploads remove their folder. The texture reference the engine stores keeps that absolute path: in this tree only imports embed textures into the project (`Project::embed_texture` has no other caller), so a project whose slot image was uploaded here depends on the `.textures` folder, and nothing sweeps that folder.
+`POST /api/textures` (window key, multipart, one PNG, JPEG, HDR or EXR image under any file part name, `file` or `image`) stores the file at `<projects>/.textures/<16 hex id>/<clean name>` and answers `{id, path, name, bytes}`; `DELETE /api/textures/{id}` removes it. It reuses `clean_name`, `receive` and `FIELD_LIMIT` from imports.py, so no python-multipart. 512 MiB per image (413, also from Content-Length before reading), an empty image 400, one image per upload, failed uploads remove their folder. At first the engine kept that absolute path, so a project depended on the `.textures` folder; since the QA pass the engine embeds the image into the project when the command naming it runs (`embed_command_path`), so the upload folder is only a staging place. Nothing sweeps `.textures` yet.
 
 ### app/routers/library.py · thumbnails without holding the engine lock
 - refers-to: app/routers/library.py :: GET /api/library/thumbnail/{id}, GET /api/library/index, POST /api/library/thumbnails, bundled_library

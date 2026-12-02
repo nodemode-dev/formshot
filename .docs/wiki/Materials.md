@@ -1,0 +1,23 @@
+# Materials
+
+Every FormShot material is the same layered surface model (base, specular, transmission, coat, fuzz, emission and the rest, after OpenPBR Surface) with a type that gives it sensible starting values and decides which settings its page shows. The full description is `docs/MATERIALS.md` in the repository.
+
+## Types
+
+Generic, Plastic, Clear plastic, Metal, Brushed metal, Paint, Metallic paint, Glass, Thin glass, Liquid, Gem, Rubber, Fabric, Ceramic, Diffuse, Emissive, Wood and Stone. Metal offers ten measured metal colours. Wood, Stone and Metallic paint start with a procedural graph (rings, veins, flakes). Changing the type keeps the current values or resets them to the new type, as you choose.
+
+## The Material page
+
+In the inspector: the list of the document's materials with a swatch each (new, assign to selection, duplicate, rename, delete), the parameters of the selected material's type (All parameters shows every field), Textures, Graph and Save to library. A drag on a value is one undo step.
+
+## Texture slots
+
+A texture can drive a material's base colour, roughness, metalness, specular weight, coat, coat roughness, emission, opacity, normal, bump or displacement. Each slot sets how the image is placed (uv set, box, planar, cylindrical or spherical projection; offset, scale, rotation), repeated (repeat, clamp, mirror), filtered, read (colour space, channel, range, invert, multiply) and how strong a normal or bump map is. Choose an image from disk; imported models bring their maps as slots already.
+
+## The node graph
+
+**Edit graph** opens the node editor: images, mapping, mix, maths, colour ramps, normal maps, bump, and ten procedural patterns (noise, fractal noise, Voronoi, checker, gradient, wave, brushed lines, flakes, wood and marble). Connect node outputs to the material's inputs on the output node; links that cannot work are refused with the reason. Tab adds a node at the pointer, L connects, ? lists the keys. Every change is undoable, and a drag on a value is one step. Procedural patterns fade fine detail to its average when it gets smaller than a pixel, so they do not shimmer.
+
+## Where you see it
+
+The viewport's **Material preview** mode shows slots and graphs from small maps the engine bakes, on parts with texture coordinates. The path tracers do not evaluate slots and graphs yet: rendered pictures show each material's constant settings until that lands. Image slots also show their fallback colours in the preview for now.

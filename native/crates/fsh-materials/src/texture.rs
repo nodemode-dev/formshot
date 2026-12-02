@@ -23,6 +23,18 @@ impl ColourSpace {
         self as u32
     }
 
+    /// Converts a filtered, already decoded RGBA value to shading space: sRGB primaries to ACEScg for `srgb` and
+    /// `linear`, unchanged for `acescg` and `data`; alpha is never changed.
+    pub fn to_shading(self, v: [f32; 4]) -> [f32; 4] {
+        match self {
+            ColourSpace::Srgb | ColourSpace::Linear => {
+                let c = fsh_core::Rgb::from_linear_srgb([v[0], v[1], v[2]]);
+                [c.r, c.g, c.b, v[3]]
+            }
+            ColourSpace::Acescg | ColourSpace::Data => v,
+        }
+    }
+
     /// Parses "srgb", "linear", "acescg" or "data" (also "raw" and "non_color" for data).
     pub fn parse(s: &str) -> Option<ColourSpace> {
         match s.trim().to_ascii_lowercase().as_str() {

@@ -2,6 +2,7 @@ use crate::alias;
 use crate::catalogue::{catalogue_value, ENGINE_COMMANDS};
 use crate::error::{EngineError, Result};
 use crate::export::raw_scene;
+use crate::journal::CrashJournal;
 use crate::meshes::MeshView;
 use crate::render::{Held, RenderControl};
 use crate::sample;
@@ -93,6 +94,33 @@ struct State {
     mesh_view: MeshView,
     device: String,
     last_reset: &'static str,
+    journal: Option<CrashJournal>,
+}
+
+impl State {
+    fn note(&mut self, out: &Outcome) {
+        if let Some(j) = self.journal.as_mut() {
+            j.record(out, &self.editor);
+        }
+    }
+
+    fn note_begin(&mut self, label: &str) {
+        if let Some(j) = self.journal.as_mut() {
+            j.begin(label, &self.editor);
+        }
+    }
+
+    fn note_end(&mut self) {
+        if let Some(j) = self.journal.as_mut() {
+            j.end(&self.editor);
+        }
+    }
+
+    fn note_barrier(&mut self) {
+        if let Some(j) = self.journal.as_mut() {
+            j.barrier(&self.editor);
+        }
+    }
 }
 
 /// One engine session: the document with its history and selection, the project it came from, and a background renderer.
@@ -211,6 +239,14 @@ impl Default for Engine {
     }
 }
 
+impl Drop for Engine {
+    fn drop(&mut self) {
+        if let Some(j) = lock(&self.state).journal.take() {
+            j.close();
+        }
+    }
+}
+
 impl Engine {
     /// A session with an empty studio document and a threaded background renderer on every core.
     pub fn new() -> Self {
@@ -237,6 +273,7 @@ impl Engine {
                 mesh_view: MeshView::default(),
                 device: device::CPU.to_string(),
                 last_reset: "none",
+                journal: None,
             }),
             render: RenderControl::new(opts.threaded),
         }
@@ -267,6 +304,7 @@ impl Engine {
         }
         let camera_only = matches!(name.as_str(), "camera.set" | "camera.set_active");
         let out = st.editor.dispatch(&name, args)?;
+        st.note(&out);
         Ok(self.changed(&mut st, &out, camera_only))
     }
 
@@ -274,6 +312,23 @@ impl Engine {
     pub fn set_document(&self, doc: Document, path: Option<PathBuf>) {
         let mut st = lock(&self.state);
         self.install(&mut st, doc, path, Project::default());
+    }
+
+    /// Starts (or with `None` stops and deletes) the crash journal: one fsh-format session directory under `root`
+    /// recording every history change, listed by `file.recover_list` after a crash. Returns the session directory.
+    pub fn set_journal_root(&self, root: Option<PathBuf>) -> Result<Option<PathBuf>> {
+        let mut st = lock(&self.state);
+        if let Some(j) = st.journal.take() {
+            j.close();
+        }
+        let Some(root) = root else { return Ok(None) };
+        let j = CrashJournal::start(root, &st.editor, &st.kept.textures, st.path.as_deref());
+        if let Some(e) = j.error() {
+            return Err(EngineError::File(format!("the crash journal could not start: {e}")));
+        }
+        let dir = j.dir().map(Path::to_path_buf);
+        st.journal = Some(j);
+        Ok(dir)
     }
 
     /// A copy of the current document.
@@ -419,10 +474,18 @@ impl Engine {
     }
 
     fn install(&self, st: &mut State, doc: Document, path: Option<PathBuf>, kept: Project) {
-        st.editor.replace_document(doc);
-        st.editor.history_mut().mark_saved();
+        let mut editor = Editor::new(doc);
+        editor.history_mut().mark_saved();
+        self.install_editor(st, editor, path, kept);
+    }
+
+    fn install_editor(&self, st: &mut State, editor: Editor, path: Option<PathBuf>, kept: Project) {
+        st.editor = editor;
         st.path = path;
         st.kept = Project { document: Document::default(), ..kept };
+        if let Some(j) = st.journal.as_mut() {
+            j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+        }
         st.revision += 1;
         st.png_cache = None;
         st.renderer_env = None;
@@ -487,27 +550,34 @@ impl Engine {
             }
             "history.undo" => {
                 let out = st.editor.undo()?;
+                st.note(&out);
                 Ok(self.changed(st, &out, false))
             }
             "history.redo" => {
                 let out = st.editor.redo()?;
+                st.note(&out);
                 Ok(self.changed(st, &out, false))
             }
             "history.abandon_group" => {
                 let out = st.editor.abandon_group()?;
+                st.note(&out);
                 Ok(self.changed(st, &out, false))
             }
             "history.begin_group" => {
-                st.editor.begin_group(get_str(args, "label").unwrap_or("Group"));
+                let label = get_str(args, "label").unwrap_or("Group");
+                st.editor.begin_group(label);
+                st.note_begin(label);
                 Ok(json!({"ok": true, "change": "none", "group_depth": st.editor.history().group_depth()}))
             }
             "history.end_group" => {
                 st.editor.end_group()?;
+                st.note_end();
                 st.revision += 1;
                 Ok(json!({"ok": true, "change": "none", "group_depth": st.editor.history().group_depth(), "revision": st.revision}))
             }
             "history.barrier" => {
                 st.editor.barrier();
+                st.note_barrier();
                 Ok(json!({"ok": true, "change": "none"}))
             }
             "camera.frame" => {
@@ -515,6 +585,7 @@ impl Engine {
                 let values = frame_values(st.editor.document(), margin)?;
                 let index = st.editor.document().active_camera_index();
                 let out = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                st.note(&out);
                 Ok(self.changed(st, &out, true))
             }
             "file.new" => {
@@ -568,6 +639,11 @@ impl Engine {
                 st.kept.preview_png = project.preview_png;
                 st.editor.history_mut().mark_saved();
                 st.path = Some(path.clone());
+                if st.editor.history().group_depth() == 0 {
+                    if let Some(j) = st.journal.as_mut() {
+                        j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+                    }
+                }
                 st.revision += 1;
                 Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "bytes": bytes.len(), "revision": st.revision}))
             }
@@ -676,8 +752,11 @@ impl Engine {
                 let values = view::frame_values(doc.active_camera(), &b, fill, aspect);
                 let index = doc.active_camera_index();
                 st.editor.barrier();
+                st.note_barrier();
                 let out = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                st.note(&out);
                 st.editor.barrier();
+                st.note_barrier();
                 let mut reply = self.changed(st, &out, true);
                 reply["name"] = json!("view.frame");
                 reply["camera"] = serde_json::to_value(st.editor.document().active_camera()).unwrap_or(Value::Null);
@@ -697,8 +776,10 @@ impl Engine {
         let (cmd, report) = fsh_io::import_file(path, st.editor.document(), &clean, &import, &Watch::new())?;
         let label = format!("Import {}", get_str(args, "name").map(str::to_string).unwrap_or_else(|| title_from(path)));
         st.editor.begin_group(&label);
+        st.note_begin(&label);
         let result = (|| -> Result<Outcome> {
             let out = st.editor.execute(cmd)?;
+            st.note(&out);
             if let Some(name) = get_str(args, "name").filter(|n| !n.is_empty()) {
                 let stem = title_from(Path::new(name));
                 let roots: Vec<u64> = out
@@ -708,13 +789,15 @@ impl Engine {
                     .filter(|k| st.editor.document().node(NodeId::from_raw(*k)).is_some_and(|n| n.parent.is_none() && n.name == title_from(path)))
                     .collect();
                 for r in roots {
-                    st.editor.dispatch("scene.rename", json!({"id": r, "name": stem}))?;
+                    let renamed = st.editor.dispatch("scene.rename", json!({"id": r, "name": stem}))?;
+                    st.note(&renamed);
                 }
             }
             if frame.unwrap_or(was_empty) {
                 if let Ok(values) = frame_values(st.editor.document(), 1.15) {
                     let index = st.editor.document().active_camera_index();
-                    st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                    let framed = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                    st.note(&framed);
                 }
             }
             Ok(out)
@@ -722,10 +805,13 @@ impl Engine {
         let out = match result {
             Ok(o) => {
                 st.editor.end_group()?;
+                st.note_end();
                 o
             }
             Err(e) => {
-                let _ = st.editor.abandon_group();
+                if let Ok(back) = st.editor.abandon_group() {
+                    st.note(&back);
+                }
                 return Err(e);
             }
         };

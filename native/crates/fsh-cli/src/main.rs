@@ -23,10 +23,13 @@ Usage:
   formshot-engine info <file>                     what a model or .fshot project holds
   formshot-engine convert <input> <output.fshot|.glb>
   formshot-engine catalogue                       every command as JSON
-  formshot-engine dispatch                        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\"} or {\"id\",\"error\"}
+  formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\"} or {\"id\",\"error\"}
+      --journal DIR    keep a crash journal in a session folder under DIR (default: $FORMSHOT_JOURNAL_DIR, else none)
   formshot-engine version
   formshot-engine help
 ";
+
+const JOURNAL_ENV: &str = "FORMSHOT_JOURNAL_DIR";
 
 enum Failure {
     Usage(String),
@@ -59,7 +62,7 @@ fn main() -> ExitCode {
         Some("render") => render(&args[1..]),
         Some("info") => info(&args[1..]),
         Some("convert") => convert(&args[1..]),
-        Some("dispatch") => dispatch(),
+        Some("dispatch") => dispatch(&args[1..]),
         Some(other) => Err(Failure::Usage(format!("unknown command \"{other}\""))),
     };
     match result {
@@ -300,8 +303,18 @@ fn reply_line(out: &mut impl Write, v: &Value) -> bool {
     writeln!(out, "{v}").and_then(|_| out.flush()).is_ok()
 }
 
-fn dispatch() -> Outcome {
+fn dispatch(args: &[String]) -> Outcome {
+    let p = parse(args, &["journal"])?;
+    if let Some(extra) = p.positional.first() {
+        return Err(Failure::Usage(format!("dispatch takes no argument \"{extra}\"")));
+    }
     let engine = Engine::new();
+    let journal = p.value("journal").map(PathBuf::from).or_else(|| std::env::var_os(JOURNAL_ENV).filter(|v| !v.is_empty()).map(PathBuf::from));
+    if let Some(root) = journal {
+        if let Err(e) = engine.set_journal_root(Some(root)) {
+            eprintln!("formshot-engine: warning: {e}");
+        }
+    }
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();

@@ -1,0 +1,110 @@
+use fsh_format::{Project, Session};
+use fsh_scene::{Editor, Outcome};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+const SNAPSHOT_EVERY: u64 = 100;
+
+/// The session's crash journal: an fsh-format `Session` under `root`, fed after every successful history change.
+/// A write failure stops journalling for the rest of the document and is reported, never raised.
+pub(crate) struct CrashJournal {
+    root: PathBuf,
+    session: Option<Session>,
+    error: Option<String>,
+    last_snapshot: u64,
+}
+
+impl CrashJournal {
+    pub(crate) fn start(root: PathBuf, editor: &Editor, textures: &BTreeMap<String, Vec<u8>>, project: Option<&Path>) -> Self {
+        let mut j = Self { root, session: None, error: None, last_snapshot: 0 };
+        j.open(editor, textures, project);
+        j
+    }
+
+    fn open(&mut self, editor: &Editor, textures: &BTreeMap<String, Vec<u8>>, project: Option<&Path>) {
+        let base = Project { document: editor.document().clone(), textures: textures.clone(), ..Default::default() };
+        match Session::start(&self.root, &base, project) {
+            Ok(s) => {
+                self.session = Some(s);
+                self.error = None;
+            }
+            Err(e) => {
+                self.session = None;
+                self.error = Some(e.to_string());
+            }
+        }
+        self.last_snapshot = 0;
+    }
+
+    /// Ends the current session cleanly and starts a new one on the editor's document (new, open, save, recover).
+    pub(crate) fn restart(&mut self, editor: &Editor, textures: &BTreeMap<String, Vec<u8>>, project: Option<&Path>) {
+        if let Some(s) = self.session.take() {
+            let _ = s.close();
+        }
+        self.open(editor, textures, project);
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn dir(&self) -> Option<&Path> {
+        self.session.as_ref().map(Session::dir)
+    }
+
+    pub(crate) fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    fn done(&mut self, result: fsh_format::Result<()>, editor: &Editor) {
+        if let Err(e) = result {
+            self.error = Some(format!("the crash journal stopped: {e}"));
+            self.session = None;
+            return;
+        }
+        let Some(s) = self.session.as_mut() else { return };
+        if s.entry_count() >= self.last_snapshot + SNAPSHOT_EVERY {
+            match s.snapshot(editor.document()) {
+                Ok(_) => self.last_snapshot = s.entry_count(),
+                Err(e) => self.error = Some(format!("a journal snapshot failed: {e}")),
+            }
+        } else if s.entry_count() < self.last_snapshot {
+            self.last_snapshot = 0;
+        }
+    }
+
+    /// After a successful execute, dispatch, undo, redo or abandon.
+    pub(crate) fn record(&mut self, out: &Outcome, editor: &Editor) {
+        let Some(s) = self.session.as_mut() else { return };
+        let r = s.record(out, editor);
+        self.done(r, editor);
+    }
+
+    /// After `Editor::begin_group`.
+    pub(crate) fn begin(&mut self, label: &str, editor: &Editor) {
+        let Some(s) = self.session.as_mut() else { return };
+        let r = s.record_begin(label);
+        self.done(r, editor);
+    }
+
+    /// After a successful `Editor::end_group`.
+    pub(crate) fn end(&mut self, editor: &Editor) {
+        let Some(s) = self.session.as_mut() else { return };
+        let r = s.record_end(editor);
+        self.done(r, editor);
+    }
+
+    /// After `Editor::barrier`.
+    pub(crate) fn barrier(&mut self, editor: &Editor) {
+        let Some(s) = self.session.as_mut() else { return };
+        let r = s.record_barrier();
+        self.done(r, editor);
+    }
+
+    /// Ends the session cleanly, deleting its directory.
+    pub(crate) fn close(mut self) {
+        if let Some(s) = self.session.take() {
+            let _ = s.close();
+        }
+    }
+}

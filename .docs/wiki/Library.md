@@ -15,4 +15,4 @@ Every preset is FormShot's own, made from public physical data: metal colours an
 
 ## Limits
 
-Wood, stone and metallic paint presets need their procedural graph, which the path tracers do not run yet, so they render as their average tone. Thin-film presets (anodised titanium, pearl paints) render without the film. A saved preset keeps parameters only, not textures or a graph.
+Wood, stone and metallic paint presets get their procedural graph when applied, and thin-film presets (anodised titanium, pearl paints) their film, in both path tracers; Material preview shows only an approximation of the patterns. A saved preset keeps parameters only, not textures or a graph.

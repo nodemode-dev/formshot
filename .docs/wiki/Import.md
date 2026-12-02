@@ -21,4 +21,4 @@ FormShot reads glTF and GLB, OBJ with MTL, STL, PLY, 3MF and FBX itself, and STE
 
 ## Limits
 
-The path tracers do not show texture maps or material graphs yet; the Material preview mode does. FBX NURBS, skins, blend shapes, cameras and lights are not read. Files given to the desktop app when it starts open in the import sheet; folders given that way do not.
+Material preview shows imported texture maps as their fallback colours; the Rendered mode shows the images. FBX NURBS, skins, blend shapes, cameras and lights are not read. Files given to the desktop app when it starts open in the import sheet; folders given that way do not.

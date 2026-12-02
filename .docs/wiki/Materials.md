@@ -20,4 +20,12 @@ A texture can drive a material's base colour, roughness, metalness, specular wei
 
 ## Where you see it
 
-The viewport's **Material preview** mode shows slots and graphs from small maps the engine bakes, on parts with texture coordinates. The path tracers do not evaluate slots and graphs yet: rendered pictures show each material's constant settings until that lands. Image slots also show their fallback colours in the preview for now.
+Both path tracers (processor and graphics card) render slots, graphs and labels, with PNG, JPEG, HDR and EXR images filtered to the pixel's size, and they agree with each other. An image that is missing or cannot be read shows the slot's fallback colour, and the render status says which. The viewport's **Material preview** mode shows slots and graphs from small maps the engine bakes, on parts with texture coordinates; it shows image slots and labels as their fallback colours for now.
+
+## Labels
+
+The **Labels** section of the Material page prints images onto the parts that wear the material, like stickers or printed logos: add one from an image, then **Place on Surface** and click where it goes on the part. Set its width and height (in millimetres, linked to the image's proportions), rotation, depth (how far through the part it reaches), opacity, one- or two-sided, and optionally its own roughness and metalness. Drag rows to change which label prints on top. Every change is undoable.
+
+## Thin film and dispersion
+
+A thin film on a surface gives soap-bubble and anodised-metal colours that shift with the angle (thickness in micrometres, the film's refractive index, and a weight). Dispersion splits light by colour in glass and gems (the Abbe number and a scale): a prism shows separate red, green and blue images, a diamond coloured fire. Both work in both path tracers.

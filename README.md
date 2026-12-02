@@ -77,9 +77,9 @@ FormShot is at 0.5.0 and has not been released. This is what exists in the repos
 - **Import.** Readers for glTF and GLB, OBJ with MTL, STL, PLY, 3MF and FBX (FBX in the desktop engine) with a clean-up pass (weld, normals, tangents, repeated parts also when rotated or mirrored, units with a guess you can check, up axis, standing on the floor). An import sheet shows what a file holds before anything changes, imports run in the background with progress and a Cancel that leaves the document untouched, and each import is one undo step. Texture maps arrive as material texture slots and PNG, JPEG, HDR and EXR images are kept inside the project. File > Reimport reads changed files again and keeps each part's material and identity. Drop files on the viewport or on Home. See [`docs/IMPORT.md`](docs/IMPORT.md).
 - **STEP and IGES.** Opened by FormCAD's kernel worker, a separate program FormShot downloads on request and checks file by file (`./formshot cad fetch`, or Preferences > CAD Import). Assemblies, colours and shared parts come in at a quality you choose, the file is kept in the project, and Scene > Re-tessellate CAD Parts rebuilds parts at another quality without losing their materials.
 - **Hand-offs from the Form apps.** What FormSculpt and FormFabric send through their GoF folder, FormSurface's painted maps and FormCAD's models are picked up while the window is open and offered for your yes first (decline, open once, always allow that app).
-- **Materials.** One layered surface model with 18 types (plastics, metals with ten measured colours, paints, glass, liquids, gems, rubber, fabric, ceramic, emissive, wood, stone and more), texture slots with projections and transforms, and a node graph editor with image, maths, ramp, normal map and bump nodes and ten anti-aliased procedural patterns. The Material page in the inspector edits them, and Material preview shows slots and graphs. See [`docs/MATERIALS.md`](docs/MATERIALS.md).
+- **Materials.** One layered surface model with 18 types (plastics, metals with ten measured colours, paints, glass, liquids, gems, rubber, fabric, ceramic, emissive, wood, stone and more), texture slots with projections and transforms, and a node graph editor with image, maths, ramp, normal map and bump nodes and ten anti-aliased procedural patterns, image labels projected onto parts and placed with a click, thin-film iridescence (soap bubbles, anodised metals) and dispersion in glass and gems. Both path tracers render all of it, with PNG, JPEG, HDR and EXR textures filtered by the pixel's footprint. The Material page in the inspector edits them. See [`docs/MATERIALS.md`](docs/MATERIALS.md).
 - **The material library.** 249 presets in twelve categories made from measured optical data and published tables, each citing its sources; search, favourites, recent and your own saved presets; thumbnails rendered by FormShot's own path tracer; apply by double-click or by dragging onto a part, to a part, its group or every part with the same material, as one undo step. See [`docs/LIBRARY.md`](docs/LIBRARY.md).
-- **Pictures.** PNG and Radiance HDR read and written, OpenEXR (uncompressed float) written.
+- **Pictures.** PNG and Radiance HDR read and written, OpenEXR read (scanline, uncompressed or RLE, ZIP, PIZ and PXR24) and written (uncompressed float), JPEG read.
 - **The command line.** `./formshot render model.glb out.png --samples 256` renders a picture without the window. `./formshot cli` runs the engine's own program, `formshot-engine`, with `render`, `info`, `convert` (with import options), `probe`, `reimport`, `devices`, `bench`, `catalogue`, `dispatch`, `version` and `help`. Run so far: the sample scene renders byte-identical on 1 and 2 threads, a GLB and `.fshot` round trip renders the same picture from both files, and `bench` renders it on the processor, software Vulkan and software OpenGL within 0.00001 mean difference of each other.
 - **The agent dock.** A shell, Chat and tabs for Claude Code, Codex, Cursor and Antigravity, each connected to FormShot's MCP server.
 
@@ -106,7 +106,8 @@ The output names the device that drew the picture, and adds a `note:` line when 
 - Region render works on the GPU engine only: on the processor `render.region` answers that regions are not supported on that device yet and the whole picture renders.
 - The GPU engine restarts the whole picture after a material change; only the CPU engine keeps the samples outside the edited parts.
 - Edits made outside the window (by an agent or the command line) show in the window only after its next own change.
-- The path tracers do not evaluate texture slots and material graphs yet: rendered pictures show each material's constant settings, and the library's wood, stone and metallic paint presets render as their average tone. Material preview shows slots and graphs, with image slots as their fallback colours for now.
+- Material preview shows texture slots and graphs from small baked maps, with image slots and labels as their fallback colours; the Rendered mode shows them properly.
+- Textured materials in the window's own WebGPU path tracer have run only against a stand-in viewport; dispersion stays within the three colour channels, and shadows through glass are opaque.
 - STEP and IGES through the CAD worker have run on Linux x86_64 only; the worker reports no progress inside one body.
 - FBX is read by the desktop engine, not by the engine in the browser.
 - The Tauri desktop build has not been run on any platform.
@@ -117,22 +118,22 @@ The output names the device that drew the picture, and adds a `note:` line when 
   <tr>
     <td width="33%" valign="top">
       <h4>Today (0.5.0)</h4>
-      Home and projects · Scene tree · Camera, environment and image settings · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Develop and tone maps · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots and the node graph · Material library with 249 presets · Command line render · MCP · Agent dock
+      Home and projects · Scene tree · Camera, environment and image settings · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Develop and tone maps · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Command line render · MCP · Agent dock
     </td>
     <td width="33%" valign="top">
       <h4>Planned</h4>
-      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Texture slots and material graphs in the path tracers · Lighting, cameras, output and denoising (0.7.0 to 0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
+      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Lighting, cameras, output and denoising (0.7.0 to 0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
     </td>
     <td width="33%" valign="top">
       <h4>Formats</h4>
-      Native: <code>.fshot</code> · Models in: glTF/GLB, OBJ, STL, PLY, 3MF, FBX, STEP, IGES · Pictures: PNG and HDR in and out, EXR out; PNG, JPEG, HDR and EXR textures kept in projects · Planned: TIFF, JPEG, PSD, video, GLB, USD out
+      Native: <code>.fshot</code> · Models in: glTF/GLB, OBJ, STL, PLY, 3MF, FBX, STEP, IGES · Pictures: PNG, HDR and EXR in and out, JPEG in; PNG, JPEG, HDR and EXR textures kept in projects · Planned: TIFF, JPEG, PSD, video, GLB, USD out
     </td>
   </tr>
 </table>
 
 ## Built for agents
 
-The engine's 114 commands (43 document commands, 38 engine commands, 22 import, CAD, hand-off, material and library commands, and 11 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
+The engine's 119 commands (47 document commands, 38 engine commands, 23 import, CAD, hand-off, material and library commands, and 11 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
 ./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity

@@ -106,6 +106,7 @@ pub(crate) struct State {
     last_region: Option<RegionReset>,
     pub(crate) journal: Option<CrashJournal>,
     pub(crate) jobs: crate::ext::import::Jobs,
+    textures_unjournaled: bool,
 }
 
 impl State {
@@ -136,6 +137,16 @@ impl State {
     fn note_barrier(&mut self) {
         if let Some(j) = self.journal.as_mut() {
             j.barrier(&self.editor);
+        }
+    }
+
+    /// Hands images a command embedded to the crash journal once no history group is open (inside a group the
+    /// journal cannot snapshot yet, so the hand-over waits for the group's end).
+    fn journal_embedded(&mut self, embedded: bool) {
+        self.textures_unjournaled |= embedded;
+        if self.textures_unjournaled && self.editor.history().group_depth() == 0 {
+            crate::ext::import::textures::journal_textures(self);
+            self.textures_unjournaled = false;
         }
     }
 }
@@ -291,6 +302,7 @@ impl Engine {
                 last_region: None,
                 journal: None,
                 jobs: Default::default(),
+                textures_unjournaled: false,
             }),
             render: RenderControl::new(opts.threaded, opts.threads),
         }
@@ -324,9 +336,7 @@ impl Engine {
         let embedded = crate::textures::embed_command_path(&mut st, &name, &mut args);
         let out = st.editor.dispatch(&name, args)?;
         st.note(&out);
-        if embedded {
-            crate::ext::import::textures::journal_textures(&mut st);
-        }
+        st.journal_embedded(embedded);
         Ok(self.changed(&mut st, &out, camera_only))
     }
 
@@ -680,6 +690,7 @@ impl Engine {
             "history.end_group" => {
                 st.editor.end_group()?;
                 st.note_end();
+                st.journal_embedded(false);
                 st.revision += 1;
                 Ok(json!({"ok": true, "change": "none", "group_depth": st.editor.history().group_depth(), "revision": st.revision}))
             }

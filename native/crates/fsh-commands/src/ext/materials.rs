@@ -2,11 +2,154 @@
 
 use super::ExtCommand;
 use crate::engine::{Engine, State};
-use crate::error::Result;
-use serde_json::Value;
+use crate::error::{EngineError, Result};
+use crate::util::{base64, get_u32, key_of};
+use fsh_core::MaterialKey;
+use fsh_scene::fsh_materials::{NoTextures, Program};
+use fsh_scene::{
+    bake_preview, compile_material, graph_kinds_json, types_json, ChangeLevel, Material, MaterialInput, RenderTexture,
+    TextureTable, PREVIEW_MAX, PREVIEW_MIN,
+};
+use serde_json::{json, Value};
 
-pub(super) static COMMANDS: &[ExtCommand] = &[];
+fn no_args() -> Value {
+    json!({"type": "object", "properties": {}, "additionalProperties": false})
+}
 
-pub(super) fn dispatch(_engine: &Engine, _st: &mut State, _name: &str, _args: &Value) -> Option<Result<Value>> {
-    None
+fn material_arg() -> Value {
+    json!({"type": "object", "properties": {
+        "key": {"type": "integer", "minimum": 1, "description": "Material (alias: material)"},
+        "material": {"type": "integer", "minimum": 1, "description": "Same as key"}
+    }, "additionalProperties": false})
+}
+
+fn preview_args() -> Value {
+    let mut s = material_arg();
+    s["properties"]["size"] = json!({"type": "integer", "minimum": PREVIEW_MIN, "maximum": PREVIEW_MAX, "default": 128, "description": "Map width and height in pixels"});
+    s
+}
+
+pub(super) static COMMANDS: &[ExtCommand] = &[
+    ExtCommand {
+        name: "material.types",
+        description: "The material types (id, name, category, default parameters, the parameters each page shows with ranges and units, preset graph) and the measured metal colours.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: no_args,
+    },
+    ExtCommand {
+        name: "material.node_kinds",
+        description: "Material graph node kinds with their input and output sockets, defaults and settings, and the material inputs slots and graph outputs may drive.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: no_args,
+    },
+    ExtCommand {
+        name: "material.program",
+        description: "A material's compiled program: whether it is constant, the instructions, constants, outputs, textures it samples and its encoded size.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: material_arg,
+    },
+    ExtCommand {
+        name: "material.preview_maps",
+        description: "Small base colour, roughness, metalness and normal maps of a material baked in uv space by the CPU interpreter (base64 PNG), for the window's raster material view.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: preview_args,
+    },
+];
+
+fn material<'a>(st: &'a State, args: &Value) -> Result<(MaterialKey, &'a Material)> {
+    let raw = args
+        .get("key")
+        .or_else(|| args.get("material"))
+        .and_then(key_of)
+        .ok_or_else(|| EngineError::args("needs key (a material key)"))?;
+    let key = MaterialKey(raw);
+    let m = st.editor.document().material(key).ok_or_else(|| EngineError::args(format!("no material with key {raw}")))?;
+    Ok((key, m))
+}
+
+fn textures_json(list: &[RenderTexture]) -> Value {
+    Value::Array(
+        list.iter()
+            .enumerate()
+            .map(|(i, t)| json!({"index": i, "key": t.key.raw(), "path": t.path, "colour_space": t.colour_space, "mipmaps": t.mipmaps}))
+            .collect(),
+    )
+}
+
+fn program_json(p: &Program) -> Value {
+    let rgb = |c: fsh_core::Rgb| json!([c.r, c.g, c.b]);
+    let b = &p.base;
+    json!({
+        "constant": p.is_constant(),
+        "instructions": p.code.len(),
+        "registers": p.registers,
+        "needs": p.needs,
+        "constants": p.consts,
+        "outputs": p.outputs.iter().map(|o| json!({"field": o.field.name(), "register": o.reg})).collect::<Vec<_>>(),
+        "encoded_words": if p.is_constant() { 0 } else { p.encode().len() },
+        "disassembly": p.disassemble(),
+        "base": {
+            "base_weight": b.base_weight, "base_color": rgb(b.base_color), "base_metalness": b.base_metalness,
+            "base_diffuse_roughness": b.base_diffuse_roughness, "specular_weight": b.specular_weight,
+            "specular_color": rgb(b.specular_color), "specular_roughness": b.specular_roughness, "specular_ior": b.specular_ior,
+            "specular_anisotropy": b.specular_anisotropy, "transmission_weight": b.transmission_weight,
+            "transmission_color": rgb(b.transmission_color), "coat_weight": b.coat_weight, "coat_color": rgb(b.coat_color),
+            "coat_roughness": b.coat_roughness, "coat_ior": b.coat_ior, "fuzz_weight": b.fuzz_weight,
+            "fuzz_color": rgb(b.fuzz_color), "fuzz_roughness": b.fuzz_roughness, "emission": rgb(b.emission),
+            "opacity": b.opacity, "thin_walled": b.thin_walled,
+        },
+    })
+}
+
+fn png(size: u32, rgba: &[u8]) -> Result<String> {
+    Ok(base64(&fsh_io::write_png_rgba8(size, size, rgba)?))
+}
+
+fn preview(st: &State, args: &Value) -> Result<Value> {
+    let (key, m) = material(st, args)?;
+    let size = get_u32(args, "size")?.unwrap_or(128).clamp(PREVIEW_MIN, PREVIEW_MAX);
+    let maps = bake_preview(m, st.editor.document().textures(), size, &NoTextures)?;
+    let b = &maps.program.base;
+    let lin = b.base_color.to_linear_srgb();
+    Ok(json!({
+        "key": key.raw(),
+        "size": maps.size,
+        "constant": maps.constant,
+        "values": {"base_color": lin, "roughness": b.specular_roughness, "metalness": b.base_metalness, "opacity": b.opacity},
+        "maps": {
+            "base_color": png(maps.size, &maps.base_color)?,
+            "roughness": png(maps.size, &maps.roughness)?,
+            "metalness": png(maps.size, &maps.metalness)?,
+            "normal": png(maps.size, &maps.normal)?,
+        },
+        "textures": textures_json(&maps.textures),
+    }))
+}
+
+pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
+    Some(match name {
+        "material.types" => Ok(types_json()),
+        "material.node_kinds" => Ok(json!({
+            "kinds": graph_kinds_json(),
+            "inputs": MaterialInput::ALL.iter().map(|i| json!({"name": i.name(), "colour": i.is_colour(), "slot": i.slottable(), "graph": *i != MaterialInput::Bump})).collect::<Vec<_>>(),
+        })),
+        "material.program" => material(st, args).and_then(|(key, m)| {
+            let mut table = TextureTable::new(st.editor.document().textures());
+            let p = compile_material(m, &mut table)?;
+            let mut v = program_json(&p);
+            v["key"] = json!(key.raw());
+            v["textures"] = textures_json(&table.list);
+            Ok(v)
+        }),
+        "material.preview_maps" => preview(st, args),
+        _ => return None,
+    })
 }

@@ -22,6 +22,7 @@ pub(crate) const DEFAULT_SIZE: u32 = 128;
 pub(crate) const SAMPLES: u32 = 48;
 const BOUNCES: u32 = 10;
 const MARKER: &str = ".look";
+const EMITTER_LEVEL: f32 = 1.5;
 
 /// Where a thumbnail is, or is being made.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,9 +66,9 @@ fn queue() -> &'static (Mutex<Queue>, Condvar) {
 /// What the cached pictures were made with; when it changes (the procedurals arrive) the old pictures are dropped.
 fn look() -> &'static str {
     if procedurals_live() {
-        "ball-1 graph"
+        "ball-2 graph"
     } else {
-        "ball-1 flat"
+        "ball-2 flat"
     }
 }
 
@@ -110,6 +111,11 @@ pub(crate) fn scene(material: Material, size: u32) -> Result<Document, String> {
     run(&mut ed, "environment.set", json!({"values": {"source": {"kind": "studio"}, "background": "environment", "brightness": 1.0}}))?;
     run(&mut ed, "ground.set", json!({"values": {"shadow_catcher": true, "reflection": 0.0}}))?;
     run(&mut ed, "render.set_settings", json!({"values": {"width": size, "height": size, "samples": SAMPLES, "max_bounces": BOUNCES, "seed": 7, "denoise": true}}))?;
+    let glow = material.params.emission_luminance * fsh_scene::SCENE_UNITS_PER_NIT;
+    if glow > EMITTER_LEVEL {
+        let stops = -(glow / EMITTER_LEVEL).log2();
+        run(&mut ed, "image.set_style", json!({"values": {"exposure": stops.max(-20.0)}}))?;
+    }
     let pedestal = Material::new(
         "Pedestal",
         "plastic",
@@ -136,7 +142,7 @@ pub(crate) fn scene(material: Material, size: u32) -> Result<Document, String> {
     run(
         &mut ed,
         "camera.set",
-        json!({"index": 0, "values": {"position": [0.0, 1.05, 2.55], "target": [0.0, 0.56, 0.0], "up": [0.0, 1.0, 0.0], "focal_length_mm": 50.0, "sensor_width_mm": 36.0}}),
+        json!({"index": 0, "values": {"position": [0.0, 1.0, 2.55], "target": [0.0, 0.57, 0.0], "up": [0.0, 1.0, 0.0], "focal_length_mm": 64.0, "sensor_width_mm": 36.0}}),
     )?;
     Ok(ed.into_document())
 }

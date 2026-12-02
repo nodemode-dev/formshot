@@ -9,10 +9,10 @@ use crate::error::{GpuError, Result};
 use crate::host::{set_camera_film, set_settings, HostScene};
 use crate::layout::{
     BvhNode, Frame, Instance, Triangle, Vertex, B_FRAME, B_INSTANCES, B_LIGHTS, B_MATERIALS, B_NODES, B_SOBOL, B_TABLES,
-    B_TRIS, B_VERTS, FRAME_ADAPTIVE, FRAME_CAMERA_BYTES, FRAME_HW_TLAS, FRAME_SAMPLES_OFFSET,
+    B_TRIS, B_VERTS, FRAME_ADAPTIVE, FRAME_CAMERA_BYTES, FRAME_HW_TLAS, FRAME_REGION, FRAME_SAMPLES_OFFSET,
 };
 
-const RUN_FLAGS: u32 = FRAME_ADAPTIVE;
+const RUN_FLAGS: u32 = FRAME_ADAPTIVE | FRAME_REGION;
 use crate::refusals::{Refusal, RefusalKind};
 
 /// What one update sent to the device.
@@ -97,6 +97,7 @@ pub struct GpuScene {
     revision: u32,
     hw_tlas: bool,
     run_flags: u32,
+    region: [u32; 4],
 }
 
 const S_NODES: usize = 0;
@@ -145,7 +146,7 @@ impl GpuScene {
         let slots = std::array::from_fn(|i| Slot { size: bytes[i].len() as u64, buffer: mk(SLOT_NAMES[i], &bytes[i], slot_usage(&ctx, i)) });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("scene"), entries: &scene_layout_entries() });
         let group = Self::bind(device, &layout, &frame, &sobol, &slots);
-        Ok(Self { ctx, host, snapshot, image, settings, frame, sobol, slots, layout, group, revision: 0, hw_tlas: false, run_flags: 0 })
+        Ok(Self { ctx, host, snapshot, image, settings, frame, sobol, slots, layout, group, revision: 0, hw_tlas: false, run_flags: 0, region: [0; 4] })
     }
 
     fn check_sizes(ctx: &GpuContext, bytes: &[Vec<u8>; 7]) -> Result<()> {
@@ -204,6 +205,8 @@ impl GpuScene {
             self.host.frame.flags &= !FRAME_HW_TLAS;
         }
         self.host.frame.flags = (self.host.frame.flags & !RUN_FLAGS) | self.run_flags;
+        let f = &mut self.host.frame;
+        [f.region_x0, f.region_y0, f.region_x1, f.region_y1] = self.region;
         self.ctx.queue().write_buffer(&self.frame, 0, bytemuck::bytes_of(&self.host.frame));
         changes.frame = true;
         changes.bytes += std::mem::size_of::<Frame>() as u64;
@@ -392,6 +395,20 @@ impl GpuScene {
     /// Sets or clears `FRAME_ADAPTIVE` (the megakernel skips retired pixels) and rewrites the frame when it changes.
     pub fn set_adaptive_flag(&mut self, on: bool) -> Changes {
         self.set_run_flag(FRAME_ADAPTIVE, on)
+    }
+
+    /// Limits passes to the film pixels of `rect` (`FRAME_REGION`), or lifts the limit with `None`; rewrites the frame
+    /// when anything changes.
+    pub fn set_region(&mut self, rect: Option<fsh_render_cpu::PixelRect>) -> Changes {
+        let region = rect.map_or([0; 4], |r| [r.x0, r.y0, r.x1, r.y1]);
+        let flags = if rect.is_some() { self.run_flags | FRAME_REGION } else { self.run_flags & !FRAME_REGION };
+        let mut c = Changes::default();
+        if region != self.region || flags != self.run_flags {
+            self.region = region;
+            self.run_flags = flags;
+            self.write_frame(&mut c);
+        }
+        c
     }
 
     fn set_run_flag(&mut self, flag: u32, on: bool) -> Changes {

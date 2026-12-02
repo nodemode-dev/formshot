@@ -12,6 +12,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let y = band.y0 + ly;
     let p = ly * band.width + x;
     let pixel = y * frame.width + x;
+    if (frame.flags & FRAME_REGION) != 0u && (x < frame.region_x0 || x >= frame.region_x1 || y < frame.region_y0 || y >= frame.region_y1) {
+        return;
+    }
     var acc = accum[p];
     if (frame.flags & FRAME_ADAPTIVE) != 0u && (acc.spare1 & RETIRED_BIT) != 0u {
         return;

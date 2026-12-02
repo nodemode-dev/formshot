@@ -119,6 +119,8 @@ pub struct GpuRenderer {
     film: Option<GpuFramebuffer>,
     pixel_cost: f64,
     budget: f64,
+    region: Option<PixelRect>,
+    rebase: bool,
 }
 
 /// Kernels kept compiled per renderer, most recent first.
@@ -235,6 +237,8 @@ impl GpuRenderer {
             film: None,
             pixel_cost: 0.0,
             budget: DEFAULT_TIME_BUDGET,
+            region: None,
+            rebase: false,
         };
         r.settle_traversal(None);
         let variant = match r.opts.features {
@@ -572,7 +576,45 @@ impl GpuRenderer {
         let cam = self.camera;
         let aspect = self.film_aspect();
         self.scene.update_camera(&cam, fw, fh, aspect);
+        let region = self.film_region();
+        self.scene.set_region(region);
         Ok(changed)
+    }
+
+    /// Limits later passes and the convergence statistics (`min_samples`, `max_samples`, `converged`, and `samples`
+    /// outside adaptive sampling) to `rect` in output image pixels, clipped to the image; `None` lifts the limit.
+    /// Every sum is kept; pixels outside keep their samples and are still developed. The pass count behind
+    /// `samples` restarts from the fewest samples in the new area at the next readback.
+    pub fn set_region(&mut self, rect: Option<PixelRect>) {
+        let rect = rect.filter(|r| r.x1 > r.x0 && r.y1 > r.y0);
+        if rect == self.region {
+            return;
+        }
+        self.region = rect;
+        let region = self.film_region();
+        self.scene.set_region(region);
+        self.film = None;
+        self.rebase = true;
+    }
+
+    /// The render region in output image pixels, if one is set.
+    pub fn region(&self) -> Option<PixelRect> {
+        self.region
+    }
+
+    /// The render region in film pixels (scaled with the resolution scale, at least one pixel), clipped to the film.
+    pub fn film_region(&self) -> Option<PixelRect> {
+        let r = self.region?;
+        let (fw, fh) = (self.accum.width(), self.accum.height());
+        let map = |v: u32, film: u32, full: u32, up: bool| {
+            let x = v as f64 * film as f64 / full.max(1) as f64;
+            (if up { x.ceil() } else { x.floor() }).clamp(0.0, film as f64) as u32
+        };
+        let x0 = map(r.x0, fw, self.width, false).min(fw.saturating_sub(1));
+        let y0 = map(r.y0, fh, self.height, false).min(fh.saturating_sub(1));
+        let x1 = map(r.x1, fw, self.width, true).max(x0 + 1).min(fw);
+        let y1 = map(r.y1, fh, self.height, true).max(y0 + 1).min(fh);
+        Some(PixelRect { x0, y0, x1, y1 })
     }
 
     /// Changes the image size; reallocates the film and resets.
@@ -796,11 +838,32 @@ impl GpuRenderer {
 
     fn take_film(&mut self, mut f: GpuFramebuffer) {
         f.finish(&self.scene.host().instance_ids, self.adaptive.enabled);
-        let total = (f.width() as usize * f.height() as usize).max(1);
         self.stats.rays = f.rays();
-        self.stats.min_samples = f.min_samples();
-        self.stats.max_samples = f.max_samples();
-        self.stats.converged = if self.adaptive.enabled { f.retired() as f32 / total as f32 } else { 0.0 };
+        let (total, min, max, retired) = match self.film_region() {
+            None => (f.width() as usize * f.height() as usize, f.min_samples(), f.max_samples(), f.retired()),
+            Some(r) => {
+                let w = f.width() as usize;
+                let inside = f.pixels().iter().enumerate().filter(|(i, _)| {
+                    let (x, y) = ((i % w) as u32, (i / w) as u32);
+                    x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1
+                });
+                let (mut n, mut lo, mut hi, mut ret) = (0usize, u32::MAX, 0u32, 0usize);
+                for (_, p) in inside {
+                    n += 1;
+                    lo = lo.min(p.count);
+                    hi = hi.max(p.count);
+                    ret += usize::from(p.retired);
+                }
+                (n, if n == 0 { 0 } else { lo }, hi, ret)
+            }
+        };
+        let total = total.max(1);
+        if std::mem::take(&mut self.rebase) {
+            self.stats.requested = min;
+        }
+        self.stats.min_samples = min;
+        self.stats.max_samples = max;
+        self.stats.converged = if self.adaptive.enabled { retired as f32 / total as f32 } else { 0.0 };
         self.stats.samples = if self.adaptive.enabled { self.stats.requested } else { self.stats.min_samples };
         self.film = Some(f);
     }

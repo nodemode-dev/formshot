@@ -80,6 +80,8 @@ pub const FRAME_BSDF_TABLES: u32 = 1 << 0;
 pub const FRAME_HW_TLAS: u32 = 1 << 1;
 /// `Frame::flags`: adaptive sampling is on; the megakernel skips retired pixels.
 pub const FRAME_ADAPTIVE: u32 = 1 << 2;
+/// `Frame::flags`: passes add samples only to film pixels inside `region_x0..region_x1`, `region_y0..region_y1`.
+pub const FRAME_REGION: u32 = 1 << 3;
 
 /// `Instance::flags`: the transform swaps handedness.
 pub const INST_FLIP: u32 = 1 << 0;
@@ -140,7 +142,7 @@ pub const BSDF_NX: u32 = 16;
 /// BSDF table: sheen roughness rows.
 pub const BSDF_NS: u32 = 16;
 
-/// Camera, integrator, environment and counts; uniform at group 0 binding 0 (272 bytes).
+/// Camera, integrator, environment, counts and the render region; uniform at group 0 binding 0 (288 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Frame {
@@ -202,6 +204,10 @@ pub struct Frame {
     pub revision: u32,
     pub samples: u32,
     pub pass_index: u32,
+    pub region_x0: u32,
+    pub region_y0: u32,
+    pub region_x1: u32,
+    pub region_y1: u32,
 }
 
 /// Byte offset of `Frame::samples`, written alone before each pass.
@@ -347,7 +353,7 @@ pub struct AccumPixel {
 }
 
 const _: () = {
-    assert!(std::mem::size_of::<Frame>() == 272);
+    assert!(std::mem::size_of::<Frame>() == 288);
     assert!(std::mem::size_of::<Sobol>() == 8192);
     assert!(std::mem::size_of::<BvhNode>() == 32);
     assert!(std::mem::size_of::<Triangle>() == 48);

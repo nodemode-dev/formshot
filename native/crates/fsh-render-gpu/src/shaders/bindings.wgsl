@@ -43,6 +43,7 @@ const BG_TRANSPARENT: u32 = 2u;
 const FRAME_BSDF_TABLES: u32 = 1u;
 const FRAME_HW_TLAS: u32 = 2u;
 const FRAME_ADAPTIVE: u32 = 4u;
+const FRAME_REGION: u32 = 8u;
 
 const BSDF_NM: u32 = 32u;
 const BSDF_NR: u32 = 32u;
@@ -110,6 +111,10 @@ struct Frame {
     revision: u32,
     samples: u32,
     pass_index: u32,
+    region_x0: u32,
+    region_y0: u32,
+    region_x1: u32,
+    region_y1: u32,
 }
 
 struct Sobol {

@@ -15,7 +15,7 @@
 .fsh-graph-edge.is-s { bottom: 0; }
 .fsh-graph-edge.is-e { right: 0; }
 .fsh-graph-edge.is-w { left: 0; }
-.fsh-graph-edge.is-ne, .fsh-graph-edge.is-nw, .fsh-graph-edge.is-se, .fsh-graph-edge.is-sw { width: 12px; height: 12px; }
+.fsh-graph-edge.is-ne, .fsh-graph-edge.is-nw, .fsh-graph-edge.is-se, .fsh-graph-edge.is-sw { width: 18px; height: 18px; }
 .fsh-graph-edge.is-ne { top: 0; right: 0; cursor: nesw-resize; }
 .fsh-graph-edge.is-sw { bottom: 0; left: 0; cursor: nesw-resize; }
 .fsh-graph-edge.is-nw { top: 0; left: 0; cursor: nwse-resize; }
@@ -79,7 +79,7 @@
 .fsh-graph-menu-search { height: var(--ctl-md); margin-bottom: var(--space-1); }
 .fsh-graph-menu-list { min-height: 0; overflow-y: auto; }
 .fsh-graph-menu-group { padding: var(--space-2) var(--space-2) var(--space-0); color: var(--text-faint); font-size: var(--fs-10); font-weight: var(--fw-semibold); letter-spacing: 0.04em; text-transform: uppercase; }
-.fsh-graph-menu-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 26px; padding: 0 var(--space-2); border-radius: var(--radius); cursor: default; }
+.fsh-graph-menu-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 26px; padding: var(--space-1) var(--space-2); border-radius: var(--radius); cursor: default; }
 .fsh-graph-menu-item.is-active { background: var(--accent-soft); }
 .fsh-graph-menu-hint { color: var(--text-faint); font-size: var(--fs-11); }
 .fsh-graph-menu-empty { margin: var(--space-2); color: var(--text-muted); }

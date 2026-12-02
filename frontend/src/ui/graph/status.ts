@@ -1,6 +1,8 @@
 import { el, q, setClass, setText, setTitle } from '../../shell/dom';
 import { t } from '../../i18n';
 
+const NOTE_MS = 4000;
+
 export class StatusLine {
   private readonly message: HTMLElement;
   private readonly revert: HTMLButtonElement;
@@ -8,6 +10,7 @@ export class StatusLine {
   private readonly count: HTMLElement;
   private hint = '';
   private err = '';
+  private fade: number | undefined;
 
   constructor(host: HTMLElement, onRevert: () => void) {
     host.appendChild(el(`<span class="fsh-graph-msg"></span>`));
@@ -23,9 +26,11 @@ export class StatusLine {
     this.revert.addEventListener('click', onRevert);
   }
 
-  note(text: string): void {
+  note(text: string, fade = false): void {
+    window.clearTimeout(this.fade);
     this.hint = text;
     this.paint();
+    if (fade && text) this.fade = window.setTimeout(() => { if (this.hint === text) this.note(''); }, NOTE_MS);
   }
 
   error(text: string): void {

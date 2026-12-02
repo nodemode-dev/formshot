@@ -500,7 +500,7 @@ export class GraphEditor implements NodeHost {
     if (e.key === ' ' && onSurface) { this.space(true); e.preventDefault(); e.stopPropagation(); return; }
     if (!onSurface) return;
     const combo = comboOf(e);
-    const action = actionFor(combo);
+    const action = e.key === '?' ? 'help' : actionFor(combo);
     if (!action || !this.run(action, combo, node)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -607,7 +607,7 @@ export class GraphEditor implements NodeHost {
 
   copy(): void {
     const c = this.grab();
-    if (c) { clipboard = c; this.status.note(t('Copied {n} nodes.', { n: c.nodes.length })); }
+    if (c) { clipboard = c; this.status.note(t('Copied {n} nodes.', { n: c.nodes.length }), true); }
   }
 
   paste(): void {
@@ -648,7 +648,7 @@ export class GraphEditor implements NodeHost {
     const items: PickItem[] = [];
     const ends: Array<{ node: number; dir: 'in' | 'out'; name: string; ty: SocketType; label: string }> = [];
     const all = [...this.views.values(), ...(this.out ? [this.out] : [])];
-    for (const v of all) for (const s of v.sockets.values()) ends.push({ node: v.id, dir: s.dir, name: s.name, ty: s.ty, label: `${v.id === OUTPUT_NODE ? t('Material output') : this.nodeName(v.id)} ${v.id === OUTPUT_NODE ? '' : v.id}: ${s.label}` });
+    for (const v of all) for (const s of v.sockets.values()) ends.push({ node: v.id, dir: s.dir, name: s.name, ty: s.ty, label: `${v.id === OUTPUT_NODE ? t('Material output') : `${this.nodeName(v.id)} ${v.id}`}: ${s.label}` });
     const mine = ends.filter((e) => e.node === id);
     const actions = new Map<string, () => void>();
     for (const a of mine) {

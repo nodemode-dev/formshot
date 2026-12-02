@@ -7,5 +7,6 @@ publish = false
 
 [dependencies]
 fsh-core = { path = "../fsh-core" }
+fsh-materials = { path = "../fsh-materials" }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"

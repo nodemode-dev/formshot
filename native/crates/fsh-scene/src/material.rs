@@ -1,7 +1,10 @@
 use crate::error::{non_negative, range, Result, SceneError};
+use crate::graph::MaterialGraph;
 use crate::ser;
+use crate::slots::{MaterialInput, TextureSlot};
 use fsh_core::{Rgb, TextureKey};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Parameters of one layered physically based surface (field names follow the OpenPBR Surface parameter names).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -237,18 +240,67 @@ pub struct Material {
     /// Textures this material uses.
     #[serde(with = "ser::key_vec")]
     pub textures: Vec<TextureKey>,
+    /// Image textures driving inputs, by input.
+    pub slots: BTreeMap<MaterialInput, TextureSlot>,
+    /// Node graph whose outputs drive inputs (over slots and constants).
+    pub graph: Option<Box<MaterialGraph>>,
 }
 
 impl Default for Material {
     fn default() -> Self {
-        Self { name: "Material".into(), type_id: "generic".into(), params: SurfaceParams::default(), textures: Vec::new() }
+        Self {
+            name: "Material".into(),
+            type_id: "generic".into(),
+            params: SurfaceParams::default(),
+            textures: Vec::new(),
+            slots: BTreeMap::new(),
+            graph: None,
+        }
     }
 }
 
 impl Material {
     /// Material with a name, type and parameters.
     pub fn new(name: impl Into<String>, type_id: impl Into<String>, params: SurfaceParams) -> Self {
-        Self { name: name.into(), type_id: type_id.into(), params, textures: Vec::new() }
+        Self { name: name.into(), type_id: type_id.into(), params, ..Default::default() }
+    }
+
+    /// Every texture key the material refers to (list, slots and graph), sorted and unique.
+    pub fn texture_keys(&self) -> Vec<TextureKey> {
+        let mut v: Vec<TextureKey> = self.textures.clone();
+        v.extend(self.slots.values().map(|s| s.texture));
+        if let Some(g) = &self.graph {
+            v.extend(g.texture_keys());
+        }
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// Checks slots and graph against the document's textures.
+    pub fn validate_refs(&self, textures: &BTreeMap<TextureKey, TextureRef>) -> Result<()> {
+        if let Some(t) = self.texture_keys().into_iter().find(|t| !textures.contains_key(t)) {
+            return Err(SceneError::UnknownTexture(t));
+        }
+        if let Some(g) = &self.graph {
+            g.validate(textures)?;
+        }
+        Ok(())
+    }
+
+    /// Rewrites texture keys in the list, slots and graph; slots whose texture maps to `None` are dropped.
+    pub fn map_textures(&mut self, f: impl Fn(TextureKey) -> Option<TextureKey>) {
+        self.textures = self.textures.iter().filter_map(|t| f(*t)).collect();
+        self.slots.retain(|_, s| match f(s.texture) {
+            Some(t) => {
+                s.texture = t;
+                true
+            }
+            None => false,
+        });
+        if let Some(g) = &mut self.graph {
+            g.map_textures(&f);
+        }
     }
 
     /// Checks parameters and name.
@@ -258,6 +310,9 @@ impl Material {
         }
         if self.textures.iter().any(|t| !t.is_some()) {
             return Err(SceneError::value("material.textures", "contains the zero key"));
+        }
+        for (input, slot) in &self.slots {
+            slot.validate(*input)?;
         }
         self.params.validate()
     }

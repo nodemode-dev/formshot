@@ -6,6 +6,7 @@ mod command;
 mod document;
 mod editor;
 mod error;
+mod graph;
 mod history;
 mod material;
 mod mesh;
@@ -14,6 +15,7 @@ pub mod primitives;
 pub mod ser;
 mod selection;
 mod settings;
+mod slots;
 mod snapshot;
 mod tx;
 
@@ -28,8 +30,14 @@ pub use command::{
 pub use document::{Document, DocumentData, FORMAT_VERSION};
 pub use editor::{Editor, Outcome};
 pub use error::{Result, SceneError};
+pub use graph::{
+    graph_kind, graph_kinds, graph_kinds_json, GradientKind, GraphKind, GraphNode, GraphOp, Link, MaterialGraph,
+    MathOp, RampInterpolation, RampStop, SettingSpec, SocketRef, SocketSpec, SocketType, SocketValue, VoronoiFeature,
+    VoronoiMetric, WaveKind, WaveProfile, MAX_GRAPH_NODES, MAX_RAMP_STOPS,
+};
 pub use history::History;
 pub use material::{Material, SurfaceParams, TextureRef, TextureRole};
+pub use slots::{validate_projection, Channel, CoordSpace, MapProjection, MaterialInput, TextureSlot, UvTransform};
 pub use mesh::Mesh;
 pub use node::{
     CapMode, Cutaway, CutawayShape, Light, LightColour, LightShape, Node, NodeKind, PowerUnit, RayVisibility, Trs,

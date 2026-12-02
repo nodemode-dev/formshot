@@ -1,0 +1,26 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/vegetable-oil",
+  "name": "Vegetable oil, light",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.4695,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.7114, 0.6298, 0.1739],
+    "transmission_depth": 0.05
+  },
+  "tags": ["oil", "food", "transparent", "tinted", "yellow", "kitchen"],
+  "source": {
+    "kind": "published",
+    "reference": "S. H. Jones, M. D. King, A. D. Ward. Atmospherically relevant core-shell aerosol studied using optical trapping and Mie scattering. Chem. Commun. 51, 4914-4917 (2015); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/C18H34O2%20-%20oleic%20acid/nk/Jones.yml"],
+    "notes": "specular_ior 1.4695 is the measured n of oleic acid at 587.6 nm; vegetable oils are mostly oleic and linoleic triglycerides and their standard index range (olive oil 1.4677 to 1.4705) contains it. transmission_color authored as sRGB #e8cf5a, the oil's colour through 0.05 m, a bottle's width.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

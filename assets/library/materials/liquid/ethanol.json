@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/ethanol",
+  "name": "Ethanol",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.3617,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 59.4
+  },
+  "tags": ["transparent", "clear"],
+  "source": {
+    "kind": "measured",
+    "reference": "J. Rheims, J Köser, T Wriedt. Refractive-index measurements in the near-IR using an Abbe refractometer. Meas. Sci. Technol. 8, 601-605 (1997); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/C2H6O%20-%20ethanol/nk/Rheims.yml"],
+    "notes": "Clear spirit base (pure ethanol). specular_ior 1.3617 and Abbe number 59.4 from measured n; absorption negligible at product scale.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

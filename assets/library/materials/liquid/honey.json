@@ -1,0 +1,26 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/honey",
+  "name": "Honey",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.4906,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.4447, 0.274, 0.0451],
+    "transmission_depth": 0.02
+  },
+  "tags": ["food", "transparent", "tinted", "orange", "kitchen"],
+  "source": {
+    "kind": "published",
+    "reference": "USDA AMS, Sucrose Conversion Table, SCI Division Technical Procedures Manual, Appendix XV (refractive index of sucrose solutions at 20 C, ICUMSA basis)",
+    "urls": ["https://www.ams.usda.gov/sites/default/files/media/SucroseConversionTableXV.pdf"],
+    "notes": "Honey is about 80 degrees Brix (17 to 20 percent water); specular_ior 1.4906 is the tabulated index of a 80.0 degree Brix sucrose solution at 20 C (the Brix level is authored). transmission_color authored as sRGB #c98a12, the colour through a jar's depth of 2 cm.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

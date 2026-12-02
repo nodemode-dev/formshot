@@ -1,0 +1,38 @@
+---
+name: verification
+description: "Proves a formshot change by building and running it: doctor, engine check, a command line render with byte comparison across thread counts, frontend type check and build, i18n and notices checks, agents check, a throttled DOM check, the multi-site version bump and the law scan. Load before calling any formshot work done, before a release, or when asked what to run to check a change."
+---
+
+# Verification
+
+## Purpose
+
+Turn "should work" into output that was read. Hands back the checks run, their results and what was not run.
+
+## Preconditions
+
+FormShot has no test suites, by rule, until the owner asks in words. Checks are builds, runs and scratch programs kept outside the repository.
+
+## Procedure
+
+1. Environment: `./formshot doctor`.
+2. Engine: `./formshot engine check` (cargo check and clippy), or `cargo check -p <crate>` for one crate on a small machine.
+3. Renders: `./formshot render sample.glb out.png --samples 256` with `--threads 1` and `--threads 2`; the two files must be identical (compare hashes).
+4. Window: in `frontend/`, `npx tsc --noEmit` and `npm run build`; load the page and watch for console errors.
+5. Throttled DOM check: observe mutations on the shell while idle and while the render converges. Expected: no unexpected node churn, no flash, no layout shift.
+6. Kit: `./formshot i18n check`, `./formshot notices --check`, `./formshot agents check`.
+7. Law scan on the change: raw z-index numbers, icon-library imports, emoji, em dashes, new comments, test files.
+8. Release gate: the version bumped at every site together (`VERSION`, `frontend/package.json` and lock, `frontend/src/version.ts`, `backend/app/__init__.py`, the crates' `Cargo.toml` and `native/Cargo.lock`, `src-tauri/Cargo.toml` and `tauri.conf.json`, README badge, CHANGELOG), a Conventional Commit authored as nodemode-ai, the desktop build launched.
+9. Report literally what ran and what did not.
+
+## Gate
+
+Done when each applicable step ran with output read, or is reported as not run with the reason.
+
+## Hands back
+
+A short list of checks with results.
+
+## Owned resources
+
+None bundled.

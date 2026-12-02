@@ -1,3 +1,218 @@
-fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+const PROC_SEED_MIX: vec3<u32> = vec3<u32>(0x9E3779B9u, 0x85EBCA6Bu, 0xC2B2AE35u);
+const PROC_OCTAVE_MIX: u32 = 0x632BE5ABu;
+const PROC_CHANNEL_MIX: u32 = 0x2545F491u;
+const PROC_COORD_LIMIT: f32 = 1.0e9;
+const PROC_SEED_LIMIT: f32 = 4294967040.0;
+const PROC_TURBULENCE_MEAN: f32 = 0.5;
+
+fn proc_pcg3d(v0: vec3<u32>) -> vec3<u32> {
+    var v = v0 * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> vec3<u32>(16u);
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return v;
+}
+
+fn proc_hash(c: vec3<i32>, seed: u32) -> vec3<u32> {
+    return proc_pcg3d(bitcast<vec3<u32>>(c) + seed * PROC_SEED_MIX);
+}
+
+fn proc_unit(h: u32) -> f32 {
+    return f32(h >> 8u) * (1.0 / 16777216.0);
+}
+
+fn proc_octave_seed(seed: u32, i: u32) -> u32 {
+    return seed + i * PROC_OCTAVE_MIX;
+}
+
+fn proc_channel_seed(seed: u32, c: u32) -> u32 {
+    return seed + c * PROC_CHANNEL_MIX;
+}
+
+fn proc_finite(x: f32) -> bool {
+    return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u;
+}
+
+fn proc_seed(v: f32) -> u32 {
+    if (proc_finite(v) && v > 0.0) {
+        return u32(min(v, PROC_SEED_LIMIT));
+    }
+    return 0u;
+}
+
+fn proc_coord(v: f32) -> f32 {
+    if (proc_finite(v)) {
+        return clamp(v, -PROC_COORD_LIMIT, PROC_COORD_LIMIT);
+    }
+    return 0.0;
+}
+
+fn proc_num(v: f32) -> f32 {
+    return select(0.0, v, proc_finite(v));
+}
+
+fn proc_smooth(e0: f32, e1: f32, x: f32) -> f32 {
+    let t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+fn proc_aa(r: f32) -> f32 {
+    return 1.0 - proc_smooth(0.5, 1.0, r);
+}
+
+fn proc_lerp(a: f32, b: f32, t: f32) -> f32 {
+    return a + (b - a) * t;
+}
+
+fn proc_mix3(a: vec4<f32>, b: vec4<f32>, t: f32) -> vec4<f32> {
+    return vec4<f32>(proc_lerp(a.x, b.x, t), proc_lerp(a.y, b.y, t), proc_lerp(a.z, b.z, t), 1.0);
+}
+
+fn proc_footprint(v: vec4<f32>) -> f32 {
+    if (proc_finite(v.w) && v.w > 0.0) {
+        return v.w;
+    }
+    return 0.0;
+}
+
+fn proc_position(v: vec4<f32>, scale: f32) -> vec3<f32> {
+    return vec3<f32>(proc_coord(v.x * scale), proc_coord(v.y * scale), proc_coord(v.z * scale));
+}
+
+fn proc_arg(args: ptr<function, array<vec4<f32>, 12>>, count: u32, i: u32) -> vec4<f32> {
+    if (i >= count || i >= 12u) {
+        return vec4<f32>(0.0);
+    }
+    return (*args)[i];
+}
+
+fn proc_fade(t: f32) -> f32 {
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+fn proc_grad(h0: u32, x: f32, y: f32, z: f32) -> f32 {
+    let h = h0 & 15u;
+    let u = select(y, x, h < 8u);
+    var v = z;
+    if (h < 4u) {
+        v = y;
+    } else if (h == 12u || h == 14u) {
+        v = x;
+    }
+    let a = select(-u, u, (h & 1u) == 0u);
+    let b = select(-v, v, (h & 2u) == 0u);
+    return a + b;
+}
+
+fn proc_corner(i: vec3<i32>, d: vec3<i32>, f: vec3<f32>, seed: u32) -> f32 {
+    let h = proc_hash(i + d, seed).x;
+    return proc_grad(h, f.x - f32(d.x), f.y - f32(d.y), f.z - f32(d.z));
+}
+
+fn proc_perlin(p: vec3<f32>, seed: u32) -> f32 {
+    let fl = floor(p);
+    let i = vec3<i32>(fl);
+    let f = p - fl;
+    let u = proc_fade(f.x);
+    let v = proc_fade(f.y);
+    let w = proc_fade(f.z);
+    let x00 = proc_lerp(proc_corner(i, vec3<i32>(0, 0, 0), f, seed), proc_corner(i, vec3<i32>(1, 0, 0), f, seed), u);
+    let x10 = proc_lerp(proc_corner(i, vec3<i32>(0, 1, 0), f, seed), proc_corner(i, vec3<i32>(1, 1, 0), f, seed), u);
+    let x01 = proc_lerp(proc_corner(i, vec3<i32>(0, 0, 1), f, seed), proc_corner(i, vec3<i32>(1, 0, 1), f, seed), u);
+    let x11 = proc_lerp(proc_corner(i, vec3<i32>(0, 1, 1), f, seed), proc_corner(i, vec3<i32>(1, 1, 1), f, seed), u);
+    return proc_lerp(proc_lerp(x00, x10, v), proc_lerp(x01, x11, v), w);
+}
+
+fn proc_fractal(p: vec3<f32>, seed: u32, octaves: f32, lacunarity: f32, gain0: f32, fw: f32, turbulent: bool) -> f32 {
+    let n = select(1.0, clamp(octaves, 1.0, 16.0), proc_finite(octaves));
+    let whole = floor(n);
+    let part = n - whole;
+    let count = u32(whole) + select(0u, 1u, part > 0.0);
+    let lac = select(2.0, clamp(lacunarity, 0.0, 16.0), proc_finite(lacunarity));
+    let gain = select(0.5, clamp(gain0, 0.0, 4.0), proc_finite(gain0));
+    var sum = 0.0;
+    var norm = 0.0;
+    var amp = 1.0;
+    var freq = 1.0;
+    for (var i = 0u; i < count; i++) {
+        let weight = select(amp, amp * part, f32(i) >= whole);
+        let q = vec3<f32>(p.x * freq, p.y * freq, p.z * freq);
+        var v = proc_perlin(q, proc_octave_seed(seed, i));
+        if (turbulent) {
+            v = abs(v) - PROC_TURBULENCE_MEAN;
+        }
+        sum += weight * proc_aa(fw * freq) * v;
+        norm += weight;
+        amp *= gain;
+        freq *= lac;
+    }
+    if (norm > 0.0) {
+        return sum / norm;
+    }
+    return 0.0;
+}
+
+fn proc_unit_value(n: f32) -> f32 {
+    return clamp(0.5 + 0.5 * n, 0.0, 1.0);
+}
+
+fn proc_fractal_out(output: u32, p: vec3<f32>, seed: u32, octaves: f32, lacunarity: f32, gain: f32, fw: f32) -> vec4<f32> {
+    if (output == 1u) {
+        let r = proc_unit_value(proc_fractal(p, proc_channel_seed(seed, 0u), octaves, lacunarity, gain, fw, false));
+        let g = proc_unit_value(proc_fractal(p, proc_channel_seed(seed, 1u), octaves, lacunarity, gain, fw, false));
+        let b = proc_unit_value(proc_fractal(p, proc_channel_seed(seed, 2u), octaves, lacunarity, gain, fw, false));
+        return vec4<f32>(r, g, b, 1.0);
+    }
+    return vec4<f32>(proc_unit_value(proc_fractal(p, seed, octaves, lacunarity, gain, fw, false)));
+}
+
+fn proc_noise(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let scale = proc_num(proc_arg(args, count, 1u).x);
+    let detail = clamp(proc_num(proc_arg(args, count, 2u).x), 0.0, 15.0);
+    let roughness = proc_num(proc_arg(args, count, 3u).x);
+    let distortion = proc_num(proc_arg(args, count, 4u).x);
+    let seed = proc_seed(proc_arg(args, count, 5u).x);
+    let fw = proc_footprint(v) * abs(scale);
+    var p = proc_position(v, scale);
+    if (distortion != 0.0) {
+        let dx = distortion * proc_aa(fw) * proc_perlin(p, proc_channel_seed(seed, 17u));
+        let dy = distortion * proc_aa(fw) * proc_perlin(p, proc_channel_seed(seed, 18u));
+        let dz = distortion * proc_aa(fw) * proc_perlin(p, proc_channel_seed(seed, 19u));
+        p = vec3<f32>(p.x + dx, p.y + dy, p.z + dz);
+    }
+    return proc_fractal_out(output, p, seed, detail + 1.0, 2.0, roughness, fw);
+}
+
+fn proc_fbm(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let scale = proc_num(proc_arg(args, count, 1u).x);
+    let octaves = proc_num(proc_arg(args, count, 2u).x);
+    let lacunarity = proc_num(proc_arg(args, count, 3u).x);
+    let gain = proc_num(proc_arg(args, count, 4u).x);
+    let seed = proc_seed(proc_arg(args, count, 5u).x);
+    let fw = proc_footprint(v) * abs(scale);
+    return proc_fractal_out(output, proc_position(v, scale), seed, octaves, lacunarity, gain, fw);
+}
+
+fn proc_neutral(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
     return vec4<f32>(0.5, 0.5, 0.5, 1.0);
+}
+
+fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    switch kind {
+        case 0u: {
+            return proc_noise(output, args, count);
+        }
+        case 1u: {
+            return proc_fbm(output, args, count);
+        }
+        default: {
+            return proc_neutral(kind, output, args, count);
+        }
+    }
 }

@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use crate::error::{GpuError, Result};
-use crate::layout::{MIN_STORAGE_BUFFERS, MIN_UNIFORM_BINDING, WORKGROUP_X, WORKGROUP_Y};
+use crate::layout::{HW_BIND_GROUPS, MIN_STORAGE_BUFFERS, MIN_UNIFORM_BINDING, WORKGROUP_X, WORKGROUP_Y};
+use crate::traversal::{Traversal, TraversalMode, TRAVERSAL_ENV};
 
 /// How to choose and open an adapter.
 #[derive(Clone, Debug)]
@@ -90,6 +91,32 @@ pub struct AdapterReport {
     pub usable: bool,
     /// Why not, when `usable` is false.
     pub reason: Option<String>,
+    /// The traversal an automatic renderer starts with here (`FORMSHOT_GPU_TRAVERSAL` applied); a scene whose
+    /// acceleration structures fail still falls back to software, as the renderer's own report then says.
+    pub traversal: Traversal,
+    /// Why that traversal.
+    pub traversal_reason: String,
+}
+
+fn adapter_traversal(ray_query: bool, l: &wgpu::Limits) -> (Traversal, String) {
+    if cfg!(target_arch = "wasm32") {
+        return (Traversal::Software, "WebGPU offers no ray queries".into());
+    }
+    let (mode, _, note) = TraversalMode::resolve(TraversalMode::Auto);
+    let fits = l.max_bind_groups >= HW_BIND_GROUPS && l.max_acceleration_structures_per_shader_stage >= 1;
+    let (t, why) = match mode {
+        TraversalMode::Software => (Traversal::Software, format!("software traversal asked for by {TRAVERSAL_ENV}")),
+        _ if ray_query && fits => (Traversal::Hardware, "the adapter offers ray queries".to_string()),
+        TraversalMode::Hardware => {
+            (Traversal::Software, format!("hardware traversal asked for by {TRAVERSAL_ENV}, but the adapter cannot run it"))
+        }
+        TraversalMode::Auto if !ray_query => (Traversal::Software, "the adapter offers no ray queries".to_string()),
+        TraversalMode::Auto => (Traversal::Software, "the adapter cannot bind an acceleration structure for the hardware kernel".to_string()),
+    };
+    match note {
+        Some(n) => (t, format!("{why}; {n}")),
+        None => (t, why),
+    }
 }
 
 impl AdapterReport {
@@ -98,6 +125,8 @@ impl AdapterReport {
         let features = adapter.features();
         let limits = adapter.limits();
         let reason = refusal(adapter, &limits);
+        let ray_query = features.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+        let (traversal, traversal_reason) = adapter_traversal(ray_query, &limits);
         Self {
             index,
             name: info.name.clone(),
@@ -107,11 +136,13 @@ impl AdapterReport {
             driver_info: info.driver_info.clone(),
             vendor: info.vendor,
             device: info.device,
-            ray_query: features.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY),
+            ray_query,
             pipeline_cache: features.contains(wgpu::Features::PIPELINE_CACHE),
             limits: LimitsReport::from(&limits),
             usable: reason.is_none(),
             reason,
+            traversal,
+            traversal_reason,
         }
     }
 

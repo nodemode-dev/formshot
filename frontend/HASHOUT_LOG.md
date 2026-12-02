@@ -69,10 +69,10 @@ frontend/
                                 parts.ts (which parts are CAD), retess.ts (the re-tessellate dialog), cad.css
   src/ui/handoff/               index.ts, service.ts, describe.ts, prompt.ts (the consent dialog), browse.ts, settings.ts, handoff.css
   src/ui/pages/material.ts      the Material inspector page: Materials, Parameters, Textures, Graph, Labels, Library sections
-  src/ui/material/              model.ts, store.ts, zip.ts, edits.ts, swatch.ts, list.ts, popover.ts, glyphs.ts, rows.ts,
+  src/ui/material/              model.ts, store.ts, edits.ts, swatch.ts, list.ts, popover.ts, glyphs.ts, rows.ts,
                                 params.ts, slots.ts, image.ts, graph.ts, library.ts
   src/styles/material.css       the Material page's styles
-  src/ui/graph/                 the node editor window: index.ts, editor.ts, model.ts, source.ts, zip.ts, window.ts, canvas.ts,
+  src/ui/graph/                 the node editor window: index.ts, editor.ts, model.ts, source.ts, window.ts, canvas.ts,
                                 views.ts, fields.ts, ramp.ts, colour.ts, links.ts, interact.ts, commit.ts, menu.ts, help.ts,
                                 keys.ts, status.ts, labels.ts, graph.css
   src/ui/labels/                the Labels section: index.ts (mountLabels), model.ts, image.ts, place.ts (Place on Surface), labels.css
@@ -101,6 +101,7 @@ frontend/
 - [Materials](#materials)
 - [The material library](#the-material-library)
 - [Labels, window textures and translations](#labels-window-textures-and-translations)
+- [The polish pass](#the-polish-pass)
 
 ## The frame and the shell
 
@@ -574,16 +575,111 @@ Headless Chrome with the CPU throttled 4x: 1992 tiles (the 249 presets copied 8 
 - refers-to: src/ui/labels/index.ts :: mountLabels, LabelsSection; model.ts :: placeFromHit; image.ts; place.ts :: PlaceMode; labels.css; src/ui/pages/material.ts
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
-The reserved stub became the Labels section the Material page already mounted (`mountLabels(host, ws)` once into a 120 px reserved host, `show(key)` on material change). It shows the label list (grip, visibility, name, file name, remove) read through `material.labels`, a status line of reserved height and the selected label's fields; the fields block stays laid out (visibility hidden) when nothing is selected and the list reserves three rows, patched with `patchList`. Width and height in mm with a link toggle (proportions from the image size when known), rotation in degrees, depth in mm, opacity, and own roughness and metalness (a checkbox, then the value). Scrubbing sends coalesced `material.label_set` calls that merge, and release or any discrete edit sends `history.barrier`, so a drag is one undo step. Reordering is pointer based (no HTML drag and drop, which the Tauri webview may take for file drops): the row moves by transform, a drop line marks the slot, release sends `material.label_move`. Place on Surface takes the next pointerdown inside `.fsh-ws-vp-frame` through a window capture listener (so selection never sees it; Escape cancels), asks `view.pick` for the node, world point and normal, then `scene.meshes` for that instance's world matrix and material; it refuses a part that does not wear the shown material, and sends one `label_set {origin, normal, up}` in object space (up from world +Y, or world -Z on faces pointing up or down). Add from Image picks an image (the Tauri dialog path, or `POST /api/textures` in a browser) and sends `label_add` with 0.1 m width at the image's proportions; on the desktop the size is unknown until the engine reads it, so a second `label_set` fixes the height (two undo steps there). 40 strings in the `labels` namespace, English placeholders in every language table (the translators covered six other namespaces). Verified in headless Chrome against an engine built from the labels branch through a harness copy of the page: empty state, two rows, unchanged section height with 0, 2 and 1 labels, Place on Surface on a cube's front face without changing the selection, a proportional width scrub as one undo step, reorder with the same nodes, hide, own roughness, removal; the shipped page's mount was checked after the merge only by type-checking. Not run: the desktop dialog path.
+The reserved stub became the Labels section the Material page already mounted (`mountLabels(host, ws)` once into a 120 px reserved host, `show(key)` on material change). It shows the label list (grip, visibility, name, file name, remove) read through `material.labels`, a status line of reserved height and the selected label's fields; the fields block stays laid out (visibility hidden) when nothing is selected and the list reserves three rows, patched with `patchList`. Width and height in mm with a link toggle (proportions from the image size when known), rotation in degrees, depth in mm, opacity, and own roughness and metalness (a checkbox, then the value). Scrubbing sends coalesced `material.label_set` calls that merge, and release or any discrete edit sends `history.barrier`, so a drag is one undo step. Reordering is pointer based (no HTML drag and drop, which the Tauri webview may take for file drops): the row moves by transform, a drop line marks the slot, release sends `material.label_move`. Place on Surface takes the next pointerdown inside `.fsh-ws-vp-frame` through a window capture listener (so selection never sees it; Escape cancels), asks `view.pick` for the node, world point and normal, then `scene.meshes` for that instance's world matrix and material; it refuses a part that does not wear the shown material, and sends one `label_set {origin, normal, up}` in object space (up from world +Y, or world -Z on faces pointing up or down). Add from Image picks an image (the Tauri dialog path, or `POST /api/textures` in a browser) and sends `label_add` with 0.1 m width at the image's proportions; on the desktop the size is unknown until the engine reads it, so a second `label_set` fixes the height (two undo steps there). 40 strings in the `labels` namespace, first English placeholders, translated into the 23 languages by a later pass (tr-7). Verified in headless Chrome against an engine built from the labels branch through a harness copy of the page: empty state, two rows, unchanged section height with 0, 2 and 1 labels, Place on Surface on a cube's front face without changing the selection, a proportional width scrub as one undo step, reorder with the same nodes, hide, own roughness, removal; the shipped page's mount was checked after the merge only by type-checking. Not run: the desktop dialog path.
 
 ### src/engine/gpu/textures.ts, texture-worker.ts, wasm.ts, engine.ts · textures for the window's engine
 - refers-to: src/engine/gpu/textures.ts :: TextureFeed, WORKER_IDLE_MS; texture-worker.ts; wasm.ts :: compiled; engine.ts :: TEXTURE_CHECK_MS, rawStatus
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
-`TextureFeed` gets embedded bytes from the session (`take_embedded`) and outside files from `GET /api/engine/texture?path=` with `If-None-Match` (a file is fetched once per size and modified time, 304 after), decodes one image at a time in a module worker (`initSync` on the same compiled module the window uses: `wasm.ts` now compiles the `.wasm` itself and passes the module to init, so `compiled()` can hand it over), re-decodes every use of a file only when its ETag changed and otherwise only new uses, forgets validators of paths the document dropped, and stops the worker after 15 s idle (`WORKER_IDLE_MS`); without a worker it decodes in the window with a task yield between images. The engine loads textures after the first mirror sync and before `create_viewport`, and after each mirror change (and every 5 s for outside files, `TEXTURE_CHECK_MS`) before `set_scene`, so the viewport keeps refining the old picture and restarts once. A failed texture samples its fallback and becomes a note in the device menu ("Texture {name} could not be used ({reason}); its material shows the fallback" or the count form) and one console warning; the report survives a fallback to streamed frames. These two strings are in no i18n table yet. Run with a stubbed viewport (SwiftShader cannot compile the kernel): textures ready before the viewport was created, all decoded in the worker; a 2048 px, 11.4 MB PNG gave exactly one `set_scene` 913 ms later with 55 frames drawn meanwhile and a largest gap of 45 ms; held texels went 12.9 MB, 35.0 MB, back to 12.9 MB when the image was dropped; a file rewritten on disk re-decoded once, unchanged files got 304. No textured picture was drawn by the real GPU viewport.
+`TextureFeed` gets embedded bytes from the session (`take_embedded`) and outside files from `GET /api/engine/texture?path=` with `If-None-Match` (a file is fetched once per size and modified time, 304 after), decodes one image at a time in a module worker (`initSync` on the same compiled module the window uses: `wasm.ts` now compiles the `.wasm` itself and passes the module to init, so `compiled()` can hand it over), re-decodes every use of a file only when its ETag changed and otherwise only new uses, forgets validators of paths the document dropped, and stops the worker after 15 s idle (`WORKER_IDLE_MS`); without a worker it decodes in the window with a task yield between images. The engine loads textures after the first mirror sync and before `create_viewport`, and after each mirror change (and every 5 s for outside files, `TEXTURE_CHECK_MS`) before `set_scene`, so the viewport keeps refining the old picture and restarts once. A failed texture samples its fallback and becomes a note in the device menu ("Texture {name} could not be used ({reason}); its material shows the fallback" or the count form) and one console warning; the report survives a fallback to streamed frames. These two strings were in no i18n table at first; they are now in the `gpuview` namespace in every language (tr-7). Run with a stubbed viewport (SwiftShader cannot compile the kernel): textures ready before the viewport was created, all decoded in the worker; a 2048 px, 11.4 MB PNG gave exactly one `set_scene` 913 ms later with 55 frames drawn meanwhile and a largest gap of 45 ms; held texels went 12.9 MB, 35.0 MB, back to 12.9 MB when the image was dropped; a file rewritten on disk re-decoded once, unchanged files got 304. No textured picture was drawn by the real GPU viewport.
 
 ### src/i18n/modules/{import,handoff,cad,material,graph,library}/ · translations
 - refers-to: src/i18n/modules/*/<code>.json
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
-Six translators filled the six namespaces in 23 languages (de, fr, it, es; nl, sv, da, nb; fi, pl, cs, hu; ru, uk, tr, pt-BR; ja, ko, zh-CN, zh-TW; th, vi, id): 674 strings per language (import 88, handoff 60, cad 89, material 152, graph 189, library 96). Each kept its values in tables outside the repository and wrote the files with a script that asserted every key, the key order, identical `{placeholder}` sets and no en or em dash; registers follow the existing tables (de du, fr vous, it tu, es tu, pt-BR você). es-MX and fr-CA stay `{}`. `./formshot i18n check` passes, though it reports only the shell tables, so the module checks are the scripts' assertions. The interface lookup is one table across modules, so a key shared by two namespaces gets one translation: the graph help's Space key and the material page's object or world Space collided, and the graph help now asks for "Space bar" (lead commit ad44afb). Still English: the `labels` namespace and the two texture notes of the GPU viewport.
+Six translators filled the six namespaces in 23 languages (de, fr, it, es; nl, sv, da, nb; fi, pl, cs, hu; ru, uk, tr, pt-BR; ja, ko, zh-CN, zh-TW; th, vi, id): 674 strings per language (import 88, handoff 60, cad 89, material 152, graph 189, library 96). Each kept its values in tables outside the repository and wrote the files with a script that asserted every key, the key order, identical `{placeholder}` sets and no en or em dash; registers follow the existing tables (de du, fr vous, it tu, es tu, pt-BR você). es-MX and fr-CA stay `{}`. `./formshot i18n check` passes, though it reports only the shell tables, so the module checks are the scripts' assertions. The interface lookup is one table across modules, so a key shared by two namespaces gets one translation: the graph help's Space key and the material page's object or world Space collided, and the graph help now asks for "Space bar" (lead commit ad44afb). The `labels` namespace (40 strings) and the two texture notes of the GPU viewport (now in `gpuview`) were translated afterwards into the same 23 languages by one more pass (tr-7), with terms taken from each language's material, graph and workspace tables; es-MX and fr-CA stay `{}`.
+
+## The polish pass
+
+### src/ui/material/store.ts, src/ui/graph/source.ts, src/ui/cad/parts.ts · engine reads instead of the project snapshot
+- refers-to: src/ui/material/store.ts :: MaterialStore; src/ui/graph/source.ts :: GraphSource; src/ui/cad/parts.ts :: cadIndex
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+This supersedes the snapshot reading described in the Materials and CAD entries above. The Material page and the graph editor read a material only through `material.get` (its `textures` give the document's texture references), and the page loads `material.types` when its store is built; the CAD module builds its index from `cad.parts`. None of them reads `GET /api/engine/snapshot` any more (checked in headless Chrome: zero snapshot reads while the page, the node editor and the re-tessellate dialog worked). The two stored-ZIP readers they used were deleted. Removed `frontend/src/ui/material/zip.ts`, quoted in full:
+
+```ts
+const EOCD = 0x06054b50;
+const CENTRAL = 0x02014b50;
+const LOCAL = 0x04034b50;
+
+export interface StoredMember { name: string; bytes: Uint8Array }
+
+export function readStoredZip(buf: ArrayBuffer, want: (name: string) => boolean): StoredMember[] {
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+  const names = new TextDecoder();
+  let end = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 22 - 65535); i--) {
+    if (view.getUint32(i, true) === EOCD) { end = i; break; }
+  }
+  if (end < 0) throw new Error('The project snapshot is not a ZIP archive');
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  const out: StoredMember[] = [];
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(at, true) !== CENTRAL) throw new Error('The project snapshot has a damaged directory');
+    const method = view.getUint16(at + 10, true);
+    const size = view.getUint32(at + 20, true);
+    const nameLen = view.getUint16(at + 28, true);
+    const extraLen = view.getUint16(at + 30, true);
+    const commentLen = view.getUint16(at + 32, true);
+    const local = view.getUint32(at + 42, true);
+    const name = names.decode(bytes.subarray(at + 46, at + 46 + nameLen));
+    at += 46 + nameLen + extraLen + commentLen;
+    if (method !== 0 || !want(name)) continue;
+    if (view.getUint32(local, true) !== LOCAL) continue;
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    out.push({ name, bytes: bytes.subarray(start, start + size) });
+  }
+  return out;
+}
+```
+
+Removed `frontend/src/ui/graph/zip.ts`, quoted in full:
+
+```ts
+const EOCD = 0x06054b50;
+const CENTRAL = 0x02014b50;
+const LOCAL = 0x04034b50;
+
+export function zipMembers(bytes: Uint8Array, want: (name: string) => boolean): Map<string, Uint8Array> {
+  const out = new Map<string, Uint8Array>();
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = -1;
+  for (let i = bytes.byteLength - 22; i >= Math.max(0, bytes.byteLength - 22 - 65535); i--) {
+    if (dv.getUint32(i, true) === EOCD) { end = i; break; }
+  }
+  if (end < 0) throw new Error('not a project file');
+  const total = dv.getUint16(end + 10, true);
+  let at = dv.getUint32(end + 16, true);
+  const decoder = new TextDecoder();
+  for (let i = 0; i < total; i++) {
+    if (at + 46 > bytes.byteLength || dv.getUint32(at, true) !== CENTRAL) throw new Error('damaged project file');
+    const method = dv.getUint16(at + 10, true);
+    const size = dv.getUint32(at + 20, true);
+    const nlen = dv.getUint16(at + 28, true);
+    const elen = dv.getUint16(at + 30, true);
+    const clen = dv.getUint16(at + 32, true);
+    const local = dv.getUint32(at + 42, true);
+    const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nlen));
+    at += 46 + nlen + elen + clen;
+    if (method !== 0 || !want(name)) continue;
+    if (dv.getUint32(local, true) !== LOCAL) continue;
+    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    out.set(name, bytes.subarray(start, start + size));
+  }
+  return out;
+}
+
+export function memberJson(members: Map<string, Uint8Array>, name: string): unknown {
+  const b = members.get(name);
+  if (!b) return null;
+  try { return JSON.parse(new TextDecoder().decode(b)) as unknown; } catch { return null; }
+}
+```
+
+### src/shell/commands.ts, src/ui/graph/editor.ts, commit.ts · history refreshes and merged value drags
+- refers-to: src/shell/commands.ts (client.onDispatch hook); src/ui/graph/editor.ts :: changed; src/ui/graph/commit.ts :: Committer
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Commands that answer `change: none` (undo or redo of an edit to an unused material, `material.create`, `set_graph` on an unused material, `history.end_group`) did not refresh the summary, so Undo and Redo went stale. One hook in the workspace commands now schedules a summary refresh after any mutating dispatch that answers change none, from every module, and the material store's and graph editor's own workarounds were removed. The graph editor's value drags now send `material.set_graph {merge: true}` at most once per frame and end with `history.barrier`, instead of a history group, so another view dispatching during a drag no longer joins the group (Add image still uses a group, being two different commands); a 13-call scrub was one undo step. Its quiet list gained `material.get` and `material.labels`, and `changed(live)` lost its label argument; the strings "Change a node value" and "Change a node setting" are no longer used but stay in the graph tables. Outside edits (agents, MCP) now arrive as change events from the service, so the window follows them (checked: an `/api/agent` create and an MCP rename appeared in the open material list).

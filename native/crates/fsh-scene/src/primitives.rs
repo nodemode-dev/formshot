@@ -234,7 +234,8 @@ pub fn cylinder(radius: f32, height: f32, segments: u32, capped: bool) -> Result
             for s in 0..=segments {
                 let phi = s as f32 / segments as f32 * 2.0 * PI;
                 let (sx, cz) = (phi.sin(), phi.cos());
-                b.vert(Vec3::new(sx * radius, y, cz * radius), n, Vec2::new(0.5 + 0.5 * sx, 0.5 + 0.5 * cz));
+                let v = if y > 0.0 { 0.5 - 0.5 * cz } else { 0.5 + 0.5 * cz };
+                b.vert(Vec3::new(sx * radius, y, cz * radius), n, Vec2::new(0.5 + 0.5 * sx, v));
             }
             for s in 0..segments {
                 if y > 0.0 {

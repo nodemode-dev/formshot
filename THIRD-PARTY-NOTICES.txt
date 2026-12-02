@@ -23,6 +23,20 @@ confirm; the generated file lists them and everything they pull in):
   windows-sys 0.61 (Windows only): to confirm
   objc2 0.6, objc2-app-kit 0.3, objc2-foundation 0.3 (macOS only): to confirm
 
+The GPU engine and the browser engine added direct dependencies, listed in the
+crate sections below: wgpu (with wgpu-core, wgpu-hal, wgpu-types and naga),
+bytemuck, pollster, wasm-bindgen (with its macro, support and shared crates,
+wasm-bindgen-futures, js-sys and web-sys) and, for the Python module, pyo3. All
+are MIT OR Apache-2.0 (bytemuck also Zlib). wgpu pulls in many more crates (the
+platform layers ash, glow, objc2, windows and their helpers). On 2026-12-02
+`./formshot notices` ran in a scratch copy of this tree and generated sections
+for 145 crates in all; every licence it found is permissive (MIT, Apache-2.0,
+BSD, ISC, Zlib, Unlicense OR MIT, Apache-2.0 WITH LLVM-exception, and the
+Unicode licence of unicode-ident). Its check then named 16 crates whose
+packages carry no licence file (among them objc2-metal, profiling and spirv),
+which need texts in setup/licence_texts before the generated file can replace
+this one.
+
 Build tools that do not ship (vite, rolldown, lightningcss, postcss,
 typescript, @tauri-apps/cli, maturin, pyinstaller apart from its bootloader)
 are named in NOTICE.md.
@@ -178,6 +192,12 @@ Source: https://www.npmjs.com/package/@xterm/xterm
 Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
 
 ==============================================================================
+crate: bytemuck 1.25.2
+Licence: Zlib OR Apache-2.0 OR MIT
+Source: https://crates.io/crates/bytemuck/1.25.2
+Note: Direct dependency of fsh-render-gpu, and of fsh-wasm on wasm32. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
 crate: crossbeam-deque 0.8.8
 Licence: MIT OR Apache-2.0
 Source: https://crates.io/crates/crossbeam-deque/0.8.8
@@ -208,16 +228,40 @@ Source: https://crates.io/crates/itoa/1.0.19
 Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
 
 ==============================================================================
+crate: js-sys 0.3.107
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/js-sys/0.3.107
+Note: Direct dependency of fsh-wasm on wasm32 (the browser engine). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
 crate: memchr 2.8.3
 Licence: Unlicense OR MIT
 Source: https://crates.io/crates/memchr/2.8.3
 Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
 
 ==============================================================================
+crate: naga 30.0.2
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/naga/30.0.2
+Note: Pulled in by wgpu as its shader translator; also a direct, optional dependency of fsh-render-gpu (feature validate, not in shipped builds). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: pollster 1.0.3
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/pollster/1.0.3
+Note: Direct dependency of fsh-render-gpu and fsh-commands, native builds only. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
 crate: proc-macro2 1.0.107
 Licence: MIT OR Apache-2.0
 Source: https://crates.io/crates/proc-macro2/1.0.107
 Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: pyo3 0.22.6
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/pyo3/0.22.6
+Note: Direct dependency of fsh-py behind its python feature (the service's engine module). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
 
 ==============================================================================
 crate: quote 1.0.47
@@ -272,6 +316,66 @@ crate: unicode-ident 1.0.27
 Licence: (MIT OR Apache-2.0) AND Unicode-3.0
 Source: https://crates.io/crates/unicode-ident/1.0.27
 Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wasm-bindgen 0.2.130
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wasm-bindgen/0.2.130
+Note: Direct dependency of fsh-wasm (the browser engine). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wasm-bindgen-futures 0.4.80
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wasm-bindgen-futures/0.4.80
+Note: Direct dependency of fsh-wasm on wasm32. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wasm-bindgen-macro 0.2.130
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wasm-bindgen-macro/0.2.130
+Note: Companion of wasm-bindgen (its attribute macro). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wasm-bindgen-macro-support 0.2.130
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wasm-bindgen-macro-support/0.2.130
+Note: Companion of wasm-bindgen. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wasm-bindgen-shared 0.2.130
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wasm-bindgen-shared/0.2.130
+Note: Companion of wasm-bindgen. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: web-sys 0.3.107
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/web-sys/0.3.107
+Note: Direct dependency of fsh-wasm on wasm32. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wgpu 30.0.1
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wgpu/30.0.1
+Note: Direct dependency of fsh-render-gpu (all backends natively, WebGPU on wasm32) and of fsh-wasm on wasm32. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wgpu-core 30.0.2
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wgpu-core/30.0.2
+Note: Companion of wgpu. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wgpu-hal 30.0.2
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wgpu-hal/30.0.2
+Note: Companion of wgpu (the Vulkan, Metal, Direct3D 12 and GL layers). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: wgpu-types 30.0.2
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/wgpu-types/30.0.2
+Note: Companion of wgpu. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
 
 ==============================================================================
 crate: zmij 1.0.23

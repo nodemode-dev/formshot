@@ -34,6 +34,9 @@ fn apply_extra(p: &mut SurfaceParams, x: &RawMaterialExtra) {
     if let Some(c) = x.specular_colour {
         p.specular_color = colour(c);
     }
+    if let Some(v) = x.coat_ior.filter(|v| v.is_finite()) {
+        p.coat_ior = v.clamp(1.0, 3.0);
+    }
     if let Some((c, r)) = x.sheen {
         let peak = c.iter().copied().filter(|v| v.is_finite()).fold(0.0f32, f32::max);
         if peak > 0.0 {

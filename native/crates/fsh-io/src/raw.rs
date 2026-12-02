@@ -213,6 +213,8 @@ pub struct RawMaterialExtra {
     pub slots: Vec<RawSlot>,
     /// Specular tint (KHR_materials_specular).
     pub specular_colour: Option<[f32; 3]>,
+    /// Clear coat index of refraction (1.5 for glTF clearcoat).
+    pub coat_ior: Option<f32>,
     /// Sheen colour and roughness.
     pub sheen: Option<([f32; 3], f32)>,
     /// Volume attenuation colour and distance in metres (KHR_materials_volume).

@@ -33,7 +33,7 @@ pub use convert::{
 pub use error::{IoError, Result};
 pub use exr::write_exr;
 pub use glb_write::write_glb;
-pub use gltf::read_gltf;
+pub use gltf::{gltf_texture_transform, read_gltf};
 pub use hdr::{read_hdr, write_hdr};
 pub use obj::{read_obj, roughness_from_phong};
 pub use paths::Siblings;

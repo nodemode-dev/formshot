@@ -1,9 +1,10 @@
 use crate::error::{malformed, IoError, Result};
 use crate::paths::Siblings;
-use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture, UpAxis};
+use crate::raw::{RawMaterial, RawMaterialExtra, RawMesh, RawNode, RawScene, RawSlot, RawTexture, UpAxis};
 use crate::watch::{Stage, Watch};
 use fsh_core::{LengthUnit, Mat4, Quat, Vec2, Vec3, Vec4};
-use fsh_scene::TextureRole;
+use fsh_scene::fsh_materials::{ColourSpace, Filter, Wrap};
+use fsh_scene::{Channel, MapProjection, MaterialInput, TextureRole, TextureSlot, UvTransform};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -19,6 +20,10 @@ const SUPPORTED_REQUIRED: &[&str] = &[
     "KHR_materials_emissive_strength",
     "KHR_materials_specular",
     "KHR_materials_volume",
+    "KHR_materials_sheen",
+    "KHR_materials_iridescence",
+    "KHR_materials_dispersion",
+    "KHR_materials_anisotropy",
     "KHR_texture_transform",
     "KHR_mesh_quantization",
     "KHR_texture_basisu",
@@ -447,109 +452,9 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
     let total_bytes: usize = buffers.iter().map(|b| b.len()).sum::<usize>() + json_bytes.len();
     let reader = Reader { json: &json, buffers, views, budget: total_bytes.saturating_mul(4).saturating_add(4096) };
 
-    let images = arr(&json, "images");
-    let textures_json = arr(&json, "textures");
-    let mut tex_cache: BTreeMap<(usize, u8, u32), usize> = BTreeMap::new();
+    let mut tex = Textures { json: &json, uris: BTreeMap::new(), cache: BTreeMap::new() };
     for (mi, m) in arr(&json, "materials").iter().enumerate() {
-        let mut mat = RawMaterial {
-            name: m.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("Material {mi}")),
-            roughness: 1.0,
-            metallic: 1.0,
-            base_colour: [1.0; 3],
-            ..Default::default()
-        };
-        let mut tex_refs: Vec<(&Value, TextureRole, &'static str)> = Vec::new();
-        if let Some(pbr) = m.get("pbrMetallicRoughness") {
-            if let Some(c) = floats::<4>(pbr, "baseColorFactor")? {
-                mat.base_colour = [c[0], c[1], c[2]];
-                if m.get("alphaMode").and_then(Value::as_str) == Some("BLEND") {
-                    mat.opacity = c[3];
-                }
-            }
-            mat.metallic = num(pbr, "metallicFactor", 1.0);
-            mat.roughness = num(pbr, "roughnessFactor", 1.0);
-            if let Some(t) = pbr.get("baseColorTexture") {
-                tex_refs.push((t, TextureRole::BaseColour, "srgb"));
-            }
-            if let Some(t) = pbr.get("metallicRoughnessTexture") {
-                tex_refs.push((t, TextureRole::OcclusionRoughnessMetalness, "linear"));
-            }
-        }
-        if let Some(t) = m.get("normalTexture") {
-            tex_refs.push((t, TextureRole::Normal, "linear"));
-        }
-        if let Some(t) = m.get("emissiveTexture") {
-            tex_refs.push((t, TextureRole::Emission, "srgb"));
-        }
-        if let Some(t) = m.get("occlusionTexture") {
-            tex_refs.push((t, TextureRole::Other, "linear"));
-        }
-        if let Some(e) = floats::<3>(m, "emissiveFactor")? {
-            mat.emissive = e;
-        }
-        mat.double_sided = m.get("doubleSided").and_then(Value::as_bool).unwrap_or(false);
-        if let Some(ext) = m.get("extensions") {
-            if let Some(x) = ext.get("KHR_materials_transmission") {
-                mat.transmission = num(x, "transmissionFactor", 0.0);
-            }
-            if let Some(x) = ext.get("KHR_materials_ior") {
-                mat.ior = num(x, "ior", 1.5);
-            }
-            if let Some(x) = ext.get("KHR_materials_clearcoat") {
-                mat.clearcoat = num(x, "clearcoatFactor", 0.0);
-                mat.clearcoat_roughness = num(x, "clearcoatRoughnessFactor", 0.0);
-            }
-            if let Some(x) = ext.get("KHR_materials_emissive_strength") {
-                mat.emissive_strength = num(x, "emissiveStrength", 1.0);
-            }
-            if let Some(x) = ext.get("KHR_materials_specular") {
-                mat.specular = num(x, "specularFactor", 1.0);
-            }
-        }
-        for (info, role, space) in tex_refs {
-            let Some(ti) = idx(info, "index")? else { continue };
-            let uv = idx(info, "texCoord")?.unwrap_or(0) as u32;
-            let Some(t) = textures_json.get(ti) else {
-                scene.warnings.push(format!("material {} names missing texture {ti}", mat.name));
-                continue;
-            };
-            let mut source = idx(t, "source")?;
-            if let Some(ext) = t.get("extensions").and_then(Value::as_object) {
-                for v in ext.values() {
-                    if let Some(s) = idx(v, "source")? {
-                        source.get_or_insert(s);
-                    }
-                }
-            }
-            let Some(si) = source else { continue };
-            let key = (si, role as u8, uv);
-            let slot = if let Some(&s) = tex_cache.get(&key) {
-                s
-            } else {
-                let Some(img) = images.get(si) else {
-                    scene.warnings.push(format!("texture {ti} names missing image {si}"));
-                    continue;
-                };
-                let uri = match img.get("uri").and_then(Value::as_str) {
-                    Some(u) if !u.starts_with("data:") => match siblings.resolve(u) {
-                        Ok(p) => p.to_string_lossy().into_owned(),
-                        Err(_) => {
-                            scene.warnings.push(format!("texture file {u} was not found beside the model"));
-                            u.to_string()
-                        }
-                    },
-                    _ => format!("#image{si}"),
-                };
-                scene.textures.push(RawTexture { uri, role, uv_set: uv, colour_space: space });
-                tex_cache.insert(key, scene.textures.len() - 1);
-                scene.textures.len() - 1
-            };
-            mat.textures.push(slot);
-        }
-        scene.materials.push(mat);
-    }
-    if scene.textures.iter().any(|t| t.uri.starts_with("#image")) {
-        scene.warnings.push("embedded images are recorded as references only (#image<n>)".into());
+        read_material(&reader, siblings, m, mi, &mut tex, &mut scene)?;
     }
 
     let meshes_json = arr(&json, "meshes");
@@ -736,4 +641,304 @@ fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Wa
         out.push(scene.meshes.len() - 1);
     }
     Ok(out)
+}
+
+struct Textures<'a> {
+    json: &'a Value,
+    uris: BTreeMap<usize, String>,
+    cache: BTreeMap<(usize, u8, u32), usize>,
+}
+
+fn wrap_of(code: u64) -> Wrap {
+    match code {
+        33071 => Wrap::Clamp,
+        33648 => Wrap::Mirror,
+        _ => Wrap::Repeat,
+    }
+}
+
+fn filter_of(mag: Option<u64>, min: Option<u64>) -> Filter {
+    match (mag, min) {
+        (Some(9728), None | Some(9728) | Some(9984) | Some(9986)) => Filter::Nearest,
+        (_, Some(9728) | Some(9729)) => Filter::Bilinear,
+        _ => Filter::Trilinear,
+    }
+}
+
+/// glTF's `KHR_texture_transform` (`T * R(-r) * S` on uvs whose v grows downwards) as a slot transform on uvs whose
+/// v grows upwards, the convention the texture sampler reads (row 0 at v = 1).
+pub fn gltf_texture_transform(offset: [f32; 2], rotation: f32, scale: [f32; 2]) -> UvTransform {
+    let (s, c) = rotation.sin_cos();
+    UvTransform {
+        offset: [offset[0] + scale[1] * s, 1.0 - offset[1] - scale[1] * c],
+        scale,
+        rotation,
+        ..UvTransform::default()
+    }
+}
+
+fn image_uri(r: &Reader, siblings: &Siblings, si: usize, tex: &mut Textures, scene: &mut RawScene) -> Result<Option<String>> {
+    if let Some(u) = tex.uris.get(&si) {
+        return Ok(Some(u.clone()));
+    }
+    let Some(img) = arr(tex.json, "images").get(si) else {
+        scene.warnings.push(format!("a texture names missing image {si}"));
+        return Ok(None);
+    };
+    let name = img.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("image {si}"));
+    let uri = match (img.get("uri").and_then(Value::as_str), idx(img, "bufferView")?) {
+        (Some(u), _) if u.starts_with("data:") => match data_uri(u) {
+            Some(Ok(bytes)) => scene.add_image(name, bytes),
+            _ => {
+                scene.warnings.push(format!("{name}: its data URI could not be decoded; the texture was skipped"));
+                return Ok(None);
+            }
+        },
+        (Some(u), _) => match siblings.resolve(u) {
+            Ok(p) => p.to_string_lossy().into_owned(),
+            Err(IoError::OutsideFolder(_)) => {
+                scene.warnings.push(format!("texture file {u} lies outside the model's folder and was not read"));
+                u.to_string()
+            }
+            Err(_) => {
+                scene.warnings.push(format!("texture file {u} was not found beside the model"));
+                u.to_string()
+            }
+        },
+        (None, Some(bv)) => {
+            let v = r.views.get(bv).ok_or_else(|| IoError::Malformed(format!("image {si} names missing bufferView {bv}")))?;
+            let bytes = r.buffers[v.buffer][v.offset..v.offset + v.length].to_vec();
+            scene.add_image(name, bytes)
+        }
+        (None, None) => {
+            scene.warnings.push(format!("{name} has neither a uri nor a bufferView; the texture was skipped"));
+            return Ok(None);
+        }
+    };
+    tex.uris.insert(si, uri.clone());
+    Ok(Some(uri))
+}
+
+fn texture_slot(
+    r: &Reader,
+    siblings: &Siblings,
+    info: &Value,
+    role: TextureRole,
+    space: &'static str,
+    tex: &mut Textures,
+    scene: &mut RawScene,
+) -> Result<Option<(usize, TextureSlot)>> {
+    let Some(ti) = idx(info, "index")? else { return Ok(None) };
+    let tt = info.get("extensions").and_then(|e| e.get("KHR_texture_transform"));
+    let uv = match tt.map(|t| idx(t, "texCoord")).transpose()?.flatten() {
+        Some(set) => set,
+        None => idx(info, "texCoord")?.unwrap_or(0),
+    } as u32;
+    let Some(t) = arr(tex.json, "textures").get(ti) else {
+        scene.warnings.push(format!("a material names missing texture {ti}"));
+        return Ok(None);
+    };
+    let mut source = idx(t, "source")?;
+    if let Some(ext) = t.get("extensions").and_then(Value::as_object) {
+        for v in ext.values() {
+            if let Some(s) = idx(v, "source")? {
+                source.get_or_insert(s);
+            }
+        }
+    }
+    let Some(si) = source else { return Ok(None) };
+    let key = (si, role as u8, uv);
+    let index = match tex.cache.get(&key) {
+        Some(&i) => i,
+        None => {
+            let Some(uri) = image_uri(r, siblings, si, tex, scene)? else { return Ok(None) };
+            scene.textures.push(RawTexture { uri, role, uv_set: uv, colour_space: space });
+            tex.cache.insert(key, scene.textures.len() - 1);
+            scene.textures.len() - 1
+        }
+    };
+    let mut slot = TextureSlot { projection: MapProjection::Uv { set: uv }, ..TextureSlot::default() };
+    if let Some(t) = tt {
+        let offset = floats::<2>(t, "offset")?.unwrap_or([0.0, 0.0]);
+        let scale = floats::<2>(t, "scale")?.unwrap_or([1.0, 1.0]);
+        slot.transform = gltf_texture_transform(offset, num(t, "rotation", 0.0), scale);
+    }
+    if let Some(sampler) = idx(t, "sampler")?.and_then(|s| arr(tex.json, "samplers").get(s)) {
+        let code = |k: &str| sampler.get(k).and_then(Value::as_u64);
+        let (ws, wt) = (code("wrapS").unwrap_or(10497), code("wrapT").unwrap_or(10497));
+        if ws != wt {
+            scene.warnings.push(format!("texture {ti} wraps differently along u and v; its u wrapping is used for both"));
+        }
+        slot.wrap = wrap_of(ws);
+        slot.filter = filter_of(code("magFilter"), code("minFilter"));
+    }
+    Ok(Some((index, slot)))
+}
+
+struct Want<'a> {
+    info: &'a Value,
+    what: &'static str,
+    role: TextureRole,
+    space: &'static str,
+    inputs: &'a [(MaterialInput, Channel, Option<ColourSpace>)],
+    strength: f32,
+}
+
+fn want<'a>(
+    parent: Option<&'a Value>,
+    key: &'static str,
+    role: TextureRole,
+    space: &'static str,
+    inputs: &'a [(MaterialInput, Channel, Option<ColourSpace>)],
+) -> Option<Want<'a>> {
+    let info = parent?.get(key)?;
+    let strength = info.get("scale").and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite()).unwrap_or(1.0);
+    Some(Want { info, what: key, role, space, inputs, strength })
+}
+
+const BASE: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::BaseColor, Channel::Rgb, Some(ColourSpace::Srgb))];
+const BASE_ALPHA: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[
+    (MaterialInput::BaseColor, Channel::Rgb, Some(ColourSpace::Srgb)),
+    (MaterialInput::GeometryOpacity, Channel::A, Some(ColourSpace::Srgb)),
+];
+const METAL_ROUGH: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[
+    (MaterialInput::SpecularRoughness, Channel::G, Some(ColourSpace::Data)),
+    (MaterialInput::BaseMetalness, Channel::B, Some(ColourSpace::Data)),
+];
+const NORMAL: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::Normal, Channel::Rgb, Some(ColourSpace::Data))];
+const EMISSION: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::EmissionColor, Channel::Rgb, Some(ColourSpace::Srgb))];
+const COAT: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::CoatWeight, Channel::R, Some(ColourSpace::Data))];
+const COAT_ROUGH: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::CoatRoughness, Channel::G, Some(ColourSpace::Data))];
+const SPECULAR: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::SpecularWeight, Channel::A, Some(ColourSpace::Data))];
+const NONE_INPUTS: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[];
+
+fn read_material(r: &Reader, siblings: &Siblings, m: &Value, mi: usize, tex: &mut Textures, scene: &mut RawScene) -> Result<()> {
+    let mut mat = RawMaterial {
+        name: m.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("Material {mi}")),
+        roughness: 1.0,
+        metallic: 1.0,
+        base_colour: [1.0; 3],
+        ..Default::default()
+    };
+    let mut extra = RawMaterialExtra::default();
+    let alpha_mode = m.get("alphaMode").and_then(Value::as_str).unwrap_or("OPAQUE");
+    let cutoff = num(m, "alphaCutoff", 0.5);
+    let pbr = m.get("pbrMetallicRoughness");
+    let mut alpha = 1.0;
+    if let Some(pbr) = pbr {
+        if let Some(c) = floats::<4>(pbr, "baseColorFactor")? {
+            mat.base_colour = [c[0], c[1], c[2]];
+            alpha = c[3];
+        }
+        mat.metallic = num(pbr, "metallicFactor", 1.0);
+        mat.roughness = num(pbr, "roughnessFactor", 1.0);
+    }
+    let alpha_textured = pbr.and_then(|p| p.get("baseColorTexture")).is_some();
+    match alpha_mode {
+        "BLEND" => mat.opacity = alpha,
+        "MASK" => {
+            mat.opacity = if alpha_textured { alpha } else if alpha >= cutoff { 1.0 } else { 0.0 };
+            extra.alpha_cutoff = Some(cutoff);
+        }
+        _ => {}
+    }
+    if let Some(e) = floats::<3>(m, "emissiveFactor")? {
+        mat.emissive = e;
+    }
+    mat.double_sided = m.get("doubleSided").and_then(Value::as_bool).unwrap_or(false);
+    let ext = m.get("extensions");
+    let x = |name: &str| ext.and_then(|e| e.get(name));
+    let mut has_volume = false;
+    if let Some(v) = x("KHR_materials_volume") {
+        has_volume = num(v, "thicknessFactor", 0.0) > 0.0;
+        let c = floats::<3>(v, "attenuationColor")?.unwrap_or([1.0; 3]);
+        extra.attenuation = Some((c, num(v, "attenuationDistance", f32::INFINITY)));
+    }
+    if let Some(v) = x("KHR_materials_transmission") {
+        mat.transmission = num(v, "transmissionFactor", 0.0);
+        extra.thin_walled = Some(!has_volume && mat.transmission > 0.0);
+    } else if has_volume {
+        extra.thin_walled = Some(false);
+    }
+    if let Some(v) = x("KHR_materials_ior") {
+        mat.ior = num(v, "ior", 1.5);
+    }
+    if let Some(v) = x("KHR_materials_clearcoat") {
+        mat.clearcoat = num(v, "clearcoatFactor", 0.0);
+        mat.clearcoat_roughness = num(v, "clearcoatRoughnessFactor", 0.0);
+        extra.coat_ior = Some(1.5);
+    }
+    if let Some(v) = x("KHR_materials_emissive_strength") {
+        mat.emissive_strength = num(v, "emissiveStrength", 1.0);
+    }
+    if let Some(v) = x("KHR_materials_specular") {
+        mat.specular = num(v, "specularFactor", 1.0);
+        extra.specular_colour = floats::<3>(v, "specularColorFactor")?;
+    }
+    if let Some(v) = x("KHR_materials_sheen") {
+        let c = floats::<3>(v, "sheenColorFactor")?.unwrap_or([0.0; 3]);
+        extra.sheen = Some((c, num(v, "sheenRoughnessFactor", 0.0)));
+    }
+    if let Some(v) = x("KHR_materials_iridescence") {
+        let max = num(v, "iridescenceThicknessMaximum", 400.0);
+        let min = num(v, "iridescenceThicknessMinimum", 100.0);
+        let nm = if v.get("iridescenceThicknessTexture").is_some() { 0.5 * (min + max) } else { max };
+        extra.thin_film = Some([num(v, "iridescenceFactor", 0.0), num(v, "iridescenceIor", 1.3), nm / 1000.0]);
+    }
+    if let Some(v) = x("KHR_materials_dispersion") {
+        let d = num(v, "dispersion", 0.0);
+        if d > 0.0 {
+            extra.abbe = Some(20.0 / d);
+        }
+    }
+    if let Some(v) = x("KHR_materials_anisotropy") {
+        extra.anisotropy = Some(num(v, "anisotropyStrength", 0.0));
+    }
+    let base = if matches!(alpha_mode, "BLEND" | "MASK") { BASE_ALPHA } else { BASE };
+    let wants: Vec<Want> = [
+        want(pbr, "baseColorTexture", TextureRole::BaseColour, "srgb", base),
+        want(pbr, "metallicRoughnessTexture", TextureRole::OcclusionRoughnessMetalness, "linear", METAL_ROUGH),
+        want(Some(m), "normalTexture", TextureRole::Normal, "linear", NORMAL),
+        want(Some(m), "emissiveTexture", TextureRole::Emission, "srgb", EMISSION),
+        want(Some(m), "occlusionTexture", TextureRole::Other, "linear", NONE_INPUTS),
+        want(x("KHR_materials_clearcoat"), "clearcoatTexture", TextureRole::Other, "linear", COAT),
+        want(x("KHR_materials_clearcoat"), "clearcoatRoughnessTexture", TextureRole::Roughness, "linear", COAT_ROUGH),
+        want(x("KHR_materials_clearcoat"), "clearcoatNormalTexture", TextureRole::Normal, "linear", NONE_INPUTS),
+        want(x("KHR_materials_transmission"), "transmissionTexture", TextureRole::Other, "linear", NONE_INPUTS),
+        want(x("KHR_materials_specular"), "specularTexture", TextureRole::Other, "linear", SPECULAR),
+        want(x("KHR_materials_specular"), "specularColorTexture", TextureRole::Other, "srgb", NONE_INPUTS),
+        want(x("KHR_materials_sheen"), "sheenColorTexture", TextureRole::Other, "srgb", NONE_INPUTS),
+        want(x("KHR_materials_sheen"), "sheenRoughnessTexture", TextureRole::Other, "linear", NONE_INPUTS),
+        want(x("KHR_materials_volume"), "thicknessTexture", TextureRole::Other, "linear", NONE_INPUTS),
+        want(x("KHR_materials_iridescence"), "iridescenceTexture", TextureRole::Other, "linear", NONE_INPUTS),
+        want(x("KHR_materials_iridescence"), "iridescenceThicknessTexture", TextureRole::Other, "linear", NONE_INPUTS),
+        want(x("KHR_materials_anisotropy"), "anisotropyTexture", TextureRole::Other, "linear", NONE_INPUTS),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let mut unused = Vec::new();
+    for w in wants {
+        let Some((index, slot)) = texture_slot(r, siblings, w.info, w.role, w.space, tex, scene)? else { continue };
+        if !mat.textures.contains(&index) {
+            mat.textures.push(index);
+        }
+        if w.inputs.is_empty() && w.what != "occlusionTexture" {
+            unused.push(w.what);
+        }
+        for &(input, channel, colour_space) in w.inputs {
+            let mut s = TextureSlot { channel, colour_space, multiply: input != MaterialInput::Normal, ..slot.clone() };
+            if input == MaterialInput::Normal {
+                s.strength = w.strength;
+            }
+            extra.slots.push(RawSlot { input, texture: index, slot: s });
+        }
+    }
+    if !unused.is_empty() {
+        scene.warnings.push(format!("{}: {} kept with the material but drive no input yet", mat.name, unused.join(", ")));
+    }
+    scene.materials.push(mat);
+    let i = scene.materials.len() - 1;
+    *scene.extra_mut(i) = extra;
+    Ok(())
 }

@@ -31,9 +31,10 @@ Members are always written in this order:
 | 2 | `scene.json` | the document without meshes and materials |
 | 3 | `materials/<key>.json` | one material per member, ascending key |
 | 4 | `meshes/<key>.fshmesh` | one binary mesh per member, ascending key |
-| 5 | `textures/<fnv64 hex>-<byte length>.<ext>` | embedded texture files the scene references, ascending name |
-| 6 | `preview.png` | optional preview picture |
-| 7 | anything else | members from a newer writer, kept unchanged, ascending name |
+| 5 | `textures/<sha256-32>.<ext>` (or the older `textures/<fnv64 hex>-<byte length>.<ext>`) | embedded texture files the scene references, ascending name |
+| 6 | `sources/<fnv64 hex>.<ext>` | kept CAD source files (STEP, IGES), ascending name; only when there are any |
+| 7 | `preview.png` | optional preview picture |
+| 8 | anything else | members from a newer writer, kept unchanged, ascending name |
 
 When a kept member has the same name as one the writer produces, the writer's own member wins.
 
@@ -52,6 +53,7 @@ Every JSON member is canonical: UTF-8, two-space indentation, object keys sorted
 | `meshes` | mesh keys, ascending, as decimal strings |
 | `materials` | material keys, ascending, as decimal strings |
 | `textures` | embedded texture member paths, ascending |
+| `sources` | kept CAD source member paths, ascending; the field is left out when there are none |
 | `preview` | `"preview.png"`, or null when there is none |
 | other fields | kept verbatim from a newer writer |
 
@@ -65,7 +67,16 @@ The environment source is one of `sky` (procedural sky parameters), `hdri` (a pa
 
 ### materials/&lt;key&gt;.json
 
-One material: `name`, `type_id` (generic, plastic, metal, glass, paint and so on), `params` with every surface parameter written out explicitly, and `textures` (texture keys). The surface parameters follow the layered model of OpenPBR Surface: base, specular, transmission, subsurface, coat, fuzz, thin film, emission and geometry groups. Unknown fields are kept per material.
+One material: `name`, `type_id` (one of the 18 material types: generic, plastic, plastic_clear, metal, metal_brushed, paint, paint_metallic, glass, glass_thin, liquid, gem, rubber, fabric, ceramic, diffuse, emissive, wood, stone), `params` with every surface parameter written out explicitly, `textures` (texture keys), and two optional fields, `slots` and `graph`. The surface parameters follow the layered model of OpenPBR Surface: base, specular, transmission, subsurface, coat, fuzz, thin film, emission and geometry groups. Unknown fields are kept per material. The fields a reader treats as known are listed in fsh-scene's `MATERIAL_FIELDS`.
+
+`slots` and `graph` are left out entirely when empty, so a material without them encodes to the same bytes as before they existed. [`MATERIALS.md`](MATERIALS.md) describes what they mean; their stored form:
+
+| Field | Form |
+| --- | --- |
+| `slots` | an object keyed by material input name (`base_color`, `specular_roughness`, `base_metalness`, `specular_weight`, `coat_weight`, `coat_roughness`, `emission_color`, `geometry_opacity`, `normal`, `bump`, `displacement`), each value a texture slot: `texture` (a texture key), `projection` (`{"kind": "uv", "set": 0}`, `{"kind": "box", "blend": 0.5}`, `{"kind": "planar"}`, `{"kind": "cylindrical"}` or `{"kind": "spherical"}`), `transform` (`offset` [u, v], `scale` [u, v], `rotation` in radians, `space` object or world), `wrap` (repeat, clamp, mirror), `filter` (nearest, bilinear, trilinear), `colour_space` (srgb, linear, acescg, data, or null for the input's default), `channel` (rgb, r, g, b, a, luminance), `range` [low, high], `invert`, `multiply`, `strength`, `flip_y` and `fallback` (an RGBA texel or null) |
+| `graph` | `nodes`, an object keyed by node id as a decimal string, each node holding `kind`, its settings, `inputs` (unlinked values: a number or [r, g, b]), `position` [x, y] and `label`; `links`, a list of `{"from": [node, "socket"], "to": [node, "socket"]}` sorted by target then source; `outputs`, an object keyed by material input name whose values are `[node, "socket"]` |
+
+Both are written in a stable order (sorted keys, sorted links), so a graph saves to the same bytes every time.
 
 ## Mesh members (mesh layout 1.0)
 
@@ -102,7 +113,40 @@ For layout 1.0 the member length must be exactly 64 + N rounded up to 4 + 4 byte
 
 ## Embedded textures
 
-A texture file can travel inside the project. It is stored as `textures/<16 lowercase hexadecimal digits of its FNV-1a 64 hash>-<byte length>.<ext>`, where the extension is one to eight lowercase letters or digits, and the texture reference's path becomes `fshot:textures/...`. A save writes only the textures the scene references and fails if a referenced texture has no bytes. A load checks every listed texture's hash and length against its name and refuses an `fshot:` reference whose member is missing. Any other path is an external reference and is left untouched. Engine 0.2.0 does not produce embedded textures yet.
+A texture file can travel inside the project. It is stored as `textures/<first 32 lowercase hexadecimal digits of its SHA-256>.<ext>`, where the extension is one to eight lowercase letters or digits, and the texture reference's path becomes `fshot:textures/...`. Members written by earlier engines are named `textures/<16 lowercase hexadecimal digits of the FNV-1a 64 hash>-<byte length>.<ext>`; a load accepts both and checks each against its name (SHA-256 for the new form, hash and length for the old). An embedded texture may hold at most 256 MiB. A save writes only the textures the scene references and fails if a referenced texture has no bytes. A load refuses an `fshot:` reference whose member is missing. Any other path is an external reference and is left untouched.
+
+Model imports embed the textures they find: PNG, JPEG, Radiance HDR and OpenEXR files beside the model or inside it (GLB buffers, data URIs, 3MF package parts, FBX embedded content), deduplicated by content. Other image formats are skipped; files above the cap stay referenced by their absolute path; missing files keep their reference, made absolute inside the model's folder, and their slots sample the fallback. A texture chosen for a slot through `material.set_slot {path}` stays an external reference: nothing embeds it on save yet.
+
+## Kept CAD sources
+
+A STEP or IGES file imported through the CAD worker is kept inside the project, so its parts can be tessellated again at another quality after the original file is moved or deleted. It is stored as `sources/<16 lowercase hexadecimal digits of its FNV-1a 64 hash>.<ext>` and listed in the manifest's `sources` field; the part nodes name it in their metadata as `source.cad: "fshot:sources/..."`. A load checks the name, that the member holds at most 64 MiB, and that its hash matches the name. A source above 64 MiB is not kept; its parts name the absolute path instead. Kept sources are not removed when an import is undone, because undo can bring the parts back, and a re-import keeps both the old and the new source.
+
+## Metadata written by imports
+
+Imports, re-imports and hand-offs record where nodes came from in each node's `metadata` map (string keys and string values), which older readers keep like any other metadata:
+
+| Key | On | Meaning |
+| --- | --- | --- |
+| `source.path` | every imported node | absolute path of the model file (or of the folder for maps only) |
+| `source.node` | every imported node | the node's path inside the file, names joined by `/`; empty for a group holding the whole file |
+| `source.options` | the import's top nodes | the geometry options with the resolved units and up axis, as JSON |
+| `source.missing` | parts a re-import hid | `"true"` until the part returns |
+| `source.cad`, `cad.mesh`, `cad.quality`, `cad.unit`, `cad.up` | CAD parts | the kept source (or path), the body and slot, the tessellation quality (a preset name or `chord,angle`), unit and up axis |
+| `source.app`, `source.handoff`, `source.title`, `source.writer`, `source.folder`, `source.design_unit`, `source.gof.*`, `source.template`, `source.maps` | hand-offs | which Form app wrote it, how it arrived, and every FormSurface map with its role |
+| `material.vertex_colours` | parts | `multiply`: the mesh's vertex colours multiply the base colour |
+| `material.alpha_cutoff` | parts | the glTF mask cutoff, kept for a later hard cutoff |
+
+## Newer files in older engines
+
+The format version stays 1.0.0: every addition is optional and older files load unchanged and resave to the same bytes. What an engine from before each addition does with a file that uses it:
+
+| Addition | Older engine |
+| --- | --- |
+| `slots` and `graph` on a material | keeps them as unknown material fields and writes them back unchanged; renders the material from its constant parameters |
+| `sources/` members and the manifest's `sources` | keeps them as unknown members and fields and writes them back; cannot tessellate again |
+| texture members named by SHA-256 | refuses the file: its loader reports that the member "is not named <hash>-<length>". Files without embedded textures are not affected |
+| import metadata keys | keeps them; they are plain node metadata |
+
 
 ## What a load checks
 
@@ -136,6 +180,7 @@ While a document is open, a session can keep enough on disk to rebuild it after 
 | `origin-<g>.fshot` | the document the journal continues from (generation g) |
 | `journal.jsonl` | append-only, one compact canonical JSON object per line |
 | `snapshot-<0..3>.fshot` | four rotating background snapshots |
+| `sources/<hash>.<ext>` | kept CAD sources, each written once, named and checked as project members; recovery puts them back into the document's project |
 
 ### Journal lines
 

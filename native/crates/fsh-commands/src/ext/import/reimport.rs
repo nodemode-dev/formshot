@@ -257,7 +257,14 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
     let file = source::source_path(top_node).unwrap_or_default().to_string();
     let stored: Value = top_node.metadata.get(source::OPTIONS).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_else(|| json!({}));
     let a = ImportArgs::parse(&stored, Some(false))?;
-    let prepared = run::prepare(Path::new(&file), &a, doc, &Watch::new())?;
+    let mut cad_source = None;
+    let prepared = if crate::ext::cad::is_cad(Path::new(&file)) {
+        let (cmd, report, source) = crate::ext::cad::reread(Path::new(&file), &stored, doc, top)?;
+        cad_source = Some(source);
+        run::Prepared { path: Path::new(&file).to_path_buf(), cmd, report }
+    } else {
+        run::prepare(Path::new(&file), &a, doc, &Watch::new())?
+    };
     rep.warnings.extend(prepared.report.warnings.iter().cloned());
     rep.report = Some(run::report_json(&prepared.report));
     let mut payload = payload_of(prepared.cmd)?;
@@ -279,6 +286,7 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
     let mut reuse: BTreeMap<MaterialKey, MaterialKey> = BTreeMap::new();
     let mut renames = Vec::new();
     let mut paths = Vec::new();
+    let mut cad_tags = Vec::new();
     let mut swaps = Vec::new();
     let mut returned = Vec::new();
     for (nid, d) in &p.by_new {
@@ -292,6 +300,11 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
         }
         if source::source_node(new) != source::source_node(old) {
             paths.push((*d, source::source_node(new).to_string()));
+        }
+        for (k, v) in new.metadata.iter().filter(|(k, _)| k.starts_with("cad.") || k.as_str() == "source.cad") {
+            if old.metadata.get(k) != Some(v) {
+                cad_tags.push((*d, k.clone(), v.clone()));
+            }
         }
         if let (Some((nm, nmat)), Some((om, omat))) = (part_of(new), part_of(old)) {
             if let (Some(n), Some(o)) = (nmat, omat) {
@@ -353,6 +366,12 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
     }
     for (d, path) in paths {
         dispatch(st, "scene.set_metadata", json!({"id": d.raw(), "key": source::NODE, "value": path}), outs)?;
+    }
+    if let Some(s) = cad_source {
+        crate::ext::cad::keep_source(st, s);
+    }
+    for (d, k, v) in cad_tags {
+        dispatch(st, "scene.set_metadata", json!({"id": d.raw(), "key": k, "value": v}), outs)?;
     }
     if !returned.is_empty() {
         let ids: Vec<u64> = returned.iter().map(|d| d.raw()).collect();

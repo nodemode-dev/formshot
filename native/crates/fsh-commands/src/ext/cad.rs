@@ -98,6 +98,20 @@ pub(crate) fn apply(engine: &Engine, st: &mut State, p: Prepared, args: &Value, 
     native::apply(engine, st, p, args, frame)
 }
 
+/// A kept CAD source read again for `file.reimport`.
+pub(crate) type Reread = (fsh_scene::Command, fsh_io::CleanReport, Option<(Vec<u8>, String)>);
+
+/// `file.reimport` of a STEP or IGES import: the file read again with the import's stored options at the quality its
+/// parts have now, as the `scene.import` to match, plus the bytes to keep (with [`keep_source`]) when it applies.
+pub(crate) fn reread(path: &Path, stored: &Value, doc: &fsh_scene::Document, top: fsh_core::NodeId) -> Result<Reread> {
+    native::reread(path, stored, doc, top)
+}
+
+/// Keeps a CAD source in the project and the crash journal; true when kept.
+pub(crate) fn keep_source(st: &mut State, source: Option<(Vec<u8>, String)>) -> bool {
+    native::keep_source(st, source)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
     use crate::engine::{Engine, State};
@@ -118,7 +132,7 @@ mod native {
     }
 
     fn opt<'a>(args: &'a Value, key: &str) -> Option<&'a Value> {
-        args.get(key).filter(|v| !v.is_null()).or_else(|| args.get("options").and_then(|o| o.get(key)).filter(|v| !v.is_null()))
+        args.get(key).filter(|v| !v.is_null())
     }
 
     fn opt_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
@@ -127,6 +141,14 @@ mod native {
 
     fn opt_bool(args: &Value, key: &str) -> Option<bool> {
         opt(args, key).and_then(Value::as_bool)
+    }
+
+    fn legacy(args: &Value) -> Value {
+        args.get("options").filter(|o| o.is_object()).cloned().unwrap_or_else(|| json!({}))
+    }
+
+    fn wrap_of(args: &Value) -> bool {
+        opt_bool(args, "merge") == Some(true) || opt_bool(&legacy(args), "wrap_in_group").unwrap_or(true)
     }
 
     pub(super) fn quality_of(args: &Value, key: &str) -> Result<Quality> {
@@ -140,8 +162,8 @@ mod native {
     }
 
     fn clean_options(args: &Value) -> Result<CleanOptions> {
-        let mut c = CleanOptions { detect_instances: false, ..CleanOptions::default() };
-        if let Some(u) = opt_str(args, "units").or_else(|| opt_str(args, "unit")).filter(|u| *u != "auto") {
+        let mut c = CleanOptions { detect_instances: false, ..crate::engine::clean_options(&legacy(args))? };
+        if let Some(u) = opt_str(args, "units").filter(|u| *u != "auto") {
             c.unit = Some(u.parse::<LengthUnit>().map_err(|e| EngineError::args(e.to_string()))?);
         }
         if let Some(a) = opt_str(args, "up_axis").filter(|a| *a != "auto") {
@@ -150,7 +172,7 @@ mod native {
         if let Some(b) = opt_bool(args, "stand_on_floor") {
             c.stand_on_floor = b;
         }
-        if let Some(b) = opt_bool(args, "center").or_else(|| opt_bool(args, "centre")) {
+        if let Some(b) = opt_bool(args, "center") {
             c.centre = b;
         }
         Ok(c)
@@ -196,7 +218,20 @@ mod native {
         Ok(Prepared { path: abs, raw, tags: read.tags, report, read: info, quality, source })
     }
 
-    fn tag_payload(cmd: &mut Command, p: &Prepared, wrap: bool, reference: &str) {
+    fn stored_options(p: &Prepared, args: &Value) -> String {
+        let mut kept = serde_json::Map::new();
+        for k in ["options", "stand_on_floor", "center", "merge", "cad_quality"] {
+            if let Some(v) = args.get(k).filter(|v| !v.is_null()) {
+                kept.insert(k.into(), v.clone());
+            }
+        }
+        kept.insert("units".into(), json!(p.report.unit.as_str()));
+        kept.insert("up_axis".into(), json!(p.report.up_axis.as_str()));
+        Value::Object(kept).to_string()
+    }
+
+    fn tag_payload(cmd: &mut Command, p: &Prepared, wrap: bool, reference: &str, args: &Value) {
+        let options = stored_options(p, args);
         let Command::Import(imp) = cmd else { return };
         let raw = &p.raw;
         let mut referenced = vec![false; raw.meshes.len()];
@@ -227,6 +262,9 @@ mod native {
             let meta = &mut n.node.metadata;
             meta.insert("source.path".into(), source_path.clone());
             meta.insert("source.node".into(), inside);
+            if n.node.parent.is_none() {
+                meta.insert("source.options".into(), options.clone());
+            }
             if let NodeKind::Part { mesh, .. } = n.node.kind {
                 meta.insert("source.cad".into(), reference.to_string());
                 meta.insert("cad.quality".into(), p.quality.to_text());
@@ -250,19 +288,52 @@ mod native {
         Ok(())
     }
 
-    /// Adds a prepared CAD import to the document as one undo step and keeps its source in the project.
-    pub(crate) fn apply(engine: &Engine, st: &mut State, p: Prepared, args: &Value, frame: Option<bool>) -> Result<Value> {
-        let wrap = opt_bool(args, "merge").or_else(|| opt_bool(args, "wrap_in_group")).unwrap_or(true);
-        let roots = p.raw.nodes.iter().filter(|n| n.parent.is_none()).count();
-        let watch = Watch::new();
-        let mut cmd = fsh_io::to_import_command(&p.raw, st.editor.document(), &ImportOptions { parent: None, wrap_in_group: wrap }, &watch)?;
-        let reference = match &p.source {
+    fn reference_of(p: &Prepared) -> String {
+        match &p.source {
             Some((bytes, ext)) => fsh_format::source_member(bytes, ext)
                 .map(|m| format!("{}{m}", fsh_format::EMBED_SCHEME))
                 .unwrap_or_else(|| p.path.to_string_lossy().to_string()),
             None => p.path.to_string_lossy().to_string(),
+        }
+    }
+
+    fn import_command(p: &Prepared, doc: &fsh_scene::Document, args: &Value) -> Result<(Command, String)> {
+        let wrap = wrap_of(args);
+        let roots = p.raw.nodes.iter().filter(|n| n.parent.is_none()).count();
+        let mut cmd = fsh_io::to_import_command(&p.raw, doc, &ImportOptions { parent: None, wrap_in_group: wrap }, &Watch::new())?;
+        let reference = reference_of(p);
+        tag_payload(&mut cmd, p, wrap && roots > 1, &reference, args);
+        Ok((cmd, reference))
+    }
+
+    /// Keeps a CAD source in the project (and the crash journal); true when it is kept.
+    pub(crate) fn keep_source(st: &mut State, source: Option<(Vec<u8>, String)>) -> bool {
+        let kept = match source {
+            Some((bytes, ext)) => st.kept.keep_source(bytes, &ext).is_ok(),
+            None => false,
         };
-        tag_payload(&mut cmd, &p, wrap && roots > 1, &reference);
+        if kept {
+            st.note_sources();
+        }
+        kept
+    }
+
+    /// The `scene.import` a re-import compares against the document: the file read again with the import's stored
+    /// options, tagged like an import; also the source bytes to keep when the re-import applies.
+    pub(crate) fn reread(path: &Path, stored: &Value, doc: &fsh_scene::Document, top: NodeId) -> Result<super::Reread> {
+        let mut args = if stored.is_object() { stored.clone() } else { json!({}) };
+        let current = doc.subtree(top).into_iter().find_map(|id| doc.node(id).and_then(|n| n.metadata.get("cad.quality")).and_then(|q| Quality::from_text(q)));
+        if let Some(q) = current {
+            args["cad_quality"] = q.to_json();
+        }
+        let p = prepare(path, &args, &Watch::new())?;
+        let (cmd, _) = import_command(&p, doc, &args)?;
+        Ok((cmd, p.report, p.source))
+    }
+
+    /// Adds a prepared CAD import to the document as one undo step and keeps its source in the project.
+    pub(crate) fn apply(engine: &Engine, st: &mut State, p: Prepared, args: &Value, frame: Option<bool>) -> Result<Value> {
+        let (cmd, reference) = import_command(&p, st.editor.document(), args)?;
         let was_empty = !st.editor.document().nodes().values().any(|n| matches!(n.kind, NodeKind::Part { .. }));
         let stem = p.path.file_stem().and_then(|s| s.to_str()).unwrap_or("CAD").to_string();
         let label = format!("Import {}", get_str(args, "name").filter(|n| !n.is_empty()).unwrap_or(&stem));
@@ -301,13 +372,7 @@ mod native {
                 return Err(e);
             }
         };
-        let kept = match p.source {
-            Some((bytes, ext)) => st.kept.keep_source(bytes, &ext).is_ok(),
-            None => false,
-        };
-        if kept {
-            st.note_sources();
-        }
+        let kept = keep_source(st, p.source);
         let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
         reply["name"] = json!("file.import");
         reply["report"] = json!({
@@ -581,6 +646,14 @@ mod native {
 
     pub(super) fn apply(_engine: &Engine, _st: &mut State, _p: Prepared, _args: &Value, _frame: Option<bool>) -> Result<Value> {
         Err(IoError::Unsupported(NO_WORKER.into()).into())
+    }
+
+    pub(super) fn reread(_path: &Path, _stored: &Value, _doc: &fsh_scene::Document, _top: fsh_core::NodeId) -> Result<super::Reread> {
+        Err(IoError::Unsupported(NO_WORKER.into()).into())
+    }
+
+    pub(super) fn keep_source(_st: &mut State, _source: Option<(Vec<u8>, String)>) -> bool {
+        false
     }
 
     pub(super) fn retessellate(_engine: &Engine, _st: &mut State, _args: &Value) -> Result<Value> {

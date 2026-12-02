@@ -8,6 +8,7 @@ pub const PORT_ENV: &str = "FORMSHOT_PORT";
 pub const PORT: &str = "8300";
 pub const SHELL_ENV: &str = "FORMSHOT_PARENT_PID";
 pub const KEY_STDOUT_ENV: &str = "FORMSHOT_WINDOW_KEY_STDOUT";
+#[cfg(windows)]
 pub const KEY_HEADER: &str = "X-Formshot-Window-Key";
 pub const ADDRESS_WAIT: Duration = Duration::from_secs(90);
 pub const EXIT_WAIT: Duration = Duration::from_secs(1);

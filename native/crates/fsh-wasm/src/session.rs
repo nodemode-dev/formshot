@@ -7,9 +7,6 @@ use wasm_bindgen::prelude::*;
 
 use crate::mirror::Mirror;
 
-#[cfg(target_arch = "wasm32")]
-const WINDOW_REFUSED: &[&str] = &["render.start", "render.status", "render.frame", "render.still", "render.develop", "file.export_image"];
-
 fn err(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
 }
@@ -59,17 +56,12 @@ impl Session {
     /// A session with the empty studio document; it renders nothing on its own.
     #[wasm_bindgen(constructor)]
     pub fn new() -> Session {
+        crate::install_clock();
         Session { engine: Engine::with_options(EngineOptions { threaded: false, threads: 1 }), mirror: Mirror::default(), revision: 1 }
     }
 
     /// Runs a catalogue command; returns the JSON reply or throws the engine's message.
     pub fn dispatch(&mut self, name: &str, args_json: &str) -> Result<String, JsError> {
-        #[cfg(target_arch = "wasm32")]
-        if WINDOW_REFUSED.contains(&name) {
-            return Err(err(format!(
-                "{name} does not run in the window session: the CPU render loop times its passes with std::time::Instant, which wasm32 lacks; the GPU viewport renders here"
-            )));
-        }
         let reply = self.engine.dispatch(name, args_json).map_err(err)?;
         if serde_json::from_str::<Value>(&reply).ok().and_then(|v| v.get("change").and_then(Value::as_str).map(str::to_owned)).is_some_and(|c| c != "none") {
             self.revision += 1;

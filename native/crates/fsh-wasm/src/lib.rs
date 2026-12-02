@@ -19,6 +19,20 @@ use wasm_bindgen::prelude::*;
 extern "C" {
     #[wasm_bindgen(js_namespace = console, js_name = error)]
     fn console_error(text: &str);
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen(js_namespace = performance, js_name = now)]
+    fn performance_now() -> f64;
+}
+
+#[cfg(target_arch = "wasm32")]
+fn host_seconds() -> f64 {
+    performance_now() / 1000.0
+}
+
+/// Gives the engine the host's monotonic clock (wasm32 has no `Instant`); a no-op natively.
+pub(crate) fn install_clock() {
+    #[cfg(target_arch = "wasm32")]
+    fsh_commands::set_clock(host_seconds);
 }
 
 /// Sends Rust panics to the browser console before the module traps.

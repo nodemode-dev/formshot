@@ -2,10 +2,13 @@ import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { GraphCanvas, type Rect, type View } from './canvas';
 import { Committer, placeError, type CommitResult } from './commit';
+import { Interaction } from './interact';
+import { groupOf } from './labels';
 import { LinkLayer, type Point } from './links';
+import { PickMenu, type PickItem } from './menu';
 import {
-  converts, emptyGraph, graphJson, graphSig, inputSpec, linkKey, materialInputType, OUTPUT_NODE, outputKey, outputType, parseGraph,
-  type Catalogue, type GLink, type GNode, type Graph, type SocketType, type SocketValue,
+  converts, emptyGraph, graphJson, graphSig, inputSpec, linkKey, materialInputType, MAX_NODES, newNode, nextId, OUTPUT_NODE, outputKey,
+  outputType, parseGraph, type Catalogue, type GLink, type GNode, type Graph, type SocketType, type SocketValue,
 } from './model';
 import { GraphSource, type TextureInfo } from './source';
 import { StatusLine } from './status';
@@ -33,6 +36,8 @@ export class GraphEditor implements NodeHost {
   private opening = 0;
   readonly committer: Committer;
   readonly status: StatusLine;
+  readonly menu: PickMenu;
+  interaction: Interaction | null = null;
   private good = '';
   private goodSig = '';
   private failed = false;
@@ -44,6 +49,7 @@ export class GraphEditor implements NodeHost {
     this.status = new StatusLine(this.win.status, () => this.revert());
     this.committer = new Committer(ws, () => this.material);
     this.committer.onResult = (r, live) => this.result(r, live);
+    this.menu = new PickMenu(ws.ctx.slots.overlayRoot);
     this.win.root.addEventListener('keydown', (e) => this.key(e));
     this.win.onClose = () => this.remember();
   }
@@ -84,6 +90,9 @@ export class GraphEditor implements NodeHost {
     this.out = new OutputView(this.cat);
     this.canvas.nodes.appendChild(this.out.el);
     this.out.measure();
+    this.interaction = new Interaction(this);
+    this.canvas.onView = () => this.status.setZoom(this.canvas?.view.z ?? 1);
+    this.status.setZoom(1);
   }
 
   private reset(): void {
@@ -237,6 +246,75 @@ export class GraphEditor implements NodeHost {
   }
 
   addImage(node: number): void { void node; }
+
+  select(ids: ReadonlySet<number>): void {
+    for (const [id, v] of this.views) v.setSelected(ids.has(id));
+    this.out?.setSelected(ids.has(OUTPUT_NODE));
+    this.selection.clear();
+    for (const id of ids) this.selection.add(id);
+  }
+
+  position(id: number): Point | null {
+    if (id === OUTPUT_NODE) return [...this.outPos];
+    const n = this.graph.nodes.get(id);
+    return n ? [n.position[0], n.position[1]] : null;
+  }
+
+  moveTo(id: number, p: Point): void {
+    if (id === OUTPUT_NODE) { this.outPos = [p[0], p[1]]; this.out?.place(p[0], p[1]); return; }
+    const n = this.graph.nodes.get(id);
+    if (!n) return;
+    n.position = [p[0], p[1]];
+    this.views.get(id)?.place(p[0], p[1]);
+  }
+
+  finishMove(ids: number[]): void {
+    this.relinkNodes(new Set(ids));
+    if (ids.some((id) => id !== OUTPUT_NODE)) this.finish();
+  }
+
+  connect(from: [number, string], toNode: number, toName: string, picked: string | null): void {
+    if (picked) this.dropLink(picked);
+    if (toNode === OUTPUT_NODE) this.graph.outputs.set(toName, [from[0], from[1]]);
+    else {
+      this.graph.links = this.graph.links.filter((l) => !(l.to[0] === toNode && l.to[1] === toName));
+      this.graph.links.push({ from: [from[0], from[1]], to: [toNode, toName] });
+    }
+    this.relinkAll();
+    this.finish();
+  }
+
+  disconnect(key: string): void {
+    this.dropLink(key);
+    this.relinkAll();
+    this.finish();
+  }
+
+  private dropLink(key: string): void {
+    this.graph.links = this.graph.links.filter((l) => linkKey(l) !== key);
+    for (const [k, r] of [...this.graph.outputs]) if (outputKey(k, r) === key) this.graph.outputs.delete(k);
+  }
+
+  addNode(kind: string, at: Point): number | null {
+    const spec = this.cat.byId.get(kind);
+    if (!spec) return null;
+    if (this.graph.nodes.size >= MAX_NODES) { this.ws.ctx.toast(t('A graph holds at most {n} nodes.', { n: MAX_NODES }), 'error'); return null; }
+    const id = nextId(this.graph);
+    this.graph.nodes.set(id, newNode(spec, id, [Math.round(at[0]), Math.round(at[1])]));
+    this.apply(this.graph);
+    this.select(new Set([id]));
+    this.views.get(id)?.el.focus({ preventScroll: true });
+    this.finish();
+    return id;
+  }
+
+  openAddMenu(clientX: number, clientY: number): void {
+    const canvas = this.canvas;
+    if (!canvas) return;
+    const at = canvas.toCanvas(clientX, clientY);
+    const items: PickItem[] = this.cat.kinds.map((k) => ({ id: k.id, label: t(k.label), group: t(groupOf(k)) }));
+    this.menu.show(t('Add a node'), items, clientX, clientY, (item) => { this.addNode(item.id, at); });
+  }
 
   changed(live: boolean, label: string): void {
     if (live) { this.committer.live(graphJson(this.graph), label); return; }

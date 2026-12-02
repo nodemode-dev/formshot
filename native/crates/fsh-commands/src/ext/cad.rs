@@ -417,6 +417,16 @@ mod native {
         cad["kept"] = json!(kept);
         cad["triangles"] = json!(p.raw.triangle_count());
         reply["cad"] = cad;
+        let clean = clean_options(args).unwrap_or_default();
+        reply["options"] = json!({
+            "units": opt_str(args, "units").unwrap_or("auto"),
+            "up_axis": opt_str(args, "up_axis").unwrap_or("auto"),
+            "stand_on_floor": clean.stand_on_floor,
+            "center": clean.centre,
+            "merge": opt_bool(args, "merge").unwrap_or(false),
+            "cad_quality": p.quality.to_json(),
+        });
+        reply["source"] = json!(p.path.to_string_lossy());
         Ok(reply)
     }
 

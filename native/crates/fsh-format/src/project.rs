@@ -277,6 +277,11 @@ pub(crate) fn encode(project: &Project, opts: &SaveOptions, strict: bool) -> Res
             embedded.insert(m.to_string());
         }
     }
+    if let fsh_scene::EnvironmentSource::Hdri { path } = &data.environment.source {
+        if let Some(m) = path.strip_prefix(EMBED_SCHEME).filter(|m| project.textures.contains_key(*m)) {
+            embedded.insert(m.to_string());
+        }
+    }
     if let Some(p) = &project.preview_png {
         if !p.starts_with(&PNG_SIGNATURE) || p.len() > PREVIEW_LIMIT {
             return Err(FormatError::member(PREVIEW_MEMBER, "is not a PNG of at most 32 MiB"));

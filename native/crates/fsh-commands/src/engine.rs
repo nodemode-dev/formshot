@@ -196,8 +196,11 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
     fsh_format::atomic_write(path, bytes).map_err(EngineError::from)
 }
 
-fn load_env_image(path: &str) -> std::result::Result<EnvImage, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read environment image {path}: {e}"))?;
+fn load_env_image(path: &str, kept: &Project) -> std::result::Result<EnvImage, String> {
+    let bytes = match path.strip_prefix(fsh_format::EMBED_SCHEME) {
+        Some(_) => kept.texture_bytes(path).map(<[u8]>::to_vec).ok_or_else(|| format!("environment image {path} is not in the project"))?,
+        None => std::fs::read(path).map_err(|e| format!("cannot read environment image {path}: {e}"))?,
+    };
     match fsh_io::detect_picture(path, &bytes) {
         Some(fsh_io::PictureFormat::Hdr) => {
             let p = fsh_io::read_hdr(&bytes).map_err(|e| e.to_string())?;
@@ -439,7 +442,7 @@ impl Engine {
 
     fn hdri_path(doc: &Document) -> Option<String> {
         match &doc.environment().source {
-            EnvironmentSource::Hdri { path } if path != STUDIO_PATH && !path.starts_with(fsh_format::EMBED_SCHEME) => Some(path.clone()),
+            EnvironmentSource::Hdri { path } if path != STUDIO_PATH => Some(path.clone()),
             _ => None,
         }
     }
@@ -450,7 +453,7 @@ impl Engine {
                 return Some(img.clone());
             }
         }
-        match load_env_image(path) {
+        match load_env_image(path, &st.kept) {
             Ok(img) => {
                 st.env_cache = Some((path.to_string(), img.clone()));
                 Some(img)

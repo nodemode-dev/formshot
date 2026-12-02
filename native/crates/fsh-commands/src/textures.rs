@@ -185,11 +185,16 @@ fn base(st: &State) -> Option<PathBuf> {
 }
 
 /// The image path a scene command brings in: `path` of `material.set_slot`, `material.label_add` and
-/// `material.label_set`, `texture.path` of `texture.add`.
+/// `material.label_set`, `texture.path` of `texture.add`, `values.source.path` of an `environment.set` to an HDRI.
 fn command_path<'a>(name: &str, args: &'a mut Value) -> Option<&'a mut Value> {
     match name {
         "material.set_slot" | "material.label_add" | "material.label_set" => args.get_mut("path"),
         "texture.add" => args.get_mut("texture").and_then(|t| t.get_mut("path")),
+        "environment.set" => args
+            .get_mut("values")
+            .and_then(|v| v.get_mut("source"))
+            .filter(|s| s.get("kind").and_then(Value::as_str) == Some("hdri"))
+            .and_then(|s| s.get_mut("path")),
         _ => None,
     }
 }

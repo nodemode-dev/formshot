@@ -314,12 +314,33 @@ mod native {
         }
     }
 
+    /// With merge, a file whose one top node is a part still gets a group named after the file around it, as
+    /// file.import's merge promises; true when the group was added.
+    fn merge_single_part(cmd: &mut Command, name: &str) -> bool {
+        let Command::Import(imp) = cmd else { return false };
+        let p = &mut imp.payload;
+        let tops: Vec<usize> = p.nodes.iter().enumerate().filter(|(_, n)| n.node.parent.is_none()).map(|(i, _)| i).collect();
+        let [top] = tops[..] else { return false };
+        if matches!(p.nodes[top].node.kind, NodeKind::Group) {
+            return false;
+        }
+        let meshes = p.meshes.iter().map(|m| m.key.raw());
+        let materials = p.materials.iter().map(|m| m.key.raw());
+        let textures = p.textures.iter().map(|t| t.key.raw());
+        let next = meshes.chain(materials).chain(textures).chain(p.nodes.iter().map(|n| n.id.raw())).max().unwrap_or(0) + 1;
+        let id = NodeId::new(next);
+        p.nodes[top].node.parent = Some(id);
+        p.nodes.insert(0, fsh_scene::ImportNode { id, node: fsh_scene::Node::new(name, NodeKind::Group) });
+        true
+    }
+
     fn import_command(p: &Prepared, doc: &fsh_scene::Document, args: &Value) -> Result<(Command, String)> {
         let wrap = wrap_of(args);
         let roots = p.raw.nodes.iter().filter(|n| n.parent.is_none()).count();
         let mut cmd = fsh_io::to_import_command(&p.raw, doc, &ImportOptions { parent: None, wrap_in_group: wrap }, &Watch::new())?;
+        let merged = opt_bool(args, "merge") == Some(true) && merge_single_part(&mut cmd, &p.raw.name);
         let reference = reference_of(p);
-        tag_payload(&mut cmd, p, wrap && roots > 1, &reference, args);
+        tag_payload(&mut cmd, p, merged || (wrap && roots > 1), &reference, args);
         Ok((cmd, reference))
     }
 

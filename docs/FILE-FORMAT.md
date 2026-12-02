@@ -67,7 +67,7 @@ The environment source is one of `sky` (procedural sky parameters), `hdri` (a pa
 
 ### materials/&lt;key&gt;.json
 
-One material: `name`, `type_id` (one of the 18 material types: generic, plastic, plastic_clear, metal, metal_brushed, paint, paint_metallic, glass, glass_thin, liquid, gem, rubber, fabric, ceramic, diffuse, emissive, wood, stone), `params` with every surface parameter written out explicitly, `textures` (texture keys), and two optional fields, `slots` and `graph`. The surface parameters follow the layered model of OpenPBR Surface: base, specular, transmission, subsurface, coat, fuzz, thin film, emission and geometry groups. Unknown fields are kept per material. The fields a reader treats as known are listed in fsh-scene's `MATERIAL_FIELDS`.
+One material: `name`, `type_id` (one of the 18 material types: generic, plastic, plastic_clear, metal, metal_brushed, paint, paint_metallic, glass, glass_thin, liquid, gem, rubber, fabric, ceramic, diffuse, emissive, wood, stone), `params` with every surface parameter written out explicitly, `textures` (texture keys), and three optional fields, `slots`, `graph` and `labels`. The surface parameters follow the layered model of OpenPBR Surface: base, specular, transmission, subsurface, coat, fuzz, thin film, emission and geometry groups. Unknown fields are kept per material. The fields a reader treats as known are listed in fsh-scene's `MATERIAL_FIELDS`.
 
 `slots` and `graph` are left out entirely when empty, so a material without them encodes to the same bytes as before they existed. [`MATERIALS.md`](MATERIALS.md) describes what they mean; their stored form:
 
@@ -77,6 +77,8 @@ One material: `name`, `type_id` (one of the 18 material types: generic, plastic,
 | `graph` | `nodes`, an object keyed by node id as a decimal string, each node holding `kind`, its settings, `inputs` (unlinked values: a number or [r, g, b]), `position` [x, y] and `label`; `links`, a list of `{"from": [node, "socket"], "to": [node, "socket"]}` sorted by target then source; `outputs`, an object keyed by material input name whose values are `[node, "socket"]` |
 
 Both are written in a stable order (sorted keys, sorted links), so a graph saves to the same bytes every time.
+
+`labels`, also left out when empty, is a list in print order (later labels print over earlier ones). Each label: `id` (unique non-zero within the material), `name`, `texture` (a texture key or null), `colour_space` (or null), `origin`, `normal` and `up` ([x, y, z] in the object space of the part wearing the material, metres), `size` ([width, height], metres), `rotation` (radians about the normal), `depth` (metres), `opacity` (0 to 1), `two_sided`, `visible`, `roughness` and `metalness` (0 to 1, or null to leave the surface's). A load refuses zero or negative sizes and depth, a normal parallel to up, values out of range and duplicate ids; unknown label fields in a file do not make the load fail (commands, by contrast, refuse them). A label's image is listed in the material's `textures` like a slot's.
 
 ## Mesh members (mesh layout 1.0)
 
@@ -142,7 +144,7 @@ The format version stays 1.0.0: every addition is optional and older files load 
 
 | Addition | Older engine |
 | --- | --- |
-| `slots` and `graph` on a material | keeps them as unknown material fields and writes them back unchanged; renders the material from its constant parameters |
+| `slots`, `graph` and `labels` on a material | keeps them as unknown material fields and writes them back unchanged; renders the material from its constant parameters |
 | `sources/` members and the manifest's `sources` | keeps them as unknown members and fields and writes them back; cannot tessellate again |
 | texture members named by SHA-256 | refuses the file: its loader reports that the member "is not named <hash>-<length>". Files without embedded textures are not affected |
 | import metadata keys | keeps them; they are plain node metadata |

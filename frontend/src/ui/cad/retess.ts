@@ -63,6 +63,7 @@ export function openRetessellate(hasEstimate: () => boolean): void {
   const progress = q(root, '.fsh-cad-progress');
   const result = q(root, '.fsh-cad-result');
   let scope: Scope | null = null;
+  let chosen = false;
   let running = false;
   let started = 0;
   let tick = 0;
@@ -97,7 +98,7 @@ export function openRetessellate(hasEstimate: () => boolean): void {
     const selected = cadIndex.selected();
     const all = cadIndex.all();
     const known = cadIndex.state === 'ready';
-    if (scope === null && known) scope = selected.length ? 'selected' : 'all';
+    if (!chosen && known) scope = selected.length ? 'selected' : 'all';
     if (scope === 'selected' && !selected.length && known) scope = 'all';
     for (const r of radios) {
       setChecked(r, r.value === scope);
@@ -148,9 +149,11 @@ export function openRetessellate(hasEstimate: () => boolean): void {
       const partsDone = count(reply.parts) ?? list.length;
       const before = count(reply.triangles_before), after = count(reply.triangles_after);
       const warnings = Array.isArray(reply.warnings) ? reply.warnings.filter((w) => typeof w === 'string') as string[] : [];
-      let text = before !== null && after !== null
-        ? t('Re-tessellated {parts} CAD parts at {quality}: {before} to {after} triangles.', { parts: partsDone, quality: qualityName(qv), before: number(before), after: number(after) })
-        : t('Re-tessellated {parts} CAD parts at {quality}.', { parts: partsDone, quality: qualityName(qv) });
+      const vars = { parts: partsDone, quality: qualityName(qv), before: number(before ?? 0), after: number(after ?? 0) };
+      const counted = before !== null && after !== null;
+      let text = partsDone === 1
+        ? (counted ? t('Re-tessellated 1 CAD part at {quality}: {before} to {after} triangles.', vars) : t('Re-tessellated 1 CAD part at {quality}.', vars))
+        : (counted ? t('Re-tessellated {parts} CAD parts at {quality}: {before} to {after} triangles.', vars) : t('Re-tessellated {parts} CAD parts at {quality}.', vars));
       if (warnings.length) text = `${text} ${warnings.join(' ')}`;
       for (const type of ['scene.changed', 'document.changed']) events.emit({ type });
       events.emit({ type: 'ui.cad.retessellated', parts: partsDone, quality: toEngine(qv) });
@@ -173,6 +176,7 @@ export function openRetessellate(hasEstimate: () => boolean): void {
     const target = e.target as HTMLElement;
     if (!(target instanceof HTMLInputElement) || target.name !== 'fsh-cad-scope') return;
     scope = target.value === 'selected' ? 'selected' : 'all';
+    chosen = true;
     sync();
     estimate();
   });

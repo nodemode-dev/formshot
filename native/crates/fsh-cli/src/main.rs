@@ -33,6 +33,7 @@ Usage:
       --threads T      CPU worker threads, 0 for every core (default 0)
       --json           the table as JSON
       FORMSHOT_GPU_FEATURES=allow lets the GPU engine draw scenes it lists only feature refusals for
+      FORMSHOT_GPU_FAULT=refuse|open|pass forces a GPU refusal, a failed open or a lost device (development)
   formshot-engine catalogue                       every command as JSON
   formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\"} or {\"id\",\"error\"}
       --journal DIR    keep a crash journal in a session folder under DIR (default: $FORMSHOT_JOURNAL_DIR, else none)

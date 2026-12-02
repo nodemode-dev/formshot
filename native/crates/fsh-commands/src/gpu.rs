@@ -25,6 +25,14 @@ mod native {
 
     const FAILED: &str = "gpu_failed";
 
+    /// Development fault for checking the fallback ladder: `refuse` (every scene is refused), `open` (opening the
+    /// device fails) or `pass` (the device is lost after the first pass).
+    const FAULT_ENV: &str = "FORMSHOT_GPU_FAULT";
+
+    fn fault(kind: &str) -> bool {
+        std::env::var(FAULT_ENV).is_ok_and(|v| v.eq_ignore_ascii_case(kind))
+    }
+
     fn features_allowed() -> bool {
         std::env::var(FEATURES_ENV).is_ok_and(|v| v.eq_ignore_ascii_case("allow"))
     }
@@ -82,7 +90,15 @@ mod native {
     }
 
     fn refusals(snapshot: &RenderSnapshot, limits: Option<&LimitsReport>) -> Vec<Refusal> {
-        effective(Refusals::check(snapshot, limits).list)
+        let mut list = Refusals::check(snapshot, limits).list;
+        if fault("refuse") {
+            list.push(Refusal {
+                kind: fsh_render_gpu::RefusalKind::Feature,
+                code: "forced",
+                message: format!("{FAULT_ENV}=refuse makes the GPU engine refuse every scene"),
+            });
+        }
+        effective(list)
     }
 
     pub(crate) fn refusal(id: &str, snapshot: &RenderSnapshot) -> Option<String> {
@@ -108,6 +124,9 @@ mod native {
         }
         let index = rep.index;
         let made = catch_unwind(AssertUnwindSafe(|| -> std::result::Result<GpuRenderer, GpuError> {
+            if fault("open") {
+                return Err(GpuError::DeviceLost(format!("{FAULT_ENV}=open makes opening the device fail")));
+            }
             let ctx = Arc::new(GpuContext::open_index(&ContextOptions::default(), Some(index))?);
             let mut r = pollster::block_on(GpuRenderer::with_context(ctx, Arc::clone(&snapshot), RendererOptions::default()))?;
             if env.is_some() {
@@ -229,6 +248,9 @@ mod native {
         }
 
         fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
+            if fault("pass") && self.r.stats().passes > 0 {
+                return self.guarded(|_| Err(GpuError::DeviceLost(format!("{FAULT_ENV}=pass loses the device after the first pass"))));
+            }
             self.guarded(|r| r.render_pass(samples, cancel))
         }
 

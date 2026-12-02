@@ -76,6 +76,18 @@ fn load(root: PathBuf, origin: Origin) -> Library {
             Err(msg) => lib.warnings.push(msg),
         }
     }
+    for (_, folder) in CATEGORIES {
+        let Ok(entries) = std::fs::read_dir(materials.join(folder)) else { continue };
+        let mut unlisted: Vec<String> = entries
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".json")).map(|s| format!("{folder}/{s}")))
+            .filter(|id| !listed.iter().any(|e| e.get("id").and_then(Value::as_str) == Some(id.as_str())))
+            .collect();
+        unlisted.sort();
+        for id in unlisted {
+            lib.warnings.push(format!("preset {id}: its file is not in the index, so it is not offered"));
+        }
+    }
     if let Some(n) = index.get("count").and_then(Value::as_u64) {
         if n as usize != listed.len() {
             lib.warnings.push(format!("the index says {n} presets but lists {}", listed.len()));
@@ -157,8 +169,9 @@ pub(crate) fn find(id: &str) -> Result<Preset, String> {
     }
     let lib = library()?;
     let Some(p) = lib.presets.iter().find(|p| p.id == id) else {
-        if let Some(w) = lib.warnings.iter().find(|w| w.starts_with(&format!("preset {id}:"))) {
-            return Err(w.clone());
+        let said: Vec<&str> = lib.warnings.iter().filter(|w| w.starts_with(&format!("preset {id}:"))).map(String::as_str).collect();
+        if !said.is_empty() {
+            return Err(said.join("; "));
         }
         return Err(format!("no preset \"{id}\" in the library"));
     };

@@ -52,8 +52,7 @@ export function attachSheet(select: HTMLSelectElement, row: HTMLElement): void {
     setClass(offer, 'is-error', !running && job.state === 'failed');
     let text = '', label = '', title = '';
     if (running) {
-      text = t('Downloading the CAD worker: {stage}, {pct}%', { stage: stageText(job.stage), pct: Math.round(job.fraction * 100) });
-      label = t('Downloading');
+      text = t('CAD worker: {stage}, {pct}%', { stage: stageText(job.stage), pct: Math.round(job.fraction * 100) });
     } else if (have) {
       text = t('The CAD worker is installed. You can import this file now.');
     } else if (job.state === 'failed' && started) {

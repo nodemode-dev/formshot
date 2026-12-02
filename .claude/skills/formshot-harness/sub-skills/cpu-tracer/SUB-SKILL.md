@@ -23,6 +23,7 @@ State at 0.2.0: fsh-accel is built and measured (about 1.6 Mrays/s on 2 threads 
 6. A change that alters pictures gets a CHANGELOG line written for a person ("glass edges are less noisy"), not a formula.
 7. A new draw, light, table or integrator step is recorded in `src/spec.rs` (`DRAW_ORDER` and the exported tables), then ported to the GPU through `sub-skills/gpu-tracer/SUB-SKILL.md`; until it is ported, the GPU engine must refuse the feature so the job stays on the CPU.
 8. Never call `std::time::Instant` or spawn threads on a path that runs on wasm32: use the renderer's clock and `Execution::Inline`.
+9. At a hit the order is fixed and the GPU copies it: shaded inputs (the program through `Geometry::shade` with the ray-cone footprint, else the constant `program.base` with the tint), regularisation, opacity, then the dispersion hero channel on the evaluated ior, then `Bsdf::new_optics` when the instance has a film. Constant materials never run the interpreter and must render byte-identically to earlier builds. Textures reach the renderer only through `Renderer::set_textures`.
 
 ## Gate
 

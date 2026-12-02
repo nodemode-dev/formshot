@@ -2,6 +2,7 @@ import { Dialog } from '../../shell/dialog';
 import { el, q, setAttr, setDisabled, setStyleVar, setText, setValue, setChecked } from '../../shell/dom';
 import { icon } from '../../shell/icons';
 import { toast } from '../../shell/toast';
+import { runCommand } from '../../shell/registry';
 import { t } from '../../i18n';
 import {
   catalogue, COMMANDS, CAD_QUALITIES, errorText, ImportJob, probe, resultCounts, UNITS,
@@ -158,18 +159,20 @@ export class ImportSheet {
     this.dialog.open();
     this.show(0);
     this.units.focus();
+    runCommand('cad.sheet', { select: this.cad, row: q(this.root, '.fsh-imp-cad') });
   }
 
   private options(): ImportOptions {
     const units = isUnit(this.units.value) ? this.units.value : 'auto';
     const up = this.up.value === 'y' || this.up.value === 'z' ? this.up.value : 'auto';
+    const custom = this.cad.selectedOptions[0]?.dataset.quality;
     const cad = (CAD_QUALITIES as readonly string[]).includes(this.cad.value) ? this.cad.value as CadQuality : 'medium';
     const o: ImportOptions = {
       units, up_axis: up,
       stand_on_floor: this.boxes.stand_on_floor.checked, center: this.boxes.center.checked,
       frame: this.boxes.frame.checked, merge: this.boxes.merge.checked,
     };
-    if (isCad(this.sources[this.index].name)) o.cad_quality = cad;
+    if (isCad(this.sources[this.index].name)) o.cad_quality = custom ? JSON.parse(custom) : cad;
     keep({ up_axis: up, stand_on_floor: o.stand_on_floor, center: o.center, frame: o.frame, merge: o.merge, cad_quality: cad });
     return o;
   }

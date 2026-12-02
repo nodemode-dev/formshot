@@ -1,6 +1,8 @@
-use crate::device::PreviewRenderer;
-use crate::error::Result;
-use fsh_render_cpu::Image;
+use crate::device::{self, Failed, PreviewRenderer};
+use crate::error::{EngineError, Result};
+use fsh_render_cpu::{EnvImage, Image};
+use fsh_scene::RenderSnapshot;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -8,6 +10,25 @@ use std::time::Instant;
 
 const PASS_SECONDS: f64 = 0.35;
 const MAX_PASS_SAMPLES: u32 = 16;
+
+/// A renderer to create on the render thread: the device asked for and the scene to give it.
+#[derive(Clone)]
+pub struct Build {
+    pub device: String,
+    pub snapshot: Arc<RenderSnapshot>,
+    pub env: Option<EnvImage>,
+    pub env_key: String,
+    gen: u64,
+}
+
+impl Build {
+    /// A request for `device` with this scene.
+    pub fn new(device: &str, snapshot: Arc<RenderSnapshot>, env: Option<EnvImage>, env_key: String) -> Self {
+        Self { device: device.to_string(), snapshot, env, env_key, gen: 0 }
+    }
+}
+
+type Job = Box<dyn FnOnce(&mut Failed) + Send>;
 
 /// Where the background render stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +64,9 @@ pub struct Live {
     pub rays: u64,
     pub seconds: f64,
     pub passes: u32,
+    pub min_samples: u32,
+    pub max_samples: u32,
+    pub converged: f32,
 }
 
 /// What render.status reports.
@@ -55,13 +79,18 @@ pub struct Status {
     pub height: u32,
     pub live: Option<Live>,
     pub moving: bool,
+    pub settling: bool,
     pub scale: f32,
+    pub budget: f64,
+    pub adaptive: bool,
+    pub preparing: bool,
 }
 
 impl Status {
-    /// `moving` while the camera moves, `refining` while passes are added, `settled` otherwise.
+    /// `moving` while the camera moves and for the settle time after, `refining` while passes are added, `settled`
+    /// otherwise.
     pub fn regime(&self) -> &'static str {
-        if self.moving {
+        if self.moving || self.settling {
             "moving"
         } else if self.state == RenderState::Running {
             "refining"
@@ -87,10 +116,16 @@ struct Ctl {
     seconds_per_sample: f64,
     moving: bool,
     scale: f32,
+    settle_until: Option<Instant>,
+    budget: f64,
+    adaptive: bool,
 }
 
-/// Resolution asked of the renderer while the camera moves.
+/// Resolution asked of the renderer while the camera moves, before a pass has been timed.
 pub const MOVING_SCALE: f32 = 0.5;
+
+/// Interaction pass time aimed at, in seconds (the balanced viewport quality).
+pub const DEFAULT_BUDGET: f64 = 0.033;
 
 type Slot = Option<Box<dyn PreviewRenderer>>;
 
@@ -105,6 +140,12 @@ struct Shared {
     frame: Mutex<Option<Frame>>,
     serial: AtomicUsize,
     error: Mutex<Option<String>>,
+    build: Mutex<Option<Build>>,
+    building: AtomicBool,
+    jobs: Mutex<VecDeque<Job>>,
+    failed: Mutex<Failed>,
+    note: Mutex<Option<String>>,
+    threads: usize,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -131,15 +172,9 @@ impl Held<'_> {
     }
 
     /// Installs or removes the renderer.
-    pub fn set(&mut self, mut r: Slot) {
+    pub fn set(&mut self, r: Slot) {
         if let Some(g) = self.guard.as_mut() {
-            let mut c = lock(&self.control.shared.ctl);
-            let want = if c.moving { MOVING_SCALE } else { 1.0 };
-            c.scale = r.as_deref_mut().map(|r| r.set_resolution_scale(want)).unwrap_or(1.0);
-            drop(c);
-            self.control.shared.present.store(r.is_some(), Ordering::SeqCst);
-            *lock(&self.control.shared.engine) = r.as_deref().map(|r| (r.device().to_string(), r.backend().to_string()));
-            **g = r;
+            install(&self.control.shared, g, r);
         }
     }
 
@@ -151,9 +186,52 @@ impl Held<'_> {
 
     /// Re-develops the current samples into the kept frame (display changes).
     pub fn redevelop(&mut self) {
-        if let Some(r) = self.guard.as_ref().and_then(|g| g.as_deref()) {
-            store_frame(&self.control.shared, r);
+        let s = &self.control.shared;
+        if let Some(g) = self.guard.as_mut() {
+            develop_or_fall_back(s, g);
         }
+    }
+}
+
+fn install(shared: &Shared, g: &mut Slot, r: Slot) {
+    lock(&shared.ctl).scale = 1.0;
+    shared.present.store(r.is_some(), Ordering::SeqCst);
+    *lock(&shared.engine) = r.as_deref().map(|r| (r.device().to_string(), r.backend().to_string()));
+    *g = r;
+}
+
+/// Replaces a failed GPU renderer by the CPU path tracer on the same scene, remembering a device failure for the
+/// session. Returns false when no CPU renderer could be made either.
+fn fall_back(shared: &Shared, g: &mut Slot, e: EngineError) -> bool {
+    let Some(r) = g.as_deref() else { return false };
+    let id = r.device().to_string();
+    let inputs = r.inputs();
+    let note = device::failure_note(&id, &e, &mut lock(&shared.failed));
+    let cpu = inputs.and_then(|(snap, env)| device::cpu(snap, env, shared.threads).ok());
+    let ok = cpu.is_some();
+    *lock(&shared.note) = Some(note);
+    if ok {
+        install(shared, g, cpu);
+        lock(&shared.ctl).converged = false;
+    } else {
+        *lock(&shared.error) = Some(format!("{e}; the CPU path tracer could not take over"));
+        install(shared, g, None);
+    }
+    ok
+}
+
+fn develop_or_fall_back(shared: &Shared, g: &mut Slot) {
+    let Some(r) = g.as_deref_mut() else { return };
+    match store_frame(shared, r) {
+        Ok(()) => {}
+        Err(e) if r.inputs().is_some() => {
+            if fall_back(shared, g, e) {
+                if let Some(r) = g.as_deref_mut() {
+                    let _ = store_frame(shared, r);
+                }
+            }
+        }
+        Err(e) => *lock(&shared.error) = Some(e.to_string()),
     }
 }
 
@@ -169,10 +247,64 @@ impl Drop for Held<'_> {
     }
 }
 
-fn store_frame(shared: &Shared, r: &dyn PreviewRenderer) {
-    let image = r.develop(None);
+fn store_frame(shared: &Shared, r: &mut dyn PreviewRenderer) -> Result<()> {
+    let image = r.develop(None)?;
     let serial = shared.serial.fetch_add(1, Ordering::SeqCst) as u64 + 1;
     *lock(&shared.frame) = Some(Frame { image: Arc::new(image), samples: r.stats().samples, serial });
+    Ok(())
+}
+
+/// Creates the requested renderer on this (the render) thread and installs it. A request that changed while the
+/// renderer was being made is applied to it when it names the same device, or left for the next round.
+fn build_step(shared: &Shared) {
+    let Some(req) = lock(&shared.build).clone() else {
+        shared.building.store(false, Ordering::SeqCst);
+        return;
+    };
+    let mut failed = lock(&shared.failed).clone();
+    let opened = device::open(&req.device, Arc::clone(&req.snapshot), req.env.clone(), shared.threads, &mut failed);
+    lock(&shared.failed).extend(failed);
+    let mut g = lock(&shared.renderer);
+    let mut b = lock(&shared.build);
+    let opened = match opened {
+        Ok(o) => o,
+        Err(e) => {
+            *lock(&shared.error) = Some(format!("the renderer could not be made: {e}"));
+            if b.as_ref().is_some_and(|n| n.gen == req.gen) {
+                *b = None;
+            }
+            shared.building.store(b.is_some(), Ordering::SeqCst);
+            return;
+        }
+    };
+    let mut r = opened.renderer;
+    match b.as_ref() {
+        Some(n) if n.gen == req.gen => *b = None,
+        Some(n) if n.device == req.device => {
+            if n.env_key != req.env_key {
+                r.set_environment_image(n.env.clone());
+            }
+            if let Err(e) = r.set_snapshot(Arc::clone(&n.snapshot)) {
+                *lock(&shared.error) = Some(e.to_string());
+            }
+            *b = None;
+        }
+        _ => {}
+    }
+    shared.building.store(b.is_some(), Ordering::SeqCst);
+    drop(b);
+    *lock(&shared.note) = opened.note;
+    *lock(&shared.error) = None;
+    install(shared, &mut g, Some(r));
+    lock(&shared.ctl).converged = false;
+}
+
+fn run_jobs(shared: &Shared) {
+    loop {
+        let Some(job) = lock(&shared.jobs).pop_front() else { return };
+        let mut failed = lock(&shared.failed);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&mut failed)));
+    }
 }
 
 fn pass_size(done: u32, target: u32, seconds_per_sample: f64, moving: bool) -> u32 {
@@ -200,19 +332,22 @@ fn step(shared: &Shared) -> bool {
     };
     let done = r.stats().samples;
     if done >= target {
-        store_frame(shared, r);
+        develop_or_fall_back(shared, &mut g);
         drop(g);
         lock(&shared.ctl).converged = true;
         return false;
     }
     let n = pass_size(done, target, sps, moving);
     let t = Instant::now();
-    let report = r.render_pass(n, &shared.interrupt);
+    let report = match r.render_pass(n, &shared.interrupt) {
+        Ok(rep) => rep,
+        Err(e) => return fall_back(shared, &mut g, e),
+    };
     if report.complete && n > 0 {
         lock(&shared.ctl).seconds_per_sample = t.elapsed().as_secs_f64() / n as f64;
     }
-    store_frame(shared, r);
-    if r.stats().samples >= target {
+    develop_or_fall_back(shared, &mut g);
+    if g.as_deref().is_some_and(|r| r.stats().samples >= target) {
         drop(g);
         lock(&shared.ctl).converged = true;
         return false;
@@ -224,12 +359,26 @@ fn worker(shared: Arc<Shared>) {
     loop {
         {
             let mut c = lock(&shared.ctl);
-            while !c.quit && (!c.running || c.converged || shared.pending.load(Ordering::SeqCst) > 0) {
+            while !c.quit
+                && lock(&shared.jobs).is_empty()
+                && !shared.building.load(Ordering::SeqCst)
+                && (!c.running || c.converged || shared.pending.load(Ordering::SeqCst) > 0)
+            {
                 c = shared.wake.wait(c).unwrap_or_else(|p| p.into_inner());
             }
             if c.quit {
                 return;
             }
+        }
+        run_jobs(&shared);
+        if shared.building.load(Ordering::SeqCst) {
+            let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build_step(&shared)));
+            if built.is_err() {
+                *lock(&shared.error) = Some("the renderer could not be made after an internal error".into());
+                *lock(&shared.build) = None;
+                shared.building.store(false, Ordering::SeqCst);
+            }
+            continue;
         }
         let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| step(&shared)));
         if ok.is_err() {
@@ -241,8 +390,9 @@ fn worker(shared: Arc<Shared>) {
 }
 
 impl RenderControl {
-    /// A control with a worker thread (threaded) or one that renders inside `pump` calls (single-threaded hosts).
-    pub fn new(threaded: bool) -> Self {
+    /// A control with a worker thread (threaded) or one that renders inside `pump` calls (single-threaded hosts);
+    /// `threads` is the CPU worker count of renderers it makes (0 for every core).
+    pub fn new(threaded: bool, threads: usize) -> Self {
         let shared = Arc::new(Shared {
             renderer: Mutex::new(None),
             engine: Mutex::new(None),
@@ -257,11 +407,20 @@ impl RenderControl {
                 seconds_per_sample: 0.0,
                 moving: false,
                 scale: 1.0,
+                settle_until: None,
+                budget: DEFAULT_BUDGET,
+                adaptive: true,
             }),
             wake: Condvar::new(),
             frame: Mutex::new(None),
             serial: AtomicUsize::new(0),
             error: Mutex::new(None),
+            build: Mutex::new(None),
+            building: AtomicBool::new(false),
+            jobs: Mutex::new(VecDeque::new()),
+            failed: Mutex::new(Failed::new()),
+            note: Mutex::new(None),
+            threads,
         });
         let worker = if threaded {
             let s = Arc::clone(&shared);
@@ -285,6 +444,80 @@ impl RenderControl {
     /// True when a renderer exists (never waits for a pass).
     pub fn has_renderer(&self) -> bool {
         self.shared.present.load(Ordering::SeqCst)
+    }
+
+    /// True while a renderer is being made on the render thread.
+    pub fn building(&self) -> bool {
+        self.shared.building.load(Ordering::SeqCst)
+    }
+
+    /// True when a renderer exists or is being made.
+    pub fn active(&self) -> bool {
+        self.has_renderer() || self.building()
+    }
+
+    /// Asks the render thread to make a renderer for `build` and install it in place of the current one. Only the
+    /// render thread creates renderers, so a GPU device is never opened on the calling thread.
+    pub fn request(&self, mut build: Build) {
+        {
+            let mut b = lock(&self.shared.build);
+            build.gen = b.as_ref().map(|o| o.gen + 1).unwrap_or(1);
+            *b = Some(build);
+            self.shared.building.store(true, Ordering::SeqCst);
+        }
+        let _c = lock(&self.shared.ctl);
+        self.shared.wake.notify_all();
+    }
+
+    /// Updates the scene of a request still waiting for the render thread; false when there is none.
+    pub fn update_request(&self, snapshot: Arc<RenderSnapshot>, env: Option<(String, Option<EnvImage>)>) -> bool {
+        let mut b = lock(&self.shared.build);
+        let Some(req) = b.as_mut() else { return false };
+        req.snapshot = snapshot;
+        if let Some((key, img)) = env {
+            req.env_key = key;
+            req.env = img;
+        }
+        req.gen += 1;
+        true
+    }
+
+    /// The device of the request waiting for the render thread, if any.
+    pub fn requested_device(&self) -> Option<String> {
+        lock(&self.shared.build).as_ref().map(|b| b.device.clone())
+    }
+
+    /// Runs `job` on the render thread (or right here without one), with the session's failed-device list. The
+    /// background passes wait meanwhile.
+    pub fn on_render_thread(&self, job: impl FnOnce(&mut Failed) + Send + 'static) {
+        if !self.threaded {
+            job(&mut lock(&self.shared.failed));
+            return;
+        }
+        lock(&self.shared.jobs).push_back(Box::new(job));
+        let _c = lock(&self.shared.ctl);
+        self.shared.wake.notify_all();
+    }
+
+    /// True when passes run on a worker thread.
+    pub fn threaded(&self) -> bool {
+        self.threaded
+    }
+
+    /// Runs `f` with the failed-device list on the calling thread; for hosts without a worker, whose calling thread
+    /// is the render thread.
+    pub fn with_failed<R>(&self, f: impl FnOnce(&mut Failed) -> R) -> R {
+        f(&mut lock(&self.shared.failed))
+    }
+
+    /// A copy of the session's failed-device list.
+    pub fn failed(&self) -> Failed {
+        lock(&self.shared.failed).clone()
+    }
+
+    /// Why the renderer in use is not the device asked for, if it fell back.
+    pub fn note(&self) -> Option<String> {
+        lock(&self.shared.note).clone()
     }
 
     /// Starts (or resumes) adding passes up to `target` samples.
@@ -324,6 +557,9 @@ impl RenderControl {
         if self.threaded {
             return;
         }
+        if self.building() {
+            build_step(&self.shared);
+        }
         let go = {
             let c = lock(&self.shared.ctl);
             c.running && !c.converged
@@ -335,13 +571,14 @@ impl RenderControl {
 
     /// Where the render stands; never waits for a pass (counters come from the last frame while one runs).
     pub fn status(&self) -> Status {
-        let (running, converged, target, moving, scale) = {
+        let (running, converged, target, moving, scale, settling, budget, adaptive) = {
             let c = lock(&self.shared.ctl);
-            (c.running, c.converged, c.target, c.moving, c.scale)
+            (c.running, c.converged, c.target, c.moving, c.scale, c.settle_until.is_some(), c.budget, c.adaptive)
         };
         let frame = lock(&self.shared.frame).clone();
         let live = self.try_stats();
-        let has = frame.is_some() || live.is_some() || self.shared.pending.load(Ordering::SeqCst) > 0;
+        let preparing = self.building();
+        let has = frame.is_some() || live.is_some() || preparing || self.shared.pending.load(Ordering::SeqCst) > 0;
         let samples = live.map(|s| s.samples).or(frame.as_ref().map(|f| f.samples)).unwrap_or(0);
         let (width, height) =
             live.map(|s| (s.width, s.height)).or(frame.as_ref().map(|f| (f.image.width, f.image.height))).unwrap_or((0, 0));
@@ -354,14 +591,24 @@ impl RenderControl {
         } else {
             RenderState::Idle
         };
-        Status { state, samples, target, width, height, live, moving, scale }
+        Status { state, samples, target, width, height, live, moving, settling, scale, budget, adaptive, preparing }
     }
 
     fn try_stats(&self) -> Option<Live> {
         let g = self.shared.renderer.try_lock().ok()?;
         let r = g.as_deref()?;
         let st = r.stats();
-        Some(Live { samples: st.samples, width: r.width(), height: r.height(), rays: st.rays, seconds: st.seconds, passes: st.passes })
+        Some(Live {
+            samples: st.samples,
+            width: r.width(),
+            height: r.height(),
+            rays: st.rays,
+            seconds: st.seconds,
+            passes: st.passes,
+            min_samples: st.min_samples,
+            max_samples: st.max_samples,
+            converged: st.converged,
+        })
     }
 
     /// The latest developed frame.
@@ -405,7 +652,9 @@ impl RenderControl {
     /// Denoised development of the current samples (holds the worker off while it runs).
     pub fn denoised(&self) -> Result<Option<(Image, u32)>> {
         let mut held = self.hold();
-        Ok(held.renderer().map(|r| (r.develop(Some(1.0)), r.stats().samples)))
+        let Some(r) = held.renderer() else { return Ok(None) };
+        let samples = r.stats().samples;
+        Ok(Some((r.develop(Some(1.0))?, samples)))
     }
 }
 

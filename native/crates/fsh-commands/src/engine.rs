@@ -4,7 +4,7 @@ use crate::error::{EngineError, Result};
 use crate::export::raw_scene;
 use crate::journal::CrashJournal;
 use crate::meshes::MeshView;
-use crate::render::{Held, RenderControl};
+use crate::render::{Build, Held, RenderControl};
 use crate::sample;
 use crate::summary::{summary, DocInfo};
 use crate::util::{base64, get_bool, get_f32, get_str, get_u32, key_of, numeric_keys, parse_args, vec3_json};
@@ -12,8 +12,8 @@ use crate::view;
 use fsh_core::{DocKey, LengthUnit, NodeId, Rgb, Vec3};
 use fsh_format::{Project, SaveOptions};
 use fsh_io::{CleanOptions, FloatPicture, ImportOptions, UpAxis, Watch};
-use crate::device::{self, PreviewRenderer};
-use fsh_render_cpu::{EnvImage, Image, Renderer, STUDIO_PATH};
+use crate::device::{self, PreviewRenderer, RegionReset};
+use fsh_render_cpu::{EnvImage, Image, STUDIO_PATH};
 use fsh_scene::{
     BackgroundMode, ChangeLevel, Command, Document, Editor, EnvironmentSource, NodeKind, Outcome, RenderSnapshot,
     SelectMode, SelectionLevel, ToneMap,
@@ -21,7 +21,7 @@ use fsh_scene::{
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 const MAX_PREVIEW_SIDE: u32 = 4096;
@@ -71,6 +71,12 @@ pub struct StillReport {
     pub denoised: bool,
     pub bytes: usize,
     pub warnings: Vec<String>,
+    /// Device that drew the picture (`cpu` or `gpu:<n>`).
+    pub device: String,
+    /// Its backend (`cpu`, `Vulkan`, `Gl`, ...).
+    pub backend: String,
+    /// Why the device asked for did not draw it, when it fell back.
+    pub note: Option<String>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -94,6 +100,7 @@ struct State {
     mesh_view: MeshView,
     device: String,
     last_reset: &'static str,
+    last_region: Option<RegionReset>,
     journal: Option<CrashJournal>,
 }
 
@@ -273,9 +280,10 @@ impl Engine {
                 mesh_view: MeshView::default(),
                 device: device::CPU.to_string(),
                 last_reset: "none",
+                last_region: None,
                 journal: None,
             }),
-            render: RenderControl::new(opts.threaded),
+            render: RenderControl::new(opts.threaded, opts.threads),
         }
     }
 
@@ -339,6 +347,7 @@ impl Engine {
     fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
         st.revision += 1;
         st.last_reset = "none";
+        st.last_region = None;
         let warnings = self.refresh_render(st, out.level, camera_only);
         let mut reply = json!({
             "ok": true,
@@ -350,6 +359,13 @@ impl Engine {
             "revision": st.revision,
             "dirty": st.editor.history().is_dirty(),
         });
+        if let Some(RegionReset::Region { rect, cleared, total }) = st.last_region {
+            reply["region"] = json!({
+                "rect": rect.map(|r| json!([r.x0, r.y0, r.x1, r.y1])).unwrap_or(Value::Null),
+                "cleared": cleared,
+                "total": total,
+            });
+        }
         if !warnings.is_empty() {
             reply["warnings"] = json!(warnings);
         }
@@ -419,9 +435,33 @@ impl Engine {
         }
     }
 
+    fn build_env(st: &mut State, warnings: &mut Vec<String>) -> (String, Option<EnvImage>) {
+        let want = Self::hdri_path(st.editor.document());
+        let key = want.clone().unwrap_or_default();
+        st.renderer_env = Some(key.clone());
+        (key, want.and_then(|p| Self::cached_env(st, &p, warnings)))
+    }
+
+    fn request_renderer(&self, st: &mut State, warnings: &mut Vec<String>) {
+        let snap = Self::view_snapshot(st);
+        let (key, env) = Self::build_env(st, warnings);
+        self.render.request(Build::new(&st.device, snap, env, key));
+    }
+
+    fn update_request(&self, st: &mut State, warnings: &mut Vec<String>) -> bool {
+        let snap = Self::view_snapshot(st);
+        let env = Self::env_image(st, warnings);
+        self.render.update_request(snap, env)
+    }
+
     fn refresh_render(&self, st: &mut State, level: ChangeLevel, camera_only: bool) -> Vec<String> {
         let mut warnings = Vec::new();
         st.png_cache = None;
+        if level != ChangeLevel::None && self.render.building() && self.update_request(st, &mut warnings) {
+            st.last_reset = "full";
+            self.render.set_target(Self::target(st));
+            return warnings;
+        }
         if !self.render.has_renderer() {
             return warnings;
         }
@@ -439,15 +479,16 @@ impl Engine {
             ChangeLevel::Region => {
                 let snap = Self::view_snapshot(st);
                 let mut held = self.render.hold();
-                let in_place = held.renderer().is_some_and(|r| r.update_region(&snap));
-                if !in_place {
-                    if let Some(r) = held.renderer() {
-                        if let Err(e) = r.set_snapshot(snap) {
-                            warnings.push(format!("the renderer kept the previous scene: {e}"));
-                        }
+                let reset = match held.renderer().map(|r| r.update_region(&snap)) {
+                    Some(Ok(r)) => r,
+                    Some(Err(e)) => {
+                        warnings.push(format!("the renderer kept the previous scene: {e}"));
+                        RegionReset::Full
                     }
-                }
-                st.last_reset = if in_place { "region" } else { "full" };
+                    None => RegionReset::Full,
+                };
+                st.last_reset = if matches!(reset, RegionReset::Full) { "full" } else { "region" };
+                st.last_region = Some(reset);
                 held.restarted();
             }
             ChangeLevel::Full => {
@@ -489,8 +530,10 @@ impl Engine {
         st.revision += 1;
         st.png_cache = None;
         st.renderer_env = None;
-        if self.render.has_renderer() {
-            let mut w = Vec::new();
+        let mut w = Vec::new();
+        if self.render.building() && self.update_request(st, &mut w) {
+            self.render.set_target(Self::target(st));
+        } else if self.render.has_renderer() {
             let snap = Self::view_snapshot(st);
             let mut held = self.render.hold();
             Self::sync_env(st, &mut held, &mut w);
@@ -758,8 +801,9 @@ impl Engine {
                 Ok(self.status(st))
             }
             "render.devices" => {
-                let list: Vec<Value> = device::devices(st.threads).iter().map(device::DeviceInfo::json).collect();
-                Ok(json!({"devices": list, "current": st.device}))
+                let list: Vec<Value> = device::devices(st.threads, &self.render.failed()).iter().map(device::DeviceInfo::json).collect();
+                let active = self.render.engine().map(|(d, _)| d).unwrap_or_else(|| st.device.clone());
+                Ok(json!({"devices": list, "current": st.device, "active": active}))
             }
             "render.set_device" => {
                 let id = get_str(args, "id").ok_or_else(|| EngineError::args("render.set_device needs id"))?.to_string();
@@ -886,15 +930,9 @@ impl Engine {
         let changed = view != st.view;
         st.view = view;
         let mut warnings = Vec::new();
-        if !self.render.has_renderer() {
-            let snap = Self::view_snapshot(st);
-            let r = Self::make_renderer(st, snap)?;
-            let mut held = self.render.hold();
-            held.set(Some(r));
-            st.renderer_env = None;
-            Self::sync_env(st, &mut held, &mut warnings);
-            held.restarted();
-        } else if changed {
+        if !self.render.active() {
+            self.request_renderer(st, &mut warnings);
+        } else if changed && !(self.render.building() && self.update_request(st, &mut warnings)) {
             let snap = Self::view_snapshot(st);
             let mut held = self.render.hold();
             if let Some(r) = held.renderer() {
@@ -911,54 +949,55 @@ impl Engine {
         Ok(s)
     }
 
-    fn make_renderer(st: &State, snap: Arc<RenderSnapshot>) -> Result<Box<dyn PreviewRenderer>> {
-        match device::create(&st.device, Arc::clone(&snap), st.threads) {
-            Some(r) => r,
-            None => device::create(device::CPU, snap, st.threads).unwrap_or_else(|| Err(EngineError::state("no renderer in this build"))),
-        }
+    fn device_info(&self, st: &State, id: &str) -> device::DeviceInfo {
+        let all = device::devices(st.threads, &self.render.failed());
+        all.iter().find(|d| d.id == id).cloned().unwrap_or_else(|| device::cpu_device(st.threads))
     }
 
-    fn device_info(st: &State) -> device::DeviceInfo {
-        let all = device::devices(st.threads);
-        all.iter().find(|d| d.id == st.device).cloned().unwrap_or_else(|| device::cpu_device(st.threads))
+    /// Resolves a device id as `render.set_device` and `render.still` take it: the device to select, and the note
+    /// when the CPU must render instead.
+    fn resolve_device(&self, st: &State, id: &str) -> Result<(String, Option<String>)> {
+        let failed = self.render.failed();
+        let all = device::devices(st.threads, &failed);
+        let wanted = if id == "gpu" { device::preferred_gpu(&failed) } else { Some(id.to_string()) };
+        Ok(match wanted.as_deref().and_then(|w| all.iter().find(|d| d.id == w)) {
+            Some(d) if d.available => (d.id.clone(), None),
+            Some(d) => (device::CPU.to_string(), Some(device::fallback_note(&d.id, d.reason.as_deref().unwrap_or("it is not available")))),
+            None if id == "gpu" => (device::CPU.to_string(), Some(device::NO_GPU.to_string())),
+            None if id.starts_with("gpu:") => (device::CPU.to_string(), Some(device::fallback_note(id, "there is no such adapter"))),
+            None => {
+                let ids: Vec<&str> = all.iter().map(|d| d.id.as_str()).collect();
+                return Err(EngineError::args(format!("unknown device \"{id}\" (this machine offers {}, or gpu for the best)", ids.join(", "))));
+            }
+        })
     }
 
     fn set_device(&self, st: &mut State, id: &str) -> Result<Value> {
-        let all = device::devices(st.threads);
-        let mut note = None;
-        let chosen = match all.iter().find(|d| d.id == id) {
-            Some(d) if d.available => d.id.clone(),
-            Some(d) => {
-                note = Some(format!("{} is not available ({}); the CPU path tracer renders", d.name, d.reason.as_deref().unwrap_or("refused")));
-                device::CPU.to_string()
+        let (chosen, mut note) = self.resolve_device(st, id)?;
+        let snap = Self::view_snapshot(st);
+        if chosen != device::CPU {
+            if let Some(why) = device::refusal(&chosen, &snap) {
+                note = Some(device::fallback_note(&chosen, &format!("the GPU engine refuses this scene: {why}")));
             }
-            None if id == "gpu" || id.starts_with("gpu:") => {
-                note = Some(device::GPU_NOT_YET.to_string());
-                device::CPU.to_string()
-            }
-            None => {
-                let ids: Vec<&str> = all.iter().map(|d| d.id.as_str()).collect();
-                return Err(EngineError::args(format!("unknown device \"{id}\" (this build offers {})", ids.join(", "))));
-            }
-        };
+        }
         let switched = chosen != st.device;
-        st.device = chosen;
-        if switched && self.render.has_renderer() {
-            let snap = Self::view_snapshot(st);
-            let r = Self::make_renderer(st, snap)?;
-            let mut warnings = Vec::new();
-            let mut held = self.render.hold();
-            held.set(Some(r));
-            st.renderer_env = None;
-            Self::sync_env(st, &mut held, &mut warnings);
-            held.restarted();
-            drop(held);
+        st.device = chosen.clone();
+        let mut warnings = Vec::new();
+        if switched && self.render.active() {
+            self.request_renderer(st, &mut warnings);
             st.png_cache = None;
         }
-        let info = Self::device_info(st);
-        let mut reply = json!({"ok": true, "change": if switched { "full" } else { "none" }, "device": info.id, "backend": info.backend, "requested": id});
+        let effective = if note.is_some() { device::CPU.to_string() } else { chosen.clone() };
+        let info = self.device_info(st, &effective);
+        let mut reply = json!({
+            "ok": true, "change": if switched { "full" } else { "none" }, "device": info.id, "backend": info.backend,
+            "name": info.name, "selected": chosen, "requested": id, "pending": self.render.building(),
+        });
         if let Some(n) = note {
             reply["note"] = json!(n);
+        }
+        if !warnings.is_empty() {
+            reply["warnings"] = json!(warnings);
         }
         Ok(reply)
     }
@@ -976,17 +1015,28 @@ impl Engine {
             "revision": st.revision,
         });
         let (device, backend) = self.render.engine().unwrap_or_else(|| {
-            let info = Self::device_info(st);
+            let id = self.render.requested_device().unwrap_or_else(|| st.device.clone());
+            let info = self.device_info(st, &id);
             (info.id, info.backend)
         });
         v["device"] = json!(device);
         v["backend"] = json!(backend);
+        v["selected"] = json!(st.device);
+        v["preparing"] = json!(s.preparing);
         v["regime"] = json!(s.regime());
         v["resolution_scale"] = crate::util::num(s.scale);
+        v["budget_ms"] = json!((s.budget * 1000.0).round());
+        v["adaptive"] = json!(s.adaptive);
         if let Some(l) = s.live {
             v["rays"] = json!(l.rays);
             v["seconds"] = json!(l.seconds);
             v["passes"] = json!(l.passes);
+            v["min_samples"] = json!(l.min_samples);
+            v["max_samples"] = json!(l.max_samples);
+            v["converged_fraction"] = crate::util::num(l.converged);
+        }
+        if let Some(n) = self.render.note() {
+            v["note"] = json!(n);
         }
         if let Some(e) = self.render.error() {
             v["error"] = json!(e);
@@ -1053,39 +1103,107 @@ impl Engine {
         let threads = opts.threads.unwrap_or(st.threads);
         let mut warnings = Vec::new();
         let env = Self::hdri_path(doc).and_then(|p| Self::cached_env(st, &p, &mut warnings));
-        let _quiet = self.render.hold();
-        let t0 = Instant::now();
-        let mut r = Renderer::with_threads(Arc::new(snap), threads)?;
-        if env.is_some() {
-            r.set_environment_image(env);
-        }
-        let build_seconds = t0.elapsed().as_secs_f64();
-        let never = AtomicBool::new(false);
-        let mut rays = 0u64;
-        let t1 = Instant::now();
-        while r.stats().samples < target {
-            let done = r.stats().samples;
-            let n = (target - done).min(if done < 4 { 1 } else { 8 });
-            rays += r.render_pass(n, &never).rays;
-            progress(r.stats().samples, target);
-        }
-        let seconds = t1.elapsed().as_secs_f64();
-        let image = r.develop(denoise.then_some(1.0));
-        let bytes = encode_image(&image, format)?;
+        let job = StillJob { device: st.device.clone(), snapshot: Arc::new(snap), env, threads, target, denoise };
+        let out = if self.render.threaded() {
+            let (tx, rx) = mpsc::channel::<StillMessage>();
+            self.render.on_render_thread(move |failed| {
+                let step = tx.clone();
+                let result = job.run(failed, &mut |d, t| {
+                    let _ = step.send(StillMessage::Progress(d, t));
+                });
+                let _ = tx.send(StillMessage::Done(Box::new(result)));
+            });
+            loop {
+                match rx.recv() {
+                    Ok(StillMessage::Progress(d, t)) => progress(d, t),
+                    Ok(StillMessage::Done(r)) => break *r,
+                    Err(_) => break Err(EngineError::state("the render thread stopped during the still render")),
+                }
+            }
+        } else {
+            self.render.with_failed(|failed| job.run(failed, progress))
+        }?;
+        let bytes = encode_image(&out.image, format)?;
         write_file(&opts.path, &bytes)?;
         Ok(StillReport {
             path: opts.path.clone(),
             format,
-            width: image.width,
-            height: image.height,
-            samples: r.stats().samples,
-            rays,
-            seconds,
-            build_seconds,
+            width: out.image.width,
+            height: out.image.height,
+            samples: out.samples,
+            rays: out.rays,
+            seconds: out.seconds,
+            build_seconds: out.build_seconds,
             denoised: denoise,
             bytes: bytes.len(),
             warnings,
+            device: out.device,
+            backend: out.backend,
+            note: out.note,
         })
+    }
+}
+
+enum StillMessage {
+    Progress(u32, u32),
+    Done(Box<Result<StillOut>>),
+}
+
+struct StillOut {
+    image: Image,
+    samples: u32,
+    rays: u64,
+    seconds: f64,
+    build_seconds: f64,
+    device: String,
+    backend: String,
+    note: Option<String>,
+}
+
+/// One blocking still render, run where renderers are made: the render thread, or the only thread.
+struct StillJob {
+    device: String,
+    snapshot: Arc<RenderSnapshot>,
+    env: Option<EnvImage>,
+    threads: usize,
+    target: u32,
+    denoise: bool,
+}
+
+impl StillJob {
+    fn passes(&self, r: &mut dyn PreviewRenderer, progress: &mut dyn FnMut(u32, u32)) -> Result<(Image, u32, u64, f64)> {
+        let never = AtomicBool::new(false);
+        let mut rays = 0u64;
+        let t1 = Instant::now();
+        while r.stats().samples < self.target {
+            let done = r.stats().samples;
+            let n = (self.target - done).min(if done < 4 { 1 } else { 8 });
+            rays += r.render_pass(n, &never)?.rays;
+            progress(r.stats().samples, self.target);
+        }
+        let seconds = t1.elapsed().as_secs_f64();
+        let image = r.develop(self.denoise.then_some(1.0))?;
+        Ok((image, r.stats().samples, rays, seconds))
+    }
+
+    fn run(self, failed: &mut device::Failed, progress: &mut dyn FnMut(u32, u32)) -> Result<StillOut> {
+        let t0 = Instant::now();
+        let opened = device::open(&self.device, Arc::clone(&self.snapshot), self.env.clone(), self.threads, failed)?;
+        let mut note = opened.note;
+        let mut r = opened.renderer;
+        let mut build_seconds = t0.elapsed().as_secs_f64();
+        let (image, samples, rays, seconds) = match self.passes(r.as_mut(), progress) {
+            Ok(done) => done,
+            Err(e) if r.device() != device::CPU => {
+                note = Some(device::failure_note(r.device(), &e, failed));
+                let t0 = Instant::now();
+                r = device::cpu(Arc::clone(&self.snapshot), self.env.clone(), self.threads)?;
+                build_seconds += t0.elapsed().as_secs_f64();
+                self.passes(r.as_mut(), progress)?
+            }
+            Err(e) => return Err(e),
+        };
+        Ok(StillOut { image, samples, rays, seconds, build_seconds, device: r.device().to_string(), backend: r.backend().to_string(), note })
     }
 }
 
@@ -1105,6 +1223,9 @@ pub fn still_json(r: &StillReport) -> Value {
         "denoised": r.denoised,
         "bytes": r.bytes,
         "warnings": r.warnings,
+        "device": r.device,
+        "backend": r.backend,
+        "note": r.note,
     })
 }
 

@@ -1,6 +1,10 @@
+use crate::compile::{compile_material, TextureTable};
 use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
-use crate::material::{Material, SurfaceParams, TextureRef};
+use crate::graph::MaterialGraph;
+use crate::material::{Material, SurfaceParams, TextureRef, TextureRole};
+use crate::slots::{MapProjection, MaterialInput, TextureSlot};
+use crate::types::material_type;
 use crate::mesh::Mesh;
 use crate::node::{Cutaway, Light, Node, NodeKind, RayVisibility, Trs};
 use crate::primitives::Primitive;
@@ -428,6 +432,58 @@ pub struct MaterialCreate {
     /// Material.
     #[serde(default)]
     pub material: Material,
+    /// Start from this material type's preset instead of `material` (dropped once resolved).
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub type_id: Option<String>,
+    /// Name for the new material (dropped once resolved).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// `material.set_slot` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialSetSlot {
+    /// Material.
+    #[serde(alias = "material", with = "ser::key")]
+    pub key: MaterialKey,
+    /// Input the slot drives.
+    pub input: MaterialInput,
+    /// Partial `TextureSlot` merged onto the current slot (stored in history as the full slot).
+    #[serde(default)]
+    pub slot: Value,
+    /// Image file to add as a new texture in the same step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Colour-space hint for the new texture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour_space: Option<String>,
+    /// Key of the new texture; allocated when `path` is given.
+    #[serde(default, with = "ser::key_opt", skip_serializing_if = "Option::is_none")]
+    pub texture_key: Option<TextureKey>,
+}
+
+/// `material.clear_slot` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialClearSlot {
+    /// Material.
+    #[serde(alias = "material", with = "ser::key")]
+    pub key: MaterialKey,
+    /// Input whose slot goes.
+    pub input: MaterialInput,
+}
+
+/// `material.set_graph` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialSetGraph {
+    /// Material.
+    #[serde(alias = "material", with = "ser::key")]
+    pub key: MaterialKey,
+    /// The whole graph, or null to remove it.
+    #[serde(default)]
+    pub graph: Option<Box<MaterialGraph>>,
 }
 
 /// `material.set_params` arguments.
@@ -446,10 +502,17 @@ pub struct MaterialSetParams {
 #[serde(deny_unknown_fields)]
 pub struct MaterialSetType {
     /// Material.
-    #[serde(with = "ser::key")]
+    #[serde(alias = "material", with = "ser::key")]
     pub key: MaterialKey,
     /// Catalogue type id.
+    #[serde(alias = "type")]
     pub type_id: String,
+    /// Keep parameters and graph (true) or reset them to the type's preset (false).
+    #[serde(default = "yes")]
+    pub keep: bool,
+    /// The material after a reset, filled when resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<Box<Material>>,
 }
 
 /// `material.assign` arguments.
@@ -615,9 +678,12 @@ commands! {
     Import(Import) = "scene.import", Full, "Add imported meshes, materials, textures and nodes as one step.";
     MeshAdd(MeshAdd) = "mesh.add", None, "Add a mesh to the shared mesh store.";
     MeshRemove(MeshRef) = "mesh.remove", None, "Remove a mesh no part uses.";
-    MaterialCreate(MaterialCreate) = "material.create", None, "Create a material.";
+    MaterialCreate(MaterialCreate) = "material.create", None, "Create a material, from a material type's preset when type is given.";
     MaterialSetParams(MaterialSetParams) = "material.set_params", Region, "Change a material's surface parameters; give only the fields to change.";
-    MaterialSetType(MaterialSetType) = "material.set_type", None, "Change a material's catalogue type id.";
+    MaterialSetType(MaterialSetType) = "material.set_type", Region, "Change a material's type; keep false resets parameters and graph to the type's preset.";
+    MaterialSetSlot(MaterialSetSlot) = "material.set_slot", Region, "Drive a material input with an image texture (an existing texture or a new path); give only the slot fields to change.";
+    MaterialClearSlot(MaterialClearSlot) = "material.clear_slot", Region, "Remove the texture slot of a material input; the constant applies again.";
+    MaterialSetGraph(MaterialSetGraph) = "material.set_graph", Region, "Replace a material's node graph, or remove it with null.";
     MaterialAssign(MaterialAssign) = "material.assign", Region, "Assign a material to every part in the given nodes' subtrees.";
     MaterialRename(MaterialRename) = "material.rename", None, "Rename a material.";
     MaterialRemove(MaterialRef) = "material.remove", Region, "Remove a material; parts wearing it fall back to the default material.";
@@ -717,6 +783,27 @@ fn default_name(name: &str, fallback: &str) -> String {
         fallback.to_string()
     } else {
         name.to_string()
+    }
+}
+
+fn material_level(doc: &Document, key: MaterialKey) -> ChangeLevel {
+    if doc.parts_using_material(key).is_empty() {
+        ChangeLevel::None
+    } else {
+        ChangeLevel::Region
+    }
+}
+
+fn role_of(input: MaterialInput) -> TextureRole {
+    match input {
+        MaterialInput::BaseColor => TextureRole::BaseColour,
+        MaterialInput::SpecularRoughness => TextureRole::Roughness,
+        MaterialInput::BaseMetalness => TextureRole::Metalness,
+        MaterialInput::Normal => TextureRole::Normal,
+        MaterialInput::Bump => TextureRole::Bump,
+        MaterialInput::GeometryOpacity => TextureRole::Opacity,
+        MaterialInput::EmissionColor => TextureRole::Emission,
+        _ => TextureRole::Other,
     }
 }
 
@@ -821,6 +908,7 @@ impl Command {
             Command::SetLight(a) | Command::SetCutaway(a) => k(a.id.raw()),
             Command::SetPivot(a) => k(a.id.raw()),
             Command::MaterialSetParams(a) => k(a.key.raw()),
+            Command::MaterialSetSlot(a) if a.path.is_none() => k(a.key.raw() << 5 | a.input as u64),
             Command::CameraSet(a) => k(a.index as u64),
             Command::EnvironmentSet(_) | Command::GroundSet(_) | Command::ImageSetStyle(_) | Command::RenderSetSettings(_) => k(0),
             _ => None,
@@ -842,7 +930,45 @@ impl Command {
                 Arc::make_mut(&mut a.mesh).validate()?;
                 a.key = Some(fresh(doc, a.key)?);
             }
-            Command::MaterialCreate(a) => a.key = Some(fresh(doc, a.key)?),
+            Command::MaterialCreate(a) => {
+                if let Some(id) = a.type_id.take() {
+                    let t = material_type(&id).ok_or_else(|| SceneError::value("type", format!("unknown material type \"{id}\"")))?;
+                    a.material = t.material(a.name.as_deref());
+                } else if let Some(n) = a.name.as_ref().filter(|n| !n.trim().is_empty()) {
+                    a.material.name = n.clone();
+                }
+                a.name = None;
+                a.key = Some(fresh(doc, a.key)?);
+            }
+            Command::MaterialSetType(a) => {
+                a.preset = None;
+                if !a.keep {
+                    let t = material_type(&a.type_id)
+                        .ok_or_else(|| SceneError::value("type", format!("unknown material type \"{}\"", a.type_id)))?;
+                    let cur = doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?;
+                    let mut m = t.material(Some(&cur.name));
+                    m.textures = cur.textures.clone();
+                    m.slots = cur.slots.clone();
+                    a.preset = Some(Box::new(m));
+                }
+            }
+            Command::MaterialSetSlot(a) => {
+                let m = doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?;
+                let mut cur = m.slots.get(&a.input).cloned().unwrap_or_else(|| TextureSlot::for_input(a.input, TextureKey::NONE));
+                if a.path.is_some() {
+                    let key = fresh(doc, a.texture_key)?;
+                    a.texture_key = Some(key);
+                    cur.texture = key;
+                } else {
+                    a.texture_key = None;
+                }
+                let texture = cur.texture;
+                let mut slot: TextureSlot = if a.slot.is_null() { cur } else { patched(&cur, &a.slot)? };
+                if a.path.is_some() {
+                    slot.texture = texture;
+                }
+                a.slot = full_value(&slot)?;
+            }
             Command::TextureAdd(a) => a.key = Some(fresh(doc, a.key)?),
             Command::Duplicate(a) => {
                 let tops = top_level(doc, &a.ids)?;
@@ -1074,9 +1200,7 @@ impl Command {
                     return Err(SceneError::KeyNotFresh(key.raw()));
                 }
                 a.material.validate()?;
-                if let Some(t) = a.material.textures.iter().find(|t| !tx.doc.textures().contains_key(t)) {
-                    return Err(SceneError::UnknownTexture(*t));
-                }
+                a.material.validate_refs(tx.doc.textures())?;
                 tx.doc.observe(key.raw());
                 tx.set_material(key, Some(a.material.clone()));
                 Ok(Applied { level: ChangeLevel::None, created: vec![key.raw()] })
@@ -1093,8 +1217,63 @@ impl Command {
                 if a.type_id.trim().is_empty() {
                     return Err(SceneError::value("type_id", "must not be empty"));
                 }
-                tx.material_mut(a.key)?.type_id = a.type_id.clone();
-                Ok(Applied::at(ChangeLevel::None))
+                let Some(preset) = &a.preset else {
+                    tx.material_mut(a.key)?.type_id = a.type_id.clone();
+                    return Ok(Applied::at(ChangeLevel::None));
+                };
+                preset.validate()?;
+                preset.validate_refs(tx.doc.textures())?;
+                *tx.material_mut(a.key)? = (**preset).clone();
+                Ok(Applied::at(material_level(tx.doc, a.key)))
+            }
+            Command::MaterialSetSlot(a) => {
+                let slot: TextureSlot = serde_json::from_value(a.slot.clone()).map_err(|e| SceneError::InvalidArguments(e.to_string()))?;
+                if tx.doc.material(a.key).is_none() {
+                    return Err(SceneError::UnknownMaterial(a.key));
+                }
+                if let Some(path) = &a.path {
+                    let key = a.texture_key.ok_or_else(unresolved)?;
+                    if !key.is_some() || tx.doc.textures().contains_key(&key) {
+                        return Err(SceneError::KeyNotFresh(key.raw()));
+                    }
+                    let uv_set = match slot.projection {
+                        MapProjection::Uv { set } => set,
+                        _ => 0,
+                    };
+                    let texture = TextureRef { path: path.clone(), role: role_of(a.input), uv_set, colour_space: a.colour_space.clone() };
+                    texture.validate()?;
+                    tx.doc.observe(key.raw());
+                    tx.set_texture(key, Some(texture));
+                    tx.material_mut(a.key)?.textures.push(key);
+                }
+                slot.validate(a.input)?;
+                if !tx.doc.textures().contains_key(&slot.texture) {
+                    return Err(SceneError::UnknownTexture(slot.texture));
+                }
+                tx.material_mut(a.key)?.slots.insert(a.input, slot);
+                let mut created = Vec::new();
+                if a.path.is_some() {
+                    created.extend(a.texture_key.map(|k| k.raw()));
+                }
+                Ok(Applied { level: material_level(tx.doc, a.key), created })
+            }
+            Command::MaterialClearSlot(a) => {
+                let m = tx.material_mut(a.key)?;
+                if m.slots.remove(&a.input).is_none() {
+                    return Err(SceneError::value("input", format!("{} has no texture slot", a.input.name())));
+                }
+                Ok(Applied::at(material_level(tx.doc, a.key)))
+            }
+            Command::MaterialSetGraph(a) => {
+                let mut m = tx.doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?.clone();
+                m.graph = a.graph.clone().map(|mut g| {
+                    g.normalize();
+                    g
+                });
+                m.validate_refs(tx.doc.textures())?;
+                compile_material(&m, &mut TextureTable::new(tx.doc.textures()))?;
+                tx.material_mut(a.key)?.graph = m.graph;
+                Ok(Applied::at(material_level(tx.doc, a.key)))
             }
             Command::MaterialAssign(a) => {
                 if let Some(m) = a.material {
@@ -1156,9 +1335,10 @@ impl Command {
                     return Err(SceneError::UnknownTexture(a.key));
                 }
                 let users: Vec<MaterialKey> =
-                    tx.doc.materials().iter().filter(|(_, m)| m.textures.contains(&a.key)).map(|(k, _)| *k).collect();
+                    tx.doc.materials().iter().filter(|(_, m)| m.texture_keys().contains(&a.key)).map(|(k, _)| *k).collect();
+                let gone = a.key;
                 for m in users {
-                    tx.material_mut(m)?.textures.retain(|t| *t != a.key);
+                    tx.material_mut(m)?.map_textures(|t| (t != gone).then_some(t));
                 }
                 tx.set_texture(a.key, None);
                 Ok(Applied::at(ChangeLevel::Region))
@@ -1345,9 +1525,7 @@ fn resolve_import(doc: &mut Document, p: &mut ImportPayload) -> Result<()> {
             return Err(SceneError::InvalidArguments(format!("material key {} appears twice in the payload", m.key)));
         }
         m.key = k;
-        for t in &mut m.material.textures {
-            *t = textures.get(t).copied().unwrap_or(*t);
-        }
+        m.material.map_textures(|t| Some(textures.get(&t).copied().unwrap_or(t)));
     }
     for n in &mut p.nodes {
         let k: NodeId = doc.alloc_key();
@@ -1407,9 +1585,7 @@ fn apply_import(tx: &mut Tx, a: &Import) -> Result<Applied> {
             return Err(SceneError::KeyNotFresh(m.key.raw()));
         }
         m.material.validate()?;
-        if let Some(t) = m.material.textures.iter().find(|t| !tx.doc.textures().contains_key(t)) {
-            return Err(SceneError::UnknownTexture(*t));
-        }
+        m.material.validate_refs(tx.doc.textures())?;
         tx.doc.observe(m.key.raw());
         tx.set_material(m.key, Some(m.material.clone()));
     }

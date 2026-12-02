@@ -77,7 +77,6 @@ export class GraphEditor implements NodeHost {
     };
     ws.client.onDispatch((n) => {
       if (this.committer.own.has(n.args) || QUIET.test(n.name)) return;
-      if (n.change === 'none' && /^history\.(undo|redo)$/.test(n.name)) ws.client.scheduleRefresh();
       this.dirty();
     });
     for (const type of OUTSIDE_EVENTS) ws.ctx.events.on(type, () => this.dirty());
@@ -450,7 +449,6 @@ export class GraphEditor implements NodeHost {
       this.goodSig = graphSig(parseGraph(JSON.parse(r.graph)));
       this.showError(null);
       this.refreshPreview();
-      this.ws.client.scheduleRefresh();
       return;
     }
     this.showError(r.error);

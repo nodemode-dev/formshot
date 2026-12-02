@@ -51,7 +51,6 @@ export class MaterialStore {
     client.onState(() => { if (client.state === 'ready') { void this.loadTypes(); this.markStale(); } });
     client.onDispatch((n) => {
       if (QUIET.test(n.name) || client.entry(n.name)?.mutates === false) return;
-      if (n.change === 'none') client.scheduleRefresh();
       this.markStale();
     });
     for (const type of CHANGE_EVENTS) ctx.events.on(type, () => this.markStale());

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+command -v cargo >/dev/null 2>&1 || fsh_die "cargo not found; install Rust from https://rustup.rs"
+cd "$FSH_ROOT/native"
+cargo build --workspace --release --exclude fsh-py --exclude fsh-wasm "$@"
+fsh_say "engine built in native/target/release (formshot-engine$(fsh_exe))"
+if [ ! -f "$FSH_ROOT/native/crates/fsh-py/pyproject.toml" ]; then
+  fsh_say "native/crates/fsh-py has no pyproject.toml yet; the python engine module was not built"
+elif fsh_has_venv; then
+  fsh_venv
+  module="$(fsh_py_module)"
+  command -v maturin >/dev/null 2>&1 || pip install maturin
+  ( cd "$FSH_ROOT/native/crates/fsh-py" && CARGO_TARGET_DIR="$FSH_ROOT/native/target" maturin develop --release )
+  python -c "import $module; print('[formshot] python engine module $module', getattr($module, 'version', lambda: getattr($module, '__version__', '?'))())"
+else
+  fsh_say "backend venv missing; the python engine module was not built (run ./formshot install)"
+fi

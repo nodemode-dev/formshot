@@ -19,7 +19,7 @@ mod sky;
 #[cfg(feature = "validate")]
 pub mod validate;
 
-pub use accum::{film_layout_entries, rows_per_band, Accumulator, GpuFramebuffer};
+pub use accum::{film_layout_entries, rows_per_band, Accumulator, GpuFramebuffer, RETIRED_BIT};
 pub use bsdf_tables::BsdfTables;
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
 pub use emissive::{instance_inputs, EmissiveTable};
@@ -27,9 +27,9 @@ pub use env::{build_environment, EnvTables};
 pub use error::{GpuError, Result};
 pub use host::{build_materials, material_record, set_camera, set_settings, sobol_table, HostScene};
 pub use lights::{LampSpec, LightTable};
-pub use pipeline::{cache_file, CacheStatus, Kernel};
+pub use pipeline::{cache_file, CacheStatus, Constants, Kernel};
 pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
-pub use renderer::{GpuRenderer, RendererOptions, KERNEL_ENTRY};
+pub use renderer::{develop_means, Features, GpuRenderer, RendererOptions, ADAPTIVE_ENTRY, DEFAULT_TIME_BUDGET, KERNEL_ENTRY};
 pub use scene::{scene_layout_entries, Changes, GpuScene};
 
 /// Plan phases still ahead of the GPU engine.

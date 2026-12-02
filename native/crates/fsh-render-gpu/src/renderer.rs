@@ -2,19 +2,67 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use fsh_render_cpu::{EnvImage, IntegratorSettings, PassReport, Stats};
+use fsh_render_cpu::{
+    instance_rect, scaled_size, AdaptiveSettings, EnvImage, IntegratorSettings, PassReport, PixelMean, PixelRect, Stats, Upscale,
+    MIN_RESOLUTION_SCALE,
+};
 use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
 
 use crate::accum::{Accumulator, GpuFramebuffer};
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
-use crate::layout::{WORKGROUP_X, WORKGROUP_Y};
-use crate::pipeline::{CacheStatus, Kernel};
-use crate::refusals::Refusals;
+use crate::host::HostScene;
+use crate::layout::{LIGHT_EMISSIVE, WORKGROUP_X, WORKGROUP_Y};
+use crate::pipeline::{CacheStatus, Constants, Kernel};
+use crate::refusals::{Refusal, RefusalKind, Refusals};
 use crate::scene::{Changes, GpuScene};
 
 /// Entry file of the path tracing megakernel `render_pass` dispatches.
 pub const KERNEL_ENTRY: &str = "kernel.wgsl";
+/// Entry file of the adaptive sampling kernel that retires and revives pixels after each pass.
+pub const ADAPTIVE_ENTRY: &str = "adaptive.wgsl";
+/// Wall time one dispatch aims for, in seconds (short enough for interaction and display watchdogs).
+pub const DEFAULT_TIME_BUDGET: f64 = 0.1;
+/// Rows one sample is split into while the cost per pixel is still unknown.
+const PROBE_INTERLEAVE: u32 = 16;
+
+/// Scene features the megakernel is specialised for through pipeline-overridable constants: code for a feature that is
+/// off is removed when the pipeline is built. Material edits never change these, so they never recompile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Features {
+    /// Analytic lamps (snapshot lights or the sky's sun) exist: `USE_LAMPS`.
+    pub lamps: bool,
+    /// The ground shadow catcher is on: `USE_CATCHER`.
+    pub catcher: bool,
+    /// Some mesh has authored normals: `USE_NORMALS`.
+    pub normals: bool,
+    /// Adaptive sampling may have retired pixels: `USE_ADAPTIVE`.
+    pub adaptive: bool,
+}
+
+impl Features {
+    /// Every feature on: the kernel that runs any scene.
+    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, adaptive: true };
+
+    /// The features a host scene uses.
+    pub fn of(host: &HostScene, snapshot: &RenderSnapshot, adaptive: bool) -> Self {
+        if cfg!(target_arch = "wasm32") {
+            return Self::ALL;
+        }
+        Self {
+            lamps: host.lights.records.iter().any(|r| r.kind != LIGHT_EMISSIVE),
+            catcher: snapshot.ground.shadow_catcher,
+            normals: !host.vertices.is_empty(),
+            adaptive,
+        }
+    }
+
+    /// The override constants of this specialisation.
+    pub fn constants(&self) -> Constants {
+        let b = |v: bool| if v { 1.0 } else { 0.0 };
+        vec![("USE_LAMPS", b(self.lamps)), ("USE_CATCHER", b(self.catcher)), ("USE_NORMALS", b(self.normals)), ("USE_ADAPTIVE", b(self.adaptive))]
+    }
+}
 
 /// How to build a GPU renderer.
 #[derive(Clone, Debug, Default)]
@@ -32,19 +80,65 @@ pub struct GpuRenderer {
     ctx: Arc<GpuContext>,
     scene: GpuScene,
     accum: Accumulator,
-    kernel: Kernel,
+    kernels: Vec<(Features, Kernel)>,
+    features: Features,
+    adaptive_kernel: Kernel,
+    opts: RendererOptions,
     refusals: Refusals,
     style: ImageStyle,
     settings: IntegratorSettings,
+    camera: RenderCamera,
+    adaptive: AdaptiveSettings,
+    scale: f32,
+    upscale: Upscale,
     width: u32,
     height: u32,
     stats: Stats,
     passes_total: u32,
     film: Option<GpuFramebuffer>,
+    pixel_cost: f64,
+    budget: f64,
 }
+
+/// Kernels kept compiled per renderer, most recent first.
+const KERNEL_SLOTS: usize = 4;
 
 fn settings_for(snapshot: &RenderSnapshot) -> IntegratorSettings {
     IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() }
+}
+
+fn check_side(width: u32, height: u32) -> Result<()> {
+    if width == 0 || height == 0 || width > crate::refusals::MAX_SIDE || height > crate::refusals::MAX_SIDE {
+        return Err(GpuError::InvalidResolution { width, height });
+    }
+    Ok(())
+}
+
+/// Develops film means (film size `fw` x `fh`) to an output image of `w` x `h`: optional denoise at film size, then the
+/// upscale filter, then the display transform, exactly as fsh-render-cpu's `Renderer::develop` (usable on WebAssembly
+/// after `framebuffer_async`).
+#[allow(clippy::too_many_arguments)]
+pub fn develop_means(
+    means: &[PixelMean],
+    fw: u32,
+    fh: u32,
+    w: u32,
+    h: u32,
+    style: &ImageStyle,
+    transparent: bool,
+    denoise: Option<f32>,
+    upscale: Upscale,
+) -> fsh_render_cpu::Image {
+    let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
+    let radiance: Vec<fsh_core::Rgb> = match denoise {
+        Some(s) if s > 0.0 => fsh_render_cpu::denoise(means, fw, fh, s),
+        _ => means.iter().map(|m| m.radiance).collect(),
+    };
+    if (fw, fh) == (w, h) {
+        return fsh_render_cpu::develop(&radiance, &alpha, w, h, style, transparent);
+    }
+    let (radiance, alpha) = fsh_render_cpu::upscale(&radiance, &alpha, fw, fh, w, h, upscale);
+    fsh_render_cpu::develop(&radiance, &alpha, w, h, style, transparent)
 }
 
 impl GpuRenderer {
@@ -76,16 +170,100 @@ impl GpuRenderer {
         let settings = settings_for(&snapshot);
         let (width, height) = (snapshot.render.width, snapshot.render.height);
         let style = snapshot.image;
-        let scene = GpuScene::new(ctx.clone(), snapshot, None, settings)?;
+        let scene = GpuScene::new(ctx.clone(), snapshot.clone(), None, settings)?;
         if let Some(r) = Refusals::stack(scene.host().bvh.stack_bound) {
             refusals.list.push(r);
         }
+        let blocking = refusals.blocking();
+        if !blocking.is_empty() {
+            return Err(GpuError::Refused(blocking));
+        }
         let accum = Accumulator::new(&ctx, width, height)?;
+        let adaptive = AdaptiveSettings::default();
+        let features = Features::of(scene.host(), &snapshot, adaptive.enabled);
+        let layouts = [scene.layout(), accum.layout()];
         let entry = opts.kernel.as_deref().unwrap_or(KERNEL_ENTRY);
-        let kernel =
-            Kernel::build(&ctx, entry, &[scene.layout(), accum.layout()], opts.cache_dir.as_deref(), opts.shader_dir.as_deref()).await?;
+        let (cache, dir) = (opts.cache_dir.as_deref(), opts.shader_dir.as_deref());
+        let kernel = Kernel::build(&ctx, entry, &layouts, &features.constants(), cache, dir).await?;
+        let adaptive_kernel = Kernel::build(&ctx, ADAPTIVE_ENTRY, &layouts, &[], cache, dir).await?;
         ctx.check()?;
-        Ok(Self { ctx, scene, accum, kernel, refusals, style, settings, width, height, stats: Stats::default(), passes_total: 0, film: None })
+        Ok(Self {
+            ctx,
+            scene,
+            accum,
+            kernels: vec![(features, kernel)],
+            features,
+            adaptive_kernel,
+            opts,
+            refusals,
+            style,
+            settings,
+            camera: snapshot.camera,
+            adaptive,
+            scale: 1.0,
+            upscale: Upscale::Bilinear,
+            width,
+            height,
+            stats: Stats::default(),
+            passes_total: 0,
+            film: None,
+            pixel_cost: 0.0,
+            budget: DEFAULT_TIME_BUDGET,
+        })
+    }
+
+    fn kernel(&self) -> &Kernel {
+        self.kernels.iter().find(|(f, _)| *f == self.features).or(self.kernels.first()).map(|(_, k)| k).expect("a compiled kernel")
+    }
+
+    /// Makes sure the kernel for the current scene features is compiled (native: compiles now when needed; WebAssembly
+    /// always runs the kernel with every feature on).
+    fn specialise(&mut self) -> Result<()> {
+        let want = Features::of(self.scene.host(), self.scene.snapshot(), self.adaptive.enabled);
+        self.features = want;
+        if let Some(i) = self.kernels.iter().position(|(f, _)| *f == want) {
+            let k = self.kernels.remove(i);
+            self.kernels.insert(0, k);
+            return Ok(());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let layouts = [self.scene.layout(), self.accum.layout()];
+            let entry = self.opts.kernel.as_deref().unwrap_or(KERNEL_ENTRY);
+            let k = pollster::block_on(Kernel::build(
+                &self.ctx,
+                entry,
+                &layouts,
+                &want.constants(),
+                self.opts.cache_dir.as_deref(),
+                self.opts.shader_dir.as_deref(),
+            ))?;
+            self.kernels.insert(0, (want, k));
+            self.kernels.truncate(KERNEL_SLOTS);
+        }
+        Ok(())
+    }
+
+    fn film_aspect(&self) -> f32 {
+        self.width.max(1) as f32 / self.height.max(1) as f32
+    }
+
+    fn adaptive_refusal(&self) -> Option<Refusal> {
+        (self.adaptive.enabled && self.accum.bands().len() > 1).then(|| Refusal {
+            kind: RefusalKind::Feature,
+            code: "adaptive_bands",
+            message: format!(
+                "adaptive sampling on a film split into {} bands is not ported: neighbours across band edges are not seen",
+                self.accum.bands().len()
+            ),
+        })
+    }
+
+    fn refresh_refusals(&mut self) {
+        self.refusals.list.retain(|r| r.code != "adaptive_bands");
+        if let Some(r) = self.adaptive_refusal() {
+            self.refusals.list.push(r);
+        }
     }
 
     /// Moves to a new snapshot, uploading only what changed; resets accumulation unless nothing but the display changed.
@@ -100,29 +278,57 @@ impl GpuRenderer {
         self.settings.max_bounces = snapshot.render.max_bounces;
         self.settings.seed = snapshot.render.seed;
         let (w, h) = (snapshot.render.width, snapshot.render.height);
+        self.camera = snapshot.camera;
         let changes = self.scene.update(snapshot)?;
         self.scene.set_settings(self.settings);
         if let Some(r) = Refusals::stack(self.scene.host().bvh.stack_bound) {
             refusals.list.push(r);
         }
         self.refusals = refusals;
-        if w != self.width || h != self.height {
-            self.resize(w, h)?;
+        let blocking = self.refusals.blocking();
+        if !blocking.is_empty() {
+            return Err(GpuError::Refused(blocking));
         }
+        if w != self.width || h != self.height {
+            check_side(w, h)?;
+            self.width = w;
+            self.height = h;
+        }
+        self.refit_film()?;
+        self.specialise()?;
+        self.refresh_refusals();
         self.reset();
         Ok(changes)
     }
 
-    /// Supplies the pixels of an image environment; rebuilds its tables and resets.
+    /// Supplies the pixels of an image environment; rebuilds its tables and resets. An image whose tables would not fit
+    /// one storage binding is refused (code `environment_size`), keeping the current environment.
     pub fn set_environment_image(&mut self, image: Option<EnvImage>) -> Changes {
+        self.refusals.list.retain(|r| r.code != "environment_size");
+        if let Some(img) = &image {
+            let floats = img.width as u64 * img.height as u64 * 5 + img.height as u64 * 2 + 1;
+            let bytes = (floats + self.scene.host().tables.len() as u64) * 4;
+            let bind = self.ctx.limits().max_storage_buffer_binding_size;
+            if bytes > bind {
+                self.refusals.list.push(Refusal {
+                    kind: RefusalKind::Limit,
+                    code: "environment_size",
+                    message: format!("a {} x {} environment needs {bytes} bytes of tables, the device binds at most {bind}", img.width, img.height),
+                });
+                return Changes::default();
+            }
+        }
         let c = self.scene.set_environment_image(image);
+        let _ = self.specialise();
         self.reset();
         c
     }
 
-    /// Moves the camera (one 272-byte write); resets accumulation.
+    /// Moves the camera: writes only the camera block of the frame uniform (76 bytes); resets accumulation.
     pub fn update_camera(&mut self, camera: &RenderCamera) -> Changes {
-        let c = self.scene.update_camera(camera, self.width, self.height);
+        self.camera = *camera;
+        let aspect = self.film_aspect();
+        let c = self.scene.update_camera_block(camera, aspect);
         self.reset();
         c
     }
@@ -140,23 +346,84 @@ impl GpuRenderer {
         c
     }
 
-    fn resize(&mut self, width: u32, height: u32) -> Result<()> {
-        if width == 0 || height == 0 || width > crate::refusals::MAX_SIDE || height > crate::refusals::MAX_SIDE {
-            return Err(GpuError::InvalidResolution { width, height });
-        }
-        self.accum = Accumulator::new(&self.ctx, width, height)?;
-        self.width = width;
-        self.height = height;
+    /// Changes adaptive sampling; keeps the samples and re-decides on the device which pixels are retired.
+    pub fn set_adaptive(&mut self, adaptive: AdaptiveSettings) -> Result<()> {
+        self.adaptive = adaptive;
+        self.specialise()?;
+        self.refresh_refusals();
+        let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("retire") });
+        self.encode_retire(&mut enc);
+        self.ctx.queue().submit([enc.finish()]);
+        self.film = None;
         Ok(())
+    }
+
+    /// Adaptive sampling settings.
+    pub fn adaptive(&self) -> &AdaptiveSettings {
+        &self.adaptive
+    }
+
+    fn refit_film(&mut self) -> Result<bool> {
+        let (fw, fh) = scaled_size(self.width, self.height, self.scale);
+        let changed = fw != self.accum.width() || fh != self.accum.height();
+        if changed {
+            self.accum = Accumulator::new(&self.ctx, fw, fh)?;
+        }
+        let cam = self.camera;
+        let aspect = self.film_aspect();
+        self.scene.update_camera(&cam, fw, fh, aspect);
+        Ok(changed)
     }
 
     /// Changes the image size; reallocates the film and resets.
     pub fn set_resolution(&mut self, width: u32, height: u32) -> Result<()> {
-        self.resize(width, height)?;
-        let cam = self.scene.snapshot().camera;
-        self.scene.update_camera(&cam, width, height);
+        check_side(width, height)?;
+        self.width = width;
+        self.height = height;
+        self.refit_film()?;
+        self.refresh_refusals();
         self.reset();
         Ok(())
+    }
+
+    /// Renders later passes at `scale` (clamped to [1/16, 1]) of the output size, enlarged by `develop`; a change of
+    /// film size resets accumulation, the scene stays uploaded.
+    pub fn set_resolution_scale(&mut self, scale: f32) -> Result<()> {
+        let s = if scale.is_finite() { scale.clamp(MIN_RESOLUTION_SCALE, 1.0) } else { 1.0 };
+        if s == self.scale {
+            return Ok(());
+        }
+        self.scale = s;
+        if self.refit_film()? {
+            self.refresh_refusals();
+            self.reset();
+        }
+        Ok(())
+    }
+
+    /// Resolution scale in force.
+    pub fn resolution_scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// How `develop` enlarges a scaled film to the output size.
+    pub fn set_upscale(&mut self, upscale: Upscale) {
+        self.upscale = upscale;
+    }
+
+    /// Upscale filter in force.
+    pub fn upscale(&self) -> Upscale {
+        self.upscale
+    }
+
+    /// Film size in pixels (the output size scaled by the resolution scale).
+    pub fn film_size(&self) -> (u32, u32) {
+        (self.accum.width(), self.accum.height())
+    }
+
+    /// Wall time one dispatch aims for, in seconds.
+    pub fn set_time_budget(&mut self, seconds: f64) {
+        self.budget = if seconds.is_finite() && seconds > 0.0 { seconds } else { DEFAULT_TIME_BUDGET };
     }
 
     /// Clears the film and statistics.
@@ -168,67 +435,176 @@ impl GpuRenderer {
         self.film = None;
     }
 
-    fn submit_pass(&mut self, samples: u32, cancel: &AtomicBool) -> (u64, bool) {
-        self.scene.write_pass(samples, self.passes_total);
-        let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pass") });
-        let mut rays = 0u64;
-        let mut complete = true;
-        {
-            let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("pass"), timestamp_writes: None });
-            pass.set_pipeline(&self.kernel.pipeline);
-            pass.set_bind_group(0, self.scene.group(), &[]);
-            for (b, g) in self.accum.bands().iter().zip(self.accum.groups()) {
-                if cancel.load(Ordering::Relaxed) {
-                    complete = false;
-                    break;
-                }
-                pass.set_bind_group(1, g, &[]);
-                pass.dispatch_workgroups(b.width.div_ceil(WORKGROUP_X), b.rows.div_ceil(WORKGROUP_Y), 1);
-                rays += b.width as u64 * b.rows as u64 * samples as u64;
+    /// Clears accumulation inside `rect` (film pixels) only; pixels outside keep every bit. Adaptive retirement is
+    /// re-decided on the device.
+    pub fn reset_region(&mut self, rect: PixelRect) {
+        let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("reset region") });
+        self.accum.clear_region(&mut enc, rect);
+        self.encode_retire(&mut enc);
+        self.ctx.queue().submit([enc.finish()]);
+        self.film = None;
+    }
+
+    /// Records one megakernel dispatch over every band: `samples` samples on rows `phase, phase + step, ...` of each
+    /// band. Returns the pixel samples asked for. The band words must have been written for this submission.
+    fn encode_dispatch(&self, enc: &mut wgpu::CommandEncoder, samples: u32, step: u32, phase: u32) -> u64 {
+        let mut work = 0u64;
+        let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("pass"), timestamp_writes: None });
+        pass.set_pipeline(&self.kernel().pipeline);
+        pass.set_bind_group(0, self.scene.group(), &[]);
+        for (b, g) in self.accum.bands().iter().zip(self.accum.groups()) {
+            if phase >= b.rows {
+                continue;
             }
+            let rows = (b.rows - phase).div_ceil(step.max(1));
+            pass.set_bind_group(1, g, &[]);
+            pass.dispatch_workgroups(b.width.div_ceil(WORKGROUP_X), rows.div_ceil(WORKGROUP_Y), 1);
+            work += b.width as u64 * rows as u64 * samples as u64;
         }
+        work
+    }
+
+    /// Records the adaptive kernel over every band (retire and revive, or clear the flags when adaptive sampling is
+    /// off). Writes the band words, so it must not share a submission with an interleaved dispatch.
+    fn encode_retire(&mut self, enc: &mut wgpu::CommandEncoder) {
+        let a = self.adaptive;
+        self.accum.write_bands(&self.ctx, 1, 0, Some(&a));
+        let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("retire"), timestamp_writes: None });
+        pass.set_pipeline(&self.adaptive_kernel.pipeline);
+        pass.set_bind_group(0, self.scene.group(), &[]);
+        for (b, g) in self.accum.bands().iter().zip(self.accum.groups()) {
+            pass.set_bind_group(1, g, &[]);
+            pass.dispatch_workgroups(b.width.div_ceil(WORKGROUP_X), b.rows.div_ceil(WORKGROUP_Y), 1);
+        }
+    }
+
+    fn submit_dispatch(&mut self, samples: u32, step: u32, phase: u32) -> u64 {
+        self.scene.write_pass(samples, self.passes_total);
+        self.accum.write_bands(&self.ctx, step, phase, None);
+        let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pass") });
+        let work = self.encode_dispatch(&mut enc, samples, step, phase);
         self.ctx.queue().submit([enc.finish()]);
         self.passes_total = self.passes_total.wrapping_add(1);
         self.film = None;
-        (rays, complete)
+        work
     }
 
-    /// Adds `samples` samples to every pixel and waits for the device (native). Bands not started when `cancel` is
-    /// set are skipped. Fails once the device is lost; results after that point are discarded.
+    fn submit_retire(&mut self) {
+        if !self.adaptive.enabled {
+            return;
+        }
+        let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("retire") });
+        self.encode_retire(&mut enc);
+        self.ctx.queue().submit([enc.finish()]);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn wait(&self) -> Result<()> {
+        self.ctx.device().poll(wgpu::PollType::wait_indefinitely()).map_err(|e| GpuError::DeviceLost(e.to_string()))?;
+        self.ctx.check()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn timed_dispatch(&mut self, samples: u32, step: u32, phase: u32) -> Result<()> {
+        let t = std::time::Instant::now();
+        let work = self.submit_dispatch(samples, step, phase);
+        self.wait()?;
+        let s = t.elapsed().as_secs_f64();
+        if work > 0 {
+            let c = s / work as f64;
+            self.pixel_cost = if self.pixel_cost > 0.0 { 0.5 * (self.pixel_cost + c) } else { c };
+        }
+        Ok(())
+    }
+
+    /// Adds `samples` samples to every pixel and waits for the device (native). Work is cut into dispatches of about
+    /// the time budget: several samples per dispatch when a full-frame sample is quick, otherwise one sample split over
+    /// interleaved rows. `cancel` is checked between dispatches; a cancelled pass leaves some pixels a sample ahead.
+    /// Fails once the device is lost; results after that point are discarded.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
         self.ctx.check()?;
         let start = std::time::Instant::now();
-        let (rays, complete) = self.submit_pass(samples, cancel);
-        self.ctx.device().poll(wgpu::PollType::wait_indefinitely()).map_err(|e| GpuError::DeviceLost(e.to_string()))?;
-        self.ctx.check()?;
-        Ok(self.account(samples, rays, complete, start.elapsed().as_secs_f64()))
+        let (fw, fh) = self.film_size();
+        let pixels = fw as f64 * fh as f64;
+        let mut done = 0u32;
+        let mut complete = true;
+        'pass: while done < samples {
+            if cancel.load(Ordering::Relaxed) {
+                complete = false;
+                break;
+            }
+            let full = self.pixel_cost * pixels;
+            if full > 0.0 && full <= self.budget {
+                let k = ((self.budget / full).floor() as u32).clamp(1, samples - done);
+                self.timed_dispatch(k, 1, 0)?;
+                done += k;
+                continue;
+            }
+            let rows = self.accum.bands().iter().map(|b| b.rows).max().unwrap_or(1).max(1);
+            let step = if full > 0.0 { (full / self.budget).ceil().min(rows as f64) as u32 } else { PROBE_INTERLEAVE.min(rows) };
+            for phase in 0..step.max(1) {
+                if cancel.load(Ordering::Relaxed) {
+                    complete = false;
+                    break 'pass;
+                }
+                self.timed_dispatch(1, step, phase)?;
+            }
+            done += 1;
+        }
+        self.submit_retire();
+        self.wait()?;
+        Ok(self.account(samples, complete, start.elapsed().as_secs_f64()))
     }
 
-    /// Submits a pass without waiting (WebAssembly, or a native caller that reads back later).
+    /// `set_resolution_scale(scale)` then `render_pass(samples)`: the interaction regime calls this with 1 sample and a
+    /// reduced scale while the camera moves, and with scale 1 once it settles.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn render_pass_scaled(&mut self, samples: u32, scale: f32, cancel: &AtomicBool) -> Result<PassReport> {
+        self.set_resolution_scale(scale)?;
+        self.render_pass(samples, cancel)
+    }
+
+    /// Submits `samples` samples on every pixel in one dispatch without waiting (WebAssembly, or a native caller that
+    /// reads back later); keep `samples` small enough for the platform's dispatch time limit.
     pub fn submit(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
         self.ctx.check()?;
-        let (rays, complete) = self.submit_pass(samples, cancel);
-        Ok(self.account(samples, rays, complete, 0.0))
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(self.account(samples, false, 0.0));
+        }
+        self.submit_dispatch(samples, 1, 0);
+        self.submit_retire();
+        Ok(self.account(samples, true, 0.0))
     }
 
-    fn account(&mut self, samples: u32, rays: u64, complete: bool, seconds: f64) -> PassReport {
-        self.stats.rays += rays;
+    fn account(&mut self, samples: u32, complete: bool, seconds: f64) -> PassReport {
         self.stats.seconds += seconds;
         self.stats.passes += 1;
         if complete {
-            self.stats.samples += samples;
+            self.stats.requested = self.stats.requested.saturating_add(samples);
         }
-        PassReport { samples, complete, rays, seconds }
+        self.stats.samples = self.stats.requested;
+        PassReport { samples, complete, rays: 0, seconds }
     }
 
-    /// The accumulated sums, read back once per pass and cached (blocks; native).
+    fn take_film(&mut self, mut f: GpuFramebuffer) {
+        f.finish(&self.scene.host().instance_ids, self.adaptive.enabled);
+        let total = (f.width() as usize * f.height() as usize).max(1);
+        self.stats.rays = f.rays();
+        self.stats.min_samples = f.min_samples();
+        self.stats.max_samples = f.max_samples();
+        self.stats.converged = if self.adaptive.enabled { f.retired() as f32 / total as f32 } else { 0.0 };
+        self.stats.samples = if self.adaptive.enabled { self.stats.requested } else { self.stats.min_samples };
+        self.film = Some(f);
+    }
+
+    /// The accumulated sums, read back once per pass and cached (blocks; native). Instance ids are snapshot indices;
+    /// statistics are refreshed from the sums (rays, sample counts, converged share).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn framebuffer(&mut self) -> Result<&GpuFramebuffer> {
         if self.film.is_none() {
             let f = self.accum.read(&self.ctx)?;
-            self.stats.samples = f.min_samples();
-            self.film = Some(f);
+            self.take_film(f);
         }
         self.film.as_ref().ok_or_else(|| GpuError::Readback("no film".into()))
     }
@@ -237,25 +613,52 @@ impl GpuRenderer {
     pub async fn framebuffer_async(&mut self) -> Result<&GpuFramebuffer> {
         if self.film.is_none() {
             let f = self.accum.read_async(&self.ctx).await?;
-            self.stats.samples = f.min_samples();
-            self.film = Some(f);
+            self.take_film(f);
         }
         self.film.as_ref().ok_or_else(|| GpuError::Readback("no film".into()))
     }
 
-    /// Develops the current accumulation with the display style, optionally denoised, through fsh-render-cpu's develop
-    /// step (native).
+    /// Row-major means of every film pixel, with the denoiser guides (albedo, normal, depth) the card accumulated.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn means(&mut self) -> Result<Vec<PixelMean>> {
+        Ok(self.framebuffer()?.means())
+    }
+
+    /// Row-major first-hit instance ids of the film (snapshot indices, `NO_INSTANCE` for none).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn instance_ids(&mut self) -> Result<Vec<u32>> {
+        Ok(self.framebuffer()?.instance_ids())
+    }
+
+    /// Film rectangle covered by the given snapshot instance indices in the first-hit id buffer.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn instances_rect(&mut self, instances: &[u32]) -> Result<Option<PixelRect>> {
+        let w = self.film_size().0;
+        Ok(instance_rect(&self.framebuffer()?.instance_ids(), w, instances))
+    }
+
+    /// Denoised copy of the mean radiance at film size, guided by the card's albedo and normal sums.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn denoised(&mut self, strength: f32) -> Result<Vec<fsh_core::Rgb>> {
+        let (w, h) = self.film_size();
+        let means = self.framebuffer()?.means();
+        Ok(fsh_render_cpu::denoise(&means, w, h, strength))
+    }
+
+    /// Develops the current accumulation at the output size with the display style, optionally denoised (at film
+    /// size, guided by the card's albedo and normal), then enlarged with the upscale filter, as fsh-render-cpu does.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn develop(&mut self, denoise: Option<f32>) -> Result<fsh_render_cpu::Image> {
         let (w, h, style) = (self.width, self.height, self.style);
+        let (fw, fh) = self.film_size();
         let transparent = self.scene.snapshot().environment.background == fsh_scene::BackgroundMode::Transparent;
         let means = self.framebuffer()?.means();
-        let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
-        let radiance = match denoise {
-            Some(s) if s > 0.0 => fsh_render_cpu::denoise(&means, w, h, s),
-            _ => means.iter().map(|m| m.radiance).collect(),
-        };
-        Ok(fsh_render_cpu::develop(&radiance, &alpha, w, h, &style, transparent))
+        Ok(develop_means(&means, fw, fh, w, h, &style, transparent, denoise, self.upscale))
+    }
+
+    /// Whether the device was lost, with the reason; every call after that fails with `GpuError::DeviceLost`.
+    pub fn device_lost(&self) -> Option<String> {
+        self.ctx.lost()
     }
 
     /// What this snapshot asks of the GPU path that it does not do yet, or that does not fit.
@@ -305,7 +708,13 @@ impl GpuRenderer {
 
     /// The kernel's entry file, WGSL hash, assembled line count and cache outcome.
     pub fn kernel_info(&self) -> (&str, u64, usize, &CacheStatus) {
-        (&self.kernel.entry, self.kernel.hash, self.kernel.lines, &self.kernel.cache)
+        let k = self.kernel();
+        (&k.entry, k.hash, k.lines, &k.cache)
+    }
+
+    /// The scene features the running kernel is specialised for.
+    pub fn features(&self) -> Features {
+        self.features
     }
 
     /// Bytes held on the device by the scene and the film.

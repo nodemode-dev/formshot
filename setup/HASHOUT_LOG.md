@@ -1,0 +1,122 @@
+# setup HASHOUT_LOG
+
+Living log for the launcher, the setup suite and the root configuration, _v0.1.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+
+## Org-navi-map
+
+```text
+formshot, formshot.bat          launcher: boot, install, install-desktop, backend, frontend, engine build|check|wasm,
+                                render, cli, build, serve, freeze, desktop dev|build, app, mcp, i18n, agents, notices,
+                                doctor, clean, help (unknown command exits 2 with usage)
+formshot_oc_install, .bat       one-step install, the same as ./formshot install
+build_app, build_app.bat        start-to-finish desktop build with build_app.log
+setup/lib.sh                    shared helpers: os, python 3.12+, venv, target triple, rust env scrub, pinned toolchain,
+                                Cargo.lock lookups, engine path, python module name, FSH_SIDECAR
+setup/boot_all, boot_backend, boot_frontend    boot both or one
+setup/install_all, install_engine, install_desktop
+setup/engine_build, engine_check, engine_wasm, engine_cli
+setup/build_frontend, serve, freeze_backend, desktop_dev, desktop_build, clean, doctor
+setup/mcp_stdio.py              server.py with autostart; not called by the launcher (agents.py reads its presence)
+setup/i18n.py                   extract and check the language tables
+setup/agents.py                 sync, check, install for the agent kit
+setup/notices.py, notices_crates.py   THIRD-PARTY-NOTICES.txt writer and --check
+setup/locked_version.py         a crate's version from native/Cargo.lock
+mcp/server.py                   stdio to HTTP bridge to the service's /mcp
+VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.json, .github/workflows/ci.yml
+```
+
+## Contents
+
+- [The launcher](#the-launcher)
+- [Engine scripts](#engine-scripts)
+- [Agents, notices and languages](#agents-notices-and-languages)
+- [Configuration and CI](#configuration-and-ci)
+- [Verification](#verification)
+
+## The launcher
+
+### formshot, formshot.bat, setup/lib.sh · names and the family pattern
+- refers-to: formshot :: usage, case; formshot.bat; setup/lib.sh :: fsh_python, FSH_ROOT, FSH_SIDECAR
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Modelled on formsculpt (command surface, the setup/ split, the doctor format, build_app), with formfabric's i18n check semantics and formsurface's mcp/ folder and wasm-bindgen output. Message prefix `[formshot]`, shell helpers `fsh_*`, root variable `FSH_ROOT`, overrides `FSH_*` (the service's `config.env` accepts both `FORMSHOT_*` and `FSH_*`). `formshot.bat` is the inline Windows twin of every command, like formsculpt.bat, with no setup/*.bat. The .bat files are written with LF and `.gitattributes` makes them CRLF on checkout.
+
+### setup/lib.sh, setup/freeze_backend · the sidecar name
+- refers-to: setup/lib.sh :: FSH_SIDECAR; setup/freeze_backend
+- kind: decision
+- logged: v0.2.0 · 2026-12-02
+The sidecar is `formshot-engine-backend` because src-tauri (`tauri.conf.json` externalBin, `engine_start.rs` SIDECAR) uses it, and it does not clash with the fsh-cli binary `formshot-engine`. The freeze is a PyInstaller onefile of `backend/formshot_engine.py` as `formshot-engine-backend-<triple>` with frontend_dist, mcp/ and THIRD-PARTY-NOTICES.txt, then `--selfcheck`. It refuses early without THIRD-PARTY-NOTICES.txt or mcp/server.py, because the service's selfcheck fails without them. `mcp/server.py` is started with `runpy` by `--mcp`, so PyInstaller never analyses its imports; `--hidden-import urllib.request` (added by the seams pass, in `freeze_backend` and `formshot.bat`) keeps the bridge's only non-trivial standard-library import in the bundle, since nothing in `backend/app` imports it.
+
+### setup/boot_all, install_all · inline fallbacks
+- refers-to: setup/boot_all; setup/boot_backend; setup/boot_frontend; setup/install_all
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Boot scripts use `backend/boot_backend` and `frontend/boot_frontend` when present, otherwise the family's inline equivalent (uvicorn on 127.0.0.1:8300, `npm run dev`); boot_all tries the browser engine first, non-fatally. install_all: backend (backend/oc_install or inline venv and requirements), engine toolchain, engine build, frontend (frontend/oc_install or npm install), then the browser engine non-fatally.
+
+### (launcher) · not added
+- refers-to: formshot :: case
+- kind: decision
+- logged: v0.2.0 · 2026-12-02
+No `test`, `bench` or `script` command (no tests by rule; no bench binary; Python scripting is planned for 0.13.0 to 0.14.0). No formfabric `version.py`, no `setup/licence_texts` yet (family data; populate when the Tauri crates need vendored texts), and no worker-fetch command (no family launcher has one; the app fetches workers).
+
+## Engine scripts
+
+### setup/install_engine, engine_build, engine_check, engine_wasm, engine_cli
+- refers-to: setup/install_engine; setup/engine_build; setup/engine_check; setup/engine_wasm; setup/engine_cli
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+install_engine: `rustup toolchain install` from rust-toolchain.toml, the wasm32 target, and wasm-bindgen-cli at exactly the version native/Cargo.lock pins (none pinned yet, and it says so). engine_build: `cargo build --workspace --release --exclude fsh-py --exclude fsh-wasm`, then `maturin develop` of fsh-py into the venv when fsh-py has a pyproject.toml; the Python module name `fsh_py` (what backend/app/engine.py imports) is read from that pyproject when it exists. engine_check: `cargo check --workspace --all-targets` plus clippy with `-D warnings`. engine_wasm: fsh-wasm for wasm32 (build-std fallback), then `wasm-bindgen --target web` into `frontend/src/engine/pkg` (fsh_wasm.js, fsh_wasm_bg.wasm), refusing plainly when Cargo.lock has no wasm-bindgen or the CLI version differs. engine_cli runs `native/target/release/formshot-engine` from the caller's directory (`FSH_CWD`), building fsh-cli first if missing; it backs `./formshot render` (the 0.2.0 exit command) and `./formshot cli`.
+
+### setup/doctor · one line per check
+- refers-to: setup/doctor
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Checks node, npm, python, cargo, the pinned toolchain and the wasm32 target, wasm-bindgen, the venv, node_modules, formshot-engine, the browser engine, webkit2gtk on Linux, the translations, and ports 5300, 5301 and 8300. Exit 1 only on FAIL lines (node, npm, python, cargo), warn otherwise, as the family. Sets `RUSTUP_AUTO_INSTALL=0` so it never downloads a toolchain. `setup/clean` removes build output and sidecars (`--all` also venv and node_modules) with plain for-loops, no brace expansion.
+
+## Agents, notices and languages
+
+### setup/mcp_stdio.py, mcp/server.py · the MCP bridge
+- refers-to: setup/mcp_stdio.py; mcp/server.py :: env, SERVICE, URL, NOT_YET, NOT_RUNNING
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+`mcp/server.py` bridges stdio to `{FORMSHOT_SERVICE}/mcp` with `x-formshot-tab` and `x-formshot-agent`, local hosts only, no proxy; it is bundled into the sidecar and run by `formshot-engine-backend --mcp`. A 404 or 405 from the service answers JSON-RPC -32601 "no MCP endpoint yet". `./formshot mcp` (and `formshot.bat mcp`) runs `python3 -I mcp/server.py` itself, the same bridge the frozen `--mcp` mode runs, so the tab token travels the same way in both; it does not start the service. `setup/mcp_stdio.py` (server.py plus autostart of `./formshot serve` or `backend`, `FSH_MCP_AUTOSTART=0` off) is no longer called by the launcher; it stays because `setup/agents.py` still reads its presence to list the `stdio` transport.
+
+### setup/agents.py · sync, check, install
+- refers-to: setup/agents.py :: catalogue, sync, check, install, SKILL_NAME, DOCK_VERSION
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The catalogue comes from `formshot-engine catalogue` (or `cargo run -p fsh-cli`). Sync writes `agents/manifest.json`, and writes and mirrors the tool reference only when `.claude/skills/formshot-rendering` exists. Check reports absent pieces as "not there yet" and fails only on mismatches (mirror bytes, skill names, project MCP configs, manifest, dock hashes and `DOCK_VERSION` 2.2.1).
+
+### setup/notices.py, notices_crates.py · the notices file
+- refers-to: setup/notices.py :: generate, check, CRATE_WORKSPACES; setup/notices_crates.py :: locked_crates
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Family logic. Crate roots are fsh-cli, fsh-py and fsh-wasm (native) and formshot (src-tauri). It tolerates absent lock files and says what is not there yet. `--check` compares the listed sections with the Python closure of the pinned requirements, the npm production packages of the lock and the crates reached from the roots.
+
+### setup/i18n.py · extract and check
+- refers-to: setup/i18n.py :: extract, check
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Extract writes `frontend/src/i18n/strings.json`; check reads `locales/<code>.json` merged with `modules/*/<code>.json` and fails on incomplete non-regional tables or a placeholder mismatch (formfabric semantics).
+
+## Configuration and CI
+
+### root configuration
+- refers-to: VERSION; rust-toolchain.toml; .editorconfig; .gitattributes; .gitignore; .mcp.json
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+`VERSION` 0.1.0. rust-toolchain.toml pins 1.99.1 with clippy, rustfmt, wasm32-unknown-unknown, profile minimal. The family's .editorconfig (plus 4-space .rs), .gitattributes and .gitignore (plus frontend/src/engine/pkg/). `.mcp.json` names the project server `formshot` as `${CLAUDE_PROJECT_DIR:-.}/formshot mcp`.
+
+### .github/workflows/ci.yml · checks without tests
+- refers-to: .github/workflows/ci.yml :: frontend, engine, backend, desktop-shell, scripts
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Jobs: frontend (npm ci, audit, `npm run typecheck`, build), engine (`./formshot engine check`), backend (venv, compileall, `import app.main`), desktop-shell (cargo check and clippy of src-tauri with a sidecar placeholder), scripts (`bash -n`, `py_compile`, no em dash or emoji in any tracked text). No test jobs.
+
+## Verification
+
+### (setup) · run and not run
+- refers-to: formshot :: (launcher)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+Run: `bash -n` on every shell script, `py_compile`, `./formshot help`, `./formshot doctor`, `./formshot i18n check`, `./formshot mcp` against a live and a dead port, `./formshot notices --check`. Not run: install, engine build, check and wasm, render, freeze, desktop, build_app, any .bat (no Windows here), agents sync (it would build fsh-cli), CI. Later, with the hand-written THIRD-PARTY-NOTICES.txt of 0.2.0 (docs part), `notices --check` passed the Python, npm and runtime sections and reported the 17 native crates as "no longer ships", because fsh-cli did not yet depend on the other crates at that moment.

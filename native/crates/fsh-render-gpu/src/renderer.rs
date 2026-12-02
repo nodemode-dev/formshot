@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use fsh_render_cpu::{
-    instance_rect, scaled_size, AdaptiveSettings, EnvImage, IntegratorSettings, PassReport, PixelMean, PixelRect, Stats, Upscale,
+    scaled_size, AdaptiveSettings, EnvImage, IntegratorSettings, PassReport, PixelMean, PixelRect, Stats, Upscale,
     MIN_RESOLUTION_SCALE,
 };
 use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
@@ -24,6 +24,7 @@ pub const ADAPTIVE_ENTRY: &str = "adaptive.wgsl";
 /// Wall time one dispatch aims for, in seconds (short enough for interaction and display watchdogs).
 pub const DEFAULT_TIME_BUDGET: f64 = 0.1;
 /// Rows one sample is split into while the cost per pixel is still unknown.
+#[cfg(not(target_arch = "wasm32"))]
 const PROBE_INTERLEAVE: u32 = 16;
 
 /// Scene features the megakernel is specialised for through pipeline-overridable constants: code for a feature that is
@@ -76,6 +77,7 @@ pub struct RendererOptions {
 }
 
 /// The GPU path tracer for one snapshot, with the CPU renderer's shape: snapshot in, passes of samples, sums out.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub struct GpuRenderer {
     ctx: Arc<GpuContext>,
     scene: GpuScene,
@@ -101,6 +103,7 @@ pub struct GpuRenderer {
 }
 
 /// Kernels kept compiled per renderer, most recent first.
+#[cfg(not(target_arch = "wasm32"))]
 const KERNEL_SLOTS: usize = 4;
 
 fn settings_for(snapshot: &RenderSnapshot) -> IntegratorSettings {
@@ -634,7 +637,7 @@ impl GpuRenderer {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn instances_rect(&mut self, instances: &[u32]) -> Result<Option<PixelRect>> {
         let w = self.film_size().0;
-        Ok(instance_rect(&self.framebuffer()?.instance_ids(), w, instances))
+        Ok(fsh_render_cpu::instance_rect(&self.framebuffer()?.instance_ids(), w, instances))
     }
 
     /// Denoised copy of the mean radiance at film size, guided by the card's albedo and normal sums.

@@ -6,6 +6,7 @@ mod convert;
 pub mod deflate;
 mod error;
 mod exr;
+pub mod family;
 mod glb_write;
 mod gltf;
 mod hdr;

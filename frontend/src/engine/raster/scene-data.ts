@@ -22,7 +22,12 @@ export interface RasterInstance {
 
 export interface MaterialLook { base: Vec3; metalness: number; roughness: number }
 
-export interface SceneMeshes { meshes: MeshInfo[]; instances: RasterInstance[]; revision: number }
+export interface MaterialInfo { key: string; revision: number }
+
+export interface SceneMeshes { meshes: MeshInfo[]; instances: RasterInstance[]; materials: MaterialInfo[] | null; revision: number }
+
+export const FLAG_UV0 = 1;
+export const FLAG_TANGENTS = 2;
 
 export interface MeshData {
   key: string;
@@ -30,6 +35,8 @@ export interface MeshData {
   positions: Float32Array;
   normals: Float32Array;
   indices: Uint32Array;
+  uv0: Float32Array | null;
+  tangents: Float32Array | null;
   min: Vec3;
   max: Vec3;
 }
@@ -89,7 +96,16 @@ export function parseSceneMeshes(raw: unknown): SceneMeshes | null {
       shade: look(e, color),
     });
   }
-  return { meshes, instances, revision: num(o.revision) };
+  let materials: MaterialInfo[] | null = null;
+  if (Array.isArray(o.materials)) {
+    materials = [];
+    for (const m of o.materials) {
+      const e = obj(m);
+      const key = str(e?.key);
+      if (e && key) materials.push({ key, revision: num(e.revision) });
+    }
+  }
+  return { meshes, instances, materials, revision: num(o.revision) };
 }
 
 function computeNormals(positions: Float32Array, indices: Uint32Array): Float32Array {
@@ -108,7 +124,9 @@ function computeNormals(positions: Float32Array, indices: Uint32Array): Float32A
   return n;
 }
 
-function finish(key: string, revision: number, positions: Float32Array, normals: Float32Array | null, indices: Uint32Array): MeshData {
+interface Extra { uv0: Float32Array | null; tangents: Float32Array | null }
+
+function finish(key: string, revision: number, positions: Float32Array, normals: Float32Array | null, indices: Uint32Array, extra: Extra): MeshData {
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i += 3) {
     for (let a = 0; a < 3; a++) {
@@ -119,23 +137,32 @@ function finish(key: string, revision: number, positions: Float32Array, normals:
   }
   if (!Number.isFinite(min[0])) { min.fill(0); max.fill(0); }
   const usable = normals && normals.length === positions.length && normals.some((v) => v !== 0);
-  return { key, revision, positions, normals: usable ? normals : computeNormals(positions, indices), indices, min, max };
+  const vc = positions.length / 3;
+  const uv0 = extra.uv0 && extra.uv0.length === vc * 2 && vc > 0 ? extra.uv0 : null;
+  const tangents = uv0 && extra.tangents && extra.tangents.length === vc * 4 ? extra.tangents : null;
+  return { key, revision, positions, normals: usable ? normals : computeNormals(positions, indices), indices, uv0, tangents, min, max };
 }
 
 export function parseMeshBinary(key: string, revision: number, buf: ArrayBuffer): MeshData {
   if (buf.byteLength < 16) throw new Error('The mesh reply is too short');
   const head = new DataView(buf, 0, 16);
   if (head.getUint32(0, true) !== MAGIC) throw new Error('The mesh reply is not an FSHM block');
+  const flags = head.getUint32(4, true) >>> 16;
   const vc = head.getUint32(8, true);
   let ic = head.getUint32(12, true);
   const plain = 16 + vc * 24 + ic * 4;
-  if (buf.byteLength !== plain && buf.byteLength === 16 + vc * 24 + ic * 12) ic *= 3;
-  if (buf.byteLength < 16 + vc * 24 + ic * 4) throw new Error('The mesh reply is shorter than its header says');
-  const copy = buf.slice(16, 16 + vc * 24 + ic * 4);
+  if (flags === 0 && buf.byteLength !== plain && buf.byteLength === 16 + vc * 24 + ic * 12) ic *= 3;
+  const base = 16 + vc * 24 + ic * 4;
+  const uvBytes = flags & FLAG_UV0 ? vc * 8 : 0;
+  const tanBytes = flags & FLAG_TANGENTS ? vc * 16 : 0;
+  if (buf.byteLength < base + uvBytes + tanBytes) throw new Error('The mesh reply is shorter than its header says');
+  const copy = buf.slice(16, base + uvBytes + tanBytes);
   const positions = new Float32Array(copy, 0, vc * 3);
   const normals = new Float32Array(copy, vc * 12, vc * 3);
   const indices = new Uint32Array(copy, vc * 24, ic);
-  return finish(key, revision, positions, normals, indices);
+  const uv0 = uvBytes ? new Float32Array(copy, base - 16, vc * 2) : null;
+  const tangents = tanBytes ? new Float32Array(copy, base - 16 + uvBytes, vc * 4) : null;
+  return finish(key, revision, positions, normals, indices, { uv0, tangents });
 }
 
 function fromBase64<T extends Float32Array | Uint32Array>(b64: unknown, Kind: { new (b: ArrayBuffer): T }): T {
@@ -194,6 +221,8 @@ export class MeshSource {
     if (!this.has(MESH_DATA_COMMAND)) throw new Error('The engine cannot send mesh data');
     const top = obj(await this.dispatch(MESH_DATA_COMMAND, { key: info.key }));
     const o = obj(top?.result) ?? top ?? {};
-    return finish(info.key, info.revision, fromBase64(o.positions_b64, Float32Array), fromBase64(o.normals_b64, Float32Array), fromBase64(o.indices_b64, Uint32Array));
+    const uv0 = typeof o.uv0_b64 === 'string' && o.uv0_b64 ? fromBase64(o.uv0_b64, Float32Array) : null;
+    const tangents = typeof o.tangents_b64 === 'string' && o.tangents_b64 ? fromBase64(o.tangents_b64, Float32Array) : null;
+    return finish(info.key, info.revision, fromBase64(o.positions_b64, Float32Array), fromBase64(o.normals_b64, Float32Array), fromBase64(o.indices_b64, Uint32Array), { uv0, tangents });
   }
 }

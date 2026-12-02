@@ -3,7 +3,7 @@ use std::mem::{offset_of, size_of};
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
 use crate::layout::{AccumPixel, Band, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex};
-use crate::shaders::{assemble, SOURCES};
+use crate::shaders::{assemble, assemble_variant, SOURCES};
 
 /// Result of validating one assembled WGSL file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,24 +20,34 @@ fn parse(text: &str) -> Result<naga::Module, String> {
     naga::front::wgsl::parse_str(text).map_err(|e| e.emit_to_string(text))
 }
 
-/// Assembles every file of `src/shaders/` on its own and validates it with naga (ray queries allowed).
+fn check(name: String, text: Result<String, String>, caps: Capabilities) -> ShaderReport {
+    let r = text.and_then(|text| {
+        let module = parse(&text)?;
+        let mut v = Validator::new(ValidationFlags::all(), caps);
+        v.validate(&module).map_err(|e| e.emit_to_string(&text))?;
+        let entries: Vec<String> = module.entry_points.iter().map(|e| format!("{:?} {}", e.stage, e.name)).collect();
+        Ok(format!("{} lines, entry points [{}]", text.lines().count(), entries.join(", ")))
+    });
+    match r {
+        Ok(m) => ShaderReport { name, ok: true, message: m },
+        Err(m) => ShaderReport { name, ok: false, message: m },
+    }
+}
+
+/// Assembles every file of `src/shaders/` on its own and validates it with naga (every capability allowed), then the
+/// kernels as the engine builds them: the software variant with no ray-query capability, the hardware variant with
+/// only the ray-query capability added.
 pub fn validate_all() -> Vec<ShaderReport> {
-    SOURCES
-        .iter()
-        .map(|(name, _)| {
-            let r = assemble(name).map_err(|e| e.to_string()).and_then(|text| {
-                let module = parse(&text)?;
-                let mut v = Validator::new(ValidationFlags::all(), Capabilities::all());
-                v.validate(&module).map_err(|e| e.emit_to_string(&text))?;
-                let entries: Vec<String> = module.entry_points.iter().map(|e| format!("{:?} {}", e.stage, e.name)).collect();
-                Ok(format!("{} lines, entry points [{}]", text.lines().count(), entries.join(", ")))
-            });
-            match r {
-                Ok(m) => ShaderReport { name: (*name).into(), ok: true, message: m },
-                Err(m) => ShaderReport { name: (*name).into(), ok: false, message: m },
-            }
-        })
-        .collect()
+    let mut out: Vec<ShaderReport> =
+        SOURCES.iter().map(|(name, _)| check((*name).into(), assemble(name).map_err(|e| e.to_string()), Capabilities::all())).collect();
+    let base = Capabilities::default();
+    for entry in [crate::KERNEL_ENTRY, crate::ADAPTIVE_ENTRY] {
+        let sw = assemble_variant(entry, false).map_err(|e| e.to_string());
+        out.push(check(format!("{entry} (software, no ray-query capability)"), sw, base));
+    }
+    let hw = assemble_variant(crate::KERNEL_ENTRY, true).map_err(|e| e.to_string());
+    out.push(check(format!("{} (hardware, ray-query capability)", crate::KERNEL_ENTRY), hw, base | Capabilities::RAY_QUERY));
+    out
 }
 
 macro_rules! fields {

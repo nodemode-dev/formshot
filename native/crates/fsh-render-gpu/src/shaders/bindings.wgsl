@@ -238,7 +238,7 @@ struct TraceHit {
 @group(1) @binding(1) var<storage, read_write> accum: array<AccumPixel>;
 
 fn f32_inf() -> f32 {
-    return bitcast<f32>(F32_INF_BITS);
+    return bitcast<f32>(F32_INF_BITS | (frame.flags & 0u));
 }
 
 fn node_count(n: BvhNode) -> u32 {

@@ -109,5 +109,20 @@
  "Version {version}": "Versie {version}",
  "Workspace": "Werkruimte",
  "Your name, written into exported files": "Je naam, vastgelegd in geëxporteerde bestanden",
- "{keys} was moved from {command}": "{keys} is verplaatst van {command}"
+ "{keys} was moved from {command}": "{keys} is verplaatst van {command}",
+ "Adaptive sampling": "Adaptive sampling",
+ "Balanced": "Balanced",
+ "Best graphics card (GPU)": "Best graphics card (GPU)",
+ "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.",
+ "Looking for devices...": "Looking for devices...",
+ "Not found on this computer": "Not found on this computer",
+ "Rendering on {device}.": "Rendering on {device}.",
+ "Sharp": "Sharp",
+ "Smooth": "Smooth",
+ "Spends samples where the viewport is still noisy and stops where it is clean.": "Spends samples where the viewport is still noisy and stops where it is clean.",
+ "The engine is not reachable; the saved choice applies when it starts.": "The engine is not reachable; the saved choice applies when it starts.",
+ "Unavailable: {reason}": "Unavailable: {reason}",
+ "Viewport": "Viewport",
+ "Viewport quality": "Viewport quality",
+ "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project."
 }

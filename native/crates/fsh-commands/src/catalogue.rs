@@ -47,6 +47,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
     cmd("view.pick", Nothing, false, true, "The visible part under a viewport pixel through the active camera: {node, distance, point, normal, locked}; node is null on a miss. Locked parts are picked and report locked true."),
     cmd("scene.meshes", Nothing, false, true, "Raster view of the scene: meshes {key, vertices, triangles, revision} and every part as an instance {node, mesh, world (16 numbers, row-major), material, color (display sRGB), visible, selected}, with a revision that moves only when geometry, transforms, visibility, selection, assignments or part colours change."),
+    cmd("scene.mesh_data", Nothing, false, true, "One mesh's geometry as base64 little-endian arrays: positions_b64 and normals_b64 (f32 xyz) and indices_b64 (u32); the service serves the same bytes as GET /api/engine/mesh/{key}."),
     cmd("view.frame", Full, true, false, "Move the active camera, keeping its view direction, so the given nodes (or every visible part) fill the given fraction of the view; one undo step that never merges with camera drags. Returns the camera."),
 ];
 
@@ -154,6 +155,7 @@ pub(crate) fn engine_schema(name: &str) -> Value {
             &["path"],
         ),
         "view.bounds" => obj(vec![("nodes", id_list())], &[]),
+        "scene.mesh_data" => obj(vec![("key", json!({"type": ["string", "integer"], "description": "Mesh key from scene.meshes"}))], &["key"]),
         "view.pick" => obj(
             vec![
                 ("x", json!({"type": "number", "description": "Viewport x in pixels from the left edge"})),

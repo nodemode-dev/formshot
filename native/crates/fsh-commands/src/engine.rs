@@ -616,6 +616,10 @@ impl Engine {
                 let State { editor, mesh_view, .. } = st;
                 Ok(mesh_view.listing(editor))
             }
+            "scene.mesh_data" => {
+                let key = args.get("key").and_then(key_of).ok_or_else(|| EngineError::args("scene.mesh_data needs key"))?;
+                crate::meshes::mesh_data(st.editor.document(), key)
+            }
             "view.pick" => {
                 let need = |k: &str| get_f32(args, k)?.ok_or_else(|| EngineError::args(format!("view.pick needs {k}")));
                 let (x, y, w, h) = (need("x")?, need("y")?, need("width")?, need("height")?);

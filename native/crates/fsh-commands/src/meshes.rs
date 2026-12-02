@@ -1,7 +1,8 @@
-use crate::util::num;
+use crate::error::{EngineError, Result};
+use crate::util::{base64, num};
 use fsh_core::sampler::hash_bytes;
-use fsh_core::{NodeId, Rgb};
-use fsh_scene::{Editor, Mesh, NodeKind, SurfaceParams};
+use fsh_core::{DocKey, MeshKey, NodeId, Rgb};
+use fsh_scene::{Document, Editor, Mesh, NodeKind, SurfaceParams};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -44,6 +45,37 @@ fn walk(ed: &Editor, id: NodeId, out: &mut Vec<Value>, used: &mut BTreeMap<u64, 
     for c in &n.children {
         walk(ed, *c, out, used);
     }
+}
+
+fn le_f32(values: impl Iterator<Item = f32>) -> String {
+    let bytes: Vec<u8> = values.flat_map(f32::to_le_bytes).collect();
+    base64(&bytes)
+}
+
+/// `{key, vertices, indices, positions_b64, normals_b64, indices_b64}`: little-endian f32 xyz positions and normals
+/// (computed when the mesh has none) and u32 indices.
+pub(crate) fn mesh_data(doc: &Document, key: u64) -> Result<Value> {
+    let mesh = doc
+        .mesh(MeshKey::from_raw(key))
+        .ok_or_else(|| EngineError::Scene { code: "unknown_mesh", message: format!("no mesh {key}") })?;
+    let computed;
+    let m: &Mesh = if mesh.normals.len() == mesh.positions.len() {
+        mesh
+    } else {
+        let mut c = (**mesh).clone();
+        c.compute_normals();
+        computed = c;
+        &computed
+    };
+    let indices: Vec<u8> = m.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+    Ok(json!({
+        "key": key.to_string(),
+        "vertices": m.positions.len(),
+        "indices": m.indices.len(),
+        "positions_b64": le_f32(m.positions.iter().flat_map(|p| [p.x, p.y, p.z])),
+        "normals_b64": le_f32(m.normals.iter().flat_map(|n| [n.x, n.y, n.z])),
+        "indices_b64": base64(&indices),
+    }))
 }
 
 impl MeshView {

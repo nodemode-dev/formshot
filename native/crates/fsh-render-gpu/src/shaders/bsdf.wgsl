@@ -14,6 +14,11 @@ const F82_P5: f32 = 4.626643956e-1;
 const F82_MU_BAR_P6: f32 = 5.665278807e-2;
 const F82_INV_21: f32 = 4.761904851e-2;
 const F82_INV_126: f32 = 7.936508395e-3;
+const FON_C1: f32 = 2.877933979e-1;
+const FON_C2: f32 = 7.248824835e-2;
+const FON_TWO_THIRDS: f32 = 6.666666865e-1;
+const EON_EPS: f32 = 1e-7;
+const SHEEN_R_MIN: f32 = 0.07;
 
 struct BsdfInputs {
     base_color: vec3<f32>,
@@ -250,4 +255,65 @@ fn ggx_transmission(g: Ggx, wo: vec3<f32>, wi: vec3<f32>, eta: f32) -> GgxEval {
         return GgxEval(core, pdf, co, true);
     }
     return none;
+}
+
+fn fon_albedo(mu_in: f32, sigma: f32) -> f32 {
+    let mu = clamp(mu_in, 1e-4, 1.0);
+    let a = 1.0 / (1.0 + FON_C1 * sigma);
+    let b = sigma * a;
+    let si = sqrt(maxf(1.0 - mu * mu, 0.0));
+    let g = si * (acos(mu) - si * mu) + FON_TWO_THIRDS * ((si / mu) * (1.0 - si * si * si) - si);
+    return a + b * INV_PI * g;
+}
+
+fn fon_average(sigma: f32) -> f32 {
+    return (1.0 + FON_C2 * sigma) / (1.0 + FON_C1 * sigma);
+}
+
+fn eon_rho_ms(rho: vec3<f32>, avg: f32) -> vec3<f32> {
+    return (rho * rho * avg) / max3s(vec3<f32>(1.0) - rho * (1.0 - avg), 1e-6);
+}
+
+fn eon_eval(rho: vec3<f32>, sigma: f32, wo: vec3<f32>, wi: vec3<f32>) -> vec3<f32> {
+    let mo = wo.z;
+    let mi = wi.z;
+    if (mo <= 0.0 || mi <= 0.0) {
+        return vec3<f32>(0.0);
+    }
+    let s = dot3(wi, wo) - mi * mo;
+    var s_over_t = s;
+    if (s > 0.0) {
+        s_over_t = s / maxf(mi, mo);
+    }
+    let a = 1.0 / (1.0 + FON_C1 * sigma);
+    let ss = rho * maxf(INV_PI * a * (1.0 + sigma * s_over_t), 0.0);
+    let avg = fon_average(sigma);
+    let k = maxf(1.0 - fon_albedo(mo, sigma), EON_EPS) * maxf(1.0 - fon_albedo(mi, sigma), EON_EPS)
+        / maxf(1.0 - avg, EON_EPS);
+    return (ss + eon_rho_ms(rho, avg) * (INV_PI * k)) * mi;
+}
+
+fn eon_albedo(rho: vec3<f32>, sigma: f32, mu: f32) -> vec3<f32> {
+    let e = fon_albedo(mu, sigma);
+    return rho * e + eon_rho_ms(rho, fon_average(sigma)) * maxf(1.0 - e, 0.0);
+}
+
+fn sheen_eval(r: f32, wo: vec3<f32>, wi: vec3<f32>) -> f32 {
+    if (wo.z <= 0.0 || wi.z <= 0.0) {
+        return 0.0;
+    }
+    let hn = try_normalize(wo + wi);
+    if (!hn.ok) {
+        return 0.0;
+    }
+    let h = hn.v;
+    let inv = 1.0 / maxf(r, SHEEN_R_MIN);
+    let sin2 = maxf(1.0 - h.z * h.z, 0.0);
+    var p = 0.0;
+    if (sin2 > 0.0) {
+        p = pow(sin2, 0.5 * inv);
+    }
+    let d = (2.0 + inv) * p * (0.5 * INV_PI);
+    let v = 1.0 / maxf(4.0 * (wi.z + wo.z - wi.z * wo.z), 1e-6);
+    return d * v * wi.z;
 }

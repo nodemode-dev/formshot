@@ -100,13 +100,7 @@ impl Refusals {
     /// Checks a snapshot against what the GPU path runs and, when given, the device's limits.
     pub fn check(s: &RenderSnapshot, limits: Option<&LimitsReport>) -> Self {
         let mut list = Vec::new();
-        let feature = |code: &'static str, message: String| Refusal { kind: RefusalKind::Feature, code, message };
         let limit = |code: &'static str, message: String| Refusal { kind: RefusalKind::Limit, code, message };
-        list.push(feature("integrator", "the GPU integrator is not written yet; only the plumbing kernel runs".into()));
-        list.push(feature(
-            "bsdf_tables",
-            "fsh-materials does not export its energy-compensation tables yet, so GPU shading cannot match the CPU".into(),
-        ));
         let (w, h) = (s.render.width, s.render.height);
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
             list.push(limit("resolution", format!("{w} x {h} is outside 1..{MAX_SIDE} on a side")));
@@ -150,7 +144,8 @@ impl Refusals {
         self.list.is_empty()
     }
 
-    /// Refusals that block uploading at all (limits); feature refusals still let the plumbing kernel run.
+    /// Refusals that block uploading at all (limits). Feature refusals let the GPU engine run, but its picture would
+    /// differ from the CPU specification: an engine that wants the reference result sends such a job to the CPU.
     pub fn blocking(&self) -> Vec<Refusal> {
         self.list.iter().filter(|r| r.kind == RefusalKind::Limit).cloned().collect()
     }

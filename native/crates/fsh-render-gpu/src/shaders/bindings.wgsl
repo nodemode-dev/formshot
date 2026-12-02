@@ -196,6 +196,10 @@ struct Band {
     rows: u32,
     width: u32,
     first_pixel: u32,
+    row_step: u32,
+    row_phase: u32,
+    pad0: u32,
+    pad1: u32,
 }
 
 struct AccumPixel {

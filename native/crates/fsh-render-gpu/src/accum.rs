@@ -180,7 +180,7 @@ impl Accumulator {
         let mut y0 = 0;
         while y0 < height {
             let r = rows.min(height - y0);
-            bands.push(Band { y0, rows: r, width, first_pixel: y0 * width });
+            bands.push(Band { y0, rows: r, width, first_pixel: y0 * width, row_step: 1, ..Band::default() });
             y0 += r;
         }
         let band_buffer = device.create_buffer(&wgpu::BufferDescriptor {

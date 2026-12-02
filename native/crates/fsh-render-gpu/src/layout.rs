@@ -295,7 +295,8 @@ pub struct Light {
     pub importance: f32,
 }
 
-/// Which rows of the film one dispatch covers; one 256-byte slot per band in the band uniform buffer.
+/// Which rows of the film one dispatch covers; one 256-byte slot per band in the band uniform buffer. With
+/// `row_step` > 1 a dispatch covers band rows `row_phase, row_phase + row_step, ...` only.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Band {
@@ -303,6 +304,10 @@ pub struct Band {
     pub rows: u32,
     pub width: u32,
     pub first_pixel: u32,
+    pub row_step: u32,
+    pub row_phase: u32,
+    pub pad0: u32,
+    pub pad1: u32,
 }
 
 /// Running sums of one pixel (64 bytes), the fields of fsh_render_cpu::PixelSums.
@@ -330,7 +335,7 @@ const _: () = {
     assert!(std::mem::size_of::<Instance>() == 128);
     assert!(std::mem::size_of::<Material>() == 144);
     assert!(std::mem::size_of::<Light>() == 96);
-    assert!(std::mem::size_of::<Band>() == 16);
+    assert!(std::mem::size_of::<Band>() == 32);
     assert!(std::mem::size_of::<AccumPixel>() == 64);
     assert!(std::mem::offset_of!(Frame, samples) as u64 == FRAME_SAMPLES_OFFSET);
 };

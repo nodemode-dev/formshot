@@ -138,6 +138,7 @@ pub fn material_record(s: &SurfaceInputs, eta: f32) -> Material {
         eta,
         program: NONE,
         flags: 0,
+        ..Material::default()
     }
 }
 
@@ -149,7 +150,9 @@ pub fn build_materials(snap: &RenderSnapshot) -> Vec<Material> {
         .iter()
         .map(|m| {
             let s = m.program.base;
-            material_record(&s, fsh_materials::Bsdf::relative_ior(&s, 1.0))
+            let mut r = material_record(&s, fsh_materials::Bsdf::relative_ior(&s, 1.0));
+            r.set_optics(&fsh_render_cpu::surface_optics(&m.params));
+            r
         })
         .collect();
     let d = surface_inputs(&SurfaceParams::default(), None);

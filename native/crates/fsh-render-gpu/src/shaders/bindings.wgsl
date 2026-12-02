@@ -186,6 +186,10 @@ struct Material {
     eta: f32,
     program: u32,
     flags: u32,
+    film_weight: f32,
+    film_thickness: f32,
+    film_ior: f32,
+    dispersion: f32,
 }
 
 struct Light {

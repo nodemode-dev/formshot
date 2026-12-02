@@ -291,7 +291,8 @@ pub struct Instance {
     pub flags: u32,
 }
 
-/// Sanitized surface inputs of one material (144 bytes), mirroring fsh_materials::SurfaceInputs.
+/// Sanitized surface inputs of one material (160 bytes), mirroring fsh_materials::SurfaceInputs, then the thin film
+/// and dispersion of fsh_materials::Optics.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Material {
@@ -319,6 +320,20 @@ pub struct Material {
     pub eta: f32,
     pub program: u32,
     pub flags: u32,
+    pub film_weight: f32,
+    pub film_thickness: f32,
+    pub film_ior: f32,
+    pub dispersion: f32,
+}
+
+impl Material {
+    /// Writes the thin film and dispersion of `o`.
+    pub fn set_optics(&mut self, o: &fsh_materials::Optics) {
+        self.film_weight = o.film_weight;
+        self.film_thickness = o.film_thickness;
+        self.film_ior = o.film_ior;
+        self.dispersion = o.dispersion;
+    }
 }
 
 /// One analytic lamp with its selection probability (96 bytes).
@@ -384,7 +399,7 @@ const _: () = {
     assert!(std::mem::size_of::<Triangle>() == 48);
     assert!(std::mem::size_of::<Vertex>() == 16);
     assert!(std::mem::size_of::<Instance>() == 128);
-    assert!(std::mem::size_of::<Material>() == 144);
+    assert!(std::mem::size_of::<Material>() == 160);
     assert!(std::mem::size_of::<Light>() == 96);
     assert!(std::mem::size_of::<Band>() == 48);
     assert!(std::mem::size_of::<AccumPixel>() == 64);

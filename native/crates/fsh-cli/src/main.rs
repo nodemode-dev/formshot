@@ -25,7 +25,8 @@ Usage:
   formshot-engine info <file>                     what a model or .fshot project holds
   formshot-engine convert <input> <output.fshot|.glb>
   formshot-engine devices [--json]                the CPU and every GPU adapter on this machine
-  formshot-engine bench [options]                 time each device to a fixed sample count on the sample scene
+  formshot-engine bench [options]                 time each device to a fixed sample count on the sample scene,
+                                                  count its rays and compare its picture with the CPU's
       --samples N      samples per pixel (default 16)
       --width W        image width (default 320)
       --height H       image height (default 240)
@@ -275,8 +276,9 @@ fn bench(args: &[String]) -> Outcome {
     let threads: usize = p.number("threads")?.unwrap_or(0);
     let probe = Engine::with_options(EngineOptions { threaded: false, threads });
     let listed = run(&probe, "render.devices", json!({}))?;
-    let tmp = std::env::temp_dir().join(format!("formshot-bench-{}.png", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("formshot-bench-{}.hdr", std::process::id()));
     let mut rows = Vec::new();
+    let mut reference: Option<fsh_io::FloatPicture> = None;
     for d in listed["devices"].as_array().into_iter().flatten() {
         let id = d["id"].as_str().unwrap_or("").to_string();
         let mut row = json!({"device": id, "backend": d["backend"], "name": d["name"]});
@@ -305,6 +307,20 @@ fn bench(args: &[String]) -> Outcome {
                 row["build_seconds"] = json!(r.build_seconds);
                 row["seconds"] = json!(r.seconds);
                 row["msamples_per_second"] = json!(r.width as f64 * r.height as f64 * r.samples as f64 / r.seconds.max(1e-9) / 1.0e6);
+                row["rays"] = json!(r.rays);
+                row["mrays_per_second"] = json!(r.rays as f64 / r.seconds.max(1e-9) / 1.0e6);
+                match std::fs::read(&tmp).ok().and_then(|b| fsh_io::read_hdr(&b).ok()) {
+                    Some(pic) => match &reference {
+                        Some(cpu) => {
+                            if let Some(d) = mean_abs_difference(cpu, &pic) {
+                                row["mad_vs_cpu"] = json!(d);
+                            }
+                        }
+                        None if r.device == "cpu" => reference = Some(pic),
+                        None => {}
+                    },
+                    None => row["note"] = json!("the rendered picture could not be read back"),
+                }
                 if let Some(n) = r.note.or(selected) {
                     row["note"] = json!(n);
                 }
@@ -319,18 +335,24 @@ fn bench(args: &[String]) -> Outcome {
         println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
         return Ok(());
     }
-    println!("sample scene, {width}x{height}, {samples} samples per pixel, no denoise");
-    println!("{:<7} {:<8} {:<7} {:>8} {:>9} {:>11}  name", "device", "backend", "drew", "build s", "render s", "Msamples/s");
+    println!("sample scene, {width}x{height}, {samples} samples per pixel, seed 1, no denoise; MAD is the mean absolute linear difference from the CPU picture");
+    println!(
+        "{:<7} {:<8} {:<7} {:>8} {:>9} {:>11} {:>10} {:>9} {:>9}  name",
+        "device", "backend", "drew", "build s", "render s", "Msamples/s", "Mrays", "Mrays/s", "MAD"
+    );
     for r in &rows {
         let f = |k: &str, prec: usize| r[k].as_f64().map(|v| format!("{v:.prec$}")).unwrap_or_else(|| "-".into());
         println!(
-            "{:<7} {:<8} {:<7} {:>8} {:>9} {:>11}  {}",
+            "{:<7} {:<8} {:<7} {:>8} {:>9} {:>11} {:>10} {:>9} {:>9}  {}",
             r["device"].as_str().unwrap_or(""),
             r["backend"].as_str().unwrap_or(""),
             r["drew"].as_str().unwrap_or("-"),
             f("build_seconds", 2),
             f("seconds", 3),
             f("msamples_per_second", 2),
+            r["rays"].as_f64().map(|v| format!("{:.2}", v / 1.0e6)).unwrap_or_else(|| "-".into()),
+            f("mrays_per_second", 2),
+            f("mad_vs_cpu", 5),
             r["name"].as_str().unwrap_or(""),
         );
     }
@@ -338,6 +360,21 @@ fn bench(args: &[String]) -> Outcome {
         println!("{}: {}", r["device"].as_str().unwrap_or(""), r["note"].as_str().unwrap_or(""));
     }
     Ok(())
+}
+
+fn mean_abs_difference(a: &fsh_io::FloatPicture, b: &fsh_io::FloatPicture) -> Option<f64> {
+    if (a.width, a.height) != (b.width, b.height) || a.data.is_empty() {
+        return None;
+    }
+    let (ca, cb) = (a.channels.max(3) as usize, b.channels.max(3) as usize);
+    let pixels = (a.width as usize) * (a.height as usize);
+    let mut sum = 0.0f64;
+    for p in 0..pixels {
+        for c in 0..3 {
+            sum += (a.data[p * ca + c] as f64 - b.data[p * cb + c] as f64).abs();
+        }
+    }
+    Some(sum / (pixels * 3) as f64)
 }
 
 fn info(args: &[String]) -> Outcome {

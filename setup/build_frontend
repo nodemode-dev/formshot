@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+cd "$FSH_ROOT/frontend" 2>/dev/null || fsh_die "frontend/ is missing; the frontend is not there yet"
+[ -d node_modules ] || npm install
+if [ ! -f src/engine/pkg/fsh_wasm.js ] && command -v cargo >/dev/null 2>&1; then
+  "$FSH_ROOT/setup/engine_wasm" || fsh_say "the browser engine was not built; the window will need the engine service"
+fi
+npm run build
+fsh_say "built frontend/dist"

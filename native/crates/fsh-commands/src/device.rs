@@ -144,6 +144,7 @@ pub(crate) fn open(id: &str, snapshot: Arc<RenderSnapshot>, env: Option<EnvImage
 /// The CPU path tracer as a preview renderer.
 pub(crate) fn cpu(snapshot: Arc<RenderSnapshot>, env: Option<EnvImage>, threads: usize) -> Result<Box<dyn PreviewRenderer>> {
     let mut r = Renderer::with_threads(snapshot, threads)?;
+    r.set_clock(crate::clock::source());
     if env.is_some() {
         r.set_environment_image(env);
     }

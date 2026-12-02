@@ -22,7 +22,8 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
-use std::time::Instant;
+
+use crate::clock::Moment;
 
 const MAX_PREVIEW_SIDE: u32 = 4096;
 
@@ -1203,7 +1204,7 @@ impl StillJob {
     fn passes(&self, r: &mut dyn PreviewRenderer, progress: &mut dyn FnMut(u32, u32)) -> Result<(Image, u32, u64, f64)> {
         let never = AtomicBool::new(false);
         let mut rays = 0u64;
-        let t1 = Instant::now();
+        let t1 = Moment::now();
         while r.stats().samples < self.target {
             let done = r.stats().samples;
             let n = (self.target - done).min(if done < 4 { 1 } else { 8 });
@@ -1216,7 +1217,7 @@ impl StillJob {
     }
 
     fn run(self, failed: &mut device::Failed, progress: &mut dyn FnMut(u32, u32)) -> Result<StillOut> {
-        let t0 = Instant::now();
+        let t0 = Moment::now();
         let opened = device::open(&self.device, Arc::clone(&self.snapshot), self.env.clone(), self.threads, failed)?;
         let mut note = opened.note;
         let mut r = opened.renderer;
@@ -1225,7 +1226,7 @@ impl StillJob {
             Ok(done) => done,
             Err(e) if r.device() != device::CPU => {
                 note = Some(device::failure_note(r.device(), &e, failed));
-                let t0 = Instant::now();
+                let t0 = Moment::now();
                 r = device::cpu(Arc::clone(&self.snapshot), self.env.clone(), self.threads)?;
                 build_seconds += t0.elapsed().as_secs_f64();
                 self.passes(r.as_mut(), progress)?

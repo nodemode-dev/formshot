@@ -1,3 +1,4 @@
+use crate::clock::Moment;
 use crate::device::{self, Failed, PreviewRenderer};
 use crate::error::{EngineError, Result};
 use fsh_render_cpu::{EnvImage, Image};
@@ -6,7 +7,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const PASS_SECONDS: f64 = 0.35;
 const MAX_PASS_SAMPLES: u32 = 16;
@@ -117,7 +118,7 @@ struct Ctl {
     moving: bool,
     scale: f32,
     move_scale: f32,
-    settle_until: Option<Instant>,
+    settle_until: Option<Moment>,
     ladder: usize,
     ladder_floor: f32,
     budget: f64,
@@ -384,7 +385,7 @@ fn floor_scale(width: u32, height: u32) -> f32 {
     }
 }
 
-fn tick(c: &mut Ctl, now: Instant) {
+fn tick(c: &mut Ctl, now: Moment) {
     if c.settle_until.is_some_and(|t| now >= t) {
         c.settle_until = None;
         c.converged = false;
@@ -424,7 +425,7 @@ fn step(shared: &Shared) -> bool {
     };
     let (target, unit, adaptive, mode, want) = {
         let mut c = lock(&shared.ctl);
-        tick(&mut c, Instant::now());
+        tick(&mut c, Moment::now());
         if !c.running || c.converged {
             return false;
         }
@@ -469,13 +470,13 @@ fn worker(shared: Arc<Shared>) {
         {
             let mut c = lock(&shared.ctl);
             loop {
-                tick(&mut c, Instant::now());
+                tick(&mut c, Moment::now());
                 let idle = !c.running || c.converged || shared.pending.load(Ordering::SeqCst) > 0;
                 if c.quit || !lock(&shared.jobs).is_empty() || shared.building.load(Ordering::SeqCst) || !idle {
                     break;
                 }
                 c = match c.settle_until {
-                    Some(t) => shared.wake.wait_timeout(c, t.saturating_duration_since(Instant::now())).map(|r| r.0).unwrap_or_else(|p| p.into_inner().0),
+                    Some(t) => shared.wake.wait_timeout(c, t.saturating_duration_since(Moment::now())).map(|r| r.0).unwrap_or_else(|p| p.into_inner().0),
                     None => shared.wake.wait(c).unwrap_or_else(|p| p.into_inner()),
                 };
             }
@@ -690,7 +691,7 @@ impl RenderControl {
     pub fn status(&self) -> Status {
         let (running, converged, target, moving, scale, settling, budget, adaptive) = {
             let c = lock(&self.shared.ctl);
-            let settling = c.settle_until.is_some_and(|t| t > Instant::now());
+            let settling = c.settle_until.is_some_and(|t| t > Moment::now());
             (c.running, c.converged, c.target, c.moving, c.scale, settling, c.budget, c.adaptive)
         };
         let frame = lock(&self.shared.frame).clone();
@@ -739,7 +740,7 @@ impl RenderControl {
             c.settle_until = None;
         } else if c.moving {
             c.moving = false;
-            c.settle_until = Some(Instant::now() + SETTLE);
+            c.settle_until = Some(Moment::now() + SETTLE);
             c.ladder = 0;
             c.ladder_floor = c.move_scale;
         }

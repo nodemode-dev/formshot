@@ -7,13 +7,8 @@ use fsh_scene::RenderSnapshot;
 #[cfg(target_arch = "wasm32")]
 use std::sync::Arc;
 
-/// Set to `allow` to let the GPU engine render scenes it lists only feature refusals for (development: the kernel
-/// in progress draws whatever it draws). Limit refusals always fall back.
-pub(crate) const FEATURES_ENV: &str = "FORMSHOT_GPU_FEATURES";
-
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
-    use super::FEATURES_ENV;
     use crate::device::{fallback_note, DeviceInfo, Failed, PreviewRenderer, RegionReset, REFUSED};
     use crate::error::{EngineError, Result};
     use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Stats};
@@ -24,6 +19,10 @@ mod native {
     use std::sync::{Arc, OnceLock};
 
     const FAILED: &str = "gpu_failed";
+
+    /// Set to `allow` to let the GPU engine render scenes it lists only feature refusals for (development). Limit
+    /// refusals always fall back.
+    const FEATURES_ENV: &str = "FORMSHOT_GPU_FEATURES";
 
     /// Development fault for checking the fallback ladder: `refuse` (every scene is refused), `open` (opening the
     /// device fails) or `pass` (the device is lost after the first pass).

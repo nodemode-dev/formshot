@@ -3,6 +3,7 @@
 
 mod alias;
 mod catalogue;
+mod clock;
 mod device;
 mod engine;
 mod error;
@@ -18,6 +19,7 @@ mod view;
 
 pub use alias::{Alias, ALIASES};
 pub use catalogue::catalogue_value;
+pub use clock::{set_clock, Clock};
 pub use engine::{encode_image, parse_tone_map, still_json, Engine, EngineOptions, StillOptions, StillReport};
 pub use error::{EngineError, Result};
 pub use export::raw_scene;

@@ -50,11 +50,26 @@ pub enum ModelFormat {
     Stl,
     /// PLY, ASCII or binary.
     Ply,
+    /// STEP (ISO 10303-21); read by the CAD worker through fsh-cad, not by this crate.
+    Step,
+    /// IGES; read by the CAD worker through fsh-cad, not by this crate.
+    Iges,
 }
+
+/// Short name used by the import commands.
+pub type Format = ModelFormat;
 
 impl ModelFormat {
     /// Every format.
-    pub const ALL: [ModelFormat; 5] = [ModelFormat::Gltf, ModelFormat::Glb, ModelFormat::Obj, ModelFormat::Stl, ModelFormat::Ply];
+    pub const ALL: [ModelFormat; 7] = [
+        ModelFormat::Gltf,
+        ModelFormat::Glb,
+        ModelFormat::Obj,
+        ModelFormat::Stl,
+        ModelFormat::Ply,
+        ModelFormat::Step,
+        ModelFormat::Iges,
+    ];
 
     /// Lower-case extension.
     pub fn extension(self) -> &'static str {
@@ -64,6 +79,8 @@ impl ModelFormat {
             ModelFormat::Obj => "obj",
             ModelFormat::Stl => "stl",
             ModelFormat::Ply => "ply",
+            ModelFormat::Step => "step",
+            ModelFormat::Iges => "iges",
         }
     }
 
@@ -75,9 +92,25 @@ impl ModelFormat {
             "obj" => ModelFormat::Obj,
             "stl" => ModelFormat::Stl,
             "ply" => ModelFormat::Ply,
+            "step" | "stp" => ModelFormat::Step,
+            "iges" | "igs" => ModelFormat::Iges,
             _ => return None,
         })
     }
+
+    /// True for formats this crate reads itself; false for the B-rep formats the CAD worker reads.
+    pub fn read_here(self) -> bool {
+        !matches!(self, ModelFormat::Step | ModelFormat::Iges)
+    }
+}
+
+fn looks_like_step(bytes: &[u8]) -> bool {
+    let trimmed = bytes.iter().position(|b| !b.is_ascii_whitespace()).map(|i| &bytes[i..]).unwrap_or(&[]);
+    trimmed.starts_with(b"ISO-10303-21;")
+}
+
+fn looks_like_iges(bytes: &[u8]) -> bool {
+    bytes.len() >= 80 && bytes[72] == b'S' && bytes[73..80].iter().all(|b| b.is_ascii_digit() || *b == b' ')
 }
 
 fn looks_like_obj(bytes: &[u8]) -> bool {
@@ -98,6 +131,12 @@ pub fn detect_model(name: &str, bytes: &[u8]) -> Option<ModelFormat> {
     }
     if stl::is_binary_stl(bytes) || stl::is_ascii_stl(bytes) {
         return Some(ModelFormat::Stl);
+    }
+    if looks_like_step(bytes) {
+        return Some(ModelFormat::Step);
+    }
+    if looks_like_iges(bytes) {
+        return Some(ModelFormat::Iges);
     }
     let ext = Path::new(name).extension().and_then(|e| e.to_str()).and_then(ModelFormat::from_extension);
     let trimmed = bytes.iter().position(|b| !b.is_ascii_whitespace()).map(|i| &bytes[i..]).unwrap_or(&[]);
@@ -120,6 +159,10 @@ pub fn read_model_bytes(format: ModelFormat, bytes: &[u8], name: &str, siblings:
         ModelFormat::Obj => read_obj(bytes, name, siblings, watch),
         ModelFormat::Stl => read_stl(bytes, name, watch),
         ModelFormat::Ply => read_ply(bytes, name, watch),
+        ModelFormat::Step | ModelFormat::Iges => Err(IoError::Unsupported(format!(
+            "{} files are read by the CAD worker (fsh-cad), not by the mesh readers",
+            format.extension().to_ascii_uppercase()
+        ))),
     }
 }
 
@@ -129,6 +172,16 @@ pub fn read_model(path: &Path, watch: &Watch) -> Result<RawScene> {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let format = detect_model(name, &bytes).ok_or_else(|| IoError::UnknownFormat(name.to_string()))?;
     read_model_bytes(format, &bytes, &paths::stem(path), &Siblings::of(path), watch)
+}
+
+/// Same as [`detect_model`].
+pub fn detect(name: &str, bytes: &[u8]) -> Option<ModelFormat> {
+    detect_model(name, bytes)
+}
+
+/// Same as [`read_model`]: reads any model file this crate reads; STEP and IGES answer that the CAD worker reads them.
+pub fn read_any(path: &Path, watch: &Watch) -> Result<RawScene> {
+    read_model(path, watch)
 }
 
 /// Reads, cleans and converts a model file into one `scene.import` command plus the clean-up report.

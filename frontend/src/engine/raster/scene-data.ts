@@ -49,12 +49,16 @@ function rgb(v: unknown, d: Vec3): Vec3 {
   return d;
 }
 
-function look(raw: unknown, color: Vec3): MaterialLook | null {
-  const o = obj(raw);
-  if (!o) return null;
-  const p = obj(o.params) ?? obj(o.surface) ?? o;
-  const base = rgb(p.base_color ?? p.base_colour ?? p.color ?? p.colour, color);
-  return { base, metalness: Math.min(1, Math.max(0, num(p.metalness ?? p.metallic, 0))), roughness: Math.min(1, Math.max(0.02, num(p.roughness, 0.5))) };
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function look(inst: Record<string, unknown>, color: Vec3): MaterialLook | null {
+  const o = obj(inst.material_params) ?? obj(inst.look) ?? obj(inst.surface);
+  const p = o ? obj(o.params) ?? obj(o.surface) ?? o : null;
+  const metal = finite(inst.metalness) ? inst.metalness : p?.metalness ?? p?.metallic;
+  const rough = finite(inst.roughness) ? inst.roughness : p?.roughness;
+  if (!finite(metal) && !finite(rough)) return null;
+  const base = p ? rgb(p.base_color ?? p.base_colour ?? p.color ?? p.colour, color) : color;
+  return { base, metalness: Math.min(1, Math.max(0, num(metal, 0))), roughness: Math.min(1, Math.max(0.02, num(rough, 0.5))) };
 }
 
 export function parseSceneMeshes(raw: unknown): SceneMeshes | null {
@@ -82,7 +86,7 @@ export function parseSceneMeshes(raw: unknown): SceneMeshes | null {
       color,
       visible: e.visible !== false,
       selected: e.selected === true,
-      shade: look(e.material_params ?? e.look ?? e.surface, color),
+      shade: look(e, color),
     });
   }
   return { meshes, instances, revision: num(o.revision) };

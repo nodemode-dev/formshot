@@ -1,5 +1,5 @@
 import { RasterRenderer, type RasterMode } from '../engine/raster/renderer';
-import { MeshSource, type MaterialLook, type RasterInstance } from '../engine/raster/scene-data';
+import { MeshSource, type RasterInstance } from '../engine/raster/scene-data';
 import { SceneGraph } from '../engine/scene-graph';
 import type { Vec3 } from '../engine/types';
 import { onTheme } from '../shell/themes';
@@ -10,11 +10,6 @@ import { sceneOutlines } from './scene-outlines';
 export type RasterState = 'unsupported' | 'missing' | 'loading' | 'ready' | 'error';
 
 let probe: CanvasRenderingContext2D | null = null;
-
-const TYPE_LOOK: Record<string, [number, number]> = {
-  metal: [1, 0.22], glass: [0, 0.04], gem: [0, 0.03], liquid: [0, 0.04], plastic: [0, 0.38], paint: [0, 0.28],
-  ceramic: [0, 0.18], rubber: [0, 0.75], fabric: [0, 0.9], wood: [0, 0.55], stone: [0, 0.65], emissive: [0, 0.5],
-};
 
 export function cssColor(host: Element, name: string, fallback: Vec3): Vec3 {
   const value = getComputedStyle(host).getPropertyValue(name).trim();
@@ -107,7 +102,7 @@ export class RasterView {
       if (!scene) { this.set('error', 'The engine sent scene meshes in an unknown shape'); return; }
       this.loadedRevision = rev;
       this.loadedNames = names;
-      this.instances = scene.instances.map((i) => (i.shade ? i : { ...i, shade: this.typeLook(i.material, i.color) }));
+      this.instances = scene.instances;
       this.graph = new SceneGraph(this.ws.client.summary, this.instances);
       this.renderer.setInstances(this.instances);
       this.renderer.keepMeshes(new Set(scene.meshes.map((m) => m.key)));
@@ -129,13 +124,6 @@ export class RasterView {
       this.loading = false;
       if (this.again) { this.again = false; this.sync(); }
     }
-  }
-
-  private typeLook(material: string | null, color: Vec3): MaterialLook | null {
-    if (material === null) return null;
-    const entry = this.ws.client.summary?.materials.find((m) => String(m.key) === material);
-    const look = typeof entry?.type_id === 'string' ? TYPE_LOOK[entry.type_id] : undefined;
-    return look ? { base: color, metalness: look[0], roughness: look[1] } : null;
   }
 
   selectedNodes(): Set<string> {

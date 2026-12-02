@@ -23,6 +23,7 @@ State at 0.2.0: the service ran here with its health, window key, projects, term
 6. Requirements are pinned; a new package gets a row in `NOTICE.md` and is checked by `./formshot notices --check`.
 6a. Uploads go through the shared streaming parser in `routers/imports.py` (`receive`, `clean_name`); python-multipart is not a dependency. Anything another program can send (hand-offs) is held for the person's answer in the window, as outside agents are. The engine never touches the network: downloads (the CAD worker) happen here, hash-checked, and reach the engine as files.
 6b. Never hold the engine lock for a long engine job: queue it and poll, as the thumbnail route does.
+6c. A route that dispatches engine commands on behalf of an outside caller (an agent, MCP) uses `Engine.dispatch_outside(name, args, source)`, which publishes the matching change event so the window follows the edit.
 7. Byte routes (meshes, snapshots, frames) answer `application/octet-stream` or the image type with `Cache-Control: no-store`, take the window key or a one-use ticket, and check what the engine sent (magic numbers, base64) before answering.
 
 ## Gate

@@ -25,7 +25,7 @@ State at 0.2.0: the frame, Home, the workspace, menus, Preferences and the dock 
 8. Engine calls go through `src/engine/client.ts`; it never touches the DOM. Controls whose command is missing are disabled with the reason as tooltip.
 9. A command id another module already registered (the workspace's `file.import`) is taken over in place through `getCommand(id)`, never registered twice (the registry throws). Home owns the `library.*` window ids, so the material library's are `preset.*`.
 10. Edits that drag send live commands at most once per frame and close with `history.barrier` or a `history.begin_group`/`end_group` pair, so a drag is one undo step. Overlays (sheets, prompts, the graph window, drag hints) live in `#overlay-root` with a `--z-*` token and reserve their full size before the first paint; long lists are virtual (a fixed node pool rebound in place).
-11. No engine command returns one material's JSON or node metadata yet: the Material page, the graph editor and the CAD module read the project snapshot (`GET /api/engine/snapshot`, stored ZIP members) and prefer `material.get` when the catalogue lists it.
+11. Read engine data through engine commands, never by unpacking the project snapshot: the Material page and the graph editor use `material.get`, the CAD module `cad.parts`. A mutating dispatch that answers `change: none` already schedules a summary refresh (one hook in `src/shell/commands.ts`), and outside edits arrive as service events; do not add per-module refresh workarounds. A value drag on a graph sends `material.set_graph {merge: true}` and ends with `history.barrier`.
 
 ## Gate
 

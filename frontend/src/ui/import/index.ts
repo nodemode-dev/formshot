@@ -1,12 +1,13 @@
 import './import.css';
 import type { ModuleContext } from '../../shell/app-shell';
 import { api } from '../../shell/api';
-import type { CommandSpec } from '../../shell/registry';
+import type { CommandSpec, MenuEntry } from '../../shell/registry';
 import { t } from '../../i18n';
 import { catalogue, COMMANDS, errorText, resultCounts, type Outcome } from './engine';
 import { acceptList, baseName, isModel, stemOf } from './formats';
 import { desktop, expandPaths, pickPaths } from './desktop';
 import { mountDropZone } from './drop';
+import { forgetImports, recentImports, rememberImport } from './recent';
 import { ImportSheet, type Source } from './sheet';
 import { groupFiles, type LocalFile } from './upload';
 
@@ -127,6 +128,30 @@ export function mount(ctx: ModuleContext): void {
     },
   ]);
   registry.registerMenu({ id: 'file', items: [{ command: 'file.reimport', section: 2 }] });
+
+  let recentOff: (() => void) | null = null;
+  let recentKey = '';
+  const syncRecent = (): void => {
+    const list = recentImports();
+    const key = list.map((r) => r.path).join('\n');
+    if (key === recentKey && recentOff) return;
+    recentKey = key;
+    recentOff?.();
+    const items: MenuEntry[] = list.length
+      ? [...list.map((r) => ({ command: 'import.recent', label: r.name, args: { path: r.path } })), { command: 'import.clearRecent', section: 1 }]
+      : [{ command: 'import.noRecent' }];
+    recentOff = registry.registerMenu({ id: 'file', items: [{ label: 'Recent Imports', section: 2, items }] });
+  };
+  registry.registerCommands([
+    {
+      id: 'import.recent', label: 'Import Recent File', group: 'File', palette: false,
+      run: (a) => { if (typeof a?.path === 'string' && a.path) return importer.paths([a.path]); return undefined; },
+    },
+    { id: 'import.clearRecent', label: 'Clear Recent Imports', group: 'File', palette: false, run: () => { forgetImports(); syncRecent(); } },
+    { id: 'import.noRecent', label: 'No Recent Imports', group: 'File', palette: false, enabled: () => false, run: () => undefined },
+  ]);
+  events.on('ui.import.done', (e) => { rememberImport(typeof e.name === 'string' ? e.name : '', typeof e.path === 'string' ? e.path : ''); syncRecent(); });
+  syncRecent();
 
   mountDropZone(ctx.slots.overlayRoot, ctx.slots.viewport, {
     files: (items) => importer.files(items),

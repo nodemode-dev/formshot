@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/ruby",
+  "name": "Ruby",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.7682,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 72.3,
+    "transmission_color": [0.3261, 0.0421, 0.0333],
+    "transmission_depth": 0.005
+  },
+  "tags": ["crystal", "transparent", "dispersion", "red", "tinted", "jewellery"],
+  "source": {
+    "kind": "measured",
+    "reference": "I. H. Malitson and M. J. Dodge. Refractive index and birefringence of synthetic sapphire. J. Opt. Soc. Am. 62, 1405 (1972); M. J. Dodge. \"Refractive index\" in Handbook of Laser Science and Technology, Volume IV, Optical Materials: Part 2, CRC Press, Boca Raton, 1986, p. 30 * Ref. 1 is a talk abstract in a conference program; Ref. 2 provides a dispersion formula; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Al2O3/nk/Malitson-o.yml"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.7682 is the measured n at 587.6 nm and the Abbe number 72.3 is (nd - 1)/(nF - nC) from the same data (ordinary ray; the small birefringence is not modelled). transmission_color authored as sRGB #c0102c, the red of chromium in corundum, reached through 0.005 m, a typical stone's depth.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

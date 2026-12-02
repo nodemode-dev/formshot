@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/diamond",
+  "name": "Diamond",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 2.4175,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 55.3,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0
+  },
+  "tags": ["crystal", "transparent", "dispersion", "clear", "jewellery"],
+  "source": {
+    "kind": "measured",
+    "reference": "F. Peter. Über Brechungsindizes und Absorptionskonstanten des Diamanten zwischen 644 und 226 mμ. Zeitschrift für Physik 15, 358-368 (1923); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/C/nk/Peter.yml"],
+    "notes": "Faceted stone, dispersion on. specular_ior 2.4175 is the measured n at 587.6 nm and the Abbe number 55.3 is (nd - 1)/(nF - nC) from the same data.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

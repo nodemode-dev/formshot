@@ -22,8 +22,15 @@ Usage:
       --transparent    transparent background (straight alpha)
       --device D       cpu (default), gpu (the best adapter) or gpu:<n> from devices; a GPU that cannot
                        render this scene falls back to the CPU and the output says why
+      and the import options below
   formshot-engine info <file>                     what a model or .fshot project holds
-  formshot-engine convert <input> <output.fshot|.glb>
+  formshot-engine convert <input> <output.fshot|.glb> [import options]
+  import options (render, convert and info, for model files):
+      --units U        unit the model is in: auto (default: declared, else guessed from its size), mm, cm, m, in, ft
+      --up A           axis that points up in the model: auto (default), y or z
+      --floor[=no]     stand the model on the floor (default yes)
+      --center[=yes]   move the model's footprint centre to the origin (default no)
+      --merge[=yes]    put everything the model holds under one group (default no)
   formshot-engine devices [--json]                the CPU and every GPU adapter on this machine
   formshot-engine bench [options]                 time each device to a fixed sample count on the sample scene,
                                                   count its rays and compare its picture with the CPU's
@@ -98,7 +105,13 @@ struct Parsed {
     options: Vec<(String, Option<String>)>,
 }
 
-const FLAGS: &[&str] = &["denoise", "transparent", "json"];
+const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge"];
+
+const IMPORT_OPTIONS: &[&str] = &["units", "up", "floor", "center", "merge"];
+
+fn with_import_options(known: &[&'static str]) -> Vec<&'static str> {
+    known.iter().chain(IMPORT_OPTIONS).copied().collect()
+}
 
 fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
     let mut p = Parsed { positional: Vec::new(), options: Vec::new() };
@@ -114,7 +127,7 @@ fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
                 return Err(Failure::Usage(format!("unknown option --{name}")));
             }
             if FLAGS.contains(&name.as_str()) {
-                p.options.push((name, None));
+                p.options.push((name, inline));
             } else if let Some(v) = inline {
                 p.options.push((name, Some(v)));
             } else {
@@ -139,6 +152,39 @@ impl Parsed {
         self.options.iter().any(|(n, _)| n == name)
     }
 
+    /// A flag that may also be written `--name=yes` or `--name=no`; `None` when absent.
+    fn switch(&self, name: &str) -> Result<Option<bool>, Failure> {
+        let Some((_, v)) = self.options.iter().rev().find(|(n, _)| n == name) else { return Ok(None) };
+        match v.as_deref().map(str::to_ascii_lowercase).as_deref() {
+            None | Some("yes") | Some("true") | Some("on") | Some("1") => Ok(Some(true)),
+            Some("no") | Some("false") | Some("off") | Some("0") => Ok(Some(false)),
+            Some(other) => Err(Failure::Usage(format!("--{name} takes yes or no, got \"{other}\""))),
+        }
+    }
+
+    /// The import options given on the command line, as `file.import` and `import.probe` arguments.
+    fn import_args(&self) -> Result<Value, Failure> {
+        let mut a = json!({});
+        if let Some(u) = self.value("units") {
+            if !["auto", "mm", "cm", "m", "in", "ft"].contains(&u) {
+                return Err(Failure::Usage(format!("--units must be auto, mm, cm, m, in or ft, got \"{u}\"")));
+            }
+            a["units"] = json!(u);
+        }
+        if let Some(up) = self.value("up") {
+            if !["auto", "y", "z"].contains(&up) {
+                return Err(Failure::Usage(format!("--up must be auto, y or z, got \"{up}\"")));
+            }
+            a["up_axis"] = json!(up);
+        }
+        for (flag, key) in [("floor", "stand_on_floor"), ("center", "center"), ("merge", "merge")] {
+            if let Some(b) = self.switch(flag)? {
+                a[key] = json!(b);
+            }
+        }
+        Ok(a)
+    }
+
     fn number<T: std::str::FromStr>(&self, name: &str) -> Result<Option<T>, Failure> {
         match self.value(name) {
             None => Ok(None),
@@ -151,27 +197,40 @@ fn run(engine: &Engine, name: &str, args: Value) -> Result<Value, Failure> {
     engine.dispatch_value(name, args).map_err(|e| Failure::Run(format!("{name}: {e}")))
 }
 
-fn load(engine: &Engine, input: &str) -> Result<(), Failure> {
-    if input == "sample" {
-        run(engine, "file.new", json!({"template": "sample", "title": "Sample"}))?;
-        return Ok(());
+fn is_project(input: &str) -> bool {
+    Path::new(input).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("fshot"))
+}
+
+/// Opens `input` (a model, a project or the word sample); `import` holds the import options for models.
+fn load(engine: &Engine, input: &str, import: &Value) -> Result<Value, Failure> {
+    let given = import.as_object().is_some_and(|o| !o.is_empty());
+    if input == "sample" || is_project(input) {
+        if given {
+            eprintln!("formshot-engine: note: --units, --up, --floor, --center and --merge apply to model files only");
+        }
+        if input == "sample" {
+            return run(engine, "file.new", json!({"template": "sample", "title": "Sample"}));
+        }
     }
     let path = Path::new(input);
     if !path.is_file() {
         return Err(Failure::Run(format!("{input}: no such file")));
     }
-    run(engine, "file.open", json!({"path": input}))?;
-    Ok(())
+    let mut args = import.clone();
+    args["path"] = json!(input);
+    run(engine, "file.open", args)
 }
 
 fn render(args: &[String]) -> Outcome {
-    let p = parse(args, &["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device"])?;
+    let known = with_import_options(&["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device"]);
+    let p = parse(args, &known)?;
     let [input, output] = p.positional.as_slice() else {
         return Err(Failure::Usage("render needs <input> and <output>".into()));
     };
+    let import = p.import_args()?;
     let threads: usize = p.number("threads")?.unwrap_or(0);
     let engine = Engine::with_options(EngineOptions { threaded: false, threads });
-    load(&engine, input)?;
+    load(&engine, input, &import)?;
     let selected = select_device(&engine, p.value("device").unwrap_or("cpu"))?;
     if let Some(env) = p.value("environment") {
         match env {
@@ -290,7 +349,7 @@ fn bench(args: &[String]) -> Outcome {
             continue;
         }
         let engine = Engine::with_options(EngineOptions { threaded: false, threads });
-        load(&engine, "sample")?;
+        load(&engine, "sample", &json!({}))?;
         let selected = select_device(&engine, &id)?;
         let opts = StillOptions {
             path: tmp.clone(),
@@ -457,12 +516,13 @@ fn info(args: &[String]) -> Outcome {
 }
 
 fn convert(args: &[String]) -> Outcome {
-    let p = parse(args, &[])?;
+    let p = parse(args, IMPORT_OPTIONS)?;
     let [input, output] = p.positional.as_slice() else {
         return Err(Failure::Usage("convert needs <input> and <output>".into()));
     };
+    let import = p.import_args()?;
     let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
-    load(&engine, input)?;
+    load(&engine, input, &import)?;
     let ext = Path::new(output).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     let reply = match ext.as_str() {
         "fshot" => run(&engine, "file.save", json!({"path": output}))?,

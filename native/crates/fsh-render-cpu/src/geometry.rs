@@ -76,7 +76,7 @@ fn instance_inputs(snap: &RenderSnapshot, idx: usize) -> SurfaceInputs {
 #[derive(Clone)]
 pub(crate) struct CachedMesh {
     key: usize,
-    mesh: Arc<Mesh>,
+    pub mesh: Arc<Mesh>,
     bvh: Arc<MeshBvh>,
 }
 
@@ -170,24 +170,22 @@ impl Geometry {
         let corners = self.scene.hit_corners(hit)?;
         let p = hit.point_from_corners(&corners);
         let ng = hit.ng;
-        let inst = self.instances.get(hit.instance_id as usize)?;
-        let mesh = &self.meshes.get(inst.mesh)?.mesh;
-        let mut ns = ng;
-        if mesh.has_normals() {
-            let base = hit.prim as usize * 3;
-            if let (Some(&a), Some(&b), Some(&c)) = (mesh.indices.get(base), mesh.indices.get(base + 1), mesh.indices.get(base + 2)) {
-                if let (Some(&na), Some(&nb), Some(&nc)) =
-                    (mesh.normals.get(a as usize), mesh.normals.get(b as usize), mesh.normals.get(c as usize))
-                {
-                    let n = inst.transform.normal(hit.interpolate(na, nb, nc));
-                    if let Some(n) = n.try_normalize() {
-                        if n.is_finite() {
-                            ns = n;
-                        }
-                    }
-                }
-            }
-        }
+        self.instances.get(hit.instance_id as usize)?;
+        let ns = self.shading_normal(hit.instance_id, hit.prim, hit.u, hit.v).unwrap_or(ng);
         Some(SurfacePoint { p, ng, ns })
+    }
+
+    /// Interpolated world shading normal of (snapshot instance, triangle) at barycentrics of corners 1 and 2.
+    pub(crate) fn shading_normal(&self, instance: u32, prim: u32, b1: f32, b2: f32) -> Option<Vec3> {
+        let inst = self.instances.get(instance as usize)?;
+        let mesh = &self.meshes.get(inst.mesh)?.mesh;
+        if !mesh.has_normals() {
+            return None;
+        }
+        let base = prim as usize * 3;
+        let (a, b, c) = (*mesh.indices.get(base)?, *mesh.indices.get(base + 1)?, *mesh.indices.get(base + 2)?);
+        let (na, nb, nc) = (*mesh.normals.get(a as usize)?, *mesh.normals.get(b as usize)?, *mesh.normals.get(c as usize)?);
+        let n = inst.transform.normal(na * (1.0 - b1 - b2) + nb * b1 + nc * b2).try_normalize()?;
+        n.is_finite().then_some(n)
     }
 }

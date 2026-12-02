@@ -219,14 +219,7 @@ impl Project {
 
     /// Drops kept sources that no node of `doc` names in its metadata; returns how many were dropped.
     pub fn prune_sources(&mut self, doc: &Document) -> usize {
-        let used: BTreeSet<String> = doc
-            .nodes()
-            .values()
-            .flat_map(|n| n.metadata.values())
-            .filter_map(|v| v.strip_prefix(EMBED_SCHEME))
-            .filter(|m| m.starts_with(SOURCES_PREFIX))
-            .map(str::to_string)
-            .collect();
+        let used = referenced_sources(doc);
         let before = self.preserved.sources.len();
         self.preserved.sources.retain(|k, _| used.contains(k));
         before - self.preserved.sources.len()
@@ -252,6 +245,17 @@ fn bytes_of(v: &Value) -> Vec<u8> {
 }
 
 /// Encodes a project as `.fshot` bytes; the same project always gives the same bytes.
+/// Member paths of the kept sources that some node of `doc` names in its metadata (`fshot:sources/...`).
+pub fn referenced_sources(doc: &Document) -> BTreeSet<String> {
+    doc.nodes()
+        .values()
+        .flat_map(|n| n.metadata.values())
+        .filter_map(|v| v.strip_prefix(EMBED_SCHEME))
+        .filter(|m| m.starts_with(SOURCES_PREFIX))
+        .map(str::to_string)
+        .collect()
+}
+
 pub fn save_bytes(project: &Project, opts: &SaveOptions) -> Result<Vec<u8>> {
     encode(project, opts, true)
 }
@@ -302,14 +306,13 @@ pub(crate) fn encode(project: &Project, opts: &SaveOptions, strict: bool) -> Res
         Value::Array(data.materials.keys().map(|k| Value::from(k.raw().to_string())).collect()),
     );
     manifest.insert("textures".into(), Value::Array(embedded.iter().map(|m| Value::from(m.as_str())).collect()));
-    for (name, bytes) in &project.preserved.sources {
+    let used = referenced_sources(doc);
+    let sources: Vec<(&String, &Vec<u8>)> = project.preserved.sources.iter().filter(|(k, _)| used.contains(*k)).collect();
+    for (name, bytes) in &sources {
         check_source_member(name, bytes).map_err(|r| FormatError::member(name, r))?;
     }
-    if !project.preserved.sources.is_empty() {
-        manifest.insert(
-            "sources".into(),
-            Value::Array(project.preserved.sources.keys().map(|m| Value::from(m.as_str())).collect()),
-        );
+    if !sources.is_empty() {
+        manifest.insert("sources".into(), Value::Array(sources.iter().map(|(m, _)| Value::from(m.as_str())).collect()));
     }
     manifest.insert(
         "preview".into(),
@@ -340,7 +343,7 @@ pub(crate) fn encode(project: &Project, opts: &SaveOptions, strict: bool) -> Res
     for m in &embedded {
         add(&mut z, m, &project.textures[m])?;
     }
-    for (name, bytes) in &project.preserved.sources {
+    for (name, bytes) in &sources {
         add(&mut z, name, bytes)?;
     }
     if let Some(p) = &project.preview_png {

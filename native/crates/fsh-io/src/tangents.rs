@@ -35,7 +35,7 @@ impl Geometry for Corners<'_> {
 
     fn tex_coord(&self, face: usize, vert: usize) -> [f32; 2] {
         let t = self.m.uvs[0][self.v(face, vert)];
-        [t.x, 1.0 - t.y]
+        [t.x, t.y]
     }
 
     fn set_tangent(&mut self, t: Option<TangentSpace>, face: usize, vert: usize) {

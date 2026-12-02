@@ -316,7 +316,7 @@ impl Builder<'_> {
                         }
                         for (k, s) in sets.iter().enumerate() {
                             let t = s.vertex_uv[ix];
-                            out.uvs[k].push(Vec2::new(t.x as f32, 1.0 - t.y as f32));
+                            out.uvs[k].push(Vec2::new(t.x as f32, t.y as f32));
                         }
                         if has_c {
                             let c = mesh.vertex_color[ix];

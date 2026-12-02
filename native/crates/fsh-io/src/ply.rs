@@ -275,7 +275,7 @@ pub fn read_ply(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
                     m.colours.push(Vec4::new(c(cr), c(cg), c(cb), a.unwrap_or(1.0)));
                 }
                 if want_uv {
-                    uv.push(Vec2::new(g(tu), 1.0 - g(tv)));
+                    uv.push(Vec2::new(g(tu), g(tv)));
                 }
             }
             if is_face && list.len() >= 3 {

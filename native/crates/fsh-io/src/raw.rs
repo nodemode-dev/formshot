@@ -75,7 +75,8 @@ pub struct RawMesh {
     pub positions: Vec<Vec3>,
     /// Authored normals; empty when the file had none.
     pub normals: Vec<Vec3>,
-    /// UV sets, each one entry per vertex (glTF convention: v grows downwards).
+    /// UV sets, each one entry per vertex, v growing upwards (origin at the image's bottom left, row 0 of an image at
+    /// v = 1); glTF's downward v is flipped on read and on write.
     pub uvs: Vec<Vec<Vec2>>,
     /// Linear RGBA vertex colours; empty when absent.
     pub colours: Vec<Vec4>,

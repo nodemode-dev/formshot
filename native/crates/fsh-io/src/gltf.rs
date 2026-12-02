@@ -582,7 +582,7 @@ fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Wa
             if c != 2 || f.len() / 2 != n {
                 return malformed(format!("{mesh_name}: TEXCOORD_{set} must be VEC2 with one entry per vertex"));
             }
-            m.uvs.push(f.as_chunks::<2>().0.iter().map(|c| Vec2::new(c[0], c[1])).collect());
+            m.uvs.push(f.as_chunks::<2>().0.iter().map(|c| Vec2::new(c[0], 1.0 - c[1])).collect());
             set += 1;
         }
         if let Some(ci) = idx(attrs, "COLOR_0")? {

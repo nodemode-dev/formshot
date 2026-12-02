@@ -98,7 +98,7 @@ pub fn write_glb(scene: &RawScene) -> Result<Vec<u8>> {
             attrs.insert("NORMAL".into(), json!(bin.floats(&f, "VEC3", n, None)));
         }
         for (s, set) in m.uvs.iter().enumerate() {
-            let f: Vec<f32> = set.iter().flat_map(|p| [p.x, p.y]).collect();
+            let f: Vec<f32> = set.iter().flat_map(|p| [p.x, 1.0 - p.y]).collect();
             attrs.insert(format!("TEXCOORD_{s}"), json!(bin.floats(&f, "VEC2", n, None)));
         }
         if !m.colours.is_empty() {

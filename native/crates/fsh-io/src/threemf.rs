@@ -172,7 +172,7 @@ fn read_group(r: Node, part: &str, model: &mut Model, scene: &mut RawScene) -> R
         }
         "texture2dgroup" => {
             let tex = index(&r, "texid")?.ok_or_else(|| bad("no texid"))?;
-            let uvs = children(r, "tex2coord").map(|c| Ok(Vec2::new(num(&c, "u")?, 1.0 - num(&c, "v")?))).collect::<Result<_>>()?;
+            let uvs = children(r, "tex2coord").map(|c| Ok(Vec2::new(num(&c, "u")?, num(&c, "v")?))).collect::<Result<_>>()?;
             Group::Tex { tex, uvs }
         }
         "compositematerials" => {

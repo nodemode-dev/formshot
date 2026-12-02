@@ -99,7 +99,7 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
             "vt" => {
                 let u = nums::<1>(rest, "vt", line)?[0];
                 let v = rest.get(1).and_then(|t| t.parse::<f32>().ok()).unwrap_or(0.0);
-                tex.push(Vec2::new(u, 1.0 - v));
+                tex.push(Vec2::new(u, v));
             }
             "vn" => nor.push(Vec3::from(nums::<3>(rest, "vn", line)?)),
             "f" | "fo" => {

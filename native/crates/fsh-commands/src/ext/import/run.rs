@@ -1,5 +1,6 @@
 use super::options::ImportArgs;
 use super::source;
+use super::textures::Embeds;
 use crate::engine::{frame_values, has_parts, title_from, Engine, State};
 use crate::error::Result;
 use fsh_core::{DocKey, NodeId};
@@ -13,13 +14,17 @@ pub(crate) struct Prepared {
     pub path: PathBuf,
     pub cmd: Command,
     pub report: CleanReport,
+    pub textures: Embeds,
 }
 
 /// Reads, cleans and converts `path`; touches no document (`doc` only seeds the payload's keys).
 pub(crate) fn prepare(path: &Path, a: &ImportArgs, doc: &Document, watch: &Watch) -> Result<Prepared> {
     watch.set(Stage::Reading, 0.0);
     let mut raw = fsh_io::read_model(path, watch)?;
-    let report = fsh_io::clean(&mut raw, &a.clean, watch)?;
+    let mut report = fsh_io::clean(&mut raw, &a.clean, watch)?;
+    let textures = super::textures::embed(&mut raw, watch);
+    watch.poll(0)?;
+    report.warnings.extend(textures.warnings.iter().cloned());
     let roots = raw.nodes.iter().filter(|n| n.parent.is_none()).count();
     let mut cmd = fsh_io::to_import_command(&raw, doc, &a.place, watch)?;
     let mut whole = Vec::new();
@@ -35,7 +40,7 @@ pub(crate) fn prepare(path: &Path, a: &ImportArgs, doc: &Document, watch: &Watch
     kept.insert("units".into(), json!(report.unit.as_str()));
     kept.insert("up_axis".into(), json!(report.up_axis.as_str()));
     source::annotate(&mut cmd, path, &whole, Some(&Value::Object(kept).to_string()));
-    Ok(Prepared { path: path.to_path_buf(), cmd, report })
+    Ok(Prepared { path: path.to_path_buf(), cmd, report, textures })
 }
 
 pub(crate) fn payload_max_key(p: &ImportPayload) -> u64 {
@@ -78,8 +83,10 @@ pub(crate) fn report_json(report: &CleanReport) -> Value {
 }
 
 /// Applies a prepared import as one history group: the import, the root rename, framing.
-pub(crate) fn apply(engine: &Engine, st: &mut State, p: Prepared, a: &ImportArgs) -> Result<Value> {
+pub(crate) fn apply(engine: &Engine, st: &mut State, mut p: Prepared, a: &ImportArgs) -> Result<Value> {
     let path = p.path.as_path();
+    let textures_json = p.textures.json();
+    let new_textures = super::textures::keep(st, &mut p.textures.members);
     let was_empty = !has_parts(st.editor.document());
     let label = format!("Import {}", a.name.clone().unwrap_or_else(|| title_from(path)));
     st.editor.begin_group(&label);
@@ -123,9 +130,13 @@ pub(crate) fn apply(engine: &Engine, st: &mut State, p: Prepared, a: &ImportArgs
             return Err(e);
         }
     };
+    if new_textures {
+        super::textures::rebase_journal(st);
+    }
     let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
     reply["name"] = json!("file.import");
     reply["report"] = report_json(&p.report);
+    reply["textures"] = textures_json;
     reply["options"] = a.json();
     reply["source"] = json!(source::absolute(path).to_string_lossy());
     Ok(reply)

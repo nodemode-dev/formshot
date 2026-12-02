@@ -15,6 +15,7 @@ mod probe;
 mod reimport;
 mod run;
 mod source;
+mod textures;
 
 use options::ImportArgs;
 

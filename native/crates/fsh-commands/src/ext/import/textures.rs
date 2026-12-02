@@ -1,0 +1,171 @@
+use crate::engine::State;
+use fsh_format::{texture_member, EMBED_SCHEME, MAX_EMBED_TEXTURE_BYTES};
+use fsh_io::{RawScene, Watch, EMBEDDED_PREFIX};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// Image bytes an import brings into the project, and what happened to each texture the file names.
+#[derive(Default)]
+pub(crate) struct Embeds {
+    pub members: BTreeMap<String, Vec<u8>>,
+    pub embedded: Vec<Value>,
+    pub referenced: Vec<Value>,
+    pub missing: Vec<Value>,
+    pub skipped: Vec<Value>,
+    pub warnings: Vec<String>,
+}
+
+impl Embeds {
+    pub(crate) fn json(&self) -> Value {
+        json!({
+            "embedded": self.embedded,
+            "referenced": self.referenced,
+            "missing": self.missing,
+            "skipped": self.skipped,
+            "members": self.members.len(),
+            "bytes": self.members.values().map(Vec::len).sum::<usize>(),
+        })
+    }
+}
+
+/// Adds the members to the project kept beside the document; true when any was new.
+pub(crate) fn keep(st: &mut State, members: &mut BTreeMap<String, Vec<u8>>) -> bool {
+    let mut added = false;
+    for (name, bytes) in std::mem::take(members) {
+        if !st.kept.textures.contains_key(&name) {
+            st.kept.textures.insert(name, bytes);
+            added = true;
+        }
+    }
+    added
+}
+
+/// Starts the crash journal again on the current document so its origin carries newly kept textures (a recovered
+/// session would otherwise name members it does not hold).
+pub(crate) fn rebase_journal(st: &mut State) {
+    if st.editor.history().group_depth() > 0 {
+        return;
+    }
+    if let Some(j) = st.journal.as_mut() {
+        j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+    }
+}
+
+/// Picture formats the engine decodes, by content: the member extension.
+fn sniff(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("png")
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("jpg")
+    } else if b.starts_with(b"#?RADIANCE") || b.starts_with(b"#?RGBE") {
+        Some("hdr")
+    } else if b.starts_with(&[0x76, 0x2F, 0x31, 0x01]) {
+        Some("exr")
+    } else {
+        None
+    }
+}
+
+fn kind_of(b: &[u8]) -> &'static str {
+    if b.len() >= 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        "WebP"
+    } else if b.starts_with(&[0xAB, b'K', b'T', b'X', b' ', b'2', b'0']) {
+        "KTX2"
+    } else if b.starts_with(b"DDS ") {
+        "DDS"
+    } else if b.starts_with(b"GIF8") {
+        "GIF"
+    } else if b.starts_with(b"BM") {
+        "BMP"
+    } else if b.starts_with(b"II*\0") || b.starts_with(b"MM\0*") {
+        "TIFF"
+    } else {
+        "an unknown format"
+    }
+}
+
+fn file_name(uri: &str) -> String {
+    uri.rsplit(['/', '\\']).next().filter(|s| !s.is_empty()).unwrap_or(uri).to_string()
+}
+
+enum Outcome {
+    Embed(String),
+    Keep,
+    Drop,
+}
+
+/// Turns every texture of `raw` into an embedded project member (`fshot:textures/<sha256>.<ext>`) where it can:
+/// images inside the file and image files beside it that the engine decodes and that hold at most 256 MiB. Larger
+/// files keep their path, files that cannot be found keep their reference (the slot shows its fallback), and
+/// images in formats the engine does not read are dropped with their slots.
+pub(crate) fn embed(raw: &mut RawScene, watch: &Watch) -> Embeds {
+    let mut out = Embeds::default();
+    let mut done: BTreeMap<String, Outcome> = BTreeMap::new();
+    for i in 0..raw.textures.len() {
+        if watch.is_cancelled() {
+            break;
+        }
+        let uri = raw.textures[i].uri.clone();
+        if uri.is_empty() || uri.starts_with(EMBED_SCHEME) {
+            continue;
+        }
+        if !done.contains_key(&uri) {
+            let outcome = resolve(raw, &uri, &mut out);
+            done.insert(uri.clone(), outcome);
+        }
+        match &done[&uri] {
+            Outcome::Embed(path) => raw.textures[i].uri = path.clone(),
+            Outcome::Keep => {}
+            Outcome::Drop => raw.textures[i].uri = String::new(),
+        }
+    }
+    raw.images.clear();
+    out
+}
+
+fn resolve(raw: &RawScene, uri: &str, out: &mut Embeds) -> Outcome {
+    let (name, bytes) = if uri.starts_with(EMBEDDED_PREFIX) {
+        let Some(img) = raw.image_of(uri) else {
+            out.skipped.push(json!({"name": uri, "reason": "the image is not in the file"}));
+            return Outcome::Drop;
+        };
+        if img.bytes.len() > MAX_EMBED_TEXTURE_BYTES {
+            out.warnings.push(format!("{}: an image inside the file holds more than 256 MiB and was not kept", img.name));
+            out.skipped.push(json!({"name": img.name, "reason": "larger than 256 MiB", "bytes": img.bytes.len()}));
+            return Outcome::Drop;
+        }
+        (img.name.clone(), std::borrow::Cow::Borrowed(img.bytes.as_slice()))
+    } else {
+        let path = Path::new(uri);
+        let len = match std::fs::metadata(path) {
+            Ok(m) if path.is_absolute() && m.is_file() => m.len(),
+            _ => {
+                out.missing.push(json!({"name": file_name(uri), "path": uri}));
+                return Outcome::Keep;
+            }
+        };
+        if len > MAX_EMBED_TEXTURE_BYTES as u64 {
+            out.warnings.push(format!("{}: larger than 256 MiB, so it is referenced by its path and not kept in the project", file_name(uri)));
+            out.referenced.push(json!({"name": file_name(uri), "path": uri, "bytes": len}));
+            return Outcome::Keep;
+        }
+        match std::fs::read(path) {
+            Ok(b) => (file_name(uri), std::borrow::Cow::Owned(b)),
+            Err(e) => {
+                out.missing.push(json!({"name": file_name(uri), "path": uri, "reason": e.to_string()}));
+                return Outcome::Keep;
+            }
+        }
+    };
+    let Some(ext) = sniff(&bytes) else {
+        let kind = kind_of(&bytes);
+        out.warnings.push(format!("{name}: {kind} images are not read by the engine; the texture was skipped"));
+        out.skipped.push(json!({"name": name, "reason": format!("{kind} is not a format the engine reads")}));
+        return Outcome::Drop;
+    };
+    let Some(member) = texture_member(&bytes, ext) else { return Outcome::Drop };
+    out.embedded.push(json!({"name": name, "member": member, "bytes": bytes.len(), "format": ext}));
+    out.members.entry(member.clone()).or_insert_with(|| bytes.into_owned());
+    Outcome::Embed(format!("{EMBED_SCHEME}{member}"))
+}

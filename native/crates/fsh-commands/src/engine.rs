@@ -103,7 +103,7 @@ pub(crate) struct State {
     device: String,
     last_reset: &'static str,
     last_region: Option<RegionReset>,
-    journal: Option<CrashJournal>,
+    pub(crate) journal: Option<CrashJournal>,
     pub(crate) jobs: crate::ext::import::Jobs,
 }
 

@@ -50,6 +50,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("render.interaction", Nothing, false, false, "Tell the engine whether the camera is moving: while active the preview adds 1-sample passes at reduced resolution (regime moving), then refines and settles at full resolution. Returns render.status."),
     cmd("render.devices", Nothing, false, true, "Render engines this machine offers: {devices: [{id, name, kind, backend, ray_query, available, reason?}], current, active}. current is the selected device, active the one drawing now."),
     cmd("render.set_device", Full, false, false, "Choose the engine for preview and final renders by id (cpu, gpu for the best adapter, gpu:<n>) for this session only, never saved in the project. A GPU that is unavailable, refuses the scene or fails falls back to the CPU with a note (also in render.status and render.still); a failed device is not retried this session."),
+    cmd("render.region", Nothing, false, false, "Limit progressive passes and convergence statistics (samples, min and max samples, converged fraction) to a rectangle given as fractions of the image, or clear it with clear: true; samples are kept and the whole picture is still developed. The region stays for the session and follows device changes. GPU devices apply it; the CPU path tracer answers with region_note (not supported on this device yet) and keeps rendering the whole image. Returns render.status with applied."),
     cmd("render.viewport", Nothing, false, false, "Viewport preferences for this session: quality (smooth, balanced, sharp) or budget_ms sets the time an interaction pass aims at (16, 33, 66 ms); adaptive turns adaptive sampling on or off while refining. Returns render.status."),
     cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
     cmd("view.pick", Nothing, false, true, "The visible part under a viewport pixel through the active camera: {node, distance, point, normal, locked}; node is null on a miss. Locked parts are picked and report locked true."),
@@ -164,6 +165,16 @@ pub(crate) fn engine_schema(name: &str) -> Value {
         "view.bounds" => obj(vec![("nodes", id_list())], &[]),
         "file.recover" => obj(vec![("session", s("Session id from file.recover_list"))], &["session"]),
         "render.interaction" => obj(vec![("active", b("True while the camera is being moved, false when it stops"))], &["active"]),
+        "render.region" => obj(
+            vec![
+                ("x", json!({"type": "number", "minimum": 0, "maximum": 1, "description": "Left edge as a fraction of the image width"})),
+                ("y", json!({"type": "number", "minimum": 0, "maximum": 1, "description": "Top edge as a fraction of the image height"})),
+                ("width", json!({"type": "number", "minimum": 0, "maximum": 1, "description": "Width as a fraction of the image width"})),
+                ("height", json!({"type": "number", "minimum": 0, "maximum": 1, "description": "Height as a fraction of the image height"})),
+                ("clear", b("Remove the region: passes cover the whole image again")),
+            ],
+            &[],
+        ),
         "render.set_device" => obj(vec![("id", s("Device id from render.devices: cpu, gpu (the best adapter) or gpu:<n>"))], &["id"]),
         "render.viewport" => obj(
             vec![

@@ -26,6 +26,9 @@ pub(crate) trait PreviewRenderer: Send {
     fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset>;
     /// Turns adaptive sampling on or off (the worker turns it on for refining at full resolution only).
     fn set_adaptive(&mut self, on: bool);
+    /// Limits passes and convergence statistics to a rectangle given as fractions of the image (x, y, width,
+    /// height), or lifts the limit with `None`; keeps samples. An engine that cannot says why.
+    fn set_region(&mut self, rect: Option<[f32; 4]>) -> std::result::Result<(), String>;
     /// Moves the camera; resets accumulation.
     fn update_camera(&mut self, camera: &RenderCamera);
     /// Changes exposure and tone map; keeps samples.
@@ -139,6 +142,24 @@ pub(crate) fn open(id: &str, snapshot: Arc<RenderSnapshot>, env: Option<EnvImage
         }
     }
     Ok(Opened { renderer: cpu(snapshot, env, threads)?, note: None })
+}
+
+/// The note of an engine without render regions.
+pub(crate) const NO_REGION: &str = "render regions are not supported on this device yet";
+
+/// Output pixels covered by a region given as fractions of a `width` x `height` image (at least one pixel).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn region_pixels(rect: [f32; 4], width: u32, height: u32) -> fsh_render_cpu::PixelRect {
+    let [x, y, w, h] = rect;
+    let edge = |v: f32, full: u32, up: bool| {
+        let p = v.clamp(0.0, 1.0) as f64 * full as f64;
+        (if up { p.ceil() } else { p.floor() }) as u32
+    };
+    let x0 = edge(x, width, false).min(width.saturating_sub(1));
+    let y0 = edge(y, height, false).min(height.saturating_sub(1));
+    let x1 = edge(x + w, width, true).clamp(x0 + 1, width.max(1));
+    let y1 = edge(y + h, height, true).clamp(y0 + 1, height.max(1));
+    fsh_render_cpu::PixelRect { x0, y0, x1, y1 }
 }
 
 /// The CPU path tracer as a preview renderer.
@@ -256,6 +277,13 @@ impl PreviewRenderer for CpuPreview {
     fn set_adaptive(&mut self, on: bool) {
         if self.r.adaptive().enabled != on {
             self.r.set_adaptive(AdaptiveSettings { enabled: on, ..AdaptiveSettings::default() });
+        }
+    }
+
+    fn set_region(&mut self, rect: Option<[f32; 4]>) -> std::result::Result<(), String> {
+        match rect {
+            None => Ok(()),
+            Some(_) => Err(NO_REGION.into()),
         }
     }
 

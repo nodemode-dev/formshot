@@ -165,6 +165,8 @@ struct Shared {
     failed: Mutex<Failed>,
     note: Mutex<Option<String>>,
     live: Mutex<Option<Live>>,
+    region: Mutex<Option<[f32; 4]>>,
+    region_note: Mutex<Option<String>>,
     threads: usize,
 }
 
@@ -246,7 +248,18 @@ fn install(shared: &Shared, g: &mut Slot, r: Slot) {
     shared.present.store(r.is_some(), Ordering::SeqCst);
     *lock(&shared.engine) = r.as_deref().map(|r| (r.device().to_string(), r.backend().to_string()));
     *g = r;
+    apply_region(shared, g);
     new_job(shared, g);
+}
+
+/// Gives the installed renderer the session's render region and keeps why it could not take it.
+fn apply_region(shared: &Shared, g: &mut Slot) {
+    let region = *lock(&shared.region);
+    let note = match g.as_deref_mut() {
+        Some(r) => r.set_region(region).err().map(|e| format!("{e} ({})", r.device())),
+        None => None,
+    };
+    *lock(&shared.region_note) = note;
 }
 
 /// Replaces a failed GPU renderer by the CPU path tracer on the same scene, remembering a device failure for the
@@ -554,6 +567,8 @@ impl RenderControl {
             failed: Mutex::new(Failed::new()),
             note: Mutex::new(None),
             live: Mutex::new(None),
+            region: Mutex::new(None),
+            region_note: Mutex::new(None),
             threads,
         });
         let worker = if threaded {
@@ -790,6 +805,29 @@ impl RenderControl {
             }
         }
         self.shared.wake.notify_all();
+    }
+
+    /// Limits progressive passes and convergence statistics to a rectangle (fractions of the image: x, y, width,
+    /// height) on every renderer of this session, or lifts the limit with `None`; samples are kept. Returns why the
+    /// renderer in use cannot do it, if it cannot.
+    pub fn set_region(&self, rect: Option<[f32; 4]>) -> Option<String> {
+        *lock(&self.shared.region) = rect;
+        let mut held = self.hold();
+        if let Some(g) = held.guard.as_mut() {
+            apply_region(&self.shared, g);
+        }
+        held.redevelop();
+        drop(held);
+        let note = lock(&self.shared.region_note).clone();
+        let mut c = lock(&self.shared.ctl);
+        c.converged = false;
+        self.shared.wake.notify_all();
+        note
+    }
+
+    /// The session's render region and why the renderer in use does not apply it, if it does not.
+    pub fn region(&self) -> (Option<[f32; 4]>, Option<String>) {
+        (*lock(&self.shared.region), lock(&self.shared.region_note).clone())
     }
 
     /// Device id and backend of the installed renderer, if any (never waits for a pass).

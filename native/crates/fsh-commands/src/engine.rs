@@ -851,6 +851,30 @@ impl Engine {
                 self.render.set_viewport(budget, get_bool(args, "adaptive"));
                 Ok(self.status(st))
             }
+            "render.region" => {
+                let rect = if get_bool(args, "clear").unwrap_or(false) {
+                    None
+                } else {
+                    let need = |k: &str| {
+                        get_f32(args, k)?
+                            .filter(|v| v.is_finite())
+                            .ok_or_else(|| EngineError::args(format!("render.region needs {k} (a fraction of the image), or clear: true")))
+                    };
+                    let (x, y) = (need("x")?.clamp(0.0, 1.0), need("y")?.clamp(0.0, 1.0));
+                    let (w, h) = (need("width")?.clamp(0.0, 1.0 - x), need("height")?.clamp(0.0, 1.0 - y));
+                    if w <= 0.0 || h <= 0.0 {
+                        return Err(EngineError::args("render.region needs a width and height above 0"));
+                    }
+                    Some([x, y, w, h])
+                };
+                let note = self.render.set_region(rect);
+                st.png_cache = None;
+                let mut v = self.status(st);
+                v["ok"] = json!(true);
+                v["change"] = json!("none");
+                v["applied"] = json!(rect.is_none() || note.is_none());
+                Ok(v)
+            }
             "render.devices" => {
                 let list: Vec<Value> = device::devices(st.threads, &self.render.failed()).iter().map(device::DeviceInfo::json).collect();
                 let active = self.render.engine().map(|(d, _)| d).unwrap_or_else(|| st.device.clone());
@@ -1086,6 +1110,17 @@ impl Engine {
             v["min_samples"] = json!(l.min_samples);
             v["max_samples"] = json!(l.max_samples);
             v["converged_fraction"] = crate::util::num(l.converged);
+        }
+        let (region, region_note) = self.render.region();
+        v["region"] = match region {
+            Some([x, y, w, h]) => json!({
+                "x": crate::util::num(x), "y": crate::util::num(y), "width": crate::util::num(w), "height": crate::util::num(h),
+                "active": region_note.is_none(),
+            }),
+            None => Value::Null,
+        };
+        if let Some(n) = region_note.filter(|_| region.is_some()) {
+            v["region_note"] = json!(n);
         }
         if let Some(n) = self.render.note() {
             v["note"] = json!(n);

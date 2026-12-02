@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
-    use crate::device::{fallback_note, DeviceInfo, Failed, PreviewRenderer, RegionReset, REFUSED};
+    use crate::device::{fallback_note, region_pixels, DeviceInfo, Failed, PreviewRenderer, RegionReset, REFUSED};
     use crate::error::{EngineError, Result};
     use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Stats};
     use fsh_render_gpu::{AdapterReport, ContextOptions, GpuContext, GpuError, GpuRenderer, LimitsReport, Refusal, Refusals, RendererOptions};
@@ -151,7 +151,7 @@ mod native {
             return Err(refused_note(id, &why));
         }
         let backend = r.context().report().backend.clone();
-        Ok(Box::new(GpuPreview { r, id: id.to_string(), backend, snapshot, camera: None, style: None, env, stop: None }))
+        Ok(Box::new(GpuPreview { r, id: id.to_string(), backend, snapshot, camera: None, style: None, env, stop: None, region: None }))
     }
 
     struct GpuPreview {
@@ -163,6 +163,7 @@ mod native {
         style: Option<ImageStyle>,
         env: Option<EnvImage>,
         stop: Option<(&'static str, String)>,
+        region: Option<[f32; 4]>,
     }
 
     fn render_error(e: GpuError) -> EngineError {
@@ -207,6 +208,9 @@ mod native {
                 Ok(Err(e)) => self.stop = Some((FAILED, e.to_string())),
                 Err(_) => self.stop = Some((FAILED, "the GPU driver stopped with an internal error".into())),
             }
+            if self.region.is_some() {
+                let _ = self.set_region(self.region);
+            }
             Ok(())
         }
 
@@ -244,6 +248,13 @@ mod native {
             }
             let settings = AdaptiveSettings { enabled: on, ..AdaptiveSettings::default() };
             let _ = self.guarded(|r| r.set_adaptive(settings));
+        }
+
+        fn set_region(&mut self, rect: Option<[f32; 4]>) -> std::result::Result<(), String> {
+            self.region = rect;
+            let px = rect.map(|q| region_pixels(q, self.r.width(), self.r.height()));
+            self.r.set_region(px);
+            Ok(())
         }
 
         fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {

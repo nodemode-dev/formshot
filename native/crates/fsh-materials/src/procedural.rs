@@ -1,3 +1,4 @@
+mod cells;
 mod common;
 mod noise;
 
@@ -96,6 +97,7 @@ pub fn procedural(kind: ProcKind, output: u32, args: &[[f32; 4]]) -> [f32; 4] {
     match kind {
         ProcKind::Noise => noise::noise(output, at),
         ProcKind::Fbm => noise::fbm(output, at),
+        ProcKind::Voronoi => cells::voronoi(output, at),
         _ => match kind.outputs().get(output as usize) {
             Some(ProcOutput::Value) | Some(ProcOutput::Colour) => [0.5, 0.5, 0.5, 1.0],
             Some(ProcOutput::Vector) => at(0),

@@ -2,8 +2,10 @@
 //! JSON-lines protocol, opens STEP and IGES files, tessellates them and returns an `fsh_io::RawScene`.
 //! Native only: the engine never downloads the worker, the service or `setup/cad_worker` does.
 
+mod client;
 mod error;
 mod locate;
 
+pub use client::{Hello, Worker, MAX_LINE, PROTOCOL};
 pub use error::{CadError, Result};
 pub use locate::{cache_dir, installed, locate, workers_dir, Located, Origin, CACHE_ENV, PROGRAM, WORKER_ENV};

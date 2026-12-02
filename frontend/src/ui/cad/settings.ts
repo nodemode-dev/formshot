@@ -22,7 +22,7 @@ export function settingsPage(host: HTMLElement): () => void {
 <div><dt>Status</dt><dd data-f="state"><span class="fsh-cad-dot"></span><span class="fsh-cad-state-text"></span></dd></div>
 <div><dt>Version</dt><dd data-f="version" class="fsh-tabular" data-no-i18n></dd></div>
 <div><dt>Program</dt><dd data-f="path" class="fsh-cad-path fsh-selectable" data-no-i18n></dd></div>
-<div><dt>Found</dt><dd data-f="origin"></dd></div>
+<div><dt>Found in</dt><dd data-f="origin"></dd></div>
 <div><dt>This computer</dt><dd data-f="platform" class="fsh-tabular" data-no-i18n></dd></div>
 <div><dt>Published</dt><dd data-f="published" class="fsh-tabular" data-no-i18n></dd></div>
 </dl>

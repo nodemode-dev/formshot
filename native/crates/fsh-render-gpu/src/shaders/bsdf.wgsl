@@ -750,3 +750,288 @@ fn bsdf_eval_ctx(b: Bsdf, c: ptr<function, BsdfCtx>, wi_in: vec3<f32>) -> BsdfEv
     }
     return BsdfEval(vec3<f32>(0.0), 0.0);
 }
+
+struct LobePick {
+    i: u32,
+    u: f32,
+}
+
+fn pick_lobe(c: ptr<function, BsdfCtx>, u_in: f32) -> LobePick {
+    var u = 0.0;
+    if (finite_f32(u_in)) {
+        u = clamp(u_in, 0.0, ONE_MINUS_EPSILON);
+    }
+    var acc = 0.0;
+    var last = NONE;
+    for (var i = 0u; i < L_COUNT; i++) {
+        let p = (*c).sel[i];
+        if (p <= 0.0) {
+            continue;
+        }
+        last = i;
+        if (u < acc + p) {
+            return LobePick(i, clamp((u - acc) / p, 0.0, ONE_MINUS_EPSILON));
+        }
+        acc += p;
+    }
+    return LobePick(last, ONE_MINUS_EPSILON);
+}
+
+fn unit_sample(v: f32) -> f32 {
+    if (finite_f32(v)) {
+        return clamp(v, 0.0, ONE_MINUS_EPSILON);
+    }
+    return 0.5;
+}
+
+fn sample_lobe(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32, ur: f32, u: vec2<f32>) -> Normalized {
+    let wo = (*c).wo;
+    switch i {
+        case 0u: {
+            return Normalized(uniform_hemisphere(u), true);
+        }
+        case 1u: {
+            return Normalized(reflect_about(wo, ggx_sample_visible(b.coat, wo, u)), true);
+        }
+        case 2u: {
+            if (ur < (*c).ms_p) {
+                return Normalized(cosine_hemisphere(u), true);
+            }
+            return Normalized(reflect_about(wo, ggx_sample_visible(b.spec, wo, u)), true);
+        }
+        case 3u: {
+            return Normalized(reflect_about(wo, ggx_sample_visible(b.spec, wo, u)), true);
+        }
+        case 4u: {
+            let m = ggx_sample_visible(b.spec, wo, u);
+            if (b.thin) {
+                let r = reflect_about(wo, m);
+                return Normalized(vec3<f32>(r.x, r.y, -r.z), true);
+            }
+            let t = refract_dir(wo, m, (*c).eta);
+            if (t.ok) {
+                return Normalized(t.v, t.v.z < 0.0);
+            }
+            let r = reflect_about(wo, m);
+            return Normalized(r, r.z > 0.0);
+        }
+        default: {
+            return Normalized(cosine_hemisphere(u), true);
+        }
+    }
+}
+
+struct DeltaSample {
+    wl: vec3<f32>,
+    f: vec3<f32>,
+    trans: bool,
+    ok: bool,
+}
+
+fn sample_delta(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32) -> DeltaSample {
+    let wo = (*c).wo;
+    let mirror = vec3<f32>(-wo.x, -wo.y, wo.z);
+    switch i {
+        case 1u: {
+            return DeltaSample(mirror, vec3<f32>(fresnel_dielectric(wo.z, b.coat_eta)), false, true);
+        }
+        case 2u: {
+            return DeltaSample(mirror, f82_eval(b.f82, wo.z), false, true);
+        }
+        case 3u: {
+            return DeltaSample(mirror, vec3<f32>(spec_fresnel(c, wo.z)), false, true);
+        }
+        case 4u: {
+            let eta = (*c).eta;
+            let f = 1.0 - fresnel_dielectric(wo.z, eta);
+            if (b.thin || abs(eta - 1.0) < BSDF_ETA_PASS) {
+                return DeltaSample(-wo, vec3<f32>(f), true, true);
+            }
+            let t = refract_dir(wo, vec3<f32>(0.0, 0.0, 1.0), eta);
+            return DeltaSample(t.v, vec3<f32>(f / (eta * eta)), true, t.ok);
+        }
+        default: {
+            return DeltaSample(vec3<f32>(0.0), vec3<f32>(0.0), false, false);
+        }
+    }
+}
+
+fn bsdf_no_sample() -> BsdfSample {
+    return BsdfSample(vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0u, 1.0, 0u);
+}
+
+fn bsdf_sample_ctx(b: Bsdf, c: ptr<function, BsdfCtx>, u_lobe: f32, u_in: vec2<f32>) -> BsdfSample {
+    if (!(*c).ok) {
+        return bsdf_no_sample();
+    }
+    let pk = pick_lobe(c, u_lobe);
+    if (pk.i == NONE) {
+        return bsdf_no_sample();
+    }
+    let i = pk.i;
+    let u = vec2<f32>(unit_sample(u_in.x), unit_sample(u_in.y));
+    if (ctx_delta(c, i)) {
+        let d = sample_delta(b, c, i);
+        if (!d.ok) {
+            return bsdf_no_sample();
+        }
+        let wn = try_normalize(to_world((*c).frame, d.wl));
+        if (!wn.ok) {
+            return bsdf_no_sample();
+        }
+        let wi = wn.v;
+        let side = dot3((*c).ng, wi);
+        if ((d.trans && side >= 0.0) || (!d.trans && side <= 0.0)) {
+            return bsdf_no_sample();
+        }
+        let p = (*c).sel[i];
+        let weight = (*c).w[i] * d.f / p;
+        if (!finite_v3(weight) || is_black3(weight)) {
+            return bsdf_no_sample();
+        }
+        var flags = LOBE_DELTA | LOBE_REFLECTION;
+        var eta = 1.0;
+        if (d.trans) {
+            flags = LOBE_DELTA | LOBE_TRANSMISSION;
+            if (!b.thin) {
+                eta = (*c).eta;
+            }
+        }
+        return BsdfSample(wi, weight, p, flags, eta, 1u);
+    }
+    let s = sample_lobe(b, c, i, pk.u, u);
+    if (!s.ok) {
+        return bsdf_no_sample();
+    }
+    let wl = s.v;
+    let tir_ok = i == L_SPEC_T && !b.thin && wl.z > 0.0;
+    if (!tir_ok && ((i == L_SPEC_T && !(wl.z < 0.0)) || (i != L_SPEC_T && !(wl.z > 0.0)))) {
+        return bsdf_no_sample();
+    }
+    let wn = try_normalize(to_world((*c).frame, wl));
+    if (!wn.ok) {
+        return bsdf_no_sample();
+    }
+    let wi = wn.v;
+    let e = bsdf_eval_ctx(b, c, wi);
+    if (!(e.pdf > 0.0) || !finite_f32(e.pdf) || !finite_v3(e.value) || is_black3(e.value)) {
+        return bsdf_no_sample();
+    }
+    let trans = dot3((*c).ng, wi) < 0.0;
+    var flags = LOBE_GLOSSY;
+    if (i == L_DIFFUSE) {
+        flags = LOBE_DIFFUSE;
+    }
+    var eta = 1.0;
+    if (trans) {
+        flags |= LOBE_TRANSMISSION;
+        if (!b.thin) {
+            eta = (*c).eta;
+        }
+    } else {
+        flags |= LOBE_REFLECTION;
+    }
+    return BsdfSample(wi, e.value / e.pdf, e.pdf, flags, eta, 1u);
+}
+
+fn bsdf_inputs(material_index: u32) -> BsdfInputs {
+    let m = materials[material_index];
+    return BsdfInputs(
+        m.base_color,
+        m.base_weight,
+        m.specular_color,
+        m.base_metalness,
+        m.transmission_color,
+        m.base_diffuse_roughness,
+        m.coat_color,
+        m.specular_weight,
+        m.fuzz_color,
+        m.specular_roughness,
+        m.emission,
+        m.specular_ior,
+        m.specular_anisotropy,
+        m.transmission_weight,
+        m.coat_weight,
+        m.coat_roughness,
+        m.coat_ior,
+        m.fuzz_weight,
+        m.fuzz_roughness,
+        m.opacity,
+        m.thin_walled,
+        m.eta,
+    );
+}
+
+fn bsdf_eval(m: BsdfInputs, f: ShadingFrame, eta: f32, wo: vec3<f32>, wi: vec3<f32>) -> BsdfEval {
+    let b = bsdf_new(m, f, eta);
+    var c = bsdf_prepare(b, wo);
+    if (!c.ok) {
+        return BsdfEval(vec3<f32>(0.0), 0.0);
+    }
+    return bsdf_eval_ctx(b, &c, wi);
+}
+
+fn bsdf_pdf(m: BsdfInputs, f: ShadingFrame, eta: f32, wo: vec3<f32>, wi: vec3<f32>) -> f32 {
+    return bsdf_eval(m, f, eta, wo, wi).pdf;
+}
+
+fn bsdf_sample(m: BsdfInputs, f: ShadingFrame, eta: f32, wo: vec3<f32>, u_lobe: f32, u: vec2<f32>) -> BsdfSample {
+    let b = bsdf_new(m, f, eta);
+    var c = bsdf_prepare(b, wo);
+    return bsdf_sample_ctx(b, &c, u_lobe, u);
+}
+
+fn bsdf_albedo_built(b: Bsdf, wo: vec3<f32>) -> vec3<f32> {
+    var c = bsdf_prepare(b, wo);
+    if (!c.ok) {
+        return vec3<f32>(0.0);
+    }
+    var s = vec3<f32>(0.0);
+    for (var i = 0u; i < L_COUNT; i++) {
+        s += c.w[i] * c.a[i];
+    }
+    return non_negative3(s);
+}
+
+fn bsdf_albedo(m: BsdfInputs, f: ShadingFrame, wo: vec3<f32>) -> vec3<f32> {
+    return bsdf_albedo_built(bsdf_new(m, f, m.eta), wo);
+}
+
+fn bsdf_emitted_built(b: Bsdf, wo: vec3<f32>) -> vec3<f32> {
+    if (is_black3(b.emission)) {
+        return vec3<f32>(0.0);
+    }
+    let c = bsdf_prepare(b, wo);
+    if (c.ok && (c.front || b.thin)) {
+        return b.emission * c.above;
+    }
+    return vec3<f32>(0.0);
+}
+
+fn bsdf_emitted(m: BsdfInputs, f: ShadingFrame, eta: f32, wo: vec3<f32>) -> vec3<f32> {
+    if (is_black3(m.emission)) {
+        return vec3<f32>(0.0);
+    }
+    return bsdf_emitted_built(bsdf_new(m, f, eta), wo);
+}
+
+fn bsdf_emission(m: BsdfInputs) -> vec3<f32> {
+    return m.emission;
+}
+
+fn bsdf_opacity(m: BsdfInputs) -> f32 {
+    return m.opacity;
+}
+
+fn bsdf_is_delta_only(m: BsdfInputs, f: ShadingFrame, eta: f32) -> bool {
+    return bsdf_built_delta_only(bsdf_new(m, f, eta));
+}
+
+fn bsdf_relative_ior(m: BsdfInputs, exterior_ior: f32, entering: bool) -> f32 {
+    var ext = 1.0;
+    if (finite_f32(exterior_ior) && exterior_ior > 0.0) {
+        ext = exterior_ior;
+    }
+    let eta = m.specular_ior / ext;
+    return select(1.0 / eta, eta, entering);
+}

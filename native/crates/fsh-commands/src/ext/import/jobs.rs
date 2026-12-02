@@ -15,7 +15,7 @@ const KEEP_FINISHED: usize = 64;
 const STALE: &str = "the document changed (file.new, file.open, file.close or file.recover) while the job ran; nothing was applied";
 
 enum Work {
-    Mesh(Prepared),
+    Mesh(Box<Prepared>),
     Cad(crate::ext::cad::Prepared),
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn start(st: &mut State, path: PathBuf, args: ImportArgs) -> Result<u
             let r = if crate::ext::cad::is_cad(&path) {
                 crate::ext::cad::prepare(&path, &cad_args(&args), &watch).map(Work::Cad)
             } else {
-                run::prepare(&path, &args, &Document::default(), &watch).map(Work::Mesh)
+                run::prepare(&path, &args, &Document::default(), &watch).map(|p| Work::Mesh(Box::new(p)))
             };
             if r.is_ok() {
                 watch.set(Stage::Done, 1.0);
@@ -171,7 +171,7 @@ pub(crate) fn pump(engine: &Engine, st: &mut State) {
             JobState::Stale
         } else {
             let applied = r.and_then(|w| match w {
-                Work::Mesh(p) => run::apply(engine, st, p, &args),
+                Work::Mesh(p) => run::apply(engine, st, *p, &args),
                 Work::Cad(p) => crate::ext::cad::apply(engine, st, p, &cad_args(&args), args.frame),
             });
             match applied {

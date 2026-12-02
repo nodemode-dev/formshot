@@ -115,7 +115,14 @@ pub(crate) fn reread(path: &Path, stored: &Value, doc: &fsh_scene::Document, top
 
 /// Keeps a CAD source in the project and the crash journal; true when kept.
 pub(crate) fn keep_source(st: &mut State, source: Option<(Vec<u8>, String)>) -> bool {
-    native::keep_source(st, source)
+    let kept = match source {
+        Some((bytes, ext)) => st.kept.keep_source(bytes, &ext).is_ok(),
+        None => false,
+    };
+    if kept {
+        st.note_sources();
+    }
+    kept
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -316,18 +323,6 @@ mod native {
         Ok((cmd, reference))
     }
 
-    /// Keeps a CAD source in the project (and the crash journal); true when it is kept.
-    pub(crate) fn keep_source(st: &mut State, source: Option<(Vec<u8>, String)>) -> bool {
-        let kept = match source {
-            Some((bytes, ext)) => st.kept.keep_source(bytes, &ext).is_ok(),
-            None => false,
-        };
-        if kept {
-            st.note_sources();
-        }
-        kept
-    }
-
     /// The `scene.import` a re-import compares against the document: the file read again with the import's stored
     /// options, tagged like an import; also the source bytes to keep when the re-import applies.
     pub(crate) fn reread(path: &Path, stored: &Value, doc: &fsh_scene::Document, top: NodeId) -> Result<super::Reread> {
@@ -382,7 +377,7 @@ mod native {
                 return Err(e);
             }
         };
-        let kept = keep_source(st, p.source);
+        let kept = super::keep_source(st, p.source);
         let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
         reply["name"] = json!("file.import");
         reply["report"] = json!({
@@ -679,10 +674,6 @@ mod native {
 
     pub(super) fn reread(_path: &Path, _stored: &Value, _doc: &fsh_scene::Document, _top: fsh_core::NodeId) -> Result<super::Reread> {
         Err(IoError::Unsupported(NO_WORKER.into()).into())
-    }
-
-    pub(super) fn keep_source(_st: &mut State, _source: Option<(Vec<u8>, String)>) -> bool {
-        false
     }
 
     pub(super) fn retessellate(_engine: &Engine, _st: &mut State, _args: &Value) -> Result<Value> {

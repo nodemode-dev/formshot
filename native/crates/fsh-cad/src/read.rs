@@ -131,6 +131,7 @@ struct Body {
     def: String,
     bbox: Option<[f64; 6]>,
     face_rgb: Vec<Option<[f32; 3]>>,
+    faces: usize,
 }
 
 fn rgb_of(v: &Value) -> Option<[f32; 3]> {
@@ -182,6 +183,7 @@ fn parse_bodies(reply: &Value) -> Result<Vec<Body>> {
                 .unwrap_or_default(),
             def: text(b.get("def")),
             bbox: b.get("summary").and_then(|s| s.get("bbox")).and_then(bbox_of),
+            faces: b.pointer("/summary/faces").and_then(Value::as_u64).unwrap_or(0) as usize,
             face_rgb: b
                 .get("face_rgb")
                 .and_then(Value::as_array)
@@ -433,6 +435,64 @@ fn tessellate(worker: &mut Worker, id: &str, linear: f64, angular: f64, out: &Pa
     Err(CadError::Worker("the tessellation stayed too fine".into()))
 }
 
+fn synthetic_name(name: &str, index: usize) -> bool {
+    name.is_empty() || name.rsplit_once(' ').is_some_and(|(_, n)| n == (index + 1).to_string())
+}
+
+/// The worker's XDE read gives IGES bodies no colour and numbered names. When the file's manifold solids match the
+/// bodies one to one (same count, directory order), their colours and names are taken from the file; otherwise a
+/// note says why not.
+fn iges_colours(path: &Path, bodies: &mut [Body]) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let h = crate::scan::iges(&bytes);
+    if h.solids.iter().all(|s| s.rgb.is_none() && s.name.is_empty()) {
+        return None;
+    }
+    if h.solids.len() != bodies.len() {
+        return Some(format!(
+            "the IGES file has {} solids for {} bodies, so its colours and names could not be matched and were left out",
+            h.solids.len(),
+            bodies.len()
+        ));
+    }
+    for (i, (b, s)) in bodies.iter_mut().zip(h.solids).enumerate() {
+        b.rgb = s.rgb;
+        if synthetic_name(&b.name, i) && !s.name.is_empty() {
+            b.name = s.name;
+        }
+    }
+    None
+}
+
+const FACE_COLOUR_SCAN_BYTES: u64 = 256 << 20;
+
+/// The worker reports one colour per body. A STEP file that styles single faces has them read here: each body takes
+/// the face colours of the one manifold solid with its face count (the worker numbers faces in shell order). Bodies
+/// whose face count several differently coloured solids share keep their body colour, and a note says so.
+fn step_face_colours(path: &Path, bodies: &mut [Body]) -> Option<String> {
+    if std::fs::metadata(path).ok()?.len() > FACE_COLOUR_SCAN_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let solids = crate::scan::step_face_colours(&bytes);
+    if solids.is_empty() {
+        return None;
+    }
+    let mut ambiguous = 0usize;
+    for b in bodies.iter_mut() {
+        let same: Vec<&crate::scan::StepSolid> = solids.iter().filter(|s| s.faces.len() == b.faces && b.faces > 0).collect();
+        let Some(first) = same.first() else { continue };
+        if same.iter().any(|s| s.faces != first.faces) {
+            ambiguous += 1;
+            continue;
+        }
+        if first.faces.iter().any(Option::is_some) {
+            b.face_rgb = first.faces.clone();
+        }
+    }
+    (ambiguous > 0).then(|| format!("{ambiguous} bodies have a face count that several differently coloured solids share, so their face colours were left out"))
+}
+
 /// Opens a STEP or IGES file with the worker and tessellates every body at the asked quality.
 pub fn read(path: &Path, opts: &ReadOptions, watch: &Watch) -> Result<CadRead> {
     watch.step(Stage::Reading, 0.0).map_err(|_| CadError::Cancelled)?;
@@ -452,8 +512,18 @@ pub fn read(path: &Path, opts: &ReadOptions, watch: &Watch) -> Result<CadRead> {
     let occt = worker.hello().occt.clone();
     watch.step(Stage::Reading, 0.02).map_err(|_| CadError::Cancelled)?;
     let reply = open(&mut worker, &source, format, opts, watch)?;
-    let bodies = parse_bodies(&reply)?;
+    let mut bodies = parse_bodies(&reply)?;
     let mut warnings: Vec<String> = Vec::new();
+    if format == CadFormat::Iges && bodies.iter().all(|b| b.rgb.is_none()) {
+        if let Some(note) = iges_colours(path, &mut bodies) {
+            warnings.push(note);
+        }
+    }
+    if format == CadFormat::Step && bodies.iter().all(|b| b.face_rgb.is_empty()) {
+        if let Some(note) = step_face_colours(path, &mut bodies) {
+            warnings.push(note);
+        }
+    }
     if let Some(list) = reply.get("untranslated").and_then(Value::as_array).filter(|a| !a.is_empty()) {
         let names: Vec<String> = list.iter().take(8).map(|v| text(Some(v))).collect();
         warnings.push(format!("{} entities had no geometry the worker could translate ({})", list.len(), names.join(", ")));

@@ -8,6 +8,7 @@ mod locate;
 pub mod mesh;
 mod quality;
 mod read;
+pub mod scan;
 
 pub use client::{Hello, Worker, MAX_LINE, PROTOCOL};
 pub use error::{CadError, Result};

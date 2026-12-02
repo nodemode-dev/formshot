@@ -1,10 +1,10 @@
 use crate::error::Result;
-use crate::raw::{RawMaterial, RawScene};
+use crate::raw::{RawMaterial, RawMaterialExtra, RawScene};
 use crate::watch::{Stage, Watch};
 use fsh_core::{DocKey, MaterialKey, Mat4, MeshKey, NodeId, Rgb, TextureKey, Vec3};
 use fsh_scene::{
     Command, Document, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture, Material, Mesh,
-    Node, NodeKind, SceneError, SurfaceParams, TextureRef, Trs,
+    Node, NodeKind, SceneError, SurfaceParams, TextureRef, TextureSlot, Trs,
 };
 use std::sync::Arc;
 
@@ -17,9 +17,51 @@ pub const VERTEX_COLOURS_KEY: &str = "material.vertex_colours";
 /// The value of [`VERTEX_COLOURS_KEY`]: the vertex colour multiplies the material's base colour.
 pub const VERTEX_COLOURS_MULTIPLY: &str = "multiply";
 
-fn flag_colours(node: &mut Node, mesh: &crate::raw::RawMesh) {
-    if !mesh.colours.is_empty() {
+/// Node metadata key set on parts whose material is masked (glTF alphaMode MASK): the alpha cutoff, kept for a
+/// later hard-cutoff opcode while coverage stays soft.
+pub const ALPHA_CUTOFF_KEY: &str = "material.alpha_cutoff";
+
+fn flag_colours(node: &mut Node, mi: usize, scene: &RawScene, source: usize) {
+    if !scene.meshes[source].colours.is_empty() {
         node.metadata.insert(VERTEX_COLOURS_KEY.to_string(), VERTEX_COLOURS_MULTIPLY.to_string());
+    }
+    if let Some(c) = scene.meshes[mi].material.and_then(|m| scene.extras.get(m)).and_then(|x| x.alpha_cutoff) {
+        node.metadata.insert(ALPHA_CUTOFF_KEY.to_string(), format!("{c}"));
+    }
+}
+
+fn apply_extra(p: &mut SurfaceParams, x: &RawMaterialExtra) {
+    if let Some(c) = x.specular_colour {
+        p.specular_color = colour(c);
+    }
+    if let Some((c, r)) = x.sheen {
+        let peak = c.iter().copied().filter(|v| v.is_finite()).fold(0.0f32, f32::max);
+        if peak > 0.0 {
+            p.fuzz_weight = unit(peak, 0.0);
+            p.fuzz_color = colour(c.map(|v| v / peak));
+            p.fuzz_roughness = unit(r, 0.5);
+        }
+    }
+    if let Some((c, d)) = x.attenuation {
+        if d.is_finite() && d > 0.0 {
+            p.transmission_color = colour(c);
+            p.transmission_depth = d;
+        }
+    }
+    if let Some(t) = x.thin_walled {
+        p.geometry_thin_walled = t;
+    }
+    if let Some([w, ior, thick]) = x.thin_film {
+        p.thin_film_weight = unit(w, 0.0);
+        p.thin_film_ior = if ior.is_finite() { ior.clamp(1.0, 3.0) } else { 1.3 };
+        p.thin_film_thickness = if thick.is_finite() { thick.clamp(0.0, 10.0) } else { 0.4 };
+    }
+    if let Some(v) = x.abbe.filter(|v| v.is_finite() && *v > 0.0) {
+        p.transmission_dispersion_scale = 1.0;
+        p.transmission_dispersion_abbe_number = v.clamp(1.0, 200.0);
+    }
+    if let Some(a) = x.anisotropy {
+        p.specular_roughness_anisotropy = unit(a, 0.0);
     }
 }
 
@@ -181,8 +223,26 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         }
         let key: MaterialKey = keys.next();
         mat_key[i] = Some(key);
-        let mut material = Material::new(m.name.clone(), type_id(m), surface_params(m));
+        let mut params = surface_params(m);
+        if let Some(x) = scene.extras.get(i) {
+            apply_extra(&mut params, x);
+        }
+        let mut material = Material::new(m.name.clone(), type_id(m), params);
         material.textures = m.textures.iter().filter_map(|&t| tex_key.get(t).copied().flatten()).collect();
+        material.textures.dedup();
+        for rs in scene.extras.get(i).map(|x| x.slots.as_slice()).unwrap_or(&[]) {
+            let Some(key) = tex_key.get(rs.texture).copied().flatten() else { continue };
+            if material.slots.contains_key(&rs.input) {
+                continue;
+            }
+            let slot = TextureSlot { texture: key, ..rs.slot.clone() };
+            if slot.validate(rs.input).is_ok() {
+                if !material.textures.contains(&key) {
+                    material.textures.push(key);
+                }
+                material.slots.insert(rs.input, slot);
+            }
+        }
         payload.materials.push(ImportMaterial { key, material });
     }
 
@@ -225,7 +285,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             let (_, off) = source(mi);
             let (t, ok) = trs_or_hidden(&(n.transform * off));
             let mut node = Node::new(n.name.clone(), part_of(mi));
-            flag_colours(&mut node, &scene.meshes[source(mi).0]);
+            flag_colours(&mut node, mi, scene, source(mi).0);
             node.transform = t;
             node.visible = ok;
             node.parent = parent;
@@ -245,7 +305,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         for mi in parts {
             let (_, off) = source(mi);
             let mut node = Node::new(scene.meshes[mi].name.clone(), part_of(mi));
-            flag_colours(&mut node, &scene.meshes[source(mi).0]);
+            flag_colours(&mut node, mi, scene, source(mi).0);
             let (t, ok) = trs_or_hidden(&off);
             node.transform = t;
             node.visible = ok;

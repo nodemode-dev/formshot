@@ -271,6 +271,10 @@ fn validate(scene: &mut RawScene, rep: &mut CleanReport, watch: &Watch) -> Resul
     for mat in &mut scene.materials {
         mat.textures.retain(|&t| t < ntex);
     }
+    scene.extras.truncate(nmat);
+    for x in &mut scene.extras {
+        x.slots.retain(|s| s.texture < ntex && s.input.slottable());
+    }
     for (mi, m) in scene.meshes.iter_mut().enumerate() {
         watch.step(Stage::Validating, mi as f32 / nm.max(1) as f32)?;
         let n = m.positions.len();

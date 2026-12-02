@@ -26,7 +26,10 @@ mod watch;
 mod zip;
 
 pub use clean::{clean, guess_unit, world_bounds, CleanOptions, CleanReport, UnitGuess};
-pub use convert::{surface_params, to_import_command, ImportOptions, EMISSIVE_NITS_PER_UNIT, VERTEX_COLOURS_KEY, VERTEX_COLOURS_MULTIPLY};
+pub use convert::{
+    surface_params, to_import_command, ImportOptions, ALPHA_CUTOFF_KEY, EMISSIVE_NITS_PER_UNIT, VERTEX_COLOURS_KEY,
+    VERTEX_COLOURS_MULTIPLY,
+};
 pub use error::{IoError, Result};
 pub use exr::write_exr;
 pub use glb_write::write_glb;
@@ -37,7 +40,9 @@ pub use paths::Siblings;
 pub use picture::{FloatPicture, Picture, Samples};
 pub use ply::read_ply;
 pub use png::{read_png, write_png, write_png_rgb16, write_png_rgba8};
-pub use raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture, UpAxis};
+pub use raw::{
+    RawImage, RawMaterial, RawMaterialExtra, RawMesh, RawNode, RawScene, RawSlot, RawTexture, UpAxis, EMBEDDED_PREFIX,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use fbx::read_fbx;
 pub use stl::read_stl;

@@ -9,6 +9,9 @@ import { frameLater, type Workspace } from './context';
 import { glyph } from './glyphs';
 import { IslandMenu } from './island-menu';
 import { rayAt } from '../engine/raster/renderer';
+import { DEFAULT_POSE } from '../engine/camera-nav';
+
+const VIEW_FRAME = 'view.frame';
 import { createPicker } from './picking';
 import { attachInput } from './viewport-input';
 import { RasterView } from './raster-view';
@@ -30,7 +33,15 @@ export interface ViewportControls extends ViewportApi {
   modeReady(mode: ViewMode): boolean;
   modeNote(mode: ViewMode): string;
   setMode(mode: ViewMode): void;
+  frame(selection: boolean): void;
+  look(view: StandardView): void;
 }
+
+export type StandardView = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom' | 'home';
+const LOOKS: Record<StandardView, [number, number]> = {
+  front: [0, 0], back: [Math.PI, 0], right: [Math.PI / 2, 0], left: [-Math.PI / 2, 0],
+  top: [0, Math.PI / 2 - 2e-3], bottom: [0, -Math.PI / 2 + 2e-3], home: [DEFAULT_POSE.yaw, DEFAULT_POSE.pitch],
+};
 
 export function outputSize(ws: Workspace): { width: number; height: number } {
   const r = ws.client.summary?.render;
@@ -71,13 +82,30 @@ export function mountViewport(ws: Workspace): ViewportControls {
       if (!modeReady(mode)) { client.message(modeNote(mode), 'error'); return; }
       view.setMode(mode);
     },
-    frameAll(): void {
-      if (client.has(ENGINE_COMMANDS.frame)) { void ws.run(ENGINE_COMMANDS.frame, {}); return; }
-      const b = raster?.renderer.bounds() ?? client.summary?.bounds;
+    frameAll(): void { api.frame(true); },
+    frame(selection: boolean): void {
+      const picked = selection ? (client.summary?.selection ?? []).map(String) : [];
+      if (ws.canRun(VIEW_FRAME)) {
+        const args: Record<string, unknown> = { fill: 0.8, width: fitted.width || undefined, height: fitted.height || undefined };
+        if (picked.length) args.nodes = picked;
+        void ws.run(VIEW_FRAME, args).then(() => client.refresh());
+        return;
+      }
+      if (!picked.length && client.has(ENGINE_COMMANDS.frame)) { void ws.run(ENGINE_COMMANDS.frame, {}); return; }
+      const nodes = picked.length && raster ? raster.graph.withDescendants(picked) : undefined;
+      const b = raster?.renderer.bounds(nodes) ?? (picked.length ? null : client.summary?.bounds);
       if (!b) { client.message(t('Nothing to frame')); return; }
       if (!ws.canRun(CAMERA_SET)) { client.message(ws.why(CAMERA_SET), 'error'); return; }
       camera.sync();
       camera.frame(b.min, b.max);
+    },
+    look(which: StandardView): void {
+      if (!ws.canRun(CAMERA_SET)) { client.message(ws.why(CAMERA_SET), 'error'); return; }
+      camera.sync();
+      const [yaw, pitch] = LOOKS[which];
+      camera.look(yaw, pitch);
+      const b = which === 'home' ? raster?.renderer.bounds() ?? client.summary?.bounds : null;
+      if (b) camera.frame(b.min, b.max);
     },
     screenshot(): void {
       if (view.raster && raster?.usable) {

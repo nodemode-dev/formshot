@@ -1,6 +1,12 @@
-import { registerCommands, type CommandSpec, type Disposer } from '../shell/registry';
-import type { ViewportControls } from './viewport';
+import { registerCommands, registerMenu, type CommandSpec, type Disposer } from '../shell/registry';
+import { NAV_PRESETS } from './navigation';
+import type { StandardView, ViewportControls } from './viewport';
 import { MODE_LABEL, VIEW_MODES, type ViewMode } from './view-state';
+
+const LOOK_SPECS: readonly (readonly [Exclude<StandardView, 'home'>, string, string])[] = [
+  ['front', 'Front View', 'Alt+Mod+1'], ['back', 'Back View', 'Alt+Mod+2'], ['left', 'Left View', 'Alt+Mod+3'],
+  ['right', 'Right View', 'Alt+Mod+4'], ['top', 'Top View', 'Alt+Mod+5'], ['bottom', 'Bottom View', 'Alt+Mod+6'],
+];
 
 const MENU_ID: Record<ViewMode, string> = { rendered: 'view.mode.render', material: 'view.mode.material', solid: 'view.mode.solid', wireframe: 'view.mode.wireframe' };
 
@@ -23,10 +29,27 @@ export function registerViewCommands(vp: ViewportControls): Disposer {
     },
     ...VIEW_MODES.map((mode): CommandSpec => ({
       id: MENU_ID[mode], label: MODE_LABEL[mode], group: 'View', icon: mode === 'rendered' ? 'render' : undefined,
-      enabled: () => vp.modeReady(mode), checked: () => vp.view.mode === mode, description: vp.modeNote(mode),
+      enabled: () => vp.modeReady(mode), checked: () => vp.view.mode === mode,
       run: () => vp.setMode(mode),
     })),
   ];
+  specs.push(
+    { id: 'view.frameAll', label: 'Frame All', group: 'View', icon: 'fit', keys: ['Shift+F'], run: () => vp.frame(false) },
+    { id: 'view.resetCamera', label: 'Reset Camera', group: 'View', keys: ['Home'], run: () => vp.look('home') },
+    ...LOOK_SPECS.map(([which, label, key]): CommandSpec => ({ id: `view.look.${which}`, label, group: 'View', keys: [key], run: () => vp.look(which) })),
+    ...NAV_PRESETS.map((p): CommandSpec => ({
+      id: `view.navigation.${p.id}`, label: p.label, group: 'Navigation', description: p.compat || 'FormShot default',
+      checked: () => vp.view.nav === p.id, run: () => vp.view.setNav(p.id),
+    })),
+  );
   const offs: Disposer[] = [registerCommands(specs)];
+  offs.push(registerMenu({
+    id: 'view',
+    items: [
+      { command: 'view.frameAll', section: 1 },
+      { label: 'Standard Views', section: 1, items: LOOK_SPECS.map(([which]) => ({ command: `view.look.${which}` })) },
+      { label: 'Navigation', section: 2, items: NAV_PRESETS.map((p) => ({ command: `view.navigation.${p.id}` })) },
+    ],
+  }));
   return () => { for (const off of offs) off(); };
 }

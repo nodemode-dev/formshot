@@ -613,7 +613,7 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
             };
             if mesh_map[mi].is_none() {
                 watch.step(Stage::Reading, done as f32 / meshes_json.len().max(1) as f32)?;
-                let list = read_mesh(&reader, mj, mi, &mut scene)?;
+                let list = read_mesh(&reader, mj, mi, &mut scene, watch)?;
                 mesh_map[mi] = Some(list);
                 done += 1;
             }
@@ -640,11 +640,12 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
     Ok(scene)
 }
 
-fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene) -> Result<Vec<usize>> {
+fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Watch) -> Result<Vec<usize>> {
     let mesh_name = mj.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("Mesh {mi}"));
     let prims = arr(mj, "primitives");
     let mut out = Vec::new();
     for (pi, p) in prims.iter().enumerate() {
+        watch.poll(0)?;
         let mode = p.get("mode").and_then(Value::as_u64).unwrap_or(4);
         if !(4..=6).contains(&mode) {
             scene.warnings.push(format!("{mesh_name}: primitive {pi} draws points or lines and was skipped"));

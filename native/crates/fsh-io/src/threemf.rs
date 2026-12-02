@@ -411,12 +411,13 @@ fn bucket_of(c: &Corner) -> Bucket {
     }
 }
 
-fn buckets(model: &Model, obj: &Object, md: &MeshData, scale: f32, warnings: &mut Vec<String>) -> Vec<(Bucket, RawMesh)> {
+fn buckets(model: &Model, obj: &Object, md: &MeshData, scale: f32, warnings: &mut Vec<String>, watch: &Watch) -> Result<Vec<(Bucket, RawMesh)>> {
     let mut out: Vec<(Bucket, RawMesh)> = Vec::new();
     let mut slot: HashMap<Bucket, usize> = HashMap::new();
     let mut maps: Vec<HashMap<(u32, [u32; 4]), u32>> = Vec::new();
     let mut missing = false;
-    for t in &md.tris {
+    for (ti, t) in md.tris.iter().enumerate() {
+        watch.poll(ti)?;
         let (pid, p) = match (t.pid, obj.pid) {
             (Some(pid), _) => (Some(pid), t.p.map(|x| Some(x.unwrap_or(obj.pindex)))),
             (None, Some(pid)) => (Some(pid), [Some(obj.pindex); 3]),
@@ -465,7 +466,7 @@ fn buckets(model: &Model, obj: &Object, md: &MeshData, scale: f32, warnings: &mu
     if missing {
         warnings.push(format!("{}: some triangles name properties that do not exist; the default material was used", obj.name));
     }
-    out
+    Ok(out)
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -531,7 +532,7 @@ impl Reader<'_, '_> {
         let Some(obj) = model.objects.get(&id) else { return Ok(Vec::new()) };
         let mut out = Vec::new();
         if let (Some(md), false) = (&obj.mesh, obj.skipped) {
-            for (b, mut m) in buckets(model, obj, md, self.scale, &mut scene.warnings) {
+            for (b, mut m) in buckets(model, obj, md, self.scale, &mut scene.warnings, self.watch)? {
                 let key = match b {
                     Bucket::Plain => None,
                     Bucket::Base(g, i) => Some(MatKey::Base(part, g, i)),

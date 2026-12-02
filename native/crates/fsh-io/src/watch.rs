@@ -100,6 +100,15 @@ impl Watch {
         self.cancel.load(Ordering::Relaxed)
     }
 
+    /// For long inner loops: every 65536th `i` returns `Cancelled` if the flag is up; progress is left as it is.
+    pub fn poll(&self, i: usize) -> Result<()> {
+        if i & 0xFFFF == 0 && self.is_cancelled() {
+            Err(IoError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
     /// Records progress and returns `Cancelled` if the flag is up.
     pub fn step(&self, stage: Stage, fraction: f32) -> Result<()> {
         self.set(stage, fraction);

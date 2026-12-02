@@ -152,7 +152,7 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
     if opts.weld {
         for i in 0..scene.meshes.len() {
             watch.step(Stage::Welding, i as f32 / n as f32)?;
-            let (welded, unused) = weld(&mut scene.meshes[i], &mut tans[i]);
+            let (welded, unused) = weld(&mut scene.meshes[i], &mut tans[i], watch)?;
             rep.vertices_welded += welded;
             rep.unused_vertices_removed += unused;
         }
@@ -163,7 +163,7 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
             watch.step(Stage::Normals, i as f32 / n as f32)?;
             let m = &mut scene.meshes[i];
             if m.normals.is_empty() && !m.indices.is_empty() {
-                smooth_normals(m, cos);
+                smooth_normals(m, cos, watch)?;
                 tans[i].clear();
                 rep.meshes_given_normals += 1;
             }
@@ -305,7 +305,8 @@ fn validate(scene: &mut RawScene, rep: &mut CleanReport, watch: &Watch) -> Resul
         let before = m.indices.len() / 3;
         let pos = &m.positions;
         let mut kept = Vec::with_capacity(m.indices.len());
-        for t in m.indices.as_chunks::<3>().0 {
+        for (k, t) in m.indices.as_chunks::<3>().0.iter().enumerate() {
+            watch.poll(k)?;
             let (a, b, c) = (t[0], t[1], t[2]);
             if a == b || b == c || a == c {
                 continue;
@@ -365,10 +366,10 @@ pub(crate) fn remap(m: &mut RawMesh, order: &[u32]) {
     }
 }
 
-fn weld(m: &mut RawMesh, t: &mut Vec<Vec4>) -> (usize, usize) {
+fn weld(m: &mut RawMesh, t: &mut Vec<Vec4>, watch: &Watch) -> Result<(usize, usize)> {
     let n = m.positions.len();
     if n == 0 {
-        return (0, 0);
+        return Ok((0, 0));
     }
     let mut used = vec![false; n];
     for &i in &m.indices {
@@ -382,6 +383,7 @@ fn weld(m: &mut RawMesh, t: &mut Vec<Vec4>) -> (usize, usize) {
     let mut order: Vec<u32> = Vec::new();
     let mut key = Vec::new();
     for v in 0..n {
+        watch.poll(v)?;
         if !used[v] {
             continue;
         }
@@ -413,10 +415,10 @@ fn weld(m: &mut RawMesh, t: &mut Vec<Vec4>) -> (usize, usize) {
     if !t.is_empty() {
         *t = order.iter().map(|&o| t[o as usize]).collect();
     }
-    (welded, unused)
+    Ok((welded, unused))
 }
 
-fn smooth_normals(m: &mut RawMesh, cos_limit: f32) {
+fn smooth_normals(m: &mut RawMesh, cos_limit: f32, watch: &Watch) -> Result<()> {
     let tris = m.indices.len() / 3;
     let mut face = Vec::with_capacity(tris);
     let mut unit = Vec::with_capacity(tris);
@@ -456,6 +458,7 @@ fn smooth_normals(m: &mut RawMesh, cos_limit: f32) {
     let mut normals: Vec<Vec3> = Vec::new();
     let mut new_idx = Vec::with_capacity(m.indices.len());
     for (k, &v) in m.indices.iter().enumerate() {
+        watch.poll(k)?;
         let t = k / 3;
         let p = pid[v as usize] as usize;
         let mut sum = Vec3::ZERO;
@@ -483,6 +486,7 @@ fn smooth_normals(m: &mut RawMesh, cos_limit: f32) {
     m.normals = Vec::new();
     remap(m, &order);
     m.normals = normals;
+    Ok(())
 }
 
 fn mesh_hash(m: &RawMesh, indices: &[u32]) -> u64 {

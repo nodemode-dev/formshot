@@ -200,7 +200,8 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
         let mut map: HashMap<[u32; 3], u32> = HashMap::new();
         let mut m = RawMesh { name: mesh_name, ..Default::default() };
         let mut uv = Vec::new();
-        for c in &part.corners {
+        for (ci, c) in part.corners.iter().enumerate() {
+            watch.poll(ci)?;
             let key = [c[0], if has_uv { c[1] } else { NONE }, if has_n { c[2] } else { NONE }];
             let next = m.positions.len() as u32;
             let id = *map.entry(key).or_insert_with(|| {

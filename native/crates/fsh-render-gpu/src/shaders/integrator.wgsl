@@ -71,6 +71,17 @@ fn ground_distance(ray: TraceRay, t_geo: f32) -> f32 {
     return f32_inf();
 }
 
+const CHANNEL_DISPERSION: vec3<f32> = vec3<f32>(-6.2823046e-3, 5.049531e-1, 1.9850688);
+
+fn dispersion_channel(u: f32) -> u32 {
+    return min(u32(u * 3.0), 2u);
+}
+
+fn dispersion_ior(ior_d: f32, dispersion: f32, c: u32) -> f32 {
+    let k = CHANNEL_DISPERSION;
+    return ior_d + (ior_d - 1.0) * dispersion * k[c];
+}
+
 fn lamp_visible(flags: u32, vertex: u32, camera_chain: bool) -> bool {
     if vertex == 0u {
         return (flags & LF_CAMERA) != 0u;
@@ -115,6 +126,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var mirror_f = 0.0;
     var mirror_w = vec3<f32>(0.0);
     var cone = camera_cone();
+    var hero = false;
 
     loop {
         let h = trace_closest_counted(ray, mask);
@@ -200,6 +212,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var eta = 1.5;
         var b = vec3<f32>(0.0);
         var film = vec3<f32>(0.0);
+        var channel = NONE;
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
@@ -244,6 +257,11 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             }
             eta = m.eta;
             let optics = materials[instances[h.instance].material];
+            if optics.dispersion > 0.0 && m.transmission_weight > 0.0 && m.thin_walled == 0u {
+                channel = dispersion_channel(sampler_1d(sp, DIM_WAVELENGTH));
+                m.specular_ior = clamp(dispersion_ior(m.specular_ior, optics.dispersion, channel), 1.0, 4.0);
+                eta = m.specular_ior;
+            }
             film = vec3<f32>(optics.film_weight, optics.film_thickness, optics.film_ior);
         }
         var bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
@@ -390,6 +408,12 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             bounces += 1u;
         }
         tp *= bs.weight;
+        if channel != NONE && is_trans && !hero {
+            var one = vec3<f32>(0.0);
+            one[channel] = 3.0;
+            tp *= one;
+            hero = true;
+        }
         if !finite_v3(tp) || is_black3(tp) {
             break;
         }

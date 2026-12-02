@@ -70,6 +70,12 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
   let loadSeq = 0;
 
   let byId = new Map<string, Preset>();
+  const byName = new Map<string, Preset>();
+  const thumbFor = (item: Preset, size: number): string | null => {
+    if (item.material === null) return thumbUrl(item, size);
+    const same = byName.get(`${item.type}|${item.name}`);
+    return same ? thumbUrl(same, size) : null;
+  };
   const link: PanelLink = {
     find: (id) => byId.get(id),
     active: () => grid.active,
@@ -80,7 +86,7 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
   };
   const actions = libraryActions(ws, link);
   const grid = new VirtualGrid({
-    thumb: (item, px) => item.material !== null ? null : thumbUrl(item, thumbSize(px)),
+    thumb: (item, px) => thumbFor(item, thumbSize(px)),
     badge: (item) => t(TYPE_LABEL[item.type] ?? item.type),
     activate: (item) => { void actions.apply(item, 'part'); },
     menu: (item, x, y) => actions.menu(item, x, y),
@@ -90,7 +96,7 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
   }, escapeHtml(t('Materials')));
   pane.insertBefore(grid.root, note);
   const drag = new PresetDrag(ws.ctx.slots.overlayRoot, grid.root, {
-    thumb: (item) => item.material !== null ? null : thumbUrl(item, thumbSize(TILE_SIZES[state.size])),
+    thumb: (item) => thumbFor(item, thumbSize(TILE_SIZES[state.size])),
     drop: (item, node, scope) => { void actions.apply(item, scope, [node]); },
   });
   grid.setTileSize(TILE_SIZES[state.size]);
@@ -161,6 +167,7 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
       const list = await fetchList();
       if (seq !== loadSeq) return;
       all = list;
+      for (const p of list) byName.set(`${p.type}|${p.name}`, p);
       problem = '';
     } catch (err) {
       if (seq !== loadSeq) return;

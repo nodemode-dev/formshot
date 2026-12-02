@@ -963,6 +963,23 @@ fn bsdf_inputs(material_index: u32) -> BsdfInputs {
     );
 }
 
+fn bsdf_inputs_tinted(material_index: u32, tint: vec3<f32>, has_tint: bool) -> BsdfInputs {
+    var m = bsdf_inputs(material_index);
+    if (has_tint) {
+        m.base_color = tint;
+    }
+    return m;
+}
+
+fn bsdf_regularized(m: BsdfInputs, roughness_floor: f32) -> BsdfInputs {
+    var r = m;
+    if (roughness_floor > 0.0) {
+        r.specular_roughness = minf(maxf(m.specular_roughness, roughness_floor), 1.0);
+        r.coat_roughness = minf(maxf(m.coat_roughness, roughness_floor), 1.0);
+    }
+    return r;
+}
+
 fn bsdf_eval(m: BsdfInputs, f: ShadingFrame, eta: f32, wo: vec3<f32>, wi: vec3<f32>) -> BsdfEval {
     let b = bsdf_new(m, f, eta);
     var c = bsdf_prepare(b, wo);

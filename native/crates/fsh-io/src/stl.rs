@@ -1,7 +1,7 @@
 use crate::error::{malformed, IoError, Result};
 use crate::raw::{RawMesh, RawNode, RawScene};
 use crate::watch::{Stage, Watch};
-use fsh_core::Vec3;
+use fsh_core::{srgb_decode, Vec3, Vec4};
 
 /// True when the size matches a binary STL's declared triangle count.
 pub fn is_binary_stl(bytes: &[u8]) -> bool {
@@ -61,6 +61,11 @@ fn read_binary(bytes: &[u8], scene: &mut RawScene, watch: &Watch) -> Result<()> 
     let mut m = RawMesh { name: scene.name.clone(), ..Default::default() };
     m.positions.reserve(n * 3);
     m.indices.reserve(n * 3);
+    let header = &bytes[..80];
+    let materialise = header.windows(6).position(|w| w == b"COLOR=");
+    let default = materialise.and_then(|i| header.get(i + 6..i + 10)).map(|c| [c[0], c[1], c[2], c[3]]);
+    let mut colours: Vec<Vec4> = Vec::new();
+    let mut any = false;
     for t in 0..n {
         if t % 65536 == 0 {
             watch.step(Stage::Reading, t as f32 / n.max(1) as f32)?;
@@ -68,6 +73,20 @@ fn read_binary(bytes: &[u8], scene: &mut RawScene, watch: &Watch) -> Result<()> 
         let b = 84 + t * 50;
         let v = |k: usize| Vec3::new(f32_at(bytes, b + k), f32_at(bytes, b + k + 4), f32_at(bytes, b + k + 8));
         push_tri(&mut m, v(0), [v(12), v(24), v(36)]);
+        let attr = u16::from_le_bytes([bytes[b + 48], bytes[b + 49]]);
+        let five = |s: u16| srgb_decode(((attr >> s) & 31) as f32 / 31.0);
+        let c = match materialise {
+            Some(_) if attr & 0x8000 == 0 => Some(Vec4::new(five(0), five(5), five(10), 1.0)),
+            Some(_) => default.map(|c| Vec4::new(srgb_decode(c[0] as f32 / 255.0), srgb_decode(c[1] as f32 / 255.0), srgb_decode(c[2] as f32 / 255.0), c[3] as f32 / 255.0)),
+            None if attr & 0x8000 != 0 => Some(Vec4::new(five(10), five(5), five(0), 1.0)),
+            None => None,
+        };
+        any |= c.is_some();
+        let c = c.unwrap_or(Vec4::ONE);
+        colours.extend_from_slice(&[c, c, c]);
+    }
+    if any {
+        m.colours = colours;
     }
     scene.meshes.push(m);
     Ok(())

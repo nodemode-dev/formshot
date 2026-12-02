@@ -7,7 +7,7 @@ Living log for the Rust engine side, _v0.3.0. Read the map and the TOC first; en
 ```text
 native/
   Cargo.toml                              workspace members; fsh-py and fsh-wasm left out of default-members
-  Cargo.lock                              shared lock (rayon, serde, serde_json and their dependencies so far)
+  Cargo.lock                              shared lock (rayon, serde, serde_json, wgpu 30 with naga, bytemuck, pollster, pyo3, wasm-bindgen and their dependencies)
   crates/fsh-core/src/lib.rs              modules, flat re-exports, ENGINE_VERSION
   crates/fsh-core/src/macros.rs           componentwise!, indexable!, vector_ops! for Vec2/3/4 and Rgb
   crates/fsh-core/src/math.rs             constants, Vec2/3/4, Frame, Quat, Mat4, Transform, ray offset, Ray, Aabb
@@ -50,7 +50,23 @@ native/
   crates/fsh-cli/src/main.rs              formshot-engine: render, info, convert, catalogue, dispatch, version, help
   crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature), pyproject.toml for maturin
   crates/fsh-wasm/src/lib.rs              wasm-bindgen binding: catalogue, Session.dispatch, no worker thread
-  crates/fsh-render-gpu/src/lib.rs        placeholder: ARRIVES_IN, refusals, available() false
+  crates/fsh-accel/src/gpu.rs             flat export of the two-level BVH for the GPU engine (GpuBvh, gpu_export, gpu_export_top)
+  crates/fsh-render-gpu/src/lib.rs        modules, exports, refusals() plan text, available()
+  crates/fsh-render-gpu/src/context.rs    GpuContext, ContextOptions, AdapterReport, LimitsReport
+  crates/fsh-render-gpu/src/layout.rs     every host struct (Pod), binding numbers, flags, size asserts
+  crates/fsh-render-gpu/src/refusals.rs   Refusals::check before upload, Refusals::stack, SizeEstimate
+  crates/fsh-render-gpu/src/host.rs       HostScene: snapshot to upload records, no device
+  crates/fsh-render-gpu/src/scene.rs      GpuScene: group 0 buffers and partial updates (Changes)
+  crates/fsh-render-gpu/src/accum.rs      Accumulator (row bands), GpuFramebuffer, readback
+  crates/fsh-render-gpu/src/pipeline.rs   Kernel::build and build_variant, driver pipeline cache, constants
+  crates/fsh-render-gpu/src/renderer.rs   GpuRenderer: the driver, Features, time budget, scale, adaptive, readback
+  crates/fsh-render-gpu/src/shaders.rs    embedded WGSL table, assemble, assemble_variant, shader_hash
+  crates/fsh-render-gpu/src/sky.rs, env.rs, lights.rs, emissive.rs  ports of the CPU's environment, light and emissive tables
+  crates/fsh-render-gpu/src/bsdf_tables.rs  BsdfTables: fsh-materials' energy tables packed into `tables`
+  crates/fsh-render-gpu/src/hwaccel.rs    HwAccel: BLAS per mesh, TLAS, group 2 (native only)
+  crates/fsh-render-gpu/src/traversal.rs  TraversalMode, Traversal, TraversalReport, GpuStats, AccelReport
+  crates/fsh-render-gpu/src/validate.rs   naga validation and the layout comparison (feature validate)
+  crates/fsh-render-gpu/src/shaders/      21 WGSL modules (see the module map below)
 ```
 
 ## Contents
@@ -143,6 +159,12 @@ Not done: SIMD or wide (BVH4/8) nodes (the profile shows about 21 interior visit
 - kind: verification
 - logged: v0.2.0 · 2026-12-02
 `cargo check -p fsh-accel` and clippy clean for the crate. A throwaway release program in /home/claude/targets/accel/scratch on 2 cores, a UV sphere of 200,704 triangles (896 degenerate pole triangles skipped) and 100 randomly rotated and scaled instances, some mirrored, some camera-only: mesh build 132 to 151 ms on 2 threads, 243 to 271 ms on 1, identical outputs, 197,759 nodes, depth 21; top build 0.13 ms; closest_hit 1.63 to 1.68 Mrays/s on 2 threads, 0.84 to 0.89 on one (53% hit); single mesh single thread 1.10 to 1.19 Mrays/s; occluded 1.64 to 1.75 Mrays/s with the same hit count. Against an independent f64 Moller-Trumbore loop over 1000 rays: 0 mismatches in t, instance, prim, id, hit point and normal orientation. 200,000 rays from inside the closed sphere aimed exactly at vertices: 0 leaks. NaN rays, zero directions, empty meshes, bad indices, NaN vertices, empty scenes and NaN transforms behaved as specified with no panics.
+
+### crates/fsh-accel/src/gpu.rs · flat export for the GPU engine
+- refers-to: crates/fsh-accel/src/gpu.rs :: Scene::gpu_export, gpu_export_top, GpuBvh, GpuNode, GpuTriangle, GpuInstanceGeometry, GpuMeshRange, gpu_mask24; src/scene.rs :: nodes, masks (pub(crate)); src/mesh.rs :: nodes, tris, prims (pub(crate))
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The GPU engine reads the CPU's own trees, flattened into one node array: `nodes[0 .. top_capacity)` is the top level (root at 0, unused slots zeroed), then each unique mesh's nodes in first-use instance order, every index absolute. A node is 32 bytes (min, data, max, info); `info & 0xff` is the leaf count, top-level nodes carry the compressed mask `mask24(m) = (m & 0x7fffff) | (m >> 23 != 0 ? 1 << 23 : 0)` in `info >> 8`, and since the ray-query work each mesh root carries its first triangle slot there. Triangles are 48 bytes of object-space corners in leaf order with each corner's vertex index within its mesh, and `slot_prims[slot]` maps back to the source triangle for picking and reports. `gpu_export_top` rewrites only the top level, for instance moves. Verified with a Rust port of the specified traversal over 60 instances and 200,000 random rays with 5 mask values: 0 mismatches in t, instance, prim, u and v (19,825 hits) and in occlusion, deterministic export, maximum stack 11 against a reported bound of 23.
 
 ## fsh-materials
 
@@ -397,3 +419,36 @@ wasm-bindgen 0.2 binding with `catalogue()` and `Session.dispatch`. The session 
 - kind: stub
 - logged: v0.2.0 · 2026-12-02
 No rendering. `ARRIVES_IN` names the version the GPU tracer is planned for, `refusals()` lists what the GPU engine does not do by plan phase, and `available()` returns false. Clippy reports nothing in this crate. The GPU tracer must match `fsh-render-cpu`'s pictures within a stated tolerance when it lands.
+
+### crates/fsh-render-gpu/src/context.rs, refusals.rs, error.rs · adapters, devices and refusals
+- refers-to: src/context.rs :: GpuContext, ContextOptions, AdapterReport, LimitsReport, AdapterReport::device_entry; src/refusals.rs :: Refusals::check, Refusals::stack, Refusal, SizeEstimate; src/error.rs :: GpuError, GpuError::code
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The placeholder above is superseded: the crate is a wgpu 30.0.1 compute engine (native: wgpu's default features, so Vulkan, Metal, Direct3D 12 and GL; wasm32: `std, webgpu, wgsl`). `GpuContext::adapters` lists every adapter with its limits; `new` prefers discrete, then integrated, virtual, other and CPU devices, non-GL before GL, ray queries as the tie-break; `open_index` opens "gpu:<n>"; `request` is the async path WebAssembly uses. The device is opened with the adapter's own limits raised to their maxima, plus `EXPERIMENTAL_RAY_QUERY` and `PIPELINE_CACHE` when offered. An adapter is refused when it lacks compute, has fewer than 8 storage buffers per stage, fewer than 2 bind groups, uniform bindings under 8192 bytes or workgroups under 8x8. `Refusals::check(snapshot, limits)` runs before any upload: a Limit refusal (resolution, nodes, triangles, vertices, instances, materials, lights, frame_width, frame_size, bvh_depth above `TRACE_STACK` 64, environment_size) stops the job; a Feature refusal means the GPU picture would differ from the CPU's, and the engine sends that job to the CPU. Errors carry a stable `code()`.
+
+### crates/fsh-render-gpu/src/layout.rs, shaders/bindings.wgsl · the buffer layout contract
+- refers-to: src/layout.rs :: Frame, Sobol, BvhNode, Triangle, Vertex, Instance, Material, Light, Band, AccumPixel, binding constants; src/shaders/bindings.wgsl; src/validate.rs :: layout_report
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+Host structs are bytemuck `Pod` with compile-time size asserts, mirrored member for member in bindings.wgsl; the `validate` feature (naga) compares name, order, offset and size of all 10 structs, so never change one side alone. Group 0 (scene): 0 `frame` uniform Frame 272 B; 1 `sobol` uniform 8192 B (`v: array<vec4<u32>, 512>`, dimension d bit b at `d*32 + b`, host `sobol_raw(1 << b, d)`); 2 `nodes` BvhNode 32 B; 3 `tris` Triangle 48 B; 4 `verts` Vertex 16 B (authored normals only); 5 `instances` Instance 128 B; 6 `materials` Material 144 B; 7 `lights` Light 96 B; 8 `tables` f32. Group 1 (film): 0 `band` uniform Band 48 B in a 256-byte slot per band; 1 `accum` AccumPixel 64 B, the band's sub-range. Group 2 (ray-query variant only): 0 `tlas`. That is exactly 8 storage buffers per stage, the WebGPU default limit (SwiftShader gives 10): never add a storage binding; pack new data into `tables` or a uniform. Every buffer holds at least one zeroed element, and counts come from the Frame, never `arrayLength()`, because buffers may be larger than their contents after a shrink.
+Frame (272): camera block 0..76 (position, projection, right, tan_x, up, tan_y, forward, aperture, focus, half_w, half_h, then `emissive`, the float offset of the emissive block, which replaced `cam_pad`), width, height, film_w, film_h at 80; seed, max_bounces, max_transmission, roulette_start at 96; indirect_clamp, roughness_floor, filter_kind (0 box, 1 tent, 2 gaussian), filter_param at 112; background (0 env, 1 colour, 2 transparent), ground_on, ground_height, ground_reflection at 128; background_colour, ground_material at 144; env_w, env_h, env_total, env_scale at 160; env_cos_r, env_sin_r, env_black, env_pixels at 176; env_func, env_cond, env_marg, light_count at 192; env_prob, lamp_total, instance_count, material_count at 208; top_count, node_count, triangle_count, stack_bound at 224; bsdf_cond, bsdf_cond_avg, bsdf_diel, bsdf_sheen at 240; flags (bit0 BSDF tables present, bit1 TLAS bound), revision, samples, pass_index at 256. Camera fields are derived exactly as `CameraModel::new`; a camera move writes only the 76-byte block (`FRAME_CAMERA_BYTES`).
+Instance (128): world rows 0..48 (three vec4, w = translation), inverse rows 48..96, tint at 96 (valid with flag bit2), material 108, root 112 (absolute mesh root node, NONE for an empty mesh), vertex_base 116 (NONE without authored normals), mask 120 (M_CAMERA 1, M_SHADOW 2, M_DIFFUSE 4, M_GLOSSY 8, M_TRANSMISSION 16), flags 124 (bit0 flips handedness, bit1 in the top tree, bit2 has tint). Material (144): the sanitized `SurfaceInputs` in vec3 plus scalar rows, then thin_walled, eta (`relative_ior(inputs, 1.0)`, ground 1.5), program (NONE, reserved for bytecode) and flags; records are the snapshot materials, then the default material, then the ground (`frame.ground_material`). Light (96): kind (0 rect, 1 disc, 2 point, 3 sphere, 4 spot, 5 directional, 6 sun, 7 the emissive group), flags (camera, specular, lights_surfaces, shadows, two_sided), prob, cdf, then emission, area, p, radius, u, cos_inner, v, cos_outer, n, importance. Band (48): y0, rows, width, first_pixel, row_step, row_phase, adapt_warmup, adapt_on, adapt_threshold, adapt_revive, adapt_floor, pad. AccumPixel (64): fsh-render-cpu's `PixelSums` (radiance, alpha, albedo, lum_sq, normal, depth, hits, count) plus spare0 (first-hit instance) and spare1 (bit 31 retired, low 31 bits traced rays).
+`tables` holds, from float 0: environment pixels (`env_w*env_h*3`, row 0 at the zenith, before `env_scale`), func, the row cdfs and the marginal; then the BSDF energy block (offsets in `bsdf_*`); then the emissive block (offset in `emissive`).
+
+### crates/fsh-render-gpu/src/host.rs, scene.rs, accum.rs, pipeline.rs, shaders.rs · upload, film and kernels
+- refers-to: src/host.rs :: HostScene; src/scene.rs :: GpuScene, Changes; src/accum.rs :: Accumulator, GpuFramebuffer; src/pipeline.rs :: Kernel::build, CacheStatus, cache_file; src/shaders.rs :: SOURCES, KERNELS, assemble, assemble_with, shader_hash; src/sky.rs, env.rs, lights.rs
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`HostScene::build` turns a snapshot into the exact upload records with no device (so WebAssembly shares it). `GpuScene` holds group 0 and writes partial updates, reported as `Changes {frame, geometry, instances, materials, lights, environment, rebound, bytes}`: meshes differing by Arc, or a different instance count or mesh choice, rebuild everything (unchanged mesh BVHs reused); transform, ray flag, tint or material changes rebuild the top level and write `nodes[0..top_capacity]` and `instances`; material changes write `materials`; environment changes write `tables` and `lights`; the frame is always rewritten. Measured bytes: camera 272 (76 after gpuint's camera block), instance move 1,008, material 1,280, environment rotation 10.49 MB, mesh change 12.1 MB, no rebind needed. The `Accumulator` splits the film into row bands that each fit one storage binding (2048x1536 needs 2 at 128 MiB). WGSL is embedded (`include_str!`) and assembled by `#include "file"` (include-once, `enable` lines hoisted); `RendererOptions::shader_dir` loads it from a folder during development. Kernels are built inside an error scope and use the driver pipeline cache on disk where the device has one (Vulkan yes, GL no), keyed by adapter, driver, WGSL hash and constants. sky.rs, env.rs and lights.rs are operation-for-operation copies of the CPU's private code; gpuint later checked them against cpu2's exported tables (0 mismatches).
+
+### crates/fsh-render-gpu · run recipe for software GPU testing
+- refers-to: crates/fsh-render-gpu :: (crate); crates/fsh-cli/src/main.rs :: devices, bench
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+No physical GPU is needed to run the engine. Measured on the Linux build machine (Mesa 26.0.8): wgpu on Vulkan through lavapipe, `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json <program>`, offers compute, `EXPERIMENTAL_RAY_QUERY`, a pipeline cache, 48 storage buffers per stage and 128 MiB bindings; Vulkan through SwiftShader, `VK_ICD_FILENAMES=<chromium>/vk_swiftshader_icd.json`, offers compute and a pipeline cache but no ray queries and only 10 storage buffers per stage; with no ICD set the Vulkan loader finds nothing and wgpu sees only the GL adapter (llvmpipe through EGL, headless, 16 storage buffers, no pipeline cache, no ray queries). Paths are those of that machine: install Mesa's lavapipe (`mesa-vulkan-drivers` on Debian and Ubuntu) and point `VK_ICD_FILENAMES` at its `lvp_icd.json`. Then `formshot-engine devices` lists the adapters, `formshot-engine render sample out.png --device gpu` renders, and `formshot-engine bench` compares every device with the CPU. Browser WebGPU: headless Chromium driven by Playwright with `--enable-unsafe-webgpu --enable-features=Vulkan --use-angle=swiftshader --use-webgpu-adapter=swiftshader`, pages served from `python3 -m http.server --bind 127.0.0.1`, waiting with `page.wait_for_function`; `--dump-dom --virtual-time-budget` does not wait for WebGPU promises. Headless Chromium never composites a WebGPU canvas (chrome://gpu: "Compositing: Software only"), so pictures are read back, not screenshotted. Rule for kernel authors: never write an infinity, NaN or `3.4028235e38` as a constant expression (Tint constant-folds and rejects them while naga accepts them; `f32_inf()` builds infinity at run time), and test WGSL in Chromium as well as naga.
+
+### crates/fsh-render-gpu · verification of the foundation
+- refers-to: crates/fsh-render-gpu :: (crate)
+- kind: verification
+- logged: v0.3.0 · 2026-12-02
+naga 30 validated every assembled file and found all 10 structs equal member by member. The placeholder kernel read back against a CPU replica (96x72, 2 passes of 3 samples) on lavapipe, llvmpipe GL and SwiftShader Vulkan: count 0 mismatches, sampler sums bit-identical to fsh-core's `PixelSampler` (Sobol, Owen scramble and the PCG dimensions at and above 64 in 64-bit maths over two u32), depth within 3.8e-6; headless Chromium (Tint on SwiftShader) gave 0 difference once the infinity constant was fixed. 2048x1536 in 2 bands: 3.1M pixels, sums identical. A pipeline cache written cold by one renderer loaded warm by the next on lavapipe and SwiftShader; GL reports "Off: the device has no driver pipeline cache". A broken shader in the folder override was refused with a validation error. No device loss and no uncaptured errors. wgpu is compiled by a plain workspace build because fsh-render-gpu is a default member.

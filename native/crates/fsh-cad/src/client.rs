@@ -4,7 +4,9 @@ use fsh_io::Watch;
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::collections::VecDeque;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -47,6 +49,40 @@ pub struct Worker {
     lines: Receiver<Line>,
     next: u64,
     hello: Hello,
+    errors: Arc<Mutex<VecDeque<String>>>,
+}
+
+const KEPT_ERROR_LINES: usize = 6;
+
+fn spawn_error_tail(err: impl Read + Send + 'static) -> Arc<Mutex<VecDeque<String>>> {
+    let tail = Arc::new(Mutex::new(VecDeque::new()));
+    let keep = tail.clone();
+    thread::Builder::new()
+        .name("cad-worker-stderr".into())
+        .spawn(move || {
+            let mut reader = BufReader::new(err);
+            let mut buf = Vec::new();
+            loop {
+                buf.clear();
+                match reader.by_ref().take(64 << 10).read_until(b'\n', &mut buf) {
+                    Ok(0) | Err(_) => return,
+                    Ok(_) => {
+                        let line: String = String::from_utf8_lossy(&buf).trim().chars().filter(|c| !c.is_control()).take(300).collect();
+                        if line.is_empty() {
+                            continue;
+                        }
+                        if let Ok(mut t) = keep.lock() {
+                            if t.len() == KEPT_ERROR_LINES {
+                                t.pop_front();
+                            }
+                            t.push_back(line);
+                        }
+                    }
+                }
+            }
+        })
+        .ok();
+    tail
 }
 
 fn spawn_reader(out: impl Read + Send + 'static) -> Receiver<Line> {
@@ -87,7 +123,7 @@ impl Worker {
     pub fn start(located: &Located, timeout: Duration, watch: Option<&Watch>) -> Result<Worker> {
         let (program, args) = located.command.split_first().ok_or_else(|| CadError::Start("empty command".into()))?;
         let mut cmd = Command::new(program);
-        cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         if let Some(dir) = located.path.parent() {
             cmd.current_dir(dir);
         }
@@ -98,8 +134,9 @@ impl Worker {
             let _ = child.wait();
             return Err(CadError::Start("no output pipe".into()));
         };
+        let errors = child.stderr.take().map(spawn_error_tail).unwrap_or_default();
         let lines = spawn_reader(stdout);
-        let mut worker = Worker { child, stdin, lines, next: 1, hello: Hello::default() };
+        let mut worker = Worker { child, stdin, lines, next: 1, hello: Hello::default(), errors };
         let raw = worker.call("hello", json!({}), timeout, watch)?;
         let methods = raw
             .get("methods")
@@ -128,12 +165,18 @@ impl Worker {
 
     fn exit_note(&mut self) -> String {
         let until = Instant::now() + Duration::from_millis(500);
-        loop {
+        let status = loop {
             match self.child.try_wait() {
-                Ok(Some(s)) => return format!("{s}"),
+                Ok(Some(s)) => break format!("{s}"),
                 Ok(None) if Instant::now() < until => thread::sleep(Duration::from_millis(10)),
-                _ => return "it closed its output".into(),
+                _ => break "it closed its output".into(),
             }
+        };
+        thread::sleep(Duration::from_millis(50));
+        let tail: Vec<String> = self.errors.lock().map(|t| t.iter().cloned().collect()).unwrap_or_default();
+        match tail.last() {
+            Some(last) => format!("{status}; it last said: {last}"),
+            None => status,
         }
     }
 

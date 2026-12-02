@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "paint/metallic-silver",
+  "name": "Metallic paint, silver",
+  "category": "Paint",
+  "type": "paint_metallic",
+  "params": {
+    "base_color": [0.4896, 0.5016, 0.5235],
+    "base_metalness": 0.8,
+    "specular_roughness": 0.35,
+    "specular_ior": 1.5,
+    "coat_weight": 1.0,
+    "coat_roughness": 0.02,
+    "coat_ior": 1.5,
+    "coat_color": [1.0, 1.0, 1.0]
+  },
+  "tags": ["paint", "coat", "silver", "gloss", "automotive", "needs-graph"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Metallic automotive paint: aluminium flakes in a tinted basecoat under a clear coat. base_color authored as sRGB #b8bcc0; base_metalness 0.8 authored to mix flake reflection with pigment; flake spread as specular roughness 0.35; clear coat roughness 0.02; coat_ior 1.5 authored, typical of acrylic and polyurethane clear binders (cured acrylic is about 1.49). The sparkle needs the type's flakes graph.",
+    "authored": ["base_color", "base_metalness", "specular_roughness", "specular_ior", "coat_roughness", "coat_ior", "coat_color"]
+  },
+  "licence": "Apache-2.0"
+}

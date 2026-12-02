@@ -1,0 +1,30 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "paint/pearl-white",
+  "name": "Pearl paint, white",
+  "category": "Paint",
+  "type": "paint_metallic",
+  "params": {
+    "base_color": [0.8706, 0.8636, 0.8146],
+    "base_metalness": 0.3,
+    "specular_roughness": 0.3,
+    "specular_ior": 1.5,
+    "thin_film_weight": 0.8,
+    "thin_film_thickness": 0.08,
+    "thin_film_ior": 2.4,
+    "coat_weight": 1.0,
+    "coat_roughness": 0.02,
+    "coat_ior": 1.5,
+    "coat_color": [1.0, 1.0, 1.0]
+  },
+  "tags": ["paint", "coat", "thin-film", "white", "gloss", "automotive", "needs-graph"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Pearlescent paint: titanium-dioxide coated mica platelets whose interference shifts the colour with angle. base_color authored as sRGB #f1efe8; thin film ior 2.4 authored (TiO2), thickness 0.08 um authored for the white interference hue, weight 0.8 so some pigment shows through; base_metalness 0.3 authored for the platelets' mirror-like sheen; coat_ior 1.5 authored, typical of acrylic and polyurethane clear binders (cured acrylic is about 1.49).",
+    "authored": ["base_color", "base_metalness", "specular_roughness", "specular_ior", "thin_film_weight", "thin_film_thickness", "thin_film_ior", "coat_roughness", "coat_ior", "coat_color"]
+  },
+  "licence": "Apache-2.0"
+}

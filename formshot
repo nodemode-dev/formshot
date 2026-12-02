@@ -22,6 +22,7 @@ usage: ./formshot [command] [options]
   freeze              freeze the backend into the Tauri sidecar (src-tauri/binaries/formshot-engine-backend-*)
   desktop dev|build   run or bundle the desktop app; extra arguments such as --config FILE go to tauri
   app [flags]         build the installable desktop app start to finish (same as ./build_app)
+  cad [fetch|status]  download and verify the STEP and IGES reader (OpenCASCADE worker), or show whether it is installed
   mcp                 formshot over MCP's stdio transport, bridged to the running service's /mcp
   i18n extract|check  collect the English interface strings, or check each language table against strings.json
   agents sync|check|install [--dry-run]  write agents/manifest.json and the skill's tool reference (sync), validate

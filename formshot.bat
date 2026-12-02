@@ -21,6 +21,7 @@ if /i "%CMD%"=="desktop" goto desktop
 if /i "%CMD%"=="app" goto app
 if /i "%CMD%"=="doctor" goto doctor
 if /i "%CMD%"=="mcp" goto mcp
+if /i "%CMD%"=="cad" goto cad
 if /i "%CMD%"=="i18n" goto i18n
 if /i "%CMD%"=="agents" goto agents
 if /i "%CMD%"=="notices" goto notices
@@ -248,6 +249,14 @@ exit /b %FAIL%
 :mcp
 python -I mcp\server.py %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %errorlevel%
+:cad
+set "PY=python"
+if exist backend\venv\Scripts\python.exe set "PY=backend\venv\Scripts\python.exe"
+pushd backend
+"%PY%" -m app.routers.cad %2 %3 %4 %5 %6 %7 %8 %9
+set "CADRC=%errorlevel%"
+popd
+exit /b %CADRC%
 :i18n
 python -I setup\i18n.py %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %errorlevel%
@@ -270,6 +279,6 @@ exit /b 0
 echo usage: formshot [command]
 echo   boot ^| install ^| install-desktop ^| backend ^| frontend ^| build ^| serve ^| freeze
 echo   engine [build^|check^|wasm] ^| render IN OUT [flags] ^| cli [args] ^| desktop dev^|build ^| app [flags]
-echo   mcp ^| i18n extract^|check ^| agents sync^|check^|install ^| notices [--check] ^| doctor ^| clean [--all] ^| help
+echo   cad [fetch^|status] ^| mcp ^| i18n extract^|check ^| agents sync^|check^|install ^| notices [--check] ^| doctor ^| clean [--all] ^| help
 :end
 endlocal

@@ -12,7 +12,7 @@ use crate::denoise::denoise;
 use crate::develop::{develop, Image};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
-use crate::film::{Framebuffer, PixelMean, TILE};
+use crate::film::{Framebuffer, PixelMean, PixelSums, TILE};
 use crate::geometry::Geometry;
 use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
 use crate::lights::{Lamp, LightSet};
@@ -50,6 +50,56 @@ pub struct PassReport {
     pub seconds: f64,
 }
 
+/// Where passes, builds and the denoiser run; the pictures are bit-identical either way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Execution {
+    /// A local rayon pool of this many workers (0 picks the core count).
+    Pooled(usize),
+    /// The calling thread only: no pool is built and this crate makes no rayon call.
+    Inline,
+}
+
+impl Default for Execution {
+    fn default() -> Self {
+        if cfg!(target_arch = "wasm32") {
+            Self::Inline
+        } else {
+            Self::Pooled(0)
+        }
+    }
+}
+
+impl Execution {
+    fn resolved(self) -> Self {
+        if cfg!(target_arch = "wasm32") {
+            Self::Inline
+        } else {
+            self
+        }
+    }
+}
+
+enum Exec {
+    Pool(rayon::ThreadPool),
+    Inline,
+}
+
+impl Exec {
+    fn new(e: Execution) -> Result<Self> {
+        match e.resolved() {
+            Execution::Pooled(n) => Ok(Self::Pool(make_pool(n)?)),
+            Execution::Inline => Ok(Self::Inline),
+        }
+    }
+
+    fn run<R: Send>(&self, f: impl FnOnce(bool) -> R + Send) -> R {
+        match self {
+            Self::Pool(p) => p.install(|| f(true)),
+            Self::Inline => f(false),
+        }
+    }
+}
+
 /// The CPU path tracer: owns acceleration structures, light tables and the framebuffer for one snapshot.
 pub struct Renderer {
     snapshot: Arc<RenderSnapshot>,
@@ -63,8 +113,8 @@ pub struct Renderer {
     width: u32,
     height: u32,
     film: Framebuffer,
-    pool: rayon::ThreadPool,
-    threads: usize,
+    exec: Exec,
+    execution: Execution,
     stats: Stats,
 }
 
@@ -125,19 +175,25 @@ fn build_lights(snap: &RenderSnapshot, env: &EnvMap, sun: Option<Lamp>) -> Light
 }
 
 impl Renderer {
-    /// Builds a renderer on every available core.
+    /// Builds a renderer with the default execution: every available core, or inline on wasm32.
     pub fn new(snapshot: Arc<RenderSnapshot>) -> Result<Self> {
-        Self::with_threads(snapshot, 0)
+        Self::with_execution(snapshot, Execution::default())
     }
 
-    /// Builds a renderer on a local pool of `threads` workers (0 picks the core count).
+    /// Builds a renderer on a local pool of `threads` workers (0 picks the core count); inline on wasm32.
     pub fn with_threads(snapshot: Arc<RenderSnapshot>, threads: usize) -> Result<Self> {
-        let pool = make_pool(threads)?;
+        Self::with_execution(snapshot, Execution::Pooled(threads))
+    }
+
+    /// Builds a renderer with the given execution (always inline on wasm32).
+    pub fn with_execution(snapshot: Arc<RenderSnapshot>, execution: Execution) -> Result<Self> {
+        let execution = execution.resolved();
+        let exec = Exec::new(execution)?;
         let width = snapshot.render.width;
         let height = snapshot.render.height;
         check_size(width, height)?;
         fsh_core::sampler::warm_up();
-        let (geometry, env, sun) = pool.install(|| -> Result<_> {
+        let (geometry, env, sun) = exec.run(|_| -> Result<_> {
             fsh_materials::warm_up();
             let g = Geometry::build(&snapshot, None)?;
             let (env, sun) = build_environment(&snapshot, None);
@@ -157,16 +213,16 @@ impl Renderer {
             settings,
             width,
             height,
-            pool,
-            threads,
+            exec,
+            execution,
             stats: Stats::default(),
         })
     }
 
     /// Replaces the snapshot, reusing mesh BVHs whose mesh `Arc` is unchanged; resets accumulation.
     pub fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
-        let geometry = self.pool.install(|| Geometry::build(&snapshot, Some(&self.geometry)))?;
-        let (env, sun) = self.pool.install(|| build_environment(&snapshot, self.env_image.as_ref()));
+        let geometry = self.exec.run(|_| Geometry::build(&snapshot, Some(&self.geometry)))?;
+        let (env, sun) = self.exec.run(|_| build_environment(&snapshot, self.env_image.as_ref()));
         self.lights = build_lights(&snapshot, &env, sun);
         self.env = env;
         self.geometry = geometry;
@@ -188,7 +244,7 @@ impl Renderer {
     /// Supplies the pixels for an `Hdri` environment (loaded by the caller); rebuilds the sampling table and resets.
     pub fn set_environment_image(&mut self, image: Option<EnvImage>) {
         self.env_image = image;
-        let (env, sun) = self.pool.install(|| build_environment(&self.snapshot, self.env_image.as_ref()));
+        let (env, sun) = self.exec.run(|_| build_environment(&self.snapshot, self.env_image.as_ref()));
         self.lights = build_lights(&self.snapshot, &env, sun);
         self.env = env;
         self.reset();
@@ -224,14 +280,28 @@ impl Renderer {
 
     /// Rebuilds the local pool with `threads` workers (0 picks the core count); output does not depend on it.
     pub fn set_threads(&mut self, threads: usize) -> Result<()> {
-        self.pool = make_pool(threads)?;
-        self.threads = threads;
+        self.set_execution(Execution::Pooled(threads))
+    }
+
+    /// Switches between a pool and the inline path (inline stays on wasm32); output does not depend on it.
+    pub fn set_execution(&mut self, execution: Execution) -> Result<()> {
+        let execution = execution.resolved();
+        self.exec = Exec::new(execution)?;
+        self.execution = execution;
         Ok(())
     }
 
-    /// Worker count asked for (0 means the core count).
+    /// Execution in force.
+    pub fn execution(&self) -> Execution {
+        self.execution
+    }
+
+    /// Worker count asked for (0 means the core count, 1 when inline).
     pub fn threads(&self) -> usize {
-        self.threads
+        match self.execution {
+            Execution::Pooled(n) => n,
+            Execution::Inline => 1,
+        }
     }
 
     /// Clears the framebuffer and statistics.
@@ -315,47 +385,53 @@ impl Renderer {
         let tiles_x = self.film.tiles_x();
         let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings);
         let film = &mut self.film;
-        let (rays, skipped) = self.pool.install(|| {
-            film.pixels_mut()
-                .par_chunks_mut(TILE * TILE)
-                .enumerate()
-                .map(|(ti, tile)| {
-                    if cancel.load(Ordering::Relaxed) {
-                        return (0u64, 1u32);
+        let kernel = |ti: usize, tile: &mut [PixelSums]| -> (u64, u32) {
+            if cancel.load(Ordering::Relaxed) {
+                return (0, 1);
+            }
+            let (tx, ty) = (ti % tiles_x, ti / tiles_x);
+            let mut rays = 0u64;
+            for ly in 0..TILE {
+                let y = ty * TILE + ly;
+                if y >= h {
+                    break;
+                }
+                for lx in 0..TILE {
+                    let x = tx * TILE + lx;
+                    if x >= w {
+                        break;
                     }
-                    let (tx, ty) = (ti % tiles_x, ti / tiles_x);
-                    let mut rays = 0u64;
-                    for ly in 0..TILE {
-                        let y = ty * TILE + ly;
-                        if y >= h {
-                            break;
+                    let px = &mut tile[ly * TILE + lx];
+                    let pixel = (y * w + x) as u32;
+                    for _ in 0..samples {
+                        let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays);
+                        px.radiance += o.radiance;
+                        px.alpha += o.alpha;
+                        let lum = o.radiance.luminance();
+                        px.lum_sq += lum * lum;
+                        if o.hit {
+                            px.albedo += o.albedo;
+                            px.normal += o.normal;
+                            px.depth += o.depth;
+                            px.hits += 1;
                         }
-                        for lx in 0..TILE {
-                            let x = tx * TILE + lx;
-                            if x >= w {
-                                break;
-                            }
-                            let px = &mut tile[ly * TILE + lx];
-                            let pixel = (y * w + x) as u32;
-                            for _ in 0..samples {
-                                let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays);
-                                px.radiance += o.radiance;
-                                px.alpha += o.alpha;
-                                let lum = o.radiance.luminance();
-                                px.lum_sq += lum * lum;
-                                if o.hit {
-                                    px.albedo += o.albedo;
-                                    px.normal += o.normal;
-                                    px.depth += o.depth;
-                                    px.hits += 1;
-                                }
-                                px.count += 1;
-                            }
-                        }
+                        px.count += 1;
                     }
-                    (rays, 0u32)
-                })
-                .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+                }
+            }
+            (rays, 0)
+        };
+        let (rays, skipped) = self.exec.run(|parallel| {
+            let pixels = film.pixels_mut();
+            if parallel {
+                pixels
+                    .par_chunks_mut(TILE * TILE)
+                    .enumerate()
+                    .map(|(ti, tile)| kernel(ti, tile))
+                    .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            } else {
+                pixels.chunks_mut(TILE * TILE).enumerate().map(|(ti, tile)| kernel(ti, tile)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            }
         });
         let seconds = start.elapsed().as_secs_f64();
         self.stats.rays += rays;
@@ -374,7 +450,7 @@ impl Renderer {
     pub fn denoised(&self, strength: f32) -> Vec<Rgb> {
         let means = self.film.means();
         let (w, h) = (self.width, self.height);
-        self.pool.install(|| denoise(&means, w, h, strength))
+        self.exec.run(|_| denoise(&means, w, h, strength))
     }
 
     /// Develops the current accumulation with the display style, optionally denoised at `denoise` strength.
@@ -382,7 +458,7 @@ impl Renderer {
         let means = self.film.means();
         let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
         let radiance: Vec<Rgb> = match denoise_strength {
-            Some(s) if s > 0.0 => self.pool.install(|| denoise(&means, self.width, self.height, s)),
+            Some(s) if s > 0.0 => self.exec.run(|_| denoise(&means, self.width, self.height, s)),
             _ => means.iter().map(|m| m.radiance).collect(),
         };
         let transparent = self.snapshot.environment.background == BackgroundMode::Transparent;

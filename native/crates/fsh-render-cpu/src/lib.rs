@@ -20,4 +20,4 @@ pub use error::{RenderError, Result};
 pub use film::{Framebuffer, PixelMean, PixelSums, TILE};
 pub use geometry::surface_inputs;
 pub use integrator::IntegratorSettings;
-pub use renderer::{PassReport, Renderer, Stats, STUDIO_PATH};
+pub use renderer::{Execution, PassReport, Renderer, Stats, STUDIO_PATH};

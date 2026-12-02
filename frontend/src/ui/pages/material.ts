@@ -5,6 +5,7 @@ import type { Workspace } from '../context';
 import { Edits } from '../material/edits';
 import { mountList, type ListHost } from '../material/list';
 import { mountParams } from '../material/params';
+import { mountSlots } from '../material/slots';
 import { MaterialStore } from '../material/store';
 import { Swatches } from '../material/swatch';
 import { engineNote, pageHead, section, type PageMount } from './page';
@@ -69,8 +70,11 @@ export const mountMaterialPage: PageMount = (host, ws) => {
   const paramsHost = section(host, 'Parameters');
   const none = el('<p class="fsh-mat-none">Pick or create a material to edit it.</p>');
   paramsHost.appendChild(none);
-  const params = mountParams(paramsHost, ws, store, edits, { current: () => current, slotButton: () => null });
+  const texHost = section(host, 'Textures');
+  const slots = mountSlots(texHost, ws, store, edits, { current: () => current });
+  const params = mountParams(paramsHost, ws, store, edits, { current: () => current, slotButton: (f) => slots.button(f) });
   listeners.add(params.update);
+  listeners.add(slots.update);
   const paintNone = (): void => setHidden(none, current !== null && store.row(current) !== null);
   listeners.add(paintNone);
 
@@ -108,5 +112,5 @@ export const mountMaterialPage: PageMount = (host, ws) => {
   paintStatus();
   paintNone();
   const offs = [store.onChange(follow), store.onChange(paintStatus), store.onChange(paintNone), ws.client.onSummary(follow)];
-  return () => { watch.disconnect(); offLayout(); offNote(); list.dispose(); params.dispose(); for (const off of offs) off(); };
+  return () => { watch.disconnect(); offLayout(); offNote(); list.dispose(); params.dispose(); slots.dispose(); for (const off of offs) off(); };
 };

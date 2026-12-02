@@ -127,9 +127,13 @@ impl Worker {
     }
 
     fn exit_note(&mut self) -> String {
-        match self.child.try_wait() {
-            Ok(Some(s)) => format!("exit status {s}"),
-            _ => "it closed its output".into(),
+        let until = Instant::now() + Duration::from_millis(500);
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(s)) => return format!("{s}"),
+                Ok(None) if Instant::now() < until => thread::sleep(Duration::from_millis(10)),
+                _ => return "it closed its output".into(),
+            }
         }
     }
 

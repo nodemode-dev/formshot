@@ -16,6 +16,7 @@ const STALE: &str = "the document changed (file.new, file.open, file.close or fi
 
 enum Work {
     Mesh(Prepared),
+    Cad(crate::ext::cad::Prepared),
 }
 
 enum JobState {
@@ -28,6 +29,7 @@ enum JobState {
 
 struct Job {
     generation: u64,
+    cad: bool,
     path: PathBuf,
     args: ImportArgs,
     watch: Arc<Watch>,
@@ -68,6 +70,14 @@ impl Drop for Jobs {
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+fn cad_args(a: &ImportArgs) -> Value {
+    let mut v = Value::Object(a.geometry.clone());
+    if let Some(n) = &a.name {
+        v["name"] = json!(n);
+    }
+    v
+}
+
 fn weight(stage: Stage) -> (f32, f32) {
     match stage {
         Stage::Idle => (0.0, 0.0),
@@ -88,6 +98,20 @@ fn overall(watch: &Watch) -> f32 {
     a + (b - a) * watch.fraction()
 }
 
+fn overall_of(j: &Job) -> f32 {
+    let f = overall(&j.watch);
+    if !j.cad {
+        return f;
+    }
+    let (_, read_end) = weight(Stage::Reading);
+    let (_, done) = weight(Stage::Done);
+    if f <= read_end {
+        0.9 * f / read_end
+    } else {
+        0.9 + 0.07 * (f - read_end) / (done - read_end)
+    }
+}
+
 /// Starts reading, cleaning and converting `path` on a worker thread (inline on wasm32) and returns the job id.
 pub(crate) fn start(st: &mut State, path: PathBuf, args: ImportArgs) -> Result<u64> {
     if !path.is_file() {
@@ -99,7 +123,11 @@ pub(crate) fn start(st: &mut State, path: PathBuf, args: ImportArgs) -> Result<u
     let work = {
         let (path, args, watch) = (path.clone(), args.clone(), Arc::clone(&watch));
         move || {
-            let r = run::prepare(&path, &args, &Document::default(), &watch).map(Work::Mesh);
+            let r = if crate::ext::cad::is_cad(&path) {
+                crate::ext::cad::prepare(&path, &cad_args(&args), &watch).map(Work::Cad)
+            } else {
+                run::prepare(&path, &args, &Document::default(), &watch).map(Work::Mesh)
+            };
             if r.is_ok() {
                 watch.set(Stage::Done, 1.0);
             }
@@ -107,7 +135,8 @@ pub(crate) fn start(st: &mut State, path: PathBuf, args: ImportArgs) -> Result<u
         }
     };
     let generation = st.jobs.generation;
-    st.jobs.list.insert(id, Job { generation, path, args, watch, state: JobState::Running(rx), started: Moment::now(), seconds: None });
+    let cad = crate::ext::cad::is_cad(&path);
+    st.jobs.list.insert(id, Job { generation, cad, path, args, watch, state: JobState::Running(rx), started: Moment::now(), seconds: None });
     if cfg!(target_arch = "wasm32") {
         work();
     } else {
@@ -143,6 +172,7 @@ pub(crate) fn pump(engine: &Engine, st: &mut State) {
         } else {
             let applied = r.and_then(|w| match w {
                 Work::Mesh(p) => run::apply(engine, st, p, &args),
+                Work::Cad(p) => crate::ext::cad::apply(engine, st, p, &cad_args(&args), args.frame),
             });
             match applied {
                 Ok(mut reply) => {
@@ -172,12 +202,12 @@ fn prune(jobs: &mut Jobs) {
 
 fn status_json(id: u64, j: &Job) -> Value {
     let (state, stage, fraction) = match &j.state {
-        JobState::Running(_) if j.watch.stage() == Stage::Done => ("running", "waiting", overall(&j.watch)),
-        JobState::Running(_) => ("running", j.watch.stage().as_str(), overall(&j.watch)),
+        JobState::Running(_) if j.watch.stage() == Stage::Done => ("running", "waiting", overall_of(j)),
+        JobState::Running(_) => ("running", j.watch.stage().as_str(), overall_of(j)),
         JobState::Done(_) => ("done", "done", 1.0),
-        JobState::Failed(_) => ("failed", j.watch.stage().as_str(), overall(&j.watch)),
-        JobState::Cancelled => ("cancelled", j.watch.stage().as_str(), overall(&j.watch)),
-        JobState::Stale => ("stale", j.watch.stage().as_str(), overall(&j.watch)),
+        JobState::Failed(_) => ("failed", j.watch.stage().as_str(), overall_of(j)),
+        JobState::Cancelled => ("cancelled", j.watch.stage().as_str(), overall_of(j)),
+        JobState::Stale => ("stale", j.watch.stage().as_str(), overall_of(j)),
     };
     let mut v = json!({
         "job": id,

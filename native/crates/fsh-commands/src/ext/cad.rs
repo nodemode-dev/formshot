@@ -81,17 +81,22 @@ pub(crate) fn read_cad(path: &Path, quality: &Value, watch: &Watch) -> fsh_io::R
 
 /// `file.import` for a STEP or IGES file: read, clean, one undo step, kept source, `source.*` and `cad.*` metadata.
 pub(crate) fn import(engine: &Engine, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let prepared: Prepared = prepare(path, args, &Watch::new())?;
-        apply(engine, st, prepared, args, frame)
-    }
-    #[cfg(target_arch = "wasm32")]
-    native::import(engine, st, path, args, frame)
+    let prepared = prepare(path, args, &Watch::new())?;
+    apply(engine, st, prepared, args, frame)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) use native::{apply, prepare, Prepared};
+pub(crate) use native::Prepared;
+
+/// Reads and cleans a STEP or IGES file off the session (an import job's thread); progress and cancel go through
+/// `watch`, and cancel stops the worker.
+pub(crate) fn prepare(path: &Path, args: &Value, watch: &Watch) -> Result<Prepared> {
+    native::prepare(path, args, watch)
+}
+
+/// Adds a prepared CAD read to the document as one undo step and keeps its source.
+pub(crate) fn apply(engine: &Engine, st: &mut State, p: Prepared, args: &Value, frame: Option<bool>) -> Result<Value> {
+    native::apply(engine, st, p, args, frame)
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
@@ -568,7 +573,13 @@ mod native {
         Err(IoError::Unsupported(NO_WORKER.into()))
     }
 
-    pub(super) fn import(_engine: &Engine, _st: &mut State, _path: &Path, _args: &Value, _frame: Option<bool>) -> Result<Value> {
+    pub(crate) struct Prepared;
+
+    pub(super) fn prepare(_path: &Path, _args: &Value, _watch: &Watch) -> Result<Prepared> {
+        Err(IoError::Unsupported(NO_WORKER.into()).into())
+    }
+
+    pub(super) fn apply(_engine: &Engine, _st: &mut State, _p: Prepared, _args: &Value, _frame: Option<bool>) -> Result<Value> {
         Err(IoError::Unsupported(NO_WORKER.into()).into())
     }
 

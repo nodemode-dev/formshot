@@ -7,7 +7,7 @@ use fsh_core::{DocKey, MaterialKey, MeshKey, NodeId};
 use fsh_io::Watch;
 use fsh_scene::{
     ChangeLevel, Command, Document, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture, Mesh,
-    Node, NodeKind, Outcome, SelectMode,
+    MeshAdd, Node, NodeKind, Outcome,
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -193,48 +193,16 @@ fn index_in_parent(doc: &Document, id: NodeId) -> Option<usize> {
     doc.children_of(parent).iter().position(|c| *c == id)
 }
 
-/// Replaces a part's mesh by the re-read one, keeping its place, name, material, transform and every other setting.
-/// The part gets a new id (the document has no command that swaps a part's mesh in place).
+/// Replaces a part's mesh by the re-read one in place (`scene.set_part_mesh`): the part keeps its id, place, name,
+/// material, transform, children and every other setting, and its old mesh goes when nothing else uses it.
 fn replace_mesh(st: &mut State, d: NodeId, mesh: &ImportMesh, outs: &mut Vec<Outcome>) -> Result<NodeId> {
-    let doc = st.editor.document();
-    let old = doc.get_node(d)?.clone();
-    let Some((old_mesh, material)) = part_of(&old) else { return Ok(d) };
-    let index = index_in_parent(doc, d);
-    let fresh = doc.next_key().max(1);
-    let (mkey, nid) = (MeshKey::from_raw(fresh), NodeId::from_raw(fresh + 1));
-    let mut node = old.clone();
-    node.parent = None;
-    node.children.clear();
-    node.kind = NodeKind::Part { mesh: mkey, material };
-    let payload = ImportPayload { meshes: vec![ImportMesh { key: mkey, mesh: Arc::clone(&mesh.mesh) }], nodes: vec![ImportNode { id: nid, node }], ..ImportPayload::default() };
-    exec(st, Command::Import(Import { parent: old.parent, payload }), outs)?;
-    let new_id = outs.last().and_then(|o| o.created.first().copied()).map(NodeId::from_raw).unwrap_or(nid);
-    dispatch(st, "scene.reparent", json!({"ids": [new_id.raw()], "parent": old.parent.map(|p| p.raw()), "index": index, "keep_world": false}), outs)?;
-    let cutaways: Vec<(NodeId, Vec<u64>)> = st
-        .editor
-        .document()
-        .nodes()
-        .iter()
-        .filter_map(|(id, n)| match &n.kind {
-            NodeKind::Cutaway { cutaway } if cutaway.targets.contains(&d) => {
-                Some((*id, cutaway.targets.iter().map(|t| if *t == d { new_id.raw() } else { t.raw() }).collect()))
-            }
-            _ => None,
-        })
-        .collect();
-    for (c, targets) in cutaways {
-        dispatch(st, "scene.set_cutaway", json!({"id": c.raw(), "values": {"targets": targets}}), outs)?;
+    if part_of(st.editor.document().get_node(d)?).is_none() {
+        return Ok(d);
     }
-    let selected = st.editor.selection().nodes().contains(&d);
-    dispatch(st, "scene.remove", json!({"ids": [d.raw()]}), outs)?;
-    if selected {
-        let (sel, doc) = st.editor.selection_mut();
-        sel.select(doc, &[new_id], SelectMode::Add);
-    }
-    if st.editor.document().parts_using_mesh(old_mesh).is_empty() {
-        dispatch(st, "mesh.remove", json!({"key": old_mesh.raw()}), outs)?;
-    }
-    Ok(new_id)
+    exec(st, Command::MeshAdd(MeshAdd { key: None, mesh: Arc::clone(&mesh.mesh) }), outs)?;
+    let key = outs.last().and_then(|o| o.created.first().copied()).ok_or_else(|| EngineError::state("mesh.add created no key"))?;
+    dispatch(st, "scene.set_part_mesh", json!({"id": d.raw(), "mesh": key, "remove_unused": true}), outs)?;
+    Ok(d)
 }
 
 /// The reader turns a file node holding one mesh into a part, and one holding several into a group of parts. When
@@ -333,8 +301,8 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
             if doc.mesh(om).is_some_and(|m| same_shape(m, &fresh.mesh)) {
                 continue;
             }
-            if doc.is_locked(*d) || !old.children.is_empty() {
-                rep.warnings.push(format!("{} kept its old shape: it is locked or has children", old.name));
+            if doc.is_locked(*d) {
+                rep.warnings.push(format!("{} kept its old shape: it is locked", old.name));
             } else {
                 swaps.push((*d, (*fresh).clone()));
             }

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+command -v cargo >/dev/null 2>&1 || fsh_die "cargo not found; install Rust from https://rustup.rs"
+want="$(fsh_locked_version wasm-bindgen)"
+[ -n "$want" ] || fsh_die "fsh-wasm has no wasm-bindgen binding yet (native/Cargo.lock names no wasm-bindgen); there is no browser engine to build"
+command -v wasm-bindgen >/dev/null 2>&1 || fsh_die "wasm-bindgen $want is missing: run ./formshot install"
+wasm-bindgen --version | grep -q " $want\$" || fsh_die "wasm-bindgen is $(wasm-bindgen --version | awk '{print $2}') but native/Cargo.lock pins $want: run ./formshot install"
+cd "$FSH_ROOT/native"
+target=wasm32-unknown-unknown
+sysroot="$(rustc --print sysroot)"
+if [ -d "$sysroot/lib/rustlib/$target/lib" ]; then
+  cargo build -p fsh-wasm --lib --release --target "$target"
+elif [ -d "$sysroot/lib/rustlib/src/rust/library/std" ]; then
+  fsh_say "no prebuilt $target standard library; building it from source"
+  RUSTC_BOOTSTRAP=1 cargo build -p fsh-wasm --lib --release --target "$target" -Zbuild-std=std,panic_abort
+else
+  fsh_die "the $target target is missing: run rustup target add $target (or rustup component add rust-src)"
+fi
+out="$FSH_ROOT/frontend/src/engine/pkg"
+mkdir -p "$out"
+wasm-bindgen --target web --out-dir "$out" "$FSH_ROOT/native/target/$target/release/fsh_wasm.wasm"
+fsh_say "browser engine $(du -h "$out/fsh_wasm_bg.wasm" | cut -f1) at frontend/src/engine/pkg/fsh_wasm_bg.wasm"

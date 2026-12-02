@@ -1,0 +1,285 @@
+FormShot third-party notices
+
+FormShot is Apache-2.0 (see LICENSE and NOTICE.md). This file lists the
+third-party software that ships with it: the Python runtime and packages frozen
+into the service, the JavaScript packages built into the window, the Rust crates
+compiled into the engine, and the Rust standard library. NOTICE.md is the human
+ledger with the reason each component is there.
+
+FormShot 0.2.0 is unreleased, and this is the hand-written list for it: each
+package with its version and licence, and no licence texts yet. Where a section
+says "Licence as declared by the package", the licence was read from that
+package's own metadata; "to confirm" means it was not installed where this list
+was written. `./formshot notices` replaces this file with the generated one,
+which carries the full licence texts, and `./formshot notices --check` checks it
+covers what ships.
+
+Desktop shell crates, listed here until src-tauri/Cargo.lock exists (all to
+confirm; the generated file lists them and everything they pull in):
+  tauri 2, tauri-build 2, tauri-plugin-shell 2, tauri-plugin-dialog 2,
+  tauri-plugin-updater 2, tauri-plugin-single-instance 2: MIT OR Apache-2.0
+  regex 1: MIT OR Apache-2.0
+  serde 1, serde_json 1: MIT OR Apache-2.0 (as the native sections below)
+  windows-sys 0.61 (Windows only): to confirm
+  objc2 0.6, objc2-app-kit 0.3, objc2-foundation 0.3 (macOS only): to confirm
+
+Build tools that do not ship (vite, rolldown, lightningcss, postcss,
+typescript, @tauri-apps/cli, maturin, pyinstaller apart from its bootloader)
+are named in NOTICE.md.
+
+==============================================================================
+runtime: python 3.13.18
+Licence: PSF-2.0
+Source: https://www.python.org/
+Note: The Python runtime frozen into the service. Version of the service venv on the machine that wrote this list; the frozen build carries its own. The full licence text is added by ./formshot notices.
+
+==============================================================================
+runtime: rust-std 1.99.1
+Licence: MIT OR Apache-2.0
+Source: https://github.com/rust-lang/rust
+Note: The Rust standard library is compiled into the engine, its Python module, the browser engine and the desktop shell. The version is the one pinned in rust-toolchain.toml. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: annotated-doc 0.0.7
+Licence: MIT
+Source: https://pypi.org/project/annotated-doc/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: annotated-types 0.8.0
+Licence: MIT
+Source: https://pypi.org/project/annotated-types/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: anyio 4.16.0
+Licence: MIT
+Source: https://pypi.org/project/anyio/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: click 8.5.1
+Licence: BSD-3-Clause
+Source: https://pypi.org/project/click/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: fastapi 0.143.0
+Licence: MIT
+Source: https://pypi.org/project/fastapi/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: h11 0.16.0
+Licence: MIT
+Source: https://pypi.org/project/h11/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: idna 3.20
+Licence: BSD-3-Clause
+Source: https://pypi.org/project/idna/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: opentelemetry-api 1.45.3
+Licence: Apache-2.0
+Source: https://pypi.org/project/opentelemetry-api/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: ptyprocess 0.7.0
+Licence: ISC
+Source: https://pypi.org/project/ptyprocess/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: pydantic 2.14.4
+Licence: MIT
+Source: https://pypi.org/project/pydantic/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: pydantic-core 2.50.5
+Licence: MIT
+Source: https://pypi.org/project/pydantic-core/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: starlette 1.10.0
+Licence: BSD-3-Clause
+Source: https://pypi.org/project/starlette/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: typing-extensions 4.16.0
+Licence: PSF-2.0
+Source: https://pypi.org/project/typing-extensions/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: typing-inspection 0.4.5
+Licence: MIT
+Source: https://pypi.org/project/typing-inspection/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: uvicorn 0.54.0
+Licence: BSD-3-Clause
+Source: https://pypi.org/project/uvicorn/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: websockets 17.2
+Licence: BSD-3-Clause
+Source: https://pypi.org/project/websockets/
+Note: Licence as declared by the package: read from the installed package metadata (service venv) on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+python: pyinstaller 6.16.0
+Licence: GPL-2.0-or-later WITH Bootloader-exception (to confirm)
+Source: https://pypi.org/project/pyinstaller/
+Note: Licence to confirm: the package was not installed where this list was written. The full licence text is added by ./formshot notices. Only its bootloader ships: it unpacks and starts the frozen service.
+
+==============================================================================
+python: pywinpty 3.0.5
+Licence: MIT (to confirm)
+Source: https://pypi.org/project/pywinpty/
+Note: Licence to confirm: the package was not installed where this list was written. The full licence text is added by ./formshot notices. Windows only: terminal sessions in the service.
+
+==============================================================================
+npm: @fontsource/inter 5.3.0
+Licence: OFL-1.1
+Source: https://www.npmjs.com/package/@fontsource/inter
+Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+npm: @fontsource/jetbrains-mono 5.3.0
+Licence: OFL-1.1
+Source: https://www.npmjs.com/package/@fontsource/jetbrains-mono
+Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+npm: @tauri-apps/api 2.12.5
+Licence: Apache-2.0 OR MIT
+Source: https://www.npmjs.com/package/@tauri-apps/api
+Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+npm: @xterm/addon-fit 0.11.0
+Licence: MIT
+Source: https://www.npmjs.com/package/@xterm/addon-fit
+Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+npm: @xterm/xterm 6.0.0
+Licence: MIT
+Source: https://www.npmjs.com/package/@xterm/xterm
+Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: crossbeam-deque 0.8.8
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/crossbeam-deque/0.8.8
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: crossbeam-epoch 0.9.21
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/crossbeam-epoch/0.9.21
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: crossbeam-utils 0.8.23
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/crossbeam-utils/0.8.23
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: either 1.19.0
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/either/1.19.0
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: itoa 1.0.19
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/itoa/1.0.19
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: memchr 2.8.3
+Licence: Unlicense OR MIT
+Source: https://crates.io/crates/memchr/2.8.3
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: proc-macro2 1.0.107
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/proc-macro2/1.0.107
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: quote 1.0.47
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/quote/1.0.47
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: rayon 1.12.0
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/rayon/1.12.0
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: rayon-core 1.13.0
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/rayon-core/1.13.0
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: serde 1.0.229
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/serde/1.0.229
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: serde_core 1.0.229
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/serde_core/1.0.229
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: serde_derive 1.0.229
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/serde_derive/1.0.229
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: serde_json 1.0.154
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/serde_json/1.0.154
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: syn 3.0.10
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/syn/3.0.10
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: unicode-ident 1.0.27
+Licence: (MIT OR Apache-2.0) AND Unicode-3.0
+Source: https://crates.io/crates/unicode-ident/1.0.27
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: zmij 1.0.23
+Licence: MIT
+Source: https://crates.io/crates/zmij/1.0.23
+Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+Shared licence texts
+
+None yet: this list carries no licence texts. ./formshot notices writes them here.

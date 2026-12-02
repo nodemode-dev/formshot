@@ -1,0 +1,345 @@
+use fsh_commands::{files, parse_tone_map, Engine, EngineError, EngineOptions, StillOptions};
+use serde_json::{json, Value};
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+const USAGE: &str = "formshot-engine 0.2.0, the FormShot engine
+
+Usage:
+  formshot-engine render <input> <output.png|.hdr|.exr> [options]
+      input: a model (glb, gltf, obj, stl, ply), a .fshot project, or the word sample
+      --samples N      samples per pixel (default: the document's)
+      --width W        image width in pixels (default: the document's)
+      --height H       image height in pixels
+      --threads T      worker threads, 0 for every core (default 0)
+      --seed S         sampler seed
+      --exposure E     exposure in stops
+      --tonemap T      neutral, agx, aces, srgb or raw
+      --denoise        run the denoiser on the result
+      --environment E  studio or sky
+      --transparent    transparent background (straight alpha)
+  formshot-engine info <file>                     what a model or .fshot project holds
+  formshot-engine convert <input> <output.fshot|.glb>
+  formshot-engine catalogue                       every command as JSON
+  formshot-engine dispatch                        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\"} or {\"id\",\"error\"}
+  formshot-engine version
+  formshot-engine help
+";
+
+enum Failure {
+    Usage(String),
+    Run(String),
+}
+
+impl From<EngineError> for Failure {
+    fn from(e: EngineError) -> Self {
+        Failure::Run(e.to_string())
+    }
+}
+
+type Outcome = Result<(), Failure>;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.first().map(String::as_str) {
+        None | Some("help") | Some("--help") | Some("-h") => {
+            print!("{USAGE}");
+            Ok(())
+        }
+        Some("version") | Some("--version") | Some("-V") => {
+            println!("formshot-engine {} (project format {})", fsh_commands::VERSION, files::FORMAT_VERSION);
+            Ok(())
+        }
+        Some("catalogue") => {
+            println!("{}", fsh_commands::catalogue());
+            Ok(())
+        }
+        Some("render") => render(&args[1..]),
+        Some("info") => info(&args[1..]),
+        Some("convert") => convert(&args[1..]),
+        Some("dispatch") => dispatch(),
+        Some(other) => Err(Failure::Usage(format!("unknown command \"{other}\""))),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Usage(m)) => {
+            eprintln!("formshot-engine: {m}\n\n{USAGE}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Run(m)) => {
+            eprintln!("formshot-engine: {m}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+struct Parsed {
+    positional: Vec<String>,
+    options: Vec<(String, Option<String>)>,
+}
+
+const FLAGS: &[&str] = &["denoise", "transparent", "json"];
+
+fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
+    let mut p = Parsed { positional: Vec::new(), options: Vec::new() };
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if let Some(name) = a.strip_prefix("--") {
+            let (name, inline) = match name.split_once('=') {
+                Some((n, v)) => (n.to_string(), Some(v.to_string())),
+                None => (name.to_string(), None),
+            };
+            if !known.contains(&name.as_str()) {
+                return Err(Failure::Usage(format!("unknown option --{name}")));
+            }
+            if FLAGS.contains(&name.as_str()) {
+                p.options.push((name, None));
+            } else if let Some(v) = inline {
+                p.options.push((name, Some(v)));
+            } else {
+                i += 1;
+                let v = args.get(i).ok_or_else(|| Failure::Usage(format!("--{name} needs a value")))?;
+                p.options.push((name, Some(v.clone())));
+            }
+        } else {
+            p.positional.push(a.clone());
+        }
+        i += 1;
+    }
+    Ok(p)
+}
+
+impl Parsed {
+    fn value(&self, name: &str) -> Option<&str> {
+        self.options.iter().rev().find(|(n, _)| n == name).and_then(|(_, v)| v.as_deref())
+    }
+
+    fn flag(&self, name: &str) -> bool {
+        self.options.iter().any(|(n, _)| n == name)
+    }
+
+    fn number<T: std::str::FromStr>(&self, name: &str) -> Result<Option<T>, Failure> {
+        match self.value(name) {
+            None => Ok(None),
+            Some(v) => v.parse::<T>().map(Some).map_err(|_| Failure::Usage(format!("--{name} needs a number, got \"{v}\""))),
+        }
+    }
+}
+
+fn run(engine: &Engine, name: &str, args: Value) -> Result<Value, Failure> {
+    engine.dispatch_value(name, args).map_err(|e| Failure::Run(format!("{name}: {e}")))
+}
+
+fn load(engine: &Engine, input: &str) -> Result<(), Failure> {
+    if input == "sample" {
+        run(engine, "file.new", json!({"template": "sample", "title": "Sample"}))?;
+        return Ok(());
+    }
+    let path = Path::new(input);
+    if !path.is_file() {
+        return Err(Failure::Run(format!("{input}: no such file")));
+    }
+    run(engine, "file.open", json!({"path": input}))?;
+    Ok(())
+}
+
+fn render(args: &[String]) -> Outcome {
+    let p = parse(args, &["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent"])?;
+    let [input, output] = p.positional.as_slice() else {
+        return Err(Failure::Usage("render needs <input> and <output>".into()));
+    };
+    let threads: usize = p.number("threads")?.unwrap_or(0);
+    let engine = Engine::with_options(EngineOptions { threaded: false, threads });
+    load(&engine, input)?;
+    if let Some(env) = p.value("environment") {
+        match env {
+            "studio" | "sky" => {
+                run(&engine, "environment.set", json!({"mode": env}))?;
+            }
+            other => return Err(Failure::Usage(format!("--environment must be studio or sky, got \"{other}\""))),
+        }
+    }
+    let opts = StillOptions {
+        path: PathBuf::from(output),
+        format: None,
+        width: p.number("width")?,
+        height: p.number("height")?,
+        samples: p.number("samples")?,
+        seed: p.number("seed")?,
+        threads: Some(threads),
+        denoise: Some(p.flag("denoise")),
+        exposure: p.number("exposure")?,
+        tone_map: p.value("tonemap").map(parse_tone_map).transpose().map_err(|e| Failure::Usage(e.to_string()))?,
+        transparent: p.flag("transparent"),
+    };
+    let start = Instant::now();
+    let mut last = 0u32;
+    let report = engine.render_still(&opts, &mut |done, target| {
+        if done == target || done >= last.saturating_mul(2).max(1) {
+            eprintln!("formshot-engine: {done}/{target} samples, {:.1} s", start.elapsed().as_secs_f64());
+            last = done;
+        }
+    })?;
+    for w in &report.warnings {
+        eprintln!("formshot-engine: warning: {w}");
+    }
+    println!(
+        "{} {}x{} {} samples in {:.2} s (scene build {:.2} s), {} rays, {:.2} Mrays/s, {}{} bytes",
+        report.path.display(),
+        report.width,
+        report.height,
+        report.samples,
+        report.seconds,
+        report.build_seconds,
+        report.rays,
+        report.rays as f64 / report.seconds.max(1e-9) / 1.0e6,
+        if report.denoised { "denoised, " } else { "" },
+        report.bytes
+    );
+    Ok(())
+}
+
+fn info(args: &[String]) -> Outcome {
+    let p = parse(args, &["json"])?;
+    let [input] = p.positional.as_slice() else {
+        return Err(Failure::Usage("info needs <file>".into()));
+    };
+    let path = Path::new(input);
+    let bytes = std::fs::metadata(path).map_err(|e| Failure::Run(format!("{input}: {e}")))?.len();
+    let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
+    let mut out = json!({"file": input, "bytes": bytes});
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    if ext == "fshot" {
+        let (project, report) = files::load_file(path).map_err(|e| Failure::Run(e.to_string()))?;
+        out["kind"] = json!("project");
+        out["format_version"] = json!(report.version.to_string());
+        out["writer"] = json!(report.writer);
+        out["warnings"] = json!(report.warnings);
+        out["embedded_textures"] = json!(project.textures.len());
+        out["preview"] = json!(project.preview_png.is_some());
+        engine.set_document(project.document, Some(path.to_path_buf()));
+    } else {
+        let start = Instant::now();
+        let reply = run(&engine, "file.open", json!({"path": input}))?;
+        out["kind"] = json!("model");
+        out["format"] = json!(ext);
+        out["import"] = reply["import"]["report"].clone();
+        out["import_seconds"] = json!(start.elapsed().as_secs_f64());
+    }
+    let s = run(&engine, "scene.summary", json!({}))?;
+    out["title"] = s["document"]["title"].clone();
+    out["counts"] = s["counts"].clone();
+    out["bounds"] = s["bounds"].clone();
+    out["cameras"] = json!(s["cameras"].as_array().map(|a| a.len()).unwrap_or(0));
+    out["environment"] = s["environment"]["source"].clone();
+    out["render"] = s["render"].clone();
+    out["materials"] = Value::Array(
+        s["materials"].as_array().map(|a| a.iter().map(|m| m["name"].clone()).collect()).unwrap_or_default(),
+    );
+    if p.flag("json") {
+        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+        return Ok(());
+    }
+    println!("file:        {} ({} bytes)", input, bytes);
+    println!("kind:        {}", out["kind"].as_str().unwrap_or(""));
+    if let Some(v) = out["format_version"].as_str() {
+        println!("format:      formshot.project {v}, written by {}", out["writer"]);
+    }
+    println!("title:       {}", out["title"].as_str().unwrap_or(""));
+    let c = &out["counts"];
+    println!("nodes:       {} ({} parts)", c["nodes"], c["parts"]);
+    println!("meshes:      {} ({} triangles visible)", c["meshes"], c["triangles"]);
+    println!("materials:   {} {}", c["materials"], out["materials"]);
+    println!("cameras:     {}", out["cameras"]);
+    println!("environment: {}", out["environment"].as_str().unwrap_or(""));
+    println!("render:      {}x{}, {} samples", out["render"]["width"], out["render"]["height"], out["render"]["samples"]);
+    if !out["bounds"].is_null() {
+        println!("bounds:      min {} max {} (metres)", out["bounds"]["min"], out["bounds"]["max"]);
+    }
+    if out["kind"] == "model" {
+        let r = &out["import"];
+        println!(
+            "import:      unit {}{}, up {}, welded {}, instances {}, dropped {}",
+            r["unit"].as_str().unwrap_or(""),
+            if r["unit_guessed"] == true { " (guessed)" } else { "" },
+            r["up_axis"].as_str().unwrap_or(""),
+            r["vertices_welded"],
+            r["instances_found"],
+            r["triangles_dropped"]
+        );
+    }
+    if let Some(ws) = out["warnings"].as_array().or(out["import"]["warnings"].as_array()) {
+        for w in ws {
+            println!("warning:     {}", w.as_str().unwrap_or(""));
+        }
+    }
+    Ok(())
+}
+
+fn convert(args: &[String]) -> Outcome {
+    let p = parse(args, &[])?;
+    let [input, output] = p.positional.as_slice() else {
+        return Err(Failure::Usage("convert needs <input> and <output>".into()));
+    };
+    let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
+    load(&engine, input)?;
+    let ext = Path::new(output).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    let reply = match ext.as_str() {
+        "fshot" => run(&engine, "file.save", json!({"path": output}))?,
+        "glb" => run(&engine, "file.export_model", json!({"path": output}))?,
+        other => return Err(Failure::Usage(format!("convert writes .fshot or .glb, not \".{other}\""))),
+    };
+    println!("{} ({} bytes)", output, reply["bytes"]);
+    Ok(())
+}
+
+fn reply_line(out: &mut impl Write, v: &Value) -> bool {
+    writeln!(out, "{v}").and_then(|_| out.flush()).is_ok()
+}
+
+fn dispatch() -> Outcome {
+    let engine = Engine::new();
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(e) => return Err(Failure::Run(format!("stdin: {e}"))),
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let req: Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(e) => {
+                if !reply_line(&mut out, &json!({"id": null, "error": {"message": format!("request is not JSON: {e}"), "code": "invalid_request"}})) {
+                    return Ok(());
+                }
+                continue;
+            }
+        };
+        let id = req.get("id").cloned().unwrap_or(Value::Null);
+        let reply = match req.get("name").and_then(Value::as_str) {
+            None => json!({"id": id, "error": {"message": "request needs a name", "code": "invalid_request"}}),
+            Some(name) => {
+                let args = match req.get("args") {
+                    None | Some(Value::Null) => json!({}),
+                    Some(Value::String(s)) => serde_json::from_str(s).unwrap_or(Value::String(s.clone())),
+                    Some(v) => v.clone(),
+                };
+                match engine.dispatch_value(name, args) {
+                    Ok(result) => json!({"id": id, "result": result}),
+                    Err(e) => json!({"id": id, "error": {"message": e.to_string(), "code": e.code()}}),
+                }
+            }
+        };
+        if !reply_line(&mut out, &reply) {
+            return Ok(());
+        }
+    }
+    Ok(())
+}

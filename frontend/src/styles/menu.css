@@ -1,0 +1,33 @@
+.fsh-menu-btn { flex: none; height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); font-size: var(--fs-12); white-space: nowrap; cursor: default; }
+.fsh-menu-btn:hover, .fsh-menu-btn.is-open { background: var(--bg-tertiary); color: var(--text-primary); }
+.fsh-menu-btn:focus-visible { background: var(--bg-tertiary); color: var(--text-primary); outline: none; }
+.fsh-menu-mnemonics .fsh-menu-btn::first-letter { text-decoration: underline; }
+
+.fsh-menu { position: fixed; z-index: var(--z-menu); min-width: 232px; max-width: min(420px, calc(100vw - 8px)); padding: 6px; background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-xl); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); color: var(--text-primary); font-family: var(--font-ui); font-size: var(--fs-14); text-align: start; }
+.fsh-menu[hidden] { display: none; }
+@property --fsh-menu-more { syntax: '<number>'; inherits: false; initial-value: 0; }
+.fsh-menu:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.fsh-menu-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --fsh-menu-more: 0; -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0) calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--fsh-menu-more))) calc(100% - min(22px, 10%))); mask-image: linear-gradient(to bottom, rgb(0 0 0) calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--fsh-menu-more))) calc(100% - min(22px, 10%))); transition: --fsh-menu-more 160ms ease-out; }
+.fsh-menu-more { position: absolute; left: 50%; bottom: 6px; width: 56px; height: 12px; margin-left: -28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border); border-radius: var(--radius-pill); background: var(--glass-bg); color: var(--text-secondary); pointer-events: none; opacity: 0; transition: opacity 160ms ease-out; }
+.fsh-menu-more svg { width: 12px; height: 8px; }
+.fsh-menu.has-more > .fsh-menu-list { --fsh-menu-more: 1; scroll-padding-block-end: min(88px, 40%); transition-duration: 490ms; }
+.fsh-menu.has-more > .fsh-menu-more { opacity: 1; transition-duration: 490ms; }
+.fsh-menu.no-fade > .fsh-menu-list, .fsh-menu.no-fade > .fsh-menu-more { transition: none; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .fsh-menu-list, :root:not([data-motion="full"]) .fsh-menu-more { transition: none; } }
+:root[data-motion="reduce"] .fsh-menu-list, :root[data-motion="reduce"] .fsh-menu-more { transition: none; }
+
+.fsh-menu-item { display: grid; grid-template-columns: 0 minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); width: 100%; height: 30px; padding-block: 0; padding-inline: var(--space-1) 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text-primary); font: inherit; text-align: start; cursor: default; }
+.fsh-menu.has-checks .fsh-menu-item { grid-template-columns: 16px minmax(0, 1fr) auto; padding-inline-start: var(--space-2); }
+.fsh-menu-item:hover:not(:disabled), .fsh-menu-item.is-open, .fsh-menu-item:focus:not(:disabled) { background: color-mix(in srgb, var(--text-primary) 10%, transparent); color: var(--text-primary); outline: none; }
+.fsh-menu-item:disabled { color: var(--text-faint); opacity: 0.55; }
+.fsh-menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-menu-check { display: inline-grid; place-items: center; width: 16px; visibility: hidden; overflow: hidden; }
+.fsh-menu-item.is-checked .fsh-menu-check { visibility: visible; }
+.fsh-menu-keys { display: inline-flex; align-items: center; margin-inline-start: var(--space-2); color: color-mix(in srgb, var(--text-primary) 45%, transparent); font-size: var(--fs-13); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:root:dir(rtl) .fsh-menu-chev { transform: scaleX(-1); }
+.fsh-menu-sep { height: 1px; margin: 6px 10px; background: color-mix(in srgb, var(--text-primary) 12%, transparent); }
+
+.fsh-about { display: grid; gap: var(--space-1); }
+.fsh-about > p { margin: 0; color: var(--text-secondary); }
+.fsh-about > .fsh-about-name { color: var(--text-primary); font-size: var(--fs-16); font-weight: var(--fw-semibold); }
+.fsh-about > .fsh-about-legal { color: var(--text-muted); font-size: var(--fs-12); }

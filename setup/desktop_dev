@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+[ -f "$FSH_ROOT/src-tauri/tauri.conf.json" ] || fsh_die "src-tauri/tauri.conf.json is missing; the desktop shell is not there yet"
+[ -x "$FSH_ROOT/frontend/node_modules/.bin/tauri" ] || fsh_die "the Tauri command line is missing, run ./formshot install-desktop"
+triple="$(fsh_target_triple)" || fsh_die "rustc not found; run ./formshot install-desktop"
+[ -x "$FSH_ROOT/src-tauri/binaries/${FSH_SIDECAR}-${triple}$(fsh_exe)" ] || "$FSH_ROOT/setup/freeze_backend"
+cd "$FSH_ROOT"
+exec frontend/node_modules/.bin/tauri dev "$@"

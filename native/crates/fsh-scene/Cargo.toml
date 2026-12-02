@@ -1,0 +1,11 @@
+[package]
+name = "fsh-scene"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+fsh-core = { path = "../fsh-core" }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"

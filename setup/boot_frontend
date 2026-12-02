@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+cd "$FSH_ROOT/frontend" 2>/dev/null || fsh_die "frontend/ is missing; the frontend is not there yet"
+[ -x ./boot_frontend ] && exec ./boot_frontend "$@"
+[ -d node_modules ] || fsh_die "frontend packages missing, run ./formshot install"
+exec npm run dev

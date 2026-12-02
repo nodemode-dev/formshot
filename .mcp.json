@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "formshot": {
+      "type": "stdio",
+      "command": "${CLAUDE_PROJECT_DIR:-.}/formshot",
+      "args": ["mcp"]
+    }
+  }
+}

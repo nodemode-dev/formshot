@@ -1,0 +1,240 @@
+use crate::error::Result;
+use crate::raw::{RawMaterial, RawScene};
+use crate::watch::{Stage, Watch};
+use fsh_core::{DocKey, MaterialKey, Mat4, MeshKey, NodeId, Rgb, TextureKey, Vec3};
+use fsh_scene::{
+    Command, Document, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture, Material, Mesh,
+    Node, NodeKind, SceneError, SurfaceParams, TextureRef, Trs,
+};
+use std::sync::Arc;
+
+/// Luminance in nits given to an emissive colour of 1 (glTF emissiveFactor times strength).
+pub const EMISSIVE_NITS_PER_UNIT: f32 = 100.0;
+
+/// Where and how an import lands in the document.
+#[derive(Clone, Debug, Default)]
+pub struct ImportOptions {
+    /// Existing node to import under; root level when absent.
+    pub parent: Option<NodeId>,
+    /// Put everything under one group named after the scene when there is more than one root.
+    pub wrap_in_group: bool,
+}
+
+fn unit(v: f32, default: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        default
+    }
+}
+
+fn colour(c: [f32; 3]) -> Rgb {
+    let c = [unit(c[0], 0.0), unit(c[1], 0.0), unit(c[2], 0.0)];
+    let r = Rgb::from_linear_srgb(c);
+    Rgb::new(r.r.clamp(0.0, 1.0), r.g.clamp(0.0, 1.0), r.b.clamp(0.0, 1.0))
+}
+
+/// Maps a raw metallic-roughness material onto the layered surface parameters (colours to ACEScg).
+pub fn surface_params(m: &RawMaterial) -> SurfaceParams {
+    let mut p = SurfaceParams {
+        base_color: colour(m.base_colour),
+        base_metalness: unit(m.metallic, 0.0),
+        specular_roughness: unit(m.roughness, 0.5),
+        specular_weight: unit(m.specular, 1.0),
+        specular_ior: if m.ior.is_finite() { m.ior.clamp(1.0, 4.0) } else { 1.5 },
+        transmission_weight: unit(m.transmission, 0.0),
+        coat_weight: unit(m.clearcoat, 0.0),
+        coat_roughness: unit(m.clearcoat_roughness, 0.0),
+        geometry_opacity: unit(m.opacity, 1.0),
+        ..SurfaceParams::default()
+    };
+    let strength = if m.emissive_strength.is_finite() { m.emissive_strength.max(0.0) } else { 1.0 };
+    let e = m.emissive.map(|v| if v.is_finite() { v.max(0.0) * strength } else { 0.0 });
+    let peak = e[0].max(e[1]).max(e[2]);
+    if peak > 0.0 && peak.is_finite() {
+        p.emission_color = colour([e[0] / peak, e[1] / peak, e[2] / peak]);
+        p.emission_luminance = peak * EMISSIVE_NITS_PER_UNIT;
+    }
+    p
+}
+
+fn type_id(m: &RawMaterial) -> &'static str {
+    if m.transmission > 0.5 {
+        "glass"
+    } else if m.metallic > 0.5 {
+        "metal"
+    } else {
+        "generic"
+    }
+}
+
+fn trs_or_hidden(m: &Mat4) -> (Trs, bool) {
+    match Trs::from_matrix(m) {
+        Ok(t) if t.validate().is_ok() => (t, true),
+        _ => (Trs::from_translation(Vec3::new(m.m[0][3], m.m[1][3], m.m[2][3])), false),
+    }
+}
+
+struct Keys(u64);
+
+impl Keys {
+    fn next<K: DocKey>(&mut self) -> K {
+        let k = K::from_raw(self.0);
+        self.0 += 1;
+        k
+    }
+}
+
+/// Turns a cleaned raw scene into one `scene.import` command with keys reserved from the document's counter.
+pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions, watch: &Watch) -> Result<Command> {
+    watch.step(Stage::Converting, 0.0)?;
+    if let Some(p) = opts.parent {
+        if doc.node(p).is_none() {
+            return Err(SceneError::UnknownNode(p).into());
+        }
+    }
+    let nm = scene.meshes.len();
+    let source = |mi: usize| -> (usize, Vec3) {
+        match scene.meshes[mi].instance_of {
+            Some((s, off)) if s < nm => (s, off),
+            _ => (mi, Vec3::ZERO),
+        }
+    };
+    let drawable = |mi: usize| mi < nm && !scene.meshes[source(mi).0].indices.is_empty();
+    let mut emit_mesh = vec![false; nm];
+    let mut used_mat = vec![false; scene.materials.len()];
+    for n in &scene.nodes {
+        for &mi in n.meshes.iter().filter(|&&mi| drawable(mi)) {
+            emit_mesh[source(mi).0] = true;
+            if let Some(m) = scene.meshes[mi].material.filter(|&m| m < used_mat.len()) {
+                used_mat[m] = true;
+            }
+        }
+    }
+    let mut used_tex = vec![false; scene.textures.len()];
+    for (i, m) in scene.materials.iter().enumerate() {
+        if used_mat[i] {
+            for &t in &m.textures {
+                if let Some(u) = used_tex.get_mut(t) {
+                    *u = true;
+                }
+            }
+        }
+    }
+
+    let mut keys = Keys(doc.next_key().max(1));
+    let mut payload = ImportPayload::default();
+    let mut mesh_key: Vec<Option<MeshKey>> = vec![None; nm];
+    for mi in 0..nm {
+        if !emit_mesh[mi] {
+            continue;
+        }
+        if mi % 64 == 0 {
+            watch.step(Stage::Converting, mi as f32 / nm.max(1) as f32 * 0.8)?;
+        }
+        let r = &scene.meshes[mi];
+        let mut mesh = Mesh::new(r.name.clone(), r.positions.clone(), r.indices.clone())?;
+        mesh.normals = r.normals.clone();
+        mesh.uvs = r.uvs.clone();
+        mesh.colours = r.colours.clone();
+        mesh.validate()?;
+        let key: MeshKey = keys.next();
+        mesh_key[mi] = Some(key);
+        payload.meshes.push(ImportMesh { key, mesh: Arc::new(mesh) });
+    }
+    let mut tex_key: Vec<Option<TextureKey>> = vec![None; scene.textures.len()];
+    for (i, t) in scene.textures.iter().enumerate() {
+        if !used_tex[i] || t.uri.trim().is_empty() {
+            continue;
+        }
+        let key: TextureKey = keys.next();
+        tex_key[i] = Some(key);
+        payload.textures.push(ImportTexture {
+            key,
+            texture: TextureRef {
+                path: t.uri.clone(),
+                role: t.role,
+                uv_set: t.uv_set,
+                colour_space: Some(t.colour_space.to_string()),
+            },
+        });
+    }
+    let mut mat_key: Vec<Option<MaterialKey>> = vec![None; scene.materials.len()];
+    for (i, m) in scene.materials.iter().enumerate() {
+        if !used_mat[i] {
+            continue;
+        }
+        let key: MaterialKey = keys.next();
+        mat_key[i] = Some(key);
+        let mut material = Material::new(m.name.clone(), type_id(m), surface_params(m));
+        material.textures = m.textures.iter().filter_map(|&t| tex_key.get(t).copied().flatten()).collect();
+        payload.materials.push(ImportMaterial { key, material });
+    }
+
+    let roots = scene.nodes.iter().filter(|n| n.parent.is_none()).count();
+    let wrap = if opts.wrap_in_group && roots > 1 {
+        let id: NodeId = keys.next();
+        payload.nodes.push(ImportNode { id, node: Node::new(scene.name.clone(), NodeKind::Group) });
+        Some(id)
+    } else {
+        None
+    };
+    let mut has_child = vec![false; scene.nodes.len()];
+    for n in &scene.nodes {
+        if let Some(p) = n.parent.filter(|&p| p < has_child.len()) {
+            has_child[p] = true;
+        }
+    }
+    let mut node_id: Vec<Option<NodeId>> = vec![None; scene.nodes.len()];
+    for (i, n) in scene.nodes.iter().enumerate() {
+        let parts: Vec<usize> = n.meshes.iter().copied().filter(|&mi| drawable(mi)).collect();
+        if parts.is_empty() && !has_child[i] {
+            continue;
+        }
+        let parent = match n.parent {
+            Some(p) => match node_id.get(p).copied().flatten() {
+                Some(id) => Some(id),
+                None => continue,
+            },
+            None => wrap,
+        };
+        let part_of = |mi: usize| -> NodeKind {
+            let (src, _) = source(mi);
+            NodeKind::Part {
+                mesh: mesh_key[src].unwrap_or(MeshKey::NONE),
+                material: scene.meshes[mi].material.and_then(|m| mat_key.get(m).copied().flatten()),
+            }
+        };
+        if parts.len() == 1 && !has_child[i] {
+            let mi = parts[0];
+            let (_, off) = source(mi);
+            let (t, ok) = trs_or_hidden(&(n.transform * Mat4::translation(off)));
+            let mut node = Node::new(n.name.clone(), part_of(mi));
+            node.transform = t;
+            node.visible = ok;
+            node.parent = parent;
+            let id: NodeId = keys.next();
+            node_id[i] = Some(id);
+            payload.nodes.push(ImportNode { id, node });
+            continue;
+        }
+        let (t, ok) = trs_or_hidden(&n.transform);
+        let mut group = Node::new(n.name.clone(), NodeKind::Group);
+        group.transform = t;
+        group.visible = ok;
+        group.parent = parent;
+        let gid: NodeId = keys.next();
+        node_id[i] = Some(gid);
+        payload.nodes.push(ImportNode { id: gid, node: group });
+        for mi in parts {
+            let (_, off) = source(mi);
+            let mut node = Node::new(scene.meshes[mi].name.clone(), part_of(mi));
+            node.transform = Trs::from_translation(off);
+            node.parent = Some(gid);
+            let id: NodeId = keys.next();
+            payload.nodes.push(ImportNode { id, node });
+        }
+    }
+    watch.step(Stage::Converting, 1.0)?;
+    Ok(Command::Import(Import { parent: opts.parent, payload }))
+}

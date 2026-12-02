@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+bin="$(fsh_engine_bin)"
+if [ ! -x "$bin" ]; then
+  command -v cargo >/dev/null 2>&1 || fsh_die "formshot-engine is not built and cargo is not found; install Rust from https://rustup.rs"
+  fsh_say "building formshot-engine (native/crates/fsh-cli)"
+  ( cd "$FSH_ROOT/native" && cargo build --release -q -p fsh-cli ) >&2
+fi
+[ -x "$bin" ] || fsh_die "native/target/release/formshot-engine is missing after the build"
+cd "${FSH_CWD:-$FSH_ROOT}"
+exec "$bin" "$@"

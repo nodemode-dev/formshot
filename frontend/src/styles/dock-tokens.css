@@ -1,0 +1,99 @@
+:root, .ft-dock {
+  --dock-bg: var(--surface-0);
+  --dock-bar-bg: var(--surface-1);
+  --dock-raised: var(--surface-raised);
+  --dock-hover: var(--bg-hover);
+  --dock-input-bg: var(--surface-field);
+  --dock-border: var(--line-1);
+  --dock-edge: var(--line-1);
+  --dock-divider: var(--line-0);
+  --dock-tab-border: var(--line-2);
+  --dock-outline: var(--accent-color);
+  --dock-scrim: var(--bg-scrim);
+  --dock-text: var(--text-primary);
+  --dock-text-dim: var(--text-secondary);
+  --dock-text-muted: var(--text-muted);
+  --dock-tab-text: var(--text-muted);
+  --dock-accent: var(--accent-color);
+  --dock-accent-line: var(--accent-line);
+  --dock-accent-ink: var(--accent-color);
+  --dock-danger: var(--danger);
+  --dock-danger-text: var(--danger-text);
+  --dock-space-1: var(--space-1);
+  --dock-space-2: var(--space-2);
+  --dock-space-3: var(--space-3);
+  --dock-space-4: var(--space-4);
+  --dock-radius-xs: var(--radius-xs);
+  --dock-radius-sm: var(--radius-sm);
+  --dock-radius: var(--radius);
+  --dock-radius-md: var(--radius-md);
+  --dock-head-h: var(--ctl-lg);
+  --dock-fs-xs: var(--fs-11);
+  --dock-fs-sm: var(--fs-12);
+  --dock-fs-md: var(--fs-14);
+  --dock-font-mono: var(--font-mono);
+  --dock-term-bg: var(--surface-0);
+  --dock-term-fg: var(--text-primary);
+  --dock-term-cursor: var(--accent-color);
+  --dock-term-selection: var(--accent-color-dim);
+  --dock-term-font-size: var(--fs-12);
+  --z-overlay: var(--z-modal);
+}
+
+.fsh-dock-slot > .ft-dock { position: absolute; inset: 0; }
+.ft-dock-ask .fsh-input { height: var(--ctl-sm); }
+.ft-chat.is-own > .fl-chat { position: absolute; inset: 0; }
+
+.fl-dock-spacer { flex: 1; }
+.fl-chat { position: absolute; inset: 0; display: grid; grid-template-rows: var(--ctl-md) minmax(0, 1fr); }
+.fl-chat[hidden] { display: none; }
+.fl-chat-bar { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: 0 var(--space-3); border-bottom: 1px solid var(--line-0); }
+.fl-chat-bar .fsh-note { margin: 0; }
+.fl-chat-stop[hidden] { display: none; }
+.fl-chat-log { overflow-y: auto; padding: var(--space-2) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--fs-12); }
+.fl-chat-empty { margin: auto 0; max-width: 64ch; }
+.fl-chat-empty[hidden] { display: none; }
+.fl-chat-msg { max-width: 82ch; display: flex; flex-direction: column; gap: var(--space-1); line-height: var(--lh); user-select: text; -webkit-user-select: text; }
+.fl-chat-msg.is-user { align-self: flex-end; padding: var(--space-1) var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text-primary); white-space: pre-wrap; }
+.fl-chat-msg.is-claude { align-self: flex-start; color: var(--text-primary); }
+.fl-chat-text { white-space: pre-wrap; }
+.fl-chat-note { color: var(--text-muted); font-size: var(--fs-11); }
+.fl-chat-tool { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: var(--space-0) var(--space-2); border: 1px solid var(--line-1); border-radius: var(--radius); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-11); align-self: flex-start; }
+.fl-chat-tool-mark { display: inline-grid; place-items: center; }
+.fl-chat-tool-name { color: var(--text-primary); }
+.fl-chat-tool-input { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fl-chat-tool.is-running .fl-chat-tool-mark { color: var(--accent-color); }
+.fl-chat-tool.is-error { border-color: var(--danger); }
+.fl-chat-tool.is-error .fl-chat-tool-mark { color: var(--danger); }
+.fl-chat-error { color: var(--danger-text); }
+.fl-chat-meta { color: var(--text-muted); font-size: var(--fs-11); }
+.fl-chat-usage { color: var(--text-muted); font-size: var(--fs-11); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fl-chat-usage.is-high { color: var(--accent-color); }
+.fl-chat-images { display: flex; flex-wrap: wrap; gap: var(--space-1); align-self: flex-start; }
+.fl-chat-images img { width: 260px; max-width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: var(--radius); border: 1px solid var(--line-1); background: var(--surface-2); }
+.fl-md { display: flex; flex-direction: column; gap: var(--space-1); white-space: normal; }
+.fl-md p { margin: 0; }
+.fl-md-live { margin: 0; white-space: pre-wrap; }
+.fl-md ul, .fl-md ol { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-0); }
+.fl-md strong { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.fl-md code { padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--fs-11); }
+.fl-md pre { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--surface-2); overflow-x: auto; }
+.fl-md pre code { padding: 0; background: transparent; white-space: pre; }
+.fl-md-h { font-weight: var(--fw-semibold); color: var(--text-primary); }
+.fl-md-h1 { font-size: var(--fs-14); }
+.fl-md-link { text-decoration: underline; text-decoration-color: var(--line-2); }
+.fl-md hr { width: 100%; border: 0; border-top: 1px solid var(--line-1); margin: var(--space-0) 0; }
+.fl-md-table { overflow-x: auto; }
+.fl-md table { border-collapse: collapse; font-size: var(--fs-11); }
+.fl-md th, .fl-md td { padding: var(--space-0) var(--space-2); border: 1px solid var(--line-1); text-align: left; }
+.fl-md th { background: var(--surface-2); font-weight: var(--fw-semibold); }
+
+.fsh-dock-agents { display: flex; flex-direction: column; gap: var(--space-3); }
+.fsh-dock-agents .fsh-note { margin: 0; }
+.fsh-dock-agents-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.fsh-dock-agents-row { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-1); border-radius: var(--radius-md); cursor: pointer; }
+.fsh-dock-agents-row:has(input:checked) { border-color: var(--accent-line); background: var(--accent-wash); }
+.fsh-dock-agents-row input { margin: var(--space-0) 0 0; accent-color: var(--accent-color); }
+.fsh-dock-agents-text { display: flex; flex-direction: column; gap: var(--space-0); }
+.fsh-dock-agents-label { color: var(--text-primary); font-size: var(--fs-12); font-weight: var(--fw-medium); }
+.fsh-dock-agents-error[hidden] { display: none; }

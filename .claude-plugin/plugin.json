@@ -1,0 +1,14 @@
+{
+  "name": "formshot",
+  "description": "Set up and render product scenes in formshot, the 3D product renderer, in plain language: the formshot MCP server and the skill that drives it.",
+  "author": { "name": "nodemode-dev", "email": "mackin@nodemode.ai" },
+  "license": "Apache-2.0",
+  "keywords": ["3d rendering", "product rendering", "path tracing", "materials", "mcp"],
+  "skills": ["./.claude/skills/formshot-rendering"],
+  "mcpServers": {
+    "formshot": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/formshot",
+      "args": ["mcp"]
+    }
+  }
+}

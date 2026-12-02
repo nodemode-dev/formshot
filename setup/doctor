@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+export RUSTUP_AUTO_INSTALL=0
+fail=0
+ok() { printf '  ok     %s\n' "$1"; }
+bad() { printf '  FAIL   %s · %s\n' "$1" "$2"; fail=1; }
+warn() { printf '  warn   %s · %s\n' "$1" "$2"; }
+fsh_say "doctor · FormShot $(cat "$FSH_ROOT/VERSION" 2>/dev/null) on $(fsh_os)"
+if command -v node >/dev/null 2>&1 && node -e 'const [m,n]=process.versions.node.split(".").map(Number);process.exit((m===20&&n>=19)||(m===22&&n>=12)||m>=23?0:1)'; then ok "node $(node -v)"; else bad "node" "Node 20.19+ or 22.12+ is required"; fi
+if command -v npm >/dev/null 2>&1; then ok "npm $(npm -v 2>/dev/null)"; else bad "npm" "install npm"; fi
+if py="$(fsh_python)"; then ok "python $("$py" -V 2>&1 | awk '{print $2}')"; else bad "python" "Python 3.12+ is required"; fi
+if command -v cargo >/dev/null 2>&1; then ok "cargo $(cd / && cargo --version 2>/dev/null | awk '{print $2}')"; else bad "cargo" "the engine needs https://rustup.rs"; fi
+pinned="$(fsh_toolchain)"
+if ! command -v rustup >/dev/null 2>&1; then
+  warn "toolchain $pinned" "rustup not found; rust-toolchain.toml cannot be honoured"
+elif rustup toolchain list 2>/dev/null | grep -q "^$pinned-"; then
+  if rustup target list --installed --toolchain "$pinned" 2>/dev/null | grep -q '^wasm32-unknown-unknown$'; then ok "toolchain $pinned with wasm32-unknown-unknown"; else warn "toolchain $pinned" "the wasm32-unknown-unknown target is missing, run ./formshot install"; fi
+else
+  warn "toolchain $pinned" "not installed (pinned in rust-toolchain.toml), run ./formshot install"
+fi
+want="$(fsh_locked_version wasm-bindgen)"
+if [ -z "$want" ]; then warn "wasm-bindgen" "native/Cargo.lock names none yet; the browser engine has no binding"
+elif command -v wasm-bindgen >/dev/null 2>&1 && wasm-bindgen --version | grep -q " $want\$"; then ok "wasm-bindgen $want"
+else warn "wasm-bindgen $want" "missing or another version, run ./formshot install"; fi
+if fsh_has_venv; then ok "backend venv"; else warn "backend venv" "run ./formshot install"; fi
+if [ -d "$FSH_ROOT/frontend/node_modules" ]; then ok "frontend node_modules"; else warn "frontend deps" "run ./formshot install"; fi
+if [ -x "$(fsh_engine_bin)" ]; then ok "formshot-engine built"; else warn "formshot-engine" "not built, run ./formshot engine build"; fi
+if [ -f "$FSH_ROOT/frontend/src/engine/pkg/fsh_wasm_bg.wasm" ]; then ok "browser engine"; else warn "browser engine" "not built, run ./formshot engine wasm"; fi
+if [ "$(fsh_os)" = linux ]; then
+  if pkg-config --exists webkit2gtk-4.1 2>/dev/null; then ok "webkit2gtk-4.1 for desktop builds"; else warn "webkit2gtk-4.1" "desktop builds need ./formshot install-desktop's apt list"; fi
+fi
+if [ -n "${py:-}" ] && (cd "$FSH_ROOT" && "$py" -I setup/i18n.py check >/dev/null 2>&1); then ok "interface translations complete"; else warn "interface translations" "run ./formshot i18n check; every table should cover strings.json"; fi
+for port in "${FSH_FRONTEND_PORT:-5300}" "${FSH_PREVIEW_PORT:-5301}" "${FSH_PORT:-8300}"; do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then warn "port $port" "already in use"; else ok "port $port free"; fi
+done
+if [ "$fail" = 0 ]; then fsh_say "ready"; else fsh_say "fix the FAIL lines above"; fi
+exit "$fail"

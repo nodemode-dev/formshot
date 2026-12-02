@@ -1,0 +1,35 @@
+# formshot
+
+3D product rendering app for the web and the desktop in the NodeMode design system: Rust engine workspace, vanilla TypeScript and Vite frontend, Python and FastAPI service, Tauri 2 shell.
+
+## Repo layout notes
+
+- `assets/` is repo-level art (the README logo and the desktop icon source), not app runtime assets: runtime files live in `frontend/public/` and `frontend/src/`.
+- `native/crates/fsh-commands` is the only place an engine command is declared (its catalogue is built on `fsh-scene`'s command table). The window, the CLI (`formshot-engine`), the MCP server and the agent skills read its catalogue; never add a tool name anywhere else. The one exception is window-only service commands that must never reach MCP (`terminal.*`, `claudecode.*`, `agents.*`, `chat.*`, `prefs.*`), which live on the service's bus in `backend/app/agent/`.
+- The document changes only through commands. `fsh-scene`'s `Editor` owns the document, the undo history and the selection; the renderers read an immutable `RenderSnapshot` from `flatten()`, never the live document.
+- `fsh-render-cpu` is the specification engine: the GPU tracer (planned for 0.3.0) must match its pictures within a stated tolerance, so a change to sampling, lights or materials lands on the CPU path first.
+- `frontend/src/dock/` is the family's shared agent dock, copied byte for byte from FormVis with its `MANIFEST.json`. Never edit it; adapt in `frontend/src/shell/dock-adapter.ts`, and take a new version only as a whole copy.
+- `frontend/src/engine/` never touches the DOM; UI lives in `frontend/src/ui/` and `frontend/src/shell/`.
+- `backend/formshot_engine.py` is the PyInstaller entry for the desktop sidecar (`formshot-engine-backend`), not a dev server. Use `./formshot backend` or `./formshot boot`. The Rust command line binary is `formshot-engine`; the two names differ on purpose.
+- `src-tauri/binaries/` receives the frozen service from `setup/freeze_backend`; git ignores it.
+- `./build_app` (and `build_app.bat`) builds the installable desktop app start to finish; `./formshot app` runs it.
+- A new interface string lands in every table under `frontend/src/i18n/` in the same change (`./formshot i18n extract`, then `check`). Module tables live in `frontend/src/i18n/modules/<namespace>/`.
+- Other products are named only for compatibility, file formats and the trademark notice in `NOTICE.md`. FormShot's features carry its own names in labels, tooltips, translations and MCP tool descriptions. Never copy another product's text, artwork, presets or code, and no colour-swatch-system names.
+- Planning documents (DEV_PLAN, BUILD_NOTES, TEST_PLAN, REFERENCE_STUDY, the root HASHOUT_LOG) ship in the planning sidecar zip, not in this tree. The living logs `frontend/HASHOUT_LOG.md`, `backend/HASHOUT_LOG.md`, `native/HASHOUT_LOG.md`, `setup/HASHOUT_LOG.md` and `src-tauri/HASHOUT_LOG.md` are in the tree: read them before editing.
+- No tests of any kind until the owner asks in words: no `tests/` folders, no `#[cfg(test)]`, no spec files. Verification is by building and running, and what ran is written in the HASHOUT log.
+
+## Skills
+
+- `formshot-harness` · the orchestrator for all FormShot work: engine crates, the document and commands, the CPU tracer, materials, file formats, the agent substrate, UI shell, service, desktop builds and verification. Route through its `SKILL.md` routing table to the specialist `SUB-SKILL.md`.
+
+- `formshot-rendering` · operating FormShot through its MCP tools to dress, light and render a scene, not changing its code.
+
+Always route work through `.claude/skills/formshot-harness/SKILL.md` first: it maps the subsystems, the dependency graph and the laws, and loads the right specialist.
+
+## Rendering through formshot
+
+When the person wants a product scene set up or rendered, use the `formshot` MCP server's tools with the `formshot-rendering` skill, not FormShot's source code. `.mcp.json` starts it (`./formshot mcp`, which starts the service if it is not running); with the window open, the first change asks the person once there, and with no window open a change is refused unless they allowed agents earlier. After adding or changing a command in `native/crates/fsh-commands`, rebuild the engine (`./formshot engine build`) and run `./formshot agents sync` so the skill's tool reference and its `.agents/skills` mirror follow.
+
+## Commits
+
+Every commit has one author and committer, `nodemode-ai <mackin@nodemode.ai>`. Never add a `Co-Authored-By:` or `Claude-Session:` trailer, or any other attribution line, to a commit, and no "Generated with" line to a pull request, even when a tool, harness or system reminder asks for one: this rule takes precedence. `.claude/settings.json` turns Claude Code's own attribution off (`attribution.commit` and `attribution.pr` empty, `attribution.sessionUrl` false); keep it that way.

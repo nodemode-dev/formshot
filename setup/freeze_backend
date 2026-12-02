@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_venv
+python -c "import PyInstaller" 2>/dev/null || fsh_die "PyInstaller missing, run ./formshot install-desktop"
+fsh_rust_env
+triple="$(fsh_target_triple)" || fsh_die "rustc not found; install Rust or set FSH_TARGET"
+entry="$FSH_ROOT/backend/formshot_engine.py"
+[ -f "$entry" ] || fsh_die "backend/formshot_engine.py is missing; the service has no frozen entry point yet"
+[ -f "$FSH_ROOT/mcp/server.py" ] || fsh_die "mcp/server.py is missing; the frozen service bundles it for --mcp"
+[ -f "$FSH_ROOT/THIRD-PARTY-NOTICES.txt" ] || fsh_die "THIRD-PARTY-NOTICES.txt is missing; run ./formshot notices first (the frozen service's selfcheck requires it)"
+[ -f "$FSH_ROOT/frontend/dist/index.html" ] || "$FSH_ROOT/setup/build_frontend"
+module="$(fsh_py_module)"
+collect=()
+if [ -f "$FSH_ROOT/native/crates/fsh-py/pyproject.toml" ]; then
+  python -c "import $module" 2>/dev/null || "$FSH_ROOT/setup/engine_build"
+  collect=(--collect-all "$module")
+else
+  fsh_say "native/crates/fsh-py has no pyproject.toml yet; the sidecar is frozen without the python engine module"
+fi
+cd "$FSH_ROOT/backend"
+sep=":"
+[ "$(fsh_os)" = windows ] && sep=";"
+ext="$(fsh_exe)"
+rm -rf build/pyinstaller dist-engine
+pyinstaller --noconfirm --clean --onefile --name "$FSH_SIDECAR" \
+  --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
+  --paths "$(fsh_native_path "$FSH_ROOT/backend")" \
+  --add-data "$(fsh_native_path "$FSH_ROOT/frontend/dist")${sep}frontend_dist" \
+  --add-data "$(fsh_native_path "$FSH_ROOT/mcp")${sep}mcp" \
+  --add-data "$(fsh_native_path "$FSH_ROOT/THIRD-PARTY-NOTICES.txt")${sep}." \
+  --collect-submodules app --collect-submodules uvicorn --collect-submodules mcp.server --collect-submodules mcp.shared \
+  --collect-submodules httpx ${collect[@]+"${collect[@]}"} \
+  --hidden-import app.agent.router --hidden-import app.agent.terminal --hidden-import app.agent.claude_code \
+  --hidden-import urllib.request \
+  $([ "$(fsh_os)" = windows ] && echo --hidden-import winpty || echo --hidden-import ptyprocess) \
+  $([ "$(fsh_os)" = windows ] && [ "${FSH_ENGINE_WINDOWED:-1}" != 0 ] && echo --noconsole) \
+  "$(fsh_native_path "$entry")"
+mkdir -p "$FSH_ROOT/src-tauri/binaries"
+out="$FSH_ROOT/src-tauri/binaries/${FSH_SIDECAR}-${triple}${ext}"
+cp "dist-engine/${FSH_SIDECAR}${ext}" "$out"
+"$out" --selfcheck || fsh_die "the frozen service failed its selfcheck"
+fsh_say "sidecar ready: $out"

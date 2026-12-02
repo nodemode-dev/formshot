@@ -1,0 +1,18 @@
+[package]
+name = "fsh-py"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "fsh_py"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+python = ["dep:pyo3"]
+
+[dependencies]
+fsh-commands = { path = "../fsh-commands" }
+pyo3 = { version = "0.22", features = ["extension-module", "abi3-py39"], optional = true }

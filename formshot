@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+usage() {
+  printf 'formshot %s · 3D product rendering\n' "$(cat VERSION 2>/dev/null)"
+  cat << 'EOT'
+
+usage: ./formshot [command] [options]
+
+  (none) | boot       boot backend (8300) and frontend (5300) together
+  install             install the backend, the engine toolchain and engine, and the frontend
+  install-desktop     install PyInstaller and check the Rust and Tauri toolchain
+  backend             boot the backend only
+  frontend            boot the frontend only
+  engine build        build the Rust engine workspace (formshot-engine) and the Python module from fsh-py
+  engine check        cargo check and clippy over the engine workspace
+  engine wasm         build the browser engine (fsh-wasm) into frontend/src/engine/pkg
+  render IN OUT [..]  render a model to a picture with formshot-engine (--samples N --width W --height H ...)
+  cli [args]          run formshot-engine directly (render, info, convert, catalogue, dispatch)
+  build               production build of the frontend into frontend/dist
+  serve               serve the built frontend from the backend on 127.0.0.1:8300
+  freeze              freeze the backend into the Tauri sidecar (src-tauri/binaries/formshot-engine-backend-*)
+  desktop dev|build   run or bundle the desktop app; extra arguments such as --config FILE go to tauri
+  app [flags]         build the installable desktop app start to finish (same as ./build_app)
+  mcp                 formshot over MCP's stdio transport, bridged to the running service's /mcp
+  i18n extract|check  collect the English interface strings, or check each language table against strings.json
+  agents sync|check|install [--dry-run]  write agents/manifest.json and the skill's tool reference (sync), validate
+                      the kit (check), or register formshot with Claude Code, Codex, Cursor and Antigravity (install)
+  notices [--check]   write THIRD-PARTY-NOTICES.txt, or check that it covers what ships
+  doctor              check the toolchain, installs and ports
+  clean [--all]       remove build output (--all also venv and node_modules)
+  help                this text
+EOT
+}
+cmd="${1:-boot}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  boot|dev) exec setup/boot_all "$@" ;;
+  install) exec setup/install_all "$@" ;;
+  install-desktop) exec setup/install_desktop "$@" ;;
+  backend) exec setup/boot_backend "$@" ;;
+  frontend) exec setup/boot_frontend "$@" ;;
+  engine)
+    sub="${1:-build}"
+    [ $# -gt 0 ] && shift
+    case "$sub" in
+      build) exec setup/engine_build "$@" ;;
+      check) exec setup/engine_check "$@" ;;
+      wasm) exec setup/engine_wasm "$@" ;;
+      *) usage; exit 2 ;;
+    esac ;;
+  render) FSH_CWD="${OLDPWD:-$PWD}" exec setup/engine_cli render "$@" ;;
+  cli) FSH_CWD="${OLDPWD:-$PWD}" exec setup/engine_cli "$@" ;;
+  build) exec setup/build_frontend "$@" ;;
+  serve) exec setup/serve "$@" ;;
+  freeze) exec setup/freeze_backend "$@" ;;
+  desktop)
+    sub="${1:-dev}"
+    [ $# -gt 0 ] && shift
+    case "$sub" in
+      dev) exec setup/desktop_dev "$@" ;;
+      build) exec setup/desktop_build "$@" ;;
+      *) usage; exit 2 ;;
+    esac ;;
+  app) exec ./build_app "$@" ;;
+  mcp) exec python3 -I mcp/server.py "$@" ;;
+  i18n) exec python3 -I setup/i18n.py "$@" ;;
+  agents) exec python3 -I setup/agents.py "$@" ;;
+  notices)
+    py=python3
+    [ -x backend/venv/bin/python ] && py=backend/venv/bin/python
+    [ -x backend/venv/Scripts/python ] && py=backend/venv/Scripts/python
+    exec "$py" setup/notices.py "$@" ;;
+  doctor) exec setup/doctor "$@" ;;
+  clean) exec setup/clean "$@" ;;
+  help|-h|--help) usage ;;
+  *) printf '[formshot] unknown command: %s\n\n' "$cmd"; usage; exit 2 ;;
+esac

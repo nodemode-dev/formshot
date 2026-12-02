@@ -1,0 +1,883 @@
+use crate::alias;
+use crate::catalogue::{catalogue_value, ENGINE_COMMANDS};
+use crate::error::{EngineError, Result};
+use crate::export::raw_scene;
+use crate::render::{Held, RenderControl};
+use crate::sample;
+use crate::summary::{summary, DocInfo};
+use crate::util::{base64, get_bool, get_f32, get_str, get_u32, key_of, numeric_keys, parse_args, vec3_json};
+use fsh_core::{DocKey, LengthUnit, NodeId, Rgb, Vec3};
+use fsh_format::{Project, SaveOptions};
+use fsh_io::{CleanOptions, FloatPicture, ImportOptions, UpAxis, Watch};
+use fsh_render_cpu::{EnvImage, Image, Renderer, STUDIO_PATH};
+use fsh_scene::{
+    BackgroundMode, ChangeLevel, Command, Document, Editor, EnvironmentSource, NodeKind, Outcome, RenderSnapshot,
+    SelectMode, SelectionLevel, ToneMap,
+};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
+
+const MAX_PREVIEW_SIDE: u32 = 4096;
+
+/// How an engine session runs its background render.
+#[derive(Clone, Copy, Debug)]
+pub struct EngineOptions {
+    /// Run progressive passes on a worker thread (false: passes run inside render.status calls).
+    pub threaded: bool,
+    /// Render worker count, 0 for every core.
+    pub threads: usize,
+}
+
+impl Default for EngineOptions {
+    fn default() -> Self {
+        Self { threaded: true, threads: 0 }
+    }
+}
+
+/// Options of a blocking still render (CLI `render`, `render.still`).
+#[derive(Clone, Debug, Default)]
+pub struct StillOptions {
+    pub path: PathBuf,
+    pub format: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub samples: Option<u32>,
+    pub seed: Option<u32>,
+    pub threads: Option<usize>,
+    pub denoise: Option<bool>,
+    pub exposure: Option<f32>,
+    pub tone_map: Option<ToneMap>,
+    pub transparent: bool,
+}
+
+/// What a still render did.
+#[derive(Clone, Debug)]
+pub struct StillReport {
+    pub path: PathBuf,
+    pub format: &'static str,
+    pub width: u32,
+    pub height: u32,
+    pub samples: u32,
+    pub rays: u64,
+    pub seconds: f64,
+    pub build_seconds: f64,
+    pub denoised: bool,
+    pub bytes: usize,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct View {
+    width: Option<u32>,
+    height: Option<u32>,
+    samples: Option<u32>,
+}
+
+struct State {
+    editor: Editor,
+    path: Option<PathBuf>,
+    kept: Project,
+    revision: u64,
+    view: View,
+    threads: usize,
+    env_cache: Option<(String, EnvImage)>,
+    renderer_env: Option<String>,
+    png_cache: Option<(u64, Arc<String>)>,
+}
+
+/// One engine session: the document with its history and selection, the project it came from, and a background renderer.
+/// Every UI, CLI, Python and agent call goes through `dispatch`.
+pub struct Engine {
+    state: Mutex<State>,
+    render: RenderControl,
+}
+
+fn lock(m: &Mutex<State>) -> MutexGuard<'_, State> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn level_str(l: ChangeLevel) -> &'static str {
+    match l {
+        ChangeLevel::None => "none",
+        ChangeLevel::Display => "display",
+        ChangeLevel::Region => "region",
+        ChangeLevel::Full => "full",
+    }
+}
+
+fn ids_json(ids: &[u64]) -> Value {
+    Value::Array(ids.iter().map(|k| Value::String(k.to_string())).collect())
+}
+
+fn picture_format(path: &Path, format: Option<&str>) -> Result<&'static str> {
+    let f = format
+        .map(str::to_ascii_lowercase)
+        .or_else(|| path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase))
+        .unwrap_or_default();
+    match f.as_str() {
+        "png" => Ok("png"),
+        "hdr" | "rgbe" => Ok("hdr"),
+        "exr" => Ok("exr"),
+        other => Err(EngineError::args(format!("unknown picture format \"{other}\" (png, hdr or exr)"))),
+    }
+}
+
+/// Encodes a developed image in png, hdr (RGB) or exr (RGBA).
+pub fn encode_image(image: &Image, format: &str) -> Result<Vec<u8>> {
+    Ok(match format {
+        "png" => fsh_io::write_png_rgba8(image.width, image.height, &image.rgba8)?,
+        "hdr" => {
+            let rgb: Vec<f32> = image.linear.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+            fsh_io::write_hdr(&FloatPicture::new(image.width, image.height, 3, rgb)?)?
+        }
+        _ => fsh_io::write_exr(&FloatPicture::new(image.width, image.height, 4, image.linear.clone())?)?,
+    })
+}
+
+fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    fsh_format::atomic_write(path, bytes).map_err(EngineError::from)
+}
+
+fn load_env_image(path: &str) -> std::result::Result<EnvImage, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read environment image {path}: {e}"))?;
+    match fsh_io::detect_picture(path, &bytes) {
+        Some(fsh_io::PictureFormat::Hdr) => {
+            let p = fsh_io::read_hdr(&bytes).map_err(|e| e.to_string())?;
+            let pixels = (0..p.height)
+                .flat_map(|y| (0..p.width).map(move |x| (x, y)))
+                .map(|(x, y)| Rgb::from_linear_srgb(p.rgb(x, y)))
+                .collect();
+            EnvImage::new(p.width, p.height, pixels).map_err(|e| e.to_string())
+        }
+        _ => Err(format!("environment image {path} is not a Radiance .hdr file (the only HDRI format read so far)")),
+    }
+}
+
+fn parse_unit(s: &str) -> Result<LengthUnit> {
+    s.parse::<LengthUnit>().map_err(|e| EngineError::args(e.to_string()))
+}
+
+fn clean_options(o: &Value) -> Result<CleanOptions> {
+    let mut c = CleanOptions::default();
+    if let Some(u) = get_str(o, "unit") {
+        c.unit = Some(parse_unit(u)?);
+    }
+    if let Some(a) = get_str(o, "up_axis") {
+        c.up_axis = Some(UpAxis::parse(a).ok_or_else(|| EngineError::args(format!("unknown up axis \"{a}\"")))?);
+    }
+    if let Some(a) = get_f32(o, "smoothing_angle_deg")? {
+        c.smoothing_angle_deg = a;
+    }
+    for (k, slot) in [
+        ("weld", &mut c.weld),
+        ("generate_normals", &mut c.generate_normals),
+        ("detect_instances", &mut c.detect_instances),
+        ("stand_on_floor", &mut c.stand_on_floor),
+        ("centre", &mut c.centre),
+    ] {
+        if let Some(b) = get_bool(o, k) {
+            *slot = b;
+        }
+    }
+    Ok(c)
+}
+
+fn has_parts(doc: &Document) -> bool {
+    doc.nodes().values().any(|n| matches!(n.kind, NodeKind::Part { .. }))
+}
+
+fn is_model(path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    fsh_io::ModelFormat::from_extension(&ext).is_some()
+}
+
+fn title_from(path: &Path) -> String {
+    path.file_stem().and_then(|s| s.to_str()).unwrap_or("Untitled").to_string()
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Engine {
+    /// A session with an empty studio document and a threaded background renderer on every core.
+    pub fn new() -> Self {
+        Self::with_options(EngineOptions::default())
+    }
+
+    /// A session with chosen render threading.
+    pub fn with_options(opts: EngineOptions) -> Self {
+        let doc = sample::build(None, "Untitled").unwrap_or_default();
+        let mut editor = Editor::new(doc);
+        editor.history_mut().mark_saved();
+        Self {
+            state: Mutex::new(State {
+                editor,
+                path: None,
+                kept: Project::default(),
+                revision: 1,
+                view: View::default(),
+                threads: opts.threads,
+                env_cache: None,
+                renderer_env: None,
+                png_cache: None,
+            }),
+            render: RenderControl::new(opts.threaded),
+        }
+    }
+
+    /// Runs one command by name with JSON arguments and returns the JSON reply.
+    pub fn dispatch(&self, name: &str, args_json: &str) -> Result<String> {
+        let args = parse_args(args_json)?;
+        let v = self.dispatch_value(name, args)?;
+        Ok(v.to_string())
+    }
+
+    /// `dispatch` with parsed arguments.
+    pub fn dispatch_value(&self, name: &str, args: Value) -> Result<Value> {
+        let args = match args {
+            Value::Null => json!({}),
+            Value::Object(_) => args,
+            _ => return Err(EngineError::args("arguments must be a JSON object")),
+        };
+        let mut st = lock(&self.state);
+        let (name, mut args) = alias::translate(name, args, st.editor.document())?;
+        numeric_keys(&mut args);
+        if ENGINE_COMMANDS.iter().any(|c| c.name == name) {
+            return self.engine_command(&mut st, &name, &args);
+        }
+        if !Command::NAMES.contains(&name.as_str()) {
+            return Err(EngineError::UnknownCommand(name));
+        }
+        let camera_only = matches!(name.as_str(), "camera.set" | "camera.set_active");
+        let out = st.editor.dispatch(&name, args)?;
+        Ok(self.changed(&mut st, &out, camera_only))
+    }
+
+    /// Replaces the document (used by the CLI for files given on the command line).
+    pub fn set_document(&self, doc: Document, path: Option<PathBuf>) {
+        let mut st = lock(&self.state);
+        self.install(&mut st, doc, path, Project::default());
+    }
+
+    /// A copy of the current document.
+    pub fn document(&self) -> Document {
+        lock(&self.state).editor.document().clone()
+    }
+
+    fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
+        st.revision += 1;
+        let warnings = self.refresh_render(st, out.level, camera_only);
+        let mut reply = json!({
+            "ok": true,
+            "name": out.name,
+            "change": level_str(out.level),
+            "created": ids_json(&out.created),
+            "merged": out.merged,
+            "revision": st.revision,
+            "dirty": st.editor.history().is_dirty(),
+        });
+        if !warnings.is_empty() {
+            reply["warnings"] = json!(warnings);
+        }
+        reply
+    }
+
+    fn target(st: &State) -> u32 {
+        st.view.samples.unwrap_or(st.editor.document().render_settings().samples).max(1)
+    }
+
+    fn view_snapshot(st: &State) -> Arc<RenderSnapshot> {
+        let snap = st.editor.snapshot();
+        if st.view.width.is_none() && st.view.height.is_none() {
+            return snap;
+        }
+        let mut s = (*snap).clone();
+        if let Some(w) = st.view.width {
+            s.render.width = w;
+        }
+        if let Some(h) = st.view.height {
+            s.render.height = h;
+        }
+        Arc::new(s)
+    }
+
+    fn hdri_path(doc: &Document) -> Option<String> {
+        match &doc.environment().source {
+            EnvironmentSource::Hdri { path } if path != STUDIO_PATH && !path.starts_with(fsh_format::EMBED_SCHEME) => Some(path.clone()),
+            _ => None,
+        }
+    }
+
+    fn cached_env(st: &mut State, path: &str, warnings: &mut Vec<String>) -> Option<EnvImage> {
+        if let Some((p, img)) = &st.env_cache {
+            if p == path {
+                return Some(img.clone());
+            }
+        }
+        match load_env_image(path) {
+            Ok(img) => {
+                st.env_cache = Some((path.to_string(), img.clone()));
+                Some(img)
+            }
+            Err(e) => {
+                warnings.push(format!("{e}; the studio environment is used instead"));
+                None
+            }
+        }
+    }
+
+    fn env_image(st: &mut State, warnings: &mut Vec<String>) -> Option<(String, Option<EnvImage>)> {
+        let want = Self::hdri_path(st.editor.document());
+        let key = want.clone().unwrap_or_default();
+        if st.renderer_env.as_deref() == Some(key.as_str()) {
+            return None;
+        }
+        st.renderer_env = Some(key.clone());
+        let img = want.and_then(|p| Self::cached_env(st, &p, warnings));
+        Some((key, img))
+    }
+
+    fn sync_env(st: &mut State, held: &mut Held, warnings: &mut Vec<String>) {
+        if let Some((_, img)) = Self::env_image(st, warnings) {
+            if let Some(r) = held.renderer() {
+                r.set_environment_image(img);
+            }
+        }
+    }
+
+    fn refresh_render(&self, st: &mut State, level: ChangeLevel, camera_only: bool) -> Vec<String> {
+        let mut warnings = Vec::new();
+        st.png_cache = None;
+        if !self.render.has_renderer() {
+            return warnings;
+        }
+        match level {
+            ChangeLevel::None => {}
+            ChangeLevel::Display => {
+                let style = *st.editor.document().image_style();
+                let mut held = self.render.hold();
+                if let Some(r) = held.renderer() {
+                    r.update_display(style);
+                }
+                held.redevelop();
+            }
+            ChangeLevel::Region | ChangeLevel::Full => {
+                let snap = Self::view_snapshot(st);
+                let mut held = self.render.hold();
+                if camera_only {
+                    if let Some(r) = held.renderer() {
+                        r.update_camera(&snap.camera);
+                    }
+                } else {
+                    Self::sync_env(st, &mut held, &mut warnings);
+                    if let Some(r) = held.renderer() {
+                        if let Err(e) = r.set_snapshot(snap) {
+                            warnings.push(format!("the renderer kept the previous scene: {e}"));
+                        }
+                    }
+                }
+                held.restarted();
+            }
+        }
+        self.render.set_target(Self::target(st));
+        warnings
+    }
+
+    fn install(&self, st: &mut State, doc: Document, path: Option<PathBuf>, kept: Project) {
+        st.editor.replace_document(doc);
+        st.editor.history_mut().mark_saved();
+        st.path = path;
+        st.kept = Project { document: Document::default(), ..kept };
+        st.revision += 1;
+        st.png_cache = None;
+        st.renderer_env = None;
+        if self.render.has_renderer() {
+            let mut w = Vec::new();
+            let snap = Self::view_snapshot(st);
+            let mut held = self.render.hold();
+            Self::sync_env(st, &mut held, &mut w);
+            if let Some(r) = held.renderer() {
+                if r.set_snapshot(snap).is_err() {
+                    held.set(None);
+                }
+            }
+            held.restarted();
+            drop(held);
+            self.render.set_target(Self::target(st));
+        }
+    }
+
+    fn engine_command(&self, st: &mut State, name: &str, args: &Value) -> Result<Value> {
+        match name {
+            "app.version" => Ok(json!({
+                "app": "FormShot",
+                "engine": "formshot-engine",
+                "version": fsh_core::ENGINE_VERSION,
+                "format_version": fsh_format::FORMAT_VERSION.to_string(),
+                "renderer": "cpu",
+                "templates": sample::TEMPLATES.iter().map(|t| t.0).collect::<Vec<_>>(),
+            })),
+            "app.catalogue" => Ok(catalogue_value()),
+            "scene.summary" => {
+                let path = st.path.as_ref().map(|p| p.to_string_lossy().into_owned());
+                Ok(summary(&st.editor, &DocInfo { path: path.as_deref(), revision: st.revision }))
+            }
+            "selection.set" => {
+                let ids: Vec<NodeId> = match args.get("ids") {
+                    Some(Value::Array(a)) => a.iter().filter_map(key_of).map(NodeId::from_raw).collect(),
+                    Some(v) => key_of(v).map(NodeId::from_raw).into_iter().collect(),
+                    None => return Err(EngineError::args("selection.set needs ids")),
+                };
+                let mode: SelectMode = match args.get("mode") {
+                    Some(m) => serde_json::from_value(m.clone()).map_err(|e| EngineError::args(format!("mode: {e}")))?,
+                    None => SelectMode::Replace,
+                };
+                let level: Option<SelectionLevel> = match args.get("level") {
+                    Some(l) => Some(serde_json::from_value(l.clone()).map_err(|e| EngineError::args(format!("level: {e}")))?),
+                    None => None,
+                };
+                let (sel, doc) = st.editor.selection_mut();
+                if let Some(l) = level {
+                    sel.set_level(l);
+                }
+                sel.select(doc, &ids, mode);
+                let now: Vec<u64> = sel.nodes().iter().map(|n| n.raw()).collect();
+                st.revision += 1;
+                Ok(json!({"ok": true, "change": "none", "selection": ids_json(&now), "revision": st.revision}))
+            }
+            "selection.clear" => {
+                st.editor.selection_mut().0.clear();
+                st.revision += 1;
+                Ok(json!({"ok": true, "change": "none", "selection": [], "revision": st.revision}))
+            }
+            "history.undo" => {
+                let out = st.editor.undo()?;
+                Ok(self.changed(st, &out, false))
+            }
+            "history.redo" => {
+                let out = st.editor.redo()?;
+                Ok(self.changed(st, &out, false))
+            }
+            "history.abandon_group" => {
+                let out = st.editor.abandon_group()?;
+                Ok(self.changed(st, &out, false))
+            }
+            "history.begin_group" => {
+                st.editor.begin_group(get_str(args, "label").unwrap_or("Group"));
+                Ok(json!({"ok": true, "change": "none", "group_depth": st.editor.history().group_depth()}))
+            }
+            "history.end_group" => {
+                st.editor.end_group()?;
+                st.revision += 1;
+                Ok(json!({"ok": true, "change": "none", "group_depth": st.editor.history().group_depth(), "revision": st.revision}))
+            }
+            "history.barrier" => {
+                st.editor.barrier();
+                Ok(json!({"ok": true, "change": "none"}))
+            }
+            "camera.frame" => {
+                let margin = get_f32(args, "margin")?.unwrap_or(1.1).max(0.1);
+                let values = frame_values(st.editor.document(), margin)?;
+                let index = st.editor.document().active_camera_index();
+                let out = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                Ok(self.changed(st, &out, true))
+            }
+            "file.new" => {
+                let template = get_str(args, "template").filter(|t| !t.is_empty());
+                let title = get_str(args, "title").filter(|t| !t.is_empty()).unwrap_or("Untitled");
+                let doc = sample::build(template, title)?;
+                let path = get_str(args, "path").filter(|p| !p.is_empty()).map(PathBuf::from);
+                self.install(st, doc, path, Project::default());
+                self.render.clear_frame();
+                Ok(json!({"ok": true, "change": "full", "title": title, "template": template.unwrap_or("empty-studio"), "revision": st.revision}))
+            }
+            "file.open" => {
+                let path = PathBuf::from(get_str(args, "path").ok_or_else(|| EngineError::args("file.open needs path"))?);
+                if is_model(&path) {
+                    let doc = sample::build(None, &title_from(&path))?;
+                    self.install(st, doc, None, Project::default());
+                    let reply = self.import(st, &path, args, Some(true))?;
+                    st.editor.history_mut().mark_saved();
+                    self.render.clear_frame();
+                    return Ok(json!({"ok": true, "change": "full", "title": title_from(&path), "path": Value::Null, "import": reply, "revision": st.revision}));
+                }
+                let (project, report) = fsh_format::load_file(&path)?;
+                let doc = project.document.clone();
+                let title = doc.info().name.clone();
+                self.install(st, doc, Some(path.clone()), project);
+                self.render.clear_frame();
+                Ok(json!({
+                    "ok": true, "change": "full", "title": title, "path": path.to_string_lossy(),
+                    "format_version": report.version.to_string(), "warnings": report.warnings, "migrations": report.migrations,
+                    "revision": st.revision,
+                }))
+            }
+            "file.save" => {
+                let path = match get_str(args, "path").filter(|p| !p.is_empty()) {
+                    Some(p) => PathBuf::from(p),
+                    None => st.path.clone().ok_or_else(|| EngineError::state("the document has no path yet: give file.save a path"))?,
+                };
+                let mut project = Project {
+                    document: st.editor.document().clone(),
+                    textures: st.kept.textures.clone(),
+                    preview_png: st.kept.preview_png.clone(),
+                    preserved: st.kept.preserved.clone(),
+                };
+                if let Some(f) = self.render.frame() {
+                    if let Ok(png) = fsh_io::write_png_rgba8(f.image.width, f.image.height, &f.image.rgba8) {
+                        project.preview_png = Some(png);
+                    }
+                }
+                let bytes = fsh_format::save_bytes(&project, &SaveOptions::default())?;
+                write_file(&path, &bytes)?;
+                st.kept.preview_png = project.preview_png;
+                st.editor.history_mut().mark_saved();
+                st.path = Some(path.clone());
+                st.revision += 1;
+                Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "bytes": bytes.len(), "revision": st.revision}))
+            }
+            "file.import" => {
+                let path = PathBuf::from(get_str(args, "path").ok_or_else(|| EngineError::args("file.import needs path"))?);
+                let frame = get_bool(args, "frame");
+                self.import(st, &path, args, frame)
+            }
+            "file.close" => {
+                let doc = sample::build(None, "Untitled")?;
+                self.render.stop();
+                self.install(st, doc, None, Project::default());
+                self.render.clear_frame();
+                Ok(json!({"ok": true, "change": "full", "revision": st.revision}))
+            }
+            "file.export_image" => {
+                let path = PathBuf::from(get_str(args, "path").ok_or_else(|| EngineError::args("file.export_image needs path"))?);
+                let format = picture_format(&path, get_str(args, "format"))?;
+                let (image, samples) = if get_bool(args, "denoise").unwrap_or(false) {
+                    self.render.denoised()?.ok_or_else(|| EngineError::state("nothing rendered yet: run render.start first"))?
+                } else {
+                    let f = self.render.frame().ok_or_else(|| EngineError::state("nothing rendered yet: run render.start first"))?;
+                    ((*f.image).clone(), f.samples)
+                };
+                let bytes = encode_image(&image, format)?;
+                write_file(&path, &bytes)?;
+                Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "format": format, "width": image.width, "height": image.height, "samples": samples, "bytes": bytes.len()}))
+            }
+            "file.export_model" => {
+                let path = PathBuf::from(get_str(args, "path").ok_or_else(|| EngineError::args("file.export_model needs path"))?);
+                let raw = raw_scene(st.editor.document())?;
+                let bytes = fsh_io::write_glb(&raw)?;
+                write_file(&path, &bytes)?;
+                Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "meshes": raw.meshes.len(), "nodes": raw.nodes.len(), "bytes": bytes.len()}))
+            }
+            "render.start" => self.render_start(st, args),
+            "render.status" => {
+                self.render.pump();
+                Ok(self.status(st))
+            }
+            "render.frame" => self.frame(st, get_bool(args, "denoise").unwrap_or(false)),
+            "render.stop" => {
+                self.render.stop();
+                Ok(self.status(st))
+            }
+            "render.develop" => {
+                let style = *st.editor.document().image_style();
+                let mut held = self.render.hold();
+                if let Some(r) = held.renderer() {
+                    r.update_display(style);
+                }
+                held.redevelop();
+                drop(held);
+                st.png_cache = None;
+                Ok(json!({"ok": true, "change": "display"}))
+            }
+            "render.still" => {
+                let opts = still_options(args)?;
+                let report = self.still_locked(st, &opts, &mut |_, _| {})?;
+                Ok(still_json(&report))
+            }
+            other => Err(EngineError::UnknownCommand(other.to_string())),
+        }
+    }
+
+    fn import(&self, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
+        let empty = json!({});
+        let opts = args.get("options").unwrap_or(&empty);
+        let clean = clean_options(opts)?;
+        let import = ImportOptions { parent: None, wrap_in_group: get_bool(opts, "wrap_in_group").unwrap_or(true) };
+        let was_empty = !has_parts(st.editor.document());
+        let (cmd, report) = fsh_io::import_file(path, st.editor.document(), &clean, &import, &Watch::new())?;
+        let label = format!("Import {}", get_str(args, "name").map(str::to_string).unwrap_or_else(|| title_from(path)));
+        st.editor.begin_group(&label);
+        let result = (|| -> Result<Outcome> {
+            let out = st.editor.execute(cmd)?;
+            if let Some(name) = get_str(args, "name").filter(|n| !n.is_empty()) {
+                let stem = title_from(Path::new(name));
+                let roots: Vec<u64> = out
+                    .created
+                    .iter()
+                    .copied()
+                    .filter(|k| st.editor.document().node(NodeId::from_raw(*k)).is_some_and(|n| n.parent.is_none() && n.name == title_from(path)))
+                    .collect();
+                for r in roots {
+                    st.editor.dispatch("scene.rename", json!({"id": r, "name": stem}))?;
+                }
+            }
+            if frame.unwrap_or(was_empty) {
+                if let Ok(values) = frame_values(st.editor.document(), 1.15) {
+                    let index = st.editor.document().active_camera_index();
+                    st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                }
+            }
+            Ok(out)
+        })();
+        let out = match result {
+            Ok(o) => {
+                st.editor.end_group()?;
+                o
+            }
+            Err(e) => {
+                let _ = st.editor.abandon_group();
+                return Err(e);
+            }
+        };
+        let mut reply = self.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
+        reply["name"] = json!("file.import");
+        reply["report"] = json!({
+            "triangles_dropped": report.triangles_dropped,
+            "vertices_welded": report.vertices_welded,
+            "unused_vertices_removed": report.unused_vertices_removed,
+            "meshes_given_normals": report.meshes_given_normals,
+            "instances_found": report.instances_found,
+            "unit": report.unit.as_str(),
+            "unit_guessed": report.unit_guessed,
+            "up_axis": report.up_axis.as_str(),
+            "warnings": report.warnings,
+        });
+        Ok(reply)
+    }
+
+    fn render_start(&self, st: &mut State, args: &Value) -> Result<Value> {
+        let clamp = |v: Option<u32>| v.map(|x| x.clamp(1, MAX_PREVIEW_SIDE));
+        let mut view = st.view;
+        let (w, h) = (clamp(get_u32(args, "width")?), clamp(get_u32(args, "height")?));
+        if w.is_some() || h.is_some() {
+            view.width = w;
+            view.height = h;
+        }
+        if let Some(s) = get_u32(args, "samples")? {
+            view.samples = Some(s.max(1));
+        }
+        let changed = view != st.view;
+        st.view = view;
+        let mut warnings = Vec::new();
+        if !self.render.has_renderer() {
+            let snap = Self::view_snapshot(st);
+            let r = Renderer::with_threads(snap, st.threads)?;
+            let mut held = self.render.hold();
+            held.set(Some(r));
+            st.renderer_env = None;
+            Self::sync_env(st, &mut held, &mut warnings);
+            held.restarted();
+        } else if changed {
+            let snap = Self::view_snapshot(st);
+            let mut held = self.render.hold();
+            if let Some(r) = held.renderer() {
+                r.set_snapshot(snap)?;
+            }
+            held.restarted();
+        }
+        self.render.start(Self::target(st));
+        st.png_cache = None;
+        let mut s = self.status(st);
+        if !warnings.is_empty() {
+            s["warnings"] = json!(warnings);
+        }
+        Ok(s)
+    }
+
+    fn status(&self, st: &State) -> Value {
+        let s = self.render.status();
+        let mut v = json!({
+            "state": s.state.as_str(),
+            "running": matches!(s.state, crate::render::RenderState::Running),
+            "samples": s.samples,
+            "samples_done": s.samples,
+            "target": s.target,
+            "width": s.width,
+            "height": s.height,
+            "revision": st.revision,
+        });
+        if let Some(l) = s.live {
+            v["rays"] = json!(l.rays);
+            v["seconds"] = json!(l.seconds);
+            v["passes"] = json!(l.passes);
+        }
+        if let Some(e) = self.render.error() {
+            v["error"] = json!(e);
+        }
+        v
+    }
+
+    fn frame(&self, st: &mut State, denoise: bool) -> Result<Value> {
+        self.render.pump();
+        if denoise {
+            return match self.render.denoised()? {
+                Some((img, samples)) => {
+                    let png = fsh_io::write_png_rgba8(img.width, img.height, &img.rgba8)?;
+                    Ok(json!({"png_base64": base64(&png), "width": img.width, "height": img.height, "samples": samples, "denoised": true}))
+                }
+                None => Ok(json!({"png_base64": null, "width": 0, "height": 0, "samples": 0, "denoised": false})),
+            };
+        }
+        let Some(f) = self.render.frame() else {
+            return Ok(json!({"png_base64": null, "width": 0, "height": 0, "samples": 0, "denoised": false}));
+        };
+        let encoded = match &st.png_cache {
+            Some((serial, s)) if *serial == f.serial => Arc::clone(s),
+            _ => {
+                let png = fsh_io::write_png_rgba8(f.image.width, f.image.height, &f.image.rgba8)?;
+                let s = Arc::new(base64(&png));
+                st.png_cache = Some((f.serial, Arc::clone(&s)));
+                s
+            }
+        };
+        Ok(json!({"png_base64": encoded.as_str(), "width": f.image.width, "height": f.image.height, "samples": f.samples, "denoised": false, "serial": f.serial}))
+    }
+
+    /// Renders the document to a file and waits; `progress(done, target)` is called after every pass.
+    pub fn render_still(&self, opts: &StillOptions, progress: &mut dyn FnMut(u32, u32)) -> Result<StillReport> {
+        let mut st = lock(&self.state);
+        self.still_locked(&mut st, opts, progress)
+    }
+
+    fn still_locked(&self, st: &mut State, opts: &StillOptions, progress: &mut dyn FnMut(u32, u32)) -> Result<StillReport> {
+        let format = picture_format(&opts.path, opts.format.as_deref())?;
+        let doc = st.editor.document();
+        let mut snap = (*st.editor.snapshot()).clone();
+        if let Some(w) = opts.width {
+            snap.render.width = w;
+        }
+        if let Some(h) = opts.height {
+            snap.render.height = h;
+        }
+        if let Some(s) = opts.seed {
+            snap.render.seed = s;
+        }
+        if let Some(e) = opts.exposure {
+            snap.image.exposure = e;
+        }
+        if let Some(t) = opts.tone_map {
+            snap.image.tone_map = t;
+        }
+        if opts.transparent {
+            snap.environment.background = BackgroundMode::Transparent;
+        }
+        let target = opts.samples.unwrap_or(doc.render_settings().samples).max(1);
+        let denoise = opts.denoise.unwrap_or(doc.render_settings().denoise);
+        let threads = opts.threads.unwrap_or(st.threads);
+        let mut warnings = Vec::new();
+        let env = Self::hdri_path(doc).and_then(|p| Self::cached_env(st, &p, &mut warnings));
+        let _quiet = self.render.hold();
+        let t0 = Instant::now();
+        let mut r = Renderer::with_threads(Arc::new(snap), threads)?;
+        if env.is_some() {
+            r.set_environment_image(env);
+        }
+        let build_seconds = t0.elapsed().as_secs_f64();
+        let never = AtomicBool::new(false);
+        let mut rays = 0u64;
+        let t1 = Instant::now();
+        while r.stats().samples < target {
+            let done = r.stats().samples;
+            let n = (target - done).min(if done < 4 { 1 } else { 8 });
+            rays += r.render_pass(n, &never).rays;
+            progress(r.stats().samples, target);
+        }
+        let seconds = t1.elapsed().as_secs_f64();
+        let image = r.develop(denoise.then_some(1.0));
+        let bytes = encode_image(&image, format)?;
+        write_file(&opts.path, &bytes)?;
+        Ok(StillReport {
+            path: opts.path.clone(),
+            format,
+            width: image.width,
+            height: image.height,
+            samples: r.stats().samples,
+            rays,
+            seconds,
+            build_seconds,
+            denoised: denoise,
+            bytes: bytes.len(),
+            warnings,
+        })
+    }
+}
+
+/// The JSON form of a still report.
+pub fn still_json(r: &StillReport) -> Value {
+    json!({
+        "ok": true,
+        "change": "none",
+        "path": r.path.to_string_lossy(),
+        "format": r.format,
+        "width": r.width,
+        "height": r.height,
+        "samples": r.samples,
+        "rays": r.rays,
+        "seconds": r.seconds,
+        "build_seconds": r.build_seconds,
+        "denoised": r.denoised,
+        "bytes": r.bytes,
+        "warnings": r.warnings,
+    })
+}
+
+/// Parses a tone map name as the CLI and `render.still` accept it.
+pub fn parse_tone_map(s: &str) -> Result<ToneMap> {
+    Ok(match s {
+        "neutral" | "pbr_neutral" => ToneMap::Neutral,
+        "agx" => ToneMap::Agx,
+        "aces" => ToneMap::Aces,
+        "srgb" | "standard" | "clamp" => ToneMap::Srgb,
+        "raw" | "linear" => ToneMap::Raw,
+        other => return Err(EngineError::args(format!("unknown tone map \"{other}\" (neutral, agx, aces, srgb, raw)"))),
+    })
+}
+
+fn still_options(args: &Value) -> Result<StillOptions> {
+    Ok(StillOptions {
+        path: PathBuf::from(get_str(args, "path").ok_or_else(|| EngineError::args("render.still needs path"))?),
+        format: get_str(args, "format").map(str::to_string),
+        width: get_u32(args, "width")?,
+        height: get_u32(args, "height")?,
+        samples: get_u32(args, "samples")?,
+        seed: get_u32(args, "seed")?,
+        threads: get_u32(args, "threads")?.map(|t| t as usize),
+        denoise: get_bool(args, "denoise"),
+        exposure: get_f32(args, "exposure")?,
+        tone_map: get_str(args, "tone_map").map(parse_tone_map).transpose()?,
+        transparent: get_bool(args, "transparent").unwrap_or(false),
+    })
+}
+
+/// Camera position and target that fit every visible part, keeping the active camera's direction.
+fn frame_values(doc: &Document, margin: f32) -> Result<Value> {
+    let snap = fsh_scene::flatten(doc);
+    if snap.bounds.is_empty() || snap.instances.is_empty() {
+        return Err(EngineError::state("nothing visible to frame"));
+    }
+    let cam = doc.active_camera();
+    let centre = snap.bounds.centroid();
+    let radius = (snap.bounds.diagonal().length() * 0.5).max(1.0e-3);
+    let dir = (cam.position - cam.target).try_normalize().unwrap_or(Vec3::new(0.45, 0.35, 0.82).normalize());
+    let aspect = doc.render_settings().aspect();
+    let half = 0.5 * cam.horizontal_fov().min(cam.vertical_fov(aspect));
+    let dist = radius * margin / half.sin().max(1.0e-3);
+    let position = centre + dir * dist;
+    Ok(json!({"position": vec3_json(position), "target": vec3_json(centre)}))
+}

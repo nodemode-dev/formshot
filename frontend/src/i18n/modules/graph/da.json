@@ -184,7 +184,7 @@
   "Zoom out": "Zoom ud",
   "Zoom to 100%": "Zoom til 100%",
   "{kind} node {id}": "{kind}-node {id}",
-  "{nodes} nodes, {links} links": "{nodes} nodes, {links} links",
+  "{nodes} nodes, {links} links": "{nodes} nodes, {links} forbindelser",
   "{socket} input, linked from {from}": "{socket}-input, koblet fra {from}",
   "{socket} input, {type}": "{socket}-input, {type}",
   "{socket} output, {type}": "{socket}-output, {type}"

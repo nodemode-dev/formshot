@@ -1,6 +1,6 @@
 import { rayAt, type CameraMatrices } from '../engine/raster/renderer';
 import {
-  add, axisOf, clipOf, decompose, dot, identity, invert, multiply, normalize, quatAxisAngle, rotation, scale as scaled, sub,
+  add, clipOf, decompose, dot, identity, invert, multiply, normalize, quatAxisAngle, rotation, scale as scaled, sub,
   transformPoint, translation, type Mat4,
 } from '../engine/raster/math';
 import { trsArgs, type Placement } from '../engine/scene-graph';
@@ -93,7 +93,7 @@ export class Gizmo {
     if (!this.active) return null;
     const w = this.active.placement.world;
     const origin: Vec3 = [w[12], w[13], w[14]];
-    if (this.space === 'local' || this.mode === 'scale') return { origin, axes: [axisOf(w, 0), axisOf(w, 1), axisOf(w, 2)] };
+    if (this.space === 'local' || this.mode === 'scale') return { origin, axes: this.active.placement.axes };
     return { origin, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };
   }
 

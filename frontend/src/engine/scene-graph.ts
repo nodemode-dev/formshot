@@ -1,8 +1,8 @@
-import { compose, decompose, fromRowMajor, identity, invert, multiply, type Mat4, type Quat, type Trs } from './raster/math';
+import { axisOf, compose, decompose, fromRowMajor, identity, invert, multiply, rotation, type Mat4, type Quat, type Trs } from './raster/math';
 import type { RasterInstance } from './raster/scene-data';
 import type { NodeSummary, SceneSummary, Vec3 } from './types';
 
-export interface Placement { world: Mat4; parentWorld: Mat4; local: Trs }
+export interface Placement { world: Mat4; parentWorld: Mat4; local: Trs; axes: [Vec3, Vec3, Vec3] }
 
 const key = (v: unknown): string => String(v);
 
@@ -76,7 +76,12 @@ export class SceneGraph {
   }
 
   local(id: string): Trs | null {
-    return trsOf(this.byId.get(id)?.raw.transform);
+    const raw = this.byId.get(id)?.raw;
+    if (!raw) return null;
+    const trs = trsOf(raw.trs);
+    if (trs) return trs;
+    const m = Array.isArray(raw.transform) ? fromRowMajor(raw.transform as number[]) : null;
+    return m ? decompose(m) : trsOf(raw.transform);
   }
 
   world(id: string): Mat4 | null {
@@ -106,8 +111,14 @@ export class SceneGraph {
       parentWorld = inv ? multiply(world, inv) : null;
     }
     if (!parentWorld) return null;
-    if (local) return { world, parentWorld, local };
-    const inv = invert(parentWorld);
-    return inv ? { world, parentWorld, local: decompose(multiply(inv, world)) } : null;
+    let own = local;
+    if (!own) {
+      const inv = invert(parentWorld);
+      if (!inv) return null;
+      own = decompose(multiply(inv, world));
+    }
+    const r = multiply(rotation(decompose(parentWorld).rotation), rotation(own.rotation));
+    const axes: [Vec3, Vec3, Vec3] = [axisOf(r, 0), axisOf(r, 1), axisOf(r, 2)];
+    return { world, parentWorld, local: own, axes };
   }
 }

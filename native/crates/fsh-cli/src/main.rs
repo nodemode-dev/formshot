@@ -451,6 +451,7 @@ fn print_probe(r: &Value) {
     println!("up axis:     {}{}", r["up_axis"].as_str().unwrap_or(""), if r["up_axis_declared"] == true { " (declared)" } else { " (assumed)" });
     if !r["bounds"].is_null() {
         println!("file bounds: min {} max {} size {} (file units)", r["bounds"]["min"], r["bounds"]["max"], r["bounds"]["size"]);
+        println!("size:        {} metres at {}", r["bounds"]["size_m"], r["units_guess"].as_str().unwrap_or(""));
     }
     println!(
         "contents:    {} triangles, {} meshes, {} nodes, {} materials, {} textures",

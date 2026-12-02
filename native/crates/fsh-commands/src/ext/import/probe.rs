@@ -31,7 +31,8 @@ pub(crate) fn probe(path: &Path) -> Result<Value> {
     let bounds = if b.is_empty() {
         Value::Null
     } else {
-        json!({"min": vec3_json(b.min), "max": vec3_json(b.max), "size": vec3_json(b.max - b.min)})
+        let size = b.max - b.min;
+        json!({"min": vec3_json(b.min), "max": vec3_json(b.max), "size": vec3_json(size), "size_m": vec3_json(size * unit.to_metres_f32())})
     };
     Ok(json!({
         "path": path.to_string_lossy(),

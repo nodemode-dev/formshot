@@ -21,7 +21,7 @@ use options::ImportArgs;
 pub(super) static COMMANDS: &[ExtCommand] = &[
     ExtCommand {
         name: "import.probe",
-        description: "Read a model file without changing the document: {format, units_declared, units_guess, unit_guessed, up_axis, bounds: {min, max, size} in file units, triangles, meshes, nodes, materials, warnings}.",
+        description: "Read a model file without changing the document: {format, units_declared, units_guess, unit_guessed, up_axis, bounds: {min, max, size} in file units and size_m (the size in metres at units_guess), triangles, meshes, nodes, materials, warnings}.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,

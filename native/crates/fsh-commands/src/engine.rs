@@ -942,6 +942,9 @@ impl Engine {
     }
 
     pub(crate) fn import(&self, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
+        if crate::ext::cad::is_cad(path) {
+            return crate::ext::cad::import(self, st, path, args, frame);
+        }
         let empty = json!({});
         let opts = args.get("options").unwrap_or(&empty);
         let clean = clean_options(opts)?;

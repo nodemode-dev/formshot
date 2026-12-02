@@ -6,7 +6,7 @@ use crate::error::Result;
 use fsh_scene::ChangeLevel;
 use serde_json::Value;
 
-mod cad;
+pub(crate) mod cad;
 mod handoff;
 mod import;
 mod library;

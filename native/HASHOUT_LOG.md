@@ -412,6 +412,30 @@ fsh-format's `Session` journal is finally driven by the engine: `Engine::set_jou
 - logged: v0.3.0 · 2026-12-02
 Release build. `view.pick` at the centre of the sample (640x480) hit node 7, the gold sphere, at 3.13 m with the point on its 0.3 m radius; a corner missed; a locked part reported `locked: true`; a hidden part was not hit; width 0 was refused. `view.frame` gave change full, merged false, and the following `camera.set` did not merge into it. `scene.meshes` on the sample: 4 meshes, 18,444 triangles, 4 instances, equal to `formshot-engine info`. Crash: `dispatch --journal` killed with SIGKILL mid-session, then `file.recover_list` and `file.recover` restored the document and 3 undo steps (journal strategy, 9 entries), and the same through the service after killing its child. Clippy on fsh-commands and fsh-cli: only the existing `chunks_exact` lint in `encode_image`.
 
+### crates/fsh-commands/src/gpu.rs, device.rs · device selection and the fallback ladder
+- refers-to: src/gpu.rs :: adapters, preferred, refusal, open, GpuPreview, FEATURES_ENV, FAULT_ENV; src/device.rs :: devices, preferred_gpu, open, Opened, fallback_note, failure_note, RegionReset; src/render.rs :: Build, request, fall_back, note, failed; src/engine.rs :: resolve_device, set_device, StillJob
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+fsh-commands depends, natively only, on fsh-render-gpu and pollster; wasm32 builds get stubs that report no GPU. Adapters are enumerated once per process. `preferred` follows the GPU crate's order (discrete, integrated, virtual, other, CPU; non-GL first; ray queries). The ladder, top to bottom: (1) before a job, `Refusals::check` against the adapter's limits; a refused scene renders on the CPU and `render.set_device` replies with the reason as `note` while keeping `selected` as asked. (2) Opening the device and building the renderer run inside `catch_unwind`; a failure is recorded and the CPU takes over with a note. (3) A device error or loss during a pass makes the next pass fail with `gpu_failed`; the worker falls back to the CPU in place, the CPU finishes the job, and `render.devices` then lists that adapter unavailable, "failed earlier in this session", so `gpu` picks the next adapter. (4) A refused scene that stops being refused returns to the selected GPU. Stills (`render.still`, the CLI) run as a job on the render thread through the selected device and can fall back mid-render; `StillReport` carries `device`, `backend` and `note`. Renderer builds are requests made on the render thread, so a dispatch never waits on a GPU compile. `GpuPreview` honours resolution scale and adaptive sampling (adaptive only when the film is one band) but resets fully on material edits (the GPU renderer has no update without reset). Development switches: `FORMSHOT_GPU_FEATURES=allow` ignores Feature refusals (Limit refusals still fall back); `FORMSHOT_GPU_FAULT=refuse|open|pass` forces each rung of the ladder.
+
+### crates/fsh-commands/src/render.rs · moving, ladder and settled
+- refers-to: src/render.rs :: plan, Moving, Ladder, Full, SETTLE, set_viewport, Held::restarted_full; src/catalogue.rs :: render.viewport; src/engine.rs :: render.status fields
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+While the camera moves, passes are 1 sample at `scale = sqrt(budget / measured full-size sample cost)`, floored at 480 pixels on the long side, with 20% hysteresis; 150 ms after the last move (`SETTLE`) the regime turns to refining and climbs a ladder of 0.25, 0.5 and 1, skipping rungs below the moving scale or when a full pass already fits the budget; settled means the target is reached or every pixel converged. `render.viewport {quality?, budget_ms?, adaptive?}` sets the budget (smooth 16 ms, balanced 33 ms, sharp 66 ms) and adaptive sampling (default warm-up 16), answering `render.status`. `render.status` now carries state, samples, target, width, height, device, backend, selected, preparing, regime, resolution_scale, budget_ms, adaptive, min_samples, max_samples, converged_fraction and note. A region edit answers `region {rect, cleared, total}`: material edits on the CPU reset the instances' screen rectangle padded by 6 pixels and keep the rest; adaptive progress after a region reset counts from the reset. A race was fixed where convergence, set after releasing the renderer, could undo a newer start.
+
+### crates/fsh-commands/src/clock.rs, engine.rs, summary.rs · one clock, the project snapshot, richer summaries
+- refers-to: src/clock.rs :: set_clock, source, Moment; src/engine.rs :: file.snapshot, State.content, write_file; src/summary.rs :: nodes transform, world, trs, shape, size, camera fields; src/meshes.rs :: metalness, roughness, material_params
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+Every timing goes through `clock::Moment`: natively `Instant`, on wasm32 standing still until the host installs a clock (`set_clock`, first call wins; the browser engine installs `performance.now()/1000`), because `Instant::now()` panics there; the CPU renderer gets the same clock. `file.snapshot {}` answers the current document as `.fshot` bytes (`fshot_b64`, bytes, revision, `content_revision`) with no preview picture and path, history and dirty untouched; it is how the window's engine copies the service's document exactly. `scene.summary` carries `content_revision`, which moves on every change except `camera.set` and `camera.set_active` and on every document install, so a poller can skip unchanged scenes. On wasm32 `write_file` refuses ("this build has no file system") instead of reaching fsh-format's atomic write, which panics on `process::id`. Summary nodes gain `transform` and `world` (16 numbers, row-major) and `trs`; lights gain `shape` and `size`; cameras gain position, target, up, projection, focal and sensor sizes, aspect, `fov_x`, `fov_y`, ortho sizes, focus and f-number; `scene.meshes` instances gain `metalness`, `roughness` and `material_params`. The catalogue has 87 entries: 39 document commands, 37 engine commands and 11 aliases.
+
+### crates/fsh-commands · device and fallback verification
+- refers-to: crates/fsh-commands :: (crate)
+- kind: verification
+- logged: v0.3.0 · 2026-12-02
+Release CLI. `devices` without an ICD: cpu and gpu:0 (GL, llvmpipe); with lavapipe: cpu, gpu:0 Vulkan with ray queries, gpu:1 GL. `render sample --device gpu --samples 16 --width 320 --height 240` on lavapipe: `device: gpu:0 (Vulkan)`, 3.39 s including a 2.77 s scene build, 4,613,858 rays (CPU 4,613,856 in 5.86 s). Interaction on gpu:0 at 640x360: moving at 0.75 (the 480-pixel floor), refining at 1.0, samples accumulating while moving; adaptive on: converged fraction 0.52, 16 to 45 samples at 34 s. Each `FORMSHOT_GPU_FAULT` value drew on the CPU with the matching note; with `pass`, gpu:0 was lost, the CPU finished 16 of 16, `render.devices` listed gpu:0 unavailable, `render.set_device gpu` chose gpu:1 and a still there fell back with its own note. `file.snapshot` gave 549,663 bytes that `info` reads as 4 parts and 18,444 triangles; `camera.set` left `content_revision` at 2 and `environment.set` moved it to 3. Region edit at 320x240: a gold material change cleared 6,889 of 76,800 pixels. Not triggered: a real device loss (only the forced one); return to the GPU after a refusal clears; Windows, macOS, real GPUs.
+
 ## fsh-cli
 
 ### crates/fsh-cli/src/main.rs · the formshot-engine command line
@@ -432,6 +456,12 @@ Binary `formshot-engine` with the subcommands render, info, convert, catalogue, 
 - logged: v0.3.0 · 2026-12-02
 `formshot-engine dispatch --journal DIR` (default `$FORMSHOT_JOURNAL_DIR`, else none) keeps a crash journal in a session folder under DIR; the service starts its child with `--journal <data>/sessions`. A dispatch child killed with SIGKILL was recovered with `file.recover_list` and `file.recover` (see fsh-commands).
 
+### crates/fsh-cli/src/main.rs · devices, --device and bench
+- refers-to: crates/fsh-cli/src/main.rs :: devices, render --device, bench; Cargo.toml :: fsh-io
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`formshot-engine devices [--json]` lists the CPU and every GPU adapter with backend, ray queries, availability and the reason when unavailable. `render --device cpu|gpu|gpu:<n>` selects the engine and prints `device: <id> (<backend>)`, plus `note:` when the GPU refused or failed and the CPU drew. `bench [--samples 16 --width 320 --height 240 --threads 0 --json]` renders the sample scene on every device in HDR and prints seconds, rays, Mrays/s and the mean absolute linear difference from the CPU picture (`mad_vs_cpu` in JSON); fsh-cli depends on fsh-io for that. The usage text names `FORMSHOT_GPU_FEATURES` and `FORMSHOT_GPU_FAULT`. Bench on lavapipe, 320x240 at 16 spp: cpu 5.453 s, 0.85 Mrays/s; gpu:0 Vulkan 3.132 s, 1.47 Mrays/s, difference 0.00001; gpu:1 GL 6.809 s, 0.68 Mrays/s, difference 0.00001; 4.61 Mrays each, 20 s wall.
+
 ## fsh-py
 
 ### crates/fsh-py/src/lib.rs, pyproject.toml · the Python binding
@@ -439,6 +469,12 @@ Binary `formshot-engine` with the subcommands render, info, convert, catalogue, 
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
 pyo3 0.22 binding `fsh_py` (abi3-py39) behind the `python` feature; maturin is set with `module-name = "fsh_py"` and `features = ["python"]`. `Session` is a frozen pyclass holding an `Engine` (Send and Sync through its mutexes); `dispatch` runs inside `py.allow_threads`, so polling `render.status` from other threads works. Refusals raise RuntimeError with the engine's message, which the service maps to 422. pyo3 and its dependencies are in Cargo.lock but reachable only through fsh-py, which is outside the default members. Verification: `cargo check -p fsh-py --features python` passes (Python 3.13 headers). No wheel was built (maturin is not installed), so the service's `fsh_py` transport has not run.
+
+### crates/fsh-py/src/lib.rs · the journal through the binding
+- refers-to: crates/fsh-py/src/lib.rs :: Session(journal=None), set_journal_root
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`Session(journal=None)` (or `FORMSHOT_JOURNAL_DIR`) calls `Engine::set_journal_root`, and `set_journal_root(root)` changes it later, so the binding transport keeps the same crash journal as the dispatch process; the service passes `<data>/sessions`. Built with the python feature and imported: the journal folder was created and the interaction regime worked through the binding.
 
 ## fsh-wasm
 

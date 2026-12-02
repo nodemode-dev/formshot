@@ -36,6 +36,54 @@ pub(crate) fn tables() -> &'static Tables {
     TABLES.get_or_init(build)
 }
 
+/// The precomputed energy-compensation tables as plain data, built on first use.
+///
+/// Every axis is uniform on [0, 1] and looked up with clamped linear interpolation between neighbouring entries:
+/// `mu` (cosine to the normal) has `mu_count` entries at `j / (mu_count - 1)`; roughness rows are indexed by
+/// `sqrt(alpha)` at `i / (roughness_count - 1)`; dielectric eta steps are indexed by `x / eta_x_max` at
+/// `k / (eta_count - 1)`, with `x = (eta - 1) / (eta + 1)` on side 0 (eta >= 1) and `(1 - eta) / (1 + eta)` on side 1;
+/// sheen rows are indexed by the fuzz roughness at `i / (sheen_count - 1)`.
+#[derive(Clone, Copy, Debug)]
+pub struct EnergyTables {
+    /// Entries along the cosine axis of every table.
+    pub mu_count: usize,
+    /// Roughness rows of the conductor and dielectric tables.
+    pub roughness_count: usize,
+    /// Eta steps per side of the dielectric table.
+    pub eta_count: usize,
+    /// Roughness rows of the sheen table.
+    pub sheen_count: usize,
+    /// Largest `x = |eta - 1| / (eta + 1)` covered by the dielectric table.
+    pub eta_x_max: f32,
+    /// Smallest fuzz roughness the sheen lobe uses.
+    pub sheen_r_min: f32,
+    /// GGX directional albedo with a white Fresnel, `[roughness][mu]`.
+    pub cond: &'static [f32],
+    /// Cosine-weighted average of each `cond` row, `[roughness]`.
+    pub cond_avg: &'static [f32],
+    /// Dielectric reflection and transmission albedo, `[side][eta][roughness][mu]` pairs `[E_R, E_T]`.
+    pub diel: &'static [[f32; 2]],
+    /// Sheen directional albedo, `[fuzz roughness][mu]`.
+    pub sheen: &'static [f32],
+}
+
+/// Builds (once) and returns the energy-compensation tables used by `Bsdf`, for upload to other engines.
+pub fn energy_tables() -> EnergyTables {
+    let t = tables();
+    EnergyTables {
+        mu_count: NM,
+        roughness_count: NR,
+        eta_count: NX,
+        sheen_count: NS,
+        eta_x_max: XMAX,
+        sheen_r_min: SHEEN_R_MIN,
+        cond: &t.cond,
+        cond_avg: &t.cond_avg,
+        diel: &t.diel,
+        sheen: &t.sheen,
+    }
+}
+
 fn mu_at(j: usize) -> f32 {
     (j as f32 / (NM - 1) as f32).max(1e-3)
 }
@@ -95,6 +143,40 @@ fn integrate_ggx(alpha: f32, mu: f32, eta: Option<f32>, n: usize) -> [f32; 2] {
     [(er * inv) as f32, (et * inv) as f32]
 }
 
+fn diel_chunk(ci: usize, chunk: &mut [[f32; 2]]) {
+    let eta = eta_at(ci / NX, ci % NX);
+    for i in 0..NR {
+        for j in 0..NM {
+            chunk[i * NM + j] = integrate_ggx(alpha_at(i), mu_at(j), Some(eta), DIEL_GRID);
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn fill_diel(diel: &mut [[f32; 2]]) {
+    for (ci, chunk) in diel.chunks_mut(NR * NM).enumerate() {
+        diel_chunk(ci, chunk);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn fill_diel(diel: &mut [[f32; 2]]) {
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 8);
+    let mut groups: Vec<Vec<(usize, &mut [[f32; 2]])>> = (0..workers).map(|_| Vec::new()).collect();
+    for (ci, chunk) in diel.chunks_mut(NR * NM).enumerate() {
+        groups[ci % workers].push((ci, chunk));
+    }
+    std::thread::scope(|scope| {
+        for group in groups {
+            scope.spawn(move || {
+                for (ci, chunk) in group {
+                    diel_chunk(ci, chunk);
+                }
+            });
+        }
+    });
+}
+
 fn build() -> Tables {
     let mut cond = vec![0.0f32; NR * NM];
     for i in 0..NR {
@@ -112,25 +194,7 @@ fn build() -> Tables {
         *avg = (s / AVG_STEPS as f64) as f32;
     }
     let mut diel = vec![[0.0f32; 2]; 2 * NX * NR * NM];
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 8);
-    let mut groups: Vec<Vec<(usize, &mut [[f32; 2]])>> = (0..workers).map(|_| Vec::new()).collect();
-    for (ci, chunk) in diel.chunks_mut(NR * NM).enumerate() {
-        groups[ci % workers].push((ci, chunk));
-    }
-    std::thread::scope(|scope| {
-        for group in groups {
-            scope.spawn(move || {
-                for (ci, chunk) in group {
-                    let eta = eta_at(ci / NX, ci % NX);
-                    for i in 0..NR {
-                        for j in 0..NM {
-                            chunk[i * NM + j] = integrate_ggx(alpha_at(i), mu_at(j), Some(eta), DIEL_GRID);
-                        }
-                    }
-                }
-            });
-        }
-    });
+    fill_diel(&mut diel);
     let mut sheen = vec![0.0f32; NS * NM];
     for i in 0..NS {
         let r = (i as f32 / (NS - 1) as f32).max(SHEEN_R_MIN);

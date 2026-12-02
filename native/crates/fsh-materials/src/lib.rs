@@ -9,4 +9,4 @@ mod tables;
 
 pub use bsdf::{Bsdf, BsdfSample, LobeFlags, ShadingFrame};
 pub use inputs::SurfaceInputs;
-pub use tables::warm_up;
+pub use tables::{energy_tables, warm_up, EnergyTables};

@@ -163,7 +163,7 @@ impl Ctx<'_> {
                 }
             }
         }
-        h.instance
+        h.instance_id
     }
 
     pub(crate) fn sample(&self, x: u32, y: u32, pixel: u32, sample: u32, rays: &mut u64) -> SampleOut {
@@ -294,7 +294,7 @@ impl Ctx<'_> {
             };
 
             let Some(surf) = self.geo.surface(&h) else { break };
-            let Some(inst) = self.geo.instances.get(h.instance as usize) else { break };
+            let Some(inst) = self.geo.instances.get(h.instance_id as usize) else { break };
             let mut inputs = inst.inputs;
             if regularize && s.roughness_floor > 0.0 {
                 inputs.specular_roughness = inputs.specular_roughness.max(s.roughness_floor);

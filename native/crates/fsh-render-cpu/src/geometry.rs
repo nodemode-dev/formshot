@@ -170,7 +170,7 @@ impl Geometry {
         let corners = self.scene.hit_corners(hit)?;
         let p = hit.point_from_corners(&corners);
         let ng = hit.ng;
-        let inst = self.instances.get(hit.instance as usize)?;
+        let inst = self.instances.get(hit.instance_id as usize)?;
         let mesh = &self.meshes.get(inst.mesh)?.mesh;
         let mut ns = ng;
         if mesh.has_normals() {

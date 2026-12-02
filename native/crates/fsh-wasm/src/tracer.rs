@@ -26,8 +26,9 @@ impl Tracer {
     }
 
     pub fn set_textures(&mut self, set: TextureSet) -> Result<bool> {
-        self.textures = Some(set);
-        Ok(false)
+        self.textures = Some(set.clone());
+        let _ = self.r.set_textures(Some(set));
+        Ok(true)
     }
 
     pub fn textures(&self) -> Option<&TextureSet> {

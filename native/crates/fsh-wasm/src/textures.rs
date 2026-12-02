@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use fsh_scene::fsh_materials::{srgb8_table, ColourSpace, Texels, TextureImage, TextureLevel, TextureSet};
+use fsh_scene::fsh_materials::{ColourSpace, Texels, TextureImage, TextureLevel, TextureSet};
 use fsh_scene::{RenderSnapshot, RenderTexture};
 use serde_json::{json, Value};
 
@@ -138,153 +138,20 @@ fn texel_bytes(t: &Texels) -> usize {
     }
 }
 
-fn extension(path: &str) -> String {
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
-}
-
-fn rgba8_from(width: u32, height: u32, channels: u8, data: &[u8]) -> Vec<u8> {
-    let n = (width * height) as usize;
-    let mut out = Vec::with_capacity(n * 4);
-    for p in data.chunks_exact(channels as usize).take(n) {
-        match channels {
-            1 => out.extend_from_slice(&[p[0], p[0], p[0], 255]),
-            2 => out.extend_from_slice(&[p[0], p[0], p[0], p[1]]),
-            3 => out.extend_from_slice(&[p[0], p[1], p[2], 255]),
-            _ => out.extend_from_slice(&p[..4]),
-        }
-    }
-    out
-}
-
-fn rgbaf32_from(width: u32, height: u32, channels: u8, data: &[f32], alpha: f32) -> Vec<f32> {
-    let n = (width * height) as usize;
-    let mut out = Vec::with_capacity(n * 4);
-    for p in data.chunks_exact(channels as usize).take(n) {
-        match channels {
-            1 => out.extend_from_slice(&[p[0], p[0], p[0], alpha]),
-            2 => out.extend_from_slice(&[p[0], p[0], p[0], p[1]]),
-            3 => out.extend_from_slice(&[p[0], p[1], p[2], alpha]),
-            _ => out.extend_from_slice(&p[..4]),
-        }
-    }
-    out
-}
-
-fn level0(bytes: &[u8], path: &str, cs: ColourSpace) -> Result<TextureLevel, String> {
-    let fail = |e: fsh_io::IoError| e.to_string();
-    let ext = extension(path);
-    if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
-        let p = fsh_io::read_png(bytes).map_err(fail)?;
-        let texels = match &p.samples {
-            fsh_io::Samples::U8(v) => Texels::Rgba8(rgba8_from(p.width, p.height, p.channels, v)),
-            fsh_io::Samples::U16(v) => {
-                let lin: Vec<f32> = v
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &s)| {
-                        let x = s as f32 / 65535.0;
-                        let is_alpha = matches!((p.channels, i % p.channels as usize), (2, 1) | (4, 3));
-                        if cs == ColourSpace::Srgb && !is_alpha {
-                            fsh_core::srgb_decode(x)
-                        } else {
-                            x
-                        }
-                    })
-                    .collect();
-                Texels::RgbaF32(rgbaf32_from(p.width, p.height, p.channels, &lin, 1.0))
-            }
-        };
-        return Ok(TextureLevel { width: p.width, height: p.height, texels });
-    }
-    if bytes.starts_with(b"#?") {
-        let p = fsh_io::read_hdr(bytes).map_err(fail)?;
-        return Ok(TextureLevel { width: p.width, height: p.height, texels: Texels::RgbaF32(rgbaf32_from(p.width, p.height, p.channels, &p.data, 1.0)) });
-    }
-    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || ext == "jpg" || ext == "jpeg" {
-        return Err("JPEG pictures are not decoded by this engine build yet".into());
-    }
-    if bytes.starts_with(&[0x76, 0x2F, 0x31, 0x01]) || ext == "exr" {
-        return Err("OpenEXR pictures are not decoded by this engine build yet".into());
-    }
-    Err("the file is not a PNG, JPEG, Radiance HDR or OpenEXR picture".into())
-}
-
-fn decoded(texels: &Texels, i: usize, srgb: bool) -> [f32; 4] {
-    match texels {
-        Texels::Rgba8(v) => {
-            let t = srgb8_table();
-            let q = &v[i * 4..i * 4 + 4];
-            let c = |b: u8| if srgb { t[b as usize] } else { b as f32 / 255.0 };
-            [c(q[0]), c(q[1]), c(q[2]), q[3] as f32 / 255.0]
-        }
-        Texels::RgbaF32(v) => [v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]],
-    }
-}
-
-fn encode8(v: f32, srgb: bool) -> u8 {
-    let e = if srgb { fsh_core::srgb_encode(v) } else { v };
-    (e.clamp(0.0, 1.0) * 255.0).round() as u8
-}
-
-fn next_level(l: &TextureLevel, srgb: bool) -> TextureLevel {
-    let (w, h) = ((l.width / 2).max(1), (l.height / 2).max(1));
-    let at = |x: u32, y: u32| (y.min(l.height - 1) * l.width + x.min(l.width - 1)) as usize;
-    let mean = |x: u32, y: u32| {
-        let mut s = [0.0f32; 4];
-        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-            let v = decoded(&l.texels, at(2 * x + dx, 2 * y + dy), srgb);
-            for c in 0..4 {
-                s[c] += v[c];
-            }
-        }
-        s.map(|c| c * 0.25)
-    };
-    let texels = match &l.texels {
-        Texels::Rgba8(_) => {
-            let mut out = Vec::with_capacity((w * h * 4) as usize);
-            for y in 0..h {
-                for x in 0..w {
-                    let m = mean(x, y);
-                    out.extend_from_slice(&[encode8(m[0], srgb), encode8(m[1], srgb), encode8(m[2], srgb), encode8(m[3], false)]);
-                }
-            }
-            Texels::Rgba8(out)
-        }
-        Texels::RgbaF32(_) => {
-            let mut out = Vec::with_capacity((w * h * 4) as usize);
-            for y in 0..h {
-                for x in 0..w {
-                    out.extend_from_slice(&mean(x, y));
-                }
-            }
-            Texels::RgbaF32(out)
-        }
-    };
-    TextureLevel { width: w, height: h, texels }
-}
-
-fn build_levels(first: TextureLevel, cs: ColourSpace, mipmaps: bool) -> Vec<TextureLevel> {
-    let srgb = cs == ColourSpace::Srgb;
-    let mut levels = vec![first];
-    if !mipmaps {
-        return levels;
-    }
-    while let Some(last) = levels.last().filter(|l| l.width > 1 || l.height > 1) {
-        let next = next_level(last, srgb);
-        levels.push(next);
-    }
-    levels
-}
-
 /// Decodes an image file into the renderer's texture form (level 0 and, when wanted, the mip pyramid). The one place
 /// the window decodes pictures.
 pub fn decode(bytes: &[u8], path: &str, cs: ColourSpace, mipmaps: bool) -> Result<TextureImage, String> {
-    let first = level0(bytes, path, cs)?;
-    if first.width == 0 || first.height == 0 || first.width > MAX_SIDE || first.height > MAX_SIDE {
-        return Err(format!("the picture is {} x {} pixels; textures may be 1 to {MAX_SIDE} pixels a side", first.width, first.height));
+    let img = fsh_io::decode_image(path, bytes).map_err(|e| e.to_string())?;
+    let (w, h) = (img.width, img.height);
+    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
+        return Err(format!("the picture is {w} x {h} pixels; textures may be 1 to {MAX_SIDE} pixels a side"));
     }
-    Ok(TextureImage { colour_space: cs, levels: build_levels(first, cs, mipmaps) })
+    match img.pixels {
+        fsh_io::ImagePixels::Rgba8(v) => TextureImage::from_rgba8(w, h, v, cs, mipmaps),
+        fsh_io::ImagePixels::Rgba16(v) => TextureImage::from_rgba16(w, h, &v, cs, mipmaps),
+        fsh_io::ImagePixels::RgbaF32(v) => TextureImage::from_rgba_f32(w, h, v, cs, mipmaps),
+    }
+    .ok_or_else(|| format!("the picture is {w} x {h} pixels, which a texture cannot hold"))
 }
 
 /// Flat little-endian form of a decoded image, for handing it from a decoding worker to the window session.

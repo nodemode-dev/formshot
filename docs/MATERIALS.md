@@ -2,7 +2,7 @@
 
 This page describes how a FormShot material is stored, how texture slots and node graphs become a small program, and how that program is meant to run in both path tracers. It is the reference for anyone changing a material type, adding a node kind or an opcode, or porting the interpreter. Everything is in scene-linear ACEScg, metres and radians unless a field says otherwise. The code is in `native/crates/fsh-scene` (types, slots, graphs, the compiler, the preview bake) and `native/crates/fsh-materials` (the program, the interpreter, texture pixels, procedurals); the rationale is in [`native/HASHOUT_LOG.md`](../native/HASHOUT_LOG.md) under fsh-materials and fsh-scene.
 
-**State in this tree.** Types, slots, graphs, labels, the compiler, the interpreter, the ten procedurals, thin film and dispersion, the texture loader and every command below exist and ran. Both path tracers run material programs at every hit: the CPU through `Program::evaluate` with the engine's loaded textures, the GPU through `program.wgsl` with the same textures packed into its `tables` buffer, agreeing with the CPU within the parity tolerance on software drivers ([`GPU-ENGINE.md`](GPU-ENGINE.md)). The window's own WebGPU engine receives the same textures but has not drawn a picture anywhere yet. One gap remains: `material.preview_maps` still bakes with no images, so the window's Material preview mode shows image slots and labels as their fallbacks.
+**State in this tree.** Types, slots, graphs, labels, the compiler, the interpreter, the ten procedurals, thin film and dispersion, the texture loader and every command below exist and ran. Both path tracers run material programs at every hit: the CPU through `Program::evaluate` with the engine's loaded textures, the GPU through `program.wgsl` with the same textures packed into its `tables` buffer, agreeing with the CPU within the parity tolerance on software drivers ([`GPU-ENGINE.md`](GPU-ENGINE.md)). The window's own WebGPU engine receives the same textures but has not drawn a picture anywhere yet. `material.preview_maps` bakes with the engine's loaded images too, so the window's Material preview mode shows image slots and labels.
 
 ## One surface model, eighteen types
 
@@ -94,9 +94,9 @@ A graph is a set of nodes, links between their sockets, and outputs that connect
 | wood | seed | vector, scale 1, rings 20 (per metre), distortion 0.5, colour1, colour2 | colour, value |
 | marble | seed | vector, scale 1, veins 4, distortion 1, colour1, colour2 | colour, value |
 
-An unlinked `vector` input of a procedural is the object-space position in metres; of a texture node, its projection. `material.node_kinds` returns this table with every socket and setting; `material.set_graph {key, graph}` replaces a material's graph (or removes it with null) as one undo step.
+An unlinked `vector` input of a procedural is the object-space position in metres; of a texture node, its projection. `material.node_kinds` returns this table with every socket and setting; `material.set_graph {key, graph, merge?}` replaces a material's graph (or removes it with null) as one undo step; with `merge: true`, consecutive merging calls on one material stay one undo step until `history.barrier` or another command, which is how a value drag in the graph editor stays one step.
 
-The flakes `normal` output is in tangent space (a procedural sees no frame); route the `colour` output (a normal-map colour) through a normal_map node, as the paint_metallic preset does. Linking `normal` straight into the material's normal gives a wrong normal.
+The flakes `normal` output is in tangent space (a procedural sees no frame). The compiler therefore encodes any procedural output typed Normal as a normal-map colour (`0.5 n + 0.5`) and passes it through a NormalMap step at strength 1, so linking `normal` straight into the material's normal gives the same result as routing the `colour` output through a normal_map node, as the paint_metallic preset does.
 
 ## The program
 
@@ -161,7 +161,9 @@ Details the definition fixes: mips of 8-bit sRGB rgb are `round(srgb_encode(mean
 
 **Decoding.** Every image goes through fsh-io's `decode_image`: PNG (8 and 16 bit, every colour type), JPEG (baseline and progressive, through zune-jpeg; greyscale, YCbCr, RGB, CMYK and YCCK; at most 16384 pixels a side; EXIF orientation ignored), Radiance HDR, and OpenEXR (single-part scanline files with NONE, RLE, ZIPS, ZIP, PIZ or PXR24 compression and HALF, FLOAT or UINT channels; tiled, deep, multi-part, B44 and DWA files are refused). The engine, the window's engine and the checks share this one decoder.
 
-**Loading.** The engine (`fsh_commands::textures`) loads each `RenderTexture` once per path, colour space, file length and modification time; `fshot:` members come from the project, other paths from disk (relative to the document's folder). A missing or undecodable image becomes `None` and its slots sample their fallbacks; the reason is in the command reply's warnings and in `render.status.textures {count, loaded, missing, warnings}`, and the render goes on. The set is handed to the renderer when the list, the folder or a file's size or time changed, at the next refresh or `render.start`; that restarts the picture. Imports embed their images in the project (see [`FILE-FORMAT.md`](FILE-FORMAT.md)); the window uploads chosen images through `POST /api/textures`, and a texture chosen that way stays referenced by its path.
+**Loading.** The engine (`fsh_commands::textures`) loads each `RenderTexture` once per path, colour space, file length and modification time; `fshot:` members come from the project, other paths from disk (relative to the document's folder). A missing or undecodable image becomes `None` and its slots sample their fallbacks; the reason is in the command reply's warnings and in `render.status.textures {count, loaded, missing, warnings}`, and the render goes on. The set is handed to the renderer when the list, the folder or a file's size or time changed, at the next refresh or `render.start`; that restarts the picture. Imports embed their images in the project (see [`FILE-FORMAT.md`](FILE-FORMAT.md)); the window uploads chosen images through `POST /api/textures`. Whatever names an image by path (`material.set_slot`, `material.label_add`, `material.label_set`, `texture.add`, and `environment.set` for an HDRI) has it embedded in the project as `fshot:textures/<sha256-32>.<ext>` when the command runs, if it is a PNG, JPEG, HDR or EXR of at most 256 MiB; otherwise the path stays as given. Relative paths start at the document's folder.
+
+**Bent normals.** A normal changed by a program (a normal map, a bump, flakes) can be so steep that the mirror direction falls below the geometric surface, which the BSDF rejects; both tracers bend such a normal just enough that the reflection stays 0.01 above the horizon (after Keller et al. 2017). Normals no program changed are left alone.
 
 **Footprints.** Both tracers carry a ray cone (Ray Tracing Gems, chapter 20) from the camera: the footprint at a hit is the cone's width over `max(abs(cos), 0.05)`, and after a bounce the spread grows by 2 for a diffuse lobe, `2 r^2` for a glossy one of roughness r, and nothing for a delta lobe. Light samples on textured emitters use footprint 0.
 
@@ -228,10 +230,11 @@ These two OpenPBR features are per material and constant (programs, textures and
 | `material.set_params {key, values}` | document | change parameters (merges while dragging) |
 | `material.set_slot {key, input, slot, path?}` | document | add or change a texture slot (merges while dragging without `path`) |
 | `material.clear_slot {key, input}` | document | remove a slot |
-| `material.set_graph {key, graph}` | document | replace or remove the graph; refused with the reason when invalid |
+| `material.set_graph {key, graph, merge?}` | document | replace or remove the graph; refused with the reason when invalid; `merge` folds consecutive calls into one step |
+| `material.get {key}` | read-only | the material as stored, its used texture keys, every document texture reference, and a summary of its program |
 | `material.types {}` | read-only | the types and the measured metals |
 | `material.node_kinds {}` | read-only | the graph node kinds |
 | `material.program {key}` | read-only | the compiled program with a disassembly |
 | `material.preview_maps {key, size}` | read-only | the baked preview maps |
 
-Labels add `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move` (document, undoable) and `material.labels {key}` (read-only: each label with its image path and size in pixels). There is no command that returns one material's full JSON yet; the window's Material page and graph editor read it from the project snapshot (`GET /api/engine/snapshot`).
+Labels add `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move` (document, undoable) and `material.labels {key}` (read-only: each label with its image path and size in pixels). The window's Material page and graph editor read materials through `material.get`.

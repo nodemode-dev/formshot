@@ -93,6 +93,28 @@ fn cone_widening(flags: LobeFlags, inputs: &SurfaceInputs) -> f32 {
     }
 }
 
+/// Height above the geometric horizon a bent normal's mirror direction is lifted to.
+const NORMAL_CLAMP_LIFT: f32 = 0.01;
+
+/// A shading normal that a material program bent (normal or bump map), adjusted so the mirror direction of `wo` stays
+/// above the geometric surface: when it would point below, it is lifted to just above the horizon and the normal
+/// becomes the half vector of `wo` and that direction (normal clamping as in Keller et al., The Iray Light Transport
+/// Simulation and Rendering System, 2017). Without it strongly tilted maps go black where reflections are rejected.
+fn clamp_bent_normal(ns: Vec3, ng: Vec3, wo: Vec3) -> Vec3 {
+    let ngf = if ng.dot(wo) < 0.0 { -ng } else { ng };
+    let r = ns * (2.0 * wo.dot(ns)) - wo;
+    let d = r.dot(ngf);
+    if d >= NORMAL_CLAMP_LIFT {
+        return ns;
+    }
+    let h = (wo + (r + ngf * (NORMAL_CLAMP_LIFT - d)).normalize()).normalize();
+    if h.is_finite() {
+        h
+    } else {
+        ns
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct SampleOut {
     pub radiance: Rgb,
@@ -367,6 +389,7 @@ impl Ctx<'_> {
                 self.geo.shade(h.instance_id, h.prim, h.u, h.v, surf.p, surf.ng, surf.ns, footprint, self.textures)
             });
             let (mut inputs, eta, ns) = match shaded {
+                Some(sh) if sh.ns != surf.ns => (sh.inputs, sh.eta, clamp_bent_normal(sh.ns, surf.ng, wo)),
                 Some(sh) => (sh.inputs, sh.eta, sh.ns),
                 None => (inst.inputs, inst.eta, surf.ns),
             };

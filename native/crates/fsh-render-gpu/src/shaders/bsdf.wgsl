@@ -683,12 +683,22 @@ fn metal_fresnel(b: Bsdf, c: ptr<function, BsdfCtx>, cos: f32) -> vec3<f32> {
     return f + (a - f) * b.film_weight;
 }
 
+fn film_change(b: Bsdf, c: ptr<function, BsdfCtx>, cos: f32, eta: f32) -> vec3<f32> {
+    return diel_film(b, c, cos, eta) - vec3<f32>(fresnel_dielectric(cos, eta));
+}
+
 fn film_delta(b: Bsdf, c: ptr<function, BsdfCtx>, mu: f32, eta: f32) -> vec3<f32> {
-    var e1 = 1.0;
-    if (!b.spec_delta) {
-        e1 = clamp(bsdf_table_cond(mu, ggx_alpha_eff(b.spec)), 0.0, 1.0);
+    if (b.spec_delta) {
+        return film_change(b, c, mu, eta);
     }
-    return (diel_film(b, c, mu, eta) - vec3<f32>(fresnel_dielectric(mu, eta))) * e1;
+    let e1 = clamp(bsdf_table_cond(mu, ggx_alpha_eff(b.spec)), 0.0, 1.0);
+    let wo = (*c).wo;
+    var sum = vec3<f32>(0.0);
+    for (var k = 0u; k < 4u; k++) {
+        let u = vec2<f32>(select(0.25, 0.75, (k & 1u) != 0u), select(0.25, 0.75, k >= 2u));
+        sum += film_change(b, c, clamp(dot3(wo, ggx_sample_visible(b.spec, wo, u)), 0.0, 1.0), eta);
+    }
+    return sum * (0.25 * e1);
 }
 
 fn interface_albedo(b: Bsdf, c: ptr<function, BsdfCtx>, mu: f32) -> vec2<f32> {

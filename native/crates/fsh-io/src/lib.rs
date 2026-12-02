@@ -17,7 +17,9 @@ mod ply;
 mod png;
 mod raw;
 mod stl;
+mod threemf;
 mod watch;
+mod zip;
 
 pub use clean::{clean, world_bounds, CleanOptions, CleanReport};
 pub use convert::{surface_params, to_import_command, ImportOptions, EMISSIVE_NITS_PER_UNIT};
@@ -33,6 +35,7 @@ pub use ply::read_ply;
 pub use png::{read_png, write_png, write_png_rgb16, write_png_rgba8};
 pub use raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture, UpAxis};
 pub use stl::read_stl;
+pub use threemf::read_3mf;
 pub use watch::{Stage, Watch};
 
 use std::path::Path;
@@ -50,6 +53,8 @@ pub enum ModelFormat {
     Stl,
     /// PLY, ASCII or binary.
     Ply,
+    /// 3D Manufacturing Format package.
+    ThreeMf,
     /// STEP (ISO 10303-21); read by the CAD worker through fsh-cad, not by this crate.
     Step,
     /// IGES; read by the CAD worker through fsh-cad, not by this crate.
@@ -61,12 +66,13 @@ pub type Format = ModelFormat;
 
 impl ModelFormat {
     /// Every format.
-    pub const ALL: [ModelFormat; 7] = [
+    pub const ALL: [ModelFormat; 8] = [
         ModelFormat::Gltf,
         ModelFormat::Glb,
         ModelFormat::Obj,
         ModelFormat::Stl,
         ModelFormat::Ply,
+        ModelFormat::ThreeMf,
         ModelFormat::Step,
         ModelFormat::Iges,
     ];
@@ -79,6 +85,7 @@ impl ModelFormat {
             ModelFormat::Obj => "obj",
             ModelFormat::Stl => "stl",
             ModelFormat::Ply => "ply",
+            ModelFormat::ThreeMf => "3mf",
             ModelFormat::Step => "step",
             ModelFormat::Iges => "iges",
         }
@@ -92,6 +99,7 @@ impl ModelFormat {
             "obj" => ModelFormat::Obj,
             "stl" => ModelFormat::Stl,
             "ply" => ModelFormat::Ply,
+            "3mf" => ModelFormat::ThreeMf,
             "step" | "stp" => ModelFormat::Step,
             "iges" | "igs" => ModelFormat::Iges,
             _ => return None,
@@ -129,6 +137,9 @@ pub fn detect_model(name: &str, bytes: &[u8]) -> Option<ModelFormat> {
     if ply::is_ply(bytes) {
         return Some(ModelFormat::Ply);
     }
+    if threemf::is_3mf(bytes) {
+        return Some(ModelFormat::ThreeMf);
+    }
     if stl::is_binary_stl(bytes) || stl::is_ascii_stl(bytes) {
         return Some(ModelFormat::Stl);
     }
@@ -159,6 +170,7 @@ pub fn read_model_bytes(format: ModelFormat, bytes: &[u8], name: &str, siblings:
         ModelFormat::Obj => read_obj(bytes, name, siblings, watch),
         ModelFormat::Stl => read_stl(bytes, name, watch),
         ModelFormat::Ply => read_ply(bytes, name, watch),
+        ModelFormat::ThreeMf => read_3mf(bytes, name, watch),
         ModelFormat::Step | ModelFormat::Iges => Err(IoError::Unsupported(format!(
             "{} files are read by the CAD worker (fsh-cad), not by the mesh readers",
             format.extension().to_ascii_uppercase()

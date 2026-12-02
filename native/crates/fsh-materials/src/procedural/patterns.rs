@@ -1,4 +1,5 @@
-use super::common::{aa, footprint, lerp, mix3, mode, num, position, splat, V4};
+use super::common::{aa, footprint, lerp, mix3, mode, num, position, seed_of, splat, V4};
+use super::noise::{fractal, Fractal};
 use std::f32::consts::TAU;
 
 const CHECKER_OFFSET: f32 = 1.0e-4;
@@ -16,6 +17,41 @@ pub(super) fn checker(output: u32, at: impl Fn(usize) -> V4) -> V4 {
     } else {
         mix3(at(3), at(2), fac)
     }
+}
+
+fn grey(output: u32, value: f32, colour_output: u32) -> V4 {
+    if output == colour_output {
+        [value, value, value, 1.0]
+    } else {
+        splat(value)
+    }
+}
+
+pub(super) fn wave(output: u32, at: impl Fn(usize) -> V4) -> V4 {
+    let v = at(0);
+    let scale = num(at(1)[0]);
+    let distortion = num(at(2)[0]);
+    let detail = num(at(3)[0]).clamp(0.0, 15.0);
+    let phase = num(at(4)[0]);
+    let settings = at(5);
+    let seed = seed_of(settings[0]);
+    let rings = mode(settings[1], 1) == 1;
+    let profile = mode(settings[2], 2);
+    let fw = footprint(v) * scale.abs();
+    let p = position(v, scale);
+    let mut s = if rings { (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() } else { p[0] };
+    if distortion != 0.0 {
+        let f = Fractal { octaves: detail + 1.0, lacunarity: 2.0, gain: 0.5 };
+        s += distortion * fractal(p, seed, &f, fw, false);
+    }
+    s += phase;
+    let fr = s - s.floor();
+    let y = match profile {
+        1 => fr,
+        2 => 1.0 - (2.0 * fr - 1.0).abs(),
+        _ => 0.5 - 0.5 * (TAU * fr).cos(),
+    };
+    grey(output, lerp(0.5, y, aa(fw * (1.0 + distortion.abs()))), 1)
 }
 
 pub(super) fn gradient(output: u32, at: impl Fn(usize) -> V4) -> V4 {

@@ -97,7 +97,7 @@ export class RenderLoop implements ViewportEngine {
     const i = this.info;
     return {
       kind: this.kind, state: i.state, regime: i.regime, samples: i.samples, target: i.target, device: i.device, backend: i.backend,
-      resolutionScale: i.resolutionScale, converged: i.converged ?? (i.target > 0 ? Math.min(1, i.samples / i.target) : null), message: i.message,
+      resolutionScale: i.resolutionScale, converged: i.converged, message: i.message,
     };
   }
 

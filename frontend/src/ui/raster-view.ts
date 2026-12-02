@@ -31,17 +31,17 @@ export function cssColor(host: Element, name: string, fallback: Vec3): Vec3 {
   return p.length >= 3 && p.slice(0, 3).every(Number.isFinite) ? [p[0] / 255, p[1] / 255, p[2] / 255] : fallback;
 }
 
-const SKY_TINT: Vec3 = [0.9, 0.97, 1.1];
+const STUDIO_AVERAGE = 0.55;
+const SKY_AVERAGE: Vec3 = [0.5, 0.54, 0.6];
 
 export function environmentTint(env: unknown): Vec3 {
   const e = env && typeof env === 'object' ? env as Record<string, unknown> : {};
-  let c: Vec3 = [1, 1, 1];
+  const k = typeof e.intensity === 'number' && Number.isFinite(e.intensity) && e.intensity >= 0 ? e.intensity : 1;
+  let c: Vec3 = [STUDIO_AVERAGE, STUDIO_AVERAGE, STUDIO_AVERAGE];
   const u = e.uniform_colour;
   if (e.source === 'uniform' && Array.isArray(u) && u.length >= 3 && u.slice(0, 3).every((x) => typeof x === 'number' && Number.isFinite(x))) c = [u[0], u[1], u[2]];
-  else if (e.source === 'sky') c = SKY_TINT;
-  const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  if (!(lum > 1e-4)) return [1, 1, 1];
-  return c.map((x) => Math.min(2, Math.max(0, x / lum))) as Vec3;
+  else if (e.source === 'sky') c = SKY_AVERAGE;
+  return c.map((x) => Math.min(4, Math.max(0, (x * k) / STUDIO_AVERAGE))) as Vec3;
 }
 
 export class RasterView {
@@ -73,6 +73,7 @@ export class RasterView {
     this.source = new MeshSource((name, args) => ws.client.dispatch(name, args), (name) => ws.client.has(name));
     this.materials = new MaterialSource((name, args) => ws.client.dispatch(name, args), (name) => ws.client.has(name));
     this.renderer.onRestore(() => { void this.syncMaterials(); });
+    if (new URLSearchParams(window.location.search).has('raster-debug')) (window as unknown as Record<string, unknown>).__formshotRaster = this;
     if (!this.renderer.gl || this.renderer.error) { this.state = 'unsupported'; this.message = this.renderer.error; }
     camera.onChange(() => this.renderer.setCamera(camera.raster()));
     this.renderer.setCamera(camera.raster());

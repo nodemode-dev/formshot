@@ -1,8 +1,9 @@
 use crate::error::{malformed, IoError, Result};
-use crate::raw::{RawMesh, RawNode, RawScene, UpAxis};
+use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture, UpAxis};
 use crate::watch::{Stage, Watch};
 use crate::zip::{is_zip, Zip};
-use fsh_core::{LengthUnit, Mat4, Vec3};
+use fsh_core::{srgb_decode, srgb_encode, LengthUnit, Mat4, Vec2, Vec3, Vec4};
+use fsh_scene::TextureRole;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::HashMap;
 
@@ -20,6 +21,45 @@ pub fn is_3mf(bytes: &[u8]) -> bool {
 
 struct Tri {
     v: [u32; 3],
+    pid: Option<u32>,
+    p: [Option<u32>; 3],
+}
+
+#[derive(Clone, Copy)]
+struct Display {
+    metallic: f32,
+    roughness: f32,
+    transmission: f32,
+    ior: f32,
+}
+
+struct Base {
+    name: String,
+    colour: [f32; 4],
+    display: Option<Display>,
+}
+
+enum Group {
+    Base(Vec<Base>),
+    Colour(Vec<[f32; 4]>),
+    Tex { tex: u32, uvs: Vec<Vec2> },
+    Composite { base: u32, mats: Vec<u32>, rows: Vec<Vec<f32>> },
+    Multi { pids: Vec<u32>, rows: Vec<Vec<u32>> },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Bucket {
+    Plain,
+    Base(u32, u32),
+    Colour,
+    Tex(u32),
+}
+
+enum Corner {
+    None,
+    Base(u32, u32),
+    Colour([f32; 4]),
+    Tex(u32, Vec2),
 }
 
 #[derive(Default)]
@@ -37,6 +77,8 @@ struct Component {
 struct Object {
     name: String,
     skipped: bool,
+    pid: Option<u32>,
+    pindex: u32,
     mesh: Option<MeshData>,
     components: Vec<Component>,
 }
@@ -52,6 +94,92 @@ struct Model {
     unit: Option<(LengthUnit, f32)>,
     objects: HashMap<u32, Object>,
     build: Vec<Item>,
+    groups: HashMap<u32, Group>,
+    displays: HashMap<u32, Vec<Display>>,
+    textures: HashMap<u32, String>,
+}
+
+fn colour(s: &str) -> Option<[f32; 4]> {
+    let h = s.trim().strip_prefix('#')?;
+    if !(h.len() == 6 || h.len() == 8) || !h.is_ascii() {
+        return None;
+    }
+    let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok().map(|v| v as f32 / 255.0);
+    let a = if h.len() == 8 { byte(6)? } else { 1.0 };
+    Some([srgb_decode(byte(0)?), srgb_decode(byte(2)?), srgb_decode(byte(4)?), a])
+}
+
+fn floats(s: &str) -> Option<Vec<f32>> {
+    s.split_whitespace().map(|t| t.parse::<f32>().ok().filter(|v| v.is_finite())).collect()
+}
+
+fn ints(s: &str) -> Option<Vec<u32>> {
+    s.split_whitespace().map(|t| t.parse::<u32>().ok()).collect()
+}
+
+fn read_group(r: Node, part: &str, model: &mut Model, scene: &mut RawScene) -> Result<()> {
+    let kind = local(&r);
+    let Some(id) = index(&r, "id")? else { return Ok(()) };
+    let bad = |what: &str| IoError::Malformed(format!("{part}: {kind} {id}: {what}"));
+    let group = match kind {
+        "basematerials" => {
+            let disp = index(&r, "displaypropertiesid")?;
+            let mut v = Vec::new();
+            for (i, b) in children(r, "base").enumerate() {
+                let c = attr(&b, "displaycolor").and_then(colour).ok_or_else(|| bad("a base material has no valid displaycolor"))?;
+                let name = attr(&b, "name").map(str::to_string).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("Material {id}.{i}"));
+                let display = disp.and_then(|d| model.displays.get(&d)).and_then(|d| d.get(i)).copied();
+                v.push(Base { name, colour: c, display });
+            }
+            Group::Base(v)
+        }
+        "colorgroup" => {
+            let v = children(r, "color").map(|c| attr(&c, "color").and_then(colour).ok_or_else(|| bad("a colour is not #RRGGBB or #RRGGBBAA"))).collect::<Result<_>>()?;
+            Group::Colour(v)
+        }
+        "texture2d" => {
+            let p = attr(&r, "path").ok_or_else(|| bad("no path"))?;
+            model.textures.insert(id, p.trim().to_string());
+            return Ok(());
+        }
+        "texture2dgroup" => {
+            let tex = index(&r, "texid")?.ok_or_else(|| bad("no texid"))?;
+            let uvs = children(r, "tex2coord").map(|c| Ok(Vec2::new(num(&c, "u")?, 1.0 - num(&c, "v")?))).collect::<Result<_>>()?;
+            Group::Tex { tex, uvs }
+        }
+        "compositematerials" => {
+            let base = index(&r, "matid")?.ok_or_else(|| bad("no matid"))?;
+            let mats = attr(&r, "matindices").and_then(ints).ok_or_else(|| bad("bad matindices"))?;
+            let rows = children(r, "composite").map(|c| attr(&c, "values").and_then(floats).ok_or_else(|| bad("bad values"))).collect::<Result<_>>()?;
+            Group::Composite { base, mats, rows }
+        }
+        "multiproperties" => {
+            let pids = attr(&r, "pids").and_then(ints).ok_or_else(|| bad("bad pids"))?;
+            let rows = children(r, "multi").map(|c| attr(&c, "pindices").and_then(ints).ok_or_else(|| bad("bad pindices"))).collect::<Result<_>>()?;
+            scene.warnings.push(format!("{part}: multiproperties {id} are approximated by their first layer"));
+            Group::Multi { pids, rows }
+        }
+        "pbmetallicdisplayproperties" | "pbspeculardisplayproperties" | "translucentdisplayproperties" => {
+            let mut v = Vec::new();
+            for c in r.children().filter(|c| c.is_element()) {
+                let f = |k: &str, d: f32| attr(&c, k).and_then(|s| s.trim().parse::<f32>().ok()).filter(|x| x.is_finite()).unwrap_or(d);
+                v.push(match local(&c) {
+                    "pbmetallic" => Display { metallic: f("metallicness", 0.0), roughness: f("roughness", 1.0), transmission: 0.0, ior: 1.5 },
+                    "pbspecular" => Display { metallic: 0.0, roughness: 1.0 - f("glossiness", 0.0), transmission: 0.0, ior: 1.5 },
+                    "translucent" => {
+                        let ior = attr(&c, "refractiveindex").and_then(floats).and_then(|v| v.first().copied()).unwrap_or(1.5);
+                        Display { metallic: 0.0, roughness: f("roughness", 0.0), transmission: 1.0, ior }
+                    }
+                    _ => continue,
+                });
+            }
+            model.displays.insert(id, v);
+            return Ok(());
+        }
+        _ => return Ok(()),
+    };
+    model.groups.insert(id, group);
+    Ok(())
 }
 
 fn local<'a>(n: &Node<'a, '_>) -> &'a str {
@@ -142,7 +270,9 @@ fn read_mesh(m: Node, name: &str, watch: &Watch) -> Result<MeshData> {
                     return Err(IoError::InvalidData(format!("{name}: vertex {} is out of range ({nv} defined)", v[k])));
                 }
             }
-            out.tris.push(Tri { v });
+            let p1 = index(&t, "p1")?;
+            let p = [p1, index(&t, "p2")?.or(p1), index(&t, "p3")?.or(p1)];
+            out.tris.push(Tri { v, pid: index(&t, "pid")?, p });
         }
     }
     Ok(out)
@@ -171,15 +301,25 @@ fn parse_model(text: &str, part: &str, scene: &mut RawScene, watch: &Watch) -> R
         }
     }
     for res in children(root, "resources") {
+        for r in res.children().filter(|c| c.is_element() && local(c).ends_with("displayproperties")) {
+            read_group(r, part, &mut model, scene)?;
+        }
+    }
+    for res in children(root, "resources") {
         for r in res.children().filter(|c| c.is_element()) {
             if local(&r) != "object" {
+                if !local(&r).ends_with("displayproperties") {
+                    read_group(r, part, &mut model, scene)?;
+                }
                 continue;
             }
             let id = index(&r, "id")?.ok_or_else(|| IoError::Malformed(format!("{part}: an object has no id")))?;
             let name = attr(&r, "name").map(str::to_string).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("Object {id}"));
             let kind = attr(&r, "type").unwrap_or("model");
             let skipped = matches!(kind, "support" | "solidsupport");
-            let mut obj = Object { name, skipped, mesh: None, components: Vec::new() };
+            let pid = index(&r, "pid")?;
+            let pindex = index(&r, "pindex")?.unwrap_or(0);
+            let mut obj = Object { name, skipped, pid, pindex, mesh: None, components: Vec::new() };
             if let Some(m) = children(r, "mesh").next() {
                 obj.mesh = Some(read_mesh(m, &obj.name, watch)?);
             }
@@ -203,6 +343,119 @@ fn parse_model(text: &str, part: &str, scene: &mut RawScene, watch: &Watch) -> R
     Ok(model)
 }
 
+impl Model {
+    fn corner(&self, pid: u32, idx: u32, depth: u32) -> Option<Corner> {
+        let i = idx as usize;
+        match self.groups.get(&pid)? {
+            Group::Base(v) => (i < v.len()).then_some(Corner::Base(pid, idx)),
+            Group::Colour(v) => v.get(i).map(|c| Corner::Colour(*c)),
+            Group::Tex { uvs, .. } => uvs.get(i).map(|uv| Corner::Tex(pid, *uv)),
+            Group::Composite { base, mats, rows } => {
+                let Some(Group::Base(b)) = self.groups.get(base) else { return None };
+                let mut c = [0.0f32; 4];
+                let mut w = 0.0f32;
+                for (m, x) in mats.iter().zip(rows.get(i)?) {
+                    let bc = b.get(*m as usize)?.colour;
+                    for k in 0..4 {
+                        c[k] += bc[k] * x.max(0.0);
+                    }
+                    w += x.max(0.0);
+                }
+                (w > 0.0).then(|| Corner::Colour(c.map(|v| v / w)))
+            }
+            Group::Multi { pids, rows } => {
+                if depth > 0 {
+                    return None;
+                }
+                self.corner(*pids.first()?, *rows.get(i)?.first()?, depth + 1)
+            }
+        }
+    }
+}
+
+fn bucket_of(c: &Corner) -> Bucket {
+    match c {
+        Corner::None => Bucket::Plain,
+        Corner::Base(g, i) => Bucket::Base(*g, *i),
+        Corner::Colour(_) => Bucket::Colour,
+        Corner::Tex(g, _) => Bucket::Tex(*g),
+    }
+}
+
+fn buckets(model: &Model, obj: &Object, md: &MeshData, scale: f32, warnings: &mut Vec<String>) -> Vec<(Bucket, RawMesh)> {
+    let mut out: Vec<(Bucket, RawMesh)> = Vec::new();
+    let mut slot: HashMap<Bucket, usize> = HashMap::new();
+    let mut maps: Vec<HashMap<(u32, [u32; 4]), u32>> = Vec::new();
+    let mut missing = false;
+    for t in &md.tris {
+        let (pid, p) = match (t.pid, obj.pid) {
+            (Some(pid), _) => (Some(pid), t.p.map(|x| Some(x.unwrap_or(obj.pindex)))),
+            (None, Some(pid)) => (Some(pid), [Some(obj.pindex); 3]),
+            (None, None) => (None, [None; 3]),
+        };
+        let corners: [Corner; 3] = std::array::from_fn(|k| match (pid, p[k]) {
+            (Some(g), Some(i)) => model.corner(g, i, 0).unwrap_or_else(|| {
+                missing = true;
+                Corner::None
+            }),
+            _ => Corner::None,
+        });
+        let b = bucket_of(&corners[0]);
+        let s = *slot.entry(b).or_insert_with(|| {
+            out.push((b, RawMesh { name: obj.name.clone(), ..Default::default() }));
+            maps.push(HashMap::new());
+            out.len() - 1
+        });
+        let mesh = &mut out[s].1;
+        for (k, c) in corners.iter().enumerate() {
+            let c = if bucket_of(c) == b { c } else { &corners[0] };
+            let v = t.v[k];
+            let key = match c {
+                Corner::Colour(col) => (v, col.map(f32::to_bits)),
+                Corner::Tex(_, uv) => (v, [uv.x.to_bits(), uv.y.to_bits(), 0, 0]),
+                _ => (v, [0; 4]),
+            };
+            let next = mesh.positions.len() as u32;
+            let id = *maps[s].entry(key).or_insert_with(|| {
+                mesh.positions.push(md.verts[v as usize] * scale);
+                match c {
+                    Corner::Colour(col) => mesh.colours.push(Vec4::from(*col)),
+                    Corner::Tex(_, uv) => {
+                        if mesh.uvs.is_empty() {
+                            mesh.uvs.push(Vec::new());
+                        }
+                        mesh.uvs[0].push(*uv);
+                    }
+                    _ => {}
+                }
+                next
+            });
+            mesh.indices.push(id);
+        }
+    }
+    if missing {
+        warnings.push(format!("{}: some triangles name properties that do not exist; the default material was used", obj.name));
+    }
+    out
+}
+
+#[derive(PartialEq, Eq, Hash)]
+enum MatKey {
+    Base(usize, u32, u32),
+    Flat([u32; 4]),
+    VertexColours,
+    Tex(usize, u32),
+}
+
+fn flat_material(name: String, c: [f32; 4]) -> RawMaterial {
+    RawMaterial { name, base_colour: [c[0], c[1], c[2]], opacity: c[3].clamp(0.0, 1.0), roughness: 0.4, ..Default::default() }
+}
+
+fn hex(c: [f32; 4]) -> String {
+    let b = |v: f32| (srgb_encode(v.clamp(0.0, 1.0)) * 255.0).round() as u8;
+    format!("#{:02X}{:02X}{:02X}", b(c[0]), b(c[1]), b(c[2]))
+}
+
 fn root_part(zip: &Zip) -> String {
     let fallback = "3D/3dmodel.model".to_string();
     let Some(e) = zip.find("_rels/.rels") else { return fallback };
@@ -222,6 +475,7 @@ struct Reader<'z, 'w> {
     watch: &'w Watch,
     parts: Vec<(String, Model)>,
     meshes: HashMap<(usize, u32), Vec<usize>>,
+    mats: HashMap<MatKey, usize>,
     scale: f32,
 }
 
@@ -244,13 +498,77 @@ impl Reader<'_, '_> {
         if let Some(v) = self.meshes.get(&(part, id)) {
             return Ok(v.clone());
         }
-        let Some(obj) = self.parts[part].1.objects.get(&id) else { return Ok(Vec::new()) };
+        let model = &self.parts[part].1;
+        let Some(obj) = model.objects.get(&id) else { return Ok(Vec::new()) };
         let mut out = Vec::new();
         if let (Some(md), false) = (&obj.mesh, obj.skipped) {
-            if !md.tris.is_empty() {
-                let mut m = RawMesh { name: obj.name.clone(), ..Default::default() };
-                m.positions = md.verts.iter().map(|p| *p * self.scale).collect();
-                m.indices = md.tris.iter().flat_map(|t| t.v).collect();
+            for (b, mut m) in buckets(model, obj, md, self.scale, &mut scene.warnings) {
+                let key = match b {
+                    Bucket::Plain => None,
+                    Bucket::Base(g, i) => Some(MatKey::Base(part, g, i)),
+                    Bucket::Tex(g) => match model.groups.get(&g) {
+                        Some(Group::Tex { tex, .. }) => Some(MatKey::Tex(part, *tex)),
+                        _ => None,
+                    },
+                    Bucket::Colour => {
+                        let first = m.colours.first().copied().unwrap_or(Vec4::ONE);
+                        if m.colours.iter().all(|c| *c == first) {
+                            m.colours = Vec::new();
+                            Some(MatKey::Flat([first.x, first.y, first.z, first.w].map(f32::to_bits)))
+                        } else {
+                            Some(MatKey::VertexColours)
+                        }
+                    }
+                };
+                if let Some(k) = key {
+                    let slot = match self.mats.get(&k) {
+                        Some(&s) => s,
+                        None => {
+                            let mat = match &k {
+                                MatKey::Base(_, g, i) => match model.groups.get(g) {
+                                    Some(Group::Base(v)) => {
+                                        let base = &v[*i as usize];
+                                        let mut mat = flat_material(base.name.clone(), base.colour);
+                                        if let Some(d) = base.display {
+                                            mat.metallic = d.metallic.clamp(0.0, 1.0);
+                                            mat.roughness = d.roughness.clamp(0.0, 1.0);
+                                            mat.transmission = d.transmission;
+                                            mat.ior = d.ior;
+                                        }
+                                        mat
+                                    }
+                                    _ => RawMaterial::default(),
+                                },
+                                MatKey::Flat(bits) => {
+                                    let c = bits.map(f32::from_bits);
+                                    flat_material(format!("Colour {}", hex(c)), c)
+                                }
+                                MatKey::VertexColours => flat_material("Vertex colours".into(), [1.0; 4]),
+                                MatKey::Tex(_, t) => {
+                                    let mut mat = flat_material("Textured".into(), [1.0; 4]);
+                                    match model.textures.get(t) {
+                                        Some(path) => {
+                                            mat.name = path.rsplit('/').next().unwrap_or(path).to_string();
+                                            scene.textures.push(RawTexture {
+                                                uri: format!("#3mf:{}", path.trim_start_matches('/')),
+                                                role: TextureRole::BaseColour,
+                                                uv_set: 0,
+                                                colour_space: "srgb",
+                                            });
+                                            mat.textures.push(scene.textures.len() - 1);
+                                        }
+                                        None => scene.warnings.push(format!("texture {t} is not defined")),
+                                    }
+                                    mat
+                                }
+                            };
+                            scene.materials.push(mat);
+                            self.mats.insert(k, scene.materials.len() - 1);
+                            scene.materials.len() - 1
+                        }
+                    };
+                    m.material = Some(slot);
+                }
                 scene.meshes.push(m);
                 out.push(scene.meshes.len() - 1);
             }
@@ -306,7 +624,7 @@ pub fn read_3mf(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
     let root = root_part(&zip);
     let mut scene = RawScene::named(name);
     scene.up_axis = Some(UpAxis::Z);
-    let mut r = Reader { zip, watch, parts: Vec::new(), meshes: HashMap::new(), scale: 1.0 };
+    let mut r = Reader { zip, watch, parts: Vec::new(), meshes: HashMap::new(), mats: HashMap::new(), scale: 1.0 };
     let main = r.part(Some(&root), 0, &mut scene)?;
     let (unit, scale) = r.parts[main].1.unit.unwrap_or((LengthUnit::Millimetre, 1.0));
     scene.unit = Some(unit);
@@ -318,6 +636,9 @@ pub fn read_3mf(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
     for (path, id, t) in items {
         let p = r.part(path.as_deref(), main, &mut scene)?;
         r.emit(p, id, None, t, &mut Vec::new(), &mut scene)?;
+    }
+    if scene.textures.iter().any(|t| t.uri.starts_with("#3mf:")) {
+        scene.warnings.push("textures inside the package are referenced as #3mf:<part path> and not unpacked".into());
     }
     watch.step(Stage::Reading, 1.0)?;
     Ok(scene)

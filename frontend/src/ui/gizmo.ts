@@ -1,7 +1,7 @@
 import { rayAt, type CameraMatrices } from '../engine/raster/renderer';
 import {
   add, axisOf, clipOf, decompose, dot, identity, invert, multiply, normalize, quatAxisAngle, rotation, scale as scaled, sub,
-  translation, type Mat4,
+  transformPoint, translation, type Mat4,
 } from '../engine/raster/math';
 import { trsArgs, type Placement } from '../engine/scene-graph';
 import type { Vec3 } from '../engine/types';
@@ -41,6 +41,7 @@ interface DragState {
   startPoint: Vec3 | null;
   startAngle: number;
   current: Map<string, Mat4>;
+  shown: Vec3;
 }
 
 const sameHandle = (a: Handle | null, b: Handle | null): boolean => !!a && !!b && a.kind === b.kind && ('axis' in a ? a.axis === (b as { axis?: number }).axis : true);
@@ -88,7 +89,7 @@ export class Gizmo {
   visible(): boolean { return this.active !== null; }
 
   private frameOf(): { origin: Vec3; axes: [Vec3, Vec3, Vec3] } | null {
-    if (this.drag) return { origin: this.drag.origin, axes: this.drag.axes };
+    if (this.drag) return { origin: this.drag.shown, axes: this.drag.axes };
     if (!this.active) return null;
     const w = this.active.placement.world;
     const origin: Vec3 = [w[12], w[13], w[14]];
@@ -258,7 +259,7 @@ export class Gizmo {
     const targets = this.all.length ? this.all : [this.active];
     const d: DragState = {
       handle, start: { x, y }, origin: fr.origin, axes: fr.axes, targets, startT: 0, startPoint: null, startAngle: 0,
-      current: new Map(targets.map((tg) => [tg.id, tg.placement.world])),
+      current: new Map(targets.map((tg) => [tg.id, tg.placement.world])), shown: fr.origin,
     };
     const ray = rayAt(f.m, (x / f.width) * 2 - 1, 1 - (y / f.height) * 2);
     if (handle.kind === 'axis') d.startT = this.axisParam(ray, fr.origin, fr.axes[handle.axis]);
@@ -321,6 +322,7 @@ export class Gizmo {
     }
     if (!delta) return null;
     for (const tg of d.targets) d.current.set(tg.id, multiply(delta, tg.placement.world));
+    d.shown = transformPoint(delta, d.origin);
     return d.current;
   }
 
@@ -349,7 +351,7 @@ export class Gizmo {
 
   targets(): GizmoTarget[] { return this.drag?.targets ?? []; }
 
-  end(): void { this.drag = null; }
+  end(): void { this.drag = null; this.hot = null; }
 
   private axisParam(ray: { origin: Vec3; dir: Vec3 }, origin: Vec3, axis: Vec3): number {
     const w = sub(origin, ray.origin);

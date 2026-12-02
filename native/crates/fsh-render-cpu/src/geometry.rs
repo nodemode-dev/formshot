@@ -62,6 +62,17 @@ pub fn surface_inputs(p: &SurfaceParams, tint: Option<fsh_core::Rgb>) -> Surface
     .sanitized()
 }
 
+fn instance_inputs(snap: &RenderSnapshot, idx: usize) -> SurfaceInputs {
+    let Some(inst) = snap.instances.get(idx) else { return SurfaceInputs::default().sanitized() };
+    let params = snap
+        .materials
+        .get(inst.material.index())
+        .or_else(|| snap.materials.get(snap.default_material.index()))
+        .map(|m| m.params)
+        .unwrap_or_default();
+    surface_inputs(&params, inst.tint)
+}
+
 #[derive(Clone)]
 pub(crate) struct CachedMesh {
     key: usize,
@@ -74,6 +85,7 @@ pub(crate) struct InstanceData {
     pub inputs: SurfaceInputs,
     pub eta: f32,
     pub transform: Transform,
+    pub rays: u8,
 }
 
 pub(crate) struct Geometry {
@@ -118,20 +130,40 @@ impl Geometry {
         let mut instances = Vec::with_capacity(snap.instances.len());
         for (idx, inst) in snap.instances.iter().enumerate() {
             let mi = inst.mesh.index();
+            let inputs = instance_inputs(snap, idx);
+            instances.push(InstanceData {
+                mesh: mi,
+                inputs,
+                eta: Bsdf::relative_ior(&inputs, 1.0),
+                transform: inst.transform,
+                rays: inst.rays,
+            });
             let Some(cm) = meshes.get(mi) else { continue };
             let Ok(a) = Instance::new(cm.bvh.clone(), inst.transform, idx as u32, accel_mask(inst.rays)) else { continue };
-            let params = snap
-                .materials
-                .get(inst.material.index())
-                .or_else(|| snap.materials.get(snap.default_material.index()))
-                .map(|m| m.params)
-                .unwrap_or_default();
-            let inputs = surface_inputs(&params, inst.tint);
             accel.push(a);
-            instances.push(InstanceData { mesh: mi, inputs, eta: Bsdf::relative_ior(&inputs, 1.0), transform: inst.transform });
         }
         let scene = Scene::new(accel)?;
         Ok(Self { scene, meshes, instances })
+    }
+
+    /// True when `snap` has the same meshes and instance layout, so only materials may differ.
+    pub(crate) fn same_layout(&self, snap: &RenderSnapshot) -> bool {
+        self.meshes.len() == snap.meshes.len()
+            && self.meshes.iter().zip(&snap.meshes).all(|(c, m)| Arc::ptr_eq(&c.mesh, m))
+            && self.instances.len() == snap.instances.len()
+            && self
+                .instances
+                .iter()
+                .zip(&snap.instances)
+                .all(|(a, b)| a.mesh == b.mesh.index() && a.transform == b.transform && a.rays == b.rays)
+    }
+
+    /// Re-reads every instance's material from `snap` (same layout), keeping the acceleration structures.
+    pub(crate) fn refresh_materials(&mut self, snap: &RenderSnapshot) {
+        for (idx, inst) in self.instances.iter_mut().enumerate() {
+            inst.inputs = instance_inputs(snap, idx);
+            inst.eta = Bsdf::relative_ior(&inst.inputs, 1.0);
+        }
     }
 
     pub(crate) fn surface(&self, hit: &Hit) -> Option<SurfacePoint> {

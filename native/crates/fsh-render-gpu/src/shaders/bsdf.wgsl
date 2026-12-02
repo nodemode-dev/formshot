@@ -715,7 +715,7 @@ fn eval_lobe(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32, wi: vec3<f32>) -> BsdfE
 
 fn bsdf_eval_ctx(b: Bsdf, c: ptr<function, BsdfCtx>, wi_in: vec3<f32>) -> BsdfEval {
     let win = try_normalize(wi_in);
-    if (!win.ok) {
+    if (!(*c).ok || !win.ok) {
         return BsdfEval(vec3<f32>(0.0), 0.0);
     }
     let wi_w = win.v;
@@ -966,9 +966,6 @@ fn bsdf_inputs(material_index: u32) -> BsdfInputs {
 fn bsdf_eval(m: BsdfInputs, f: ShadingFrame, eta: f32, wo: vec3<f32>, wi: vec3<f32>) -> BsdfEval {
     let b = bsdf_new(m, f, eta);
     var c = bsdf_prepare(b, wo);
-    if (!c.ok) {
-        return BsdfEval(vec3<f32>(0.0), 0.0);
-    }
     return bsdf_eval_ctx(b, &c, wi);
 }
 
@@ -982,31 +979,42 @@ fn bsdf_sample(m: BsdfInputs, f: ShadingFrame, eta: f32, wo: vec3<f32>, u_lobe: 
     return bsdf_sample_ctx(b, &c, u_lobe, u);
 }
 
-fn bsdf_albedo_built(b: Bsdf, wo: vec3<f32>) -> vec3<f32> {
-    var c = bsdf_prepare(b, wo);
-    if (!c.ok) {
+fn bsdf_albedo_ctx(c: ptr<function, BsdfCtx>) -> vec3<f32> {
+    if (!(*c).ok) {
         return vec3<f32>(0.0);
     }
     var s = vec3<f32>(0.0);
     for (var i = 0u; i < L_COUNT; i++) {
-        s += c.w[i] * c.a[i];
+        s += (*c).w[i] * (*c).a[i];
     }
     return non_negative3(s);
+}
+
+fn bsdf_albedo_built(b: Bsdf, wo: vec3<f32>) -> vec3<f32> {
+    var c = bsdf_prepare(b, wo);
+    return bsdf_albedo_ctx(&c);
 }
 
 fn bsdf_albedo(m: BsdfInputs, f: ShadingFrame, wo: vec3<f32>) -> vec3<f32> {
     return bsdf_albedo_built(bsdf_new(m, f, m.eta), wo);
 }
 
+fn bsdf_emitted_ctx(b: Bsdf, c: ptr<function, BsdfCtx>) -> vec3<f32> {
+    if (is_black3(b.emission)) {
+        return vec3<f32>(0.0);
+    }
+    if ((*c).ok && ((*c).front || b.thin)) {
+        return b.emission * (*c).above;
+    }
+    return vec3<f32>(0.0);
+}
+
 fn bsdf_emitted_built(b: Bsdf, wo: vec3<f32>) -> vec3<f32> {
     if (is_black3(b.emission)) {
         return vec3<f32>(0.0);
     }
-    let c = bsdf_prepare(b, wo);
-    if (c.ok && (c.front || b.thin)) {
-        return b.emission * c.above;
-    }
-    return vec3<f32>(0.0);
+    var c = bsdf_prepare(b, wo);
+    return bsdf_emitted_ctx(b, &c);
 }
 
 fn bsdf_emitted(m: BsdfInputs, f: ShadingFrame, eta: f32, wo: vec3<f32>) -> vec3<f32> {

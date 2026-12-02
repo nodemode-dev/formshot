@@ -45,15 +45,24 @@ fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// Pipeline-overridable constant values of one specialisation, by WGSL name.
+pub type Constants = Vec<(&'static str, f64)>;
+
+fn constants_key(constants: &[(&'static str, f64)]) -> String {
+    constants.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(";")
+}
+
 impl Kernel {
-    /// Assembles `entry`, compiles it against bind group `layouts` (0, 1, ...) and checks for validation errors.
+    /// Assembles `entry`, compiles it against bind group `layouts` (0, 1, ...) with pipeline-overridable
+    /// `constants` and checks for validation errors.
     /// With `cache_dir` on a device that has a driver pipeline cache, loads and saves the cache keyed by adapter,
-    /// driver and shader hash.
+    /// driver, shader hash and constants.
     /// With `shader_dir`, files are read from that folder first and fall back to the embedded copies.
     pub async fn build(
         ctx: &GpuContext,
         entry: &str,
         layouts: &[&wgpu::BindGroupLayout],
+        constants: &[(&'static str, f64)],
         cache_dir: Option<&Path>,
         shader_dir: Option<&Path>,
     ) -> Result<Self> {
@@ -61,7 +70,7 @@ impl Kernel {
             Some(dir) => assemble_with(entry, &|n| std::fs::read_to_string(dir.join(n)).ok().or_else(|| source(n).map(str::to_owned)))?,
             None => assemble(entry)?,
         };
-        let hash = shader_hash(&text);
+        let hash = shader_hash(&text) ^ fsh_core::sampler::hash_bytes(constants_key(constants).as_bytes()).rotate_left(1);
         let device = ctx.device();
         let mut status = CacheStatus::Off("no cache folder given".into());
         let mut file = None;
@@ -89,7 +98,7 @@ impl Kernel {
             layout: Some(&layout),
             module: &module,
             entry_point: Some("main"),
-            compilation_options: Default::default(),
+            compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
             cache: cache.as_ref(),
         });
         if let Some(e) = scope.pop().await {

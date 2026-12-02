@@ -3,6 +3,7 @@ import { el, setHidden, setText } from '../../shell/dom';
 import type { NodeSummary } from '../../engine/types';
 import type { Workspace } from '../context';
 import { Edits } from '../material/edits';
+import { mountGraph } from '../material/graph';
 import { mountList, type ListHost } from '../material/list';
 import { mountParams } from '../material/params';
 import { mountSlots } from '../material/slots';
@@ -75,6 +76,9 @@ export const mountMaterialPage: PageMount = (host, ws) => {
   const params = mountParams(paramsHost, ws, store, edits, { current: () => current, slotButton: (f) => slots.button(f) });
   listeners.add(params.update);
   listeners.add(slots.update);
+
+  const graph = mountGraph(section(host, 'Graph'), ws, store, { current: () => current });
+  listeners.add(graph.update);
   const paintNone = (): void => setHidden(none, current !== null && store.row(current) !== null);
   listeners.add(paintNone);
 
@@ -112,5 +116,5 @@ export const mountMaterialPage: PageMount = (host, ws) => {
   paintStatus();
   paintNone();
   const offs = [store.onChange(follow), store.onChange(paintStatus), store.onChange(paintNone), ws.client.onSummary(follow)];
-  return () => { watch.disconnect(); offLayout(); offNote(); list.dispose(); params.dispose(); slots.dispose(); for (const off of offs) off(); };
+  return () => { watch.disconnect(); offLayout(); offNote(); list.dispose(); params.dispose(); slots.dispose(); graph.dispose(); for (const off of offs) off(); };
 };

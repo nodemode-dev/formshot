@@ -7,6 +7,8 @@ const SUMMARY = 'scene.summary';
 const MESHES = 'scene.meshes';
 const MESH_DATA = 'scene.mesh_data';
 const MESH_ROUTE = '/api/engine/mesh/';
+const SNAPSHOT_ROUTE = '/api/engine/snapshot';
+const ZIP_MAGIC = 0x04034b50;
 const MAGIC = 0x4d485346;
 const VOLATILE = ['camera', 'cameras', 'selection', 'selection_active', 'selection_level', 'history', 'can_undo', 'can_redo', 'dirty', 'revision'];
 
@@ -65,14 +67,21 @@ function parseBinary(buf: ArrayBuffer): { positions: Float32Array; normals: Floa
   };
 }
 
+function contentKey(summary: Json): string | null {
+  const c = summary.content_revision;
+  return typeof c === 'number' && Number.isFinite(c) ? `content:${c}` : null;
+}
+
 export type MirrorMode = 'exact' | 'meshes';
 
 export class ServiceMirror {
   mode: MirrorMode = 'meshes';
   notes: string[] = [];
+  bytes = 0;
   private key = '';
   private exact: boolean | null = null;
   private routeMissing = false;
+  private snapshotRouteMissing = false;
 
   constructor(private readonly session: WasmSession) {}
 
@@ -102,21 +111,47 @@ export class ServiceMirror {
     this.session.mirror_mesh(info.key, info.revision, typed(o.positions_b64, Float32Array), typed(o.normals_b64, Float32Array), typed(o.indices_b64, Uint32Array));
   }
 
+  private async snapshot(): Promise<Uint8Array | null> {
+    if (!this.snapshotRouteMissing) {
+      const res = await fetch(api.url(SNAPSHOT_ROUTE), { cache: 'no-store' });
+      if (res.ok) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.byteLength < 4 || new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) !== ZIP_MAGIC) {
+          throw new Error(t('The project snapshot could not be read ({status})', { status: res.status }));
+        }
+        return bytes;
+      }
+      if (res.status !== 404 && res.status !== 405) throw new ApiError(t('The project snapshot could not be read ({status})', { status: res.status }), res.status, 'snapshot');
+      this.snapshotRouteMissing = true;
+    }
+    const o = body(await api.dispatch(EXACT_COMMAND, {}, { timeoutMs: 60000 }));
+    return bytesOf(o.fshot_b64);
+  }
+
+  private take(bytes: Uint8Array, key: string): boolean {
+    this.session.load_project(bytes);
+    this.mode = 'exact';
+    this.notes = [];
+    this.bytes = bytes.byteLength;
+    this.key = key;
+    return true;
+  }
+
   async sync(force = false): Promise<boolean> {
     const summary = body(await api.dispatch(SUMMARY, {}, { timeoutMs: 15000 }));
+    const exact = await this.hasExact();
+    const content = exact ? contentKey(summary) : null;
+    if (content !== null) {
+      if (!force && content === this.key) return false;
+      const bytes = await this.snapshot();
+      if (bytes) return this.take(bytes, content);
+    }
     const listing = body(await api.dispatch(MESHES, {}, { timeoutMs: 15000 }));
     const key = signature(summary, listing);
     if (!force && key === this.key) return false;
-    if (await this.hasExact()) {
-      const o = body(await api.dispatch(EXACT_COMMAND, {}, { timeoutMs: 60000 }));
-      const bytes = bytesOf(o.fshot_b64 ?? o.bytes_b64);
-      if (bytes) {
-        this.session.load_project(bytes);
-        this.mode = 'exact';
-        this.notes = [];
-        this.key = key;
-        return true;
-      }
+    if (exact) {
+      const bytes = await this.snapshot();
+      if (bytes) return this.take(bytes, key);
     }
     for (const m of meshList(listing)) {
       if (!this.session.mirror_has(m.key, m.revision)) await this.fetchMesh(m);

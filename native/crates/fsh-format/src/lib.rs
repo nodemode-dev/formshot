@@ -15,9 +15,9 @@ pub use error::{FormatError, Result};
 pub use platform::{now_ms, process_id, set_wall_clock, HAS_FILE_SYSTEM};
 pub use journal::{replay, replay_editor, Journal, JournalEntry, JournalHeader};
 pub use project::{
-    atomic_write, fingerprint, load_bytes, load_file, material_member, mesh_member, save_bytes, save_file, LoadReport,
-    Preserved, Project, SaveOptions, EMBED_SCHEME, EXTENSION, FORMAT_NAME, MANIFEST_MEMBER, PREVIEW_MEMBER,
-    PROJECT_FILE_NAME, SCENE_MEMBER,
+    atomic_write, fingerprint, load_bytes, load_file, material_member, mesh_member, save_bytes, save_file, source_member,
+    LoadReport, Preserved, Project, SaveOptions, EMBED_SCHEME, EXTENSION, FORMAT_NAME, MANIFEST_MEMBER, MAX_SOURCE_BYTES,
+    PREVIEW_MEMBER, PROJECT_FILE_NAME, SCENE_MEMBER, SOURCES_PREFIX,
 };
 pub use session::{recover, RecoverableSession, Recovered, RecoveryStrategy, Session, SnapshotDone, SnapshotJob};
 pub use version::{Migration, MigrationInput, Version, FORMAT_VERSION, MIGRATIONS};

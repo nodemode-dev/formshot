@@ -44,9 +44,41 @@ pub fn material_member(k: MaterialKey) -> String {
     format!("materials/{}.json", k.raw())
 }
 
-/// Content that a newer writer put in the file and this build does not understand; written back unchanged.
+/// Largest original CAD file kept inside a project; larger sources are referenced by path.
+pub const MAX_SOURCE_BYTES: usize = 64 << 20;
+/// Folder of kept source files inside a project.
+pub const SOURCES_PREFIX: &str = "sources/";
+
+/// Member path a source file is kept under: `sources/<fnv64 hex>.<ext>`.
+pub fn source_member(bytes: &[u8], ext: &str) -> Option<String> {
+    let ext = sanitize_ext(ext)?;
+    Some(format!("{SOURCES_PREFIX}{:016x}.{ext}", hash_bytes(bytes)))
+}
+
+fn check_source_member(name: &str, data: &[u8]) -> core::result::Result<(), String> {
+    let rest = name.strip_prefix(SOURCES_PREFIX).ok_or("is not under sources/")?;
+    let (hash, ext) = rest.split_once('.').ok_or("has no extension")?;
+    if sanitize_ext(ext).as_deref() != Some(ext) {
+        return Err("has an invalid extension".into());
+    }
+    if hash.len() != 16 || !hash.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+        return Err("is not named by a 16-digit lowercase hex hash".into());
+    }
+    if data.len() > MAX_SOURCE_BYTES {
+        return Err(format!("holds {} bytes, more than the 64 MiB a kept source may have", data.len()));
+    }
+    if format!("{:016x}", hash_bytes(data)) != hash {
+        return Err("content does not match the hash in its name (the source file is damaged)".into());
+    }
+    Ok(())
+}
+
+/// Content kept for the next save: what a newer writer put in the file and this build does not understand
+/// (written back unchanged), and the original CAD files the document was imported from.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Preserved {
+    /// Kept source files by member path (`sources/<fnv64 hex>.<ext>`), at most 64 MiB each.
+    pub sources: BTreeMap<String, Vec<u8>>,
     /// Unknown top-level fields of `manifest.json`.
     pub manifest_fields: Map<String, Value>,
     /// Unknown top-level fields of `scene.json`.
@@ -138,6 +170,39 @@ impl Project {
     pub fn texture_bytes(&self, path: &str) -> Option<&[u8]> {
         path.strip_prefix(EMBED_SCHEME).and_then(|m| self.textures.get(m)).map(|v| v.as_slice())
     }
+
+    /// Keeps an original source file (a CAD model) by content hash and returns its reference
+    /// (`fshot:sources/<hash>.<ext>`); refuses files above [`MAX_SOURCE_BYTES`].
+    pub fn keep_source(&mut self, bytes: Vec<u8>, ext: &str) -> Result<String> {
+        if bytes.len() > MAX_SOURCE_BYTES {
+            return Err(FormatError::Document(format!("a kept source may hold at most 64 MiB; this one has {} bytes", bytes.len())));
+        }
+        let name = source_member(&bytes, ext)
+            .ok_or_else(|| FormatError::Document(format!("source extension {ext:?} is not 1 to 8 letters or digits")))?;
+        self.preserved.sources.entry(name.clone()).or_insert(bytes);
+        Ok(format!("{EMBED_SCHEME}{name}"))
+    }
+
+    /// Bytes of a kept source by its reference (`fshot:sources/...`) or member path.
+    pub fn source_bytes(&self, reference: &str) -> Option<&[u8]> {
+        let member = reference.strip_prefix(EMBED_SCHEME).unwrap_or(reference);
+        self.preserved.sources.get(member).map(|v| v.as_slice())
+    }
+
+    /// Drops kept sources that no node of `doc` names in its metadata; returns how many were dropped.
+    pub fn prune_sources(&mut self, doc: &Document) -> usize {
+        let used: BTreeSet<String> = doc
+            .nodes()
+            .values()
+            .flat_map(|n| n.metadata.values())
+            .filter_map(|v| v.strip_prefix(EMBED_SCHEME))
+            .filter(|m| m.starts_with(SOURCES_PREFIX))
+            .map(str::to_string)
+            .collect();
+        let before = self.preserved.sources.len();
+        self.preserved.sources.retain(|k, _| used.contains(k));
+        before - self.preserved.sources.len()
+    }
 }
 
 fn keys_of<T: serde::Serialize>(v: &T) -> BTreeSet<String> {
@@ -209,6 +274,15 @@ pub(crate) fn encode(project: &Project, opts: &SaveOptions, strict: bool) -> Res
         Value::Array(data.materials.keys().map(|k| Value::from(k.raw().to_string())).collect()),
     );
     manifest.insert("textures".into(), Value::Array(embedded.iter().map(|m| Value::from(m.as_str())).collect()));
+    for (name, bytes) in &project.preserved.sources {
+        check_source_member(name, bytes).map_err(|r| FormatError::member(name, r))?;
+    }
+    if !project.preserved.sources.is_empty() {
+        manifest.insert(
+            "sources".into(),
+            Value::Array(project.preserved.sources.keys().map(|m| Value::from(m.as_str())).collect()),
+        );
+    }
     manifest.insert(
         "preview".into(),
         if project.preview_png.is_some() { Value::from(PREVIEW_MEMBER) } else { Value::Null },
@@ -237,6 +311,9 @@ pub(crate) fn encode(project: &Project, opts: &SaveOptions, strict: bool) -> Res
     }
     for m in &embedded {
         add(&mut z, m, &project.textures[m])?;
+    }
+    for (name, bytes) in &project.preserved.sources {
+        add(&mut z, name, bytes)?;
     }
     if let Some(p) = &project.preview_png {
         add(&mut z, PREVIEW_MEMBER, p)?;
@@ -394,6 +471,24 @@ pub(crate) fn decode(bytes: &[u8], strict: bool) -> Result<(Project, LoadReport)
         }
         Some(_) => return Err(FormatError::member(MANIFEST_MEMBER, "textures is not a list")),
     }
+    let mut sources = BTreeMap::new();
+    match manifest_obj.get("sources") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(a)) => {
+            for s in a {
+                let name = s
+                    .as_str()
+                    .ok_or_else(|| FormatError::member(MANIFEST_MEMBER, "sources holds a value that is not a member path"))?;
+                let b = zip.read(name).ok_or_else(|| FormatError::member(name, "is listed in the manifest but missing"))?;
+                check_source_member(name, b).map_err(|r| FormatError::member(name, r))?;
+                if sources.insert(name.to_string(), b.to_vec()).is_some() {
+                    return Err(FormatError::member(MANIFEST_MEMBER, format!("sources lists {name} twice")));
+                }
+                expected.insert(name.to_string());
+            }
+        }
+        Some(_) => return Err(FormatError::member(MANIFEST_MEMBER, "sources is not a list")),
+    }
     let preview_png = match manifest_obj.get("preview") {
         None | Some(Value::Null) => None,
         Some(Value::String(p)) if p == PREVIEW_MEMBER => {
@@ -406,7 +501,7 @@ pub(crate) fn decode(bytes: &[u8], strict: bool) -> Result<(Project, LoadReport)
         }
         Some(_) => return Err(FormatError::member(MANIFEST_MEMBER, format!("preview must be null or \"{PREVIEW_MEMBER}\""))),
     };
-    let mut preserved = Preserved::default();
+    let mut preserved = Preserved { sources, ..Preserved::default() };
     for e in zip.entries() {
         if e.is_dir || expected.contains(&e.name) {
             continue;
@@ -430,7 +525,7 @@ pub(crate) fn decode(bytes: &[u8], strict: bool) -> Result<(Project, LoadReport)
         .unwrap_or("unknown")
         .to_string();
     let manifest_known: BTreeSet<&str> =
-        ["format", "format_version", "writer", "scene", "meshes", "materials", "textures", "preview"].into();
+        ["format", "format_version", "writer", "scene", "meshes", "materials", "textures", "sources", "preview"].into();
     for (k, v) in object(MANIFEST_MEMBER, manifest_v)? {
         if !manifest_known.contains(k.as_str()) {
             warnings.push(format!("kept unknown manifest field {k}"));

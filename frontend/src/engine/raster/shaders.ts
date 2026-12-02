@@ -39,22 +39,36 @@ uniform vec3 uCamUp;
 uniform vec3 uCamBack;
 out vec4 outColor;
 ${TONE}
-float lobe(vec3 d, vec3 l, float width, float rough) {
-  float w = width + rough * rough * 1.6;
-  return exp((dot(d, normalize(l)) - 1.0) / w);
+const vec3 KEY_DIR = vec3(-0.55, 0.75, 0.45);
+const vec3 FILL_DIR = vec3(0.75, 0.35, 0.35);
+const vec3 BACK_DIR = vec3(0.1, 0.45, -0.9);
+const vec3 TOP_DIR = vec3(0.0, 1.0, 0.0);
+const vec3 KEY_E = vec3(2.1, 2.05, 1.95);
+const vec3 FILL_E = vec3(0.55, 0.58, 0.64);
+const vec3 BACK_E = vec3(0.8);
+const vec3 TOP_E = vec3(0.45);
+vec3 gradient(vec3 d, float soft) {
+  vec3 c = mix(vec3(0.035, 0.035, 0.04), vec3(0.2, 0.205, 0.215), smoothstep(-0.3 - soft * 0.4, 0.05 + soft * 0.3, d.y));
+  return mix(c, vec3(0.34, 0.345, 0.36), smoothstep(0.15, 0.9 + soft * 0.3, d.y));
 }
-vec3 studio(vec3 d, float rough) {
-  float y = d.y;
-  vec3 floorCol = vec3(0.045, 0.045, 0.05);
-  vec3 horizon = vec3(0.32, 0.33, 0.35);
-  vec3 sky = vec3(0.55, 0.56, 0.6);
-  float soft = 0.25 + rough * 0.6;
-  vec3 c = mix(floorCol, horizon, smoothstep(-0.25 - soft * 0.3, 0.05 + soft * 0.2, y));
-  c = mix(c, sky, smoothstep(0.15, 0.9 + soft * 0.3, y));
-  c += vec3(5.5, 5.4, 5.2) * lobe(d, vec3(-0.55, 0.75, 0.45), 0.018, rough);
-  c += vec3(2.2, 2.3, 2.5) * lobe(d, vec3(0.75, 0.35, 0.35), 0.03, rough);
-  c += vec3(2.6, 2.6, 2.6) * lobe(d, vec3(0.1, 0.45, -0.9), 0.02, rough);
-  c += vec3(0.9) * lobe(d, vec3(0.0, 1.0, 0.0), 0.12, rough);
+vec3 lobe(vec3 d, vec3 l, vec3 e, float w0, float rough) {
+  float w = w0 + rough * rough * 1.2;
+  return e / (6.2832 * w0) * exp((dot(d, normalize(l)) - 1.0) / w) * (w0 / w);
+}
+vec3 studioSpecular(vec3 r, float rough) {
+  vec3 c = gradient(r, rough);
+  c += lobe(r, KEY_DIR, KEY_E, 0.02, rough);
+  c += lobe(r, FILL_DIR, FILL_E, 0.035, rough);
+  c += lobe(r, BACK_DIR, BACK_E, 0.025, rough);
+  c += lobe(r, TOP_DIR, TOP_E, 0.1, rough);
+  return c;
+}
+vec3 studioIrradiance(vec3 n) {
+  vec3 c = gradient(n, 1.0) * 0.9;
+  c += KEY_E * max(dot(n, normalize(KEY_DIR)), 0.0) * 0.32;
+  c += FILL_E * max(dot(n, normalize(FILL_DIR)), 0.0) * 0.32;
+  c += BACK_E * max(dot(n, normalize(BACK_DIR)), 0.0) * 0.32;
+  c += TOP_E * max(dot(n, normalize(TOP_DIR)), 0.0) * 0.32;
   return c;
 }
 vec2 envBrdf(float nv, float rough) {
@@ -83,8 +97,9 @@ void main() {
     float nv = clamp(dot(n, v), 1e-3, 1.0);
     vec3 f0 = mix(vec3(0.04), base, uMetal);
     vec2 ab = envBrdf(nv, rough);
-    vec3 spec = studio(reflect(-v, n), rough) * (f0 * ab.x + ab.y);
-    vec3 diff = studio(n, 1.0) * base * (1.0 - uMetal) * 0.75;
+    vec3 fresnel = f0 * ab.x + ab.y;
+    vec3 spec = studioSpecular(reflect(-v, n), rough) * fresnel;
+    vec3 diff = studioIrradiance(n) * base * (1.0 - uMetal) * (1.0 - fresnel);
     col = diff + spec;
   }
   outColor = vec4(toDisplay(col), 1.0);
@@ -176,6 +191,7 @@ uniform float uHasShadow;
 out vec4 outColor;
 void main() {
   vec2 uv = (vWorld.xz - uShadowRect.xy) / uShadowRect.zw;
+  uv.y = 1.0 - uv.y;
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
   float s = uHasShadow * inside * texture(uShadow, clamp(uv, 0.0, 1.0)).r;
   float edge = 1.0 - smoothstep(0.35, 1.0, length(vLocal));

@@ -4,12 +4,14 @@ mod error;
 pub mod journal;
 pub mod json;
 pub mod meshbin;
+mod platform;
 mod project;
 pub mod session;
 mod version;
 pub mod zip;
 
 pub use error::{FormatError, Result};
+pub use platform::{now_ms, process_id, set_wall_clock, HAS_FILE_SYSTEM};
 pub use journal::{replay, replay_editor, Journal, JournalEntry, JournalHeader};
 pub use project::{
     atomic_write, fingerprint, load_bytes, load_file, material_member, mesh_member, save_bytes, save_file, LoadReport,

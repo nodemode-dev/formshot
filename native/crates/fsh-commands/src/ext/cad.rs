@@ -592,6 +592,17 @@ mod native {
     }
 
 
+    fn capabilities() -> Value {
+        json!({
+            "progress": {"supported": "per body", "reason": "the worker answers each request with one line and sends no progress while it opens a file or tessellates one body"},
+            "body_colours": {"supported": true},
+            "face_colours": {"supported": "STEP, from the file", "reason": "xde_read reports one rgb per body (label_color on the body's shape), never a colour per face; FormShot reads STEP face styles itself and matches each body to the one manifold solid with its face count (faces in shell order), and reads face_rgb when a worker sends it"},
+            "iges_colours": {"supported": "from the file", "reason": "the worker gives IGES bodies no colour; FormShot reads the colours and names of the file's manifold solids (entity 186) when they match the bodies one to one"},
+            "instance_transforms": {"supported": "derived", "reason": "xde_read returns bodies already placed and only the shared def key; FormShot recovers each instance's transform by matching its tessellation to the first one"},
+            "pmi": {"supported": false, "reason": "not asked for (pmi: false)"},
+        })
+    }
+
     pub(super) fn status(probe: bool) -> Value {
         let cache = fsh_cad::workers_dir().map(|p| p.to_string_lossy().to_string());
         let installed: Vec<Value> =
@@ -610,6 +621,7 @@ mod native {
             "cache": cache,
             "installed": installed,
             "protocol": PROTOCOL,
+            "capabilities": capabilities(),
         });
         if probe {
             match Worker::start(&located, Duration::from_secs(90), None) {

@@ -27,7 +27,7 @@ const OP_XFORM2: u32 = 17u;
 const OP_PROJECT: u32 = 18u;
 const OP_TEX: u32 = 19u;
 const OP_TEXBOX: u32 = 20u;
-const OP_NORMAL_MAP: u32 = 21u;
+const OP_NORMALMAP: u32 = 21u;
 const OP_BUMP: u32 = 22u;
 const OP_PROC: u32 = 23u;
 const OP_LABEL: u32 = 24u;
@@ -615,7 +615,7 @@ fn run_program(offset: u32, ctx: HitCtx, m: ptr<function, BsdfInputs>, ns: ptr<f
                     v = tex_box(pv, ctx, flags, ib, a, ic);
                 }
             }
-            case OP_NORMAL_MAP: {
+            case OP_NORMALMAP: {
                 v = normal_map(ctx, a, reg(&r, ib).x, (flags & 1u) != 0u);
             }
             case OP_BUMP: {

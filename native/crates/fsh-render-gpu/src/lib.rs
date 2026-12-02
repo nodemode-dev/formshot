@@ -34,7 +34,9 @@ pub use host::{append_programs, build_materials, material_record, mesh_attribute
 pub use hwaccel::{hw_layout_entries, HwAccel};
 pub use lights::{LampSpec, LightTable};
 pub use pipeline::{cache_file, CacheStatus, Constants, Kernel};
-pub use refusals::{program_refusal, Refusal, RefusalKind, Refusals, SizeEstimate, GPU_PROCEDURALS, MAX_SIDE};
+pub use refusals::{
+    program_refusal, Refusal, RefusalKind, Refusals, SizeEstimate, GPU_OPCODES, GPU_PROCEDURALS, MAX_SIDE, OP_LABEL,
+};
 pub use renderer::{develop_means, Features, GpuRenderer, RendererOptions, ADAPTIVE_ENTRY, DEFAULT_TIME_BUDGET, KERNEL_ENTRY};
 pub use scene::{scene_layout_entries, Changes, GpuScene, TEXTURE_MEMORY};
 pub use traversal::{AccelReport, GpuStats, Traversal, TraversalMode, TraversalReport, TRAVERSAL_ENV};

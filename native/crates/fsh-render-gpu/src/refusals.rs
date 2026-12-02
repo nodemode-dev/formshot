@@ -100,6 +100,11 @@ impl SizeEstimate {
 
 /// Procedural kinds the WGSL port runs, bit n for `ProcKind` n (all ten: procedural.wgsl carries every kind).
 pub const GPU_PROCEDURALS: u32 = 0x3ff;
+/// Opcodes program.wgsl runs, bit n for opcode n: 0..=23 of the materials contract and 24 (`Label`). A program using
+/// any other opcode is refused; `validate::program_report` checks the WGSL constants against this mask.
+pub const GPU_OPCODES: u32 = (1 << 25) - 1;
+/// Opcode number of `Label` (written by the labels compiler; not yet an `Op` variant on every branch).
+pub const OP_LABEL: u32 = 24;
 
 /// Why the GPU interpreter cannot run a material program, or `None` when it can (constant programs always can).
 pub fn program_refusal(p: &Program) -> Option<String> {
@@ -113,6 +118,10 @@ pub fn program_refusal(p: &Program) -> Option<String> {
         return Some(format!("it uses {} registers, the GPU interpreter holds {REGISTERS}", p.registers));
     }
     for i in &p.code {
+        let op = i.op as u32;
+        if op >= 32 || GPU_OPCODES & (1 << op) == 0 {
+            return Some(format!("opcode {} ({op}) has no GPU port", i.op.name()));
+        }
         match i.op {
             Op::Proc if i.flags >= 32 || GPU_PROCEDURALS & (1u32 << i.flags) == 0 => {
                 return Some(format!("procedural kind {} has no GPU port", i.flags));

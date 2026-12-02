@@ -2,7 +2,10 @@ use std::mem::{offset_of, size_of};
 
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
+use fsh_materials::Op;
+
 use crate::layout::{AccumPixel, Band, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex};
+use crate::refusals::{GPU_OPCODES, OP_LABEL};
 use crate::shaders::{assemble, assemble_variant, SOURCES};
 
 /// Result of validating one assembled WGSL file.
@@ -48,6 +51,46 @@ pub fn validate_all() -> Vec<ShaderReport> {
     let hw = assemble_variant(crate::KERNEL_ENTRY, true).map_err(|e| e.to_string());
     out.push(check(format!("{} (hardware, ray-query capability)", crate::KERNEL_ENTRY), hw, base | Capabilities::RAY_QUERY));
     out
+}
+
+/// Checks program.wgsl against the refusal list: every opcode `GPU_OPCODES` admits (opcode 0, `Nop`, writes zero
+/// without a constant, as on the CPU) must have an `OP_<NAME>` constant of the contract's value; opcodes outside the
+/// mask are reported as refused (`material_program`). Returns one line per finding.
+pub fn program_report() -> (bool, Vec<String>) {
+    let module = match assemble("program.wgsl").map_err(|e| e.to_string()).and_then(|t| parse(&t)) {
+        Ok(m) => m,
+        Err(e) => return (false, vec![e]),
+    };
+    let value = |name: &str| -> Option<u32> {
+        let (_, c) = module.constants.iter().find(|(_, c)| c.name.as_deref() == Some(name))?;
+        match module.global_expressions[c.init] {
+            naga::Expression::Literal(naga::Literal::U32(v)) => Some(v),
+            _ => None,
+        }
+    };
+    let mut names: Vec<(u32, String)> =
+        Op::ALL.iter().filter(|o| **o != Op::Nop).map(|o| (*o as u32, format!("OP_{}", o.name().to_uppercase()))).collect();
+    if !names.iter().any(|(n, _)| *n == OP_LABEL) {
+        names.push((OP_LABEL, "OP_LABEL".into()));
+    }
+    let mut ok = true;
+    let mut lines = Vec::new();
+    for (n, name) in names {
+        match (GPU_OPCODES & (1 << n) != 0, value(&name)) {
+            (true, Some(v)) if v == n => {}
+            (true, Some(v)) => {
+                ok = false;
+                lines.push(format!("{name} is {v} in program.wgsl, the contract says {n}"));
+            }
+            (true, None) => {
+                ok = false;
+                lines.push(format!("{name} ({n}) is admitted by GPU_OPCODES but program.wgsl has no such constant"));
+            }
+            (false, _) => lines.push(format!("{name} ({n}) is refused as material_program")),
+        }
+    }
+    lines.insert(0, format!("program.wgsl: {} opcodes admitted, constants {}", GPU_OPCODES.count_ones(), if ok { "match" } else { "MISMATCH" }));
+    (ok, lines)
 }
 
 macro_rules! fields {

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The splash window, shipped in the app; the engine sidecar is started from Rust, never from a page.",
+  "windows": ["splash"],
+  "permissions": ["core:default"]
+}

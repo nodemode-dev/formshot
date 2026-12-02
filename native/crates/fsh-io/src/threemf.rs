@@ -128,7 +128,10 @@ fn read_group(r: Node, part: &str, model: &mut Model, scene: &mut RawScene) -> R
             for (i, b) in children(r, "base").enumerate() {
                 let c = attr(&b, "displaycolor").and_then(colour).ok_or_else(|| bad("a base material has no valid displaycolor"))?;
                 let name = attr(&b, "name").map(str::to_string).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("Material {id}.{i}"));
-                let display = disp.and_then(|d| model.displays.get(&d)).and_then(|d| d.get(i)).copied();
+                let display = match index(&b, "displaypropertiesid")? {
+                    Some(d) => model.displays.get(&d).and_then(|d| d.get(i).or(d.first())).copied(),
+                    None => disp.and_then(|d| model.displays.get(&d)).and_then(|d| d.get(i)).copied(),
+                };
                 v.push(Base { name, colour: c, display });
             }
             Group::Base(v)
@@ -278,9 +281,35 @@ fn read_mesh(m: Node, name: &str, watch: &Watch) -> Result<MeshData> {
     Ok(out)
 }
 
+fn xml_opts<'a>() -> ParsingOptions<'a> {
+    ParsingOptions { allow_dtd: false, ..ParsingOptions::default() }
+}
+
+fn declare_prefixes(text: &str, part: &str, scene: &mut RawScene) -> Result<String> {
+    let mut cur = text.to_string();
+    for _ in 0..8 {
+        let prefix = match Document::parse_with_options(&cur, xml_opts()) {
+            Ok(_) => return Ok(cur),
+            Err(roxmltree::Error::UnknownNamespace(p, _)) if p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') => p,
+            Err(e) => return malformed(format!("{part}: {e}")),
+        };
+        let at = cur.find("<model").map(|i| i + 6).ok_or_else(|| IoError::Malformed(format!("{part}: no <model> element")))?;
+        cur.insert_str(at, &format!(" xmlns:{prefix}=\"urn:formshot:undeclared:{prefix}\""));
+        scene.warnings.push(format!("{part}: the namespace prefix {prefix:?} is used without a declaration; read by element name"));
+    }
+    malformed(format!("{part}: too many undeclared namespace prefixes"))
+}
+
 fn parse_model(text: &str, part: &str, scene: &mut RawScene, watch: &Watch) -> Result<Model> {
-    let opts = ParsingOptions { allow_dtd: false, ..ParsingOptions::default() };
-    let doc = Document::parse_with_options(text, opts).map_err(|e| IoError::Malformed(format!("{part}: {e}")))?;
+    let fixed;
+    let doc = match Document::parse_with_options(text, xml_opts()) {
+        Ok(d) => d,
+        Err(roxmltree::Error::UnknownNamespace(..)) => {
+            fixed = declare_prefixes(text, part, scene)?;
+            Document::parse_with_options(&fixed, xml_opts()).map_err(|e| IoError::Malformed(format!("{part}: {e}")))?
+        }
+        Err(e) => return malformed(format!("{part}: {e}")),
+    };
     watch.step(Stage::Reading, 0.4)?;
     let root = doc.root_element();
     if local(&root) != "model" {

@@ -1,6 +1,6 @@
 use crate::error::{IoError, Result};
 use crate::raw::{RawMaterial, RawScene};
-use fsh_core::{Aabb, Vec3};
+use fsh_core::{Aabb, Mat4};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -113,9 +113,9 @@ pub fn write_glb(scene: &RawScene) -> Result<Vec<u8>> {
         }
         prim_of[i] = Some(p);
     }
-    let prim = |mi: usize| -> Option<(Value, Vec3)> {
+    let prim = |mi: usize| -> Option<(Value, Mat4)> {
         let m = scene.meshes.get(mi)?;
-        let (src, off) = m.instance_of.unwrap_or((mi, Vec3::ZERO));
+        let (src, off) = m.instance_of.unwrap_or((mi, Mat4::IDENTITY));
         let mut p = prim_of.get(src)?.clone()?;
         match m.material.filter(|&x| x < scene.materials.len()) {
             Some(mat) => p["material"] = json!(mat),
@@ -135,11 +135,11 @@ pub fn write_glb(scene: &RawScene) -> Result<Vec<u8>> {
     let mut roots = Vec::new();
     for (i, n) in scene.nodes.iter().enumerate() {
         let mut node = json!({"name": n.name, "matrix": n.transform.to_cols_array()});
-        let parts: Vec<(usize, Value, Vec3)> = n.meshes.iter().filter_map(|&mi| prim(mi).map(|(p, o)| (mi, p, o))).collect();
+        let parts: Vec<(usize, Value, Mat4)> = n.meshes.iter().filter_map(|&mi| prim(mi).map(|(p, o)| (mi, p, o))).collect();
         let me = nodes.len();
         let mut extra_children = Vec::new();
         if !parts.is_empty() {
-            if parts.iter().all(|(_, _, o)| *o == Vec3::ZERO) {
+            if parts.iter().all(|(_, _, o)| *o == Mat4::IDENTITY) {
                 let key: Vec<usize> = parts.iter().map(|(mi, _, _)| *mi).collect();
                 let mesh = *mesh_cache.entry(key).or_insert_with(|| {
                     meshes.push(json!({"name": n.name, "primitives": parts.iter().map(|(_, p, _)| p.clone()).collect::<Vec<_>>()}));
@@ -149,7 +149,7 @@ pub fn write_glb(scene: &RawScene) -> Result<Vec<u8>> {
             } else {
                 for (k, (mi, p, o)) in parts.into_iter().enumerate() {
                     meshes.push(json!({"name": scene.meshes[mi].name, "primitives": [p]}));
-                    extra_children.push(json!({"name": format!("{} {k}", n.name), "mesh": meshes.len() - 1, "translation": [o.x, o.y, o.z]}));
+                    extra_children.push(json!({"name": format!("{} {k}", n.name), "mesh": meshes.len() - 1, "matrix": o.to_cols_array()}));
                 }
             }
         }

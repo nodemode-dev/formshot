@@ -94,10 +94,10 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         }
     }
     let nm = scene.meshes.len();
-    let source = |mi: usize| -> (usize, Vec3) {
+    let source = |mi: usize| -> (usize, Mat4) {
         match scene.meshes[mi].instance_of {
             Some((s, off)) if s < nm => (s, off),
-            _ => (mi, Vec3::ZERO),
+            _ => (mi, Mat4::IDENTITY),
         }
     };
     let drawable = |mi: usize| mi < nm && !scene.meshes[source(mi).0].indices.is_empty();
@@ -211,7 +211,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         if parts.len() == 1 && !has_child[i] {
             let mi = parts[0];
             let (_, off) = source(mi);
-            let (t, ok) = trs_or_hidden(&(n.transform * Mat4::translation(off)));
+            let (t, ok) = trs_or_hidden(&(n.transform * off));
             let mut node = Node::new(n.name.clone(), part_of(mi));
             node.transform = t;
             node.visible = ok;
@@ -232,7 +232,9 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         for mi in parts {
             let (_, off) = source(mi);
             let mut node = Node::new(scene.meshes[mi].name.clone(), part_of(mi));
-            node.transform = Trs::from_translation(off);
+            let (t, ok) = trs_or_hidden(&off);
+            node.transform = t;
+            node.visible = ok;
             node.parent = Some(gid);
             let id: NodeId = keys.next();
             payload.nodes.push(ImportNode { id, node });

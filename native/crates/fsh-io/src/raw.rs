@@ -83,8 +83,9 @@ pub struct RawMesh {
     pub indices: Vec<u32>,
     /// Index into `RawScene::materials`.
     pub material: Option<usize>,
-    /// Set by the clean-up pass: this mesh equals another mesh moved by an offset; its own data is cleared.
-    pub instance_of: Option<(usize, Vec3)>,
+    /// Set by the clean-up pass: this mesh equals another mesh under a rigid transform (rotation, possibly a
+    /// mirror, and translation) that maps the source's local coordinates to this mesh's; its own data is cleared.
+    pub instance_of: Option<(usize, Mat4)>,
 }
 
 impl RawMesh {

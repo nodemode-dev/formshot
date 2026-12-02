@@ -1,6 +1,7 @@
 use crate::error::{malformed, IoError, Result};
 use crate::paths::Siblings;
 use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture};
+use crate::triangulate::triangulate;
 use crate::watch::{Stage, Watch};
 use fsh_core::{Vec2, Vec3, Vec4};
 use fsh_scene::TextureRole;
@@ -117,8 +118,13 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
                     poly.push([v, vt, vn]);
                 }
                 let part = parts.last_mut().expect("parts is never empty");
-                for i in 1..poly.len() - 1 {
-                    part.corners.extend_from_slice(&[poly[0], poly[i], poly[i + 1]]);
+                if poly.len() == 3 {
+                    part.corners.extend_from_slice(&poly);
+                } else {
+                    let pts: Vec<Vec3> = poly.iter().map(|c| pos[c[0] as usize]).collect();
+                    for t in triangulate(&pts) {
+                        part.corners.extend_from_slice(&[poly[t[0]], poly[t[1]], poly[t[2]]]);
+                    }
                 }
             }
             "g" | "o" => {

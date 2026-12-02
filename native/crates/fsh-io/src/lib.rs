@@ -20,6 +20,7 @@ mod png;
 mod raw;
 mod stl;
 mod threemf;
+mod triangulate;
 mod watch;
 mod zip;
 

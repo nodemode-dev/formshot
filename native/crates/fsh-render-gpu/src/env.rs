@@ -77,7 +77,7 @@ impl EnvTables {
 
     /// True when the environment gives no light (the CPU's `is_black`).
     pub fn is_black(&self) -> bool {
-        !(self.total > 0.0) || self.scale <= 0.0
+        self.total.is_nan() || self.total <= 0.0 || self.scale <= 0.0
     }
 
     /// Floats this map occupies in the tables buffer.

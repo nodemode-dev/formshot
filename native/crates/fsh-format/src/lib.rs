@@ -1,4 +1,5 @@
 //! FormShot native project file (`.fshot`, a stored ZIP) and the crash journal with recovery.
+#![cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
 
 mod error;
 pub mod journal;

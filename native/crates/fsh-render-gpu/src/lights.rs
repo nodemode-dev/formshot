@@ -35,13 +35,13 @@ impl LampSpec {
     fn from_render(l: &RenderLight) -> Option<Self> {
         let shape = match l.shape {
             RenderLightShape::Rect { centre, u, v, normal, area } => {
-                if !(area > 0.0) {
+                if area.is_nan() || area <= 0.0 {
                     return None;
                 }
                 Shape::Rect { centre, u, v, normal: normal.normalize_or(Vec3::Y), area }
             }
             RenderLightShape::Disc { centre, u, v, normal, area } => {
-                if !(area > 0.0) {
+                if area.is_nan() || area <= 0.0 {
                     return None;
                 }
                 Shape::Disc { centre, u, v, normal: normal.normalize_or(Vec3::Y), area }

@@ -174,7 +174,7 @@ pub fn encode_image(image: &Image, format: &str) -> Result<Vec<u8>> {
     Ok(match format {
         "png" => fsh_io::write_png_rgba8(image.width, image.height, &image.rgba8)?,
         "hdr" => {
-            let rgb: Vec<f32> = image.linear.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+            let rgb: Vec<f32> = image.linear.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
             fsh_io::write_hdr(&FloatPicture::new(image.width, image.height, 3, rgb)?)?
         }
         _ => fsh_io::write_exr(&FloatPicture::new(image.width, image.height, 4, image.linear.clone())?)?,

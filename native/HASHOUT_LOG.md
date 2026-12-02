@@ -388,6 +388,30 @@ One worker thread waits until running, not converged and no hold pending, locks 
 - logged: v0.2.0 · 2026-12-02
 Not done: a region-specific reset (treated as full), journal wiring (fsh-format's `Session` is not driven by the engine yet; where the session root lives is still to decide), progress events (the window polls), loading `fshot:` embedded environment images. `selection.set` accepts ids that do not exist, and `render.still` holds the session lock for its whole run. Hand edits outside the crate: `Editor::from_parts(doc, history)` in fsh-scene, `EnvironmentSource::Studio` (serialised `{"kind": "studio"}`) with its arm in `Environment::validate`, and the `Studio` arm in fsh-render-cpu's `build_environment`. Through a real service on 127.0.0.1:8392 with the release binary as `FORMSHOT_ENGINE`: `/api/engine/catalogue` gave 75 commands, dispatch was 403 without the window key and 200 with it, `/api/render/frame` gave a 320x240 PNG, an unknown node gave 422, MCP tools/list gave 75 tools with 5 read-only. A dispatch script outside the repo drove every window command name and three refusals (nothing_to_undo, unknown_command, unknown_node). Clippy over the default members: fsh-core 3, fsh-materials 5, fsh-render-cpu 19, every other crate 0.
 
+### crates/fsh-commands/src/view.rs, meshes.rs · viewport services
+- refers-to: src/view.rs :: node_list, bounds, bounds_json, frame_values, PickCache, camera_ray, pick; src/meshes.rs :: MeshView, mesh_data; src/catalogue.rs :: view.pick, view.frame, view.bounds, scene.meshes, scene.mesh_data
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+fsh-commands now depends on fsh-accel for picking. `view.pick {x, y, width, height}` casts the active camera's pinhole ray (the same as `CameraModel`) through the CPU BVH, with mesh BVHs kept by mesh Arc in `PickCache`, and answers `{node, distance, point, normal, locked}`: visible parts only (hidden subtrees are not in the snapshot), ray flags ignored (a camera-invisible part is still pickable, as the raster modes draw it), locked parts reported with `locked: true`. `view.bounds {nodes?}` answers world `{min, max, center, radius}` and refuses an unknown node or an empty view. `view.frame {nodes?, fill?=0.8, width?, height?}` keeps the view direction, fits the bounds (orthographic cameras set `ortho_height`), takes the aspect from width and height when given, and is fenced by history barriers so it never merges with a `camera.set` drag. `scene.meshes {}` lists meshes `{key, vertices, triangles, revision}` and instances `{node, mesh, world (16 numbers, row-major), material, color (display sRGB), visible, selected}` with a content revision that moves when the instance listing or a mesh Arc changes (display colour included, so a base-colour drag moves it on purpose). `scene.mesh_data {key}` answers base64 little-endian f32 positions and normals and u32 indices, computing normals when the mesh has none; the service serves the same as binary.
+
+### crates/fsh-commands/src/device.rs, render.rs · one renderer abstraction, interaction regimes
+- refers-to: src/device.rs :: PreviewRenderer, DeviceInfo, devices, create, CpuPreview; src/render.rs :: Ctl.moving, Ctl.scale, set_interaction, Status.regime; src/catalogue.rs :: render.devices, render.set_device, render.interaction, render.status
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The render worker drives `Box<dyn PreviewRenderer>`, the one place a renderer is abstracted, so the CPU and the GPU engines plug in behind the same calls. `render.interaction {active}` tells the engine the camera is moving: passes drop to 1 sample at a reduced scale and `render.status` reports `regime` (moving, refining, settled), `resolution_scale`, `device` and `backend`. `render.devices` and `render.set_device {id}` list and select the device for the preview and for stills; ids are `cpu`, `gpu` (the best adapter) and `gpu:<n>`, and other unknown ids are refused. The choice is kept in the engine session only; the service re-sends stored preferences at each session start. Mutating replies carry `reset` (none, display, region, full).
+
+### crates/fsh-commands/src/journal.rs · the crash journal, now driven
+- refers-to: src/journal.rs :: CrashJournal::record, begin, end, barrier, restart, close; src/engine.rs :: Engine::set_journal_root, file.recover_list, file.recover
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+fsh-format's `Session` journal is finally driven by the engine: `Engine::set_journal_root(Some(dir))` starts a session folder under `dir`, every editor mutation is recorded after it applies (with history groups and barriers), a snapshot is written every 100 entries, and `Drop` closes the journal. A write failure stops the journal and is reported in `file.recover_list`, never raised into the command that caused it. `file.recover_list {}` answers `{sessions: [{session, project, app_version, started_ms, modified_ms, commands, journal_error}], journal: {root, session, error}}` (journal null when the engine keeps none); `file.recover {session}` restores the document and its undo history and answers the strategy used (journal, snapshot plus journal, or snapshot), notes, commands replayed and discarded. The CLI's `dispatch --journal DIR` (or `FORMSHOT_JOURNAL_DIR`) and the service (`<data>/sessions`) turn it on; fsh-py takes `Session(journal=...)`; the WebAssembly session keeps none (fsh-format's journal uses `SystemTime` and `process::id`, which panic on wasm32). There is no recovery dialog in the window yet: recovery is these two commands, reachable from the command line, MCP and the palette.
+
+### crates/fsh-commands · viewport services verification
+- refers-to: crates/fsh-commands :: (crate)
+- kind: verification
+- logged: v0.3.0 · 2026-12-02
+Release build. `view.pick` at the centre of the sample (640x480) hit node 7, the gold sphere, at 3.13 m with the point on its 0.3 m radius; a corner missed; a locked part reported `locked: true`; a hidden part was not hit; width 0 was refused. `view.frame` gave change full, merged false, and the following `camera.set` did not merge into it. `scene.meshes` on the sample: 4 meshes, 18,444 triangles, 4 instances, equal to `formshot-engine info`. Crash: `dispatch --journal` killed with SIGKILL mid-session, then `file.recover_list` and `file.recover` restored the document and 3 undo steps (journal strategy, 9 entries), and the same through the service after killing its child. Clippy on fsh-commands and fsh-cli: only the existing `chunks_exact` lint in `encode_image`.
+
 ## fsh-cli
 
 ### crates/fsh-cli/src/main.rs · the formshot-engine command line
@@ -401,6 +425,12 @@ Binary `formshot-engine` with the subcommands render, info, convert, catalogue, 
 - kind: verification
 - logged: v0.2.0 · 2026-12-02
 `cargo build --release -p fsh-cli`: 1 min 00 s the first time on 2 cores, 23 s to rebuild. `render sample` at 640x480, 64 spp: 76.3 s on 1 thread (0.95 Mrays/s) and 37.7 s on 2 threads (1.93 Mrays/s), and the two PNGs are byte-identical (`cmp`). The picture was looked at: studio sweep, red plastic cube, gold sphere, clear glass sphere, blue coated cylinder, soft shadows, slight noise in the shadows at 64 spp. A 256 spp denoised hero took 153.6 s. `convert sample out.glb`, `info out.glb` (5 nodes, 4 parts, 18,444 triangles, 4 materials), `convert out.glb out.fshot` (10 stored members), `info out.fshot` (same counts, format 1.0.0); `render out.glb` and `render out.fshot` at 32 spp gave byte-identical PNGs.
+
+### crates/fsh-cli/src/main.rs · dispatch with a journal
+- refers-to: crates/fsh-cli/src/main.rs :: dispatch --journal
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`formshot-engine dispatch --journal DIR` (default `$FORMSHOT_JOURNAL_DIR`, else none) keeps a crash journal in a session folder under DIR; the service starts its child with `--journal <data>/sessions`. A dispatch child killed with SIGKILL was recovered with `file.recover_list` and `file.recover` (see fsh-commands).
 
 ## fsh-py
 

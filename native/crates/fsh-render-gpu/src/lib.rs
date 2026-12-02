@@ -9,6 +9,8 @@ mod lights;
 mod refusals;
 pub mod shaders;
 mod sky;
+#[cfg(feature = "validate")]
+pub mod validate;
 
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
 pub use env::{build_environment, EnvTables};

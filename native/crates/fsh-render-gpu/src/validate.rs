@@ -1,0 +1,117 @@
+use std::mem::{offset_of, size_of};
+
+use naga::valid::{Capabilities, ValidationFlags, Validator};
+
+use crate::layout::{AccumPixel, Band, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex};
+use crate::shaders::{assemble, SOURCES};
+
+/// Result of validating one assembled WGSL file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShaderReport {
+    /// File name.
+    pub name: String,
+    /// Parsed and validated.
+    pub ok: bool,
+    /// Entry points found, or the error text.
+    pub message: String,
+}
+
+fn parse(text: &str) -> Result<naga::Module, String> {
+    naga::front::wgsl::parse_str(text).map_err(|e| e.emit_to_string(text))
+}
+
+/// Assembles every file of `src/shaders/` on its own and validates it with naga (ray queries allowed).
+pub fn validate_all() -> Vec<ShaderReport> {
+    SOURCES
+        .iter()
+        .map(|(name, _)| {
+            let r = assemble(name).map_err(|e| e.to_string()).and_then(|text| {
+                let module = parse(&text)?;
+                let mut v = Validator::new(ValidationFlags::all(), Capabilities::all());
+                v.validate(&module).map_err(|e| e.emit_to_string(&text))?;
+                let entries: Vec<String> = module.entry_points.iter().map(|e| format!("{:?} {}", e.stage, e.name)).collect();
+                Ok(format!("{} lines, entry points [{}]", text.lines().count(), entries.join(", ")))
+            });
+            match r {
+                Ok(m) => ShaderReport { name: (*name).into(), ok: true, message: m },
+                Err(m) => ShaderReport { name: (*name).into(), ok: false, message: m },
+            }
+        })
+        .collect()
+}
+
+macro_rules! fields {
+    ($t:ty, $($f:ident),+) => {
+        (stringify!($t), size_of::<$t>(), vec![$((stringify!($f), offset_of!($t, $f))),+])
+    };
+}
+
+type HostLayout = (&'static str, usize, Vec<(&'static str, usize)>);
+
+fn host_layouts() -> Vec<HostLayout> {
+    vec![
+        fields!(Frame, cam_position, cam_projection, cam_right, cam_tan_x, cam_up, cam_tan_y, cam_forward, cam_aperture,
+            cam_focus, cam_half_w, cam_half_h, cam_pad, width, height, film_w, film_h, seed, max_bounces, max_transmission,
+            roulette_start, indirect_clamp, roughness_floor, filter_kind, filter_param, background, ground_on, ground_height,
+            ground_reflection, background_colour, ground_material, env_w, env_h, env_total, env_scale, env_cos_r, env_sin_r,
+            env_black, env_pixels, env_func, env_cond, env_marg, light_count, env_prob, lamp_total, instance_count,
+            material_count, top_count, node_count, triangle_count, stack_bound, bsdf_cond, bsdf_cond_avg, bsdf_diel,
+            bsdf_sheen, flags, revision, samples, pass_index),
+        fields!(Sobol, v),
+        fields!(BvhNode, min, data, max, info),
+        fields!(Triangle, c0, i0, c1, i1, c2, i2),
+        fields!(Vertex, normal, pad),
+        fields!(Instance, world, inv, tint, material, root, vertex_base, mask, flags),
+        fields!(Material, base_color, base_weight, specular_color, base_metalness, transmission_color,
+            base_diffuse_roughness, coat_color, specular_weight, fuzz_color, specular_roughness, emission, specular_ior,
+            specular_anisotropy, transmission_weight, coat_weight, coat_roughness, coat_ior, fuzz_weight, fuzz_roughness,
+            opacity, thin_walled, eta, program, flags),
+        fields!(Light, kind, flags, prob, cdf, emission, area, p, radius, u, cos_inner, v, cos_outer, n, importance),
+        fields!(Band, y0, rows, width, first_pixel),
+        fields!(AccumPixel, radiance, alpha, albedo, lum_sq, normal, depth, hits, count, spare0, spare1),
+    ]
+}
+
+/// Compares every shared struct of `bindings.wgsl` with its Rust twin member by member (name, order, offset) and by
+/// size; returns one line per struct checked and one per mismatch.
+pub fn layout_report() -> (bool, Vec<String>) {
+    let mut lines = Vec::new();
+    let module = match assemble("bindings.wgsl").map_err(|e| e.to_string()).and_then(|t| parse(&t)) {
+        Ok(m) => m,
+        Err(e) => return (false, vec![e]),
+    };
+    let mut ok = true;
+    for (name, size, host) in host_layouts() {
+        let found = module.types.iter().find(|(_, t)| t.name.as_deref() == Some(name));
+        let Some((_, ty)) = found else {
+            ok = false;
+            lines.push(format!("{name}: missing from bindings.wgsl"));
+            continue;
+        };
+        let naga::TypeInner::Struct { members, span } = &ty.inner else {
+            ok = false;
+            lines.push(format!("{name}: not a struct in WGSL"));
+            continue;
+        };
+        let mut bad = Vec::new();
+        if *span as usize != size {
+            bad.push(format!("size wgsl {span} host {size}"));
+        }
+        if members.len() != host.len() {
+            bad.push(format!("members wgsl {} host {}", members.len(), host.len()));
+        }
+        for (m, (hn, ho)) in members.iter().zip(host.iter()) {
+            let mn = m.name.as_deref().unwrap_or("?");
+            if mn != *hn || m.offset as usize != *ho {
+                bad.push(format!("{mn}@{} vs {hn}@{ho}", m.offset));
+            }
+        }
+        if bad.is_empty() {
+            lines.push(format!("{name}: {} members, {size} bytes, match", host.len()));
+        } else {
+            ok = false;
+            lines.push(format!("{name}: MISMATCH {}", bad.join(", ")));
+        }
+    }
+    (ok, lines)
+}

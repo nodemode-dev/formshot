@@ -24,6 +24,8 @@ struct FileReport {
     warnings: Vec<String>,
     error: Option<EngineError>,
     report: Option<Value>,
+    textures: Option<Value>,
+    new_textures: bool,
 }
 
 fn same_shape(a: &Mesh, b: &Mesh) -> bool {
@@ -183,7 +185,7 @@ fn subset(p: &ImportPayload, nodes: Vec<ImportNode>, reuse: &BTreeMap<MaterialKe
     }
     out.meshes = p.meshes.iter().filter(|m| meshes.contains(&m.key)).cloned().collect();
     out.materials = p.materials.iter().filter(|m| materials.contains(&m.key)).cloned().collect::<Vec<ImportMaterial>>();
-    let textures: BTreeSet<_> = out.materials.iter().flat_map(|m| m.material.textures.iter().copied()).collect();
+    let textures: BTreeSet<_> = out.materials.iter().flat_map(|m| m.material.texture_keys()).collect();
     out.textures = p.textures.iter().filter(|t| textures.contains(&t.key)).cloned().collect::<Vec<ImportTexture>>();
     out
 }
@@ -258,17 +260,19 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
     let stored: Value = top_node.metadata.get(source::OPTIONS).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_else(|| json!({}));
     let a = ImportArgs::parse(&stored, Some(false))?;
     let mut cad_source = None;
-    let prepared = if crate::ext::cad::is_cad(Path::new(&file)) {
+    let mut prepared = if crate::ext::cad::is_cad(Path::new(&file)) {
         let (cmd, report, source) = crate::ext::cad::reread(Path::new(&file), &stored, doc, top)?;
         cad_source = Some(source);
-        run::Prepared { path: Path::new(&file).to_path_buf(), cmd, report }
+        run::Prepared { path: Path::new(&file).to_path_buf(), cmd, report, textures: Default::default() }
     } else {
         run::prepare(Path::new(&file), &a, doc, &Watch::new())?
     };
     rep.warnings.extend(prepared.report.warnings.iter().cloned());
     rep.report = Some(run::report_json(&prepared.report));
-    let mut payload = payload_of(prepared.cmd)?;
+    rep.textures = Some(prepared.textures.json());
     let top_is_part = part_of(top_node).is_some();
+    rep.new_textures = super::textures::keep(st, &mut prepared.textures.members);
+    let mut payload = payload_of(prepared.cmd)?;
     let new_tops: Vec<usize> = payload.nodes.iter().enumerate().filter(|(_, n)| n.node.parent.is_none()).map(|(i, _)| i).collect();
     let mut top = top;
     if let [i] = new_tops[..] {
@@ -430,6 +434,9 @@ pub(crate) fn reimport(engine: &Engine, st: &mut State, nodes: Option<Vec<NodeId
     let changed = !outs.is_empty();
     st.editor.end_group()?;
     st.note_end();
+    if files.iter().any(|(_, r)| r.new_textures) {
+        super::textures::rebase_journal(st);
+    }
     let total = |f: fn(&FileReport) -> usize| files.iter().map(|(_, r)| f(r)).sum::<usize>();
     let files_json: Vec<Value> = files
         .iter()
@@ -437,6 +444,9 @@ pub(crate) fn reimport(engine: &Engine, st: &mut State, nodes: Option<Vec<NodeId
             let mut v = json!({"path": path, "matched": r.matched, "added": r.added, "hidden": r.hidden, "updated": r.updated, "warnings": r.warnings});
             if let Some(rp) = &r.report {
                 v["report"] = rp.clone();
+            }
+            if let Some(t) = &r.textures {
+                v["textures"] = t.clone();
             }
             if let Some(e) = &r.error {
                 v["error"] = json!({"message": e.to_string(), "code": e.code()});

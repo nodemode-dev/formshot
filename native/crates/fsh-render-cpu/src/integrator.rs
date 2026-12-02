@@ -1,0 +1,410 @@
+use fsh_accel::{Hit, Intersector};
+use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, SOBOL_DIMENSIONS};
+use fsh_core::sampling::power_heuristic;
+use fsh_core::{PixelSampler, Ray, Rgb, Vec3};
+use fsh_materials::{Bsdf, LobeFlags, ShadingFrame, SurfaceInputs};
+use fsh_scene::BackgroundMode;
+
+use crate::camera::{CameraModel, PixelFilter};
+use crate::env::EnvMap;
+use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
+use crate::lights::LightSet;
+
+/// Path tracing controls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IntegratorSettings {
+    /// Most reflection bounces (diffuse and glossy).
+    pub max_bounces: u32,
+    /// Most transmission events; glass counts only against this limit.
+    pub max_transmission_bounces: u32,
+    /// Path vertex from which Russian roulette runs.
+    pub roulette_start: u32,
+    /// Ceiling on the summed RGB of one indirect contribution, raised by roulette scale-up; 0 turns it off.
+    pub indirect_clamp: f32,
+    /// Lowest specular and coat roughness after the first diffuse bounce; 0 turns it off.
+    pub roughness_floor: f32,
+    /// Pixel reconstruction filter.
+    pub pixel_filter: PixelFilter,
+    /// Sampler seed.
+    pub seed: u32,
+}
+
+impl Default for IntegratorSettings {
+    fn default() -> Self {
+        Self {
+            max_bounces: 8,
+            max_transmission_bounces: 12,
+            roulette_start: 3,
+            indirect_clamp: 10.0,
+            roughness_floor: 0.3,
+            pixel_filter: PixelFilter::default(),
+            seed: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GroundCtx {
+    pub height: f32,
+    pub reflection: f32,
+    pub inputs: SurfaceInputs,
+}
+
+pub(crate) struct Ctx<'a> {
+    pub geo: &'a Geometry,
+    pub lights: &'a LightSet,
+    pub env: &'a EnvMap,
+    pub cam: &'a CameraModel,
+    pub settings: &'a IntegratorSettings,
+    pub ground: Option<GroundCtx>,
+    pub background: BackgroundMode,
+    pub background_colour: Rgb,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct SampleOut {
+    pub radiance: Rgb,
+    pub alpha: f32,
+    pub albedo: Rgb,
+    pub normal: Vec3,
+    pub depth: f32,
+    pub hit: bool,
+}
+
+const CATCHER_DIM: u32 = SOBOL_DIMENSIONS;
+const MAX_PASS_THROUGH: u32 = 64;
+
+impl Ctx<'_> {
+    fn background(&self, d: Vec3, from_camera: bool) -> Rgb {
+        match self.background {
+            BackgroundMode::Environment => self.env.eval(d),
+            BackgroundMode::Colour => self.background_colour,
+            BackgroundMode::Transparent if from_camera => Rgb::BLACK,
+            BackgroundMode::Transparent => self.env.eval(d),
+        }
+    }
+
+    fn add(&self, l: &mut Rgb, c: Rgb, direct: bool, rr_scale: f32) {
+        if !c.is_finite() {
+            return;
+        }
+        let mut c = c.non_negative();
+        if !direct && self.settings.indirect_clamp > 0.0 {
+            let ceiling = self.settings.indirect_clamp * rr_scale;
+            let s = c.r + c.g + c.b;
+            if s > ceiling {
+                c *= ceiling / s;
+            }
+        }
+        *l += c;
+    }
+
+    fn catcher_ratio(&self, sp: &PixelSampler, vertex: u32, p: Vec3, rays: &mut u64) -> f32 {
+        let up = Vec3::Y;
+        let mut lit = 0.0f32;
+        let mut total = 0.0f32;
+        if let Some(es) = self.env.sample(sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) {
+            let cos = es.wi.y;
+            if cos > 0.0 && es.pdf > 0.0 {
+                let c = es.radiance.luminance() * cos / es.pdf;
+                if c.is_finite() && c > 0.0 {
+                    total += c;
+                    *rays += 1;
+                    if !self.geo.scene.occluded(&Ray::spawn(p, up, es.wi), M_SHADOW) {
+                        lit += c;
+                    }
+                }
+            }
+        }
+        let base = CATCHER_DIM + vertex * 4;
+        if let Some((i, pl)) = self.lights.pick_lamp(sp.get_1d(base)) {
+            let lamp = &self.lights.lamps[i];
+            if let Some(ls) = lamp.sample(p, sp.get_2d(base + 1)) {
+                let cos = ls.wi.y;
+                if cos > 0.0 && ls.pdf > 0.0 {
+                    let c = ls.radiance.luminance() * cos / (ls.pdf * pl);
+                    if c.is_finite() && c > 0.0 {
+                        total += c;
+                        let visible = if lamp.shadows {
+                            *rays += 1;
+                            let r = match ls.target {
+                                Some(q) => Ray::spawn_to(p, up, q),
+                                None => Ray::spawn(p, up, ls.wi),
+                            };
+                            !self.geo.scene.occluded(&r, M_SHADOW)
+                        } else {
+                            true
+                        };
+                        if visible {
+                            lit += c;
+                        }
+                    }
+                }
+            }
+        }
+        if total > 0.0 {
+            (lit / total).clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    }
+
+    pub(crate) fn sample(&self, x: u32, y: u32, pixel: u32, sample: u32, rays: &mut u64) -> SampleOut {
+        let s = self.settings;
+        let sp = PixelSampler::new(pixel, sample, s.seed);
+        let j = s.pixel_filter.offset(sp.get_2d(DIM_PIXEL));
+        let mut ray = self.cam.ray(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS));
+        let mut out = SampleOut::default();
+        let mut l = Rgb::BLACK;
+        let mut t = Rgb::WHITE;
+        let mut mask = M_CAMERA;
+        let mut vertex = 0u32;
+        let mut bounces = 0u32;
+        let mut trans = 0u32;
+        let mut camera_chain = true;
+        let mut direct = true;
+        let mut arrive_direct = true;
+        let mut prev_delta = true;
+        let mut prev_pdf = 0.0f32;
+        let mut rr_scale = 1.0f32;
+        let mut eta_scale = 1.0f32;
+        let mut regularize = false;
+        let mut first = true;
+        let mut passes = 0u32;
+        let mut pending: Option<Option<Hit>> = None;
+
+        loop {
+            let hit = match pending.take() {
+                Some(h) => h,
+                None => {
+                    *rays += 1;
+                    self.geo.scene.closest_hit(&ray, mask)
+                }
+            };
+            let t_geo = hit.map_or(f32::INFINITY, |h| h.t);
+            let mut t_ground = f32::INFINITY;
+            if camera_chain {
+                if let Some(g) = &self.ground {
+                    if ray.direction.y < 0.0 && ray.origin.y > g.height {
+                        let tg = (g.height - ray.origin.y) / ray.direction.y;
+                        if tg > ray.tmin && tg < t_geo {
+                            t_ground = tg;
+                        }
+                    }
+                }
+            }
+            let t_near = t_geo.min(t_ground);
+
+            for (i, lamp) in self.lights.lamps.iter().enumerate() {
+                let visible = if vertex == 0 {
+                    lamp.camera
+                } else if camera_chain {
+                    lamp.specular
+                } else {
+                    lamp.lights_surfaces
+                };
+                if !visible {
+                    continue;
+                }
+                if let Some((_, le, pdf_solid)) = lamp.intersect(&ray, t_near) {
+                    let w = if prev_delta { 1.0 } else { power_heuristic(1.0, prev_pdf, 1.0, self.lights.lamp_prob(i) * pdf_solid) };
+                    self.add(&mut l, t * le * w, arrive_direct, rr_scale);
+                }
+            }
+
+            if t_ground.is_finite() {
+                let Some(g) = self.ground else { break };
+                let p = ray.origin + ray.direction * t_ground;
+                let p = Vec3::new(p.x, g.height, p.z);
+                let d = ray.direction.normalize();
+                let b = self.background(d, vertex == 0);
+                let f = self.catcher_ratio(&sp, vertex, p, rays);
+                if first {
+                    out.albedo = Rgb::WHITE;
+                    out.normal = Vec3::Y;
+                    out.depth = t_ground * ray.direction.length();
+                    out.hit = true;
+                }
+                if g.reflection > 0.0 {
+                    let frame = ShadingFrame { shading_normal: Vec3::Y, geometric_normal: Vec3::Y, tangent: Vec3::ZERO };
+                    let bsdf = Bsdf::new(&g.inputs, &frame, 1.5);
+                    let bs = bsdf.sample(-d, sp.get_1d(bounce_dim(vertex, BOUNCE_LOBE)), sp.get_2d(bounce_dim(vertex, BOUNCE_BSDF)));
+                    if let Some(bs) = bs {
+                        let r2 = Ray::spawn(p, Vec3::Y, bs.wi);
+                        *rays += 1;
+                        let h2 = self.geo.scene.closest_hit(&r2, M_GLOSSY);
+                        if h2.is_some() {
+                            self.add(&mut l, t * b * (f * (1.0 - g.reflection)), true, rr_scale);
+                            if first {
+                                out.alpha = 1.0 - f * (1.0 - g.reflection);
+                                first = false;
+                            }
+                            t = t * bs.weight * g.reflection;
+                            ray = r2;
+                            pending = Some(h2);
+                            camera_chain = false;
+                            prev_delta = true;
+                            arrive_direct = true;
+                            direct = true;
+                            mask = M_GLOSSY;
+                            bounces += 1;
+                            vertex += 1;
+                            continue;
+                        }
+                    }
+                }
+                self.add(&mut l, t * b * f, true, rr_scale);
+                if first {
+                    out.alpha = 1.0 - f;
+                }
+                break;
+            }
+
+            let Some(h) = hit else {
+                if camera_chain {
+                    self.add(&mut l, t * self.background(ray.direction.normalize(), vertex == 0), true, rr_scale);
+                } else if !self.env.is_black() {
+                    let d = ray.direction.normalize();
+                    let le = self.env.eval(d);
+                    let w = if prev_delta {
+                        1.0
+                    } else {
+                        power_heuristic(1.0, prev_pdf, 1.0, self.lights.env_prob() * self.env.pdf(d))
+                    };
+                    self.add(&mut l, t * le * w, arrive_direct, rr_scale);
+                }
+                break;
+            };
+
+            let Some(surf) = self.geo.surface(&h) else { break };
+            let Some(inst) = self.geo.instances.get(h.instance as usize) else { break };
+            let mut inputs = inst.inputs;
+            if regularize && s.roughness_floor > 0.0 {
+                inputs.specular_roughness = inputs.specular_roughness.max(s.roughness_floor);
+                inputs.coat_roughness = inputs.coat_roughness.max(s.roughness_floor);
+            }
+            let dir = ray.direction.normalize();
+            let wo = -dir;
+            if first {
+                out.alpha = 1.0;
+                out.hit = true;
+                out.depth = h.t * ray.direction.length();
+                out.normal = if surf.ns.dot(wo) < 0.0 { -surf.ns } else { surf.ns };
+            }
+            if inputs.opacity < 1.0 {
+                let u = sp.get_1d(bounce_dim(vertex, BOUNCE_SPARE));
+                if u >= inputs.opacity {
+                    passes += 1;
+                    if passes > MAX_PASS_THROUGH {
+                        break;
+                    }
+                    if first {
+                        out.alpha = 0.0;
+                        out.hit = false;
+                    }
+                    ray = Ray::spawn(surf.p, surf.ng, dir);
+                    vertex += 1;
+                    continue;
+                }
+            }
+            let frame = ShadingFrame { shading_normal: surf.ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
+            let bsdf = Bsdf::new(&inputs, &frame, inst.eta);
+            if first {
+                out.albedo = bsdf.albedo(wo);
+                first = false;
+            }
+            let e = bsdf.emission(wo);
+            if !e.is_black() {
+                self.add(&mut l, t * e, arrive_direct, rr_scale);
+            }
+            if bounces >= s.max_bounces {
+                break;
+            }
+
+            if !bsdf.is_delta_only() {
+                if let Some((choice, psel)) = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT))) {
+                    let u = sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT));
+                    let sampled = match choice {
+                        None => self.env.sample(u).map(|es| (es.wi, es.radiance, es.pdf * psel, false, None, true)),
+                        Some(i) => {
+                            let lamp = &self.lights.lamps[i];
+                            lamp.sample(surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, lamp.shadows))
+                        }
+                    };
+                    if let Some((wi, li, pdf_l, delta, target, shadows)) = sampled {
+                        if pdf_l > 0.0 && !li.is_black() {
+                            let (f, pdf_b) = bsdf.eval(wo, wi);
+                            if !f.is_black() {
+                                let visible = if shadows {
+                                    *rays += 1;
+                                    let r = match target {
+                                        Some(q) => Ray::spawn_to(surf.p, surf.ng, q),
+                                        None => Ray::spawn(surf.p, surf.ng, wi),
+                                    };
+                                    !self.geo.scene.occluded(&r, M_SHADOW)
+                                } else {
+                                    true
+                                };
+                                if visible {
+                                    let w = if delta { 1.0 } else { power_heuristic(1.0, pdf_l, 1.0, pdf_b) };
+                                    self.add(&mut l, t * f * li * (w / pdf_l), direct, rr_scale);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            let Some(bs) = bsdf.sample(wo, sp.get_1d(bounce_dim(vertex, BOUNCE_LOBE)), sp.get_2d(bounce_dim(vertex, BOUNCE_BSDF))) else {
+                break;
+            };
+            let is_trans = bs.flags.contains(LobeFlags::TRANSMISSION);
+            let spec = bs.flags.is_specular();
+            if is_trans {
+                trans += 1;
+                if trans > s.max_transmission_bounces {
+                    break;
+                }
+                if bs.eta.is_finite() && bs.eta > 0.0 {
+                    eta_scale *= bs.eta * bs.eta;
+                }
+            } else {
+                bounces += 1;
+            }
+            t *= bs.weight;
+            if !t.is_finite() || t.is_black() {
+                break;
+            }
+            arrive_direct = direct;
+            direct = direct && spec;
+            camera_chain = camera_chain && spec;
+            prev_delta = spec;
+            prev_pdf = bs.pdf;
+            if bs.flags.contains(LobeFlags::DIFFUSE) {
+                regularize = true;
+            }
+            mask = if is_trans {
+                M_TRANSMISSION
+            } else if bs.flags.contains(LobeFlags::DIFFUSE) {
+                M_DIFFUSE
+            } else {
+                M_GLOSSY
+            };
+            if bounces + trans >= s.roulette_start {
+                let q = (t.max_element() * eta_scale).min(0.95);
+                if !(q > 0.0) || sp.get_1d(bounce_dim(vertex, BOUNCE_ROULETTE)) >= q {
+                    break;
+                }
+                t /= q;
+                rr_scale /= q;
+            }
+            ray = Ray::spawn(surf.p, surf.ng, bs.wi);
+            vertex += 1;
+        }
+
+        if l.is_finite() {
+            out.radiance = l;
+        }
+        out
+    }
+}

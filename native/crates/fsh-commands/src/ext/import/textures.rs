@@ -33,8 +33,8 @@ impl Embeds {
 pub(crate) fn keep(st: &mut State, members: &mut BTreeMap<String, Vec<u8>>) -> bool {
     let mut added = false;
     for (name, bytes) in std::mem::take(members) {
-        if !st.kept.textures.contains_key(&name) {
-            st.kept.textures.insert(name, bytes);
+        if let std::collections::btree_map::Entry::Vacant(v) = st.kept.textures.entry(name) {
+            v.insert(bytes);
             added = true;
         }
     }

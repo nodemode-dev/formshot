@@ -121,6 +121,8 @@ fn slot_of(t: &ufbx::Texture, sets: &[String], name: &str, warnings: &mut Vec<St
     slot
 }
 
+type MapUse<'a> = (Option<&'a ufbx::Ref<ufbx::Texture>>, bool, TextureRole, &'static str, MaterialInput);
+
 fn material(m: &ufbx::Material, scene: &mut RawScene, siblings: &Siblings, sets: &[String], images: &mut HashMap<u32, String>) -> (RawMaterial, Vec<RawSlot>) {
     let mut r = RawMaterial { name: m.element.name.to_string(), ..Default::default() };
     if r.name.trim().is_empty() {
@@ -164,7 +166,7 @@ fn material(m: &ufbx::Material, scene: &mut RawScene, siblings: &Siblings, sets:
     let glossy = m.features.roughness_as_glossiness.enabled;
     let specular = p.specular_color.texture.as_ref().or(p.specular_factor.texture.as_ref()).or(m.fbx.specular_color.texture.as_ref()).or(m.fbx.specular_factor.texture.as_ref());
     let bump = m.fbx.bump.texture.as_ref().filter(|_| p.normal_map.texture.is_none() && m.fbx.normal_map.texture.is_none());
-    let maps: [(Option<&ufbx::Ref<ufbx::Texture>>, bool, TextureRole, &'static str, MaterialInput); 9] = [
+    let maps: [MapUse; 9] = [
         (p.base_color.texture.as_ref().or(m.fbx.diffuse_color.texture.as_ref()), false, TextureRole::BaseColour, "srgb", MaterialInput::BaseColor),
         (p.roughness.texture.as_ref(), glossy, TextureRole::Roughness, "linear", MaterialInput::SpecularRoughness),
         (p.glossiness.texture.as_ref().filter(|_| p.roughness.texture.is_none()), true, TextureRole::Roughness, "linear", MaterialInput::SpecularRoughness),

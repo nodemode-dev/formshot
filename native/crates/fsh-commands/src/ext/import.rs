@@ -37,7 +37,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "import.status",
-        description: "An import job's progress: {job, state (running, done, failed, cancelled), stage (reading, validating, welding, normals, instancing, placing, converting, then waiting while a history group is open, done), fraction (0 to 1 over the whole import), path, seconds, result (the file.import reply) when done, error {message, code} when failed}; without job, {jobs: [...]} for every job of this session.",
+        description: "An import job's progress: {job, state (running, done, failed, cancelled, or stale when the document was replaced while it ran and nothing was applied), stage (reading, validating, welding, normals, instancing, placing, converting, then waiting while a history group is open, done), fraction (0 to 1 over the whole import), path, seconds, result (the file.import reply) when done, error {message, code} when failed}; without job, {jobs: [...]} for every job of this session.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,
@@ -116,10 +116,17 @@ pub(crate) fn pump(engine: &Engine, st: &mut State) {
     jobs::pump(engine, st);
 }
 
-fn start(engine: &Engine, args: &Value) -> Result<Value> {
+pub(crate) use jobs::Jobs;
+
+/// The engine installed another document; running import jobs stop and report stale.
+pub(crate) fn document_changed(st: &mut State) {
+    st.jobs.document_changed();
+}
+
+fn start(st: &mut State, args: &Value) -> Result<Value> {
     let path = need_path(args, "import.start")?;
     let a = ImportArgs::parse(args, get_bool(args, "frame"))?;
-    let job = jobs::start(engine, path, a)?;
+    let job = jobs::start(st, path, a)?;
     Ok(json!({"ok": true, "change": "none", "job": job, "state": "running"}))
 }
 
@@ -131,9 +138,9 @@ pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     Some(match name {
         "file.reimport" => crate::view::node_list(st.editor.document(), args).and_then(|nodes| reimport::reimport(engine, st, nodes)),
         "import.probe" => need_path(args, name).and_then(|p| probe::probe(&p)),
-        "import.start" => start(engine, args),
-        "import.status" => jobs::status(engine, job_of(args)),
-        "import.cancel" => job_of(args).ok_or_else(|| EngineError::args("import.cancel needs job")).and_then(|j| jobs::cancel(engine, j)),
+        "import.start" => start(st, args),
+        "import.status" => jobs::status(st, job_of(args)),
+        "import.cancel" => job_of(args).ok_or_else(|| EngineError::args("import.cancel needs job")).and_then(|j| jobs::cancel(st, j)),
         _ => return None,
     })
 }

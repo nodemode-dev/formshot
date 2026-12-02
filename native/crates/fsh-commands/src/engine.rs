@@ -104,6 +104,7 @@ pub(crate) struct State {
     last_reset: &'static str,
     last_region: Option<RegionReset>,
     journal: Option<CrashJournal>,
+    pub(crate) jobs: crate::ext::import::Jobs,
 }
 
 impl State {
@@ -294,6 +295,7 @@ impl Engine {
                 last_reset: "none",
                 last_region: None,
                 journal: None,
+                jobs: Default::default(),
             }),
             render: RenderControl::new(opts.threaded, opts.threads),
         }
@@ -574,6 +576,7 @@ impl Engine {
         if let Some(j) = st.journal.as_mut() {
             j.restart(&st.editor, &st.kept, st.path.as_deref());
         }
+        crate::ext::import::document_changed(st);
         st.revision += 1;
         st.content += 1;
         st.png_cache = None;

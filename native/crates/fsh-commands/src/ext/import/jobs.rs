@@ -9,19 +9,25 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc};
 
 const KEEP_FINISHED: usize = 64;
+const STALE: &str = "the document changed (file.new, file.open, file.close or file.recover) while the job ran; nothing was applied";
+
+enum Work {
+    Mesh(Prepared),
+}
 
 enum JobState {
-    Running(mpsc::Receiver<Result<Prepared>>),
+    Running(mpsc::Receiver<Result<Work>>),
     Done(Value),
     Failed(EngineError),
     Cancelled,
+    Stale,
 }
 
 struct Job {
-    owner: usize,
+    generation: u64,
     path: PathBuf,
     args: ImportArgs,
     watch: Arc<Watch>,
@@ -30,16 +36,37 @@ struct Job {
     seconds: Option<f64>,
 }
 
-static JOBS: Mutex<BTreeMap<u64, Job>> = Mutex::new(BTreeMap::new());
+/// One engine's import jobs, kept in its session state so they end with it, and the generation of the document
+/// they apply to.
+#[derive(Default)]
+pub(crate) struct Jobs {
+    list: BTreeMap<u64, Job>,
+    generation: u64,
+}
+
+impl Jobs {
+    /// The engine installed another document: running jobs stop and report stale, finished ones keep their record.
+    pub(crate) fn document_changed(&mut self) {
+        self.generation += 1;
+        for j in self.list.values_mut() {
+            if matches!(j.state, JobState::Running(_)) {
+                j.watch.cancel();
+                j.state = JobState::Stale;
+                j.seconds = Some(j.started.elapsed().as_secs_f64());
+            }
+        }
+    }
+}
+
+impl Drop for Jobs {
+    fn drop(&mut self) {
+        for j in self.list.values().filter(|j| matches!(j.state, JobState::Running(_))) {
+            j.watch.cancel();
+        }
+    }
+}
+
 static NEXT: AtomicU64 = AtomicU64::new(1);
-
-fn jobs() -> MutexGuard<'static, BTreeMap<u64, Job>> {
-    JOBS.lock().unwrap_or_else(|p| p.into_inner())
-}
-
-fn owner(engine: &Engine) -> usize {
-    engine as *const Engine as usize
-}
 
 fn weight(stage: Stage) -> (f32, f32) {
     match stage {
@@ -62,7 +89,7 @@ fn overall(watch: &Watch) -> f32 {
 }
 
 /// Starts reading, cleaning and converting `path` on a worker thread (inline on wasm32) and returns the job id.
-pub(crate) fn start(engine: &Engine, path: PathBuf, args: ImportArgs) -> Result<u64> {
+pub(crate) fn start(st: &mut State, path: PathBuf, args: ImportArgs) -> Result<u64> {
     if !path.is_file() {
         return Err(EngineError::File(format!("{}: no such file", path.display())));
     }
@@ -72,14 +99,15 @@ pub(crate) fn start(engine: &Engine, path: PathBuf, args: ImportArgs) -> Result<
     let work = {
         let (path, args, watch) = (path.clone(), args.clone(), Arc::clone(&watch));
         move || {
-            let r = run::prepare(&path, &args, &Document::default(), &watch);
+            let r = run::prepare(&path, &args, &Document::default(), &watch).map(Work::Mesh);
             if r.is_ok() {
                 watch.set(Stage::Done, 1.0);
             }
             let _ = tx.send(r);
         }
     };
-    jobs().insert(id, Job { owner: owner(engine), path, args, watch, state: JobState::Running(rx), started: Moment::now(), seconds: None });
+    let generation = st.jobs.generation;
+    st.jobs.list.insert(id, Job { generation, path, args, watch, state: JobState::Running(rx), started: Moment::now(), seconds: None });
     if cfg!(target_arch = "wasm32") {
         work();
     } else {
@@ -97,49 +125,47 @@ pub(crate) fn pump(engine: &Engine, st: &mut State) {
     if st.editor.history().group_depth() > 0 {
         return;
     }
-    let me = owner(engine);
-    let ready: Vec<(u64, Result<Prepared>)> = {
-        let mut all = jobs();
-        let mut out = Vec::new();
-        for (id, job) in all.iter_mut().filter(|(_, j)| j.owner == me) {
-            let JobState::Running(rx) = &job.state else { continue };
-            match rx.try_recv() {
-                Ok(r) => out.push((*id, r)),
-                Err(mpsc::TryRecvError::Empty) => {}
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    out.push((*id, Err(EngineError::state("the import thread stopped without a result"))));
-                }
+    let mut ready: Vec<(u64, Result<Work>)> = Vec::new();
+    for (id, job) in st.jobs.list.iter_mut() {
+        let JobState::Running(rx) = &job.state else { continue };
+        match rx.try_recv() {
+            Ok(r) => ready.push((*id, r)),
+            Err(mpsc::TryRecvError::Empty) => {}
+            Err(mpsc::TryRecvError::Disconnected) => {
+                ready.push((*id, Err(EngineError::state("the import thread stopped without a result"))));
             }
         }
-        out
-    };
+    }
     for (id, r) in ready {
-        let args = match jobs().get(&id) {
-            Some(j) => j.args.clone(),
-            None => continue,
-        };
-        let state = match r.and_then(|p| run::apply(engine, st, p, &args)) {
-            Ok(mut reply) => {
-                reply["job"] = json!(id);
-                JobState::Done(reply)
+        let Some((args, generation)) = st.jobs.list.get(&id).map(|j| (j.args.clone(), j.generation)) else { continue };
+        let state = if generation != st.jobs.generation {
+            JobState::Stale
+        } else {
+            let applied = r.and_then(|w| match w {
+                Work::Mesh(p) => run::apply(engine, st, p, &args),
+            });
+            match applied {
+                Ok(mut reply) => {
+                    reply["job"] = json!(id);
+                    JobState::Done(reply)
+                }
+                Err(e) if e.code() == "cancelled" => JobState::Cancelled,
+                Err(e) => JobState::Failed(e),
             }
-            Err(e) if e.code() == "cancelled" => JobState::Cancelled,
-            Err(e) => JobState::Failed(e),
         };
-        if let Some(j) = jobs().get_mut(&id) {
+        if let Some(j) = st.jobs.list.get_mut(&id) {
             j.seconds = Some(j.started.elapsed().as_secs_f64());
             j.state = state;
         }
     }
-    prune();
+    prune(&mut st.jobs);
 }
 
-fn prune() {
-    let mut all = jobs();
-    let finished: Vec<u64> = all.iter().filter(|(_, j)| !matches!(j.state, JobState::Running(_))).map(|(id, _)| *id).collect();
+fn prune(jobs: &mut Jobs) {
+    let finished: Vec<u64> = jobs.list.iter().filter(|(_, j)| !matches!(j.state, JobState::Running(_))).map(|(id, _)| *id).collect();
     if finished.len() > KEEP_FINISHED {
         for id in &finished[..finished.len() - KEEP_FINISHED] {
-            all.remove(id);
+            jobs.list.remove(id);
         }
     }
 }
@@ -151,6 +177,7 @@ fn status_json(id: u64, j: &Job) -> Value {
         JobState::Done(_) => ("done", "done", 1.0),
         JobState::Failed(_) => ("failed", j.watch.stage().as_str(), overall(&j.watch)),
         JobState::Cancelled => ("cancelled", j.watch.stage().as_str(), overall(&j.watch)),
+        JobState::Stale => ("stale", j.watch.stage().as_str(), overall(&j.watch)),
     };
     let mut v = json!({
         "job": id,
@@ -163,6 +190,7 @@ fn status_json(id: u64, j: &Job) -> Value {
     match &j.state {
         JobState::Done(r) => v["result"] = r.clone(),
         JobState::Failed(e) => v["error"] = json!({"message": e.to_string(), "code": e.code()}),
+        JobState::Stale => v["error"] = json!({"message": STALE, "code": "stale"}),
         _ => {}
     }
     v
@@ -173,20 +201,17 @@ fn unknown(id: u64) -> EngineError {
 }
 
 /// One job's status, or every job of this engine when `id` is absent.
-pub(crate) fn status(engine: &Engine, id: Option<u64>) -> Result<Value> {
-    let me = owner(engine);
-    let all = jobs();
+pub(crate) fn status(st: &State, id: Option<u64>) -> Result<Value> {
+    let all = &st.jobs.list;
     match id {
-        Some(id) => all.get(&id).filter(|j| j.owner == me).map(|j| status_json(id, j)).ok_or_else(|| unknown(id)),
-        None => Ok(json!({"jobs": all.iter().filter(|(_, j)| j.owner == me).map(|(id, j)| status_json(*id, j)).collect::<Vec<_>>()})),
+        Some(id) => all.get(&id).map(|j| status_json(id, j)).ok_or_else(|| unknown(id)),
+        None => Ok(json!({"jobs": all.iter().map(|(id, j)| status_json(*id, j)).collect::<Vec<_>>()})),
     }
 }
 
 /// Stops a running job; its result, if it arrives, is dropped and the document stays as it was.
-pub(crate) fn cancel(engine: &Engine, id: u64) -> Result<Value> {
-    let me = owner(engine);
-    let mut all = jobs();
-    let j = all.get_mut(&id).filter(|j| j.owner == me).ok_or_else(|| unknown(id))?;
+pub(crate) fn cancel(st: &mut State, id: u64) -> Result<Value> {
+    let j = st.jobs.list.get_mut(&id).ok_or_else(|| unknown(id))?;
     let was_running = matches!(j.state, JobState::Running(_));
     if was_running {
         j.watch.cancel();

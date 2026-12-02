@@ -20,7 +20,7 @@ fn fmax_cpu(a: f32, b: f32) -> f32 {
 }
 
 fn is_finite_f32(x: f32) -> bool {
-    return abs(x) <= 3.4028235e38;
+    return (bitcast<u32>(x) & F32_INF_BITS) != F32_INF_BITS;
 }
 
 fn is_finite_v3(v: vec3<f32>) -> bool {

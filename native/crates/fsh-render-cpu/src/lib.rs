@@ -25,6 +25,6 @@ pub use error::{RenderError, Result};
 pub use film::{
     instance_rect, relative_error, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, ADAPTIVE_LUM_FLOOR, NO_INSTANCE, TILE,
 };
-pub use geometry::surface_inputs;
+pub use geometry::{surface_inputs, surface_optics};
 pub use integrator::IntegratorSettings;
 pub use renderer::{scaled_size, Execution, PassReport, Renderer, Stats, MIN_RESOLUTION_SCALE, STUDIO_PATH};

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use fsh_accel::{Hit, Instance, MeshBvh, Scene};
 use fsh_core::{orthonormal_basis, Rgb, Transform, Vec2, Vec3};
-use fsh_materials::{Bsdf, HitContext, Program, SurfaceInputs, TextureSet, MAX_UV_SETS};
+use fsh_materials::{Bsdf, HitContext, Optics, Program, SurfaceInputs, TextureSet, MAX_UV_SETS};
 use fsh_scene::{Mesh, RayVisibility, RenderSnapshot, SurfaceParams, SCENE_UNITS_PER_NIT};
 use rayon::prelude::*;
 
@@ -111,9 +111,29 @@ pub(crate) struct CachedMesh {
     bvh: Arc<MeshBvh>,
 }
 
+/// Thin film and dispersion of document surface parameters.
+pub fn surface_optics(p: &SurfaceParams) -> Optics {
+    Optics::new(
+        p.thin_film_weight,
+        p.thin_film_thickness,
+        p.thin_film_ior,
+        p.transmission_dispersion_scale,
+        p.transmission_dispersion_abbe_number,
+    )
+}
+
+fn instance_optics(snap: &RenderSnapshot, idx: usize) -> Optics {
+    let Some(inst) = snap.instances.get(idx) else { return Optics::NONE };
+    snap.materials
+        .get(inst.material.index())
+        .or_else(|| snap.materials.get(snap.default_material.index()))
+        .map_or(Optics::NONE, |m| surface_optics(&m.params))
+}
+
 pub(crate) struct InstanceData {
     pub mesh: usize,
     pub inputs: SurfaceInputs,
+    pub optics: Optics,
     pub eta: f32,
     pub transform: Transform,
     pub rays: u8,
@@ -174,6 +194,7 @@ impl Geometry {
             instances.push(InstanceData {
                 mesh: mi,
                 inputs,
+                optics: instance_optics(snap, idx),
                 eta: Bsdf::relative_ior(&inputs, 1.0),
                 transform: inst.transform,
                 rays: inst.rays,
@@ -204,6 +225,7 @@ impl Geometry {
     pub(crate) fn refresh_materials(&mut self, snap: &RenderSnapshot) {
         for (idx, inst) in self.instances.iter_mut().enumerate() {
             inst.inputs = instance_inputs(snap, idx);
+            inst.optics = instance_optics(snap, idx);
             inst.eta = Bsdf::relative_ior(&inst.inputs, 1.0);
             inst.program = instance_program(snap, idx);
             inst.tint = snap.instances.get(idx).and_then(|i| i.tint);

@@ -16,7 +16,7 @@ const STALE: &str = "the document changed (file.new, file.open, file.close or fi
 
 enum Work {
     Mesh(Box<Prepared>),
-    Cad(crate::ext::cad::Prepared),
+    Cad(Box<crate::ext::cad::Prepared>),
 }
 
 enum JobState {
@@ -124,7 +124,7 @@ pub(crate) fn start(st: &mut State, path: PathBuf, args: ImportArgs) -> Result<u
         let (path, args, watch) = (path.clone(), args.clone(), Arc::clone(&watch));
         move || {
             let r = if crate::ext::cad::is_cad(&path) {
-                crate::ext::cad::prepare(&path, &cad_args(&args), &watch).map(Work::Cad)
+                crate::ext::cad::prepare(&path, &cad_args(&args), &watch).map(|p| Work::Cad(Box::new(p)))
             } else {
                 run::prepare(&path, &args, &Document::default(), &watch).map(|p| Work::Mesh(Box::new(p)))
             };
@@ -172,7 +172,7 @@ pub(crate) fn pump(engine: &Engine, st: &mut State) {
         } else {
             let applied = r.and_then(|w| match w {
                 Work::Mesh(p) => run::apply(engine, st, *p, &args),
-                Work::Cad(p) => crate::ext::cad::apply(engine, st, p, &cad_args(&args), args.frame),
+                Work::Cad(p) => crate::ext::cad::apply(engine, st, *p, &cad_args(&args), args.frame),
             });
             match applied {
                 Ok(mut reply) => {

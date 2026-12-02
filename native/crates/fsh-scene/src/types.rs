@@ -176,7 +176,12 @@ fn lin(c: [f32; 3]) -> Rgb {
 
 fn flakes_graph() -> MaterialGraph {
     let mut g = MaterialGraph::new();
-    let flakes = g.add(GraphNode::new(GraphOp::Flakes { seed: 0 }));
+    let flakes = g.add(
+        GraphNode::new(GraphOp::Flakes { seed: 0 })
+            .with("scale", SocketValue::Float(2000.0))
+            .with("density", SocketValue::Float(0.5))
+            .with("spread", SocketValue::Float(0.25)),
+    );
     let rough = g.add(
         GraphNode::new(GraphOp::Math { op: MathOp::Lerp })
             .with("a", SocketValue::Float(0.35))
@@ -191,8 +196,16 @@ fn flakes_graph() -> MaterialGraph {
     g.link(flakes, "mask", metal, "c");
     g.output(MaterialInput::SpecularRoughness, rough, "value");
     g.output(MaterialInput::BaseMetalness, metal, "value");
+    let tint = g.add(GraphNode::new(GraphOp::Mix {}).with("a", col([0.08, 0.15, 0.45])).with("b", col([0.16, 0.27, 0.62])));
+    g.link(flakes, "mask", tint, "factor");
+    g.output(MaterialInput::BaseColor, tint, "result");
+    let bent = g.add(GraphNode::new(GraphOp::NormalMap { flip_y: false }).with("strength", SocketValue::Float(1.0)));
+    g.link(flakes, "colour", bent, "colour");
+    g.output(MaterialInput::Normal, bent, "normal");
     g.nodes.entry(rough).and_modify(|n| n.position = [240.0, -60.0]);
     g.nodes.entry(metal).and_modify(|n| n.position = [240.0, 60.0]);
+    g.nodes.entry(tint).and_modify(|n| n.position = [240.0, 180.0]);
+    g.nodes.entry(bent).and_modify(|n| n.position = [240.0, 300.0]);
     g
 }
 

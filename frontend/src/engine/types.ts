@@ -10,6 +10,7 @@ export interface NodeSummary {
   parent: NodeId | null;
   visible: boolean;
   locked: boolean;
+  raw: Record<string, unknown>;
 }
 
 export interface DocumentSummary {
@@ -30,6 +31,8 @@ export interface SceneSummary {
   bounds: { min: Vec3; max: Vec3 } | null;
   canUndo: boolean | null;
   canRedo: boolean | null;
+  cameras: Record<string, unknown>[];
+  active: NodeId | null;
 }
 
 export type SummarySection = 'camera' | 'environment' | 'image' | 'render';
@@ -62,6 +65,7 @@ function node(raw: unknown): NodeSummary | null {
     parent: idOf(o.parent),
     visible: o.visible !== false,
     locked: o.locked === true,
+    raw: o,
   };
 }
 
@@ -86,5 +90,7 @@ export function parseSummary(raw: unknown): SceneSummary | null {
     bounds: min && max ? { min, max } : null,
     canUndo: typeof o.can_undo === 'boolean' ? o.can_undo : null,
     canRedo: typeof o.can_redo === 'boolean' ? o.can_redo : null,
+    cameras: Array.isArray(o.cameras) ? o.cameras.map(obj).filter((c): c is Record<string, unknown> => c !== null) : [],
+    active: idOf(o.selection_active),
   };
 }

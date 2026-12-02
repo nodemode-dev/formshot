@@ -376,7 +376,7 @@ fn vec3s(f: &[f32], comps: usize, what: &str) -> Result<Vec<Vec3>> {
     if comps != 3 {
         return malformed(format!("{what} must be VEC3"));
     }
-    Ok(f.chunks_exact(3).map(|c| Vec3::new(c[0], c[1], c[2])).collect())
+    Ok(f.as_chunks::<3>().0.iter().map(|c| Vec3::new(c[0], c[1], c[2])).collect())
 }
 
 /// Reads glTF 2.0 (JSON or GLB) into a raw scene.
@@ -676,7 +676,7 @@ fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene) -> Result<
             if c != 2 || f.len() / 2 != n {
                 return malformed(format!("{mesh_name}: TEXCOORD_{set} must be VEC2 with one entry per vertex"));
             }
-            m.uvs.push(f.chunks_exact(2).map(|c| Vec2::new(c[0], c[1])).collect());
+            m.uvs.push(f.as_chunks::<2>().0.iter().map(|c| Vec2::new(c[0], c[1])).collect());
             set += 1;
         }
         if let Some(ci) = idx(attrs, "COLOR_0")? {

@@ -197,7 +197,7 @@ pub fn read_png(bytes: &[u8]) -> Result<Picture> {
                 }
                 hdr = Some(Header { w, h, depth, ctype, interlace: data[12] == 1 });
             }
-            b"PLTE" => palette = data.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            b"PLTE" => palette = data.as_chunks::<3>().0.iter().map(|c| [c[0], c[1], c[2]]).collect(),
             b"tRNS" => trns = data.to_vec(),
             b"IDAT" => idat.extend_from_slice(data),
             b"IEND" => {
@@ -319,7 +319,7 @@ fn write_pixel(h: &Header, row: &[u8], x: usize, palette: &[[u8; 3]], trns: &[u8
             }
             if out.len() == 4 {
                 let key: Vec<u16> =
-                    trns.chunks_exact(2).take(3).map(|k| u16::from_be_bytes([k[0], k[1]])).collect();
+                    trns.as_chunks::<2>().0.iter().take(3).map(|k| u16::from_be_bytes([k[0], k[1]])).collect();
                 let opaque = if h.depth == 16 { 65535 } else { 255 };
                 out[3] = if key.len() == 3 && key[..] == out[..3] { 0 } else { opaque };
             }

@@ -35,6 +35,12 @@ impl ColourSpace {
     }
 }
 
+/// The exact sRGB decode of every 8-bit code (`srgb_decode(i / 255)`); both engines decode through this table.
+pub fn srgb8_table() -> &'static [f32; 256] {
+    static TABLE: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| core::array::from_fn(|i| fsh_core::srgb_decode(i as f32 / 255.0)))
+}
+
 /// Texel storage of one mip level, row-major, row 0 at v = 1 (the top of the image).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Texels {

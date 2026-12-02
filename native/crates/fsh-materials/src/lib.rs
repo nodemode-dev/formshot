@@ -15,6 +15,6 @@ pub use bsdf::{Bsdf, BsdfSample, LobeFlags, ShadingFrame};
 pub use inputs::SurfaceInputs;
 pub use interp::{fold, HitContext, Shaded};
 pub use procedural::{procedural, ProcKind, ProcOutput};
-pub use texture::{ColourSpace, NoTextures, TextureImage, TextureLevel, TextureSampler, TextureSet, Texels};
+pub use texture::{srgb8_table, ColourSpace, NoTextures, TextureImage, TextureLevel, TextureSampler, TextureSet, Texels};
 pub use program::{DecodeError, Field, Filter, Instr, Op, Output, Program, Wrap, MAX_UV_SETS, REGISTERS};
 pub use tables::{energy_tables, warm_up, EnergyTables};

@@ -419,7 +419,6 @@ fn plan(c: &mut Ctl, width: u32, height: u32) -> (Mode, f32) {
 fn step(shared: &Shared) -> bool {
     let mut g = lock(&shared.renderer);
     let Some(r) = g.as_deref_mut() else {
-        drop(g);
         lock(&shared.ctl).converged = true;
         return false;
     };
@@ -438,7 +437,6 @@ fn step(shared: &Shared) -> bool {
     let done = r.stats().samples;
     if done >= target && mode != Mode::Ladder {
         develop_or_fall_back(shared, &mut g);
-        drop(g);
         lock(&shared.ctl).converged = true;
         return false;
     }
@@ -458,9 +456,9 @@ fn step(shared: &Shared) -> bool {
         }
     }
     develop_or_fall_back(shared, &mut g);
-    if mode == Mode::Full && g.as_deref().is_some_and(|r| r.stats().samples >= target) {
-        drop(g);
-        lock(&shared.ctl).converged = true;
+    let mut c = lock(&shared.ctl);
+    if mode == Mode::Full && report.complete && g.as_deref().is_some_and(|r| r.stats().samples >= c.target) {
+        c.converged = true;
         return false;
     }
     true

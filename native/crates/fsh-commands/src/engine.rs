@@ -1074,6 +1074,7 @@ impl Engine {
         v["backend"] = json!(backend);
         v["selected"] = json!(st.device);
         v["preparing"] = json!(s.preparing);
+        v["job"] = json!(s.job);
         v["regime"] = json!(s.regime());
         v["resolution_scale"] = crate::util::num(s.scale);
         v["budget_ms"] = json!((s.budget * 1000.0).round());
@@ -1097,18 +1098,20 @@ impl Engine {
 
     fn frame(&self, st: &mut State, denoise: bool) -> Result<Value> {
         self.render.pump();
+        let job = self.render.job();
+        let none = json!({"png_base64": null, "width": 0, "height": 0, "samples": 0, "denoised": false, "job": job});
+        let Some(f) = self.render.frame() else {
+            return Ok(none);
+        };
         if denoise {
             return match self.render.denoised()? {
                 Some((img, samples)) => {
                     let png = fsh_io::write_png_rgba8(img.width, img.height, &img.rgba8)?;
-                    Ok(json!({"png_base64": base64(&png), "width": img.width, "height": img.height, "samples": samples, "denoised": true}))
+                    Ok(json!({"png_base64": base64(&png), "width": img.width, "height": img.height, "samples": samples, "denoised": true, "job": job}))
                 }
-                None => Ok(json!({"png_base64": null, "width": 0, "height": 0, "samples": 0, "denoised": false})),
+                None => Ok(none),
             };
         }
-        let Some(f) = self.render.frame() else {
-            return Ok(json!({"png_base64": null, "width": 0, "height": 0, "samples": 0, "denoised": false}));
-        };
         let encoded = match &st.png_cache {
             Some((serial, s)) if *serial == f.serial => Arc::clone(s),
             _ => {
@@ -1118,7 +1121,7 @@ impl Engine {
                 s
             }
         };
-        Ok(json!({"png_base64": encoded.as_str(), "width": f.image.width, "height": f.image.height, "samples": f.samples, "denoised": false, "serial": f.serial}))
+        Ok(json!({"png_base64": encoded.as_str(), "width": f.image.width, "height": f.image.height, "samples": f.samples, "denoised": false, "serial": f.serial, "job": f.job}))
     }
 
     /// Renders the document to a file and waits; `progress(done, target)` is called after every pass.

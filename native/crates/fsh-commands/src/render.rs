@@ -4,7 +4,7 @@ use crate::error::{EngineError, Result};
 use fsh_render_cpu::{EnvImage, Image};
 use fsh_scene::RenderSnapshot;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -85,6 +85,7 @@ pub struct Status {
     pub budget: f64,
     pub adaptive: bool,
     pub preparing: bool,
+    pub job: u64,
 }
 
 impl Status {
@@ -101,12 +102,13 @@ impl Status {
     }
 }
 
-/// A developed frame kept for render.frame and export.
+/// A developed frame kept for render.frame and export, with the render job it belongs to.
 #[derive(Clone)]
 pub struct Frame {
     pub image: Arc<Image>,
     pub samples: u32,
     pub serial: u64,
+    pub job: u64,
 }
 
 struct Ctl {
@@ -155,6 +157,7 @@ struct Shared {
     wake: Condvar,
     frame: Mutex<Option<Frame>>,
     serial: AtomicUsize,
+    job: AtomicU64,
     error: Mutex<Option<String>>,
     build: Mutex<Option<Build>>,
     building: AtomicBool,
@@ -201,8 +204,12 @@ impl Held<'_> {
         c.converged = false;
     }
 
-    /// `restarted` after a reset of the whole film: outside interaction the refining ladder starts over.
+    /// `restarted` after a reset of the whole film: a new render job starts (status and frame stop showing the old
+    /// one) and outside interaction the refining ladder starts over.
     pub fn restarted_full(&mut self) {
+        if let Some(g) = self.guard.as_ref() {
+            new_job(&self.control.shared, g);
+        }
         let mut c = lock(&self.control.shared.ctl);
         c.converged = false;
         if !c.moving && c.settle_until.is_none() {
@@ -220,6 +227,13 @@ impl Held<'_> {
     }
 }
 
+/// Starts a new render job: frames and counters of earlier jobs are no longer reported; the counters become those
+/// of `g` as it is now (just reset).
+fn new_job(shared: &Shared, g: &Slot) {
+    shared.job.fetch_add(1, Ordering::SeqCst);
+    *lock(&shared.live) = g.as_deref().map(live_of);
+}
+
 fn install(shared: &Shared, g: &mut Slot, r: Slot) {
     {
         let mut c = lock(&shared.ctl);
@@ -231,8 +245,8 @@ fn install(shared: &Shared, g: &mut Slot, r: Slot) {
     }
     shared.present.store(r.is_some(), Ordering::SeqCst);
     *lock(&shared.engine) = r.as_deref().map(|r| (r.device().to_string(), r.backend().to_string()));
-    *lock(&shared.live) = r.as_deref().map(live_of);
     *g = r;
+    new_job(shared, g);
 }
 
 /// Replaces a failed GPU renderer by the CPU path tracer on the same scene, remembering a device failure for the
@@ -300,7 +314,8 @@ fn live_of(r: &dyn PreviewRenderer) -> Live {
 fn store_frame(shared: &Shared, r: &mut dyn PreviewRenderer) -> Result<()> {
     let image = r.develop(None)?;
     let serial = shared.serial.fetch_add(1, Ordering::SeqCst) as u64 + 1;
-    *lock(&shared.frame) = Some(Frame { image: Arc::new(image), samples: r.stats().samples, serial });
+    let job = shared.job.load(Ordering::SeqCst);
+    *lock(&shared.frame) = Some(Frame { image: Arc::new(image), samples: r.stats().samples, serial, job });
     *lock(&shared.live) = Some(live_of(r));
     Ok(())
 }
@@ -531,6 +546,7 @@ impl RenderControl {
             wake: Condvar::new(),
             frame: Mutex::new(None),
             serial: AtomicUsize::new(0),
+            job: AtomicU64::new(0),
             error: Mutex::new(None),
             build: Mutex::new(None),
             building: AtomicBool::new(false),
@@ -694,9 +710,10 @@ impl RenderControl {
             let settling = c.settle_until.is_some_and(|t| t > Moment::now());
             (c.running, c.converged, c.target, c.moving, c.scale, settling, c.budget, c.adaptive)
         };
-        let frame = lock(&self.shared.frame).clone();
-        let live = self.try_stats();
         let preparing = self.building();
+        let job = self.job();
+        let frame = self.frame();
+        let live = if preparing { None } else { self.try_stats() };
         let has = frame.is_some() || live.is_some() || preparing || self.shared.pending.load(Ordering::SeqCst) > 0;
         let samples = live.map(|s| s.samples).or(frame.as_ref().map(|f| f.samples)).unwrap_or(0);
         let (width, height) =
@@ -710,7 +727,13 @@ impl RenderControl {
         } else {
             RenderState::Idle
         };
-        Status { state, samples, target, width, height, live, moving, settling, scale, budget, adaptive, preparing }
+        Status { state, samples, target, width, height, live, moving, settling, scale, budget, adaptive, preparing, job }
+    }
+
+    /// The current render job: it moves whenever the film restarts from nothing (a new renderer, an edit or camera
+    /// move that resets every pixel, a changed preview size). Statistics and frames always belong to this job.
+    pub fn job(&self) -> u64 {
+        self.shared.job.load(Ordering::SeqCst)
     }
 
     fn try_stats(&self) -> Option<Live> {
@@ -720,9 +743,14 @@ impl RenderControl {
         g.as_deref().map(live_of)
     }
 
-    /// The latest developed frame.
+    /// The latest developed frame of the current job; `None` until the job has developed one (and while a new
+    /// renderer is being made).
     pub fn frame(&self) -> Option<Frame> {
-        lock(&self.shared.frame).clone()
+        if self.building() {
+            return None;
+        }
+        let job = self.job();
+        lock(&self.shared.frame).clone().filter(|f| f.job == job)
     }
 
     /// Forgets the kept frame (new document).

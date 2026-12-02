@@ -300,6 +300,9 @@ mod native {
             Some((bytes, ext)) => st.kept.keep_source(bytes, &ext).is_ok(),
             None => false,
         };
+        if kept {
+            st.note_sources();
+        }
         let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
         reply["name"] = json!("file.import");
         reply["report"] = json!({

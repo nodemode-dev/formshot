@@ -125,6 +125,12 @@ impl State {
         }
     }
 
+    pub(crate) fn note_sources(&mut self) {
+        if let Some(j) = self.journal.as_mut() {
+            j.keep_sources(&self.kept.preserved.sources);
+        }
+    }
+
     fn note_barrier(&mut self) {
         if let Some(j) = self.journal.as_mut() {
             j.barrier(&self.editor);
@@ -337,7 +343,7 @@ impl Engine {
             j.close();
         }
         let Some(root) = root else { return Ok(None) };
-        let j = CrashJournal::start(root, &st.editor, &st.kept.textures, st.path.as_deref());
+        let j = CrashJournal::start(root, &st.editor, &st.kept, st.path.as_deref());
         if let Some(e) = j.error() {
             return Err(EngineError::File(format!("the crash journal could not start: {e}")));
         }
@@ -566,7 +572,7 @@ impl Engine {
         st.path = path;
         st.kept = Project { document: Document::default(), ..kept };
         if let Some(j) = st.journal.as_mut() {
-            j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+            j.restart(&st.editor, &st.kept, st.path.as_deref());
         }
         st.revision += 1;
         st.content += 1;
@@ -728,7 +734,7 @@ impl Engine {
                 st.path = Some(path.clone());
                 if st.editor.history().group_depth() == 0 {
                     if let Some(j) = st.journal.as_mut() {
-                        j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+                        j.restart(&st.editor, &st.kept, st.path.as_deref());
                     }
                 }
                 st.revision += 1;
@@ -838,7 +844,7 @@ impl Engine {
                     fsh_format::RecoveryStrategy::Snapshot { slot } => json!({"kind": "snapshot", "slot": slot}),
                 };
                 let path = crashed.project.clone().map(PathBuf::from);
-                let kept = Project { textures: rec.textures, ..Project::default() };
+                let kept = Project { textures: rec.textures, preserved: fsh_format::Preserved { sources: rec.sources, ..Default::default() }, ..Project::default() };
                 let commands = crashed.commands;
                 self.install_editor(st, rec.editor, path, kept);
                 self.render.clear_frame();

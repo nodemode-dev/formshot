@@ -1,4 +1,4 @@
-use fsh_format::{Project, Session};
+use fsh_format::{Preserved, Project, Session};
 use fsh_scene::{Editor, Outcome};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -15,14 +15,19 @@ pub(crate) struct CrashJournal {
 }
 
 impl CrashJournal {
-    pub(crate) fn start(root: PathBuf, editor: &Editor, textures: &BTreeMap<String, Vec<u8>>, project: Option<&Path>) -> Self {
+    pub(crate) fn start(root: PathBuf, editor: &Editor, kept: &Project, project: Option<&Path>) -> Self {
         let mut j = Self { root, session: None, error: None, last_snapshot: 0 };
-        j.open(editor, textures, project);
+        j.open(editor, kept, project);
         j
     }
 
-    fn open(&mut self, editor: &Editor, textures: &BTreeMap<String, Vec<u8>>, project: Option<&Path>) {
-        let base = Project { document: editor.document().clone(), textures: textures.clone(), ..Default::default() };
+    fn open(&mut self, editor: &Editor, kept: &Project, project: Option<&Path>) {
+        let base = Project {
+            document: editor.document().clone(),
+            textures: kept.textures.clone(),
+            preserved: Preserved { sources: kept.preserved.sources.clone(), ..Default::default() },
+            ..Default::default()
+        };
         match Session::start(&self.root, &base, project) {
             Ok(s) => {
                 self.session = Some(s);
@@ -37,11 +42,19 @@ impl CrashJournal {
     }
 
     /// Ends the current session cleanly and starts a new one on the editor's document (new, open, save, recover).
-    pub(crate) fn restart(&mut self, editor: &Editor, textures: &BTreeMap<String, Vec<u8>>, project: Option<&Path>) {
+    pub(crate) fn restart(&mut self, editor: &Editor, kept: &Project, project: Option<&Path>) {
         if let Some(s) = self.session.take() {
             let _ = s.close();
         }
-        self.open(editor, textures, project);
+        self.open(editor, kept, project);
+    }
+
+    /// Copies newly kept CAD sources into the session folder so a recovery restores them.
+    pub(crate) fn keep_sources(&mut self, sources: &BTreeMap<String, Vec<u8>>) {
+        let Some(s) = self.session.as_mut() else { return };
+        if let Err(e) = s.keep_sources(sources) {
+            self.error = Some(format!("a kept source could not be copied into the crash journal: {e}"));
+        }
     }
 
     pub(crate) fn root(&self) -> &Path {

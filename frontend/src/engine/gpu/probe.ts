@@ -1,11 +1,17 @@
 import { t } from '../../i18n';
+import { getCommand } from '../../shell/registry';
 import { loadEngine, packagePresent, type WasmEngine } from './wasm';
 
 export type GpuPreference = 'auto' | 'force' | 'off';
+export type ViewportEngineChoice = 'auto' | 'window' | 'streamed';
 
 export const PREF_KEY = 'formshot.gpuview';
+export const ENGINE_KEY = 'formshot.viewportEngine';
+const FAILED_KEY = 'formshot.viewportEngine.failed';
 const SIDE_KEY = 'formshot.gpuview.maxSide';
+const GUARD_KEY = 'formshot.viewportEngine.guardMs';
 const DEFAULT_MAX_SIDE = 1280;
+const DEFAULT_GUARD_MS = 45000;
 
 export interface Refusal { kind: 'feature' | 'limit'; code: string; message: string }
 
@@ -21,10 +27,41 @@ interface GpuAdapterInfoLike { vendor?: string; architecture?: string; device?: 
 interface GpuAdapterLike { info?: GpuAdapterInfoLike; requestAdapterInfo?: () => Promise<GpuAdapterInfoLike> }
 interface GpuLike { requestAdapter(opts?: Record<string, unknown>): Promise<GpuAdapterLike | null> }
 
+function stored(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function choiceOf(raw: unknown): ViewportEngineChoice | null {
+  if (raw === 'auto' || raw === 'window' || raw === 'streamed') return raw;
+  if (raw === 'force') return 'window';
+  if (raw === 'off') return 'streamed';
+  return null;
+}
+
+export function viewportEngineChoice(): ViewportEngineChoice {
+  const url = choiceOf(new URLSearchParams(window.location.search).get('gpuview'));
+  if (url) return url;
+  let setting: unknown;
+  try { setting = getCommand('settings.get')?.run({ key: ENGINE_KEY }); } catch { setting = undefined; }
+  return choiceOf(setting) ?? choiceOf(stored(ENGINE_KEY)) ?? choiceOf(stored(PREF_KEY)) ?? 'auto';
+}
+
 export function preference(): GpuPreference {
-  const url = new URLSearchParams(window.location.search).get('gpuview');
-  const raw = url ?? (() => { try { return localStorage.getItem(PREF_KEY); } catch { return null; } })();
-  return raw === 'force' || raw === 'off' ? raw : 'auto';
+  const c = viewportEngineChoice();
+  return c === 'window' ? 'force' : c === 'streamed' ? 'off' : 'auto';
+}
+
+export function guardMs(): number {
+  const v = Number(stored(GUARD_KEY));
+  return Number.isFinite(v) && v >= 1000 ? Math.min(600000, Math.floor(v)) : DEFAULT_GUARD_MS;
+}
+
+export function failedEarlier(): string | null {
+  try { return sessionStorage.getItem(FAILED_KEY); } catch { return null; }
+}
+
+export function rememberFailure(reason: string): void {
+  try { sessionStorage.setItem(FAILED_KEY, reason || 'failed'); } catch { return; }
 }
 
 export function maxSide(): number {
@@ -59,6 +96,8 @@ async function run(): Promise<ProbeResult> {
   const fail = (reason: string, engine: WasmEngine | null = null, adapter = '', refusals: Refusal[] = []): ProbeResult => ({ ok: false, reason, engine, adapter, refusals });
   const pref = preference();
   if (pref === 'off') return fail(t('WebGPU in the window is turned off'));
+  const earlier = failedEarlier();
+  if (earlier && pref !== 'force') return fail(t('WebGPU in the window failed earlier in this session: {reason}', { reason: earlier }));
   const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
   if (!gpu) return fail(t('This window has no WebGPU (navigator.gpu is missing)'));
   let adapter: GpuAdapterLike | null = null;

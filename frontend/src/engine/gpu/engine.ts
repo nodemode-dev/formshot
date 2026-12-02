@@ -2,7 +2,7 @@ import { events } from '../../shell/events';
 import { t } from '../../i18n';
 import { viewportEngines, type Regime, type ViewportCamera, type ViewportEngine, type ViewportStatus } from '../viewport-engine';
 import { ServiceMirror } from './mirror';
-import { maxSide, parseRefusals, preference, refusalText } from './probe';
+import { guardMs, maxSide, parseRefusals, preference, refusalText, rememberFailure } from './probe';
 import type { WasmEngine, WasmSession, WasmViewport } from './wasm';
 
 export const GPU_KIND = 'webgpu';
@@ -16,12 +16,35 @@ const DEBUG_HANDLE = '__formshotGpuview';
 
 const REGIMES: readonly Regime[] = ['moving', 'refining', 'settled'];
 
+const FIRST_PASS_POLL_MS = 100;
+
 interface RawStatus {
   samples?: number; target?: number; regime?: string; adapter?: string; resolution_scale?: number; frames?: number; error?: string | null;
+  passes?: number; in_flight?: number; last_pass_ms?: number;
 }
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+class Late extends Error {}
+
+function within<T>(work: Promise<T>, ms: number, late: () => string, abandon: (value: T) => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let done = false;
+    const timer = window.setTimeout(() => { done = true; reject(new Late(late())); }, Math.max(0, ms));
+    work.then((v) => {
+      if (done) { abandon(v); return; }
+      done = true;
+      window.clearTimeout(timer);
+      resolve(v);
+    }, (err: unknown) => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      reject(err instanceof Error ? err : new Error(String(err)));
+    });
+  });
 }
 
 export class GpuEngine implements ViewportEngine {
@@ -43,6 +66,8 @@ export class GpuEngine implements ViewportEngine {
   private syncing = false;
   private fallback: ViewportEngine | null = null;
   private lastPaint = 0;
+  private startup: { createMs: number; firstPassMs: number } | null = null;
+  private gpuStarted = false;
   private info: ViewportStatus;
   private readonly fns = new Set<() => void>();
 
@@ -61,7 +86,11 @@ export class GpuEngine implements ViewportEngine {
   }
 
   rawStatus(): string {
-    return this.viewport ? this.viewport.status() : JSON.stringify({ fallback: this.fallbackReason || null });
+    const extra = { startup_ms: this.startup, mirror: this.mirror ? { mode: this.mirror.mode, bytes: this.mirror.bytes, notes: this.mirror.notes } : null };
+    if (!this.viewport) return JSON.stringify({ fallback: this.fallbackReason || null, ...extra });
+    let s: Record<string, unknown> = {};
+    try { s = JSON.parse(this.viewport.status()) as Record<string, unknown>; } catch { s = {}; }
+    return JSON.stringify({ ...s, ...extra });
   }
 
   private blank(state: ViewportStatus['state'], msg = ''): ViewportStatus {
@@ -199,7 +228,18 @@ export class GpuEngine implements ViewportEngine {
     this.applyCamera();
     if (!this.canvas) throw new Error(t('The viewport gave the GPU engine no canvas'));
     this.fit();
-    const viewport = await this.engine.create_viewport(this.canvas, session.scene(), maxSide());
+    const limit = guardMs();
+    const begun = performance.now();
+    this.gpuStarted = true;
+    const late = (): string => t('The GPU path tracer did not start within {seconds} s; the window shows streamed frames', { seconds: Math.round(limit / 1000) });
+    let viewport: WasmViewport;
+    try {
+      viewport = await within(this.engine.create_viewport(this.canvas, session.scene(), maxSide()), limit, late, (v) => { try { v.free(); } catch { return; } });
+    } catch (err) {
+      if (err instanceof Late) throw err;
+      throw new Error(t('The GPU path tracer could not start: {reason}', { reason: message(err) }));
+    }
+    const created = performance.now();
     if (this.fallback) { viewport.free(); return; }
     this.viewport = viewport;
     const refusals = parseRefusals(viewport.refusals());
@@ -210,7 +250,24 @@ export class GpuEngine implements ViewportEngine {
     this.fit();
     if (!this.wanted) { viewport.stop(); this.set(this.blank('suspended')); return; }
     this.loop();
+    await within(this.firstPass(), limit - (created - begun), late, () => undefined);
+    if (this.fallback) return;
+    this.startup = { createMs: Math.round(created - begun), firstPassMs: Math.round(performance.now() - created) };
     this.schedulePoll(POLL_MS);
+  }
+
+  private firstPass(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const check = (): void => {
+        if (this.fallback || !this.viewport) { reject(new Error(this.fallbackReason || t('WebGPU in the window is not available'))); return; }
+        let s: RawStatus = {};
+        try { s = JSON.parse(this.viewport.status()) as RawStatus; } catch { s = {}; }
+        if (s.error) { reject(new Error(s.error)); return; }
+        if ((s.passes ?? 0) >= 1 && (s.last_pass_ms ?? 0) > 0) { resolve(); return; }
+        window.setTimeout(check, FIRST_PASS_POLL_MS);
+      };
+      check();
+    });
   }
 
   private halt(): void {
@@ -283,6 +340,7 @@ export class GpuEngine implements ViewportEngine {
     this.halt();
     window.clearTimeout(this.stillTimer);
     this.fallbackReason = reason;
+    if (this.gpuStarted) rememberFailure(reason);
     try { this.viewport?.free(); } catch { this.viewport = null; }
     this.viewport = null;
     const provider = viewportEngines().find((p) => p.kind === STREAMED);

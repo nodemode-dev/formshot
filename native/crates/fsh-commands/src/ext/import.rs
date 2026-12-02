@@ -70,6 +70,7 @@ fn reimport_schema() -> Value {
 fn probe_schema() -> Value {
     let mut p = serde_json::Map::new();
     p.insert("path".into(), json!({"type": "string", "description": "Model file to read"}));
+    p.insert("worker".into(), json!({"type": "boolean", "default": true, "description": "STEP and IGES: also open the file with the CAD worker (bodies, groups, colours, size; a few seconds); false answers from the file's header alone"}));
     object(p, &["path"])
 }
 
@@ -103,7 +104,6 @@ fn object(props: serde_json::Map<String, Value>, required: &[&str]) -> Value {
 pub(crate) fn file_import_schema() -> Value {
     object(options::properties(), &["path"])
 }
-
 /// `file.import` (and `file.open` of a model): reads the options, imports now, one undo step.
 pub(crate) fn import_now(engine: &Engine, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
     let a = ImportArgs::parse(args, frame)?;
@@ -137,7 +137,7 @@ pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     jobs::pump(engine, st);
     Some(match name {
         "file.reimport" => crate::view::node_list(st.editor.document(), args).and_then(|nodes| reimport::reimport(engine, st, nodes)),
-        "import.probe" => need_path(args, name).and_then(|p| probe::probe(&p)),
+        "import.probe" => need_path(args, name).and_then(|p| if super::cad::is_cad(&p) { super::cad::probe(&p, args) } else { probe::probe(&p) }),
         "import.start" => start(st, args),
         "import.status" => jobs::status(st, job_of(args)),
         "import.cancel" => job_of(args).ok_or_else(|| EngineError::args("import.cancel needs job")).and_then(|j| jobs::cancel(st, j)),

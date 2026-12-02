@@ -87,6 +87,12 @@ pub(crate) fn import(engine: &Engine, st: &mut State, path: &Path, args: &Value,
 
 pub(crate) use native::Prepared;
 
+/// `import.probe` for a STEP or IGES file: what the file's header says, then what the worker's open says (bodies,
+/// groups, colours, size) without tessellating; `worker: false` skips the worker.
+pub(crate) fn probe(path: &Path, args: &Value) -> Result<Value> {
+    native::probe(path, get_bool(args, "worker").unwrap_or(true))
+}
+
 /// Reads and cleans a STEP or IGES file off the session (an import job's thread); progress and cancel go through
 /// `watch`, and cancel stops the worker.
 pub(crate) fn prepare(path: &Path, args: &Value, watch: &Watch) -> Result<Prepared> {
@@ -153,6 +159,10 @@ mod native {
 
     pub(super) fn quality_of(args: &Value, key: &str) -> Result<Quality> {
         Quality::from_json(opt(args, key).unwrap_or(&Value::Null)).map_err(|m| EngineError::args(format!("{key}: {m}")))
+    }
+
+    pub(super) fn probe(path: &Path, use_worker: bool) -> Result<Value> {
+        fsh_cad::probe(path, &ReadOptions::default(), use_worker, &Watch::new()).map_err(cad_error)
     }
 
     pub(super) fn read_cad(path: &Path, quality: &Value, watch: &Watch) -> fsh_io::Result<RawScene> {
@@ -639,6 +649,13 @@ mod native {
     }
 
     pub(crate) struct Prepared;
+
+    pub(super) fn probe(path: &Path, _use_worker: bool) -> Result<Value> {
+        let bytes = std::fs::metadata(path).map_err(|e| crate::error::EngineError::File(format!("{}: {e}", path.display())))?.len();
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let format = if matches!(ext.as_str(), "iges" | "igs") { "iges" } else { "step" };
+        Ok(json!({"path": path.to_string_lossy(), "bytes": bytes, "format": format, "warnings": [], "cad": {"worker": false, "reason": NO_WORKER}}))
+    }
 
     pub(super) fn prepare(_path: &Path, _args: &Value, _watch: &Watch) -> Result<Prepared> {
         Err(IoError::Unsupported(NO_WORKER.into()).into())

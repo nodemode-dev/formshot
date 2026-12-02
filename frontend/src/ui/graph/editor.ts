@@ -15,7 +15,8 @@ import {
   cloneNode, converts, emptyGraph, graphJson, graphSig, inputSpec, linkKey, materialInputType, MAX_NODES, newNode, nextId, OUTPUT_NODE, outputKey,
   outputType, parseGraph, removeNodes, type Catalogue, type GLink, type GNode, type Graph, type SocketType, type SocketValue,
 } from './model';
-import { GraphSource, type TextureInfo } from './source';
+import { pickImage } from './images';
+import { baseName, GraphSource, type MaterialData, type TextureInfo } from './source';
 import { StatusLine } from './status';
 import { NodeView, OutputView, shapeOf, type NodeHost } from './views';
 import { EditorWindow } from './window';
@@ -23,6 +24,9 @@ import { EditorWindow } from './window';
 interface Session { view: View; out: Point }
 
 const PREVIEW_SIZE = 96;
+const FOLLOW_DELAY_MS = 120;
+const QUIET = /^(scene\.(summary|meshes|mesh_data)|material\.(preview_maps|node_kinds|types|program)|render\.|view\.|camera\.|selection\.|app\.|file\.snapshot|history\.(barrier|begin_group|end_group))/;
+const OUTSIDE_EVENTS = ['agent.activity', 'scene.changed', 'document.changed', 'history.changed', 'resync', 'hello'];
 
 export class GraphEditor implements NodeHost {
   readonly win: EditorWindow;
@@ -48,6 +52,8 @@ export class GraphEditor implements NodeHost {
   private goodSig = '';
   private failed = false;
   private previewToken = 0;
+  private readTimer: number | undefined;
+  private reading = false;
 
   constructor(readonly ws: Workspace) {
     this.win = new EditorWindow(ws.ctx.slots.overlayRoot);
@@ -62,6 +68,8 @@ export class GraphEditor implements NodeHost {
     this.win.root.addEventListener('keyup', (e) => { if (e.key === ' ') this.space(false); });
     window.addEventListener('blur', () => this.space(false));
     this.win.onClose = () => { this.space(false); this.menu.close(false); this.help.close(false); this.remember(); };
+    ws.client.onDispatch((n) => { if (!this.committer.own.has(n.args) && !QUIET.test(n.name)) this.dirty(); });
+    for (const type of OUTSIDE_EVENTS) ws.ctx.events.on(type, () => this.dirty());
   }
 
   private tools(): void {
@@ -277,7 +285,70 @@ export class GraphEditor implements NodeHost {
     return (n && inputSpec(this.cat, n, socket)?.ty) ?? 'float';
   }
 
-  addImage(node: number): void { void node; }
+  addImage(node: number): void { void this.addImageTo(node); }
+
+  private async addImageTo(node: number): Promise<void> {
+    let path: string | null;
+    try { path = await pickImage(); } catch (err) { this.ws.ctx.toast(err instanceof Error ? err.message : String(err), 'error'); return; }
+    if (!path || !this.graph.nodes.has(node)) return;
+    const label = t('Add an image to a node');
+    try {
+      if (this.ws.client.has('history.begin_group')) void this.committer.run('history.begin_group', { label }).catch(() => undefined);
+      const reply = await this.committer.run('texture.add', { texture: { path, role: 'other', uv_set: 0, colour_space: null } }) as { created?: unknown[] } | null;
+      const key = Array.isArray(reply?.created) ? reply?.created[0] : undefined;
+      const n = this.graph.nodes.get(node);
+      if (key === undefined || !n) throw new Error(t('The engine did not add the image.'));
+      this.textureList = [...this.textureList.filter((x) => x.key !== String(key)), { key: String(key), path, name: baseName(path) }].sort((a, b) => Number(a.key) - Number(b.key));
+      for (const v of this.views.values()) v.refreshTextures();
+      n.settings.texture = Number(key);
+      this.views.get(node)?.update(n);
+      this.finish();
+    } catch (err) {
+      this.ws.ctx.toast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      if (this.ws.client.has('history.end_group')) void this.committer.run('history.end_group', {}).catch(() => undefined);
+    }
+  }
+
+  private dirty(): void {
+    if (!this.win.open || !this.material) return;
+    window.clearTimeout(this.readTimer);
+    this.readTimer = window.setTimeout(() => { void this.follow(); }, FOLLOW_DELAY_MS);
+  }
+
+  private async follow(): Promise<void> {
+    const material = this.material;
+    if (!material || !this.win.open) return;
+    if (this.reading || this.committer.busy || this.interaction?.active) { this.dirty(); return; }
+    this.reading = true;
+    const before = this.committer.count;
+    let data: MaterialData;
+    try {
+      data = await this.source.read(material);
+    } catch (err) {
+      this.reading = false;
+      if (this.material !== material) return;
+      const gone = !(this.ws.client.summary?.materials ?? []).some((m) => String(m.key) === material);
+      if (gone) { this.win.close(); this.ws.ctx.toast(t('The material was removed, so the node editor closed.')); }
+      else this.ws.client.message(err instanceof Error ? err.message : String(err), 'error');
+      return;
+    }
+    this.reading = false;
+    if (this.material !== material) return;
+    if (this.committer.count !== before || this.committer.busy || this.interaction?.active) { this.dirty(); return; }
+    if (data.name) this.win.setTitle(t('Node editor: {name}', { name: data.name }));
+    const texSig = (l: TextureInfo[]): string => l.map((x) => `${x.key}=${x.path}`).join('|');
+    if (texSig(data.textures) !== texSig(this.textureList)) {
+      this.textureList = data.textures;
+      for (const v of this.views.values()) v.refreshTextures();
+    }
+    const sig = graphSig(data.graph);
+    if (sig === this.goodSig) return;
+    const keep = new Set([...this.selection].filter((id) => id === OUTPUT_NODE || data.graph.nodes.has(id)));
+    this.adopt(data.graph);
+    this.select(keep);
+    this.refreshPreview();
+  }
 
   select(ids: ReadonlySet<number>): void {
     for (const [id, v] of this.views) v.setSelected(ids.has(id));

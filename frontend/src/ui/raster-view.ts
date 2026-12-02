@@ -1,5 +1,7 @@
+import { qualityOf, STATUS_COMMAND } from '../engine/devices';
+import { closePreview, MaterialSource, PREVIEW_DEFAULT, PREVIEW_SIZES } from '../engine/raster/materials';
 import { RasterRenderer, type RasterMode } from '../engine/raster/renderer';
-import { MeshSource, type RasterInstance } from '../engine/raster/scene-data';
+import { MeshSource, type MaterialInfo, type RasterInstance } from '../engine/raster/scene-data';
 import { SceneGraph } from '../engine/scene-graph';
 import type { Vec3 } from '../engine/types';
 import { onTheme } from '../shell/themes';
@@ -29,6 +31,19 @@ export function cssColor(host: Element, name: string, fallback: Vec3): Vec3 {
   return p.length >= 3 && p.slice(0, 3).every(Number.isFinite) ? [p[0] / 255, p[1] / 255, p[2] / 255] : fallback;
 }
 
+const SKY_TINT: Vec3 = [0.9, 0.97, 1.1];
+
+export function environmentTint(env: unknown): Vec3 {
+  const e = env && typeof env === 'object' ? env as Record<string, unknown> : {};
+  let c: Vec3 = [1, 1, 1];
+  const u = e.uniform_colour;
+  if (e.source === 'uniform' && Array.isArray(u) && u.length >= 3 && u.slice(0, 3).every((x) => typeof x === 'number' && Number.isFinite(x))) c = [u[0], u[1], u[2]];
+  else if (e.source === 'sky') c = SKY_TINT;
+  const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  if (!(lum > 1e-4)) return [1, 1, 1];
+  return c.map((x) => Math.min(2, Math.max(0, x / lum))) as Vec3;
+}
+
 export class RasterView {
   readonly renderer: RasterRenderer;
   readonly source: MeshSource;
@@ -44,11 +59,20 @@ export class RasterView {
   private holding = false;
   private outlineSig = '';
   lightsMissing = 0;
+  readonly materials: MaterialSource;
+  pendingMaterials = 0;
+  previewSize = PREVIEW_DEFAULT;
+  private mode: RasterMode = 'solid';
+  private materialList: MaterialInfo[] = [];
+  private readonly wantedMaterial = new Map<string, number>();
+  private qualityAt = 0;
   private readonly fns = new Set<() => void>();
 
   constructor(private readonly ws: Workspace, readonly canvas: HTMLCanvasElement, private readonly camera: ViewCamera) {
     this.renderer = new RasterRenderer(canvas);
     this.source = new MeshSource((name, args) => ws.client.dispatch(name, args), (name) => ws.client.has(name));
+    this.materials = new MaterialSource((name, args) => ws.client.dispatch(name, args), (name) => ws.client.has(name));
+    this.renderer.onRestore(() => { void this.syncMaterials(); });
     if (!this.renderer.gl || this.renderer.error) { this.state = 'unsupported'; this.message = this.renderer.error; }
     camera.onChange(() => this.renderer.setCamera(camera.raster()));
     this.renderer.setCamera(camera.raster());
@@ -60,7 +84,60 @@ export class RasterView {
 
   get usable(): boolean { return this.state === 'ready' || (this.state === 'loading' && this.instances.length > 0); }
 
-  setMode(mode: RasterMode): void { this.renderer.setMode(mode); }
+  setMode(mode: RasterMode): void {
+    this.mode = mode;
+    this.renderer.setMode(mode);
+    if (mode === 'material') void this.syncMaterials();
+  }
+
+  setPreviewSize(size: number): void {
+    const s = Math.min(512, Math.max(16, Math.round(size)));
+    if (s === this.previewSize) return;
+    this.previewSize = s;
+    if (this.mode === 'material') void this.syncMaterials();
+  }
+
+  private async refreshQuality(): Promise<void> {
+    const client = this.ws.client;
+    if (!client.has(STATUS_COMMAND) || performance.now() - this.qualityAt < 5000) return;
+    this.qualityAt = performance.now();
+    try {
+      const raw = await client.dispatch(STATUS_COMMAND, {}) as Record<string, unknown> | null;
+      const o = (raw && typeof raw.result === 'object' && raw.result ? raw.result : raw) as Record<string, unknown> | null;
+      const q = qualityOf(o?.budget_ms);
+      this.previewSize = q ? PREVIEW_SIZES[q] : PREVIEW_DEFAULT;
+    } catch {
+      this.previewSize = PREVIEW_DEFAULT;
+    }
+  }
+
+  private async syncMaterials(): Promise<void> {
+    if (this.mode !== 'material' || !this.materials.available() || !this.renderer.ready) return;
+    this.renderer.setEnvironmentTint(environmentTint(this.ws.client.summary?.environment));
+    await this.refreshQuality();
+    const used = new Set(this.instances.map((i) => i.material).filter((k): k is string => k !== null));
+    const size = this.previewSize;
+    const wanted = this.materialList.filter((m) => used.has(m.key) && !this.renderer.hasMaterial(m.key, m.revision, size)
+      && this.wantedMaterial.get(m.key) !== m.revision * 1024 + size && !this.materials.failure(m.key, m.revision, size));
+    if (!wanted.length) return;
+    this.pendingMaterials += wanted.length;
+    this.emit();
+    await Promise.all(wanted.map(async (m) => {
+      const ticket = m.revision * 1024 + size;
+      this.wantedMaterial.set(m.key, ticket);
+      try {
+        const maps = await this.materials.maps(m.key, m.revision, size);
+        if (this.wantedMaterial.get(m.key) === ticket) this.renderer.setMaterial(maps);
+        else closePreview(maps);
+      } catch {
+        this.renderer.invalidate();
+      } finally {
+        if (this.wantedMaterial.get(m.key) === ticket) this.wantedMaterial.delete(m.key);
+        this.pendingMaterials--;
+        this.emit();
+      }
+    }));
+  }
 
   setSize(width: number, height: number, dpr: number): void {
     this.renderer.setSize(width * dpr, height * dpr);
@@ -107,6 +184,11 @@ export class RasterView {
       this.renderer.setInstances(this.instances);
       this.renderer.keepMeshes(new Set(scene.meshes.map((m) => m.key)));
       this.source.forget(new Set(scene.meshes.map((m) => m.key)));
+      this.materialList = scene.materials ?? [];
+      const materialKeys = new Set(this.materialList.map((m) => m.key));
+      this.renderer.keepMaterials(materialKeys);
+      this.materials.forget(materialKeys);
+      void this.syncMaterials();
       this.select();
       const wanted = scene.meshes.filter((m) => !this.renderer.hasMesh(m.key, m.revision));
       this.pendingMeshes = wanted.length;

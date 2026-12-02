@@ -261,6 +261,7 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
   let listed = ws.canRun(LIST);
   const catalogue = (): void => {
     const has = ws.canRun(LIST);
+    if (!has && state.shelf !== 'project' && problem !== ws.why(LIST)) { problem = ws.why(LIST); show(); }
     if (has === listed) return;
     listed = has;
     void load();

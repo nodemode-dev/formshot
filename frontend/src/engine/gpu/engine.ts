@@ -11,6 +11,8 @@ const POLL_MS = 600;
 const STILL_MS = 200;
 const STATUS_MS = 150;
 const MAX_DPR = 2;
+const DEBUG_PARAM = 'gpuview-debug';
+const DEBUG_HANDLE = '__formshotGpuview';
 
 const REGIMES: readonly Regime[] = ['moving', 'refining', 'settled'];
 
@@ -46,6 +48,20 @@ export class GpuEngine implements ViewportEngine {
 
   constructor(private readonly engine: WasmEngine, private readonly adapterName: string) {
     this.info = this.blank('idle');
+    if (new URLSearchParams(window.location.search).has(DEBUG_PARAM)) (window as unknown as Record<string, unknown>)[DEBUG_HANDLE] = this;
+  }
+
+  async picture(): Promise<ImageData | null> {
+    const v = this.viewport;
+    if (!v) return null;
+    const [w, h] = v.picture_size();
+    if (!w || !h) return null;
+    const bytes = await v.read_picture();
+    return new ImageData(new Uint8ClampedArray(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength), w, h);
+  }
+
+  rawStatus(): string {
+    return this.viewport ? this.viewport.status() : JSON.stringify({ fallback: this.fallbackReason || null });
   }
 
   private blank(state: ViewportStatus['state'], msg = ''): ViewportStatus {

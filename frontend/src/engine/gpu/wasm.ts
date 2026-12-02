@@ -30,6 +30,8 @@ export interface WasmViewport {
   resume(): void;
   refusals(): string;
   status(): string;
+  read_picture(): Promise<Uint8Array>;
+  picture_size(): Uint32Array;
   free(): void;
 }
 

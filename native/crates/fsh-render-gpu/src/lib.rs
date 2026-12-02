@@ -1,6 +1,7 @@
 //! FormShot GPU path tracer on wgpu (Vulkan, Metal, Direct3D 12, GL and WebGPU): adapter choice, flat scene
 //! buffers, accumulation, WGSL modules and the engine API shaped like fsh-render-cpu's.
 
+mod accum;
 mod context;
 mod env;
 mod error;
@@ -14,6 +15,7 @@ mod sky;
 #[cfg(feature = "validate")]
 pub mod validate;
 
+pub use accum::{film_layout_entries, rows_per_band, Accumulator, GpuFramebuffer};
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
 pub use env::{build_environment, EnvTables};
 pub use error::{GpuError, Result};

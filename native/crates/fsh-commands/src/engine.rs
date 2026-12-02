@@ -207,7 +207,15 @@ fn load_env_image(path: &str) -> std::result::Result<EnvImage, String> {
                 .collect();
             EnvImage::new(p.width, p.height, pixels).map_err(|e| e.to_string())
         }
-        _ => Err(format!("environment image {path} is not a Radiance .hdr file (the only HDRI format read so far)")),
+        Some(fsh_io::PictureFormat::Exr) => {
+            let d = fsh_io::decode_image(path, &bytes).map_err(|e| e.to_string())?;
+            let fsh_io::ImagePixels::RgbaF32(v) = d.pixels else {
+                return Err(format!("environment image {path} does not hold float pixels"));
+            };
+            let pixels = v.as_chunks::<4>().0.iter().map(|p| Rgb::from_linear_srgb([p[0], p[1], p[2]])).collect();
+            EnvImage::new(d.width, d.height, pixels).map_err(|e| e.to_string())
+        }
+        _ => Err(format!("environment image {path} is not a Radiance .hdr or OpenEXR file")),
     }
 }
 

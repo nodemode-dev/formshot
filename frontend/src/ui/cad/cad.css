@@ -53,3 +53,17 @@
 .fsh-cad-offer-btn[data-hidden] { visibility: hidden; }
 .fsh-cad-offer-bar { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; visibility: hidden; }
 .fsh-cad-offer.is-running .fsh-cad-offer-bar { visibility: visible; }
+
+.fsh-cad-dialog { width: min(520px, calc(100vw - 48px)); }
+.fsh-cad-retess { display: grid; gap: var(--space-2); color: var(--text-primary); font-size: var(--fs-12); }
+.fsh-cad-scope { display: grid; gap: 0; margin: 0; padding: 0; border: 0; }
+.fsh-cad-scope legend { margin-bottom: var(--space-1); padding: 0; }
+.fsh-cad-scope-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); height: var(--ctl-md); cursor: pointer; }
+.fsh-cad-scope-row input { margin: 0; accent-color: var(--accent-color); }
+.fsh-cad-scope-row:has(input:disabled) { color: var(--text-muted); cursor: default; }
+.fsh-cad-scope-count { min-width: 10ch; color: var(--text-muted); text-align: right; }
+.fsh-cad-scope-why { height: 1.5em; margin: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cad-now { margin-bottom: var(--space-2); }
+.fsh-cad-estimate { height: 1.5em; margin: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cad-progress.is-indeterminate .fsh-cad-fill { width: 30%; transform: none; animation: fsh-cad-slide calc(var(--dur-slow) * 3) ease-in-out infinite; }
+@keyframes fsh-cad-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }

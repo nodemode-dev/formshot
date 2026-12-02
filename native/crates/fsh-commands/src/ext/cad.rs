@@ -498,6 +498,11 @@ mod native {
                     let out = st.editor.dispatch(name, a)?;
                     st.note(&out);
                 }
+                let children: Vec<u64> = st.editor.document().node(t.id).map(|n| n.children.iter().map(|c| c.raw()).collect()).unwrap_or_default();
+                if !children.is_empty() {
+                    let out = st.editor.dispatch("scene.reparent", json!({"ids": children, "parent": new_id, "keep_world": false}))?;
+                    st.note(&out);
+                }
                 let out = st.editor.execute(Command::Remove(NodeList { ids: vec![t.id] }))?;
                 st.note(&out);
                 replaced.push(json!({"old": t.id.raw().to_string(), "new": new_id.to_string(), "name": t.node.name}));

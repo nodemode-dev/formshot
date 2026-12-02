@@ -117,7 +117,7 @@ export class NodeView extends BaseView {
   private readonly rgba = new Map<string, number[]>();
   private ramp: RampControl | null = null;
   private texture: HTMLSelectElement | null = null;
-  private texturesSig = '';
+  private texturesSig: string | null = null;
 
   constructor(private readonly host: NodeHost, node: GNode) {
     const spec = host.cat.byId.get(node.kind);
@@ -150,7 +150,7 @@ export class NodeView extends BaseView {
     if (tex) {
       const v = node.settings.texture;
       const want = v === null || v === undefined ? '' : String(v);
-      if (tex.value !== want && document.activeElement !== tex) tex.value = want;
+      if (tex.value !== want) tex.value = want;
     }
   }
 

@@ -9,7 +9,7 @@ let route: Promise<boolean> | null = null;
 
 function hasRoute(): Promise<boolean> {
   if (!route) {
-    route = fetch(api.url(ROUTE), { method: 'GET', cache: 'no-store' }).then((r) => r.status !== 404).catch(() => false);
+    route = fetch(api.url(ROUTE), { method: 'POST', body: new FormData(), cache: 'no-store' }).then((r) => r.status !== 404 && r.status !== 405).catch(() => false);
     route.then((ok) => { if (!ok) route = null; }).catch(() => undefined);
   }
   return route;

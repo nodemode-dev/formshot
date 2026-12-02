@@ -21,9 +21,28 @@ mod binding {
 
     #[pymethods]
     impl Session {
+        /// A session; `journal` (or $FORMSHOT_JOURNAL_DIR) is the folder its crash journal is kept under, as the
+        /// formshot-engine dispatch process keeps it.
         #[new]
-        fn new() -> Self {
-            Session { engine: Engine::new() }
+        #[pyo3(signature = (journal=None))]
+        fn new(journal: Option<String>) -> Self {
+            let engine = Engine::new();
+            let root = journal.filter(|j| !j.is_empty()).or_else(|| std::env::var("FORMSHOT_JOURNAL_DIR").ok().filter(|v| !v.is_empty()));
+            if let Some(root) = root {
+                if let Err(e) = engine.set_journal_root(Some(root.into())) {
+                    eprintln!("fsh_py: {e}");
+                }
+            }
+            Session { engine }
+        }
+
+        /// Starts the crash journal under `root` (None stops and deletes it); returns the session folder.
+        #[pyo3(signature = (root=None))]
+        fn set_journal_root(&self, py: Python<'_>, root: Option<String>) -> PyResult<Option<String>> {
+            let engine = &self.engine;
+            py.allow_threads(|| engine.set_journal_root(root.map(Into::into)))
+                .map(|d| d.map(|p| p.to_string_lossy().into_owned()))
+                .map_err(|e| PyRuntimeError::new_err(e.to_string()))
         }
 
         /// Runs a command; returns the JSON reply, raises RuntimeError with the engine's message on refusal.

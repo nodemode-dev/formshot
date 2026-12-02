@@ -74,7 +74,7 @@ pub(crate) fn apply(engine: &Engine, st: &mut State, args: &Value) -> Result<Val
         let key = match existing {
             Some(k) => k,
             None => {
-                let out = st.editor.execute(Command::MaterialCreate(MaterialCreate { key: None, material, type_id: None, name: None }))?;
+                let out = st.editor.execute(Command::MaterialCreate(MaterialCreate { key: None, material: Box::new(material), type_id: None, name: None }))?;
                 st.note(&out);
                 MaterialKey(*out.created.first().ok_or_else(|| EngineError::state("material.create made no material"))?)
             }

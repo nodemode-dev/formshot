@@ -135,7 +135,7 @@ fn enum_of(values: &[&str], desc: &str) -> Value {
 /// Schema properties shared by `file.import` and `import.start`.
 pub(crate) fn properties() -> Map<String, Value> {
     let mut p = Map::new();
-    p.insert("path".into(), json!({"type": "string", "description": "Model file: glb, gltf, obj, stl, ply (3mf, fbx, step, iges where the readers support them)"}));
+    p.insert("path".into(), json!({"type": "string", "description": "Model file: glb, gltf, obj, stl, ply, 3mf, fbx, or step, stp, iges, igs through the CAD worker"}));
     p.insert("name".into(), json!({"type": "string", "description": "Name for the imported group (the original file name)"}));
     p.insert("units".into(), enum_of(UNITS, "Unit the file is in; auto takes what the file declares, else a guess from its size"));
     p.insert("up_axis".into(), enum_of(UP_AXES, "Axis that points up in the file; auto takes what the file declares, else y"));
@@ -150,8 +150,8 @@ pub(crate) fn properties() -> Map<String, Value> {
             "oneOf": [
                 {"type": "string", "enum": CAD_QUALITIES},
                 {"type": "object", "properties": {
-                    "chord": {"type": "number", "exclusiveMinimum": 0, "description": "Largest distance between the surface and its triangles, in metres"},
-                    "angle": {"type": "number", "exclusiveMinimum": 0, "description": "Largest angle between neighbouring triangle normals, in degrees"}
+                    "chord": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.1, "description": "Largest distance between the surface and its triangles, as a fraction of the model's bounding-box diagonal"},
+                    "angle": {"type": "number", "minimum": 1, "maximum": 90, "description": "Largest angle between neighbouring triangle normals, in degrees"}
                 }, "required": ["chord", "angle"]}
             ]
         }),

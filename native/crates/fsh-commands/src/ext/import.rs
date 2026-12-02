@@ -104,6 +104,19 @@ fn object(props: serde_json::Map<String, Value>, required: &[&str]) -> Value {
 pub(crate) fn file_import_schema() -> Value {
     object(options::properties(), &["path"])
 }
+
+/// The `file.open` argument schema: a project, or a model opened as a new document with the import options (the
+/// camera is always framed, so `frame` is not one of them).
+pub(crate) fn file_open_schema() -> Value {
+    let mut p = options::properties();
+    p.remove("frame");
+    p.insert(
+        "path".into(),
+        json!({"type": "string", "description": "A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, step, stp, iges, igs) opened as a new document; the other options apply to a model only"}),
+    );
+    object(p, &["path"])
+}
+
 /// `file.import` (and `file.open` of a model): reads the options, imports now, one undo step.
 pub(crate) fn import_now(engine: &Engine, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
     let a = ImportArgs::parse(args, frame)?;

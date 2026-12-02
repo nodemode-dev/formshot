@@ -83,6 +83,18 @@ FormSurface's start-up check (native dialog) plus FormFabric's `check_for_update
 - logged: v0.2.0 · 2026-12-02
 An original placeholder: a dark rounded square with a light lens ring and a six-blade aperture, drawn with Pillow by a script outside the repo. `icon.icns` and `icon.ico` are Pillow's output, checked only with `file`.
 
+### tauri.conf.json · the material library as a bundle resource
+- refers-to: tauri.conf.json :: bundle.resources; native/crates/fsh-commands/src/ext/library/locate.rs; backend/app/routers/library.py :: bundled_library
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`"../assets/library/materials": "library/materials"` in `bundle.resources` ships the 249 presets and their index with the app. The engine looks for them where Tauri's `resource_dir` puts resources (`../Resources/library` on macOS, beside the program on Windows, `../lib/FormShot/library`, `$APPDIR/usr/lib/FormShot/library` or `/usr/lib/FormShot/library` on Linux). In the desktop app the engine runs inside the frozen service or unpacked by PyInstaller into a temporary folder, so the service sets `FORMSHOT_LIBRARY` from `sys.executable` when frozen; the shell could also pass `FORMSHOT_LIBRARY` (`resource_dir` plus `library`) to the sidecar, which is optional. Not run: no desktop bundle was built; the places were checked with hand-made folder trees only.
+
+### src/main.rs · hand-offs and the opened-file list
+- refers-to: src/main.rs :: OPENABLE_EXTS, open_paths, take_pending_opens
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+No file association or URL scheme was added for the family hand-offs: FormPortal and the family apps start an app with the file path as its argument, and FormShot already queues `.fshot .glb .gltf .obj .stl .ply` launch arguments as `formshot://open-paths`, while GoF folders and FormSurface exports are watched by the service and held for consent. The window now listens to `formshot://open-paths` and drains `take_pending_opens` (frontend/src/ui/import/desktop.ts), which nothing did before. `OPENABLE_EXTS` was not changed, so 3MF, FBX, STEP and IGES files and folders given by the system are dropped here although the window would accept them; adding the extensions is the remaining one-line change.
+
 ## Verification
 
 ### (shell) · what ran

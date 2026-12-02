@@ -45,13 +45,16 @@ pub const ARRIVES_IN: &str = "P3 GPU tracer";
 /// What the GPU engine does not do yet or has not been shown to do, each with the plan phase it belongs to.
 pub fn refusals() -> Vec<&'static str> {
     vec![
-        "no bytecode material interpreter: materials are parameter records (P3 GPU tracer)",
+        "material programs (textures, procedurals, graphs, labels) run in a WGSL interpreter; a program that fails its \
+         check or names a procedural without a WGSL port is refused (material_program) and renders on the CPU \
+         (P7 Materials)",
+        "texture footprints follow one ray cone per path (no curvature spread at bounces), so mip choices after a \
+         bounce are approximate (P7 Materials)",
         "hardware ray-query traversal has run only on a software Vulkan implementation, never on ray-tracing hardware; \
          the software BVH traversal is the fallback everywhere (P3 GPU tracer)",
         "no ray queries in WebAssembly: WebGPU offers none, so the browser engine always uses the software traversal \
          (P4 Live viewport)",
         "the megakernel has not run in a browser here: software WebGPU runs out of memory compiling it (P4 Live viewport)",
-        "no GPU node-graph materials (P7 Materials)",
         "no GPU denoiser (P12 Denoise)",
         "no GPU nested media, subsurface, volumes or spectral mode (P15 Advanced transport)",
     ]

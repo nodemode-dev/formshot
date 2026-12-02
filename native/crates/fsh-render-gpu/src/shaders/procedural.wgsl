@@ -288,6 +288,49 @@ fn proc_voronoi(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u
     return vec4<f32>(proc_lerp(mean, d, t));
 }
 
+const PROC_TAU: f32 = 6.28318530717958647692;
+const PROC_PI: f32 = 3.14159265358979323846;
+const PROC_CHECKER_OFFSET: f32 = 1.0e-4;
+
+fn proc_checker(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let scale = proc_num(proc_arg(args, count, 1u).x);
+    let p = proc_position(v, scale);
+    let i = vec3<i32>(floor(p + vec3<f32>(PROC_CHECKER_OFFSET)));
+    let parity = (i.x + i.y + i.z) & 1;
+    let pick = select(0.0, 1.0, parity == 0);
+    let fac = proc_lerp(0.5, pick, proc_aa(proc_footprint(v) * abs(scale)));
+    if (output == 1u) {
+        return vec4<f32>(fac);
+    }
+    return proc_mix3(proc_arg(args, count, 3u), proc_arg(args, count, 2u), fac);
+}
+
+fn proc_gradient(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let p = proc_position(v, 1.0);
+    let w = proc_footprint(v);
+    let kind = proc_mode(proc_arg(args, count, 1u).y, 3u);
+    var value = clamp(p.x, 0.0, 1.0);
+    if (kind == 1u) {
+        let x = clamp(p.x, 0.0, 1.0);
+        value = x * x;
+    } else if (kind == 2u) {
+        let r = sqrt(p.x * p.x + p.y * p.y);
+        value = 0.5;
+        if (r > 0.0) {
+            let angle = atan2(p.y, p.x) / PROC_TAU + 0.5;
+            value = proc_lerp(0.5, angle, proc_aa(w / (PROC_TAU * r)));
+        }
+    } else if (kind == 3u) {
+        value = max(1.0 - sqrt(p.x * p.x + p.y * p.y + p.z * p.z), 0.0);
+    }
+    if (output == 1u) {
+        return vec4<f32>(value, value, value, 1.0);
+    }
+    return vec4<f32>(value);
+}
+
 fn proc_neutral(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
     return vec4<f32>(0.5, 0.5, 0.5, 1.0);
 }
@@ -302,6 +345,12 @@ fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>,
         }
         case 2u: {
             return proc_voronoi(output, args, count);
+        }
+        case 3u: {
+            return proc_checker(output, args, count);
+        }
+        case 4u: {
+            return proc_gradient(output, args, count);
         }
         default: {
             return proc_neutral(kind, output, args, count);

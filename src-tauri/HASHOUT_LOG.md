@@ -93,7 +93,7 @@ An original placeholder: a dark rounded square with a light lens ring and a six-
 - refers-to: src/main.rs :: OPENABLE_EXTS, open_paths, take_pending_opens
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
-No file association or URL scheme was added for the family hand-offs: FormPortal and the family apps start an app with the file path as its argument, and FormShot already queues `.fshot .glb .gltf .obj .stl .ply` launch arguments as `formshot://open-paths`, while GoF folders and FormSurface exports are watched by the service and held for consent. The window now listens to `formshot://open-paths` and drains `take_pending_opens` (frontend/src/ui/import/desktop.ts), which nothing did before. `OPENABLE_EXTS` was not changed, so 3MF, FBX, STEP and IGES files and folders given by the system are dropped here although the window would accept them; adding the extensions is the remaining one-line change.
+No file association or URL scheme was added for the family hand-offs: FormPortal and the family apps start an app with the file path as its argument, and FormShot already queues `.fshot .glb .gltf .obj .stl .ply` launch arguments as `formshot://open-paths`, while GoF folders and FormSurface exports are watched by the service and held for consent. The window now listens to `formshot://open-paths` and drains `take_pending_opens` (frontend/src/ui/import/desktop.ts), which nothing did before. `OPENABLE_EXTS` now lists `fshot glb gltf obj stl ply 3mf fbx step stp iges igs`, so every import format given by the system reaches the window; folders still do not (the filter keeps files with those extensions), so a GoF or FormSurface folder given at launch is not routed to `handoff.inspect`.
 
 ## Verification
 

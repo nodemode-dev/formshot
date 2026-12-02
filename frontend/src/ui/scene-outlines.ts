@@ -22,37 +22,54 @@ function line(out: number[], m: Mat4, a: Vec3, b: Vec3): void {
   out.push(...transformPoint(m, a), ...transformPoint(m, b));
 }
 
-function lightShape(out: number[], m: Mat4, light: Record<string, unknown>): void {
-  const shape = light.shape && typeof light.shape === 'object' ? light.shape as Record<string, unknown> : {};
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
+
+export interface LightOutline { kind: string; size: Record<string, unknown> }
+
+export function lightOutline(raw: Record<string, unknown>): LightOutline {
+  const nested = obj(obj(raw.light)?.shape) ?? {};
+  const kind = typeof raw.shape === 'string' ? raw.shape : typeof nested.kind === 'string' ? nested.kind : 'area_rect';
+  return { kind, size: obj(raw.size) ?? nested };
+}
+
+function lightShape(out: number[], m: Mat4, { kind, size }: LightOutline): void {
   const X: Vec3 = [1, 0, 0], Y: Vec3 = [0, 1, 0], Z: Vec3 = [0, 0, 1], O: Vec3 = [0, 0, 0];
-  switch (shape.kind) {
+  switch (kind) {
     case 'area_disc': {
-      const r = num(shape.radius, 0.25);
+      const r = num(size.radius, num(size.width, 0.5) / 2);
       circle(out, m, O, X, Y, r);
-      line(out, m, O, [0, 0, -r]);
+      line(out, m, O, [0, 0, -Math.max(r, 0.05)]);
       break;
     }
     case 'point': {
-      const r = Math.max(num(shape.radius, 0), 0.03);
+      const r = Math.max(num(size.radius, 0), 0.03);
       circle(out, m, O, X, Y, r); circle(out, m, O, X, Z, r); circle(out, m, O, Y, Z, r);
       break;
     }
     case 'spot': {
-      const d = 0.4;
-      const r = d * Math.tan(Math.min(num(shape.cone_angle, 0.8), 3) / 2);
+      const r0 = Math.max(num(size.radius, 0), 0.02);
+      const d = Math.max(0.4, r0 * 4);
+      const half = Math.min(num(size.cone_angle, 0.8), 3) / 2;
+      const r = r0 + d * Math.tan(half);
+      circle(out, m, O, X, Y, r0);
       circle(out, m, [0, 0, -d], X, Y, r);
-      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(out, m, O, [x * r, y * r, -d]);
+      const blend = Math.min(Math.max(num(size.blend, 0), 0), 1);
+      if (blend > 0.01) circle(out, m, [0, 0, -d], X, Y, r0 + d * Math.tan(half * (1 - blend)));
+      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(out, m, [x * r0, y * r0, 0], [x * r, y * r, -d]);
       break;
     }
     case 'sun': {
+      const len = 0.5;
+      const spread = len * Math.tan(Math.max(num(size.angular_diameter, 0.01), 0.01) / 2);
       circle(out, m, O, X, Y, 0.08);
-      line(out, m, O, [0, 0, -0.5]);
-      line(out, m, [0, 0, -0.5], [0.04, 0, -0.42]);
-      line(out, m, [0, 0, -0.5], [-0.04, 0, -0.42]);
+      circle(out, m, [0, 0, -len], X, Y, Math.max(spread, 0.005));
+      line(out, m, O, [0, 0, -len]);
+      line(out, m, [0, 0, -len], [0.04, 0, -len + 0.08]);
+      line(out, m, [0, 0, -len], [-0.04, 0, -len + 0.08]);
       break;
     }
     default: {
-      const w = num(shape.width, 1) / 2, h = num(shape.height, 1) / 2;
+      const w = num(size.width, 1) / 2, h = num(size.height, 1) / 2;
       const c: Vec3[] = [[-w, -h, 0], [w, -h, 0], [w, h, 0], [-w, h, 0]];
       for (let i = 0; i < 4; i++) line(out, m, c[i], c[(i + 1) % 4]);
       line(out, m, c[0], c[2]);
@@ -71,12 +88,21 @@ function cameraFrustum(out: number[], cam: Record<string, unknown>): void {
   if (length(right) < 1e-6) right = [1, 0, 0];
   const u = cross(right, fwd);
   const depth = Math.min(Math.max(length(sub(tg, p)) * 0.12, 0.08), 0.6);
-  const tanX = num(cam.sensor_width_mm, 36) / (2 * Math.max(num(cam.focal_length_mm, 50), 1e-3));
-  const hw = depth * tanX, hh = hw / 1.5;
+  const aspect = Math.max(num(cam.aspect, 1.5), 1e-3);
+  const tanX = typeof cam.fov_x === 'number' && cam.fov_x > 0 ? Math.tan(cam.fov_x / 2) : num(cam.sensor_width_mm, 36) / (2 * Math.max(num(cam.focal_length_mm, 50), 1e-3));
+  const tanY = typeof cam.fov_y === 'number' && cam.fov_y > 0 ? Math.tan(cam.fov_y / 2) : tanX / aspect;
+  const ortho = cam.projection === 'orthographic';
+  const ow = num(cam.ortho_width, num(cam.ortho_height, 2) * aspect) / 2, oh = num(cam.ortho_height, 2) / 2;
+  const hw = ortho ? ow : depth * tanX, hh = ortho ? oh : depth * tanY;
   const c = add(p, scale(fwd, depth));
   const corners: Vec3[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => add(c, add(scale(right, x * hw), scale(u, y * hh))));
   const I = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  for (let i = 0; i < 4; i++) { line(out, I, p, corners[i]); line(out, I, corners[i], corners[(i + 1) % 4]); }
+  for (let i = 0; i < 4; i++) {
+    const from = ortho ? sub(corners[i], scale(fwd, depth)) : p;
+    line(out, I, from, corners[i]);
+    line(out, I, corners[i], corners[(i + 1) % 4]);
+    if (ortho) line(out, I, from, sub(corners[(i + 1) % 4], scale(fwd, depth)));
+  }
   const top = add(c, scale(u, hh * 1.5));
   line(out, I, add(c, add(scale(right, -hw * 0.4), scale(u, hh * 1.1))), top);
   line(out, I, add(c, add(scale(right, hw * 0.4), scale(u, hh * 1.1))), top);
@@ -87,11 +113,10 @@ export function sceneOutlines(summary: SceneSummary | null, graph: SceneGraph): 
   const cams: number[] = [];
   let shown = 0, missing = 0;
   for (const n of summary?.nodes ?? []) {
-    if (n.kind !== 'light' || !n.visible) continue;
-    const light = n.raw.light && typeof n.raw.light === 'object' ? n.raw.light as Record<string, unknown> : {};
+    if (n.kind !== 'light' || !n.visible || n.raw.shown === false) continue;
     const w = graph.world(String(n.id));
     if (!w) { missing++; continue; }
-    lightShape(lights, w, light);
+    lightShape(lights, w, lightOutline(n.raw));
     shown++;
   }
   for (const c of summary?.cameras ?? []) if (c.active !== true) cameraFrustum(cams, c);

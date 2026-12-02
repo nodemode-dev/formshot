@@ -399,8 +399,10 @@ fn proc_brushed(args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f
     return vec4<f32>(clamp(0.5 + strength * (0.6 * a + 0.4 * b), 0.0, 1.0));
 }
 
-const PROC_GRAIN_ACROSS: f32 = 120.0;
-const PROC_GRAIN_ALONG: f32 = 3.75;
+const PROC_GRAIN_ACROSS: f32 = 6.0;
+const PROC_GRAIN_ALONG: f32 = 0.1875;
+const PROC_WOBBLE_ACROSS: f32 = 0.1;
+const PROC_WOBBLE_ALONG: f32 = 0.0125;
 const PROC_RING_MEAN: f32 = 0.25;
 
 fn proc_wood(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
@@ -411,14 +413,18 @@ fn proc_wood(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32)
     let seed = proc_seed(proc_arg(args, count, 6u).x);
     let fw = proc_footprint(v) * abs(scale);
     let p = proc_position(v, scale);
-    let wq = vec3<f32>(proc_coord(p.x * 2.0), proc_coord(p.y * 0.25), proc_coord(p.z * 2.0));
-    let wobble = proc_fractal(wq, seed, 2.0, 2.0, 0.5, fw * 2.0, false);
+    let wa = rings * PROC_WOBBLE_ACROSS;
+    let wl = rings * PROC_WOBBLE_ALONG;
+    let wq = vec3<f32>(proc_coord(p.x * wa), proc_coord(p.y * wl), proc_coord(p.z * wa));
+    let wobble = proc_fractal(wq, seed, 2.0, 2.0, 0.5, fw * wa, false);
     let r = sqrt(p.x * p.x + p.z * p.z);
     let t = r * rings + distortion * 2.0 * wobble;
     let s = t - floor(t);
-    let ring = proc_lerp(PROC_RING_MEAN, s * s * s, proc_aa(fw * rings * (1.0 + abs(distortion))));
-    let q = vec3<f32>(proc_coord(p.x * PROC_GRAIN_ACROSS), proc_coord(p.y * PROC_GRAIN_ALONG), proc_coord(p.z * PROC_GRAIN_ACROSS));
-    let grain = proc_perlin(q, proc_octave_seed(seed, 7u)) * proc_aa(fw * PROC_GRAIN_ACROSS);
+    let ring = proc_lerp(PROC_RING_MEAN, s * s * s, proc_aa(fw * rings * (1.0 + 0.3 * abs(distortion))));
+    let ga = rings * PROC_GRAIN_ACROSS;
+    let gl = rings * PROC_GRAIN_ALONG;
+    let q = vec3<f32>(proc_coord(p.x * ga), proc_coord(p.y * gl), proc_coord(p.z * ga));
+    let grain = proc_perlin(q, proc_octave_seed(seed, 7u)) * proc_aa(fw * ga);
     let value = clamp(0.85 * ring + 0.15 * (0.5 + grain), 0.0, 1.0);
     if (output == 1u) {
         return vec4<f32>(value);

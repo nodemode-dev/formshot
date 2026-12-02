@@ -10,6 +10,7 @@ pub mod layout;
 mod lights;
 mod pipeline;
 mod refusals;
+mod renderer;
 mod scene;
 pub mod shaders;
 mod sky;
@@ -24,6 +25,7 @@ pub use host::{build_materials, material_record, set_camera, set_settings, sobol
 pub use lights::{LampSpec, LightTable};
 pub use pipeline::{cache_file, CacheStatus, Kernel};
 pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
+pub use renderer::{GpuRenderer, RendererOptions, KERNEL_ENTRY};
 pub use scene::{scene_layout_entries, Changes, GpuScene};
 
 /// Plan phases still ahead of the GPU engine.

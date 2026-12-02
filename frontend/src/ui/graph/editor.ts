@@ -1,24 +1,38 @@
-import { setText } from '../../shell/dom';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
-import type { Catalogue, Graph } from './model';
+import { GraphCanvas, type Rect, type View } from './canvas';
+import { LinkLayer, type Point } from './links';
+import { linkKey, materialInputType, OUTPUT_NODE, outputKey, outputType, emptyGraph, type Catalogue, type GLink, type GNode, type Graph, type SocketValue } from './model';
 import { GraphSource, type TextureInfo } from './source';
+import { NodeView, OutputView, shapeOf, type NodeHost } from './views';
 import { EditorWindow } from './window';
 
-export class GraphEditor {
+interface Session { view: View; out: Point }
+
+export class GraphEditor implements NodeHost {
   readonly win: EditorWindow;
   readonly source: GraphSource;
   material: string | null = null;
-  cat: Catalogue | null = null;
-  graph: Graph | null = null;
-  textures: TextureInfo[] = [];
+  cat: Catalogue = { kinds: [], byId: new Map(), inputs: [] };
+  graph: Graph = emptyGraph();
+  canvas: GraphCanvas | null = null;
+  links: LinkLayer | null = null;
+  out: OutputView | null = null;
+  readonly views = new Map<number, NodeView>();
+  readonly selection = new Set<number>();
+  private textureList: TextureInfo[] = [];
+  private outPos: Point = [0, 0];
+  private readonly sessions = new Map<string, Session>();
   private opening = 0;
 
   constructor(readonly ws: Workspace) {
     this.win = new EditorWindow(ws.ctx.slots.overlayRoot);
     this.source = new GraphSource(ws);
     this.win.root.addEventListener('keydown', (e) => this.key(e));
+    this.win.onClose = () => this.remember();
   }
+
+  textures(): TextureInfo[] { return this.textureList; }
 
   async open(material: string): Promise<void> {
     const token = ++this.opening;
@@ -27,20 +41,164 @@ export class GraphEditor {
       const cat = await this.source.catalogue();
       const data = await this.source.read(material);
       if (token !== this.opening) return;
+      this.remember();
+      const fresh = this.material !== material || !this.canvas;
       this.cat = cat;
-      this.material = material;
-      this.graph = data.graph;
-      this.textures = data.textures;
       this.win.setTitle(data.name ? t('Node editor: {name}', { name: data.name }) : t('Node editor'));
-      setText(this.win.status, '');
       this.win.show();
+      this.ensureCanvas();
+      if (fresh) this.reset();
+      this.material = material;
+      this.textureList = data.textures;
+      this.apply(data.graph);
+      if (fresh) this.restore(material);
       this.focus();
     } catch (err) {
       this.ws.ctx.toast(t('The node editor could not open: {reason}', { reason: err instanceof Error ? err.message : String(err) }), 'error');
     }
   }
 
-  focus(): void { this.win.body.focus(); }
+  focus(): void { this.canvas?.host.focus({ preventScroll: true }); }
+
+  private ensureCanvas(): void {
+    if (this.canvas) return;
+    this.canvas = new GraphCanvas(this.win.body, t('Node canvas'));
+    this.links = new LinkLayer(this.canvas.links);
+    this.out = new OutputView(this.cat);
+    this.canvas.nodes.appendChild(this.out.el);
+    this.out.measure();
+  }
+
+  private reset(): void {
+    for (const v of this.views.values()) v.el.remove();
+    this.views.clear();
+    for (const k of this.links?.keys() ?? []) this.links?.remove(k);
+    this.selection.clear();
+    this.graph = emptyGraph();
+  }
+
+  private remember(): void {
+    if (this.material && this.canvas) this.sessions.set(this.material, { view: { ...this.canvas.view }, out: [...this.outPos] });
+  }
+
+  private restore(material: string): void {
+    const s = this.sessions.get(material);
+    if (s) {
+      this.outPos = [...s.out];
+      this.placeOutput();
+      this.canvas?.setView(s.view);
+      return;
+    }
+    const b = this.bounds(false);
+    this.outPos = b ? [Math.round(b.x + b.w + 96), Math.round(b.y)] : [240, -120];
+    this.placeOutput();
+    this.frameAll();
+  }
+
+  apply(next: Graph): void {
+    const g = next;
+    for (const [id, v] of [...this.views]) {
+      const n = g.nodes.get(id);
+      if (!n || v.shape !== shapeOf(n)) { v.el.remove(); this.views.delete(id); this.selection.delete(id); }
+    }
+    for (const n of g.nodes.values()) {
+      let v = this.views.get(n.id);
+      if (!v) {
+        v = new NodeView(this, n);
+        this.canvas?.nodes.insertBefore(v.el, this.out?.el ?? null);
+        v.place(n.position[0], n.position[1]);
+        v.measure();
+        this.views.set(n.id, v);
+      } else {
+        v.update(n);
+        v.place(n.position[0], n.position[1]);
+      }
+      v.setSelected(this.selection.has(n.id));
+    }
+    this.graph = g;
+    this.relinkAll();
+  }
+
+  private placeOutput(): void {
+    if (this.out?.place(this.outPos[0], this.outPos[1])) this.relinkAll();
+  }
+
+  socketPos(node: number, dir: 'in' | 'out', name: string): Point | null {
+    const v = node === OUTPUT_NODE ? this.out : this.views.get(node);
+    return v?.socketAt(dir, name) ?? null;
+  }
+
+  private nodeName(id: number): string {
+    const n = this.graph.nodes.get(id);
+    return n ? t(this.cat.byId.get(n.kind)?.label ?? n.kind) : '';
+  }
+
+  private drawLink(l: GLink): void {
+    const a = this.socketPos(l.from[0], 'out', l.from[1]);
+    const b = this.socketPos(l.to[0], 'in', l.to[1]);
+    const from = this.graph.nodes.get(l.from[0]);
+    if (!a || !b || !from) { this.links?.remove(linkKey(l)); return; }
+    this.links?.set(linkKey(l), a, b, outputType(this.cat, from, l.from[1]) ?? 'float');
+  }
+
+  private drawOutput(input: string, r: [number, string]): void {
+    const key = outputKey(input, r);
+    const a = this.socketPos(r[0], 'out', r[1]);
+    const b = this.socketPos(OUTPUT_NODE, 'in', input);
+    if (!a || !b) { this.links?.remove(key); return; }
+    this.links?.set(key, a, b, materialInputType(this.cat, input));
+  }
+
+  relinkAll(): void {
+    const want = new Set<string>();
+    for (const l of this.graph.links) { want.add(linkKey(l)); this.drawLink(l); }
+    for (const [input, r] of this.graph.outputs) { want.add(outputKey(input, r)); this.drawOutput(input, r); }
+    for (const k of this.links?.keys() ?? []) if (!want.has(k)) this.links?.remove(k);
+    this.markLinked();
+  }
+
+  relinkNodes(ids: ReadonlySet<number>): void {
+    for (const l of this.graph.links) if (ids.has(l.from[0]) || ids.has(l.to[0])) this.drawLink(l);
+    for (const [input, r] of this.graph.outputs) if (ids.has(r[0]) || ids.has(OUTPUT_NODE)) this.drawOutput(input, r);
+  }
+
+  private markLinked(): void {
+    const fed = new Map<string, string>();
+    for (const l of this.graph.links) fed.set(`${l.to[0]}:${l.to[1]}`, this.nodeName(l.from[0]));
+    for (const [id, v] of this.views) {
+      for (const s of v.sockets.values()) if (s.dir === 'in') v.setLinked(s.name, fed.has(`${id}:${s.name}`), fed.get(`${id}:${s.name}`) ?? '');
+    }
+    for (const i of this.cat.inputs) {
+      const r = this.graph.outputs.get(i.name);
+      this.out?.setLinked(i.name, r !== undefined, r ? this.nodeName(r[0]) : '');
+    }
+  }
+
+  bounds(withOutput = true): Rect | null {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (x: number, y: number, w: number, h: number): void => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); };
+    for (const v of this.views.values()) add(v.x, v.y, v.w, v.h);
+    if (withOutput && this.out) add(this.out.x, this.out.y, this.out.w, this.out.h);
+    return Number.isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  }
+
+  frameAll(): void { this.canvas?.frame(this.bounds(true)); }
+
+  editInput(node: number, socket: string, value: SocketValue, live: boolean): void {
+    const n = this.graph.nodes.get(node);
+    if (!n) return;
+    n.inputs[socket] = value;
+    void live;
+  }
+
+  editSetting(node: number, name: string, value: unknown, live: boolean): void {
+    const n: GNode | undefined = this.graph.nodes.get(node);
+    if (!n) return;
+    n.settings[name] = value;
+    void live;
+  }
+
+  addImage(node: number): void { void node; }
 
   private key(e: KeyboardEvent): void {
     if (e.key === 'Escape' && !e.defaultPrevented) {

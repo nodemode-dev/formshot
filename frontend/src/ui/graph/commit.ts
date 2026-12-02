@@ -4,13 +4,12 @@ import { frameLater } from '../context';
 export interface CommitResult { ok: boolean; error: string; graph: string }
 
 const SET = 'material.set_graph';
-const BEGIN = 'history.begin_group';
-const END = 'history.end_group';
+const BARRIER = 'history.barrier';
 const IDLE_MS = 2000;
 
 export class Committer {
   private chain: Promise<void> = Promise.resolve();
-  private grouping = false;
+  private merging = false;
   private pendingLive: Record<string, unknown> | null = null;
   private queued = 0;
   private sent = 0;
@@ -27,38 +26,36 @@ export class Committer {
 
   constructor(private readonly ws: Workspace, private readonly material: () => string | null) {}
 
-  get busy(): boolean { return this.queued > 0 || this.pendingLive !== null || this.grouping; }
-  get open(): boolean { return this.grouping; }
+  get busy(): boolean { return this.queued > 0 || this.pendingLive !== null || this.merging; }
+  get open(): boolean { return this.merging; }
   get count(): number { return this.sent; }
 
-  live(graph: Record<string, unknown>, label: string): void {
-    if (!this.ws.client.has(BEGIN)) return;
-    if (!this.grouping) {
-      this.grouping = true;
-      this.enqueue(BEGIN, { label });
-    }
+  live(graph: Record<string, unknown>): void {
+    this.merging = true;
     this.pendingLive = graph;
     this.flushLive();
     window.clearTimeout(this.idleTimer);
-    this.idleTimer = window.setTimeout(() => { if (this.grouping) this.onIdle?.(); }, IDLE_MS);
+    this.idleTimer = window.setTimeout(() => { if (this.merging) this.onIdle?.(); }, IDLE_MS);
   }
 
   commit(graph: Record<string, unknown>): void {
     window.clearTimeout(this.idleTimer);
     this.pendingLive = null;
-    this.send(graph, false);
-    if (this.grouping) {
-      this.grouping = false;
-      this.enqueue(END, {});
+    const merged = this.merging;
+    this.send(graph, false, merged);
+    if (merged) {
+      this.merging = false;
+      this.enqueue(BARRIER, {});
     }
   }
 
-  private send(graph: Record<string, unknown>, live: boolean): void {
+  private send(graph: Record<string, unknown>, live: boolean, merge = live): void {
     const key = this.material();
     if (!key) return;
     const text = JSON.stringify(graph);
     this.sent++;
-    this.enqueue(SET, { key, graph }, (ok, error) => this.onResult?.({ ok, error, graph: text }, live));
+    const args: Record<string, unknown> = merge ? { key, graph, merge: true } : { key, graph };
+    this.enqueue(SET, args, (ok, error) => this.onResult?.({ ok, error, graph: text }, live));
   }
 
   private enqueue(name: string, args: Record<string, unknown>, done?: (ok: boolean, error: string) => void): void {

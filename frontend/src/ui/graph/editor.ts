@@ -273,7 +273,7 @@ export class GraphEditor implements NodeHost {
     const n = this.graph.nodes.get(node);
     if (!n) return;
     n.inputs[socket] = value;
-    this.changed(live, t('Change a node value'));
+    this.changed(live);
   }
 
   editSetting(node: number, name: string, value: unknown, live: boolean): void {
@@ -288,7 +288,7 @@ export class GraphEditor implements NodeHost {
       for (const [k, r] of [...this.graph.outputs]) if (r[0] === node && ty && !converts(ty, materialInputType(this.cat, k))) this.graph.outputs.delete(k);
       this.apply(this.graph);
     } else if (name === 'interpolation') this.views.get(node)?.update(n);
-    this.changed(live, t('Change a node setting'));
+    this.changed(live);
   }
 
   inputType(node: number, socket: string): SocketType {
@@ -431,8 +431,8 @@ export class GraphEditor implements NodeHost {
     this.menu.show(t('Add a node'), items, clientX, clientY, (item) => { this.addNode(item.id, at); });
   }
 
-  changed(live: boolean, label: string): void {
-    if (live) { this.committer.live(graphJson(this.graph), label); return; }
+  changed(live: boolean): void {
+    if (live) { this.committer.live(graphJson(this.graph)); return; }
     this.finish();
   }
 

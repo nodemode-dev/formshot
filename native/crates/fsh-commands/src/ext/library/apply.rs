@@ -149,8 +149,13 @@ fn taken(slug: &str) -> bool {
 }
 
 fn text(v: &Value) -> String {
-    serde_json::to_string(v).unwrap_or_else(|_| "null".into())
+    match v {
+        Value::Array(a) => format!("[{}]", a.iter().map(text).collect::<Vec<_>>().join(", ")),
+        _ => serde_json::to_string(v).unwrap_or_else(|_| "null".into()),
+    }
 }
+
+const SOURCE_KEYS: [&str; 5] = ["kind", "reference", "urls", "notes", "authored"];
 
 /// The preset file text, keys in the format's order, two-space indent, newline at the end.
 fn preset_text(fields: &[(&str, Value)], params: &Map<String, Value>) -> String {
@@ -167,7 +172,7 @@ fn preset_text(fields: &[(&str, Value)], params: &Map<String, Value>) -> String 
                 out.push_str("\n  }");
             }
         } else if *k == "source" {
-            let lines: Vec<String> = v.as_object().map(|o| o.iter().map(|(sk, sv)| format!("    \"{sk}\": {}", text(sv))).collect()).unwrap_or_default();
+            let lines: Vec<String> = SOURCE_KEYS.iter().filter_map(|sk| v.get(*sk).map(|sv| format!("    \"{sk}\": {}", text(sv)))).collect();
             out.push_str("{\n");
             out.push_str(&lines.join(",\n"));
             out.push_str("\n  }");

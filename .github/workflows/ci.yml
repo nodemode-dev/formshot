@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, 'compile_v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -64,6 +64,7 @@ pub fn srgb_decode(v: f32) -> f32 {
 }
 
 /// CIE 1931 xy chromaticity of a blackbody at `kelvin` (Kim et al. cubic spline, clamped to 1667..25000 K).
+#[allow(clippy::excessive_precision)]
 pub fn planckian_xy(kelvin: f32) -> (f32, f32) {
     let t = 1000.0 / kelvin.clamp(1667.0, 25000.0);
     let (t2, t3) = (t * t, t * t * t);

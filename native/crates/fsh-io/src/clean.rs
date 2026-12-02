@@ -211,7 +211,7 @@ fn validate(scene: &mut RawScene, rep: &mut CleanReport, watch: &Watch) -> Resul
         let before = m.indices.len() / 3;
         let pos = &m.positions;
         let mut kept = Vec::with_capacity(m.indices.len());
-        for t in m.indices.chunks_exact(3) {
+        for t in m.indices.as_chunks::<3>().0 {
             let (a, b, c) = (t[0], t[1], t[2]);
             if a == b || b == c || a == c {
                 continue;
@@ -320,7 +320,7 @@ fn smooth_normals(m: &mut RawMesh, cos_limit: f32) {
     let tris = m.indices.len() / 3;
     let mut face = Vec::with_capacity(tris);
     let mut unit = Vec::with_capacity(tris);
-    for t in m.indices.chunks_exact(3) {
+    for t in m.indices.as_chunks::<3>().0 {
         let (a, b, c) = (m.positions[t[0] as usize], m.positions[t[1] as usize], m.positions[t[2] as usize]);
         let f = (b - a).cross(c - a);
         face.push(f);

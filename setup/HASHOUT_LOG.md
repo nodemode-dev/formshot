@@ -127,3 +127,15 @@ Jobs: frontend (npm ci, audit, `npm run typecheck`, build), engine (`./formshot 
 - kind: verification
 - logged: v0.2.0 · 2026-12-02
 Run: `bash -n` on every shell script, `py_compile`, `./formshot help`, `./formshot doctor`, `./formshot i18n check`, `./formshot mcp` against a live and a dead port, `./formshot notices --check`. Not run: install, engine build, check and wasm, render, freeze, desktop, build_app, any .bat (no Windows here), agents sync (it would build fsh-cli), CI. Later, with the hand-written THIRD-PARTY-NOTICES.txt of 0.2.0 (docs part), `notices --check` passed the Python, npm and runtime sections and reported the 17 native crates as "no longer ships", because fsh-cli did not yet depend on the other crates at that moment.
+
+### .github/workflows/ci.yml · a run by hand, and why main was red
+- refers-to: .github/workflows/ci.yml :: on
+- kind: decision
+- logged: v0.4.0 · 2026-12-02
+The triggers stay the family's (pushes to main and compile_v*, every pull request), plus `workflow_dispatch` as FormSurface has it, so a run can be started by hand on any branch when GitHub shows a pull request with no checks: `gh workflow run ci.yml -R nodemode-dev/formshot --ref <branch>`. That happened once, to pull request #2, and it was a GitHub fault, not the workflow. Separately, main had been red (3 of 5) since the 0.2.0 merge for two real reasons, fixed in the same change: the engine job's clippy (`-D warnings`) and the desktop-shell job's `cargo check --locked` with no Cargo.lock committed (native and src-tauri logs).
+
+### .github/workflows/ci.yml · the five jobs, run by hand
+- refers-to: .github/workflows/ci.yml :: frontend, engine, backend, desktop-shell, scripts
+- kind: verification
+- logged: v0.4.0 · 2026-12-02
+Each job's steps were run on Ubuntu 24.04 from a clean checkout, as the workflow writes them: frontend (npm ci, `npm audit --audit-level=low` with 0 vulnerabilities, typecheck, build), engine (`./formshot engine check`), backend (Python 3.12 venv, compileall, `import app.main`), desktop-shell (its apt packages, frontend build, sidecar placeholder, `cargo check --locked`, clippy `-D warnings`), scripts (`bash -n`, `py_compile`, the em dash and emoji scan over every tracked file): all pass. Not run: the workflow on GitHub itself.

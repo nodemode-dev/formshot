@@ -535,10 +535,8 @@ fn main() {
 
     app.run(|handle, event| match event {
         RunEvent::Exit => close_backend(handle),
-        RunEvent::ExitRequested { api, .. } => {
-            if ask_page_to_quit(handle) {
-                api.prevent_exit();
-            }
+        RunEvent::ExitRequested { api, .. } if ask_page_to_quit(handle) => {
+            api.prevent_exit();
         }
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {

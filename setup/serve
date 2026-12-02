@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+[ -f "$FSH_ROOT/frontend/dist/index.html" ] || "$FSH_ROOT/setup/build_frontend"
+fsh_venv
+cd "$FSH_ROOT/backend"
+export FSH_DIST="$FSH_ROOT/frontend/dist"
+fsh_say "serving http://127.0.0.1:${FSH_PORT:-8300}"
+exec uvicorn app.main:app --host 127.0.0.1 --port "${FSH_PORT:-8300}"

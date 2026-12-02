@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/polypropylene-natural",
+  "name": "Polypropylene, natural translucent",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.8908, 0.8802, 0.8033],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.35,
+    "specular_ior": 1.49,
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.8908, 0.8802, 0.8033],
+    "subsurface_radius": 0.003,
+    "subsurface_radius_scale": [1.0, 1.0, 0.9]
+  },
+  "tags": ["polymer", "satin", "white", "translucent", "subsurface", "packaging"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Unpigmented semicrystalline polyolefin: light scatters in the crystallites, so it glows milky. Modelled with subsurface: colour sRGB #f4f1e6, mean free path 3 mm (authored so a 2 mm wall looks translucent but not clear), slightly shorter in blue. Roughness 0.35 authored. specular_ior 1.49: authored typical value for isotactic polypropylene (quoted 1.47 to 1.50).",
+    "authored": ["base_color", "specular_roughness", "specular_ior", "subsurface_color", "subsurface_radius", "subsurface_radius_scale"]
+  },
+  "licence": "Apache-2.0"
+}

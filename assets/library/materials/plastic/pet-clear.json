@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/pet-clear",
+  "name": "PET, clear",
+  "category": "Plastic",
+  "type": "plastic_clear",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.01,
+    "specular_ior": 1.5693,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 27.9,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0
+  },
+  "tags": ["polymer", "transparent", "clear", "gloss", "packaging"],
+  "source": {
+    "kind": "published",
+    "reference": "X. Zhang, J. Qiu, X. Li, J. Zhao, L. Liu. Complex refractive indices measurements of polymers in visible and near-infrared bands. Appl. Opt. 59, 2337-2344 (2020) (0.4-2 µm); X. Zhang, J. Qiu, J. Zhao, X. Li, L. Liu. Complex refractive indices measurements of polymers in infrared bands. J. Quant. Spectrosc. Radiat. Transf. 252, 107063 (2020) (2-20 µm); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C10H8O4)n%20-%20polyethylene%20terephthalate/nk/Zhang.yml"],
+    "notes": "Transparent plastic. specular_ior 1.5693 is the measured n at 587.6 nm; the Abbe number is (nd - 1)/(nF - nC) from the same data, stored with dispersion off (scale 0) since plastics show little fire; turn the scale to 1 for optics. Roughness 0.01 authored: optically polished sheet or moulding.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

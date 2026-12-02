@@ -342,6 +342,14 @@ fn schema(name: &str) -> Value {
             &["id", "key"],
         ),
         "scene.set_pivot" => obj(vec![("id", key("Node")), ("pivot", opt(triple("Local pivot, null clears")))], &["id"]),
+        "scene.set_part_mesh" => obj(
+            vec![
+                ("id", key("Part")),
+                ("mesh", key("Existing mesh the part shows from now on (add it first with mesh.add)")),
+                ("remove_unused", json!({"type": "boolean", "default": true, "description": "Remove the old mesh when no other part uses it"})),
+            ],
+            &["id", "mesh"],
+        ),
         "scene.set_light" => patch_node(light_schema()),
         "scene.set_cutaway" => patch_node(cutaway_schema()),
         "scene.reparent" => obj(

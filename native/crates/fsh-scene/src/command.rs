@@ -276,6 +276,21 @@ pub struct SetPivot {
     pub pivot: Option<Vec3>,
 }
 
+/// `scene.set_part_mesh` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetPartMesh {
+    /// Part.
+    #[serde(with = "ser::key")]
+    pub id: NodeId,
+    /// Mesh the part shows from now on.
+    #[serde(with = "ser::key")]
+    pub mesh: MeshKey,
+    /// Remove the part's previous mesh when no other part uses it any more.
+    #[serde(default = "yes")]
+    pub remove_unused: bool,
+}
+
 /// Arguments that patch one node's block (light or cutaway).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -592,6 +607,7 @@ commands! {
     SetPartColour(SetPartColour) = "scene.set_part_colour", Region, "Set or clear the per-part colour that materials may read.";
     SetMetadata(SetMetadata) = "scene.set_metadata", None, "Set or delete one metadata field on a node.";
     SetPivot(SetPivot) = "scene.set_pivot", None, "Set or clear a node's gizmo pivot (local space).";
+    SetPartMesh(SetPartMesh) = "scene.set_part_mesh", Full, "Make a part show another existing mesh in place, keeping its id, name, material, transform and metadata; its old mesh is removed when nothing else uses it.";
     SetLight(PatchNode) = "scene.set_light", Region, "Change a light node's settings; give only the fields to change.";
     SetCutaway(PatchNode) = "scene.set_cutaway", Full, "Change a cutaway node's settings; give only the fields to change.";
     Reparent(Reparent) = "scene.reparent", Full, "Move nodes under another parent (or to the root), keeping their world placement by default.";
@@ -987,6 +1003,23 @@ impl Command {
                 }
                 tx.node_mut(a.id)?.pivot = a.pivot;
                 Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::SetPartMesh(a) => {
+                editable(tx.doc, a.id)?;
+                let NodeKind::Part { mesh: old, material } = tx.doc.get_node(a.id)?.kind else {
+                    return Err(SceneError::WrongKind { node: a.id, expected: "part" });
+                };
+                if tx.doc.mesh(a.mesh).is_none() {
+                    return Err(SceneError::UnknownMesh(a.mesh));
+                }
+                if old == a.mesh {
+                    return Ok(Applied::at(ChangeLevel::None));
+                }
+                tx.node_mut(a.id)?.kind = NodeKind::Part { mesh: a.mesh, material };
+                if a.remove_unused && tx.doc.mesh(old).is_some() && tx.doc.parts_using_mesh(old).is_empty() {
+                    tx.set_mesh(old, None);
+                }
+                Ok(Applied::at(ChangeLevel::Full))
             }
             Command::SetLight(a) => {
                 editable(tx.doc, a.id)?;

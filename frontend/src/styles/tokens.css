@@ -1,0 +1,200 @@
+:root {
+  color-scheme: dark;
+  --bg: #111111;
+  --surface: #17151b;
+  --surface-2: #222127;
+  --surface-3: #34333a;
+  --border: #2a2a2a;
+  --text: #f7f7f7;
+  --text-muted: #a4a4a4;
+  --text-faint: #717072;
+  --canvas-bg: #1c1b1d;
+  --accent: #f97316;
+  --accent-intensity: 1;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-contrast: #000000;
+  --danger: #ef4444;
+  --ok: #22c55e;
+  --warn: #fbbf24;
+
+  --surface-0: var(--bg);
+  --surface-1: color-mix(in srgb, var(--bg-primary) 55%, var(--bg-tertiary));
+  --surface-raised: color-mix(in srgb, var(--bg-node) 70%, var(--text-primary) 8%);
+  --surface-field: var(--bg-input);
+  --bg-primary: var(--bg);
+  --bg-secondary: var(--surface);
+  --bg-tertiary: var(--surface-2);
+  --bg-node: color-mix(in srgb, var(--bg) 60%, var(--surface-2));
+  --bg-input: var(--surface-2);
+  --bg-hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --bg-scrim: rgba(8, 6, 14, 0.45);
+  --group-head: color-mix(in srgb, var(--bg) 30%, #000);
+  --line-0: color-mix(in srgb, var(--bg-primary) 55%, #000);
+  --line-1: var(--border);
+  --line-2: var(--border-light);
+  --line-3: color-mix(in srgb, var(--surface-3) 75%, var(--text-faint));
+  --border-color: var(--border);
+  --border-light: var(--surface-3);
+  --border-soft: rgba(255, 255, 255, 0.08);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-muted);
+  --text-on-accent: #fff;
+  --text-on-cta: #000;
+  --cta-bg: #ffffff;
+  --cta-bg-hover: #f2f2f2;
+  --cta-text: #000000;
+
+  --accent-color: var(--accent);
+  --accent-color-dim: color-mix(in srgb, var(--accent-color) 20%, transparent);
+  --accent-color-hover: color-mix(in srgb, var(--accent) 82%, #ffffff);
+  --accent-line: color-mix(in srgb, var(--accent-color) calc(48% * var(--accent-intensity)), var(--border-light));
+  --accent-glow: color-mix(in srgb, var(--accent) calc(30% * var(--accent-intensity)), var(--bg-node));
+  --accent-ink: color-mix(in srgb, var(--accent) calc(80% * var(--accent-intensity)), var(--text));
+  --accent-wash: color-mix(in srgb, var(--accent) calc(10% * var(--accent-intensity)), transparent);
+  --accent-tint: color-mix(in srgb, var(--accent) 6%, transparent);
+  --accent-tint-strong: color-mix(in srgb, var(--accent) 10%, transparent);
+  --brand-orange: #f97316;
+  --ok-soft: #86efac;
+  --danger-soft: #f87171;
+  --danger-text: #fca5a5;
+  --success-fill: #059669;
+  --success-fill-hover: #047857;
+  --danger-fill: #dc2626;
+  --danger-fill-hover: #b91c1c;
+
+  --glass-bg: color-mix(in srgb, var(--bg-node) 82%, transparent);
+  --glass-border: color-mix(in srgb, var(--text) 16%, transparent);
+  --glass-highlight: color-mix(in srgb, var(--text) 12%, transparent);
+  --glass-filter: blur(40px) saturate(1.8);
+  --glass-shadow: 0 22px 56px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --ease-glass: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --shadow-window: 0 24px 60px rgba(0, 0, 0, 0.6);
+
+  --space-0: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-pill: 999px;
+
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "JetBrains Mono", monospace;
+  --font-ui: var(--font);
+  --font-mono: var(--mono);
+  --fs-9: 9px;
+  --fs-10: 10px;
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-18: 18px;
+  --fs-24: 24px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --lh-tight: 1.2;
+  --lh: 1.4;
+
+  --ctl-sm: 24px;
+  --ctl-md: 28px;
+  --ctl: 32px;
+  --ctl-lg: 36px;
+  --ctl-xl: 40px;
+  --icon: 18px;
+  --icon-sm: 14px;
+  --icon-lg: 20px;
+
+  --dur-fast: 150ms;
+  --dur: 250ms;
+  --dur-slow: 400ms;
+  --transition-fast: var(--dur-fast) ease;
+  --transition-normal: var(--dur) ease;
+
+  --bar-h: 44px;
+  --status-h: 28px;
+  --fsh-topbar-h: var(--bar-h);
+  --fsh-status-h: var(--status-h);
+  --fsh-library-w: var(--fsh-library-open-w, 280px);
+  --fsh-library-min: 220px;
+  --fsh-library-max: 480px;
+  --fsh-rail-w: 44px;
+  --fsh-inspector-w: var(--fsh-inspector-open-w, 320px);
+  --fsh-inspector-min: 260px;
+  --fsh-inspector-max: 520px;
+  --fsh-dock-h: 0px;
+  --fsh-dock-w: 0px;
+  --traffic-w: 0px;
+
+  --z-base: 0;
+  --z-raised: 5;
+  --z-viewport-overlay: 10;
+  --z-panel: 20;
+  --z-dock: 25;
+  --z-topbar: 30;
+  --z-popover: 40;
+  --z-home: 60;
+  --z-overlay-root: 100;
+  --z-menu: 110;
+  --z-modal: 120;
+  --z-tooltip: 130;
+  --z-toast: 140;
+  --z-drag: 150;
+}
+
+:root.theme-light {
+  --group-head: var(--surface-2);
+  --cta-bg: var(--text);
+  --cta-bg-hover: color-mix(in srgb, var(--text) 85%, var(--bg));
+  --cta-text: var(--surface);
+  --bg-input: var(--surface);
+  --border-soft: rgba(0, 0, 0, 0.1);
+  --shadow-window: 0 18px 44px rgba(96, 90, 70, 0.22);
+  --glass-shadow: 0 10px 30px rgba(96, 90, 70, 0.2), 0 1px 4px rgba(96, 90, 70, 0.12);
+  --line-0: var(--border-color);
+  --surface-raised: color-mix(in srgb, var(--bg-node) 88%, var(--text-primary) 8%);
+}
+
+:root[data-oled] {
+  --bg-node: var(--bg-primary);
+  --surface-1: var(--bg-primary);
+  --line-0: var(--border-color);
+  --bg-hover: rgba(255, 255, 255, 0.1);
+  --border-soft: rgba(255, 255, 255, 0.12);
+}
+
+:root[data-motion="reduce"] {
+  --dur-fast: 0ms;
+  --dur: 0ms;
+  --dur-slow: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+
+:root.has-overlay-titlebar { --bar-h: 38px; --traffic-w: 78px; }
+:root[data-fsh-library="closed"] { --fsh-library-w: 0px; }
+:root[data-fsh-inspector="closed"] { --fsh-inspector-w: 0px; }
+:root[data-ft-dock="open"]:not([data-ft-dock-side="right"]) { --fsh-dock-h: min(var(--ft-dock-size, 280px), 70vh); }
+:root[data-ft-dock="open"][data-ft-dock-side="right"] { --fsh-dock-w: min(var(--ft-dock-wsize, 440px), 60vw); }

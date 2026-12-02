@@ -1,0 +1,250 @@
+use fsh_core::{LengthUnit, Mat4, Vec2, Vec3, Vec4};
+use fsh_scene::TextureRole;
+
+/// Which file axis points up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum UpAxis {
+    /// +Y up (glTF, most DCC tools).
+    #[default]
+    Y,
+    /// +Z up (CAD, 3D printing); the file's -Y front ends up facing +Z.
+    Z,
+    /// +X up.
+    X,
+    /// -Y up.
+    NegY,
+    /// -Z up.
+    NegZ,
+    /// -X up.
+    NegX,
+}
+
+impl UpAxis {
+    /// Rotation that takes this axis to +Y.
+    pub fn to_y_up(self) -> Mat4 {
+        let r = |a: [f32; 3], b: [f32; 3], c: [f32; 3]| {
+            Mat4::from_rows([
+                [a[0], a[1], a[2], 0.0],
+                [b[0], b[1], b[2], 0.0],
+                [c[0], c[1], c[2], 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ])
+        };
+        match self {
+            UpAxis::Y => Mat4::IDENTITY,
+            UpAxis::Z => r([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]),
+            UpAxis::X => r([0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            UpAxis::NegY => r([1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]),
+            UpAxis::NegZ => r([1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]),
+            UpAxis::NegX => r([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+        }
+    }
+
+    /// Short name ("y", "z", "-x", ...).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            UpAxis::Y => "y",
+            UpAxis::Z => "z",
+            UpAxis::X => "x",
+            UpAxis::NegY => "-y",
+            UpAxis::NegZ => "-z",
+            UpAxis::NegX => "-x",
+        }
+    }
+
+    /// Parses the short name.
+    pub fn parse(s: &str) -> Option<UpAxis> {
+        Some(match s.trim().to_ascii_lowercase().as_str() {
+            "y" | "+y" => UpAxis::Y,
+            "z" | "+z" => UpAxis::Z,
+            "x" | "+x" => UpAxis::X,
+            "-y" => UpAxis::NegY,
+            "-z" => UpAxis::NegZ,
+            "-x" => UpAxis::NegX,
+            _ => return None,
+        })
+    }
+}
+
+/// One triangle mesh as read from a file (one glTF primitive, one OBJ group and material, one STL solid).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RawMesh {
+    /// Source name.
+    pub name: String,
+    /// Positions in file units.
+    pub positions: Vec<Vec3>,
+    /// Authored normals; empty when the file had none.
+    pub normals: Vec<Vec3>,
+    /// UV sets, each one entry per vertex (glTF convention: v grows downwards).
+    pub uvs: Vec<Vec<Vec2>>,
+    /// Linear RGBA vertex colours; empty when absent.
+    pub colours: Vec<Vec4>,
+    /// Triangle list.
+    pub indices: Vec<u32>,
+    /// Index into `RawScene::materials`.
+    pub material: Option<usize>,
+    /// Set by the clean-up pass: this mesh equals another mesh moved by an offset; its own data is cleared.
+    pub instance_of: Option<(usize, Vec3)>,
+}
+
+impl RawMesh {
+    /// Number of triangles.
+    pub fn triangle_count(&self) -> usize {
+        self.indices.len() / 3
+    }
+}
+
+/// A node of the source hierarchy; parents always come before their children.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RawNode {
+    /// Source name.
+    pub name: String,
+    /// Index of the parent node, if any (always lower than this node's own index).
+    pub parent: Option<usize>,
+    /// Local transform relative to the parent, in file units.
+    pub transform: Mat4,
+    /// Meshes drawn at this node (indices into `RawScene::meshes`); several meshes become parts of a group.
+    pub meshes: Vec<usize>,
+}
+
+impl RawNode {
+    /// Node with an identity transform.
+    pub fn new(name: impl Into<String>, parent: Option<usize>, meshes: Vec<usize>) -> Self {
+        Self { name: name.into(), parent, transform: Mat4::IDENTITY, meshes }
+    }
+}
+
+/// A texture reference; pixels are never loaded here.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RawTexture {
+    /// Path or URI as written in the file, or "#image<n>" for images embedded in a glTF.
+    pub uri: String,
+    /// What the map drives.
+    pub role: TextureRole,
+    /// UV set index.
+    pub uv_set: u32,
+    /// "srgb" or "linear".
+    pub colour_space: &'static str,
+}
+
+/// A metallic-roughness material with the common extensions; colours are linear sRGB (Rec.709 primaries).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RawMaterial {
+    /// Source name.
+    pub name: String,
+    /// Base colour, linear sRGB.
+    pub base_colour: [f32; 3],
+    /// Coverage 0..1 (glTF alpha in blend mode, MTL d).
+    pub opacity: f32,
+    /// Metalness 0..1.
+    pub metallic: f32,
+    /// Perceptual roughness 0..1.
+    pub roughness: f32,
+    /// Specular weight 0..1.
+    pub specular: f32,
+    /// Emissive colour, linear sRGB, before strength.
+    pub emissive: [f32; 3],
+    /// Emissive multiplier (KHR_materials_emissive_strength).
+    pub emissive_strength: f32,
+    /// Transmission weight 0..1.
+    pub transmission: f32,
+    /// Index of refraction.
+    pub ior: f32,
+    /// Clear coat weight 0..1.
+    pub clearcoat: f32,
+    /// Clear coat roughness 0..1.
+    pub clearcoat_roughness: f32,
+    /// Rendered from both sides (glTF doubleSided).
+    pub double_sided: bool,
+    /// Indices into `RawScene::textures`.
+    pub textures: Vec<usize>,
+}
+
+impl Default for RawMaterial {
+    fn default() -> Self {
+        Self {
+            name: "Material".into(),
+            base_colour: [0.8, 0.8, 0.8],
+            opacity: 1.0,
+            metallic: 0.0,
+            roughness: 0.5,
+            specular: 1.0,
+            emissive: [0.0; 3],
+            emissive_strength: 1.0,
+            transmission: 0.0,
+            ior: 1.5,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.0,
+            double_sided: false,
+            textures: Vec::new(),
+        }
+    }
+}
+
+/// Everything a reader found, independent of any document.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RawScene {
+    /// Name for the import's top group, usually the file stem.
+    pub name: String,
+    /// Meshes.
+    pub meshes: Vec<RawMesh>,
+    /// Nodes, parents first.
+    pub nodes: Vec<RawNode>,
+    /// Materials.
+    pub materials: Vec<RawMaterial>,
+    /// Texture references.
+    pub textures: Vec<RawTexture>,
+    /// Unit the file declares, if it declares one.
+    pub unit: Option<LengthUnit>,
+    /// Up axis the file declares, if it declares one.
+    pub up_axis: Option<UpAxis>,
+    /// Things the reader skipped or changed.
+    pub warnings: Vec<String>,
+}
+
+impl RawScene {
+    /// Empty scene with a name.
+    pub fn named(name: impl Into<String>) -> Self {
+        Self { name: name.into(), ..Default::default() }
+    }
+
+    /// Total triangles over meshes that carry their own data.
+    pub fn triangle_count(&self) -> usize {
+        self.meshes.iter().map(|m| m.triangle_count()).sum()
+    }
+
+    /// World transform of a node (product of its ancestors' local transforms).
+    pub fn world_matrix(&self, node: usize) -> Mat4 {
+        let mut m = Mat4::IDENTITY;
+        let mut cur = Some(node);
+        let mut guard = 0;
+        while let Some(i) = cur {
+            let Some(n) = self.nodes.get(i) else { break };
+            m = n.transform * m;
+            cur = n.parent.filter(|&p| p < i);
+            guard += 1;
+            if guard > self.nodes.len() {
+                break;
+            }
+        }
+        m
+    }
+
+    /// Adds one root node per mesh not referenced by any node.
+    pub fn add_nodes_for_loose_meshes(&mut self) {
+        let mut used = vec![false; self.meshes.len()];
+        for n in &self.nodes {
+            for &m in &n.meshes {
+                if let Some(u) = used.get_mut(m) {
+                    *u = true;
+                }
+            }
+        }
+        for (i, u) in used.into_iter().enumerate() {
+            if !u {
+                let name = self.meshes[i].name.clone();
+                self.nodes.push(RawNode::new(name, None, vec![i]));
+            }
+        }
+    }
+}

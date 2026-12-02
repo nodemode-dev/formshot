@@ -656,6 +656,11 @@ impl GpuRenderer {
         Ok(develop_means(&means, fw, fh, w, h, &style, transparent, denoise, self.upscale))
     }
 
+    /// The film on the device (accumulation buffer, bands and their bind groups), for presenting it without readback.
+    pub fn accumulator(&self) -> &Accumulator {
+        &self.accum
+    }
+
     /// Whether the device was lost, with the reason; every call after that fails with `GpuError::DeviceLost`.
     pub fn device_lost(&self) -> Option<String> {
         self.ctx.lost()

@@ -158,9 +158,10 @@ export function projectMaterials(summary: SceneSummary | null): Preset[] {
   }).filter((p) => p.material !== '');
 }
 
-export function thumbUrl(id: string, size: number): string {
-  const path = id.split('/').map(encodeURIComponent).join('/');
-  return api.url(`/api/library/thumbnail/${path}?size=${size}`);
+export function thumbUrl(preset: Pick<Preset, 'id' | 'hash'>, size: number): string {
+  const path = preset.id.split('/').map(encodeURIComponent).join('/');
+  const h = preset.hash ? `&h=${encodeURIComponent(preset.hash)}` : '';
+  return api.url(`/api/library/thumbnail/${path}?size=${size}${h}`);
 }
 
 export function partMaterial(summary: SceneSummary | null, node: string): string | null {

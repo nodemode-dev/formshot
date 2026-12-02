@@ -13,6 +13,16 @@ use std::time::Duration;
 
 /// Environment variable giving the per-request timeout in seconds.
 pub const TIMEOUT_ENV: &str = "FORMSHOT_CAD_TIMEOUT";
+/// Environment variable giving the longest wait in seconds for the worker to start and say hello.
+pub const HELLO_TIMEOUT_ENV: &str = "FORMSHOT_CAD_HELLO_TIMEOUT";
+/// Hello wait when the environment does not set one: a cold start of the worker on a busy machine.
+pub const HELLO_TIMEOUT_SECS: u64 = 120;
+
+/// The hello wait: [`HELLO_TIMEOUT_ENV`] when it holds a positive number of seconds, else [`HELLO_TIMEOUT_SECS`].
+pub fn hello_timeout() -> Duration {
+    let secs = std::env::var(HELLO_TIMEOUT_ENV).ok().and_then(|s| s.trim().parse::<u64>().ok()).filter(|s| *s > 0);
+    Duration::from_secs(secs.unwrap_or(HELLO_TIMEOUT_SECS))
+}
 const MM: f64 = 0.001;
 const RETRIES: u32 = 2;
 const MAX_BODIES: usize = 5000;
@@ -80,7 +90,7 @@ pub struct ReadOptions {
 impl Default for ReadOptions {
     fn default() -> Self {
         let secs = std::env::var(TIMEOUT_ENV).ok().and_then(|s| s.trim().parse::<u64>().ok()).filter(|s| *s > 0).unwrap_or(600);
-        Self { quality: Quality::default(), timeout: Duration::from_secs(secs), hello_timeout: Duration::from_secs(90), worker: None }
+        Self { quality: Quality::default(), timeout: Duration::from_secs(secs), hello_timeout: hello_timeout(), worker: None }
     }
 }
 

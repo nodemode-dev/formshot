@@ -83,7 +83,10 @@ fn quality_schema() -> Value {
         "description": "Tessellation of STEP and IGES surfaces: a preset, or chord (fraction of the model's diagonal) and angle (degrees)",
         "oneOf": [
             {"type": "string", "enum": ["draft", "medium", "high", "ultra"]},
-            {"type": "object", "properties": {"chord": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.1}, "angle": {"type": "number", "minimum": 1, "maximum": 90}}, "required": ["chord", "angle"]}
+            {"type": "object", "properties": {
+                "chord": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.1, "description": "Largest distance between the surface and its triangles, as a fraction of the model's bounding-box diagonal (not metres)"},
+                "angle": {"type": "number", "minimum": 1, "maximum": 90, "description": "Largest angle between neighbouring triangle normals, in degrees"}
+            }, "required": ["chord", "angle"]}
         ]
     })
 }
@@ -189,7 +192,6 @@ mod native {
     use serde_json::{json, Value};
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
-    use std::time::Duration;
 
     pub(super) fn cad_error(e: CadError) -> EngineError {
         EngineError::Io { code: e.code(), message: e.to_string() }
@@ -701,7 +703,7 @@ mod native {
             "capabilities": capabilities(),
         });
         if probe {
-            match Worker::start(&located, Duration::from_secs(90), None) {
+            match Worker::start(&located, fsh_cad::hello_timeout(), None) {
                 Ok(w) => {
                     out["occt"] = json!(w.hello().occt);
                     out["worker_protocol"] = json!(w.hello().protocol);

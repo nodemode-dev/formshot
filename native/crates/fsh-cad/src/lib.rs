@@ -15,5 +15,8 @@ pub use client::{Hello, Worker, MAX_LINE, PROTOCOL};
 pub use error::{CadError, Result};
 pub use probe::probe;
 pub use quality::{Quality, MIN_LINEAR_MM};
-pub use read::{is_cad_path, read, CadFormat, CadRead, MeshTag, ReadOptions, TIMEOUT_ENV};
+pub use read::{
+    hello_timeout, is_cad_path, read, CadFormat, CadRead, MeshTag, ReadOptions, HELLO_TIMEOUT_ENV, HELLO_TIMEOUT_SECS,
+    TIMEOUT_ENV,
+};
 pub use locate::{cache_dir, installed, locate, workers_dir, Located, Origin, CACHE_ENV, PROGRAM, WORKER_ENV};

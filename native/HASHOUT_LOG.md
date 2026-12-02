@@ -1,6 +1,6 @@
 # native HASHOUT_LOG
 
-Living log for the Rust engine side, _v0.3.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries for fsh-io, fsh-format, fsh-render-cpu, fsh-render-gpu, fsh-commands, fsh-cli, fsh-py and fsh-wasm are appended when their parts land.
+Living log for the Rust engine side, _v0.3.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
 
 ## Org-navi-map
 
@@ -47,9 +47,13 @@ native/
   crates/fsh-format/src/                  zip, canonical json, meshbin, version, project save/load, journal, session and recovery
   crates/fsh-render-cpu/src/              geometry, env, sky, lights, emissive, camera, film, integrator, denoise, develop, renderer, clock, spec (the GPU port's specification)
   crates/fsh-commands/src/                engine session, dispatch, catalogue, alias table, background render, summary, samples, GLB export
-  crates/fsh-cli/src/main.rs              formshot-engine: render, info, convert, catalogue, dispatch, version, help
-  crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature), pyproject.toml for maturin
-  crates/fsh-wasm/src/lib.rs              wasm-bindgen binding: catalogue, Session.dispatch, no worker thread
+  crates/fsh-commands/src/view.rs, meshes.rs  view.pick, view.frame, view.bounds, scene.meshes, scene.mesh_data
+  crates/fsh-commands/src/device.rs, gpu.rs   PreviewRenderer, device list and choice, GpuPreview, the fallback ladder
+  crates/fsh-commands/src/journal.rs      CrashJournal over fsh-format's Session; clock.rs, the one time source
+  crates/fsh-cli/src/main.rs              formshot-engine: render (--device), info, convert, devices, bench, catalogue, dispatch (--journal), version, help
+  crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature, Session(journal=...)), pyproject.toml for maturin
+  crates/fsh-wasm/src/lib.rs, session.rs, mirror.rs  wasm-bindgen binding: catalogue, Session, Scene, the service mirror, the host clock
+  crates/fsh-wasm/src/viewport.rs, tracer.rs, present.rs, present.wgsl  GpuViewport: GpuRenderer passes, resolve and present to a WebGPU canvas
   crates/fsh-accel/src/gpu.rs             flat export of the two-level BVH for the GPU engine (GpuBvh, gpu_export, gpu_export_top)
   crates/fsh-render-gpu/src/lib.rs        modules, exports, refusals() plan text, available()
   crates/fsh-render-gpu/src/context.rs    GpuContext, ContextOptions, AdapterReport, LimitsReport
@@ -483,6 +487,24 @@ pyo3 0.22 binding `fsh_py` (abi3-py39) behind the `python` feature; maturin is s
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
 wasm-bindgen 0.2 binding with `catalogue()` and `Session.dispatch`. The session uses `EngineOptions { threaded: false, threads: 1 }`, so passes run inside render.status and render.frame calls. fsh-render-cpu still builds a rayon pool, which cannot spawn on wasm32 without threads, so `render.start` will answer the renderer's thread-pool error there until fsh-render-cpu gains a current-thread path (seam). Verification: `cargo check -p fsh-wasm` passes natively and `cargo metadata` parses. Not built for wasm32: the stable toolchain here has no wasm32 standard library and there is no wasm-pack.
+
+### crates/fsh-wasm/src/session.rs, mirror.rs · the engine in the window
+- refers-to: crates/fsh-wasm/src/session.rs :: Session, Scene, load_project, load_model, mirror_has, mirror_mesh, mirror_apply; src/mirror.rs; src/lib.rs :: catalogue, version, install_clock
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The entry above is superseded. The package (`--target web`, default export `init`) exports `catalogue()`, `version()`, `Session` (the document, commands and undo in the window: `dispatch(name, argsJson)`, `revision()`, `load_project(bytes)` for `.fshot`, `load_model(bytes, name)` for glb, embedded gltf, obj, stl and ply, the mirror calls and `scene()`), `Scene` (a render snapshot: `revision`, `size`, `counts`), `scene_refusals(scene)` and `create_viewport(canvas, scene, maxSide)`. The window's session is a mirror of the service's: with `file.snapshot` in the catalogue it loads the exact `.fshot` bytes; otherwise it stages changed meshes (`GET /api/engine/mesh/{key}` or `scene.mesh_data`) and rebuilds the document with `mirror_apply`, which is lossy (no lights, materials from type presets plus display colours, the service machine's HDRI paths unreadable). Since the clock fix, `install_clock()` gives the engine `performance.now()/1000` and the render commands are no longer refused: render.start, status, frame and develop work in the window session on the CPU path; render.still answers "cannot be written: this build has no file system". The session keeps no crash journal.
+
+### crates/fsh-wasm/src/viewport.rs, tracer.rs, present.rs, present.wgsl · WebGPU in the window
+- refers-to: crates/fsh-wasm/src/viewport.rs :: GpuViewport, create_viewport, frame, set_scene, set_camera, interaction, resize, set_target, stop, resume, status, read_picture; src/tracer.rs; src/present.rs; src/present.wgsl
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`tracer.rs` is a thin wrapper over `GpuRenderer` (`with_context`, `set_snapshot`, `update_camera`, `set_resolution`, `set_resolution_scale`, `submit`, `accumulator`, `refusals`), so the window runs the same driver as the native engine with no private copy of the dispatch; WebAssembly always uses the software traversal and `Features::ALL`. Each `frame()` (called from requestAnimationFrame) submits a pass sized to about 40 ms (at most 16 spp) with one frame in flight, then the present step: a compute resolve reads the film bands through the accumulator's own bind groups, takes the mean, divides out transparency, applies exposure, ACEScg to linear sRGB and the tone map (Neutral, AgX, ACES, sRGB, Raw, ported from fsh-render-cpu's develop) and sRGB encoding into an rgba8unorm storage texture, then a fullscreen triangle blits it to the canvas (premultiplied when the canvas offers it). Moving uses `set_resolution_scale(0.5)` and 1 sample per pass; the render size is capped by `maxSide`. `frame()` throws on device loss or a GPU error so the window can fall back. `status()` reports samples, target, regime, adapter, sizes, frames, passes, kernel name, hash and line count, device bytes and error; `read_picture()` reads the presented picture back on request. Dependencies on wasm32 only: fsh-render-cpu, fsh-render-gpu, bytemuck, js-sys, wasm-bindgen-futures, web-sys (HtmlCanvasElement) and wgpu with `std, webgpu, wgsl` (all MIT or Apache-2.0; bytemuck also Zlib).
+
+### crates/fsh-wasm · what ran and what did not
+- refers-to: crates/fsh-wasm :: (crate); setup/engine_wasm
+- kind: verification
+- logged: v0.3.0 · 2026-12-02
+Build: `./formshot engine wasm` with `FSH_WASM_TARGET_DIR`, wasm-bindgen 0.2.130 (the version Cargo.lock pins): cargo output 4.9 MB, `fsh_wasm_bg.wasm` 3.66 MB (1.02 MB gzip -9), `fsh_wasm.js` 93 KB; the first wasm build took 3 min 48 s; no wasm-opt. Node 22 with the package: catalogue 87, `file.snapshot` listed, a 96x72 CPU render at 4 spp in 1.9 s with a PNG frame, a `.fshot` loaded into a second Session in 35 ms with equal counts, a CLI-exported GLB loaded in 72 ms, junk bytes refused, a rebuilt mirror equal in counts, transforms (max difference 0), colours, camera and settings. Natively on lavapipe, the renderer-API sequence the viewport uses (4 x `submit(2)` read through `accumulator()`) equalled `render_pass(8)` bit for bit on 14,400 of 14,400 pixels. Headless Chromium (SwiftShader WebGPU): with the earlier placeholder kernel the viewport presented frames (create 359 to 469 ms, 1 sample per pass at 0.5 to 1.3 s, read back correctly), orbiting dropped to half size, a service edit came through the poll within 7 s, and destroying the GPUDevice handed over to streamed frames. With the real megakernel `create_viewport` never finished: SwiftShader's compiler grew to 4,000 MB and was OOM-killed at about 107 s (a compile-only page with every override constant off reached 3,827 MB at 100 s and died the same way). So the path tracer in the window has not drawn a frame anywhere. Not run: a real GPU, Safari or Firefox WebGPU, Tauri, the premultiplied transparent path (SwiftShader offered Opaque only). Clippy clean on wasm32 and native.
 
 ## fsh-render-gpu
 

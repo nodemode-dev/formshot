@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_venv
+cd "$FSH_ROOT/backend"
+req=requirements_desktop.txt
+[ "$(fsh_os)" = macos ] && [ -f requirements_desktop_macos.txt ] && req=requirements_desktop_macos.txt
+[ -f "$req" ] || fsh_die "backend/$req is missing; the desktop packages are not listed yet"
+pip install -r "$req"
+fsh_rust_env
+if ! command -v cargo >/dev/null 2>&1; then
+  fsh_say "Rust is not installed. Install it from https://rustup.rs then rerun ./formshot install-desktop"
+  exit 1
+fi
+if [ "$(fsh_os)" = linux ] && ! pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
+  fsh_say "Tauri needs system libraries. On Debian or Ubuntu run:"
+  fsh_say "sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf"
+  exit 1
+fi
+[ -x "$FSH_ROOT/frontend/node_modules/.bin/tauri" ] || ( cd "$FSH_ROOT/frontend" && npm install )
+fsh_say "desktop toolchain ready: rustc $(rustc --version | awk '{print $2}')"

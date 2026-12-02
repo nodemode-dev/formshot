@@ -108,26 +108,53 @@ fn inspect(args: &Value) -> Result<Value> {
     Ok(out)
 }
 
-fn materials_command(raw: &RawScene, doc: &Document) -> Command {
-    let mut next = doc.next_key().max(1);
+fn add_materials(payload: &mut ImportPayload, raw: &RawScene, which: &[usize], first_key: u64) {
+    let mut next = first_key.max(1);
     let mut key = || {
         next += 1;
         next - 1
     };
-    let mut payload = ImportPayload::default();
     let mut tex_keys: Vec<Option<TextureKey>> = vec![None; raw.textures.len()];
-    for (i, t) in raw.textures.iter().enumerate() {
-        let k = TextureKey::from_raw(key());
-        tex_keys[i] = Some(k);
-        let texture = TextureRef { path: t.uri.clone(), role: t.role, uv_set: t.uv_set, colour_space: Some(t.colour_space.to_string()) };
-        payload.textures.push(ImportTexture { key: k, texture });
+    for &mi in which {
+        for &ti in &raw.materials[mi].textures {
+            let Some(t) = raw.textures.get(ti).filter(|_| tex_keys[ti].is_none()) else { continue };
+            let k = TextureKey::from_raw(key());
+            tex_keys[ti] = Some(k);
+            let texture = TextureRef { path: t.uri.clone(), role: t.role, uv_set: t.uv_set, colour_space: Some(t.colour_space.to_string()) };
+            payload.textures.push(ImportTexture { key: k, texture });
+        }
     }
-    for m in &raw.materials {
+    for &mi in which {
+        let m = &raw.materials[mi];
         let mut material = Material::new(m.name.clone(), if m.metallic > 0.5 { "metal" } else { "generic" }, surface_params(m));
         material.textures = m.textures.iter().filter_map(|&t| tex_keys.get(t).copied().flatten()).collect();
         payload.materials.push(ImportMaterial { key: MaterialKey::from_raw(key()), material });
     }
+}
+
+fn materials_command(raw: &RawScene, doc: &Document) -> Command {
+    let mut payload = ImportPayload::default();
+    add_materials(&mut payload, raw, &(0..raw.materials.len()).collect::<Vec<_>>(), doc.next_key());
     Command::Import(Import { parent: None, payload })
+}
+
+fn with_unused_materials(mut cmd: Command, raw: &RawScene, doc: &Document) -> Command {
+    let used: Vec<bool> = (0..raw.materials.len()).map(|i| raw.meshes.iter().any(|m| m.material == Some(i))).collect();
+    let unused: Vec<usize> = (0..raw.materials.len()).filter(|&i| !used[i]).collect();
+    if let (Command::Import(import), false) = (&mut cmd, unused.is_empty()) {
+        let p = &import.payload;
+        let top = p
+            .meshes
+            .iter()
+            .map(|m| m.key.raw())
+            .chain(p.materials.iter().map(|m| m.key.raw()))
+            .chain(p.textures.iter().map(|t| t.key.raw()))
+            .chain(p.nodes.iter().map(|n| n.id.raw()))
+            .max()
+            .unwrap_or(0);
+        add_materials(&mut import.payload, raw, &unused, (top + 1).max(doc.next_key()));
+    }
+    cmd
 }
 
 fn stamp(cmd: &mut Command, insp: &Inspection) {
@@ -174,7 +201,8 @@ fn open(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     let watch = Watch::new();
     let mut raw = insp.read(&watch)?;
     let materials_only = insp.materials_only();
-    let report = if materials_only { None } else { Some(fsh_io::clean(&mut raw, &CleanOptions::default(), &watch)?) };
+    let clean = CleanOptions { unit: insp.declared_unit(), ..CleanOptions::default() };
+    let report = if materials_only { None } else { Some(fsh_io::clean(&mut raw, &clean, &watch)?) };
     if mode == "new" {
         let doc = crate::sample::build(None, &insp.title)?;
         let mut editor = Editor::new(doc);
@@ -185,7 +213,8 @@ fn open(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     let mut cmd = if materials_only {
         materials_command(&raw, st.editor.document())
     } else {
-        fsh_io::to_import_command(&raw, st.editor.document(), &ImportOptions { parent: None, wrap_in_group: true }, &watch)?
+        let cmd = fsh_io::to_import_command(&raw, st.editor.document(), &ImportOptions { parent: None, wrap_in_group: true }, &watch)?;
+        with_unused_materials(cmd, &raw, st.editor.document())
     };
     stamp(&mut cmd, &insp);
     let from = insp.app.map(|a| a.name()).or(insp.writer.as_deref()).unwrap_or("another app");

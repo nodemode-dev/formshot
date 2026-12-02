@@ -74,8 +74,10 @@ pub(super) fn brushed(at: impl Fn(usize) -> V4) -> V4 {
     splat((0.5 + strength * (0.6 * a + 0.4 * b)).clamp(0.0, 1.0))
 }
 
-const GRAIN_ACROSS: f32 = 120.0;
-const GRAIN_ALONG: f32 = 3.75;
+const GRAIN_ACROSS: f32 = 6.0;
+const GRAIN_ALONG: f32 = 0.1875;
+const WOBBLE_ACROSS: f32 = 0.1;
+const WOBBLE_ALONG: f32 = 0.0125;
 const RING_MEAN: f32 = 0.25;
 
 pub(super) fn wood(output: u32, at: impl Fn(usize) -> V4) -> V4 {
@@ -87,13 +89,15 @@ pub(super) fn wood(output: u32, at: impl Fn(usize) -> V4) -> V4 {
     let fw = footprint(v) * scale.abs();
     let p = position(v, scale);
     let f = Fractal { octaves: 2.0, lacunarity: 2.0, gain: 0.5 };
-    let wobble = fractal([coord(p[0] * 2.0), coord(p[1] * 0.25), coord(p[2] * 2.0)], seed, &f, fw * 2.0, false);
+    let (wa, wl) = (rings * WOBBLE_ACROSS, rings * WOBBLE_ALONG);
+    let wobble = fractal([coord(p[0] * wa), coord(p[1] * wl), coord(p[2] * wa)], seed, &f, fw * wa, false);
     let r = (p[0] * p[0] + p[2] * p[2]).sqrt();
     let t = r * rings + distortion * 2.0 * wobble;
     let s = t - t.floor();
-    let ring = lerp(RING_MEAN, s * s * s, aa(fw * rings * (1.0 + distortion.abs())));
-    let q = [coord(p[0] * GRAIN_ACROSS), coord(p[1] * GRAIN_ALONG), coord(p[2] * GRAIN_ACROSS)];
-    let grain = perlin(q, octave_seed(seed, 7)) * aa(fw * GRAIN_ACROSS);
+    let ring = lerp(RING_MEAN, s * s * s, aa(fw * rings * (1.0 + 0.3 * distortion.abs())));
+    let (ga, gl) = (rings * GRAIN_ACROSS, rings * GRAIN_ALONG);
+    let q = [coord(p[0] * ga), coord(p[1] * gl), coord(p[2] * ga)];
+    let grain = perlin(q, octave_seed(seed, 7)) * aa(fw * ga);
     let value = (0.85 * ring + 0.15 * (0.5 + grain)).clamp(0.0, 1.0);
     if output == 1 {
         splat(value)

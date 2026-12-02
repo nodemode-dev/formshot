@@ -207,6 +207,7 @@ name = "fsh-cli"
 version = "0.3.0"
 dependencies = [
  "fsh-commands",
+ "fsh-io",
  "serde_json",
 ]
 

@@ -216,8 +216,27 @@ mod native {
         }
 
         fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset> {
-            self.set_snapshot(Arc::clone(snapshot))?;
-            Ok(RegionReset::Full)
+            let ids = match crate::device::changed_instances(&self.snapshot, snapshot) {
+                Some(ids) if self.stop.is_none() => ids,
+                _ => {
+                    self.set_snapshot(Arc::clone(snapshot))?;
+                    return Ok(RegionReset::Full);
+                }
+            };
+            let (fw, fh) = self.r.film_size();
+            let next = Arc::clone(snapshot);
+            match self.guarded(|r| r.update_region(next, &ids, crate::device::REGION_PAD)) {
+                Ok(rect) => {
+                    self.snapshot = Arc::clone(snapshot);
+                    self.stop = describe(&effective(self.r.refusals().list.clone())).map(|why| (REFUSED, why));
+                    let cleared = rect.map(|q| (q.x1 - q.x0) as u64 * (q.y1 - q.y0) as u64).unwrap_or(0);
+                    Ok(RegionReset::Region { rect, cleared, total: fw as u64 * fh as u64 })
+                }
+                Err(_) => {
+                    self.set_snapshot(Arc::clone(snapshot))?;
+                    Ok(RegionReset::Full)
+                }
+            }
         }
 
         fn update_camera(&mut self, camera: &RenderCamera) {

@@ -488,6 +488,32 @@ impl GpuRenderer {
 
     /// Moves to a new snapshot, uploading only what changed; resets accumulation unless nothing but the display changed.
     pub fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<Changes> {
+        let changes = self.apply_snapshot(snapshot)?;
+        self.reset();
+        Ok(changes)
+    }
+
+    /// Moves to a snapshot that differs from the current one only in the materials or part colours of `instances`
+    /// (snapshot indices; same meshes, placement, lights, environment and render settings), clearing accumulation
+    /// only over the film rectangle those parts covered, grown by `pad` pixels. Returns the cleared rectangle, `None`
+    /// when no pixel showed them.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn update_region(&mut self, snapshot: Arc<RenderSnapshot>, instances: &[u32], pad: u32) -> Result<Option<PixelRect>> {
+        let rect = if instances.is_empty() { None } else { self.instances_rect(instances)? };
+        let (fw, fh) = self.film_size();
+        self.apply_snapshot(snapshot)?;
+        if self.film_size() != (fw, fh) {
+            self.reset();
+            return Ok(Some(PixelRect { x0: 0, y0: 0, x1: fw, y1: fh }));
+        }
+        let rect = rect.map(|q| q.padded(pad, fw, fh));
+        if let Some(q) = rect {
+            self.reset_region(q);
+        }
+        Ok(rect)
+    }
+
+    fn apply_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<Changes> {
         let limits = crate::context::LimitsReport::from(&self.ctx.limits());
         let mut refusals = Refusals::check(&snapshot, Some(&limits));
         let blocking = refusals.blocking();
@@ -519,7 +545,6 @@ impl GpuRenderer {
         self.refit_film()?;
         self.specialise()?;
         self.refresh_refusals();
-        self.reset();
         Ok(changes)
     }
 

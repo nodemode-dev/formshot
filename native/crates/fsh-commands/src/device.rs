@@ -197,7 +197,7 @@ struct CpuPreview {
 }
 
 /// Film pixels added around the changed parts' rectangle, for their soft edges and nearby reflections.
-const REGION_PAD: u32 = 6;
+pub(crate) const REGION_PAD: u32 = 6;
 
 fn emits(m: Option<&fsh_scene::RenderMaterial>) -> bool {
     m.is_some_and(|m| m.params.emission_luminance > 0.0)

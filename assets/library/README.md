@@ -28,13 +28,14 @@ Material presets for the Library window. Every preset here is our own work, writ
 | USDA AMS, Sucrose Conversion Table, Technical Procedures Manual Appendix XV, https://www.ams.usda.gov/sites/default/files/media/SucroseConversionTableXV.pdf | Refractive index of sugar solutions (juices, syrups, soft drinks) | US federal government work |
 | Museum of Fine Arts Boston, CAMEO, Gemstone properties table, https://cameo.mfa.org/wiki/Gemstone | Refractive index and dispersion of gems without n data in the database | Facts cited, nothing copied |
 | GIA Gem Encyclopedia, emerald facts, https://www.gia.edu/emerald/gem-overview | Emerald refractive index | Facts cited, nothing copied |
+| LibreTexts Geosciences, Gemology, Emerald, https://geo.libretexts.org/Bookshelves/Geology/Gemology/16%3A_Gemstones/16.04%3A_Beryl/16.4.03%3A_Emerald | Beryl dispersion (emerald, aquamarine) | Facts cited, nothing copied |
 | Orders of magnitude (luminance), https://en.wikipedia.org/wiki/Orders_of_magnitude_(illuminance)#Luminance | Luminance of displays and lamps | Facts cited, nothing copied |
 
 Only numbers are taken from these sources; the presets, names and notes are ours.
 
 ## How the numbers were made
 
-- Metals: the base colour is the normal-incidence Fresnel reflectance of the measured n and k, and the edge tint (`specular_color`) is the F82 tint of the OpenPBR metal model: the ratio of the true reflectance at 82 degrees (cosine 1/7) to the Schlick curve through the base colour. Each reflectance spectrum (380 to 780 nm, 5 nm steps) is integrated against the CIE 1931 colour matching functions under D65, normalised so a perfect reflector is white, converted to linear sRGB and then to ACEScg with the engine's matrix. The fitted F0 and tint reproduce the true reflectance at every angle to within 0.04 (most metals within 0.02).
+- Metals: the base colour is the normal-incidence Fresnel reflectance of the measured n and k, and the edge tint (`specular_color`) is the F82 tint of the OpenPBR metal model: the ratio of the true reflectance at 82 degrees (cosine 1/7) to the Schlick curve through the base colour. Each reflectance spectrum (380 to 780 nm, 5 nm steps) is integrated against the CIE 1931 colour matching functions under D65, normalised so a perfect reflector is white, converted to linear sRGB and then to ACEScg with the engine's matrix. The fitted F0 and tint reproduce the true reflectance at every angle to within 0.043 (27 of the 32 measured metals within 0.03); each preset's notes give its own figure.
 - Dielectrics: `specular_ior` is n at 587.6 nm; the Abbe number is (nd - 1) / (nF - nC) at 587.6, 486.1 and 656.3 nm. For gems quoted with a B-G dispersion (nG - nB), the Abbe number uses nF - nC = 0.5845 (nG - nB), which follows from Cauchy's two-term formula.
 - Absorbing transparent materials (water, window glasses): `transmission_color` is the Beer-Lambert transmittance exp(-4 pi k d / lambda) at `transmission_depth` d, integrated to a colour like the metals.
 - Emitters: `emission_color` is the colour of a blackbody at the lamp's colour temperature, or of the emission line, normalised to luminance 1.

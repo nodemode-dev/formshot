@@ -6,6 +6,7 @@ use crate::render::{Held, RenderControl};
 use crate::sample;
 use crate::summary::{summary, DocInfo};
 use crate::util::{base64, get_bool, get_f32, get_str, get_u32, key_of, numeric_keys, parse_args, vec3_json};
+use crate::view;
 use fsh_core::{DocKey, LengthUnit, NodeId, Rgb, Vec3};
 use fsh_format::{Project, SaveOptions};
 use fsh_io::{CleanOptions, FloatPicture, ImportOptions, UpAxis, Watch};
@@ -599,6 +600,12 @@ impl Engine {
                 let opts = still_options(args)?;
                 let report = self.still_locked(st, &opts, &mut |_, _| {})?;
                 Ok(still_json(&report))
+            }
+            "view.bounds" => {
+                let nodes = view::node_list(st.editor.document(), args)?;
+                let snap = st.editor.snapshot();
+                let b = view::bounds(st.editor.document(), &snap, nodes.as_deref())?;
+                Ok(view::bounds_json(&b))
             }
             other => Err(EngineError::UnknownCommand(other.to_string())),
         }

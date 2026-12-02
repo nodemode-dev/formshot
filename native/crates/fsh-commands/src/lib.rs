@@ -10,6 +10,7 @@ mod render;
 mod sample;
 mod summary;
 mod util;
+mod view;
 
 pub use alias::{Alias, ALIASES};
 pub use catalogue::catalogue_value;

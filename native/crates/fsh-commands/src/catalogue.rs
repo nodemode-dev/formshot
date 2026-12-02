@@ -44,6 +44,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("render.stop", Nothing, false, false, "Stop the background render, keeping its samples."),
     cmd("render.still", Nothing, false, false, "Render the document to a file at full settings and wait for it (png, hdr or exr)."),
     cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
+    cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
 ];
 
 fn s(desc: &str) -> Value {
@@ -149,6 +150,7 @@ pub(crate) fn engine_schema(name: &str) -> Value {
             ],
             &["path"],
         ),
+        "view.bounds" => obj(vec![("nodes", id_list())], &[]),
         _ => obj(vec![], &[]),
     }
 }

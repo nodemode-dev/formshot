@@ -19,6 +19,7 @@ PNG = b"\x89PNG\r\n\x1a\n"
 FRAME_KEYS = ("png_base64", "png", "image")
 MESH_MAGIC = b"FSHM"
 MESH_VERSION = 1
+ZIP_MAGIC = b"PK\x03\x04"
 JOURNAL_FOLDER = "sessions"
 TAIL = 20
 DEVICE_KEY = "device"
@@ -358,6 +359,19 @@ def mesh_bytes(value) -> bytes:
     if len(positions) % 12 or len(normals) != len(positions) or len(indices) % 4:
         raise EngineError("The engine answered scene.mesh_data with arrays of mismatched sizes", 502)
     return MESH_MAGIC + struct.pack("<III", MESH_VERSION, vertices, count) + positions + normals + indices
+
+
+def snapshot_bytes(value) -> bytes:
+    data = value.get("fshot_b64") if isinstance(value, dict) else None
+    if not isinstance(data, str) or not data:
+        raise EngineError("The engine answered file.snapshot without project bytes", 502)
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        raise EngineError("The engine answered file.snapshot with bytes that are not base64", 502) from None
+    if not raw.startswith(ZIP_MAGIC):
+        raise EngineError("The engine answered file.snapshot with bytes that are not a .fshot project", 502)
+    return raw
 
 
 engine = Engine()

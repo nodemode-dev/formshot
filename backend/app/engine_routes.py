@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app import window_key
-from app.engine import EngineError, EngineUnavailable, engine, frame_bytes, mesh_bytes
+from app.engine import EngineError, EngineUnavailable, engine, frame_bytes, mesh_bytes, snapshot_bytes
 
 router = APIRouter()
 MESH_KEY_DIGITS = 20
@@ -69,6 +69,18 @@ async def mesh(key: str, request: Request) -> Response:
     except EngineError as error:
         raise HTTPException(error.status, str(error)) from None
     return Response(content=data, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/engine/snapshot")
+async def snapshot(request: Request) -> Response:
+    window_key.held_or_ticket(request)
+    reply = await run("file.snapshot", {})
+    try:
+        data = snapshot_bytes(reply)
+    except EngineError as error:
+        raise HTTPException(error.status, str(error)) from None
+    headers = {"Cache-Control": "no-store", "X-Formshot-Content-Revision": str(reply.get("content_revision", ""))}
+    return Response(content=data, media_type="application/octet-stream", headers=headers)
 
 
 @router.post("/api/render/start")

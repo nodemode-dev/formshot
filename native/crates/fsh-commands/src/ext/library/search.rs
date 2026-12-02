@@ -40,7 +40,7 @@ fn word_score(w: &str, name: &str, name_words: &[&str], tags: &[String], categor
     if name.starts_with(w) {
         s = s.max(100);
     }
-    if name_words.iter().any(|n| *n == w) {
+    if name_words.contains(&w) {
         s = s.max(80);
     } else if name_words.iter().any(|n| n.starts_with(w)) {
         s = s.max(60);

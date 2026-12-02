@@ -191,7 +191,7 @@ fn list(args: &Value) -> Result<Value> {
     let offset = get_u32(args, "offset")?.unwrap_or(0) as usize;
     let (lib, presets, warnings) = store::all().map_err(lib_err)?;
     let shelves = state::read();
-    let fav = |p: &Preset| shelves.favorites.iter().any(|f| *f == p.id);
+    let fav = |p: &Preset| shelves.favorites.contains(&p.id);
     let mut on_shelf: Vec<(Preset, u32)> = match shelf {
         "favorites" => presets.into_iter().filter(|p| fav(p)).map(|p| (p, 0)).collect(),
         "user" => presets.into_iter().filter(|p| p.user).map(|p| (p, 0)).collect(),

@@ -140,8 +140,11 @@ pub(crate) fn user_presets() -> (Vec<Preset>, Vec<String>) {
     (out, warnings)
 }
 
+/// The built-in library, every preset and every warning, as `all` answers them.
+pub(crate) type Everything = (Arc<Library>, Vec<Preset>, Vec<String>);
+
 /// Every preset (built-ins in index order, the user's after the built-ins of their category) and all warnings.
-pub(crate) fn all() -> Result<(Arc<Library>, Vec<Preset>, Vec<String>), String> {
+pub(crate) fn all() -> Result<Everything, String> {
     let lib = library()?;
     let (user, user_warnings) = user_presets();
     let mut presets: Vec<Preset> = Vec::with_capacity(lib.presets.len() + user.len());

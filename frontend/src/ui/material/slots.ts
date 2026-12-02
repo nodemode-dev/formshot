@@ -231,7 +231,7 @@ export function mountSlots(host: HTMLElement, ws: Workspace, store: MaterialStor
       update: (_node, i) => { if (d) editors.get(i)?.update(d); },
     });
     for (const k of [...editors.keys()]) if (!inputs.includes(k)) editors.delete(k);
-    setHidden(empty, inputs.length > 0 || !d);
+    setHidden(empty, inputs.length > 0);
     const free = (SLOTTABLE as readonly string[]).filter((i) => !inputs.includes(i));
     const opts = `<option value="">${escapeHtml(t('Choose an input'))}</option>` + free.map((i) => `<option value="${i}">${escapeHtml(t(fieldLabel(i)))}</option>`).join('');
     setHtml(add, opts, free.join(','));

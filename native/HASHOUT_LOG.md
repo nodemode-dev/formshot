@@ -28,6 +28,10 @@ native/
   crates/fsh-materials/src/lobes.rs       EON diffuse, fuzz
   crates/fsh-materials/src/tables.rs      directional-albedo tables built at first use, warm_up
   crates/fsh-materials/src/bsdf.rs        Bsdf, BsdfSample, LobeFlags, ShadingFrame
+  crates/fsh-materials/src/program.rs     Program, Instr, Op (24 opcodes), Field (22), NEED_* bits, encode, encode_f32, decode, check, disassemble
+  crates/fsh-materials/src/interp.rs      HitContext, Shaded, Program::evaluate, fold (the pure-op evaluator the compiler shares)
+  crates/fsh-materials/src/texture.rs     ColourSpace, srgb8_table, TextureSet, TextureImage, TextureLevel, Texels, TextureSampler, NoTextures
+  crates/fsh-materials/src/procedural.rs  ProcKind, ProcOutput, procedural(); procedural/common.rs, noise.rs, cells.rs, patterns.rs hold the ten kinds
   crates/fsh-scene/src/error.rs           SceneError with code()
   crates/fsh-scene/src/ser.rs             serde with-helpers for fsh-core types
   crates/fsh-scene/src/mesh.rs            Mesh, validation, compute_normals
@@ -43,13 +47,39 @@ native/
   crates/fsh-scene/src/editor.rs          Editor: execute, dispatch, undo, redo, groups, barrier
   crates/fsh-scene/src/selection.rs       Selection, SelectionLevel, SelectMode
   crates/fsh-scene/src/snapshot.rs        RenderSnapshot, flatten, SCENE_UNITS_PER_NIT
+  crates/fsh-scene/src/slots.rs           MaterialInput, TextureSlot, MapProjection, UvTransform, CoordSpace, Channel
+  crates/fsh-scene/src/graph.rs           MaterialGraph, GraphNode, GraphOp (18 kinds), Link, SocketRef, SocketValue, kind catalogue, validation, order
+  crates/fsh-scene/src/types.rs           the 18 material types, ParamSpec, METALS, preset graphs (wood, stone, paint_metallic) and the optional brushed bump
+  crates/fsh-scene/src/compile.rs         TextureTable, base_inputs, compile_material (folding, dead code, register allocation)
+  crates/fsh-scene/src/preview.rs         bake_preview, preview_hit, PreviewMaps for the window's raster material view
   crates/fsh-io/src/                      raw scene, glTF/GLB, OBJ+MTL, STL, PLY readers, clean-up, convert, GLB writer, deflate, PNG, HDR, EXR
+  crates/fsh-io/src/zip.rs                in-memory ZIP reader for 3MF packages (stored and deflated, ZIP64 sizes, CRC and bomb checks)
+  crates/fsh-io/src/threemf.rs            3MF reader: units, build items, components, materials, colour and texture groups
+  crates/fsh-io/src/fbx.rs                FBX reader on ufbx (native only): nodes, meshes, materials, texture slots, embedded images
+  crates/fsh-io/src/triangulate.rs        ear clipping in the Newell plane, fan fallback (OBJ and PLY polygons)
+  crates/fsh-io/src/tangents.rs           MikkTSpace tangents through bevy_mikktspace
+  crates/fsh-io/src/watch.rs              Watch (progress, stage, cancel flag) shared by readers, the clean-up, fsh-cad and import jobs
+  crates/fsh-io/src/family/               hand-offs from the Form family: app.rs (who wrote a file), gof.rs (GoF folders), maps.rs (FormSurface map names), surface.rs (FormSurface export folders), handoff.rs (inspect and read)
+  crates/fsh-cad/src/lib.rs               the CAD crate root: STEP and IGES through FormCAD's kernel worker into a RawScene
+  crates/fsh-cad/src/locate.rs, client.rs worker search (env, beside the app, user cache) and the JSON-lines client with kill on cancel and timeout
+  crates/fsh-cad/src/mesh.rs, quality.rs  the worker's .mesh tessellation file, quality presets and custom chord and angle
+  crates/fsh-cad/src/read.rs, probe.rs    read(): bodies to nodes, colours to materials, shared shapes to instances; probe() without tessellation
+  crates/fsh-cad/src/scan.rs, error.rs    STEP and IGES headers, IGES solid colours, STEP face colours read from the file; CadError with code()
   crates/fsh-format/src/                  zip, canonical json, meshbin, version, project save/load, journal, session and recovery, platform (wall clock, process id, file-system guard)
+  crates/fsh-format/src/sha256.rs         FIPS 180-4 SHA-256 for texture member names
   crates/fsh-render-cpu/src/              geometry, env, sky, lights, emissive, camera, film, integrator, denoise, develop, renderer, clock, spec (the GPU port's specification)
   crates/fsh-commands/src/                engine session, dispatch, catalogue, alias table, background render, summary, samples, GLB export
   crates/fsh-commands/src/view.rs, meshes.rs  view.pick, view.frame, view.bounds, scene.meshes, scene.mesh_data
   crates/fsh-commands/src/device.rs, gpu.rs   PreviewRenderer, device list and choice, GpuPreview, the fallback ladder
   crates/fsh-commands/src/journal.rs      CrashJournal over fsh-format's Session; clock.rs, the one time source
+  crates/fsh-commands/src/ext/mod.rs      ExtCommand, commands(), dispatch(): the command groups added from 0.5.0 on, one module each
+  crates/fsh-commands/src/ext/import.rs   import.probe, import.start, import.status, import.cancel, file.reimport, file.import and file.open schemas
+  crates/fsh-commands/src/ext/import/     options.rs, run.rs (prepare and apply), probe.rs, jobs.rs, source.rs, reimport.rs, textures.rs (embedding)
+  crates/fsh-commands/src/ext/cad.rs      cad.status, scene.retessellate, the CAD branch of file.import and import jobs
+  crates/fsh-commands/src/ext/handoff.rs  handoff.inspect, handoff.open
+  crates/fsh-commands/src/ext/materials.rs  material.types, material.node_kinds, material.program, material.preview_maps
+  crates/fsh-commands/src/ext/library.rs  library.list, get, favorite, recent, apply, save, remove, thumbnail, thumbnails
+  crates/fsh-commands/src/ext/library/    locate.rs, preset.rs, store.rs, search.rs, state.rs, ball.rs, thumbs.rs, apply.rs, sha256.rs
   crates/fsh-cli/src/main.rs              formshot-engine: render (--device), info, convert, devices, bench, catalogue, dispatch (--journal), version, help
   crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature, Session(journal=...)), pyproject.toml for maturin
   crates/fsh-wasm/src/lib.rs, session.rs, mirror.rs  wasm-bindgen binding: catalogue, Session, Scene, the service mirror, the host clock
@@ -71,6 +101,7 @@ native/
   crates/fsh-render-gpu/src/traversal.rs  TraversalMode, Traversal, TraversalReport, GpuStats, AccelReport
   crates/fsh-render-gpu/src/validate.rs   naga validation and the layout comparison (feature validate)
   crates/fsh-render-gpu/src/shaders/      21 WGSL modules (see the module map below)
+  crates/fsh-render-gpu/src/shaders/procedural.wgsl  the WGSL port of the ten procedural kinds (self-contained)
 ```
 
 ## Contents
@@ -81,6 +112,7 @@ native/
 - [fsh-scene](#fsh-scene)
 - [fsh-io](#fsh-io)
 - [fsh-format](#fsh-format)
+- [fsh-cad](#fsh-cad)
 - [fsh-render-cpu](#fsh-render-cpu)
 - [fsh-commands](#fsh-commands)
 - [fsh-cli](#fsh-cli)

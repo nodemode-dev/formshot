@@ -31,6 +31,9 @@ native/
   crates/fsh-materials/src/program.rs     Program, Instr, Op (24 opcodes), Field (22), NEED_* bits, encode, encode_f32, decode, check, disassemble
   crates/fsh-materials/src/interp.rs      HitContext, Shaded, Program::evaluate, fold (the pure-op evaluator the compiler shares)
   crates/fsh-materials/src/texture.rs     ColourSpace, srgb8_table, TextureSet, TextureImage, TextureLevel, Texels, TextureSampler, NoTextures
+  crates/fsh-materials/src/sample.rs      mip builder, impl TextureSampler for TextureSet, wrap_index
+  crates/fsh-materials/src/film.rs        Airy thin-film reflectance (Belcour and Barla), s/p Fresnel with phases, Gulbrandsen, FilmLayer
+  crates/fsh-materials/src/optics.rs      Optics (film and Cauchy dispersion), dispersion_channel, thin_film_dielectric, thin_film_conductor
   crates/fsh-materials/src/procedural.rs  ProcKind, ProcOutput, procedural(); procedural/common.rs, noise.rs, cells.rs, patterns.rs hold the ten kinds
   crates/fsh-scene/src/error.rs           SceneError with code()
   crates/fsh-scene/src/ser.rs             serde with-helpers for fsh-core types
@@ -51,6 +54,7 @@ native/
   crates/fsh-scene/src/graph.rs           MaterialGraph, GraphNode, GraphOp (18 kinds), Link, SocketRef, SocketValue, kind catalogue, validation, order
   crates/fsh-scene/src/types.rs           the 18 material types, ParamSpec, METALS, preset graphs (wood, stone, paint_metallic) and the optional brushed bump
   crates/fsh-scene/src/compile.rs         TextureTable, base_inputs, compile_material (folding, dead code, register allocation)
+  crates/fsh-scene/src/labels.rs          Label (projected image labels), frame, consts for opcode 24, validation, the label command arguments
   crates/fsh-scene/src/preview.rs         bake_preview, preview_hit, PreviewMaps for the window's raster material view
   crates/fsh-io/src/                      raw scene, glTF/GLB, OBJ+MTL, STL, PLY readers, clean-up, convert, GLB writer, deflate, PNG, HDR, EXR
   crates/fsh-io/src/zip.rs                in-memory ZIP reader for 3MF packages (stored and deflated, ZIP64 sizes, CRC and bomb checks)
@@ -58,6 +62,8 @@ native/
   crates/fsh-io/src/fbx.rs                FBX reader on ufbx (native only): nodes, meshes, materials, texture slots, embedded images
   crates/fsh-io/src/triangulate.rs        ear clipping in the Newell plane, fan fallback (OBJ and PLY polygons)
   crates/fsh-io/src/tangents.rs           MikkTSpace tangents through bevy_mikktspace
+  crates/fsh-io/src/jpeg.rs               read_jpeg on zune-jpeg (baseline and progressive), is_jpeg, JPEG_MAX_SIDE
+  crates/fsh-io/src/picture.rs            decode_image, detect_image, DecodedImage, ImagePixels; the OpenEXR reader (NONE, RLE, ZIPS, ZIP, PIZ, PXR24)
   crates/fsh-io/src/watch.rs              Watch (progress, stage, cancel flag) shared by readers, the clean-up, fsh-cad and import jobs
   crates/fsh-io/src/family/               hand-offs from the Form family: app.rs (who wrote a file), gof.rs (GoF folders), maps.rs (FormSurface map names), surface.rs (FormSurface export folders), handoff.rs (inspect and read)
   crates/fsh-cad/src/lib.rs               the CAD crate root: STEP and IGES through FormCAD's kernel worker into a RawScene
@@ -72,6 +78,7 @@ native/
   crates/fsh-commands/src/view.rs, meshes.rs  view.pick, view.frame, view.bounds, scene.meshes, scene.mesh_data
   crates/fsh-commands/src/device.rs, gpu.rs   PreviewRenderer, device list and choice, GpuPreview, the fallback ladder
   crates/fsh-commands/src/journal.rs      CrashJournal over fsh-format's Session; clock.rs, the one time source
+  crates/fsh-commands/src/textures.rs     texture_image, TextureCache (load, lookup), LoadedTextures, texture_location: snapshot textures to a TextureSet
   crates/fsh-commands/src/ext/mod.rs      ExtCommand, commands(), dispatch(): the command groups added from 0.5.0 on, one module each
   crates/fsh-commands/src/ext/import.rs   import.probe, import.start, import.status, import.cancel, file.reimport, file.import and file.open schemas
   crates/fsh-commands/src/ext/import/     options.rs, run.rs (prepare and apply), probe.rs, jobs.rs, source.rs, reimport.rs, textures.rs (embedding)
@@ -100,8 +107,12 @@ native/
   crates/fsh-render-gpu/src/hwaccel.rs    HwAccel: BLAS per mesh, TLAS, group 2 (native only)
   crates/fsh-render-gpu/src/traversal.rs  TraversalMode, Traversal, TraversalReport, GpuStats, AccelReport
   crates/fsh-render-gpu/src/validate.rs   naga validation and the layout comparison (feature validate)
-  crates/fsh-render-gpu/src/shaders/      21 WGSL modules (see the module map below)
+  crates/fsh-render-gpu/src/shaders/      24 WGSL modules (see the module map below and docs/GPU-ENGINE.md)
   crates/fsh-render-gpu/src/shaders/procedural.wgsl  the WGSL port of the ten procedural kinds (self-contained)
+  crates/fsh-render-gpu/src/shaders/texture.wgsl     tex_sample: the texture directory, nearest, bilinear, trilinear, wraps, sRGB LUT, primaries
+  crates/fsh-render-gpu/src/shaders/program.wgsl     HitCtx, run_program: the material program interpreter (opcodes 0 to 24), sanitize_inputs
+  crates/fsh-render-gpu/src/texpack.rs    append, block_len: a TextureSet packed into the tables block
+  crates/fsh-wasm/src/textures.rs         Ident, TextureStore, SceneTextures, decode, pack and unpack for the window's texture worker
 ```
 
 ## Contents

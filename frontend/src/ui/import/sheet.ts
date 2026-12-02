@@ -139,6 +139,12 @@ export class ImportSheet {
     setValue(this.cad, k.cad_quality);
     for (const key of Object.keys(this.boxes) as Array<keyof typeof this.boxes>) setChecked(this.boxes[key], k[key]);
     this.units.addEventListener('change', () => { this.unitsTouched = true; this.unitNote(); });
+    this.root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.target instanceof HTMLSelectElement || this.phase !== 'ready') return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.start();
+    });
     this.cancelBtn = d.action('Cancel', () => this.cancel());
     this.allBtn = d.action('Import All', () => { this.all = true; this.start(); });
     this.importBtn = d.action('Import', () => this.start(), 'primary');
@@ -189,7 +195,7 @@ export class ImportSheet {
     q(this.root, '.fsh-imp-cad').classList.toggle('is-off', !isCad(src.name));
     for (const f of ['format', 'triangles', 'parts', 'materials', 'size', 'up']) this.field(f, '');
     this.field('format', formatName(src.name));
-    this.notes(t('Reading the file...'), []);
+    this.notes(src.kind === 'browser' ? '' : t('Reading the file...'), []);
     if (!this.unitsTouched && this.units.value !== 'auto') this.units.value = 'auto';
     this.unitNote();
     this.progress(null);
@@ -219,6 +225,7 @@ export class ImportSheet {
       }
       this.sending = null;
       this.progress(null);
+      this.notes(t('Reading the file...'), []);
     }
     if (catalogue.state === 'unknown') await catalogue.load();
     if (token !== this.token) return;

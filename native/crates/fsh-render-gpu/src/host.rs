@@ -422,7 +422,12 @@ impl HostScene {
 
 /// Writes the camera fields exactly as fsh-render-cpu's camera model derives them.
 pub fn set_camera(f: &mut Frame, cam: &RenderCamera, width: u32, height: u32) {
-    let aspect = width.max(1) as f32 / height.max(1) as f32;
+    set_camera_film(f, cam, width, height, width.max(1) as f32 / height.max(1) as f32);
+}
+
+/// Writes the camera fields for a film of `width` x `height` pixels framing the picture aspect `aspect` (the output's,
+/// when the film is scaled), as fsh-render-cpu's `CameraModel::with_aspect` does.
+pub fn set_camera_film(f: &mut Frame, cam: &RenderCamera, width: u32, height: u32, aspect: f32) {
     let focal = cam.focal_length.max(1.0e-5);
     let tan_x = (cam.sensor_width.max(1.0e-5) / (2.0 * focal)).min(1.0e4);
     let half_h = cam.ortho_height.max(1.0e-6) * 0.5;

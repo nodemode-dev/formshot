@@ -6,10 +6,10 @@ use fsh_scene::{RenderCamera, RenderSnapshot};
 
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
-use crate::host::{set_camera, set_settings, HostScene};
+use crate::host::{set_camera_film, set_settings, HostScene};
 use crate::layout::{
     BvhNode, Frame, Instance, Triangle, Vertex, B_FRAME, B_INSTANCES, B_LIGHTS, B_MATERIALS, B_NODES, B_SOBOL, B_TABLES,
-    B_TRIS, B_VERTS, FRAME_SAMPLES_OFFSET,
+    B_TRIS, B_VERTS, FRAME_CAMERA_BYTES, FRAME_SAMPLES_OFFSET,
 };
 use crate::refusals::{Refusal, RefusalKind};
 
@@ -294,20 +294,33 @@ impl GpuScene {
         self.write_slot(S_LIGHTS, &l, &mut c);
         c.environment = true;
         c.lights = true;
-        self.host.frame = self.host.make_frame(&self.snapshot, &self.settings);
+        let mut f = self.host.frame;
+        self.host.scene_fields(&mut f, &self.snapshot);
+        self.host.frame = f;
         self.write_frame(&mut c);
         self.finish(&mut c);
         c
     }
 
-    /// Rewrites only the camera fields of the frame uniform.
-    pub fn update_camera(&mut self, camera: &RenderCamera, width: u32, height: u32) -> Changes {
+    /// Sets the camera and the film size (`width` x `height` film pixels framing the output `aspect`) and rewrites the
+    /// whole frame uniform.
+    pub fn update_camera(&mut self, camera: &RenderCamera, width: u32, height: u32, aspect: f32) -> Changes {
         let mut c = Changes::default();
-        set_camera(&mut self.host.frame, camera, width, height);
+        set_camera_film(&mut self.host.frame, camera, width, height, aspect);
         self.host.frame.width = width;
         self.host.frame.height = height;
         self.write_frame(&mut c);
         c
+    }
+
+    /// Moves the camera on an unchanged film: writes only the camera block at the start of the frame uniform.
+    pub fn update_camera_block(&mut self, camera: &RenderCamera, aspect: f32) -> Changes {
+        let f = &mut self.host.frame;
+        let (w, h) = (f.width, f.height);
+        set_camera_film(f, camera, w, h, aspect);
+        let bytes = &bytemuck::bytes_of(&self.host.frame)[..FRAME_CAMERA_BYTES as usize];
+        self.ctx.queue().write_buffer(&self.frame, 0, bytes);
+        Changes { frame: true, bytes: FRAME_CAMERA_BYTES, ..Changes::default() }
     }
 
     /// Rewrites only the integrator fields of the frame uniform.

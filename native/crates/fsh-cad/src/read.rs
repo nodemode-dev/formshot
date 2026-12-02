@@ -482,6 +482,7 @@ pub fn read(path: &Path, opts: &ReadOptions, watch: &Watch) -> Result<CadRead> {
     let mut owners: HashMap<String, Vec<(usize, BodyMesh, Vec<usize>)>> = HashMap::new();
     let mut shared = 0usize;
     let mut coarsened = 0usize;
+    let mut empty = 0usize;
     let total = bodies.len();
     for (bi, body) in bodies.iter().enumerate() {
         watch.step(Stage::Reading, 0.1 + 0.9 * bi as f32 / total as f32).map_err(|_| CadError::Cancelled)?;
@@ -489,6 +490,10 @@ pub fn read(path: &Path, opts: &ReadOptions, watch: &Watch) -> Result<CadRead> {
         let (m, used) = tessellate(&mut worker, &body.id, linear, angular, &out, opts, watch)?;
         if used > linear {
             coarsened += 1;
+        }
+        if m.triangle_count() == 0 {
+            empty += 1;
+            continue;
         }
         let mut parent = None;
         for depth in 1..=body.path.len() {
@@ -563,6 +568,14 @@ pub fn read(path: &Path, opts: &ReadOptions, watch: &Watch) -> Result<CadRead> {
         node_body.push(Some(bi));
     }
     worker.shutdown();
+    if scene.meshes.is_empty() {
+        return Err(CadError::File(format!(
+            "the file holds no surfaces to draw: its {total} bodies are curves or points only"
+        )));
+    }
+    if empty > 0 {
+        warnings.push(format!("{empty} bodies have no surfaces (curves or points only) and were left out"));
+    }
     if coarsened > 0 {
         warnings.push(format!("{coarsened} bodies were too fine at this quality and were tessellated coarser"));
     }

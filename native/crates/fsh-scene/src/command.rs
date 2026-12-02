@@ -1,0 +1,1407 @@
+use crate::document::Document;
+use crate::error::{non_negative, Result, SceneError};
+use crate::material::{Material, SurfaceParams, TextureRef};
+use crate::mesh::Mesh;
+use crate::node::{Cutaway, Light, Node, NodeKind, RayVisibility, Trs};
+use crate::primitives::Primitive;
+use crate::ser;
+use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
+use crate::tx::Tx;
+use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// How much of the render a change invalidates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeLevel {
+    /// Overlay or bookkeeping only.
+    #[default]
+    None,
+    /// Re-develop the existing buffer (exposure, tone map), no new samples.
+    Display,
+    /// Reset the pixels covered by the affected instances.
+    Region,
+    /// Discard accumulation.
+    Full,
+}
+
+/// Commands with the same merge key merge into one history entry until an interaction barrier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MergeKey {
+    /// Command name.
+    pub command: &'static str,
+    /// Target id, key or index (0 for document-wide blocks).
+    pub target: u64,
+}
+
+pub(crate) struct Applied {
+    pub(crate) level: ChangeLevel,
+    pub(crate) created: Vec<u64>,
+}
+
+impl Applied {
+    fn at(level: ChangeLevel) -> Self {
+        Self { level, created: Vec::new() }
+    }
+}
+
+/// `scene.add_group` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddGroup {
+    /// Id for the new node; allocated when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub id: Option<NodeId>,
+    /// Name.
+    #[serde(default)]
+    pub name: String,
+    /// Parent; a root when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub parent: Option<NodeId>,
+    /// Position among the siblings; last when absent.
+    #[serde(default)]
+    pub index: Option<usize>,
+    /// Local transform.
+    #[serde(default)]
+    pub transform: Trs,
+}
+
+/// `scene.add_part` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddPart {
+    /// Id for the new node; allocated when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub id: Option<NodeId>,
+    /// Name.
+    #[serde(default)]
+    pub name: String,
+    /// Parent; a root when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub parent: Option<NodeId>,
+    /// Position among the siblings.
+    #[serde(default)]
+    pub index: Option<usize>,
+    /// Local transform.
+    #[serde(default)]
+    pub transform: Trs,
+    /// Shared mesh.
+    #[serde(with = "ser::key")]
+    pub mesh: MeshKey,
+    /// Material.
+    #[serde(default, with = "ser::key_opt")]
+    pub material: Option<MaterialKey>,
+}
+
+/// `scene.add_primitive` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddPrimitive {
+    /// Id for the new part.
+    #[serde(default, with = "ser::key_opt")]
+    pub id: Option<NodeId>,
+    /// Key for the new mesh.
+    #[serde(default, with = "ser::key_opt")]
+    pub mesh_key: Option<MeshKey>,
+    /// Name; the shape name when empty.
+    #[serde(default)]
+    pub name: String,
+    /// Parent.
+    #[serde(default, with = "ser::key_opt")]
+    pub parent: Option<NodeId>,
+    /// Position among the siblings.
+    #[serde(default)]
+    pub index: Option<usize>,
+    /// Local transform.
+    #[serde(default)]
+    pub transform: Trs,
+    /// Shape.
+    pub primitive: Primitive,
+    /// Material.
+    #[serde(default, with = "ser::key_opt")]
+    pub material: Option<MaterialKey>,
+}
+
+/// `scene.add_light` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddLight {
+    /// Id for the new node.
+    #[serde(default, with = "ser::key_opt")]
+    pub id: Option<NodeId>,
+    /// Name.
+    #[serde(default)]
+    pub name: String,
+    /// Parent.
+    #[serde(default, with = "ser::key_opt")]
+    pub parent: Option<NodeId>,
+    /// Position among the siblings.
+    #[serde(default)]
+    pub index: Option<usize>,
+    /// Placement; the light emits along local -Z.
+    #[serde(default)]
+    pub transform: Trs,
+    /// Light settings.
+    #[serde(default)]
+    pub light: Light,
+}
+
+/// `scene.add_cutaway` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddCutaway {
+    /// Id for the new node.
+    #[serde(default, with = "ser::key_opt")]
+    pub id: Option<NodeId>,
+    /// Name.
+    #[serde(default)]
+    pub name: String,
+    /// Parent.
+    #[serde(default, with = "ser::key_opt")]
+    pub parent: Option<NodeId>,
+    /// Position among the siblings.
+    #[serde(default)]
+    pub index: Option<usize>,
+    /// Placement of the volume.
+    #[serde(default)]
+    pub transform: Trs,
+    /// Cutaway settings.
+    #[serde(default)]
+    pub cutaway: Cutaway,
+}
+
+/// Arguments naming a list of nodes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NodeList {
+    /// Nodes.
+    #[serde(with = "ser::key_vec")]
+    pub ids: Vec<NodeId>,
+}
+
+/// `scene.rename` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rename {
+    /// Node.
+    #[serde(with = "ser::key")]
+    pub id: NodeId,
+    /// New name.
+    pub name: String,
+}
+
+/// `scene.set_transform` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetTransform {
+    /// Node.
+    #[serde(with = "ser::key")]
+    pub id: NodeId,
+    /// New local transform.
+    pub transform: Trs,
+}
+
+/// `scene.set_visible` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetVisible {
+    /// Nodes.
+    #[serde(with = "ser::key_vec")]
+    pub ids: Vec<NodeId>,
+    /// Visibility.
+    pub visible: bool,
+}
+
+/// `scene.set_locked` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetLocked {
+    /// Nodes.
+    #[serde(with = "ser::key_vec")]
+    pub ids: Vec<NodeId>,
+    /// Lock.
+    pub locked: bool,
+}
+
+/// `scene.set_ray_visibility` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetRays {
+    /// Nodes.
+    #[serde(with = "ser::key_vec")]
+    pub ids: Vec<NodeId>,
+    /// Flags.
+    pub rays: RayVisibility,
+}
+
+/// `scene.set_part_colour` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetPartColour {
+    /// Nodes.
+    #[serde(with = "ser::key_vec")]
+    pub ids: Vec<NodeId>,
+    /// Colour, or null to clear.
+    #[serde(default, with = "ser::rgb_opt")]
+    pub colour: Option<Rgb>,
+}
+
+/// `scene.set_metadata` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetMetadata {
+    /// Node.
+    #[serde(with = "ser::key")]
+    pub id: NodeId,
+    /// Field name.
+    pub key: String,
+    /// Value, or null to delete the field.
+    #[serde(default)]
+    pub value: Option<String>,
+}
+
+/// `scene.set_pivot` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetPivot {
+    /// Node.
+    #[serde(with = "ser::key")]
+    pub id: NodeId,
+    /// Local pivot, or null to clear.
+    #[serde(default, with = "ser::vec3_opt")]
+    pub pivot: Option<Vec3>,
+}
+
+/// Arguments that patch one node's block (light or cutaway).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatchNode {
+    /// Node.
+    #[serde(with = "ser::key")]
+    pub id: NodeId,
+    /// Partial object merged onto the current values (stored in history as the full result).
+    pub values: Value,
+}
+
+/// `scene.reparent` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reparent {
+    /// Nodes to move.
+    #[serde(with = "ser::key_vec")]
+    pub ids: Vec<NodeId>,
+    /// New parent; root level when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub parent: Option<NodeId>,
+    /// Position among the new siblings; last when absent.
+    #[serde(default)]
+    pub index: Option<usize>,
+    /// Keep the world placement (default true).
+    #[serde(default = "yes")]
+    pub keep_world: bool,
+}
+
+/// `scene.duplicate` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Duplicate {
+    /// Nodes to copy (with their descendants).
+    #[serde(with = "ser::key_vec")]
+    pub ids: Vec<NodeId>,
+    /// Ids of the copies in pre-order; filled when the command first runs.
+    #[serde(default, with = "ser::key_vec")]
+    pub new_ids: Vec<NodeId>,
+}
+
+/// A mesh carried by an import.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImportMesh {
+    /// Key within the payload (rewritten to a fresh document key when the import first runs).
+    #[serde(with = "ser::key")]
+    pub key: MeshKey,
+    /// Mesh data.
+    pub mesh: Arc<Mesh>,
+}
+
+/// A material carried by an import.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImportMaterial {
+    /// Key within the payload.
+    #[serde(with = "ser::key")]
+    pub key: MaterialKey,
+    /// Material.
+    pub material: Material,
+}
+
+/// A texture carried by an import.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImportTexture {
+    /// Key within the payload.
+    #[serde(with = "ser::key")]
+    pub key: TextureKey,
+    /// Texture reference.
+    pub texture: TextureRef,
+}
+
+/// A node carried by an import; `node.parent` names an earlier payload node or is null, `node.children` is ignored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImportNode {
+    /// Id within the payload.
+    #[serde(with = "ser::key")]
+    pub id: NodeId,
+    /// Node; part references may name payload keys or existing document keys.
+    pub node: Node,
+}
+
+/// Everything an import adds, nodes in parent-first order.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImportPayload {
+    /// Meshes.
+    pub meshes: Vec<ImportMesh>,
+    /// Materials.
+    pub materials: Vec<ImportMaterial>,
+    /// Textures.
+    pub textures: Vec<ImportTexture>,
+    /// Nodes, parents before children.
+    pub nodes: Vec<ImportNode>,
+}
+
+/// `scene.import` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Import {
+    /// Where the imported roots go; root level when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub parent: Option<NodeId>,
+    /// What to add.
+    #[serde(default)]
+    pub payload: ImportPayload,
+}
+
+/// `mesh.add` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshAdd {
+    /// Key; allocated when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub key: Option<MeshKey>,
+    /// Mesh data.
+    pub mesh: Arc<Mesh>,
+}
+
+/// Arguments naming one mesh.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshRef {
+    /// Mesh.
+    #[serde(with = "ser::key")]
+    pub key: MeshKey,
+}
+
+/// `material.create` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialCreate {
+    /// Key; allocated when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub key: Option<MaterialKey>,
+    /// Material.
+    #[serde(default)]
+    pub material: Material,
+}
+
+/// `material.set_params` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialSetParams {
+    /// Material.
+    #[serde(with = "ser::key")]
+    pub key: MaterialKey,
+    /// Partial `SurfaceParams` object merged onto the current ones.
+    pub values: Value,
+}
+
+/// `material.set_type` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialSetType {
+    /// Material.
+    #[serde(with = "ser::key")]
+    pub key: MaterialKey,
+    /// Catalogue type id.
+    pub type_id: String,
+}
+
+/// `material.assign` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialAssign {
+    /// Nodes; every part in their subtrees is assigned.
+    #[serde(with = "ser::key_vec")]
+    pub ids: Vec<NodeId>,
+    /// Material, or null for the default material.
+    #[serde(default, with = "ser::key_opt")]
+    pub material: Option<MaterialKey>,
+}
+
+/// `material.rename` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialRename {
+    /// Material.
+    #[serde(with = "ser::key")]
+    pub key: MaterialKey,
+    /// New name.
+    pub name: String,
+}
+
+/// Arguments naming one material.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialRef {
+    /// Material.
+    #[serde(with = "ser::key")]
+    pub key: MaterialKey,
+}
+
+/// `texture.add` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextureAdd {
+    /// Key; allocated when absent.
+    #[serde(default, with = "ser::key_opt")]
+    pub key: Option<TextureKey>,
+    /// Texture reference.
+    pub texture: TextureRef,
+    /// Material that should use it.
+    #[serde(default, with = "ser::key_opt")]
+    pub material: Option<MaterialKey>,
+}
+
+/// Arguments naming one texture.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextureRefArgs {
+    /// Texture.
+    #[serde(with = "ser::key")]
+    pub key: TextureKey,
+}
+
+/// `camera.add` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraAdd {
+    /// Camera.
+    #[serde(default)]
+    pub camera: Camera,
+    /// Position in the list; last when absent.
+    #[serde(default)]
+    pub index: Option<usize>,
+    /// Make it the active camera.
+    #[serde(default)]
+    pub activate: bool,
+}
+
+/// `camera.set` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraSet {
+    /// Camera index.
+    pub index: usize,
+    /// Partial `Camera` object merged onto the current one.
+    pub values: Value,
+}
+
+/// Arguments naming one camera.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraIndex {
+    /// Camera index.
+    pub index: usize,
+}
+
+/// Arguments that patch a document-wide block.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatchBlock {
+    /// Partial object merged onto the current values (stored in history as the full result).
+    pub values: Value,
+}
+
+/// `units.set_display` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnitsSetDisplay {
+    /// Unit: mm, cm, m, in, ft or unspecified.
+    #[serde(with = "ser::unit")]
+    pub unit: LengthUnit,
+}
+
+fn yes() -> bool {
+    true
+}
+
+macro_rules! commands {
+    ($( $variant:ident($args:ty) = $name:literal, $level:ident, $desc:literal; )*) => {
+        /// Every document edit, as a closed enum with stable dotted names (`{"name": ..., "args": {...}}`).
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[serde(tag = "name", content = "args")]
+        pub enum Command {
+            $(
+                #[doc = $desc]
+                #[serde(rename = $name)]
+                $variant($args),
+            )*
+        }
+
+        impl Command {
+            /// Every command name in catalogue order.
+            pub const NAMES: &'static [&'static str] = &[$($name),*];
+
+            /// Stable dotted name.
+            pub fn name(&self) -> &'static str {
+                match self {
+                    $( Command::$variant(_) => $name, )*
+                }
+            }
+        }
+
+        pub(crate) const TABLE: &[(&str, ChangeLevel, &str)] = &[
+            $( ($name, ChangeLevel::$level, $desc), )*
+        ];
+    };
+}
+
+commands! {
+    AddGroup(AddGroup) = "scene.add_group", None, "Add an empty group node.";
+    AddPart(AddPart) = "scene.add_part", Full, "Add a part that shows an existing mesh, optionally with a material.";
+    AddPrimitive(AddPrimitive) = "scene.add_primitive", Full, "Add a part with a new primitive mesh (plane, cube, sphere or cylinder).";
+    AddLight(AddLight) = "scene.add_light", Full, "Add a light node (area rectangle, area disc, point, spot or sun).";
+    AddCutaway(AddCutaway) = "scene.add_cutaway", Full, "Add a cutaway volume (plane, box, sphere or cylinder) that clips parts.";
+    Remove(NodeList) = "scene.remove", Full, "Remove nodes with everything under them.";
+    Rename(Rename) = "scene.rename", None, "Rename a node.";
+    SetTransform(SetTransform) = "scene.set_transform", Full, "Set a node's local translation, rotation and scale.";
+    SetVisible(SetVisible) = "scene.set_visible", Full, "Show or hide nodes; hidden groups hide their children and hidden lights are off.";
+    SetLocked(SetLocked) = "scene.set_locked", None, "Lock or unlock nodes; locked nodes and their children refuse edits.";
+    SetRayVisibility(SetRays) = "scene.set_ray_visibility", Full, "Set which ray types (camera, diffuse, glossy, transmission, shadow) see nodes.";
+    SetPartColour(SetPartColour) = "scene.set_part_colour", Region, "Set or clear the per-part colour that materials may read.";
+    SetMetadata(SetMetadata) = "scene.set_metadata", None, "Set or delete one metadata field on a node.";
+    SetPivot(SetPivot) = "scene.set_pivot", None, "Set or clear a node's gizmo pivot (local space).";
+    SetLight(PatchNode) = "scene.set_light", Region, "Change a light node's settings; give only the fields to change.";
+    SetCutaway(PatchNode) = "scene.set_cutaway", Full, "Change a cutaway node's settings; give only the fields to change.";
+    Reparent(Reparent) = "scene.reparent", Full, "Move nodes under another parent (or to the root), keeping their world placement by default.";
+    Duplicate(Duplicate) = "scene.duplicate", Full, "Copy nodes with their children; copies share meshes and materials.";
+    Import(Import) = "scene.import", Full, "Add imported meshes, materials, textures and nodes as one step.";
+    MeshAdd(MeshAdd) = "mesh.add", None, "Add a mesh to the shared mesh store.";
+    MeshRemove(MeshRef) = "mesh.remove", None, "Remove a mesh no part uses.";
+    MaterialCreate(MaterialCreate) = "material.create", None, "Create a material.";
+    MaterialSetParams(MaterialSetParams) = "material.set_params", Region, "Change a material's surface parameters; give only the fields to change.";
+    MaterialSetType(MaterialSetType) = "material.set_type", None, "Change a material's catalogue type id.";
+    MaterialAssign(MaterialAssign) = "material.assign", Region, "Assign a material to every part in the given nodes' subtrees.";
+    MaterialRename(MaterialRename) = "material.rename", None, "Rename a material.";
+    MaterialRemove(MaterialRef) = "material.remove", Region, "Remove a material; parts wearing it fall back to the default material.";
+    TextureAdd(TextureAdd) = "texture.add", None, "Add a texture reference, optionally attaching it to a material.";
+    TextureRemove(TextureRefArgs) = "texture.remove", Region, "Remove a texture reference and detach it from materials.";
+    CameraAdd(CameraAdd) = "camera.add", Full, "Add a saved camera, optionally making it active.";
+    CameraSet(CameraSet) = "camera.set", Full, "Change a saved camera; give only the fields to change.";
+    CameraSetActive(CameraIndex) = "camera.set_active", Full, "Choose the camera that renders.";
+    CameraRemove(CameraIndex) = "camera.remove", Full, "Remove a saved camera (the last one cannot be removed).";
+    EnvironmentSet(PatchBlock) = "environment.set", Full, "Change the environment (sky or HDRI, rotation, brightness, background); give only the fields to change.";
+    GroundSet(PatchBlock) = "ground.set", Full, "Change the ground (shadow catcher, reflection, roughness, height).";
+    ImageSetStyle(PatchBlock) = "image.set_style", Display, "Change exposure and tone mapping; only re-develops the image.";
+    RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
+    UnitsSetDisplay(UnitsSetDisplay) = "units.set_display", None, "Change the unit lengths are shown in; nothing moves.";
+    DocumentSetInfo(PatchBlock) = "document.set_info", None, "Change document metadata (name, author, description).";
+}
+
+fn deep_merge(base: &mut Value, patch: &Value) {
+    let replace = match (&*base, patch) {
+        (Value::Object(b), Value::Object(p)) => {
+            ["kind", "mode", "type"].iter().any(|t| matches!((b.get(*t), p.get(*t)), (Some(x), Some(y)) if x != y))
+        }
+        _ => true,
+    };
+    if replace {
+        *base = patch.clone();
+        return;
+    }
+    if let (Value::Object(b), Value::Object(p)) = (base, patch) {
+        for (k, v) in p {
+            match b.get_mut(k) {
+                Some(bv) => deep_merge(bv, v),
+                None => {
+                    b.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
+}
+
+fn patched<T: Serialize + DeserializeOwned>(current: &T, patch: &Value) -> Result<T> {
+    if !patch.is_object() {
+        return Err(SceneError::InvalidArguments("values must be an object".into()));
+    }
+    let mut base = serde_json::to_value(current).map_err(|e| SceneError::InvalidArguments(e.to_string()))?;
+    deep_merge(&mut base, patch);
+    serde_json::from_value(base).map_err(|e| SceneError::InvalidArguments(e.to_string()))
+}
+
+fn full_value<T: Serialize>(v: &T) -> Result<Value> {
+    serde_json::to_value(v).map_err(|e| SceneError::InvalidArguments(e.to_string()))
+}
+
+fn unresolved() -> SceneError {
+    SceneError::InvalidArguments("the command was not resolved before applying".into())
+}
+
+fn fresh<K: fsh_core::DocKey>(doc: &mut Document, k: Option<K>) -> Result<K> {
+    match k {
+        Some(k) => {
+            doc.claim(k.raw())?;
+            Ok(k)
+        }
+        None => Ok(doc.alloc_key()),
+    }
+}
+
+fn top_level(doc: &Document, ids: &[NodeId]) -> Result<Vec<NodeId>> {
+    if ids.is_empty() {
+        return Err(SceneError::InvalidArguments("ids must not be empty".into()));
+    }
+    for id in ids {
+        doc.get_node(*id)?;
+    }
+    let set: BTreeSet<NodeId> = ids.iter().copied().collect();
+    let mut out: Vec<NodeId> = Vec::new();
+    for id in ids {
+        if out.contains(id) || doc.ancestors(*id).iter().any(|a| set.contains(a)) {
+            continue;
+        }
+        out.push(*id);
+    }
+    Ok(out)
+}
+
+fn editable(doc: &Document, id: NodeId) -> Result<()> {
+    doc.get_node(id)?;
+    if doc.is_locked(id) {
+        Err(SceneError::Locked(id))
+    } else {
+        Ok(())
+    }
+}
+
+fn default_name(name: &str, fallback: &str) -> String {
+    if name.trim().is_empty() {
+        fallback.to_string()
+    } else {
+        name.to_string()
+    }
+}
+
+fn check_part_refs(doc: &Document, kind: &NodeKind) -> Result<()> {
+    if let NodeKind::Part { mesh, material } = kind {
+        if !doc.meshes().contains_key(mesh) {
+            return Err(SceneError::UnknownMesh(*mesh));
+        }
+        if let Some(m) = material {
+            if !doc.materials().contains_key(m) {
+                return Err(SceneError::UnknownMaterial(*m));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_node(
+    tx: &mut Tx,
+    id: Option<NodeId>,
+    name: String,
+    kind: NodeKind,
+    parent: Option<NodeId>,
+    index: Option<usize>,
+    transform: Trs,
+) -> Result<NodeId> {
+    let id = id.ok_or_else(unresolved)?;
+    if !id.is_some() || tx.doc.node(id).is_some() {
+        return Err(SceneError::KeyNotFresh(id.raw()));
+    }
+    if let Some(p) = parent {
+        editable(tx.doc, p)?;
+    }
+    check_part_refs(tx.doc, &kind)?;
+    let mut node = Node::new(name, kind);
+    node.transform = transform;
+    node.validate()?;
+    tx.doc.observe(id.raw());
+    tx.put_node(id, node);
+    tx.attach(id, parent, index)?;
+    Ok(id)
+}
+
+fn check_mesh(mesh: &Arc<Mesh>) -> Result<Arc<Mesh>> {
+    let mut m = mesh.clone();
+    if m.bounds().is_empty() && !m.positions.is_empty() {
+        Arc::make_mut(&mut m).validate()?;
+    } else {
+        validate_shared(&m)?;
+    }
+    Ok(m)
+}
+
+fn validate_shared(m: &Mesh) -> Result<()> {
+    let n = m.positions.len();
+    let bad_attr = (!m.normals.is_empty() && m.normals.len() != n)
+        || (!m.colours.is_empty() && m.colours.len() != n)
+        || (!m.tangents.is_empty() && m.tangents.len() != n)
+        || m.uvs.iter().any(|s| s.len() != n);
+    if bad_attr || !m.indices.len().is_multiple_of(3) || m.indices.iter().any(|&i| i as usize >= n) {
+        return Err(SceneError::InvalidMesh(format!("{:?} is inconsistent", m.name)));
+    }
+    Ok(())
+}
+
+impl Command {
+    /// Parses a command from its name and JSON arguments (null means no arguments).
+    pub fn from_name_args(name: &str, args: Value) -> Result<Command> {
+        if !Self::NAMES.contains(&name) {
+            return Err(SceneError::UnknownCommand(name.to_string()));
+        }
+        let args = if args.is_null() { Value::Object(Default::default()) } else { args };
+        let mut obj = serde_json::Map::new();
+        obj.insert("name".into(), Value::String(name.to_string()));
+        obj.insert("args".into(), args);
+        serde_json::from_value(Value::Object(obj)).map_err(|e| SceneError::InvalidArguments(format!("{name}: {e}")))
+    }
+
+    /// Parses a command from `{"name": ..., "args": {...}}`.
+    pub fn from_json(v: &Value) -> Result<Command> {
+        let name = v.get("name").and_then(Value::as_str).ok_or_else(|| SceneError::InvalidArguments("missing name".into()))?;
+        Self::from_name_args(name, v.get("args").cloned().unwrap_or(Value::Null))
+    }
+
+    /// `{"name": ..., "args": {...}}`.
+    pub fn to_json(&self) -> Value {
+        serde_json::to_value(self).unwrap_or(Value::Null)
+    }
+
+    /// The level the catalogue lists for this command (the applied level may be lower).
+    pub fn catalogue_level(&self) -> ChangeLevel {
+        let n = self.name();
+        TABLE.iter().find(|(name, _, _)| *name == n).map(|t| t.1).unwrap_or(ChangeLevel::Full)
+    }
+
+    /// Merge key for continuous edits, if this command merges.
+    pub fn merge_key(&self) -> Option<MergeKey> {
+        let k = |target: u64| Some(MergeKey { command: self.name(), target });
+        match self {
+            Command::SetTransform(a) => k(a.id.raw()),
+            Command::SetLight(a) | Command::SetCutaway(a) => k(a.id.raw()),
+            Command::SetPivot(a) => k(a.id.raw()),
+            Command::MaterialSetParams(a) => k(a.key.raw()),
+            Command::CameraSet(a) => k(a.index as u64),
+            Command::EnvironmentSet(_) | Command::GroundSet(_) | Command::ImageSetStyle(_) | Command::RenderSetSettings(_) => k(0),
+            _ => None,
+        }
+    }
+
+    /// Fills in new keys and turns partial updates into full values, so redo and journal replay repeat exactly.
+    pub fn resolve(&mut self, doc: &mut Document) -> Result<()> {
+        match self {
+            Command::AddGroup(a) => a.id = Some(fresh(doc, a.id)?),
+            Command::AddPart(a) => a.id = Some(fresh(doc, a.id)?),
+            Command::AddLight(a) => a.id = Some(fresh(doc, a.id)?),
+            Command::AddCutaway(a) => a.id = Some(fresh(doc, a.id)?),
+            Command::AddPrimitive(a) => {
+                a.id = Some(fresh(doc, a.id)?);
+                a.mesh_key = Some(fresh(doc, a.mesh_key)?);
+            }
+            Command::MeshAdd(a) => {
+                Arc::make_mut(&mut a.mesh).validate()?;
+                a.key = Some(fresh(doc, a.key)?);
+            }
+            Command::MaterialCreate(a) => a.key = Some(fresh(doc, a.key)?),
+            Command::TextureAdd(a) => a.key = Some(fresh(doc, a.key)?),
+            Command::Duplicate(a) => {
+                let tops = top_level(doc, &a.ids)?;
+                let count: usize = tops.iter().map(|t| doc.subtree(*t).len()).sum();
+                if a.new_ids.is_empty() {
+                    a.new_ids = (0..count).map(|_| doc.alloc_key()).collect();
+                } else if a.new_ids.len() != count {
+                    return Err(SceneError::InvalidArguments(format!(
+                        "new_ids has {} entries for {count} copied nodes",
+                        a.new_ids.len()
+                    )));
+                } else {
+                    for id in &a.new_ids {
+                        doc.claim(id.raw())?;
+                    }
+                }
+            }
+            Command::Import(a) => resolve_import(doc, &mut a.payload)?,
+            Command::SetLight(a) => {
+                let cur = match &doc.get_node(a.id)?.kind {
+                    NodeKind::Light { light } => *light,
+                    _ => return Err(SceneError::WrongKind { node: a.id, expected: "light" }),
+                };
+                a.values = full_value(&patched(&cur, &a.values)?)?;
+            }
+            Command::SetCutaway(a) => {
+                let cur = match &doc.get_node(a.id)?.kind {
+                    NodeKind::Cutaway { cutaway } => cutaway.clone(),
+                    _ => return Err(SceneError::WrongKind { node: a.id, expected: "cutaway" }),
+                };
+                a.values = full_value(&patched(&cur, &a.values)?)?;
+            }
+            Command::MaterialSetParams(a) => {
+                let cur = doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?.params;
+                a.values = full_value(&patched(&cur, &a.values)?)?;
+            }
+            Command::CameraSet(a) => {
+                let cur = doc.cameras().get(a.index).ok_or(SceneError::UnknownCamera(a.index))?.clone();
+                a.values = full_value(&patched(&cur, &a.values)?)?;
+            }
+            Command::EnvironmentSet(a) => a.values = full_value(&patched(doc.environment(), &a.values)?)?,
+            Command::GroundSet(a) => a.values = full_value(&patched(doc.ground(), &a.values)?)?,
+            Command::ImageSetStyle(a) => a.values = full_value(&patched(doc.image_style(), &a.values)?)?,
+            Command::RenderSetSettings(a) => a.values = full_value(&patched(doc.render_settings(), &a.values)?)?,
+            Command::DocumentSetInfo(a) => a.values = full_value(&patched(doc.info(), &a.values)?)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<Applied> {
+        match self {
+            Command::AddGroup(a) => {
+                let id = add_node(tx, a.id, default_name(&a.name, "Group"), NodeKind::Group, a.parent, a.index, a.transform)?;
+                Ok(Applied { level: ChangeLevel::None, created: vec![id.raw()] })
+            }
+            Command::AddPart(a) => {
+                let kind = NodeKind::Part { mesh: a.mesh, material: a.material };
+                let id = add_node(tx, a.id, default_name(&a.name, "Part"), kind, a.parent, a.index, a.transform)?;
+                Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw()] })
+            }
+            Command::AddPrimitive(a) => {
+                let key = a.mesh_key.ok_or_else(unresolved)?;
+                if !key.is_some() || tx.doc.mesh(key).is_some() {
+                    return Err(SceneError::KeyNotFresh(key.raw()));
+                }
+                let mesh = a.primitive.build()?;
+                let name = default_name(&a.name, mesh.name.as_str());
+                tx.doc.observe(key.raw());
+                tx.set_mesh(key, Some(Arc::new(mesh)));
+                let kind = NodeKind::Part { mesh: key, material: a.material };
+                let id = add_node(tx, a.id, name, kind, a.parent, a.index, a.transform)?;
+                Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw(), key.raw()] })
+            }
+            Command::AddLight(a) => {
+                let kind = NodeKind::Light { light: a.light };
+                let id = add_node(tx, a.id, default_name(&a.name, "Light"), kind, a.parent, a.index, a.transform)?;
+                Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw()] })
+            }
+            Command::AddCutaway(a) => {
+                let kind = NodeKind::Cutaway { cutaway: a.cutaway.clone() };
+                let id = add_node(tx, a.id, default_name(&a.name, "Cutaway"), kind, a.parent, a.index, a.transform)?;
+                Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw()] })
+            }
+            Command::Remove(a) => {
+                let tops = top_level(tx.doc, &a.ids)?;
+                for t in &tops {
+                    editable(tx.doc, *t)?;
+                    if let Some(p) = tx.doc.get_node(*t)?.parent {
+                        editable(tx.doc, p)?;
+                    }
+                }
+                for t in tops {
+                    let sub = tx.doc.subtree(t);
+                    tx.detach(t)?;
+                    for n in sub {
+                        tx.take_node(n);
+                    }
+                }
+                Ok(Applied::at(ChangeLevel::Full))
+            }
+            Command::Rename(a) => {
+                tx.node_mut(a.id)?.name = a.name.clone();
+                Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::SetTransform(a) => {
+                editable(tx.doc, a.id)?;
+                a.transform.validate()?;
+                tx.node_mut(a.id)?.transform = a.transform;
+                Ok(Applied::at(ChangeLevel::Full))
+            }
+            Command::SetVisible(a) => {
+                for id in &a.ids {
+                    tx.node_mut(*id)?.visible = a.visible;
+                }
+                Ok(Applied::at(ChangeLevel::Full))
+            }
+            Command::SetLocked(a) => {
+                for id in &a.ids {
+                    tx.node_mut(*id)?.locked = a.locked;
+                }
+                Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::SetRayVisibility(a) => {
+                for id in &a.ids {
+                    editable(tx.doc, *id)?;
+                    tx.node_mut(*id)?.rays = a.rays;
+                }
+                Ok(Applied::at(ChangeLevel::Full))
+            }
+            Command::SetPartColour(a) => {
+                if let Some(c) = a.colour {
+                    for v in [c.r, c.g, c.b] {
+                        non_negative("colour", v)?;
+                    }
+                }
+                for id in &a.ids {
+                    editable(tx.doc, *id)?;
+                    tx.node_mut(*id)?.colour = a.colour;
+                }
+                Ok(Applied::at(ChangeLevel::Region))
+            }
+            Command::SetMetadata(a) => {
+                if a.key.trim().is_empty() {
+                    return Err(SceneError::value("key", "must not be empty"));
+                }
+                let n = tx.node_mut(a.id)?;
+                match &a.value {
+                    Some(v) => n.metadata.insert(a.key.clone(), v.clone()),
+                    None => n.metadata.remove(&a.key),
+                };
+                Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::SetPivot(a) => {
+                editable(tx.doc, a.id)?;
+                if a.pivot.is_some_and(|p| !p.is_finite()) {
+                    return Err(SceneError::value("pivot", "must be finite"));
+                }
+                tx.node_mut(a.id)?.pivot = a.pivot;
+                Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::SetLight(a) => {
+                editable(tx.doc, a.id)?;
+                let n = tx.doc.get_node(a.id)?;
+                let NodeKind::Light { light } = &n.kind else {
+                    return Err(SceneError::WrongKind { node: a.id, expected: "light" });
+                };
+                let new: Light = patched(light, &a.values)?;
+                new.validate()?;
+                let level = if tx.doc.is_visible(a.id) { ChangeLevel::Region } else { ChangeLevel::None };
+                tx.node_mut(a.id)?.kind = NodeKind::Light { light: new };
+                Ok(Applied::at(level))
+            }
+            Command::SetCutaway(a) => {
+                editable(tx.doc, a.id)?;
+                let n = tx.doc.get_node(a.id)?;
+                let NodeKind::Cutaway { cutaway } = &n.kind else {
+                    return Err(SceneError::WrongKind { node: a.id, expected: "cutaway" });
+                };
+                let new: Cutaway = patched(cutaway, &a.values)?;
+                new.validate()?;
+                tx.node_mut(a.id)?.kind = NodeKind::Cutaway { cutaway: new };
+                Ok(Applied::at(ChangeLevel::Full))
+            }
+            Command::Reparent(a) => apply_reparent(tx, a),
+            Command::Duplicate(a) => apply_duplicate(tx, a),
+            Command::Import(a) => apply_import(tx, a),
+            Command::MeshAdd(a) => {
+                let key = a.key.ok_or_else(unresolved)?;
+                if !key.is_some() || tx.doc.mesh(key).is_some() {
+                    return Err(SceneError::KeyNotFresh(key.raw()));
+                }
+                let m = check_mesh(&a.mesh)?;
+                tx.doc.observe(key.raw());
+                tx.set_mesh(key, Some(m));
+                Ok(Applied { level: ChangeLevel::None, created: vec![key.raw()] })
+            }
+            Command::MeshRemove(a) => {
+                if tx.doc.mesh(a.key).is_none() {
+                    return Err(SceneError::UnknownMesh(a.key));
+                }
+                let users = tx.doc.parts_using_mesh(a.key).len();
+                if users > 0 {
+                    return Err(SceneError::MeshInUse { mesh: a.key, parts: users });
+                }
+                tx.set_mesh(a.key, None);
+                Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::MaterialCreate(a) => {
+                let key = a.key.ok_or_else(unresolved)?;
+                if !key.is_some() || tx.doc.material(key).is_some() {
+                    return Err(SceneError::KeyNotFresh(key.raw()));
+                }
+                a.material.validate()?;
+                if let Some(t) = a.material.textures.iter().find(|t| !tx.doc.textures().contains_key(t)) {
+                    return Err(SceneError::UnknownTexture(*t));
+                }
+                tx.doc.observe(key.raw());
+                tx.set_material(key, Some(a.material.clone()));
+                Ok(Applied { level: ChangeLevel::None, created: vec![key.raw()] })
+            }
+            Command::MaterialSetParams(a) => {
+                let cur = tx.doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?.params;
+                let new: SurfaceParams = patched(&cur, &a.values)?;
+                new.validate()?;
+                let used = !tx.doc.parts_using_material(a.key).is_empty();
+                tx.material_mut(a.key)?.params = new;
+                Ok(Applied::at(if used { ChangeLevel::Region } else { ChangeLevel::None }))
+            }
+            Command::MaterialSetType(a) => {
+                if a.type_id.trim().is_empty() {
+                    return Err(SceneError::value("type_id", "must not be empty"));
+                }
+                tx.material_mut(a.key)?.type_id = a.type_id.clone();
+                Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::MaterialAssign(a) => {
+                if let Some(m) = a.material {
+                    if tx.doc.material(m).is_none() {
+                        return Err(SceneError::UnknownMaterial(m));
+                    }
+                }
+                let mut parts = Vec::new();
+                for t in top_level(tx.doc, &a.ids)? {
+                    for n in tx.doc.subtree(t) {
+                        if tx.doc.get_node(n)?.mesh().is_some() {
+                            editable(tx.doc, n)?;
+                            parts.push(n);
+                        }
+                    }
+                }
+                if parts.is_empty() {
+                    return Err(SceneError::InvalidArguments("the given nodes contain no parts".into()));
+                }
+                for p in parts {
+                    if let NodeKind::Part { material, .. } = &mut tx.node_mut(p)?.kind {
+                        *material = a.material;
+                    }
+                }
+                Ok(Applied::at(ChangeLevel::Region))
+            }
+            Command::MaterialRename(a) => {
+                tx.material_mut(a.key)?.name = a.name.clone();
+                Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::MaterialRemove(a) => {
+                if tx.doc.material(a.key).is_none() {
+                    return Err(SceneError::UnknownMaterial(a.key));
+                }
+                for p in tx.doc.parts_using_material(a.key) {
+                    if let NodeKind::Part { material, .. } = &mut tx.node_mut(p)?.kind {
+                        *material = None;
+                    }
+                }
+                tx.set_material(a.key, None);
+                Ok(Applied::at(ChangeLevel::Region))
+            }
+            Command::TextureAdd(a) => {
+                let key = a.key.ok_or_else(unresolved)?;
+                if !key.is_some() || tx.doc.textures().contains_key(&key) {
+                    return Err(SceneError::KeyNotFresh(key.raw()));
+                }
+                a.texture.validate()?;
+                if let Some(m) = a.material {
+                    tx.material_mut(m)?.textures.push(key);
+                }
+                tx.doc.observe(key.raw());
+                tx.set_texture(key, Some(a.texture.clone()));
+                let level = if a.material.is_some() { ChangeLevel::Region } else { ChangeLevel::None };
+                Ok(Applied { level, created: vec![key.raw()] })
+            }
+            Command::TextureRemove(a) => {
+                if !tx.doc.textures().contains_key(&a.key) {
+                    return Err(SceneError::UnknownTexture(a.key));
+                }
+                let users: Vec<MaterialKey> =
+                    tx.doc.materials().iter().filter(|(_, m)| m.textures.contains(&a.key)).map(|(k, _)| *k).collect();
+                for m in users {
+                    tx.material_mut(m)?.textures.retain(|t| *t != a.key);
+                }
+                tx.set_texture(a.key, None);
+                Ok(Applied::at(ChangeLevel::Region))
+            }
+            Command::CameraAdd(a) => {
+                a.camera.validate()?;
+                let (cams, active) = tx.cameras_mut();
+                let at = a.index.unwrap_or(cams.len()).min(cams.len());
+                cams.insert(at, a.camera.clone());
+                if a.activate {
+                    *active = at;
+                } else if *active >= at {
+                    *active += 1;
+                }
+                Ok(Applied { level: if a.activate { ChangeLevel::Full } else { ChangeLevel::None }, created: vec![at as u64] })
+            }
+            Command::CameraSet(a) => {
+                let cur = tx.doc.cameras().get(a.index).ok_or(SceneError::UnknownCamera(a.index))?;
+                let new: Camera = patched(cur, &a.values)?;
+                new.validate()?;
+                let level = if a.index == tx.doc.active_camera_index() { ChangeLevel::Full } else { ChangeLevel::None };
+                let (cams, _) = tx.cameras_mut();
+                cams[a.index] = new;
+                Ok(Applied::at(level))
+            }
+            Command::CameraSetActive(a) => {
+                if a.index >= tx.doc.cameras().len() {
+                    return Err(SceneError::UnknownCamera(a.index));
+                }
+                let (_, active) = tx.cameras_mut();
+                *active = a.index;
+                Ok(Applied::at(ChangeLevel::Full))
+            }
+            Command::CameraRemove(a) => {
+                let len = tx.doc.cameras().len();
+                if a.index >= len {
+                    return Err(SceneError::UnknownCamera(a.index));
+                }
+                if len == 1 {
+                    return Err(SceneError::LastCamera);
+                }
+                let (cams, active) = tx.cameras_mut();
+                cams.remove(a.index);
+                let was_active = *active == a.index;
+                if *active > a.index || *active >= cams.len() {
+                    *active = active.saturating_sub(1);
+                }
+                Ok(Applied::at(if was_active { ChangeLevel::Full } else { ChangeLevel::None }))
+            }
+            Command::EnvironmentSet(a) => {
+                let new: Environment = patched(tx.doc.environment(), &a.values)?;
+                new.validate()?;
+                tx.set_environment(new);
+                Ok(Applied::at(ChangeLevel::Full))
+            }
+            Command::GroundSet(a) => {
+                let new: Ground = patched(tx.doc.ground(), &a.values)?;
+                new.validate()?;
+                tx.set_ground(new);
+                Ok(Applied::at(ChangeLevel::Full))
+            }
+            Command::ImageSetStyle(a) => {
+                let new: ImageStyle = patched(tx.doc.image_style(), &a.values)?;
+                new.validate()?;
+                tx.set_image_style(new);
+                Ok(Applied::at(ChangeLevel::Display))
+            }
+            Command::RenderSetSettings(a) => {
+                let cur = *tx.doc.render_settings();
+                let new: RenderSettings = patched(&cur, &a.values)?;
+                new.validate()?;
+                let restart = new.width != cur.width
+                    || new.height != cur.height
+                    || new.max_bounces != cur.max_bounces
+                    || new.seed != cur.seed;
+                tx.set_render(new);
+                Ok(Applied::at(if restart { ChangeLevel::Full } else { ChangeLevel::None }))
+            }
+            Command::UnitsSetDisplay(a) => {
+                tx.set_unit(a.unit);
+                Ok(Applied::at(ChangeLevel::None))
+            }
+            Command::DocumentSetInfo(a) => {
+                let new: DocumentInfo = patched(tx.doc.info(), &a.values)?;
+                tx.set_info(new);
+                Ok(Applied::at(ChangeLevel::None))
+            }
+        }
+    }
+}
+
+fn apply_reparent(tx: &mut Tx, a: &Reparent) -> Result<Applied> {
+    if let Some(p) = a.parent {
+        editable(tx.doc, p)?;
+    }
+    let tops = top_level(tx.doc, &a.ids)?;
+    for id in &tops {
+        editable(tx.doc, *id)?;
+        if let Some(p) = a.parent {
+            if tx.doc.is_same_or_ancestor(*id, p) {
+                return Err(SceneError::Cycle { node: *id, parent: p });
+            }
+        }
+    }
+    let parent_world = match a.parent {
+        Some(p) => tx.doc.world_transform(p)?,
+        None => Transform::IDENTITY,
+    };
+    let mut at = a.index;
+    for id in tops {
+        let world = if a.keep_world { Some(tx.doc.world_transform(id)?) } else { None };
+        tx.detach(id)?;
+        tx.attach(id, a.parent, at)?;
+        if let Some(i) = at.as_mut() {
+            *i += 1;
+        }
+        if let Some(w) = world {
+            let local = parent_world.inverse().compose(&w);
+            let trs = Trs::from_matrix(&local.m)?;
+            tx.node_mut(id)?.transform = trs;
+        }
+    }
+    Ok(Applied::at(ChangeLevel::Full))
+}
+
+fn apply_duplicate(tx: &mut Tx, a: &Duplicate) -> Result<Applied> {
+    let tops = top_level(tx.doc, &a.ids)?;
+    let mut next = a.new_ids.iter();
+    let mut created = Vec::new();
+    for top in tops {
+        let parent = tx.doc.get_node(top)?.parent;
+        if let Some(p) = parent {
+            editable(tx.doc, p)?;
+        }
+        let sub = tx.doc.subtree(top);
+        let mut map = BTreeMap::new();
+        for old in &sub {
+            let new = *next.next().ok_or_else(unresolved)?;
+            if !new.is_some() || tx.doc.node(new).is_some() || map.values().any(|v| *v == new) {
+                return Err(SceneError::KeyNotFresh(new.raw()));
+            }
+            map.insert(*old, new);
+        }
+        for old in &sub {
+            let mut n = tx.doc.get_node(*old)?.clone();
+            n.parent = n.parent.map(|p| map.get(&p).copied().unwrap_or(p));
+            n.children = n.children.iter().map(|c| map.get(c).copied().unwrap_or(*c)).collect();
+            let new = map[old];
+            tx.doc.observe(new.raw());
+            tx.put_node(new, n);
+        }
+        let new_top = map[&top];
+        let pos = tx.doc.children_of(parent).iter().position(|c| *c == top).map(|i| i + 1);
+        tx.attach(new_top, parent, pos)?;
+        created.push(new_top.raw());
+    }
+    Ok(Applied { level: ChangeLevel::Full, created })
+}
+
+fn resolve_import(doc: &mut Document, p: &mut ImportPayload) -> Result<()> {
+    let mut meshes = BTreeMap::new();
+    let mut materials = BTreeMap::new();
+    let mut textures = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    for m in &mut p.meshes {
+        Arc::make_mut(&mut m.mesh).validate()?;
+        let k: MeshKey = doc.alloc_key();
+        if meshes.insert(m.key, k).is_some() {
+            return Err(SceneError::InvalidArguments(format!("mesh key {} appears twice in the payload", m.key)));
+        }
+        m.key = k;
+    }
+    for t in &mut p.textures {
+        t.texture.validate()?;
+        let k: TextureKey = doc.alloc_key();
+        if textures.insert(t.key, k).is_some() {
+            return Err(SceneError::InvalidArguments(format!("texture key {} appears twice in the payload", t.key)));
+        }
+        t.key = k;
+    }
+    for m in &mut p.materials {
+        let k: MaterialKey = doc.alloc_key();
+        if materials.insert(m.key, k).is_some() {
+            return Err(SceneError::InvalidArguments(format!("material key {} appears twice in the payload", m.key)));
+        }
+        m.key = k;
+        for t in &mut m.material.textures {
+            *t = textures.get(t).copied().unwrap_or(*t);
+        }
+    }
+    for n in &mut p.nodes {
+        let k: NodeId = doc.alloc_key();
+        if nodes.insert(n.id, k).is_some() {
+            return Err(SceneError::InvalidArguments(format!("node id {} appears twice in the payload", n.id)));
+        }
+        n.id = k;
+    }
+    for n in &mut p.nodes {
+        if let Some(par) = n.node.parent {
+            n.node.parent = Some(*nodes.get(&par).ok_or_else(|| {
+                SceneError::InvalidArguments(format!("payload node parent {par} is not a payload node"))
+            })?);
+        }
+        n.node.children.clear();
+        match &mut n.node.kind {
+            NodeKind::Part { mesh, material } => {
+                *mesh = meshes.get(mesh).copied().unwrap_or(*mesh);
+                if let Some(m) = material {
+                    *m = materials.get(m).copied().unwrap_or(*m);
+                }
+            }
+            NodeKind::Cutaway { cutaway } => {
+                for t in &mut cutaway.targets {
+                    *t = nodes.get(t).copied().unwrap_or(*t);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn apply_import(tx: &mut Tx, a: &Import) -> Result<Applied> {
+    if let Some(p) = a.parent {
+        editable(tx.doc, p)?;
+    }
+    let p = &a.payload;
+    for t in &p.textures {
+        if !t.key.is_some() || tx.doc.textures().contains_key(&t.key) {
+            return Err(SceneError::KeyNotFresh(t.key.raw()));
+        }
+        t.texture.validate()?;
+        tx.doc.observe(t.key.raw());
+        tx.set_texture(t.key, Some(t.texture.clone()));
+    }
+    for m in &p.meshes {
+        if !m.key.is_some() || tx.doc.mesh(m.key).is_some() {
+            return Err(SceneError::KeyNotFresh(m.key.raw()));
+        }
+        let mesh = check_mesh(&m.mesh)?;
+        tx.doc.observe(m.key.raw());
+        tx.set_mesh(m.key, Some(mesh));
+    }
+    for m in &p.materials {
+        if !m.key.is_some() || tx.doc.material(m.key).is_some() {
+            return Err(SceneError::KeyNotFresh(m.key.raw()));
+        }
+        m.material.validate()?;
+        if let Some(t) = m.material.textures.iter().find(|t| !tx.doc.textures().contains_key(t)) {
+            return Err(SceneError::UnknownTexture(*t));
+        }
+        tx.doc.observe(m.key.raw());
+        tx.set_material(m.key, Some(m.material.clone()));
+    }
+    let mut created = Vec::new();
+    let payload_ids: BTreeSet<NodeId> = p.nodes.iter().map(|n| n.id).collect();
+    for n in &p.nodes {
+        if !n.id.is_some() || tx.doc.node(n.id).is_some() {
+            return Err(SceneError::KeyNotFresh(n.id.raw()));
+        }
+        let parent = match n.node.parent {
+            Some(par) if payload_ids.contains(&par) && tx.doc.node(par).is_some() => Some(par),
+            Some(par) => {
+                return Err(SceneError::InvalidArguments(format!("node {} comes before its parent {par}", n.id)));
+            }
+            None => a.parent,
+        };
+        let mut node = n.node.clone();
+        node.parent = None;
+        node.children.clear();
+        node.validate()?;
+        check_part_refs(tx.doc, &node.kind)?;
+        tx.doc.observe(n.id.raw());
+        tx.put_node(n.id, node);
+        tx.attach(n.id, parent, None)?;
+        created.push(n.id.raw());
+    }
+    Ok(Applied { level: ChangeLevel::Full, created })
+}

@@ -9,6 +9,7 @@ import { frameLater, type Workspace } from './context';
 import { glyph } from './glyphs';
 import { IslandMenu } from './island-menu';
 import { DeviceMenu } from './device-menu';
+import { showStacked, stackedHtml } from './stacked';
 import { REGION_COMMAND, regionArgs, type Region } from '../engine/devices';
 import { rayAt } from '../engine/raster/renderer';
 import { DEFAULT_POSE } from '../engine/camera-nav';
@@ -28,6 +29,7 @@ import { setGlyph } from './glyphs';
 const GUIDES: readonly GuideName[] = ['thirds', 'center', 'safe'];
 
 const DEFAULT_SIZE = { width: 1920, height: 1080 };
+const RASTER_HOLD_MS = 5000;
 
 export interface ViewportApi {
   frameAll(): void;
@@ -207,7 +209,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
 <div class="fsh-ws-island is-tl"><span class="fsh-ws-chip fsh-ws-state" role="status"><span class="fsh-ws-dot"></span><span class="fsh-ws-state-text fsh-tabular"></span><span class="fsh-ws-state-meta" data-no-i18n></span></span></div>
 <div class="fsh-ws-island is-tr">
   <button class="fsh-ws-tool" type="button" data-cmd="view.frame" title="Frame All" aria-label="Frame All">${glyph('frame')}</button>
-  <button class="fsh-ws-tool fsh-ws-shading-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Shading" aria-label="Shading">${glyph('shading')}<span class="fsh-ws-tool-text fsh-ws-mode-text"></span>${icon('chevronDown', 12)}</button>
+  <button class="fsh-ws-tool fsh-ws-shading-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Shading" aria-label="Shading">${glyph('shading')}<span class="fsh-ws-tool-text fsh-ws-mode-text fsh-ws-stack">${stackedHtml(Object.fromEntries(VIEW_MODES.map((m) => [m, t(MODE_LABEL[m])])))}</span>${icon('chevronDown', 12)}</button>
   <button class="fsh-ws-tool fsh-ws-guides-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Composition Guides" aria-label="Composition Guides">${glyph('guides')}${icon('chevronDown', 12)}</button>
   <button class="fsh-ws-tool fsh-ws-device-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Device and Quality" aria-label="Device and Quality">${glyph('chip')}${icon('chevronDown', 12)}</button>
   <button class="fsh-ws-tool fsh-ws-pause" type="button" data-cmd="viewport.pause" title="Pause Render" aria-label="Pause Render" aria-pressed="false">${icon('pause')}</button>
@@ -304,16 +306,28 @@ export function mountViewport(ws: Workspace): ViewportControls {
       client.onState(paintTools);
       paintTools();
 
+      let rasterHold = 0;
+      const releaseRaster = (): void => {
+        window.clearTimeout(rasterHold);
+        rasterHold = 0;
+        if (applied === 'rendered') raster?.setMode('overlay');
+      };
+      render.onFrame(() => { if (rasterHold) releaseRaster(); });
       applyMode = (): void => {
         const r = raster as RasterView;
         let mode = view.mode;
         if (!modeReady(mode)) mode = 'rendered';
         if (mode === applied) { shading.paint(); return; }
+        const fromRaster = applied !== null && applied !== 'rendered';
         applied = mode;
         const rasterOn = mode !== 'rendered';
-        r.setMode(rasterOn ? mode as 'solid' | 'wireframe' | 'material' : 'overlay');
+        window.clearTimeout(rasterHold);
+        rasterHold = 0;
+        if (rasterOn) r.setMode(mode as 'solid' | 'wireframe' | 'material');
+        else if (fromRaster && streaming() && r.usable) rasterHold = window.setTimeout(releaseRaster, RASTER_HOLD_MS);
+        else r.setMode('overlay');
         setAttr(root, 'data-mode', mode);
-        setText(modeText, t(MODE_LABEL[mode]));
+        showStacked(modeText, mode);
         if (engine === render) render.suspend(rasterOn);
         else if (rasterOn) engine.stop();
         else void engine.start(engineCanvas ?? undefined);

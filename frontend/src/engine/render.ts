@@ -51,6 +51,10 @@ function text(...vals: unknown[]): string {
   return '';
 }
 
+function progressMark(o: Record<string, unknown>): string {
+  return typeof o.rays === 'number' && typeof o.seconds === 'number' ? `${String(o.samples)}|${o.rays}|${o.seconds}` : '';
+}
+
 function fraction(v: unknown): number | null {
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
   return Math.min(1, Math.max(0, v > 1 ? v / 100 : v));
@@ -74,6 +78,7 @@ export class RenderLoop implements ViewportEngine {
   private resizeTimer: number | undefined;
   private retryMs = RETRY_MIN_MS;
   private shownSamples = -1;
+  private staleMark = '';
   private fetching = false;
   private generation = 0;
   private readonly changeFns = new Set<() => void>();
@@ -195,6 +200,7 @@ export class RenderLoop implements ViewportEngine {
       if (gen !== this.generation) return;
       this.retryMs = RETRY_MIN_MS;
       this.shownSamples = -1;
+      this.staleMark = progressMark(body(reply));
       this.apply(reply, 'converging');
       this.schedulePoll(FAST_MS);
     } catch (err) {
@@ -224,7 +230,9 @@ export class RenderLoop implements ViewportEngine {
 
   private apply(raw: unknown, fallback: RenderState): void {
     const o = body(raw);
-    const samples = num(o.samples, o.samples_done, o.spp, o.pass);
+    const stale = this.staleMark !== '' && progressMark(o) === this.staleMark;
+    if (!stale) this.staleMark = '';
+    const samples = stale ? 0 : num(o.samples, o.samples_done, o.spp, o.pass);
     const target = num(o.target, o.target_samples, o.max_samples, o.samples_target, this.info.target);
     const width = num(o.width, this.preview?.width, this.info.width);
     const height = num(o.height, this.preview?.height, this.info.height);

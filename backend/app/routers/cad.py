@@ -131,7 +131,7 @@ def parse_record(raw: bytes, where: str) -> dict:
     return record
 
 
-def load_record(allow_network: bool = True) -> dict:
+def load_record(allow_network: bool = True, timeout: float = 60.0) -> dict:
     local = os.environ.get("FORMSHOT_CAD_RECORD", "").strip()
     if local:
         try:
@@ -147,7 +147,7 @@ def load_record(allow_network: bool = True) -> dict:
     if not allow_network:
         raise FetchError("The published record has not been downloaded yet.")
     url = f"{release_base()}/{RECORD_NAME}"
-    raw, _ = download(url, None)
+    raw, _ = download(url, None, timeout=timeout)
     record = parse_record(raw or b"", url)
     try:
         cached.parent.mkdir(parents=True, exist_ok=True)
@@ -171,7 +171,7 @@ def published(allow_network: bool = True) -> dict:
     triple = host_triple()
     out = {"tag": TAG, "release": RELEASE, "triple": triple, "source": release_base()}
     try:
-        target = target_of(load_record(allow_network), triple)
+        target = target_of(load_record(allow_network, timeout=15.0), triple)
     except FetchError as error:
         out.update(available=False, reason=str(error))
         return out
@@ -259,6 +259,9 @@ def install(report=print) -> Path:
     want = archive_sha256(sums or b"", archive)
     root = workers_dir()
     root.mkdir(parents=True, exist_ok=True)
+    for stale in root.glob(".fetch-*"):
+        if stale.is_dir() and time.time() - stale.stat().st_mtime > 3600:
+            shutil.rmtree(stale, ignore_errors=True)
     work = Path(tempfile.mkdtemp(prefix=".fetch-", dir=root))
     try:
         bundle = work / archive
@@ -286,10 +289,8 @@ def install(report=print) -> Path:
         if not sys.platform.startswith("win"):
             program.chmod(0o755)
         destination = root / TAG
-        old = None
         if destination.exists():
-            old = work / "old"
-            os.replace(destination, old)
+            os.replace(destination, work / "old")
         os.replace(tree, destination)
     finally:
         shutil.rmtree(work, ignore_errors=True)

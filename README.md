@@ -67,16 +67,41 @@
 
 FormShot is at 0.3.0 and has not been released. This is what exists in the repository today:
 
-- **The window.** Home with recent projects, four starting templates and a Trash you can restore from; the workspace with a viewport that shows the engine's frames, a material library panel, an inspector (Scene, Camera, Environment, Image and more) and a status bar; menus, a command palette, Preferences with a shortcut editor, 29 themes and the interface in English and 23 more languages.
+- **The window.** Home with recent projects, four starting templates and a Trash you can restore from; the workspace with the live viewport, a material library panel, an inspector (Scene, Camera, Environment, Image and more) and a status bar; menus, a command palette, Preferences with a shortcut editor, 29 themes and the interface in English and 23 more languages.
+- **The live viewport.** Rendered, Material preview, Solid and Wireframe modes (the last three drawn in the window with WebGL2); click and box selection with a selection outline; a move, rotate and scale gizmo in world or local space with snapping; navigation presets for mouse, trackpad and touch; Frame Selection, Frame All, the six views and composition guides; light and camera outlines. While you move the camera the path tracer drops to fast low-resolution passes and climbs back to full resolution when you stop. A chip says what is drawing, on which device, and why the window is not drawing itself when it is not; the island menu picks the device, the viewport quality and adaptive sampling.
 - **The document.** A scene of groups, parts, lights and cutaways over shared meshes and materials, edited only through named commands, each one undoable, with merging for drags and grouping for multi-step edits.
-- **The project file.** `.fshot` projects saved as a stored ZIP, written the same way byte for byte each time, with a command journal and rotating snapshots for recovery after a crash.
+- **The project file.** `.fshot` projects saved as a stored ZIP, written the same way byte for byte each time. The engine keeps a command journal with rotating snapshots while you work, and `file.recover_list` and `file.recover` bring a session back after a crash (from the palette, MCP or the command line; there is no recovery dialog yet).
 - **The CPU path tracer.** The reference renderer: a deterministic sampler, a two-level BVH, next-event estimation with multiple importance sampling, environment importance sampling, the layered surface model, a procedural sky, a studio sweep, a shadow-catcher floor, a thin lens, the develop step (exposure and the Neutral, AgX, ACES, sRGB and raw transforms) and its own a-trous denoiser.
-- **The GPU path tracer.** The same picture as the CPU path tracer on Vulkan, Metal, Direct3D 12 and OpenGL, with its own BVH traversal and hardware ray queries where the device offers them, falling back to the CPU with a note when it cannot render a scene. Run so far only on software Vulkan and software OpenGL, with no physical graphics card; Metal and Direct3D 12 have not been run.
+- **The GPU path tracer.** The same picture as the CPU path tracer, written for Vulkan, Metal, Direct3D 12 and OpenGL, with its own BVH traversal and hardware ray queries where the device offers them. Adaptive sampling and reduced-resolution passes work on both engines. When the graphics card cannot render a scene, or fails while rendering, the processor takes over and a note says why. See [`docs/GPU-ENGINE.md`](docs/GPU-ENGINE.md).
+- **The engine in the window.** `./formshot engine wasm` builds the engine as WebAssembly so the window can path-trace through WebGPU itself, with a start-up guard that falls back to streamed frames from the service. See [`docs/VIEWPORT.md`](docs/VIEWPORT.md) and the limits below.
 - **Files in and out.** Readers for glTF and GLB, OBJ with MTL, STL and PLY models with a clean-up pass (weld, normals, repeated parts, units, up axis, standing on the floor); PNG and Radiance HDR pictures read and written, OpenEXR (uncompressed float) written.
-- **The command line.** `./formshot render model.glb out.png --samples 256` renders a picture without the window. `./formshot cli` runs the engine's own program, `formshot-engine`, with `render`, `info`, `convert`, `catalogue`, `dispatch`, `version` and `help`. Run so far: the sample scene renders byte-identical on 1 and 2 threads, and a GLB and `.fshot` round trip renders the same picture from both files.
+- **The command line.** `./formshot render model.glb out.png --samples 256` renders a picture without the window. `./formshot cli` runs the engine's own program, `formshot-engine`, with `render`, `info`, `convert`, `devices`, `bench`, `catalogue`, `dispatch`, `version` and `help`. Run so far: the sample scene renders byte-identical on 1 and 2 threads, a GLB and `.fshot` round trip renders the same picture from both files, and `bench` renders it on the processor, software Vulkan and software OpenGL within 0.00001 mean difference of each other.
 - **The agent dock.** A shell, Chat and tabs for Claude Code, Codex, Cursor and Antigravity, each connected to FormShot's MCP server.
 
 Everything else in this README marked planned is on the plan with the version it is due in, and is not built yet.
+
+### Rendering on a device
+
+```sh
+./formshot cli devices                                  # the processor and every graphics card, with what each can do
+./formshot render model.glb out.png --device gpu        # cpu (default), gpu (the best card) or gpu:<n> from devices
+./formshot cli bench                                    # time each device on the sample scene and compare its picture with the CPU's
+```
+
+The output names the device that drew the picture, and adds a `note:` line when the graphics card refused or failed and the processor drew instead. In the window the same choice is in Preferences > Rendering and in the viewport's island menu.
+
+**Trying the GPU engine without a graphics card (for developers).** Mesa's software Vulkan driver, lavapipe, runs the GPU engine on the processor and even offers ray queries. Install it (`mesa-vulkan-drivers` on Debian and Ubuntu), then point the Vulkan loader at its ICD file: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json ./formshot cli devices` (the file name varies by distribution and architecture). Without a Vulkan driver the engine may still find OpenGL through Mesa's llvmpipe. Software rendering is slow and says nothing about speed on real hardware; it is for checking that the GPU picture matches the CPU picture.
+
+### Known limits
+
+- GPU rendering has been verified only on software Vulkan (lavapipe and SwiftShader) and software OpenGL (llvmpipe), not on a physical graphics card.
+- Metal and Direct3D 12 have not been run.
+- Hardware ray queries have run only on a software implementation (lavapipe), never on ray-tracing hardware.
+- The path tracer in the window (WebGPU) has not drawn a frame anywhere yet: the software WebGPU compiler runs out of memory on the kernel, and no browser with a real graphics card was available. The window uses streamed frames unless a real GPU proves otherwise.
+- There is no region render yet: the Render Region controls are disabled until the engine has the command.
+- The GPU engine restarts the whole picture after a material change; only the CPU engine keeps the samples outside the edited parts.
+- Edits made outside the window (by an agent or the command line) show in the window only after its next own change.
+- The Tauri desktop build has not been run on any platform.
 
 ## Everything in the box
 
@@ -84,11 +109,11 @@ Everything else in this README marked planned is on the plan with the version it
   <tr>
     <td width="33%" valign="top">
       <h4>Today (0.3.0)</h4>
-      Home and projects · Scene tree · Camera, environment and image settings · CPU path tracer · GPU path tracer · Develop and tone maps · <code>.fshot</code> projects · Command line render · MCP · Agent dock
+      Home and projects · Scene tree · Camera, environment and image settings · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Device choice and bench · Develop and tone maps · <code>.fshot</code> projects · Crash recovery commands · Command line render · MCP · Agent dock
     </td>
     <td width="33%" valign="top">
       <h4>Planned</h4>
-      Live WebGPU viewport (0.4.0) · Import, CAD through FormCAD's kernel, materials and the library (0.5.0 to 0.6.0) · Lighting, cameras, output and denoising (0.7.0 to 0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
+      The WebGPU path tracer in the window proven on a real graphics card, and region render (0.4.0) · Import, CAD through FormCAD's kernel, materials and the library (0.5.0 to 0.6.0) · Lighting, cameras, output and denoising (0.7.0 to 0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
     </td>
     <td width="33%" valign="top">
       <h4>Formats</h4>
@@ -99,7 +124,7 @@ Everything else in this README marked planned is on the plan with the version it
 
 ## Built for agents
 
-The engine's 75 commands (39 document commands, 25 engine commands and 11 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
+The engine's 87 commands (39 document commands, 37 engine commands and 11 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
 ./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
@@ -116,8 +141,8 @@ The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Cl
 
 ## Under the hood
 
-- **Engine:** Rust crates for maths and sampling, the document and its commands, ray tracing, materials, file formats, the project file and the CPU renderer (`native/`).
-- **Window:** vanilla TypeScript and Vite (`frontend/`), no UI framework, icons drawn inline.
+- **Engine:** Rust crates for maths and sampling, the document and its commands, ray tracing, materials, file formats, the project file, the CPU renderer and the GPU renderer on wgpu compute shaders (`native/`); the same engine builds as WebAssembly for the window.
+- **Window:** vanilla TypeScript and Vite (`frontend/`), no UI framework, icons drawn inline; the raster modes are plain WebGL2.
 - **Service:** FastAPI on 127.0.0.1:8300 (`backend/`): projects, the engine bridge, MCP, terminals and the agent programs.
 - **Desktop:** a Tauri 2 shell (`src-tauri/`) with the Form family splash and the `.fshot` file association.
 - **Checks:** no test suites yet; changes are checked by building and running (`./formshot doctor`, `./formshot engine check`, `./formshot i18n check`, `./formshot notices --check`).
@@ -144,10 +169,10 @@ cd formshot
 ./formshot                # service on 8300, window at http://localhost:5300
 ```
 
-Render from the command line with `./formshot render model.glb out.png --samples 256` (also `--width`, `--height`, `--threads`, `--seed` and `--denoise`). `./formshot desktop dev` opens the desktop window instead, after `./formshot install-desktop`. On Windows use `formshot_oc_install.bat` and `formshot.bat`. `FORMSHOT_DATA` moves the data folder and `FORMSHOT_PROJECTS` the projects folder (`~/Documents/FormShot` by default).
+Render from the command line with `./formshot render model.glb out.png --samples 256` (also `--width`, `--height`, `--threads`, `--seed`, `--denoise` and `--device`). `./formshot engine wasm` builds the optional in-window engine; the window works without it. `./formshot desktop dev` opens the desktop window instead, after `./formshot install-desktop`. On Windows use `formshot_oc_install.bat` and `formshot.bat`. `FORMSHOT_DATA` moves the data folder and `FORMSHOT_PROJECTS` the projects folder (`~/Documents/FormShot` by default).
 
 > [!IMPORTANT]
-> **Status:** pre-release. FormShot 0.3.0 has the shell, the document and project file, the CPU and GPU path tracers and the command line render. It has not been built or tested as a desktop app on any platform yet. See [`CHANGELOG.md`](CHANGELOG.md).
+> **Status:** pre-release. FormShot 0.3.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 
@@ -160,7 +185,7 @@ Render from the command line with `./formshot render model.glb out.png --samples
 | `backend/` · `src-tauri/` | FastAPI service · Tauri 2 desktop shell |
 | `setup/` · `mcp/` | the scripts behind `./formshot` · the MCP stdio bridge |
 
-Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`.docs/wiki`](.docs/wiki), [`CHANGELOG.md`](CHANGELOG.md) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
+Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/GPU-ENGINE.md`](docs/GPU-ENGINE.md), [`docs/VIEWPORT.md`](docs/VIEWPORT.md), [`.docs/wiki`](.docs/wiki), [`CHANGELOG.md`](CHANGELOG.md) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
 
 <br>
 

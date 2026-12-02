@@ -84,6 +84,14 @@
 .fsh-graph-menu-hint { color: var(--text-faint); font-size: var(--fs-11); }
 .fsh-graph-menu-empty { margin: var(--space-2); color: var(--text-muted); }
 .fsh-graph-menu-empty[hidden] { display: none; }
+.fsh-graph-help { position: absolute; top: 40px; right: var(--space-2); z-index: var(--z-raised); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 360px; max-height: calc(100% - 72px); padding: var(--space-3); background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-xl); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); outline: none; }
+.fsh-graph-help[hidden] { display: none; }
+.fsh-graph-help-title { margin: 0 0 var(--space-2); font-size: var(--fs-13); font-weight: var(--fw-semibold); }
+.fsh-graph-help-list { min-height: 0; overflow-y: auto; }
+.fsh-graph-help-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: baseline; gap: var(--space-2); padding: var(--space-1) 0; border-top: 1px solid var(--line-1); color: var(--text-secondary); }
+.fsh-graph-help-keys { display: flex; flex-wrap: wrap; gap: var(--space-0); }
+.fsh-graph-help kbd { padding: 0 var(--space-1); border: 1px solid var(--line-2); border-radius: var(--radius-xs); background: var(--bg-input); color: var(--text-primary); font: var(--fs-11) var(--mono); }
+.fsh-graph-help-note { margin: var(--space-2) 0 0; color: var(--text-faint); font-size: var(--fs-11); }
 .fsh-graph-num { flex: 1 1 auto; min-width: 0; height: 22px; }
 .fsh-graph-field { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-2); min-width: 0; height: 22px; }
 .fsh-graph-field-label { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }

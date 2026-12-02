@@ -1,0 +1,26 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/tea",
+  "name": "Tea",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.334,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.2217, 0.0855, 0.0202],
+    "transmission_depth": 0.03
+  },
+  "tags": ["transparent", "tinted", "brown", "beverage"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Brewed black tea, under 1 percent solids: index 1.334 authored just above water. transmission_color authored as sRGB #9a4a14, the colour through transmission_depth 0.03 m. Smooth free surface (roughness 0).",
+    "authored": ["base_color", "specular_roughness", "specular_ior", "transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

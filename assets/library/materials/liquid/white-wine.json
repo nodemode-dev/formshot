@@ -1,0 +1,26 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/white-wine",
+  "name": "White wine",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.342,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.7255, 0.6752, 0.3111],
+    "transmission_depth": 0.05
+  },
+  "tags": ["transparent", "tinted", "yellow", "beverage"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Dry white wine: index 1.342 authored as for red wine with less extract. transmission_color authored as sRGB #e6d68a, the colour through transmission_depth 0.05 m. Smooth free surface (roughness 0).",
+    "authored": ["base_color", "specular_roughness", "specular_ior", "transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

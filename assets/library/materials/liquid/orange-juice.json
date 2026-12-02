@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/orange-juice",
+  "name": "Orange juice",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [0.6597, 0.3592, 0.0629],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.3506,
+    "transmission_weight": 0.0,
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.6597, 0.3592, 0.0629],
+    "subsurface_radius": 0.002,
+    "subsurface_radius_scale": [1.0, 0.7, 0.4]
+  },
+  "tags": ["beverage", "food", "subsurface", "translucent", "orange"],
+  "source": {
+    "kind": "published",
+    "reference": "USDA AMS, Sucrose Conversion Table, SCI Division Technical Procedures Manual, Appendix XV (refractive index of sucrose solutions at 20 C, ICUMSA basis)",
+    "urls": ["https://www.ams.usda.gov/sites/default/files/media/SucroseConversionTableXV.pdf"],
+    "notes": "Orange juice carries pulp and cloud that scatter: subsurface (transmission off), 2 mm mean free path, colour sRGB #f39a1a, authored. specular_ior is the tabulated index of an 11.8 degree Brix sucrose solution (USDA's minimum for orange juice from concentrate; the Brix level is authored).",
+    "authored": ["base_color", "subsurface_color", "subsurface_radius", "subsurface_radius_scale"]
+  },
+  "licence": "Apache-2.0"
+}

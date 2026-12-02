@@ -20,7 +20,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "scene.retessellate",
-        description: "Rebuild the meshes of CAD parts from their kept STEP or IGES source at a new quality, keeping names, placement, materials and visibility; one undo step.",
+        description: "Rebuild the meshes of CAD parts from their kept STEP or IGES source at a new quality; each part keeps its id, name, placement, material, visibility and selection (scene.set_part_mesh); one undo step.",
         level: ChangeLevel::Full,
         mutates: true,
         read_only: false,
@@ -364,14 +364,13 @@ mod native {
 
     struct Target {
         id: NodeId,
-        node: fsh_scene::Node,
+        name: String,
         mesh: fsh_core::MeshKey,
-        material: Option<fsh_core::MaterialKey>,
         tag: (usize, usize),
     }
 
     pub(super) fn retessellate(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
-        use fsh_scene::{AddPart, Mesh, MeshAdd, MeshRef, NodeList, RayVisibility};
+        use fsh_scene::{Mesh, MeshAdd};
         use std::collections::{BTreeMap, BTreeSet};
         use std::sync::Arc;
 
@@ -399,7 +398,7 @@ mod native {
             if scope.as_ref().is_some_and(|s| !s.contains(id)) {
                 continue;
             }
-            let NodeKind::Part { mesh, material } = n.kind else { continue };
+            let NodeKind::Part { mesh, .. } = n.kind else { continue };
             let (Some(reference), Some(tag)) = (n.metadata.get("source.cad"), n.metadata.get("cad.mesh").and_then(|t| parse_tag(t))) else {
                 continue;
             };
@@ -410,7 +409,7 @@ mod native {
             let unit = n.metadata.get("cad.unit").cloned().unwrap_or_else(|| "m".into());
             let up = n.metadata.get("cad.up").cloned().unwrap_or_else(|| "z".into());
             let fallback = n.metadata.get("source.path").cloned().unwrap_or_default();
-            groups.entry((reference.clone(), unit, up, fallback)).or_default().push(Target { id: *id, node: n.clone(), mesh, material, tag });
+            groups.entry((reference.clone(), unit, up, fallback)).or_default().push(Target { id: *id, name: n.name.clone(), mesh, tag });
         }
         if groups.is_empty() {
             return Err(EngineError::state("there are no CAD parts to re-tessellate (parts imported from STEP or IGES carry source.cad)"));
@@ -438,7 +437,7 @@ mod native {
             for t in targets {
                 if let std::collections::btree_map::Entry::Vacant(slot) = new_meshes.entry(t.mesh.raw()) {
                     let Some(r) = index.get(&t.tag).and_then(|&i| raw.meshes.get(i)).filter(|r| !r.indices.is_empty()) else {
-                        warnings.push(format!("{} ({}) has no body {}:{} in its source any more and was left as it is", t.node.name, t.id, t.tag.0, t.tag.1));
+                        warnings.push(format!("{} ({}) has no body {}:{} in its source any more and was left as it is", t.name, t.id, t.tag.0, t.tag.1));
                         continue;
                     };
                     let old = st.editor.document().mesh(t.mesh);
@@ -460,9 +459,6 @@ mod native {
         st.editor.begin_group(&label);
         st.note_begin(&label);
         let mut replaced = Vec::new();
-        let mut renumbered: HashMap<NodeId, NodeId> = HashMap::new();
-        let selected: Vec<NodeId> = st.editor.selection().nodes().to_vec();
-        let active = st.editor.selection().active();
         let result = (|| -> Result<Outcome> {
             let mut swapped: BTreeMap<u64, fsh_core::MeshKey> = BTreeMap::new();
             let mut last = None;
@@ -474,50 +470,12 @@ mod native {
             }
             for t in &plan {
                 let Some(&mesh) = swapped.get(&t.mesh.raw()) else { continue };
-                let doc = st.editor.document();
-                let index = doc.children_of(t.node.parent).iter().position(|c| *c == t.id);
-                let add = AddPart { id: None, name: t.node.name.clone(), parent: t.node.parent, index, transform: t.node.transform, mesh, material: t.material };
-                let out = st.editor.execute(Command::AddPart(add))?;
+                let out = st.editor.dispatch("scene.set_part_mesh", json!({"id": t.id.raw(), "mesh": mesh.raw(), "remove_unused": true}))?;
                 st.note(&out);
-                let new_id = out.created.first().copied().ok_or_else(|| EngineError::state("scene.add_part created no node"))?;
-                let mut steps: Vec<(&str, Value)> = Vec::new();
-                if !t.node.visible {
-                    steps.push(("scene.set_visible", json!({"ids": [new_id], "visible": false})));
-                }
-                if t.node.rays != RayVisibility::ALL {
-                    steps.push(("scene.set_ray_visibility", json!({"ids": [new_id], "rays": t.node.rays})));
-                }
-                if t.node.colour.is_some() {
-                    steps.push(("scene.set_part_colour", json!({"ids": [new_id], "colour": t.node.colour.map(|c| [c.r, c.g, c.b])})));
-                }
-                if let Some(p) = t.node.pivot {
-                    steps.push(("scene.set_pivot", json!({"id": new_id, "pivot": [p.x, p.y, p.z]})));
-                }
-                for (k, v) in &t.node.metadata {
-                    let v = if k == "cad.quality" { quality.to_text() } else { v.clone() };
-                    steps.push(("scene.set_metadata", json!({"id": new_id, "key": k, "value": v})));
-                }
-                for (name, a) in steps {
-                    let out = st.editor.dispatch(name, a)?;
-                    st.note(&out);
-                }
-                let children: Vec<u64> = st.editor.document().node(t.id).map(|n| n.children.iter().map(|c| c.raw()).collect()).unwrap_or_default();
-                if !children.is_empty() {
-                    let out = st.editor.dispatch("scene.reparent", json!({"ids": children, "parent": new_id, "keep_world": false}))?;
-                    st.note(&out);
-                }
-                let out = st.editor.execute(Command::Remove(NodeList { ids: vec![t.id] }))?;
-                st.note(&out);
-                replaced.push(json!({"old": t.id.raw().to_string(), "new": new_id.to_string(), "name": t.node.name}));
-                renumbered.insert(t.id, NodeId::new(new_id));
+                let tagged = st.editor.dispatch("scene.set_metadata", json!({"id": t.id.raw(), "key": "cad.quality", "value": quality.to_text()}))?;
+                st.note(&tagged);
+                replaced.push(json!({"id": t.id.raw().to_string(), "name": t.name, "mesh": mesh.raw().to_string()}));
                 last = Some(out);
-            }
-            for old in new_meshes.keys() {
-                let key = fsh_core::MeshKey::new(*old);
-                if st.editor.document().mesh(key).is_some() && st.editor.document().parts_using_mesh(key).is_empty() {
-                    let out = st.editor.execute(Command::MeshRemove(MeshRef { key }))?;
-                    st.note(&out);
-                }
             }
             last.ok_or_else(|| EngineError::state("nothing was re-tessellated"))
         })();
@@ -534,13 +492,6 @@ mod native {
                 return Err(e);
             }
         };
-        if selected.iter().any(|id| renumbered.contains_key(id)) {
-            let map = |id: &NodeId| renumbered.get(id).copied().unwrap_or(*id);
-            let mut ids: Vec<NodeId> = selected.iter().filter(|id| Some(**id) != active).map(map).collect();
-            ids.extend(active.iter().map(map));
-            let (sel, doc) = st.editor.selection_mut();
-            sel.select(doc, &ids, fsh_scene::SelectMode::Replace);
-        }
         let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
         reply["name"] = json!("scene.retessellate");
         reply["quality"] = quality.to_json();

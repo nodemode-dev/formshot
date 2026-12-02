@@ -3,7 +3,7 @@ const PROC_OCTAVE_MIX: u32 = 0x632BE5ABu;
 const PROC_CHANNEL_MIX: u32 = 0x2545F491u;
 const PROC_COORD_LIMIT: f32 = 1.0e9;
 const PROC_SEED_LIMIT: f32 = 4294967040.0;
-const PROC_TURBULENCE_MEAN: f32 = 0.5;
+const PROC_TURBULENCE_MEAN: f32 = 0.2199;
 
 fn proc_pcg3d(v0: vec3<u32>) -> vec3<u32> {
     var v = v0 * 1664525u + 1013904223u;
@@ -451,8 +451,29 @@ fn proc_gradient(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: 
     return vec4<f32>(value);
 }
 
-fn proc_neutral(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
-    return vec4<f32>(0.5, 0.5, 0.5, 1.0);
+const PROC_TURBULENCE_FREQUENCY: f32 = 3.0;
+const PROC_VEIN_MEAN: f32 = 0.1309;
+
+fn proc_marble(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let scale = proc_num(proc_arg(args, count, 1u).x);
+    let veins = proc_num(proc_arg(args, count, 2u).x);
+    let distortion = proc_num(proc_arg(args, count, 3u).x);
+    let seed = proc_seed(proc_arg(args, count, 6u).x);
+    let fw = proc_footprint(v) * abs(scale);
+    let p = proc_position(v, scale);
+    let q = vec3<f32>(proc_coord(p.x * PROC_TURBULENCE_FREQUENCY), proc_coord(p.y * PROC_TURBULENCE_FREQUENCY), proc_coord(p.z * PROC_TURBULENCE_FREQUENCY));
+    let turbulence = PROC_TURBULENCE_MEAN + proc_fractal(q, seed, 5.0, 2.0, 0.5, fw * PROC_TURBULENCE_FREQUENCY, true);
+    let phase = veins * p.x + distortion * 2.0 * turbulence;
+    let fr = phase - floor(phase);
+    let u = 1.0 - sin(PROC_PI * fr);
+    let u2 = u * u;
+    let vein = u2 * u2;
+    let value = proc_lerp(PROC_VEIN_MEAN, vein, proc_aa(fw * abs(veins) * (1.0 + abs(distortion))));
+    if (output == 1u) {
+        return vec4<f32>(value);
+    }
+    return proc_mix3(proc_arg(args, count, 4u), proc_arg(args, count, 5u), value);
 }
 
 fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
@@ -484,8 +505,11 @@ fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>,
         case 8u: {
             return proc_wood(output, args, count);
         }
+        case 9u: {
+            return proc_marble(output, args, count);
+        }
         default: {
-            return proc_neutral(kind, output, args, count);
+            return vec4<f32>(0.0);
         }
     }
 }

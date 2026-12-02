@@ -21,6 +21,10 @@ MESH_MAGIC = b"FSHM"
 MESH_VERSION = 1
 JOURNAL_FOLDER = "sessions"
 TAIL = 20
+DEVICE_KEY = "device"
+QUALITY_KEY = "viewportQuality"
+ADAPTIVE_KEY = "adaptiveSampling"
+QUALITIES = ("smooth", "balanced", "sharp")
 
 
 class EngineUnavailable(RuntimeError):
@@ -82,7 +86,10 @@ class Binding:
 
     def __init__(self, module) -> None:
         self.module = module
-        self.session = module.Session()
+        try:
+            self.session = module.Session(str(journal_dir()))
+        except TypeError:
+            self.session = module.Session()
         self.path = getattr(module, "__file__", "") or ""
 
     def catalogue(self):
@@ -114,6 +121,7 @@ class Process:
         self.tail: list[str] = []
         self.ids = itertools.count(1)
         self.listed = None
+        self.applying = False
 
     def _start(self) -> subprocess.Popen:
         if self.proc is not None and self.proc.poll() is None:
@@ -165,7 +173,15 @@ class Process:
         return self.listed
 
     def dispatch(self, name: str, args: dict):
+        fresh = self.proc is None or self.proc.poll() is not None
         proc = self._start()
+        if fresh and not self.applying:
+            self.applying = True
+            try:
+                apply_preferences(self)
+            finally:
+                self.applying = False
+            proc = self._start()
         rid = next(self.ids)
         try:
             proc.stdin.write(json.dumps({"id": rid, "name": name, "args": args}) + "\n")
@@ -207,6 +223,36 @@ class Process:
             proc.kill()
 
 
+def render_preferences() -> dict:
+    from app import settings
+
+    stored = settings.read().get("render")
+    return stored if isinstance(stored, dict) else {}
+
+
+def apply_preferences(transport) -> list[str]:
+    prefs = render_preferences()
+    calls = []
+    device = prefs.get(DEVICE_KEY)
+    if isinstance(device, str) and device and device != "cpu":
+        calls.append(("render.set_device", {"id": device}))
+    viewport = {}
+    if prefs.get(QUALITY_KEY) in QUALITIES:
+        viewport["quality"] = prefs[QUALITY_KEY]
+    if isinstance(prefs.get(ADAPTIVE_KEY), bool):
+        viewport["adaptive"] = prefs[ADAPTIVE_KEY]
+    if viewport:
+        calls.append(("render.viewport", viewport))
+    applied = []
+    for name, args in calls:
+        try:
+            transport.dispatch(name, args)
+            applied.append(name)
+        except (EngineError, EngineUnavailable):
+            continue
+    return applied
+
+
 class Engine:
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -223,6 +269,7 @@ class Engine:
         if fsh_py is not None:
             try:
                 self.transport = Binding(fsh_py)
+                apply_preferences(self.transport)
                 return self.transport
             except Exception as error:
                 self.reason = f"The fsh_py module was found but could not open a session: {error}"

@@ -35,7 +35,7 @@ impl Geometry for Corners<'_> {
 
     fn tex_coord(&self, face: usize, vert: usize) -> [f32; 2] {
         let t = self.m.uvs[0][self.v(face, vert)];
-        [t.x, t.y]
+        [t.x, 1.0 - t.y]
     }
 
     fn set_tangent(&mut self, t: Option<TangentSpace>, face: usize, vert: usize) {
@@ -49,7 +49,7 @@ fn any_perpendicular(n: Vec3) -> Vec4 {
     Vec4::new(t.x, t.y, t.z, 1.0)
 }
 
-/// MikkTSpace tangents from the first UV set; vertices whose corners disagree are split, so the mesh's vertex
+/// MikkTSpace tangents from the first UV set, taken with v pointing up as glTF's own tangents are; vertices whose corners disagree are split, so the mesh's vertex
 /// order changes. Needs normals and at least one UV set. Returns the tangents, one per (new) vertex.
 pub(crate) fn mikktspace(m: &mut RawMesh) -> Vec<Vec4> {
     if m.uvs.is_empty() || m.normals.len() != m.positions.len() || m.indices.is_empty() {

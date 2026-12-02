@@ -722,6 +722,15 @@ fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene) -> Result<
                 scene.warnings.push(format!("{mesh_name}: missing material {mat}"));
             }
         }
+        if let Some(ti) = idx(attrs, "TANGENT")? {
+            let (f, c) = r.floats(ti)?;
+            if c != 4 || f.len() / 4 != n {
+                return malformed(format!("{mesh_name}: TANGENT must be VEC4 with one entry per vertex"));
+            }
+            let t: Vec<Vec4> = f.as_chunks::<4>().0.iter().map(|v| Vec4::new(v[0], v[1], v[2], if v[3] < 0.0 { -1.0 } else { 1.0 })).collect();
+            scene.tangents.resize(scene.meshes.len(), Vec::new());
+            scene.tangents.push(t);
+        }
         scene.meshes.push(m);
         out.push(scene.meshes.len() - 1);
     }

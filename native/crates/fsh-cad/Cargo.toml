@@ -1,0 +1,11 @@
+[package]
+name = "fsh-cad"
+version = "0.4.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+fsh-core = { path = "../fsh-core" }
+fsh-io = { path = "../fsh-io" }
+serde_json = "1"

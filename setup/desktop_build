@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+[ -f "$FSH_ROOT/src-tauri/tauri.conf.json" ] || fsh_die "src-tauri/tauri.conf.json is missing; the desktop shell is not there yet"
+[ -x "$FSH_ROOT/frontend/node_modules/.bin/tauri" ] || fsh_die "the Tauri command line is missing, run ./formshot install-desktop"
+"$FSH_ROOT/setup/build_frontend"
+"$FSH_ROOT/setup/freeze_backend"
+cd "$FSH_ROOT"
+if [ ! -f src-tauri/icons/icon.icns ]; then
+  if [ -f assets/app-icon/formshot-256.png ]; then
+    frontend/node_modules/.bin/tauri icon assets/app-icon/formshot-256.png -o src-tauri/icons
+  else
+    fsh_say "src-tauri/icons has no icon.icns and assets/app-icon/formshot-256.png is not there yet; tauri uses what src-tauri/icons holds"
+  fi
+fi
+frontend/node_modules/.bin/tauri build "$@"
+fsh_say "bundles are in src-tauri/target/release/bundle"

@@ -280,6 +280,15 @@ pub fn catalogue_value() -> Value {
         "format_version": fsh_format::FORMAT_VERSION.to_string(),
         "commands": commands,
         "aliases": aliases,
+        "envelope": {
+            "request": "{id, name, args}",
+            "reply": "{id, result, meta} on success, {id, error: {message, code}, meta} on failure",
+            "meta": {
+                "revision": "Session change counter after the command: moves on every change (document, camera, selection, saves); never goes down",
+                "content_revision": "Document content counter after the command: moves on document changes other than camera moves and on every load; never goes down; scene.summary and file.snapshot report the same number",
+            },
+            "note": "Compare meta with the last values seen to notice changes made by other clients (CLI, MCP, agents) without polling scene.summary; transports that cannot carry meta leave it out",
+        },
     })
 }
 

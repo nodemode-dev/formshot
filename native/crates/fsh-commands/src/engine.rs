@@ -345,6 +345,20 @@ impl Engine {
         Ok(dir)
     }
 
+    /// The session's change counters: `revision` (moves on every change, selection and camera included) and
+    /// `content_revision` (moves on document changes other than camera moves, and on every document load). Both only
+    /// grow. Transports put them in each reply's `meta` so a client notices changes made by other clients.
+    pub fn revisions(&self) -> (u64, u64) {
+        let st = lock(&self.state);
+        (st.revision, st.content)
+    }
+
+    /// `revisions` as the `meta` object of a reply envelope.
+    pub fn reply_meta(&self) -> Value {
+        let (revision, content) = self.revisions();
+        json!({"revision": revision, "content_revision": content})
+    }
+
     /// A copy of the current document.
     pub fn document(&self) -> Document {
         lock(&self.state).editor.document().clone()

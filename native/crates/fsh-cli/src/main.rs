@@ -35,7 +35,8 @@ Usage:
       FORMSHOT_GPU_FEATURES=allow lets the GPU engine draw scenes it lists only feature refusals for
       FORMSHOT_GPU_FAULT=refuse|open|pass forces a GPU refusal, a failed open or a lost device (development)
   formshot-engine catalogue                       every command as JSON
-  formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\"} or {\"id\",\"error\"}
+  formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\",\"meta\"} or {\"id\",\"error\",\"meta\"};
+                                                  meta is {\"revision\",\"content_revision\"} after the command
       --journal DIR    keep a crash journal in a session folder under DIR (default: $FORMSHOT_JOURNAL_DIR, else none)
   formshot-engine version
   formshot-engine help
@@ -502,14 +503,15 @@ fn dispatch(args: &[String]) -> Outcome {
         let req: Value = match serde_json::from_str(&line) {
             Ok(v) => v,
             Err(e) => {
-                if !reply_line(&mut out, &json!({"id": null, "error": {"message": format!("request is not JSON: {e}"), "code": "invalid_request"}})) {
+                let error = json!({"message": format!("request is not JSON: {e}"), "code": "invalid_request"});
+                if !reply_line(&mut out, &json!({"id": null, "error": error, "meta": engine.reply_meta()})) {
                     return Ok(());
                 }
                 continue;
             }
         };
         let id = req.get("id").cloned().unwrap_or(Value::Null);
-        let reply = match req.get("name").and_then(Value::as_str) {
+        let mut reply = match req.get("name").and_then(Value::as_str) {
             None => json!({"id": id, "error": {"message": "request needs a name", "code": "invalid_request"}}),
             Some(name) => {
                 let args = match req.get("args") {
@@ -523,6 +525,7 @@ fn dispatch(args: &[String]) -> Outcome {
                 }
             }
         };
+        reply["meta"] = engine.reply_meta();
         if !reply_line(&mut out, &reply) {
             return Ok(());
         }

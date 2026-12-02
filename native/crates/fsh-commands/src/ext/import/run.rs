@@ -127,5 +127,6 @@ pub(crate) fn apply(engine: &Engine, st: &mut State, p: Prepared, a: &ImportArgs
     reply["name"] = json!("file.import");
     reply["report"] = report_json(&p.report);
     reply["options"] = a.json();
+    reply["source"] = json!(source::absolute(path).to_string_lossy());
     Ok(reply)
 }

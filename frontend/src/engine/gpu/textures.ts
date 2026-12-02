@@ -138,7 +138,7 @@ export class TextureFeed {
     r.failed = list.filter((e) => e.state === 'failed').map((e) => ({ path: e.path, reason: e.reason ?? '' }));
   }
 
-  private async file(path: string, settled: boolean): Promise<ArrayBuffer | 'unchanged'> {
+  private async file(path: string, settled: boolean): Promise<{ bytes: ArrayBuffer; fresh: boolean } | 'unchanged'> {
     const headers: Record<string, string> = {};
     const tag = this.tags.get(path);
     if (tag && settled) headers['If-None-Match'] = tag;
@@ -155,7 +155,7 @@ export class TextureFeed {
     if (etag) this.tags.set(path, etag);
     else this.tags.delete(path);
     this.report.fetched++;
-    return bytes;
+    return { bytes, fresh: !etag || etag !== tag };
   }
 
   private async decodeOne(e: Listed, bytes: ArrayBuffer): Promise<boolean> {
@@ -199,6 +199,7 @@ export class TextureFeed {
       if (this.closed) return changed;
       const todo = entries.filter((e) => e.state === 'pending');
       let bytes: ArrayBuffer | null = null;
+      let targets = todo;
       const embedded = entries[0]?.embedded ?? false;
       if (embedded) {
         if (!todo.length) continue;
@@ -213,7 +214,8 @@ export class TextureFeed {
         try {
           const got = await this.file(path, todo.length === 0);
           if (got === 'unchanged') continue;
-          bytes = got;
+          bytes = got.bytes;
+          if (got.fresh) targets = entries;
         } catch (err) {
           const reason = message(err);
           for (const e of entries) {
@@ -225,7 +227,6 @@ export class TextureFeed {
         }
       }
       if (this.closed) return changed;
-      const targets = embedded ? todo : entries;
       for (let i = 0; i < targets.length; i++) {
         const copy = i === targets.length - 1 ? bytes : bytes.slice(0);
         if (await this.decodeOne(targets[i], copy)) changed = true;

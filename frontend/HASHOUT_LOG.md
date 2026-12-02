@@ -75,11 +75,12 @@ frontend/
   src/ui/graph/                 the node editor window: index.ts, editor.ts, model.ts, source.ts, zip.ts, window.ts, canvas.ts,
                                 views.ts, fields.ts, ramp.ts, colour.ts, links.ts, interact.ts, commit.ts, menu.ts, help.ts,
                                 keys.ts, status.ts, labels.ts, graph.css
-  src/ui/labels/index.ts        reserved: mountLabels(host, ws) for the labels section
+  src/ui/labels/                the Labels section: index.ts (mountLabels), model.ts, image.ts, place.ts (Place on Surface), labels.css
+  src/engine/gpu/textures.ts, texture-worker.ts  TextureFeed and its module worker: texture bytes and decoding for the window's engine
   src/ui/library/               the library panel: panel.ts, grid.ts (virtual grid), thumbs.ts, data.ts, state.ts, actions.ts,
                                 details.ts, drag.ts, drop.ts (viewport drop target), save.ts, library.css
   src/engine/raster/materials.ts  MaterialSource: material.preview_maps for the raster material mode
-  src/i18n/modules/             import, cad, handoff, material, graph, library namespaces added (labels reserved)
+  src/i18n/modules/             import, cad, handoff, material, graph, library and labels namespaces added
 ```
 
 ## Contents
@@ -99,6 +100,7 @@ frontend/
 - [CAD and hand-offs](#cad-and-hand-offs)
 - [Materials](#materials)
 - [The material library](#the-material-library)
+- [Labels, window textures and translations](#labels-window-textures-and-translations)
 
 ## The frame and the shell
 
@@ -403,7 +405,7 @@ Inside Tauri, `listenOpens` listens to `formshot://open-paths` first and then dr
 - refers-to: src/i18n/modules/import/strings.json and the language tables
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
-88 strings (83 for the sheet, drops and menus, 5 for opening given files). es.json was written by hand and the 22 other placeholder tables are byte copies of it, the repository's precedent for placeholder tables; es-MX and fr-CA are `{}`. Translations are English placeholders until the translators' pass.
+88 strings (83 for the sheet, drops and menus, 5 for opening given files). es.json was written by hand and the 22 other placeholder tables are byte copies of it, the repository's precedent for placeholder tables; es-MX and fr-CA are `{}`. The translators' pass has since filled the 23 non-regional tables (see the translations entry under The material library).
 
 ### (import window) · verification
 - refers-to: src/ui/import/ :: (module)
@@ -429,7 +431,7 @@ The module `cad` registers the Preferences page "CAD Import" (id `cad`, order 62
 - refers-to: src/ui/handoff/index.ts; service.ts; describe.ts; prompt.ts; browse.ts; settings.ts; handoff.css
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
-One `fsh-scrim`/`fsh-dialog` built once in `#overlay-root` and patched per offer: title, "1 of n", "<App> is handing over <title>: <what>.", Sent as, Contents, Maps and From (from `POST /api/handoff/inspect`), Add to this document or As a new document, then Decline, Open once, Always allow <App> (hidden when the app is unknown); Escape declines; its size is reserved so it keeps one box between offers. `handoff.browse` ("Open a Hand-off...", File menu) lists `GET /api/handoff/available` or takes a path; `handoff.settings` opens the Preferences page `handoff` with ask, always or block per app and the watched folders. 60 strings in the `handoff` namespace, English placeholders; the tables were written by a script as new files.
+One `fsh-scrim`/`fsh-dialog` built once in `#overlay-root` and patched per offer: title, "1 of n", "<App> is handing over <title>: <what>.", Sent as, Contents, Maps and From (from `POST /api/handoff/inspect`), Add to this document or As a new document, then Decline, Open once, Always allow <App> (hidden when the app is unknown); Escape declines; its size is reserved so it keeps one box between offers. `handoff.browse` ("Open a Hand-off...", File menu) lists `GET /api/handoff/available` or takes a path; `handoff.settings` opens the Preferences page `handoff` with ask, always or block per app and the watched folders. 60 strings in the `handoff` namespace; the tables were first written by a script as new files with English placeholders and later translated.
 
 ### (CAD and hand-off window) · verification
 - refers-to: src/ui/cad/, src/ui/handoff/
@@ -565,3 +567,23 @@ Window command ids are `preset.*` (`preset.apply`, `preset.applyGroup`, `preset.
 - kind: verification
 - logged: v0.6.0 · 2026-12-02
 Headless Chrome with the CPU throttled 4x: 1992 tiles (the 249 presets copied 8 times by a stand-in) scrolled through with 20 tile nodes before, during and after, median frame 16.7 ms; search, category, counts, every shelf, the menu, favourites, details, tile size, keyboard and reload restore all worked; no layout-shift entries. Against lib-engine's real commands and routes with engine-rendered thumbnails (about 12 s each on the loaded machine): ranked search, favourites, the user shelf, details; on the sample scene double-click and Enter applied Gold, polished, one Ctrl+Z restored the old material, a drop applied, Recent listed it; on the product scene a Shift-drop changed Body and Shoulder, an Alt-drop all four parts of the group, one Ctrl+Z undid it. Without library commands the grid says the engine has no `library.list` and the save button is hidden. Not run: Tauri, a real pointer, touch drag (off), `library.thumbnails` batch queueing (unused).
+
+## Labels, window textures and translations
+
+### src/ui/labels/ · the Labels section
+- refers-to: src/ui/labels/index.ts :: mountLabels, LabelsSection; model.ts :: placeFromHit; image.ts; place.ts :: PlaceMode; labels.css; src/ui/pages/material.ts
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The reserved stub became the Labels section the Material page already mounted (`mountLabels(host, ws)` once into a 120 px reserved host, `show(key)` on material change). It shows the label list (grip, visibility, name, file name, remove) read through `material.labels`, a status line of reserved height and the selected label's fields; the fields block stays laid out (visibility hidden) when nothing is selected and the list reserves three rows, patched with `patchList`. Width and height in mm with a link toggle (proportions from the image size when known), rotation in degrees, depth in mm, opacity, and own roughness and metalness (a checkbox, then the value). Scrubbing sends coalesced `material.label_set` calls that merge, and release or any discrete edit sends `history.barrier`, so a drag is one undo step. Reordering is pointer based (no HTML drag and drop, which the Tauri webview may take for file drops): the row moves by transform, a drop line marks the slot, release sends `material.label_move`. Place on Surface takes the next pointerdown inside `.fsh-ws-vp-frame` through a window capture listener (so selection never sees it; Escape cancels), asks `view.pick` for the node, world point and normal, then `scene.meshes` for that instance's world matrix and material; it refuses a part that does not wear the shown material, and sends one `label_set {origin, normal, up}` in object space (up from world +Y, or world -Z on faces pointing up or down). Add from Image picks an image (the Tauri dialog path, or `POST /api/textures` in a browser) and sends `label_add` with 0.1 m width at the image's proportions; on the desktop the size is unknown until the engine reads it, so a second `label_set` fixes the height (two undo steps there). 40 strings in the `labels` namespace, English placeholders in every language table (the translators covered six other namespaces). Verified in headless Chrome against an engine built from the labels branch through a harness copy of the page: empty state, two rows, unchanged section height with 0, 2 and 1 labels, Place on Surface on a cube's front face without changing the selection, a proportional width scrub as one undo step, reorder with the same nodes, hide, own roughness, removal; the shipped page's mount was checked after the merge only by type-checking. Not run: the desktop dialog path.
+
+### src/engine/gpu/textures.ts, texture-worker.ts, wasm.ts, engine.ts · textures for the window's engine
+- refers-to: src/engine/gpu/textures.ts :: TextureFeed, WORKER_IDLE_MS; texture-worker.ts; wasm.ts :: compiled; engine.ts :: TEXTURE_CHECK_MS, rawStatus
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`TextureFeed` gets embedded bytes from the session (`take_embedded`) and outside files from `GET /api/engine/texture?path=` with `If-None-Match` (a file is fetched once per size and modified time, 304 after), decodes one image at a time in a module worker (`initSync` on the same compiled module the window uses: `wasm.ts` now compiles the `.wasm` itself and passes the module to init, so `compiled()` can hand it over), re-decodes every use of a file only when its ETag changed and otherwise only new uses, forgets validators of paths the document dropped, and stops the worker after 15 s idle (`WORKER_IDLE_MS`); without a worker it decodes in the window with a task yield between images. The engine loads textures after the first mirror sync and before `create_viewport`, and after each mirror change (and every 5 s for outside files, `TEXTURE_CHECK_MS`) before `set_scene`, so the viewport keeps refining the old picture and restarts once. A failed texture samples its fallback and becomes a note in the device menu ("Texture {name} could not be used ({reason}); its material shows the fallback" or the count form) and one console warning; the report survives a fallback to streamed frames. These two strings are in no i18n table yet. Run with a stubbed viewport (SwiftShader cannot compile the kernel): textures ready before the viewport was created, all decoded in the worker; a 2048 px, 11.4 MB PNG gave exactly one `set_scene` 913 ms later with 55 frames drawn meanwhile and a largest gap of 45 ms; held texels went 12.9 MB, 35.0 MB, back to 12.9 MB when the image was dropped; a file rewritten on disk re-decoded once, unchanged files got 304. No textured picture was drawn by the real GPU viewport.
+
+### src/i18n/modules/{import,handoff,cad,material,graph,library}/ · translations
+- refers-to: src/i18n/modules/*/<code>.json
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Six translators filled the six namespaces in 23 languages (de, fr, it, es; nl, sv, da, nb; fi, pl, cs, hu; ru, uk, tr, pt-BR; ja, ko, zh-CN, zh-TW; th, vi, id): 674 strings per language (import 88, handoff 60, cad 89, material 152, graph 189, library 96). Each kept its values in tables outside the repository and wrote the files with a script that asserted every key, the key order, identical `{placeholder}` sets and no en or em dash; registers follow the existing tables (de du, fr vous, it tu, es tu, pt-BR você). es-MX and fr-CA stay `{}`. `./formshot i18n check` passes, though it reports only the shell tables, so the module checks are the scripts' assertions. The interface lookup is one table across modules, so a key shared by two namespaces gets one translation: the graph help's Space key and the material page's object or world Space collided, and the graph help now asks for "Space bar" (lead commit ad44afb). Still English: the `labels` namespace and the two texture notes of the GPU viewport.

@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const PASS_SECONDS: f64 = 0.35;
 const MAX_PASS_SAMPLES: u32 = 16;
@@ -113,16 +113,31 @@ struct Ctl {
     converged: bool,
     quit: bool,
     target: u32,
-    seconds_per_sample: f64,
+    unit: f64,
     moving: bool,
     scale: f32,
+    move_scale: f32,
     settle_until: Option<Instant>,
+    ladder: usize,
+    ladder_floor: f32,
     budget: f64,
     adaptive: bool,
 }
 
 /// Resolution asked of the renderer while the camera moves, before a pass has been timed.
 pub const MOVING_SCALE: f32 = 0.5;
+
+/// Time the moving resolution is kept after the camera stops, before refining starts.
+pub const SETTLE: Duration = Duration::from_millis(150);
+
+/// Long side, in pixels, under which interaction passes never go.
+const FLOOR_SIDE: f32 = 480.0;
+
+/// Scales of the refining ladder below full size.
+const LADDER: [f32; 2] = [0.25, 0.5];
+
+/// Relative change of the measured moving scale needed before it is applied (a change of scale clears the film).
+const HYSTERESIS: f32 = 0.2;
 
 /// Interaction pass time aimed at, in seconds (the balanced viewport quality).
 pub const DEFAULT_BUDGET: f64 = 0.033;
@@ -184,6 +199,16 @@ impl Held<'_> {
         c.converged = false;
     }
 
+    /// `restarted` after a reset of the whole film: outside interaction the refining ladder starts over.
+    pub fn restarted_full(&mut self) {
+        let mut c = lock(&self.control.shared.ctl);
+        c.converged = false;
+        if !c.moving && c.settle_until.is_none() {
+            c.ladder = 0;
+            c.ladder_floor = 0.0;
+        }
+    }
+
     /// Re-develops the current samples into the kept frame (display changes).
     pub fn redevelop(&mut self) {
         let s = &self.control.shared;
@@ -194,7 +219,14 @@ impl Held<'_> {
 }
 
 fn install(shared: &Shared, g: &mut Slot, r: Slot) {
-    lock(&shared.ctl).scale = 1.0;
+    {
+        let mut c = lock(&shared.ctl);
+        c.scale = 1.0;
+        c.unit = 0.0;
+        c.move_scale = 0.0;
+        c.ladder = 0;
+        c.ladder_floor = 0.0;
+    }
     shared.present.store(r.is_some(), Ordering::SeqCst);
     *lock(&shared.engine) = r.as_deref().map(|r| (r.device().to_string(), r.backend().to_string()));
     *g = r;
@@ -307,47 +339,108 @@ fn run_jobs(shared: &Shared) {
     }
 }
 
-fn pass_size(done: u32, target: u32, seconds_per_sample: f64, moving: bool) -> u32 {
+fn pass_size(done: u32, target: u32, seconds_per_sample: f64, mode: Mode) -> u32 {
     let left = target.saturating_sub(done).max(1);
-    if done < 2 || moving {
+    if done < 2 || mode != Mode::Full {
         return 1;
     }
     let by_time = if seconds_per_sample > 0.0 { (PASS_SECONDS / seconds_per_sample).floor() as u32 } else { 1 };
     by_time.clamp(1, MAX_PASS_SAMPLES).min(left)
 }
 
+/// What the next pass is for: following a moving camera, climbing the refining ladder, or refining at full size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Moving,
+    Ladder,
+    Full,
+}
+
+/// Smallest resolution scale whose long side still has `FLOOR_SIDE` pixels (1 for smaller images).
+fn floor_scale(width: u32, height: u32) -> f32 {
+    let long = width.max(height) as f32;
+    if long <= FLOOR_SIDE {
+        1.0
+    } else {
+        (FLOOR_SIDE / long).max(fsh_render_cpu::MIN_RESOLUTION_SCALE)
+    }
+}
+
+fn tick(c: &mut Ctl, now: Instant) {
+    if c.settle_until.is_some_and(|t| now >= t) {
+        c.settle_until = None;
+        c.converged = false;
+    }
+}
+
+/// Chooses the mode and resolution scale of the next pass. Moving passes aim at `budget` seconds from the measured
+/// cost of a full-size sample (cost grows with the square of the scale); the ladder steps up from where the moving
+/// passes left off and is skipped when a full-size pass already fits the budget.
+fn plan(c: &mut Ctl, width: u32, height: u32) -> (Mode, f32) {
+    let floor = floor_scale(width, height);
+    if c.moving || c.settle_until.is_some() {
+        let aim = if c.unit > 0.0 { (c.budget / c.unit).sqrt() as f32 } else { MOVING_SCALE };
+        let aim = aim.clamp(floor, 1.0);
+        if c.move_scale <= 0.0 || (aim - c.move_scale).abs() > HYSTERESIS * c.move_scale {
+            c.move_scale = aim;
+        }
+        return (Mode::Moving, c.move_scale.clamp(floor, 1.0));
+    }
+    let fits = c.unit > 0.0 && c.unit <= c.budget;
+    while c.ladder < LADDER.len() {
+        let s = LADDER[c.ladder].max(floor);
+        if s >= 1.0 || fits || s <= c.ladder_floor {
+            c.ladder += 1;
+            continue;
+        }
+        return (Mode::Ladder, s);
+    }
+    (Mode::Full, 1.0)
+}
+
 fn step(shared: &Shared) -> bool {
     let mut g = lock(&shared.renderer);
-    let (target, sps, moving) = {
-        let c = lock(&shared.ctl);
-        if !c.running || c.converged {
-            return false;
-        }
-        (c.target, c.seconds_per_sample, c.moving)
-    };
     let Some(r) = g.as_deref_mut() else {
         drop(g);
         lock(&shared.ctl).converged = true;
         return false;
     };
+    let (target, unit, adaptive, mode, want) = {
+        let mut c = lock(&shared.ctl);
+        tick(&mut c, Instant::now());
+        if !c.running || c.converged {
+            return false;
+        }
+        let (mode, want) = plan(&mut c, r.width(), r.height());
+        (c.target, c.unit, c.adaptive, mode, want)
+    };
+    r.set_adaptive(adaptive && mode == Mode::Full);
+    let used = r.set_resolution_scale(want);
+    lock(&shared.ctl).scale = used;
     let done = r.stats().samples;
-    if done >= target {
+    if done >= target && mode != Mode::Ladder {
         develop_or_fall_back(shared, &mut g);
         drop(g);
         lock(&shared.ctl).converged = true;
         return false;
     }
-    let n = pass_size(done, target, sps, moving);
-    let t = Instant::now();
+    let n = pass_size(done, target, unit, mode);
     let report = match r.render_pass(n, &shared.interrupt) {
         Ok(rep) => rep,
         Err(e) => return fall_back(shared, &mut g, e),
     };
-    if report.complete && n > 0 {
-        lock(&shared.ctl).seconds_per_sample = t.elapsed().as_secs_f64() / n as f64;
+    {
+        let mut c = lock(&shared.ctl);
+        if report.complete && n > 0 && report.seconds > 0.0 {
+            let x = report.seconds / (n as f64 * (used as f64).powi(2));
+            c.unit = if c.unit > 0.0 { 0.5 * (c.unit + x) } else { x };
+        }
+        if mode == Mode::Ladder && report.complete {
+            c.ladder += 1;
+        }
     }
     develop_or_fall_back(shared, &mut g);
-    if g.as_deref().is_some_and(|r| r.stats().samples >= target) {
+    if mode == Mode::Full && g.as_deref().is_some_and(|r| r.stats().samples >= target) {
         drop(g);
         lock(&shared.ctl).converged = true;
         return false;
@@ -359,12 +452,16 @@ fn worker(shared: Arc<Shared>) {
     loop {
         {
             let mut c = lock(&shared.ctl);
-            while !c.quit
-                && lock(&shared.jobs).is_empty()
-                && !shared.building.load(Ordering::SeqCst)
-                && (!c.running || c.converged || shared.pending.load(Ordering::SeqCst) > 0)
-            {
-                c = shared.wake.wait(c).unwrap_or_else(|p| p.into_inner());
+            loop {
+                tick(&mut c, Instant::now());
+                let idle = !c.running || c.converged || shared.pending.load(Ordering::SeqCst) > 0;
+                if c.quit || !lock(&shared.jobs).is_empty() || shared.building.load(Ordering::SeqCst) || !idle {
+                    break;
+                }
+                c = match c.settle_until {
+                    Some(t) => shared.wake.wait_timeout(c, t.saturating_duration_since(Instant::now())).map(|r| r.0).unwrap_or_else(|p| p.into_inner().0),
+                    None => shared.wake.wait(c).unwrap_or_else(|p| p.into_inner()),
+                };
             }
             if c.quit {
                 return;
@@ -404,10 +501,13 @@ impl RenderControl {
                 converged: false,
                 quit: false,
                 target: 64,
-                seconds_per_sample: 0.0,
+                unit: 0.0,
                 moving: false,
                 scale: 1.0,
+                move_scale: 0.0,
                 settle_until: None,
+                ladder: 0,
+                ladder_floor: 0.0,
                 budget: DEFAULT_BUDGET,
                 adaptive: true,
             }),
@@ -573,7 +673,8 @@ impl RenderControl {
     pub fn status(&self) -> Status {
         let (running, converged, target, moving, scale, settling, budget, adaptive) = {
             let c = lock(&self.shared.ctl);
-            (c.running, c.converged, c.target, c.moving, c.scale, c.settle_until.is_some(), c.budget, c.adaptive)
+            let settling = c.settle_until.is_some_and(|t| t > Instant::now());
+            (c.running, c.converged, c.target, c.moving, c.scale, settling, c.budget, c.adaptive)
         };
         let frame = lock(&self.shared.frame).clone();
         let live = self.try_stats();
@@ -621,22 +722,38 @@ impl RenderControl {
         *lock(&self.shared.frame) = None;
     }
 
-    /// Enters or leaves the moving regime: 1-sample passes at the renderer's reduced resolution while active, the
-    /// full resolution and normal pass sizes after. Returns the resolution scale now in use.
+    /// Enters or leaves the moving regime: 1-sample passes at a reduced resolution chosen from measured pass times
+    /// while active; after it ends the moving resolution is kept for `SETTLE`, then the refining ladder climbs to
+    /// full size. Whichever renderer is installed follows it. Returns the resolution scale in use.
     pub fn set_interaction(&self, active: bool) -> f32 {
-        let want = if active { MOVING_SCALE } else { 1.0 };
-        let mut held = self.hold();
-        let before = lock(&self.shared.ctl).scale;
-        let scale = held.renderer().map(|r| r.set_resolution_scale(want)).unwrap_or(1.0);
-        {
-            let mut c = lock(&self.shared.ctl);
-            c.moving = active;
-            c.scale = scale;
+        let mut c = lock(&self.shared.ctl);
+        if active {
+            c.moving = true;
+            c.settle_until = None;
+        } else if c.moving {
+            c.moving = false;
+            c.settle_until = Some(Instant::now() + SETTLE);
+            c.ladder = 0;
+            c.ladder_floor = c.move_scale;
         }
-        if scale != before {
-            held.restarted();
+        c.converged = false;
+        self.shared.wake.notify_all();
+        c.scale
+    }
+
+    /// Sets the interaction time budget in seconds and whether refining uses adaptive sampling; `None` keeps a value.
+    pub fn set_viewport(&self, budget: Option<f64>, adaptive: Option<bool>) {
+        let mut c = lock(&self.shared.ctl);
+        if let Some(b) = budget.filter(|b| b.is_finite()) {
+            c.budget = b.clamp(0.005, 1.0);
         }
-        scale
+        if let Some(a) = adaptive {
+            if a != c.adaptive {
+                c.adaptive = a;
+                c.converged = false;
+            }
+        }
+        self.shared.wake.notify_all();
     }
 
     /// Device id and backend of the installed renderer, if any (never waits for a pass).

@@ -507,7 +507,7 @@ impl Engine {
                         }
                     }
                 }
-                held.restarted();
+                held.restarted_full();
             }
         }
         self.render.set_target(Self::target(st));
@@ -542,7 +542,7 @@ impl Engine {
                     held.set(None);
                 }
             }
-            held.restarted();
+            held.restarted_full();
             drop(held);
             self.render.set_target(Self::target(st));
         }
@@ -938,7 +938,7 @@ impl Engine {
             if let Some(r) = held.renderer() {
                 r.set_snapshot(snap)?;
             }
-            held.restarted();
+            held.restarted_full();
         }
         self.render.start(Self::target(st));
         st.png_cache = None;

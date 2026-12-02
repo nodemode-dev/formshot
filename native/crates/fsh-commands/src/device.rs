@@ -174,8 +174,8 @@ fn cpu_region_update(r: &mut Renderer, snapshot: &Arc<RenderSnapshot>) -> Result
 }
 
 fn cpu_resolution_scale(r: &mut Renderer, scale: f32) -> f32 {
-    let _ = (r, scale);
-    1.0
+    r.set_resolution_scale(scale);
+    r.resolution_scale()
 }
 
 impl PreviewRenderer for CpuPreview {

@@ -19,6 +19,8 @@
 .fsh-ws-island.is-tl { top: var(--space-3); left: var(--space-3); }
 .fsh-ws-island.is-tr { top: var(--space-3); right: var(--space-3); }
 .fsh-ws-island.is-br { right: var(--space-3); bottom: var(--space-3); }
+.fsh-ws-island.is-l { top: 50%; left: var(--space-3); flex-direction: column; transform: translateY(-50%); }
+.fsh-ws-island-sep { flex: none; width: 60%; height: 1px; margin: var(--space-0) auto; background: var(--line-1); }
 .fsh-ws-chip { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-sm); padding: 0 var(--space-2); color: var(--text-secondary); font-size: var(--fs-11); white-space: nowrap; }
 .fsh-ws-state { min-width: 30ch; }
 .fsh-ws-dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-pill); border: 1.5px solid var(--text-faint); background: transparent; }

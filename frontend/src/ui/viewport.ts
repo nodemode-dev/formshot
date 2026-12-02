@@ -14,9 +14,15 @@ import { DEFAULT_POSE } from '../engine/camera-nav';
 const VIEW_FRAME = 'view.frame';
 import { createPicker } from './picking';
 import { attachInput } from './viewport-input';
+import { GizmoControl } from './gizmo-control';
+import { Overlay } from './overlay';
 import { RasterView } from './raster-view';
 import { CAMERA_SET, ViewCamera } from './view-camera';
-import { MODE_LABEL, VIEW_MODES, ViewState, type ViewMode } from './view-state';
+import { GUIDE_LABEL, MODE_LABEL, VIEW_MODES, ViewState, type GuideName, type ViewMode } from './view-state';
+import { SET_TRANSFORM } from './gizmo';
+import { setGlyph } from './glyphs';
+
+const GUIDES: readonly GuideName[] = ['thirds', 'center', 'safe'];
 
 const DEFAULT_SIZE = { width: 1920, height: 1080 };
 
@@ -35,6 +41,7 @@ export interface ViewportControls extends ViewportApi {
   setMode(mode: ViewMode): void;
   frame(selection: boolean): void;
   look(view: StandardView): void;
+  canTransform(): boolean;
 }
 
 export type StandardView = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom' | 'home';
@@ -57,6 +64,8 @@ export function mountViewport(ws: Workspace): ViewportControls {
   let fitted = { width: 0, height: 0 };
   let stage: HTMLElement | null = null;
   let raster: RasterView | null = null;
+  let gizmo: GizmoControl | null = null;
+  let overlay: Overlay | null = null;
   let engine: ViewportEngine = render;
   let engineCanvas: HTMLCanvasElement | null = null;
   let applyMode: () => void = () => undefined;
@@ -82,6 +91,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
       if (!modeReady(mode)) { client.message(modeNote(mode), 'error'); return; }
       view.setMode(mode);
     },
+    canTransform: () => ws.canRun(SET_TRANSFORM),
     frameAll(): void { api.frame(true); },
     frame(selection: boolean): void {
       const picked = selection ? (client.summary?.selection ?? []).map(String) : [];
@@ -149,8 +159,17 @@ export function mountViewport(ws: Workspace): ViewportControls {
 <div class="fsh-ws-island is-tr">
   <button class="fsh-ws-tool" type="button" data-cmd="view.frame" title="Frame All" aria-label="Frame All">${glyph('frame')}</button>
   <button class="fsh-ws-tool fsh-ws-shading-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Shading" aria-label="Shading">${glyph('shading')}<span class="fsh-ws-tool-text fsh-ws-mode-text"></span>${icon('chevronDown', 12)}</button>
+  <button class="fsh-ws-tool fsh-ws-guides-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Composition Guides" aria-label="Composition Guides">${glyph('guides')}${icon('chevronDown', 12)}</button>
   <button class="fsh-ws-tool fsh-ws-pause" type="button" data-cmd="viewport.pause" title="Pause Render" aria-label="Pause Render" aria-pressed="false">${icon('pause')}</button>
   <button class="fsh-ws-tool" type="button" data-cmd="viewport.screenshot" title="Save Viewport Image" aria-label="Save Viewport Image">${glyph('screenshot')}</button>
+</div>
+<div class="fsh-ws-island is-l" role="toolbar" aria-label="Transform">
+  <button class="fsh-ws-tool" type="button" data-cmd="gizmo.universal" data-gizmo="universal" title="Universal (Q)" aria-label="Universal" aria-pressed="false">${glyph('universal')}</button>
+  <button class="fsh-ws-tool" type="button" data-cmd="gizmo.move" data-gizmo="move" title="Move (W)" aria-label="Move" aria-pressed="false">${glyph('move')}</button>
+  <button class="fsh-ws-tool" type="button" data-cmd="gizmo.rotate" data-gizmo="rotate" title="Rotate (E)" aria-label="Rotate" aria-pressed="false">${glyph('rotate')}</button>
+  <button class="fsh-ws-tool" type="button" data-cmd="gizmo.scale" data-gizmo="scale" title="Scale (R)" aria-label="Scale" aria-pressed="false">${glyph('scale')}</button>
+  <span class="fsh-ws-island-sep" aria-hidden="true"></span>
+  <button class="fsh-ws-tool fsh-ws-space" type="button" data-cmd="gizmo.space" title="World Axes" aria-label="World Axes">${glyph('world')}</button>
 </div>
 <div class="fsh-ws-island is-br"><span class="fsh-ws-chip fsh-ws-size fsh-tabular" data-no-i18n></span></div>
 </div>`);
@@ -160,6 +179,13 @@ export function mountViewport(ws: Workspace): ViewportControls {
       engineCanvas = q<HTMLCanvasElement>(root, '.fsh-ws-vp-canvas.is-engine');
       const rasterCanvas = q<HTMLCanvasElement>(root, '.fsh-ws-vp-canvas.is-raster');
       raster = new RasterView(ws, rasterCanvas, camera);
+      overlay = new Overlay(q<HTMLCanvasElement>(root, '.fsh-ws-vp-canvas.is-overlay'), view);
+      gizmo = new GizmoControl(ws, view, raster, overlay);
+      const ov = overlay, gz = gizmo;
+      sizeFns.push((w, h, dpr) => ov.setSize(w, h, dpr));
+      camera.onChange(() => ov.invalidate());
+      view.onChange((what) => { if (what === 'guides') ov.invalidate(); });
+      raster.onChange(() => gz.refresh());
       const modeText = q(root, '.fsh-ws-mode-text');
       const note = q(root, '.fsh-ws-vp-note');
       const noteTitle = q(root, '.fsh-ws-vp-note-title');
@@ -178,6 +204,38 @@ export function mountViewport(ws: Workspace): ViewportControls {
         note: () => modeNote(mode),
         run: () => api.setMode(mode),
       })), true);
+
+      const guides = new IslandMenu(ctx.slots.overlayRoot, q<HTMLButtonElement>(root, '.fsh-ws-guides-btn'), 'Composition Guides', GUIDES.map((g) => ({
+        id: g,
+        label: GUIDE_LABEL[g],
+        checked: () => view.guide(g),
+        enabled: () => true,
+        note: () => '',
+        run: () => view.toggleGuide(g),
+      })), false);
+      const gizmoBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-gizmo]')];
+      const spaceBtn = q<HTMLButtonElement>(root, '.fsh-ws-space');
+      const paintTools = (): void => {
+        const can = ws.canRun(SET_TRANSFORM);
+        const reason = can ? (gz.note ? t(gz.note) : '') : ws.why(SET_TRANSFORM);
+        for (const b of gizmoBtns) {
+          setPressed(b, b.dataset.gizmo === view.gizmo);
+          setDisabled(b, !can);
+        }
+        setDisabled(spaceBtn, !can);
+        const local = view.space === 'local';
+        setGlyph(spaceBtn, local ? 'local' : 'world', 16);
+        const spaceLabel = local ? t('Local Axes') : t('World Axes');
+        setTitle(spaceBtn, spaceLabel);
+        setAttr(spaceBtn, 'aria-label', spaceLabel);
+        setAttr(q(root, '.fsh-ws-island.is-l'), 'title', reason);
+        guides.paint();
+      };
+      view.onChange(paintTools);
+      gz.onChange(paintTools);
+      client.onCatalogue(paintTools);
+      client.onState(paintTools);
+      paintTools();
 
       applyMode = (): void => {
         const r = raster as RasterView;
@@ -315,11 +373,11 @@ export function mountViewport(ws: Workspace): ViewportControls {
         const s = ((tg[0] - ray.origin[0]) * n[0] + (tg[1] - ray.origin[1]) * n[1] + (tg[2] - ray.origin[2]) * n[2]) / denom;
         return s > 0 ? [ray.origin[0] + ray.dir[0] * s, ray.origin[1] + ray.dir[1] * s, ray.origin[2] + ray.dir[2] * s] : null;
       },
-      gizmoHit: () => false,
-      gizmoStart: () => undefined,
-      gizmoMove: () => undefined,
-      gizmoEnd: () => undefined,
-      hover: () => undefined,
+      gizmoHit: (p) => gizmo?.hit(p) ?? false,
+      gizmoStart: (p) => gizmo?.start(p),
+      gizmoMove: (p, m) => gizmo?.move(p, m),
+      gizmoEnd: () => gizmo?.end(),
+      hover: (p) => gizmo?.hover(p),
       click: (p, m, double) => {
         if (p.x < 0 || p.y < 0 || p.x > fitted.width || p.y > fitted.height) { if (!m.shift && !m.mod) void picker.clear(); return; }
         void picker.click(p.x, p.y, fitted.width, fitted.height, m, double);

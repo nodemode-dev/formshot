@@ -1,7 +1,10 @@
 import { registerCommands, registerMenu, type CommandSpec, type Disposer } from '../shell/registry';
 import { NAV_PRESETS } from './navigation';
 import type { StandardView, ViewportControls } from './viewport';
-import { MODE_LABEL, VIEW_MODES, type ViewMode } from './view-state';
+import { GIZMO_LABEL, GUIDE_LABEL, MODE_LABEL, VIEW_MODES, type GizmoMode, type GuideName, type ViewMode } from './view-state';
+
+const GIZMO_SPECS: readonly (readonly [GizmoMode, string])[] = [['universal', 'Q'], ['move', 'W'], ['rotate', 'E'], ['scale', 'R']];
+const GUIDE_SPECS: readonly (readonly [GuideName, string | null])[] = [['thirds', 'O'], ['center', null], ['safe', null]];
 
 const LOOK_SPECS: readonly (readonly [Exclude<StandardView, 'home'>, string, string])[] = [
   ['front', 'Front View', 'Alt+Mod+1'], ['back', 'Back View', 'Alt+Mod+2'], ['left', 'Left View', 'Alt+Mod+3'],
@@ -42,14 +45,34 @@ export function registerViewCommands(vp: ViewportControls): Disposer {
       checked: () => vp.view.nav === p.id, run: () => vp.view.setNav(p.id),
     })),
   );
+  const canMove = (): boolean => vp.canTransform();
+  specs.push(
+    ...GIZMO_SPECS.map(([mode, key]): CommandSpec => ({
+      id: `gizmo.${mode}`, label: GIZMO_LABEL[mode], group: 'Transform', keys: [key],
+      enabled: canMove, checked: () => vp.view.gizmo === mode, run: () => vp.view.setGizmo(mode),
+    })),
+    {
+      id: 'gizmo.space', label: () => (vp.view.space === 'local' ? 'Use World Axes' : 'Use Local Axes'), group: 'Transform',
+      enabled: canMove, run: () => vp.view.setSpace(vp.view.space === 'local' ? 'world' : 'local'),
+    },
+    ...GUIDE_SPECS.map(([g, key]): CommandSpec => ({
+      id: `view.guides.${g}`, label: GUIDE_LABEL[g], group: 'View', keys: key ? [key] : undefined,
+      checked: () => vp.view.guide(g), run: () => vp.view.toggleGuide(g),
+    })),
+  );
   const offs: Disposer[] = [registerCommands(specs)];
   offs.push(registerMenu({
     id: 'view',
     items: [
       { command: 'view.frameAll', section: 1 },
       { label: 'Standard Views', section: 1, items: LOOK_SPECS.map(([which]) => ({ command: `view.look.${which}` })) },
+      { label: 'Composition Guides', section: 2, items: GUIDE_SPECS.map(([g]) => ({ command: `view.guides.${g}` })) },
       { label: 'Navigation', section: 2, items: NAV_PRESETS.map((p) => ({ command: `view.navigation.${p.id}` })) },
     ],
+  }));
+  offs.push(registerMenu({
+    id: 'scene',
+    items: [{ label: 'Transform', section: 3, items: [...GIZMO_SPECS.map(([m]) => ({ command: `gizmo.${m}` })), { command: 'gizmo.space' }] }],
   }));
   return () => { for (const off of offs) off(); };
 }

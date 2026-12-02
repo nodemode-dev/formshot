@@ -40,6 +40,7 @@ export class RasterView {
   private loadedNames = '';
   private loading = false;
   private again = false;
+  private holding = false;
   private readonly fns = new Set<() => void>();
 
   constructor(private readonly ws: Workspace, readonly canvas: HTMLCanvasElement, private readonly camera: ViewCamera) {
@@ -71,8 +72,14 @@ export class RasterView {
     });
   }
 
+  hold(on: boolean): void {
+    this.holding = on;
+    if (!on) this.sync();
+  }
+
   sync(): void {
     if (this.state === 'unsupported') return;
+    if (this.holding) return;
     const client = this.ws.client;
     const names = client.has('scene.meshes') ? 'yes' : 'no';
     if (!this.source.available()) {

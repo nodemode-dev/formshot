@@ -548,7 +548,7 @@ pub(crate) fn decode(bytes: &[u8], strict: bool) -> Result<(Project, LoadReport)
     scene_known_obj.insert("format_version".into(), Value::from(fsh_scene::FORMAT_VERSION));
     let mut data: DocumentData = serde_json::from_value(Value::Object(scene_known_obj))
         .map_err(|e| FormatError::member(SCENE_MEMBER, format!("does not match the document layout ({e})")))?;
-    let mat_known = keys_of(&Material::default());
+    let mat_known: BTreeSet<String> = fsh_scene::MATERIAL_FIELDS.iter().map(|f| f.to_string()).collect();
     for (k, v) in materials_v {
         let name = material_member(MaterialKey(k));
         let mut known_obj = Map::new();

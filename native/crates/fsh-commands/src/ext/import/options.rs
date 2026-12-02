@@ -115,12 +115,6 @@ impl ImportArgs {
                 .collect(),
         })
     }
-
-    /// The options that shape the geometry, as kept in `source.options`; `None` when every one is the default.
-    pub(crate) fn geometry_json(&self) -> Option<String> {
-        (!self.geometry.is_empty()).then(|| Value::Object(self.geometry.clone()).to_string())
-    }
-
     /// The options as the reply reports them.
     pub(crate) fn json(&self) -> Value {
         json!({

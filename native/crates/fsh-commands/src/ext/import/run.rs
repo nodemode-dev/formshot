@@ -31,7 +31,10 @@ pub(crate) fn prepare(path: &Path, a: &ImportArgs, doc: &Document, watch: &Watch
     if a.merge {
         whole.extend(merge_under_group(&mut cmd, &raw.name));
     }
-    source::annotate(&mut cmd, path, &whole, a.geometry_json().as_deref());
+    let mut kept = a.geometry.clone();
+    kept.insert("units".into(), json!(report.unit.as_str()));
+    kept.insert("up_axis".into(), json!(report.up_axis.as_str()));
+    source::annotate(&mut cmd, path, &whole, Some(&Value::Object(kept).to_string()));
     Ok(Prepared { path: path.to_path_buf(), cmd, report })
 }
 

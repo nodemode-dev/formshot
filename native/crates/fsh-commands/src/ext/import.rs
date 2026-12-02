@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 mod jobs;
 mod options;
 mod probe;
+mod reimport;
 mod run;
 mod source;
 
@@ -50,7 +51,21 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         read_only: false,
         schema: job_schema,
     },
+    ExtCommand {
+        name: "file.reimport",
+        description: "Read the source files of the given imported nodes again (every imported node when none): parts match by source.node, then by unique name, then by identical shape; matched parts keep their materials and transforms and take the new shape, new parts are added, parts gone from the file are hidden (marked source.missing), all as one undo step. Answers {matched, added, hidden, updated, files: [{path, matched, added, hidden, updated, warnings, error?}]}.",
+        level: ChangeLevel::Full,
+        mutates: true,
+        read_only: false,
+        schema: reimport_schema,
+    },
 ];
+
+fn reimport_schema() -> Value {
+    let mut p = serde_json::Map::new();
+    p.insert("nodes".into(), json!({"type": "array", "items": {"type": ["string", "integer"]}, "description": "Imported nodes (or groups holding them) whose files to read again; every imported node when absent"}));
+    object(p, &[])
+}
 
 fn probe_schema() -> Value {
     let mut p = serde_json::Map::new();
@@ -109,11 +124,12 @@ fn start(engine: &Engine, args: &Value) -> Result<Value> {
 }
 
 pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
-    if !name.starts_with("import.") {
+    if !name.starts_with("import.") && name != "file.reimport" {
         return None;
     }
     jobs::pump(engine, st);
     Some(match name {
+        "file.reimport" => crate::view::node_list(st.editor.document(), args).and_then(|nodes| reimport::reimport(engine, st, nodes)),
         "import.probe" => need_path(args, name).and_then(|p| probe::probe(&p)),
         "import.start" => start(engine, args),
         "import.status" => jobs::status(engine, job_of(args)),

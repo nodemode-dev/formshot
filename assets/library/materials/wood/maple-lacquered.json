@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "wood/maple-lacquered",
+  "name": "Maple, lacquered",
+  "category": "Wood",
+  "type": "wood",
+  "params": {
+    "base_color": [0.6597, 0.5625, 0.3569],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.3,
+    "specular_ior": 1.4701,
+    "specular_roughness": 0.45,
+    "coat_weight": 1.0,
+    "coat_roughness": 0.06,
+    "coat_ior": 1.5
+  },
+  "tags": ["wood", "gloss", "yellow", "needs-graph", "furniture", "coat"],
+  "source": {
+    "kind": "published",
+    "reference": "N. Sultanova, S. Kasarova, I. Nikolov. Dispersion properties of optical polymers. Acta Physica Polonica A 116, 585-587 (2009) (fit of the experimental data with the Sellmeier dispersion formula: Mikhail Polyanskiy); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C6H10O5)n%20-%20cellulose/nk/Sultanova.yml"],
+    "notes": "Base settings only: grain, rays and ring contrast come from the type's wood graph, which this preset does not carry yet. base_color sRGB #e0c49a authored as the species' average tone. Lacquer film as a coat with roughness 0.06 and ior 1.5 (authored). specular_ior 1.4701 is the measured n of cellulose, the main constituent of wood cell walls.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "coat_roughness", "coat_ior"]
+  },
+  "licence": "Apache-2.0"
+}

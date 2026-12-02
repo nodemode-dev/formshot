@@ -301,10 +301,10 @@ impl UvTransform {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Channel {
-    /// All three colour channels (colour inputs).
+    /// All three colour channels; number inputs read their ACEScg luminance (equal to the value on grey maps).
+    #[default]
     Rgb,
     /// Red.
-    #[default]
     R,
     /// Green.
     G,
@@ -358,7 +358,7 @@ impl Default for TextureSlot {
             wrap: Wrap::Repeat,
             filter: Filter::Trilinear,
             colour_space: None,
-            channel: Channel::R,
+            channel: Channel::Rgb,
             range: [0.0, 1.0],
             invert: false,
             multiply: false,

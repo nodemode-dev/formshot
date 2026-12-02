@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use bytemuck::Pod;
+use fsh_materials::TextureSet;
 use fsh_render_cpu::{EnvImage, IntegratorSettings};
 use fsh_scene::{RenderCamera, RenderSnapshot};
 
@@ -9,7 +10,7 @@ use crate::error::{GpuError, Result};
 use crate::host::{set_camera_film, set_settings, HostScene};
 use crate::layout::{
     BvhNode, Frame, Instance, Triangle, Vertex, B_FRAME, B_INSTANCES, B_LIGHTS, B_MATERIALS, B_NODES, B_SOBOL, B_TABLES,
-    B_TRIS, B_VERTS, FRAME_ADAPTIVE, FRAME_CAMERA_BYTES, FRAME_HW_TLAS, FRAME_REGION, FRAME_SAMPLES_OFFSET,
+    B_TRIS, B_VERTS, FRAME_ADAPTIVE, FRAME_CAMERA_BYTES, FRAME_HW_TLAS, FRAME_REGION, FRAME_SAMPLES_OFFSET, NONE,
 };
 
 const RUN_FLAGS: u32 = FRAME_ADAPTIVE | FRAME_REGION;
@@ -39,6 +40,17 @@ pub struct Changes {
 struct Slot {
     buffer: wgpu::Buffer,
     size: u64,
+}
+
+/// Refusal code of a texture set that does not fit the `tables` binding with everything else in it.
+pub const TEXTURE_MEMORY: &str = "texture_memory";
+
+fn texture_refusal(bytes: u64, bind: u64) -> Refusal {
+    Refusal {
+        kind: RefusalKind::Limit,
+        code: TEXTURE_MEMORY,
+        message: format!("textures, programs and lighting tables need {bytes} bytes, the device binds at most {bind}"),
+    }
 }
 
 fn padded<T: Pod + Default>(v: &[T]) -> Vec<u8> {
@@ -132,9 +144,9 @@ fn slot_bytes(h: &HostScene) -> [Vec<u8>; 7] {
 impl GpuScene {
     /// Builds the host records and uploads everything; refuses when a buffer exceeds the device's binding limit.
     pub fn new(ctx: Arc<GpuContext>, snapshot: Arc<RenderSnapshot>, image: Option<EnvImage>, settings: IntegratorSettings) -> Result<Self> {
-        let host = HostScene::build(&snapshot, image.as_ref(), &settings, None)?;
+        let host = HostScene::build(&snapshot, image.as_ref(), None, &settings, None)?;
         let bytes = slot_bytes(&host);
-        Self::check_sizes(&ctx, &bytes)?;
+        Self::check_sizes(&ctx, &bytes, false)?;
         let device = ctx.device();
         let mk = |label: &str, data: &[u8], usage: wgpu::BufferUsages| {
             let buffer = device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: data.len() as u64, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -149,16 +161,19 @@ impl GpuScene {
         Ok(Self { ctx, host, snapshot, image, settings, frame, sobol, slots, layout, group, revision: 0, hw_tlas: false, run_flags: 0, region: [0; 4] })
     }
 
-    fn check_sizes(ctx: &GpuContext, bytes: &[Vec<u8>; 7]) -> Result<()> {
+    fn check_sizes(ctx: &GpuContext, bytes: &[Vec<u8>; 7], textures: bool) -> Result<()> {
         let bind = ctx.limits().max_storage_buffer_binding_size;
         let over: Vec<Refusal> = bytes
             .iter()
             .zip(SLOT_NAMES)
             .filter(|(b, _)| b.len() as u64 > bind)
-            .map(|(b, name)| Refusal {
-                kind: RefusalKind::Limit,
-                code: name,
-                message: format!("{name} need {} bytes, the device binds at most {bind}", b.len()),
+            .map(|(b, name)| match name {
+                "tables" if textures => texture_refusal(b.len() as u64, bind),
+                _ => Refusal {
+                    kind: RefusalKind::Limit,
+                    code: name,
+                    message: format!("{name} need {} bytes, the device binds at most {bind}", b.len()),
+                },
             })
             .collect();
         if over.is_empty() {
@@ -218,12 +233,11 @@ impl GpuScene {
         }
     }
 
-    fn write_tables_tail(&mut self, changes: &mut Changes) {
-        let fixed = self.host.tables_fixed;
+    fn write_tables_from(&mut self, from: usize, changes: &mut Changes) {
         let total = (self.host.tables.len().max(1) * 4) as u64;
-        if total <= self.slots[S_TABLES].size && fixed < self.host.tables.len() {
-            let tail = bytemuck::cast_slice(&self.host.tables[fixed..]).to_vec();
-            self.ctx.queue().write_buffer(&self.slots[S_TABLES].buffer, (fixed * 4) as u64, &tail);
+        if total <= self.slots[S_TABLES].size && from < self.host.tables.len() {
+            let tail = bytemuck::cast_slice(&self.host.tables[from..]).to_vec();
+            self.ctx.queue().write_buffer(&self.slots[S_TABLES].buffer, (from * 4) as u64, &tail);
             changes.bytes += tail.len() as u64;
         } else if total > self.slots[S_TABLES].size {
             let t = padded(&self.host.tables);
@@ -231,9 +245,19 @@ impl GpuScene {
         }
     }
 
+    fn write_tables_tail(&mut self, changes: &mut Changes) {
+        self.write_tables_from(self.host.tables_fixed, changes);
+    }
+
+    fn write_materials(&mut self, changes: &mut Changes) {
+        let m = padded(&self.host.materials);
+        self.write_slot(S_MATERIALS, &m, changes);
+        changes.materials = true;
+    }
+
     fn upload_all(&mut self, changes: &mut Changes) -> Result<()> {
         let bytes = slot_bytes(&self.host);
-        Self::check_sizes(&self.ctx, &bytes)?;
+        Self::check_sizes(&self.ctx, &bytes, self.host.texture_dir != NONE)?;
         for (i, b) in bytes.iter().enumerate() {
             self.write_slot(i, b, changes);
         }
@@ -271,26 +295,32 @@ impl GpuScene {
                 c.instances = true;
             }
         }
+        if !full && !materials_same && !self.host.attributes_match(&snapshot) {
+            full = true;
+        }
         if full {
-            self.host = HostScene::build(&snapshot, self.image.as_ref(), &self.settings, Some(&self.host))?;
+            let textures = self.host.textures.clone();
+            self.host = HostScene::build(&snapshot, self.image.as_ref(), textures.as_ref(), &self.settings, Some(&self.host))?;
             self.upload_all(&mut c)?;
             c.environment = true;
         } else {
+            let mut tables_from = None;
             if !materials_same {
                 self.host.update_materials(&snapshot);
-                let m = padded(&self.host.materials);
-                self.write_slot(S_MATERIALS, &m, &mut c);
-                c.materials = true;
+                self.write_materials(&mut c);
+                tables_from = Some(self.host.programs_start);
             }
             let relight = !lights_same || !materials_same || !instances_same;
             if !env_same {
                 self.host.update_lighting(&snapshot, self.image.as_ref());
                 let t = padded(&self.host.tables);
                 self.write_slot(S_TABLES, &t, &mut c);
+                self.write_materials(&mut c);
                 c.environment = true;
             } else if relight {
                 self.host.update_lights(&snapshot);
-                self.write_tables_tail(&mut c);
+                let from = tables_from.unwrap_or(self.host.tables_fixed);
+                self.write_tables_from(from, &mut c);
             }
             if !env_same || relight {
                 let l = padded(&self.host.light_records());
@@ -312,6 +342,7 @@ impl GpuScene {
         self.host.update_lighting(&self.snapshot, self.image.as_ref());
         let t = padded(&self.host.tables);
         self.write_slot(S_TABLES, &t, &mut c);
+        self.write_materials(&mut c);
         let l = padded(&self.host.light_records());
         self.write_slot(S_LIGHTS, &l, &mut c);
         c.environment = true;
@@ -322,6 +353,31 @@ impl GpuScene {
         self.write_frame(&mut c);
         self.finish(&mut c);
         c
+    }
+
+    /// Supplies (or clears) the texture pixels the snapshot's programs sample, in `RenderSnapshot::textures` order:
+    /// rewrites `tables` from the texture block on, the material records (their program offsets move) and the
+    /// lights. Refuses with `texture_memory`, keeping the current pixels, when `tables` would not fit one binding.
+    pub fn set_textures(&mut self, textures: Option<TextureSet>) -> Result<Changes> {
+        let bind = self.ctx.limits().max_storage_buffer_binding_size;
+        let bytes = (self.host.tables_len_with(textures.as_ref()).max(1) * 4) as u64;
+        if bytes > bind {
+            return Err(GpuError::Refused(vec![texture_refusal(bytes, bind)]));
+        }
+        let mut c = Changes::default();
+        self.host.set_textures(&self.snapshot, textures);
+        let from = self.host.textures_start;
+        self.write_tables_from(from, &mut c);
+        self.write_materials(&mut c);
+        let l = padded(&self.host.light_records());
+        self.write_slot(S_LIGHTS, &l, &mut c);
+        c.lights = true;
+        let mut f = self.host.frame;
+        self.host.scene_fields(&mut f, &self.snapshot);
+        self.host.frame = f;
+        self.write_frame(&mut c);
+        self.finish(&mut c);
+        Ok(c)
     }
 
     /// Sets the camera and the film size (`width` x `height` film pixels framing the output `aspect`) and rewrites the

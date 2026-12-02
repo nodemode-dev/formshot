@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "glass/fused-silica",
+  "name": "Fused silica",
+  "category": "Glass",
+  "type": "glass",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.4585,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 67.8
+  },
+  "tags": ["glass", "transparent", "clear", "optics"],
+  "source": {
+    "kind": "published",
+    "reference": "I. H. Malitson. Interspecimen comparison of the refractive index of fused silica. J. Opt. Soc. Am. 55, 1205-1208 (1965); C. Z. Tan. Determination of refractive index of silica glass for infrared wavelengths by IR spectroscopy. J. Non-Cryst. Solids 223, 158-163 (1998) * Sellmeier formula is reported in Ref. 1 for the 0.21-3.71 μm wavelength range. Ref. 2 verifies the validity of the formula up to 6.7 μm.; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/SiO2/nk/Malitson.yml"],
+    "notes": "specular_ior 1.4585 is the measured n at 587.6 nm and Abbe number 67.8 is (nd - 1)/(nF - nC) from the same data. Dispersion on (scale 1): visible fire is part of this glass's look.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

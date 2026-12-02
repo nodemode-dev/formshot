@@ -321,12 +321,12 @@ def _set(state: str, stage: str, fraction: float, message: str) -> None:
 
 
 def _run() -> None:
-    last = [0.0]
+    last = {"at": 0.0, "stage": ""}
 
     def report(stage: str, fraction: float, message: str) -> None:
         now = time.monotonic()
-        if stage in ("done", "record") or now - last[0] > 0.25 or fraction >= 1.0:
-            last[0] = now
+        if stage != last["stage"] or now - last["at"] > 0.25 or fraction >= 1.0:
+            last.update(at=now, stage=stage)
             _set("running" if stage != "done" else "done", stage, fraction, message)
 
     try:

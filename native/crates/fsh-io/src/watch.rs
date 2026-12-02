@@ -23,6 +23,8 @@ pub enum Stage {
     Converting = 7,
     /// Finished.
     Done = 8,
+    /// Generating tangents.
+    Tangents = 9,
 }
 
 impl Stage {
@@ -36,6 +38,7 @@ impl Stage {
             6 => Stage::Placing,
             7 => Stage::Converting,
             8 => Stage::Done,
+            9 => Stage::Tangents,
             _ => Stage::Idle,
         }
     }
@@ -52,6 +55,7 @@ impl Stage {
             Stage::Placing => "placing",
             Stage::Converting => "converting",
             Stage::Done => "done",
+            Stage::Tangents => "tangents",
         }
     }
 }

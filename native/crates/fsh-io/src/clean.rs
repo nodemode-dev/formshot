@@ -1,7 +1,8 @@
 use crate::error::{IoError, Result};
 use crate::raw::{RawMesh, RawScene, UpAxis};
 use crate::watch::{Stage, Watch};
-use fsh_core::{Aabb, LengthUnit, Mat4, Vec3};
+use crate::tangents::mikktspace;
+use fsh_core::{Aabb, LengthUnit, Mat4, Vec3, Vec4};
 use std::collections::HashMap;
 
 /// Choices for the clean-up pass.
@@ -17,6 +18,8 @@ pub struct CleanOptions {
     pub weld: bool,
     /// Fill normals for meshes that have none.
     pub generate_normals: bool,
+    /// Fill MikkTSpace tangents for meshes with UVs and normals but no tangents.
+    pub generate_tangents: bool,
     /// Replace duplicate meshes by instances of one mesh.
     pub detect_instances: bool,
     /// Lift the model so its lowest point is at height 0.
@@ -33,6 +36,7 @@ impl Default for CleanOptions {
             smoothing_angle_deg: 30.0,
             weld: true,
             generate_normals: true,
+            generate_tangents: true,
             detect_instances: true,
             stand_on_floor: true,
             centre: false,
@@ -51,6 +55,8 @@ pub struct CleanReport {
     pub unused_vertices_removed: usize,
     /// Meshes that received generated normals.
     pub meshes_given_normals: usize,
+    /// Meshes that received generated tangents.
+    pub meshes_given_tangents: usize,
     /// Meshes replaced by an instance of an equal mesh.
     pub instances_found: usize,
     /// Unit applied.
@@ -72,11 +78,19 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
     let mut rep = CleanReport { warnings: std::mem::take(&mut scene.warnings), ..Default::default() };
     scene.add_nodes_for_loose_meshes();
     validate(scene, &mut rep, watch)?;
+    let mut tans = std::mem::take(&mut scene.tangents);
+    tans.resize(scene.meshes.len(), Vec::new());
+    for (m, t) in scene.meshes.iter().zip(tans.iter_mut()) {
+        if !t.is_empty() && (t.len() != m.positions.len() || m.normals.is_empty() || t.iter().any(|v| !v.is_finite())) {
+            rep.warnings.push(format!("{:?}: tangents did not match the vertices and were regenerated", m.name));
+            t.clear();
+        }
+    }
     let n = scene.meshes.len().max(1);
     if opts.weld {
         for i in 0..scene.meshes.len() {
             watch.step(Stage::Welding, i as f32 / n as f32)?;
-            let (welded, unused) = weld(&mut scene.meshes[i]);
+            let (welded, unused) = weld(&mut scene.meshes[i], &mut tans[i]);
             rep.vertices_welded += welded;
             rep.unused_vertices_removed += unused;
         }
@@ -88,10 +102,22 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
             let m = &mut scene.meshes[i];
             if m.normals.is_empty() && !m.indices.is_empty() {
                 smooth_normals(m, cos);
+                tans[i].clear();
                 rep.meshes_given_normals += 1;
             }
         }
     }
+    if opts.generate_tangents {
+        for i in 0..scene.meshes.len() {
+            watch.step(Stage::Tangents, i as f32 / n as f32)?;
+            let m = &mut scene.meshes[i];
+            if tans[i].is_empty() && !m.uvs.is_empty() && !m.normals.is_empty() && !m.indices.is_empty() {
+                tans[i] = mikktspace(m);
+                rep.meshes_given_tangents += 1;
+            }
+        }
+    }
+    scene.tangents = tans;
     if opts.detect_instances {
         rep.instances_found = find_instances(scene, watch)?;
     }
@@ -131,6 +157,12 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
             for nrm in &mut m.normals {
                 *nrm = r.transform_vector(*nrm).normalize_or(Vec3::Y);
             }
+        }
+        for t in scene.tangents.iter_mut().flatten() {
+            let v = r.transform_vector(Vec3::new(t.x, t.y, t.z));
+            *t = Vec4::new(v.x, v.y, v.z, t.w);
+        }
+        for m in &mut scene.meshes {
             if let Some((_, off)) = &mut m.instance_of {
                 *off = c.transform_vector(*off);
             }
@@ -240,7 +272,7 @@ fn fnv(h: u64, v: u32) -> u64 {
     h
 }
 
-fn vertex_key(m: &RawMesh, v: usize, out: &mut Vec<u32>) {
+fn vertex_key(m: &RawMesh, t: &[Vec4], v: usize, out: &mut Vec<u32>) {
     out.clear();
     let p = m.positions[v];
     out.extend_from_slice(&[p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
@@ -253,9 +285,12 @@ fn vertex_key(m: &RawMesh, v: usize, out: &mut Vec<u32>) {
     if let Some(c) = m.colours.get(v) {
         out.extend_from_slice(&[c.x.to_bits(), c.y.to_bits(), c.z.to_bits(), c.w.to_bits()]);
     }
+    if let Some(c) = t.get(v) {
+        out.extend_from_slice(&[c.x.to_bits(), c.y.to_bits(), c.z.to_bits(), c.w.to_bits()]);
+    }
 }
 
-fn remap(m: &mut RawMesh, order: &[u32]) {
+pub(crate) fn remap(m: &mut RawMesh, order: &[u32]) {
     m.positions = order.iter().map(|&o| m.positions[o as usize]).collect();
     if !m.normals.is_empty() {
         m.normals = order.iter().map(|&o| m.normals[o as usize]).collect();
@@ -268,7 +303,7 @@ fn remap(m: &mut RawMesh, order: &[u32]) {
     }
 }
 
-fn weld(m: &mut RawMesh) -> (usize, usize) {
+fn weld(m: &mut RawMesh, t: &mut Vec<Vec4>) -> (usize, usize) {
     let n = m.positions.len();
     if n == 0 {
         return (0, 0);
@@ -288,7 +323,7 @@ fn weld(m: &mut RawMesh) -> (usize, usize) {
         if !used[v] {
             continue;
         }
-        vertex_key(m, v, &mut key);
+        vertex_key(m, t, v, &mut key);
         let h = key.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| fnv(h, x));
         let mut found = u32::MAX;
         let mut cur = heads.get(&h).copied().unwrap_or(u32::MAX);
@@ -313,6 +348,9 @@ fn weld(m: &mut RawMesh) -> (usize, usize) {
         *i = new_of[*i as usize];
     }
     remap(m, &order);
+    if !t.is_empty() {
+        *t = order.iter().map(|&o| t[o as usize]).collect();
+    }
     (welded, unused)
 }
 
@@ -456,6 +494,9 @@ fn find_instances(scene: &mut RawScene, watch: &Watch) -> Result<usize> {
         let list = buckets.entry(h).or_default();
         let mut hit = None;
         for &i in list.iter() {
+            if scene.tangents.get(i).map(Vec::len) != scene.tangents.get(j).map(Vec::len) {
+                continue;
+            }
             if let Some(off) = same_shape(&scene.meshes[i], &scene.meshes[j]) {
                 hit = Some((i, off));
                 break;
@@ -470,6 +511,9 @@ fn find_instances(scene: &mut RawScene, watch: &Watch) -> Result<usize> {
                 m.uvs = Vec::new();
                 m.colours = Vec::new();
                 m.indices = Vec::new();
+                if let Some(t) = scene.tangents.get_mut(j) {
+                    *t = Vec::new();
+                }
                 found += 1;
             }
             None => list.push(j),

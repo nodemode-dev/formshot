@@ -137,6 +137,9 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         mesh.normals = r.normals.clone();
         mesh.uvs = r.uvs.clone();
         mesh.colours = r.colours.clone();
+        if let Some(t) = scene.tangents.get(mi).filter(|t| t.len() == r.positions.len()) {
+            mesh.tangents = t.clone();
+        }
         mesh.validate()?;
         let key: MeshKey = keys.next();
         mesh_key[mi] = Some(key);

@@ -19,6 +19,7 @@ mod ply;
 mod png;
 mod raw;
 mod stl;
+mod tangents;
 mod threemf;
 mod triangulate;
 mod watch;

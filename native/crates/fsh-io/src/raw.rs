@@ -194,6 +194,9 @@ pub struct RawScene {
     pub materials: Vec<RawMaterial>,
     /// Texture references.
     pub textures: Vec<RawTexture>,
+    /// Tangents per mesh, indexed like `meshes` (xyz plus handedness sign in w, one per vertex); a missing or
+    /// empty entry means none. Kept beside the meshes so `RawMesh` stays constructible by older callers.
+    pub tangents: Vec<Vec<Vec4>>,
     /// Unit the file declares, if it declares one.
     pub unit: Option<LengthUnit>,
     /// Up axis the file declares, if it declares one.

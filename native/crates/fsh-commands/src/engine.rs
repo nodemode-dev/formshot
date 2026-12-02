@@ -11,6 +11,7 @@ use crate::view;
 use fsh_core::{DocKey, LengthUnit, NodeId, Rgb, Vec3};
 use fsh_format::{Project, SaveOptions};
 use fsh_io::{CleanOptions, FloatPicture, ImportOptions, UpAxis, Watch};
+use crate::device::{self, PreviewRenderer};
 use fsh_render_cpu::{EnvImage, Image, Renderer, STUDIO_PATH};
 use fsh_scene::{
     BackgroundMode, ChangeLevel, Command, Document, Editor, EnvironmentSource, NodeKind, Outcome, RenderSnapshot,
@@ -90,6 +91,7 @@ struct State {
     png_cache: Option<(u64, Arc<String>)>,
     picks: view::PickCache,
     mesh_view: MeshView,
+    device: String,
 }
 
 /// One engine session: the document with its history and selection, the project it came from, and a background renderer.
@@ -232,6 +234,7 @@ impl Engine {
                 png_cache: None,
                 picks: view::PickCache::default(),
                 mesh_view: MeshView::default(),
+                device: device::CPU.to_string(),
             }),
             render: RenderControl::new(opts.threaded),
         }
@@ -612,6 +615,14 @@ impl Engine {
                 let b = view::bounds(st.editor.document(), &snap, nodes.as_deref())?;
                 Ok(view::bounds_json(&b))
             }
+            "render.devices" => {
+                let list: Vec<Value> = device::devices(st.threads).iter().map(device::DeviceInfo::json).collect();
+                Ok(json!({"devices": list, "current": st.device}))
+            }
+            "render.set_device" => {
+                let id = get_str(args, "id").ok_or_else(|| EngineError::args("render.set_device needs id"))?.to_string();
+                self.set_device(st, &id)
+            }
             "scene.meshes" => {
                 let State { editor, mesh_view, .. } = st;
                 Ok(mesh_view.listing(editor))
@@ -725,7 +736,7 @@ impl Engine {
         let mut warnings = Vec::new();
         if !self.render.has_renderer() {
             let snap = Self::view_snapshot(st);
-            let r = Renderer::with_threads(snap, st.threads)?;
+            let r = Self::make_renderer(st, snap)?;
             let mut held = self.render.hold();
             held.set(Some(r));
             st.renderer_env = None;
@@ -748,6 +759,58 @@ impl Engine {
         Ok(s)
     }
 
+    fn make_renderer(st: &State, snap: Arc<RenderSnapshot>) -> Result<Box<dyn PreviewRenderer>> {
+        match device::create(&st.device, Arc::clone(&snap), st.threads) {
+            Some(r) => r,
+            None => device::create(device::CPU, snap, st.threads).unwrap_or_else(|| Err(EngineError::state("no renderer in this build"))),
+        }
+    }
+
+    fn device_info(st: &State) -> device::DeviceInfo {
+        let all = device::devices(st.threads);
+        all.iter().find(|d| d.id == st.device).cloned().unwrap_or_else(|| device::cpu_device(st.threads))
+    }
+
+    fn set_device(&self, st: &mut State, id: &str) -> Result<Value> {
+        let all = device::devices(st.threads);
+        let mut note = None;
+        let chosen = match all.iter().find(|d| d.id == id) {
+            Some(d) if d.available => d.id.clone(),
+            Some(d) => {
+                note = Some(format!("{} is not available ({}); the CPU path tracer renders", d.name, d.reason.as_deref().unwrap_or("refused")));
+                device::CPU.to_string()
+            }
+            None if id == "gpu" || id.starts_with("gpu:") => {
+                note = Some(device::GPU_NOT_YET.to_string());
+                device::CPU.to_string()
+            }
+            None => {
+                let ids: Vec<&str> = all.iter().map(|d| d.id.as_str()).collect();
+                return Err(EngineError::args(format!("unknown device \"{id}\" (this build offers {})", ids.join(", "))));
+            }
+        };
+        let switched = chosen != st.device;
+        st.device = chosen;
+        if switched && self.render.has_renderer() {
+            let snap = Self::view_snapshot(st);
+            let r = Self::make_renderer(st, snap)?;
+            let mut warnings = Vec::new();
+            let mut held = self.render.hold();
+            held.set(Some(r));
+            st.renderer_env = None;
+            Self::sync_env(st, &mut held, &mut warnings);
+            held.restarted();
+            drop(held);
+            st.png_cache = None;
+        }
+        let info = Self::device_info(st);
+        let mut reply = json!({"ok": true, "change": if switched { "full" } else { "none" }, "device": info.id, "backend": info.backend, "requested": id});
+        if let Some(n) = note {
+            reply["note"] = json!(n);
+        }
+        Ok(reply)
+    }
+
     fn status(&self, st: &State) -> Value {
         let s = self.render.status();
         let mut v = json!({
@@ -760,6 +823,12 @@ impl Engine {
             "height": s.height,
             "revision": st.revision,
         });
+        let (device, backend) = self.render.engine().unwrap_or_else(|| {
+            let info = Self::device_info(st);
+            (info.id, info.backend)
+        });
+        v["device"] = json!(device);
+        v["backend"] = json!(backend);
         if let Some(l) = s.live {
             v["rays"] = json!(l.rays);
             v["seconds"] = json!(l.seconds);

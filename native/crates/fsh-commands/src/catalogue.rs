@@ -44,6 +44,8 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("render.stop", Nothing, false, false, "Stop the background render, keeping its samples."),
     cmd("render.still", Nothing, false, false, "Render the document to a file at full settings and wait for it (png, hdr or exr)."),
     cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
+    cmd("render.devices", Nothing, false, true, "Render engines this build offers: {devices: [{id, name, kind, backend, ray_query, available, reason?}], current}."),
+    cmd("render.set_device", Full, false, false, "Choose the engine for preview and final renders by id (cpu, gpu:<n>) for this session only, never saved in the project; an unavailable GPU falls back to the CPU with a note."),
     cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
     cmd("view.pick", Nothing, false, true, "The visible part under a viewport pixel through the active camera: {node, distance, point, normal, locked}; node is null on a miss. Locked parts are picked and report locked true."),
     cmd("scene.meshes", Nothing, false, true, "Raster view of the scene: meshes {key, vertices, triangles, revision} and every part as an instance {node, mesh, world (16 numbers, row-major), material, color (display sRGB), visible, selected}, with a revision that moves only when geometry, transforms, visibility, selection, assignments or part colours change."),
@@ -155,6 +157,7 @@ pub(crate) fn engine_schema(name: &str) -> Value {
             &["path"],
         ),
         "view.bounds" => obj(vec![("nodes", id_list())], &[]),
+        "render.set_device" => obj(vec![("id", s("Device id from render.devices: cpu or gpu:<n>"))], &["id"]),
         "scene.mesh_data" => obj(vec![("key", json!({"type": ["string", "integer"], "description": "Mesh key from scene.meshes"}))], &["key"]),
         "view.pick" => obj(
             vec![

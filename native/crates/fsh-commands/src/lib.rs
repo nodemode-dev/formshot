@@ -3,6 +3,7 @@
 
 mod alias;
 mod catalogue;
+mod device;
 mod engine;
 mod error;
 mod export;

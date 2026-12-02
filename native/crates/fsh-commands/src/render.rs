@@ -1,5 +1,6 @@
+use crate::device::PreviewRenderer;
 use crate::error::Result;
-use fsh_render_cpu::{Image, Renderer};
+use fsh_render_cpu::Image;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -71,8 +72,11 @@ struct Ctl {
     seconds_per_sample: f64,
 }
 
+type Slot = Option<Box<dyn PreviewRenderer>>;
+
 struct Shared {
-    renderer: Mutex<Option<Renderer>>,
+    renderer: Mutex<Slot>,
+    engine: Mutex<Option<(String, String)>>,
     present: AtomicBool,
     interrupt: AtomicBool,
     pending: AtomicUsize,
@@ -97,19 +101,20 @@ pub struct RenderControl {
 /// Exclusive access to the renderer while the worker is held off; dropping it lets the worker continue.
 pub struct Held<'a> {
     control: &'a RenderControl,
-    guard: Option<MutexGuard<'a, Option<Renderer>>>,
+    guard: Option<MutexGuard<'a, Slot>>,
 }
 
 impl Held<'_> {
     /// The renderer, if one exists.
-    pub fn renderer(&mut self) -> Option<&mut Renderer> {
-        self.guard.as_mut().and_then(|g| g.as_mut())
+    pub fn renderer(&mut self) -> Option<&mut (dyn PreviewRenderer + 'static)> {
+        self.guard.as_mut().and_then(|g| g.as_deref_mut())
     }
 
     /// Installs or removes the renderer.
-    pub fn set(&mut self, r: Option<Renderer>) {
+    pub fn set(&mut self, r: Slot) {
         if let Some(g) = self.guard.as_mut() {
             self.control.shared.present.store(r.is_some(), Ordering::SeqCst);
+            *lock(&self.control.shared.engine) = r.as_deref().map(|r| (r.device().to_string(), r.backend().to_string()));
             **g = r;
         }
     }
@@ -122,7 +127,7 @@ impl Held<'_> {
 
     /// Re-develops the current samples into the kept frame (display changes).
     pub fn redevelop(&mut self) {
-        if let Some(r) = self.guard.as_ref().and_then(|g| g.as_ref()) {
+        if let Some(r) = self.guard.as_ref().and_then(|g| g.as_deref()) {
             store_frame(&self.control.shared, r);
         }
     }
@@ -140,7 +145,7 @@ impl Drop for Held<'_> {
     }
 }
 
-fn store_frame(shared: &Shared, r: &Renderer) {
+fn store_frame(shared: &Shared, r: &dyn PreviewRenderer) {
     let image = r.develop(None);
     let serial = shared.serial.fetch_add(1, Ordering::SeqCst) as u64 + 1;
     *lock(&shared.frame) = Some(Frame { image: Arc::new(image), samples: r.stats().samples, serial });
@@ -164,7 +169,7 @@ fn step(shared: &Shared) -> bool {
         }
         (c.target, c.seconds_per_sample)
     };
-    let Some(r) = g.as_mut() else {
+    let Some(r) = g.as_deref_mut() else {
         drop(g);
         lock(&shared.ctl).converged = true;
         return false;
@@ -216,6 +221,7 @@ impl RenderControl {
     pub fn new(threaded: bool) -> Self {
         let shared = Arc::new(Shared {
             renderer: Mutex::new(None),
+            engine: Mutex::new(None),
             present: AtomicBool::new(false),
             interrupt: AtomicBool::new(false),
             pending: AtomicUsize::new(0),
@@ -321,7 +327,7 @@ impl RenderControl {
 
     fn try_stats(&self) -> Option<Live> {
         let g = self.shared.renderer.try_lock().ok()?;
-        let r = g.as_ref()?;
+        let r = g.as_deref()?;
         let st = r.stats();
         Some(Live { samples: st.samples, width: r.width(), height: r.height(), rays: st.rays, seconds: st.seconds, passes: st.passes })
     }
@@ -334,6 +340,11 @@ impl RenderControl {
     /// Forgets the kept frame (new document).
     pub fn clear_frame(&self) {
         *lock(&self.shared.frame) = None;
+    }
+
+    /// Device id and backend of the installed renderer, if any (never waits for a pass).
+    pub fn engine(&self) -> Option<(String, String)> {
+        lock(&self.shared.engine).clone()
     }
 
     /// Last worker error, if any.

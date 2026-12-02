@@ -43,17 +43,18 @@ export function attachSheet(select: HTMLSelectElement, row: HTMLElement): void {
     const running = job.state === 'running';
     if (running) started = true;
     if (cad && !worker.status && !asked) { asked = true; void worker.refresh(); }
-    const missing = worker.status !== null && !worker.installed;
+    const have = worker.installed || (started && job.state === 'done');
+    const missing = worker.status !== null && !have;
     const show = cad && (missing || running || (started && job.state !== 'idle'));
     setClass(offer, 'is-on', show);
     setClass(offer, 'is-running', running);
-    setClass(offer, 'is-ok', !running && worker.installed);
+    setClass(offer, 'is-ok', !running && have);
     setClass(offer, 'is-error', !running && job.state === 'failed');
     let text = '', label = '', title = '';
     if (running) {
       text = t('Downloading the CAD worker: {stage}, {pct}%', { stage: stageText(job.stage), pct: Math.round(job.fraction * 100) });
       label = t('Downloading');
-    } else if (worker.installed) {
+    } else if (have) {
       text = t('The CAD worker is installed. You can import this file now.');
     } else if (job.state === 'failed' && started) {
       text = t('The download failed: {reason}', { reason: job.message || t('no reason was given') });

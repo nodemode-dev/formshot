@@ -69,7 +69,7 @@ export function valuesText(q: Quality): string {
 
 export function qualityName(q: Quality): string {
   if (isPreset(q)) return t(PRESET_LABELS[q]);
-  return t('Custom ({chord}%, {angle} degrees)', { chord: fmt(chordPercent(q.chord)), angle: fmt(q.angle, 3) });
+  return t('Custom ({chord}%, {angle}°)', { chord: fmt(chordPercent(q.chord)), angle: fmt(q.angle, 3) });
 }
 
 export const toEngine = (q: Quality): string | Custom => (isPreset(q) ? q : { chord: q.chord, angle: q.angle });

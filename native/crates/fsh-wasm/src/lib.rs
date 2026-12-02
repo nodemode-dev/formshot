@@ -1,8 +1,31 @@
-//! WebAssembly binding (wasm-bindgen): `catalogue()` and `Session.dispatch(name, args_json)`. The renderer runs on the
-//! calling thread here: progressive passes happen inside `render.status` and `render.frame` calls.
+//! WebAssembly binding (wasm-bindgen): the engine session (document, commands, undo) and the WebGPU viewport that
+//! draws it into a canvas through fsh-render-gpu.
 
-use fsh_commands::{Engine, EngineOptions};
+mod mirror;
+#[cfg(target_arch = "wasm32")]
+mod present;
+mod session;
+#[cfg(target_arch = "wasm32")]
+mod tracer;
+#[cfg(target_arch = "wasm32")]
+mod viewport;
+
+pub use session::{Scene, Session};
+#[cfg(target_arch = "wasm32")]
+pub use viewport::{create_viewport, GpuViewport};
 use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = console, js_name = error)]
+    fn console_error(text: &str);
+}
+
+/// Sends Rust panics to the browser console before the module traps.
+#[wasm_bindgen(start)]
+pub fn start() {
+    std::panic::set_hook(Box::new(|info| console_error(&format!("fsh-wasm panicked: {info}"))));
+}
 
 /// Every command the engine knows, as a JSON string.
 #[wasm_bindgen]
@@ -10,28 +33,8 @@ pub fn catalogue() -> String {
     fsh_commands::catalogue()
 }
 
-/// One engine session without worker threads.
+/// Engine version.
 #[wasm_bindgen]
-pub struct Session {
-    engine: Engine,
-}
-
-#[wasm_bindgen]
-impl Session {
-    /// A session with the empty studio document.
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> Session {
-        Session { engine: Engine::with_options(EngineOptions { threaded: false, threads: 1 }) }
-    }
-
-    /// Runs a command; returns the JSON reply or throws the engine's message.
-    pub fn dispatch(&self, name: &str, args_json: &str) -> Result<String, JsError> {
-        self.engine.dispatch(name, args_json).map_err(|e| JsError::new(&e.to_string()))
-    }
-}
-
-impl Default for Session {
-    fn default() -> Self {
-        Self::new()
-    }
+pub fn version() -> String {
+    fsh_commands::VERSION.to_string()
 }

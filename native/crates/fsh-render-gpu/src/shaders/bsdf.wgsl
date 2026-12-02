@@ -125,6 +125,154 @@ fn f82_average(f: F82) -> vec3<f32> {
     return clamp01_3(f.f0 + (vec3<f32>(1.0) - f.f0) * F82_INV_21 - f.b * F82_INV_126);
 }
 
+const FILM_SENS_AMP: vec3<f32> = vec3<f32>(8.465900e-1, 1.0002219, 1.0011225);
+const FILM_SENS_A: vec3<f32> = vec3<f32>(1.0562034e1, 1.1280203e1, 1.3875786e1);
+const FILM_SENS_B: vec3<f32> = vec3<f32>(1.708547e-1, 3.673309e-1, 2.6103524e-1);
+const FILM_X2_AMP: f32 = 1.538683e-1;
+const FILM_X2_A: f32 = 1.4073707e1;
+const FILM_X2_B: f32 = 1.7876617e-1;
+const FILM_XYZ_R: vec3<f32> = vec3<f32>(1.5935888, -0.3677006, -0.22628292);
+const FILM_XYZ_G: vec3<f32> = vec3<f32>(-0.69046715, 1.6721781, 0.01821402);
+const FILM_XYZ_B: vec3<f32> = vec3<f32>(0.01109439, -0.00668605, 0.9944718);
+const FILM_THIN_LIMIT: f32 = 0.03;
+const FILM_ORDERS: u32 = 3u;
+
+struct FilmFresnel {
+    r: vec2<f32>,
+    phi: vec2<f32>,
+}
+
+struct FilmAiry {
+    dc: f32,
+    xyz: vec3<f32>,
+    ok: bool,
+}
+
+fn film_sensitivity(opd: f32, shift: f32) -> vec3<f32> {
+    let x2 = opd * opd;
+    var s = vec3<f32>(
+        FILM_SENS_AMP.x * sin_cos(FILM_SENS_A.x * opd + shift).y * exp(-FILM_SENS_B.x * x2),
+        FILM_SENS_AMP.y * sin_cos(FILM_SENS_A.y * opd + shift).y * exp(-FILM_SENS_B.y * x2),
+        FILM_SENS_AMP.z * sin_cos(FILM_SENS_A.z * opd + shift).y * exp(-FILM_SENS_B.z * x2),
+    );
+    s.x += FILM_X2_AMP * sin_cos(FILM_X2_A * opd + shift).y * exp(-FILM_X2_B * x2);
+    return s;
+}
+
+fn film_dielectric_sp(ct1: f32, n1: f32, n2: f32) -> FilmFresnel {
+    let st1 = 1.0 - ct1 * ct1;
+    let nr = n1 / n2;
+    let nr2 = nr * nr;
+    if (nr2 * st1 > 1.0) {
+        let s = sqrt(maxf(st1 - 1.0 / nr2, 0.0));
+        let c = maxf(ct1, 1e-7);
+        return FilmFresnel(vec2<f32>(1.0), vec2<f32>(2.0 * atan(-nr2 * s / c), 2.0 * atan(-s / c)));
+    }
+    let ct2 = sqrt(maxf(1.0 - nr2 * st1, 0.0));
+    let rp = (n2 * ct1 - n1 * ct2) / (n2 * ct1 + n1 * ct2);
+    let rs = (n1 * ct1 - n2 * ct2) / (n1 * ct1 + n2 * ct2);
+    return FilmFresnel(vec2<f32>(rp * rp, rs * rs), vec2<f32>(select(0.0, PI, rp < 0.0), select(0.0, PI, rs < 0.0)));
+}
+
+fn film_conductor_sp(ct1: f32, n1: f32, n: f32, k: f32) -> FilmFresnel {
+    if (k <= 0.0) {
+        return film_dielectric_sp(ct1, n1, n);
+    }
+    let nk2 = n * n - k * k;
+    let a = nk2 - n1 * n1 * (1.0 - ct1 * ct1);
+    let b = sqrt(a * a + 4.0 * n * n * k * k);
+    let u = sqrt(maxf(0.5 * (a + b), 0.0));
+    let v = sqrt(maxf(0.5 * (b - a), 0.0));
+    let n1c = n1 * ct1;
+    let rs = ((n1c - u) * (n1c - u) + v * v) / ((n1c + u) * (n1c + u) + v * v);
+    let phis = atan2(2.0 * n1 * v * ct1, u * u + v * v - n1c * n1c) + PI;
+    let x = nk2 * ct1;
+    let y = 2.0 * n * k * ct1;
+    let rp = ((x - n1 * u) * (x - n1 * u) + (y - n1 * v) * (y - n1 * v))
+        / ((x + n1 * u) * (x + n1 * u) + (y + n1 * v) * (y + n1 * v));
+    let w = (n * n + k * k) * ct1;
+    let phip = atan2(2.0 * n1 * ct1 * (2.0 * n * k * u - nk2 * v), w * w - n1 * n1 * (u * u + v * v));
+    return FilmFresnel(vec2<f32>(rp, rs), vec2<f32>(phip, phis));
+}
+
+fn film_airy(ct1_in: f32, n2: f32, n3: f32, k3: f32, d: f32) -> FilmAiry {
+    let ct1 = clamp(ct1_in, 0.0, 1.0);
+    let eta2 = 1.0 + (n2 - 1.0) * smooth_step(0.0, FILM_THIN_LIMIT, d);
+    let s2 = (1.0 - ct1 * ct1) / (eta2 * eta2);
+    if (s2 >= 1.0) {
+        return FilmAiry(0.0, vec3<f32>(0.0), false);
+    }
+    let ct2 = sqrt(1.0 - s2);
+    let f12 = film_dielectric_sp(ct1, 1.0, eta2);
+    let f23 = film_conductor_sp(ct2, eta2, n3, k3);
+    let opd = 2.0 * eta2 * d * ct2;
+    var dc = 0.0;
+    var xyz = vec3<f32>(0.0);
+    for (var p = 0u; p < 2u; p++) {
+        let t121 = 1.0 - f12.r[p];
+        let r123 = f12.r[p] * f23.r[p];
+        var rs = 0.0;
+        if (1.0 - r123 > 1e-7) {
+            rs = t121 * t121 * f23.r[p] / (1.0 - r123);
+        }
+        dc += 0.5 * (f12.r[p] + rs);
+        let phi2 = PI - f12.phi[p] + f23.phi[p];
+        let root = sqrt(maxf(r123, 0.0));
+        var cm = rs - t121;
+        for (var m = 1u; m <= FILM_ORDERS; m++) {
+            cm *= root;
+            let mf = f32(m);
+            let s = film_sensitivity(mf * opd, mf * phi2);
+            xyz.x += cm * s.x;
+            xyz.y += cm * s.y;
+            xyz.z += cm * s.z;
+        }
+    }
+    return FilmAiry(dc, xyz, true);
+}
+
+fn film_row(c: u32, xyz: vec3<f32>) -> f32 {
+    var m = FILM_XYZ_R;
+    if (c == 1u) {
+        m = FILM_XYZ_G;
+    } else if (c == 2u) {
+        m = FILM_XYZ_B;
+    }
+    return m.x * xyz.x + m.y * xyz.y + m.z * xyz.z;
+}
+
+fn film_dielectric(ct1: f32, n2: f32, n3: f32, d: f32) -> vec3<f32> {
+    let a = film_airy(ct1, n2, n3, 0.0, d);
+    if (!a.ok) {
+        return vec3<f32>(1.0);
+    }
+    return vec3<f32>(
+        clamp(a.dc + film_row(0u, a.xyz), 0.0, 1.0),
+        clamp(a.dc + film_row(1u, a.xyz), 0.0, 1.0),
+        clamp(a.dc + film_row(2u, a.xyz), 0.0, 1.0),
+    );
+}
+
+fn film_conductor(ct1: f32, n2: f32, n3: vec3<f32>, k3: vec3<f32>, d: f32) -> vec3<f32> {
+    var out = vec3<f32>(1.0);
+    for (var c = 0u; c < 3u; c++) {
+        let a = film_airy(ct1, n2, n3[c], k3[c], d);
+        if (a.ok) {
+            out[c] = clamp(a.dc + film_row(c, a.xyz), 0.0, 1.0);
+        }
+    }
+    return out;
+}
+
+fn film_gulbrandsen(r_in: f32, g_in: f32) -> vec2<f32> {
+    let r = clamp(r_in, 0.0, 0.99);
+    let g = clamp(g_in, 0.0, 1.0);
+    let sr = sqrt(r);
+    let n = g * (1.0 - r) / (1.0 + r) + (1.0 - g) * (1.0 + sr) / (1.0 - sr);
+    let k2 = (r * (n + 1.0) * (n + 1.0) - (n - 1.0) * (n - 1.0)) / (1.0 - r);
+    return vec2<f32>(n, sqrt(maxf(k2, 0.0)));
+}
+
 struct Ggx {
     ax: f32,
     ay: f32,
@@ -349,6 +497,12 @@ struct Bsdf {
     e_avg: f32,
     emission: vec3<f32>,
     opacity: f32,
+    film_weight: f32,
+    film_d: f32,
+    film_n2_front: f32,
+    film_n2_ext: f32,
+    film_metal_n: vec3<f32>,
+    film_metal_k: vec3<f32>,
 }
 
 fn bsdf_new(s: BsdfInputs, frame: ShadingFrame, eta_in: f32) -> Bsdf {
@@ -427,7 +581,42 @@ fn bsdf_new(s: BsdfInputs, frame: ShadingFrame, eta_in: f32) -> Bsdf {
         e_avg,
         s.emission,
         s.opacity,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        vec3<f32>(1.0),
+        vec3<f32>(0.0),
     );
+}
+
+fn bsdf_add_film(b: ptr<function, Bsdf>, s: BsdfInputs, eta_in: f32, weight: f32, thickness: f32, film_ior: f32) {
+    if (!(weight > 0.0)) {
+        return;
+    }
+    var eta = s.specular_ior;
+    if (finite_f32(eta_in) && eta_in > 0.0) {
+        eta = clamp(eta_in, 0.25, 4.0);
+    }
+    let exterior = s.specular_ior / eta;
+    let above = lerpf(exterior, s.coat_ior, s.coat_weight);
+    var metal_n = vec3<f32>(1.0);
+    var metal_k = vec3<f32>(0.0);
+    for (var c = 0u; c < 3u; c++) {
+        let nk = film_gulbrandsen((*b).rho[c], (*b).spec_color[c]);
+        metal_n[c] = nk.x / above;
+        metal_k[c] = nk.y / above;
+    }
+    (*b).film_weight = weight;
+    (*b).film_d = thickness;
+    (*b).film_n2_front = film_ior / above;
+    (*b).film_n2_ext = film_ior / exterior;
+    (*b).film_metal_n = metal_n;
+    (*b).film_metal_k = metal_k;
+}
+
+fn bsdf_film_on(b: Bsdf) -> bool {
+    return b.film_weight > 0.0;
 }
 
 fn bsdf_built_delta_only(b: Bsdf) -> bool {
@@ -453,6 +642,7 @@ struct BsdfCtx {
     wo: vec3<f32>,
     eta: f32,
     eta_r: f32,
+    film_n2: f32,
     r_opaque: f32,
     r_trans: f32,
     front: bool,
@@ -472,6 +662,33 @@ fn ctx_delta(c: ptr<function, BsdfCtx>, i: u32) -> bool {
 
 fn bsdf_diel(mu: f32, g: Ggx, eta: f32) -> vec2<f32> {
     return bsdf_table_diel(mu, ggx_alpha_eff(g), eta);
+}
+
+fn diel_film(b: Bsdf, c: ptr<function, BsdfCtx>, cos: f32, eta: f32) -> vec3<f32> {
+    let f = fresnel_dielectric(cos, eta);
+    let a = film_dielectric(cos, (*c).film_n2, eta, b.film_d);
+    return vec3<f32>(f) + (a - vec3<f32>(f)) * b.film_weight;
+}
+
+fn trans_fresnel(b: Bsdf, c: ptr<function, BsdfCtx>, cos: f32) -> vec3<f32> {
+    return non_negative3(vec3<f32>(1.0) - diel_film(b, c, cos, (*c).eta));
+}
+
+fn metal_fresnel(b: Bsdf, c: ptr<function, BsdfCtx>, cos: f32) -> vec3<f32> {
+    let f = f82_eval(b.f82, cos);
+    if (!bsdf_film_on(b)) {
+        return f;
+    }
+    let a = film_conductor(cos, (*c).film_n2, b.film_metal_n, b.film_metal_k, b.film_d);
+    return f + (a - f) * b.film_weight;
+}
+
+fn film_delta(b: Bsdf, c: ptr<function, BsdfCtx>, mu: f32, eta: f32) -> vec3<f32> {
+    var e1 = 1.0;
+    if (!b.spec_delta) {
+        e1 = clamp(bsdf_table_cond(mu, ggx_alpha_eff(b.spec)), 0.0, 1.0);
+    }
+    return (diel_film(b, c, mu, eta) - vec3<f32>(fresnel_dielectric(mu, eta))) * e1;
 }
 
 fn interface_albedo(b: Bsdf, c: ptr<function, BsdfCtx>, mu: f32) -> vec2<f32> {
@@ -524,6 +741,7 @@ fn bsdf_prepare(b: Bsdf, wo_in: vec3<f32>) -> BsdfCtx {
     c.wo = wo;
     c.eta = 1.0;
     c.eta_r = 1.0;
+    c.film_n2 = select(b.film_n2_front, b.film_n2_ext * b.eta_back, interior);
     c.r_opaque = 0.0;
     c.r_trans = 0.0;
     c.front = front;
@@ -551,6 +769,11 @@ fn bsdf_prepare(b: Bsdf, wo_in: vec3<f32>) -> BsdfCtx {
         c.a[L_SPEC_R] = vec3<f32>(e.x * norm);
         c.w[L_SPEC_T] = vec3<f32>(norm);
         c.a[L_SPEC_T] = vec3<f32>(e.y);
+        if (bsdf_film_on(b)) {
+            let dt = film_delta(b, &c, mu, c.eta);
+            c.a[L_SPEC_R] = non_negative3((vec3<f32>(e.x) + dt) * norm);
+            c.a[L_SPEC_T] = non_negative3(vec3<f32>(e.y) - dt);
+        }
         c.above = vec3<f32>(0.0);
     } else {
         c.eta = b.eta_trans;
@@ -592,7 +815,7 @@ fn bsdf_prepare(b: Bsdf, wo_in: vec3<f32>) -> BsdfCtx {
                 c.ms_p = 1.0 - e;
             }
             c.w[L_METAL] = above * (b.metalness * b.spec_weight);
-            c.a[L_METAL] = f82_eval(b.f82, mu) * e + b.f_ms * (1.0 - e);
+            c.a[L_METAL] = metal_fresnel(b, &c, mu) * e + b.f_ms * (1.0 - e);
         }
         let dw = above * (1.0 - b.metalness);
         if (max_element3(dw) > 0.0) {
@@ -622,6 +845,17 @@ fn bsdf_prepare(b: Bsdf, wo_in: vec3<f32>) -> BsdfCtx {
             c.a[L_SPEC_T] = vec3<f32>(et);
             c.w[L_DIFFUSE] = dw * ((1.0 - tw) * maxf(1.0 - erf, 0.0));
             c.a[L_DIFFUSE] = eon_albedo(b.rho, b.sigma, mu);
+            if (bsdf_film_on(b)) {
+                let dt = film_delta(b, &c, mu, c.eta);
+                var d_o = dt;
+                if (c.eta_r != c.eta) {
+                    d_o = film_delta(b, &c, mu, c.eta_r);
+                }
+                let rf = vec3<f32>(erf) + d_o;
+                c.a[L_SPEC_R] = non_negative3((rf * c.r_opaque) + (vec3<f32>(er) + dt) * c.r_trans);
+                c.a[L_SPEC_T] = non_negative3(vec3<f32>(et) - dt);
+                c.w[L_DIFFUSE] = dw * (non_negative3(vec3<f32>(1.0) - rf) * (1.0 - tw));
+            }
         }
     }
     var total = 0.0;
@@ -654,6 +888,17 @@ fn spec_fresnel(c: ptr<function, BsdfCtx>, cos: f32) -> f32 {
     return f;
 }
 
+fn spec_fresnel_rgb(b: Bsdf, c: ptr<function, BsdfCtx>, cos: f32) -> vec3<f32> {
+    if (!bsdf_film_on(b)) {
+        return vec3<f32>(spec_fresnel(c, cos));
+    }
+    var f = diel_film(b, c, cos, (*c).eta) * (*c).r_trans;
+    if ((*c).r_opaque > 0.0) {
+        f += diel_film(b, c, cos, (*c).eta_r) * (*c).r_opaque;
+    }
+    return f;
+}
+
 fn eval_lobe(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32, wi: vec3<f32>) -> BsdfEval {
     let wo = (*c).wo;
     let none = BsdfEval(vec3<f32>(0.0), 0.0);
@@ -673,7 +918,7 @@ fn eval_lobe(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32, wi: vec3<f32>) -> BsdfE
             var p = 0.0;
             let r = ggx_reflection(b.spec, wo, wi);
             if (r.ok) {
-                v = f82_eval(b.f82, r.c) * r.core;
+                v = metal_fresnel(b, c, r.c) * r.core;
                 p = (1.0 - (*c).ms_p) * r.pdf;
             }
             if ((*c).ms_p > 0.0) {
@@ -689,6 +934,9 @@ fn eval_lobe(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32, wi: vec3<f32>) -> BsdfE
             if (!r.ok) {
                 return none;
             }
+            if (bsdf_film_on(b)) {
+                return BsdfEval(spec_fresnel_rgb(b, c, r.c) * r.core, r.pdf);
+            }
             return BsdfEval(vec3<f32>(r.core * spec_fresnel(c, r.c)), r.pdf);
         }
         case 4u: {
@@ -698,11 +946,17 @@ fn eval_lobe(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32, wi: vec3<f32>) -> BsdfE
                 if (!r.ok) {
                     return none;
                 }
+                if (bsdf_film_on(b)) {
+                    return BsdfEval(trans_fresnel(b, c, r.c) * r.core, r.pdf);
+                }
                 return BsdfEval(vec3<f32>(r.core * (1.0 - fresnel_dielectric(r.c, eta))), r.pdf);
             }
             let r = ggx_transmission(b.spec, wo, wi, eta);
             if (!r.ok) {
                 return none;
+            }
+            if (bsdf_film_on(b)) {
+                return BsdfEval(trans_fresnel(b, c, r.c) * (r.core / (eta * eta)), r.pdf);
             }
             let f = 1.0 - fresnel_dielectric(r.c, eta);
             return BsdfEval(vec3<f32>(r.core * f / (eta * eta)), r.pdf);
@@ -837,19 +1091,29 @@ fn sample_delta(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32) -> DeltaSample {
             return DeltaSample(mirror, vec3<f32>(fresnel_dielectric(wo.z, b.coat_eta)), false, true);
         }
         case 2u: {
-            return DeltaSample(mirror, f82_eval(b.f82, wo.z), false, true);
+            return DeltaSample(mirror, metal_fresnel(b, c, wo.z), false, true);
         }
         case 3u: {
-            return DeltaSample(mirror, vec3<f32>(spec_fresnel(c, wo.z)), false, true);
+            return DeltaSample(mirror, spec_fresnel_rgb(b, c, wo.z), false, true);
         }
         case 4u: {
             let eta = (*c).eta;
             let f = 1.0 - fresnel_dielectric(wo.z, eta);
+            let film = bsdf_film_on(b);
+            var fc = vec3<f32>(f);
+            if (film) {
+                fc = trans_fresnel(b, c, wo.z);
+            }
             if (b.thin || abs(eta - 1.0) < BSDF_ETA_PASS) {
-                return DeltaSample(-wo, vec3<f32>(f), true, true);
+                return DeltaSample(-wo, fc, true, true);
             }
             let t = refract_dir(wo, vec3<f32>(0.0, 0.0, 1.0), eta);
-            return DeltaSample(t.v, vec3<f32>(f / (eta * eta)), true, t.ok);
+            if (film) {
+                fc = fc / (eta * eta);
+            } else {
+                fc = vec3<f32>(f / (eta * eta));
+            }
+            return DeltaSample(t.v, fc, true, t.ok);
         }
         default: {
             return DeltaSample(vec3<f32>(0.0), vec3<f32>(0.0), false, false);

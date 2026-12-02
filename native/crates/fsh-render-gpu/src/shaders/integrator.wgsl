@@ -199,6 +199,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var m: BsdfInputs;
         var eta = 1.5;
         var b = vec3<f32>(0.0);
+        var film = vec3<f32>(0.0);
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
@@ -242,8 +243,11 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 }
             }
             eta = m.eta;
+            let optics = materials[instances[h.instance].material];
+            film = vec3<f32>(optics.film_weight, optics.film_thickness, optics.film_ior);
         }
-        let bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
+        var bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
+        bsdf_add_film(&bsdf, m, eta, film.x, film.y, film.z);
         var ctx = bsdf_prepare(bsdf, wo);
         if !catcher {
             if first {

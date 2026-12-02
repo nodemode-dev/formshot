@@ -21,6 +21,18 @@ struct SampleOut {
 }
 
 const CONE_MIN_COS: f32 = 0.05;
+const NORMAL_CLAMP_LIFT: f32 = 0.01;
+
+fn clamp_bent_normal(ns: vec3<f32>, ng: vec3<f32>, wo: vec3<f32>) -> vec3<f32> {
+    let ngf = select(ng, -ng, dot3(ng, wo) < 0.0);
+    let r = ns * (2.0 * dot3(wo, ns)) - wo;
+    let d = dot3(r, ngf);
+    if d >= NORMAL_CLAMP_LIFT {
+        return ns;
+    }
+    let h = normalize_or(wo + normalize_or(r + ngf * (NORMAL_CLAMP_LIFT - d), vec3<f32>(0.0)), vec3<f32>(0.0));
+    return select(ns, h, finite_v3(h));
+}
 
 fn cone_widening(flags: u32, m: BsdfInputs) -> f32 {
     if (flags & LOBE_DELTA) != 0u {
@@ -229,7 +241,11 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             ng = h.ng;
             let sn = shading_normal(h.instance, h.slot, h.u, h.v);
             ns = select(ng, sn.v, sn.ok);
+            let ns0 = ns;
             m = shade_inputs(h.instance, h.slot, h.u, h.v, p, ng, &ns, footprint);
+            if any(ns != ns0) {
+                ns = clamp_bent_normal(ns, ng, wo);
+            }
             if regularize {
                 m = bsdf_regularized(m, frame.roughness_floor);
             }

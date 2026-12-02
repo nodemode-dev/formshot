@@ -54,6 +54,7 @@ export class MaterialStore {
       this.markStale();
     });
     for (const type of CHANGE_EVENTS) ctx.events.on(type, () => this.markStale());
+    void this.loadTypes();
     this.summaryChanged();
   }
 

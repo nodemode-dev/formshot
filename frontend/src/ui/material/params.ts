@@ -104,7 +104,7 @@ export function mountParams(host: HTMLElement, ws: Workspace, store: MaterialSto
         const why = !d ? t('Reading the material') : !can ? ws.why(CMD.setParams) : driven ? t('Driven by the graph. Edit the graph to change it.') : '';
         control.setDisabled(!d || !can || driven, why);
         if (driven) control.setTag(t('Graph'), t('Driven by the graph. Edit the graph to change it.'));
-        else if (slot) control.setTag(slot.multiply === true ? t('Texture x') : t('Texture'), slot.multiply === true ? t('The texture multiplies this value') : t('A texture drives this value; the value is its fallback'));
+        else if (slot) control.setTag(slot.multiply === true ? t('Texture ×') : t('Texture'), slot.multiply === true ? t('The texture multiplies this value') : t('A texture drives this value; the value is its fallback'));
         else control.setTag('');
       },
     };

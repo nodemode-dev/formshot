@@ -1,6 +1,6 @@
 # native HASHOUT_LOG
 
-Living log for the Rust engine side, _v0.2.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries for fsh-io, fsh-format, fsh-render-cpu, fsh-render-gpu, fsh-commands, fsh-cli, fsh-py and fsh-wasm are appended when their parts land.
+Living log for the Rust engine side, _v0.3.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries for fsh-io, fsh-format, fsh-render-cpu, fsh-render-gpu, fsh-commands, fsh-cli, fsh-py and fsh-wasm are appended when their parts land.
 
 ## Org-navi-map
 

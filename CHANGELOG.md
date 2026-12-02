@@ -2,6 +2,31 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. FormShot has not been released; these versions exist in the repository only.
 
+## 0.3.0 · 2026-12-02
+
+FormShot can render on the graphics card, and the picture matches the one the processor makes.
+
+### Added
+
+- A path tracer that runs on the graphics card through Vulkan, Metal, Direct3D 12 and OpenGL, tracing rays with FormShot's own BVH traversal.
+- On graphics cards that offer hardware ray queries, the GPU path tracer uses them to trace rays.
+- The GPU path tracer renders everything the CPU engine renders (lights, sun, sky, studio sweep, environment images, materials, shadow catcher, depth of field and filters) and gives the same picture.
+- Preferences > Rendering lists the processor and the graphics cards, and lets you choose which one renders; a device that cannot render shows why.
+- `./formshot cli render` takes `--device cpu`, `gpu` or `gpu:<n>` and prints which device drew the picture.
+- `./formshot cli devices` lists the render devices, with whether each can render and whether it offers ray queries.
+- `./formshot cli bench` measures how many samples per second each device renders.
+- When the graphics card cannot render a scene, or fails while rendering, the render moves to the processor and shows a note saying why.
+- Adaptive sampling: pixels that are already clean stop taking samples so the noisy ones get them, with a switch in Preferences > Rendering.
+- While you move the camera the viewport renders at a reduced resolution and returns to full size when you stop; Viewport quality (smooth, balanced or sharp) in Preferences > Rendering sets how far it goes down.
+- Changing a material restarts only the part of the picture around the parts that use it; the rest keeps its samples.
+- Surfaces that give off light are sampled as lights, so glowing panels and bulbs light a scene with much less noise.
+- A surface that gives off light now casts shadows on the shadow-catcher floor.
+
+### Checked
+
+- GPU rendering was run only on software Vulkan and software OpenGL, with no physical graphics card. On four test scenes it matched the CPU picture within 0.00004 mean absolute difference with FormShot's own traversal, and within 0.00006 with hardware ray queries on software Vulkan.
+- Metal and Direct3D 12 were not run, and hardware ray queries have not run on a real graphics card.
+
 ## 0.2.0 · 2026-12-02
 
 FormShot can hold a scene, save it as a project and render it on the processor.

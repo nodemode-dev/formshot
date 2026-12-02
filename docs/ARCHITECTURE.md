@@ -23,7 +23,7 @@ Conventions everywhere in the engine: right-handed, Y up, metres, radians, colou
 
 ## The engine crates
 
-All crates live in `native/crates/`, edition 2021, Apache-2.0, version 0.2.0. `fsh-py` and `fsh-wasm` are outside the workspace's default members, so a plain `cargo build` does not need Python or the wasm target.
+All crates live in `native/crates/`, edition 2021, Apache-2.0, version 0.3.0. `fsh-py` and `fsh-wasm` are outside the workspace's default members, so a plain `cargo build` does not need Python or the wasm target.
 
 | Crate | Holds | Depends on |
 | --- | --- | --- |

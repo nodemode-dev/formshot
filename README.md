@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-eef0f4?style=flat-square">
+  <img alt="version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -65,12 +65,13 @@
 
 ## Features
 
-FormShot is at 0.2.0 and has not been released. This is what exists in the repository today:
+FormShot is at 0.3.0 and has not been released. This is what exists in the repository today:
 
 - **The window.** Home with recent projects, four starting templates and a Trash you can restore from; the workspace with a viewport that shows the engine's frames, a material library panel, an inspector (Scene, Camera, Environment, Image and more) and a status bar; menus, a command palette, Preferences with a shortcut editor, 29 themes and the interface in English and 23 more languages.
 - **The document.** A scene of groups, parts, lights and cutaways over shared meshes and materials, edited only through named commands, each one undoable, with merging for drags and grouping for multi-step edits.
 - **The project file.** `.fshot` projects saved as a stored ZIP, written the same way byte for byte each time, with a command journal and rotating snapshots for recovery after a crash.
 - **The CPU path tracer.** The reference renderer: a deterministic sampler, a two-level BVH, next-event estimation with multiple importance sampling, environment importance sampling, the layered surface model, a procedural sky, a studio sweep, a shadow-catcher floor, a thin lens, the develop step (exposure and the Neutral, AgX, ACES, sRGB and raw transforms) and its own a-trous denoiser.
+- **The GPU path tracer.** The same picture as the CPU path tracer on Vulkan, Metal, Direct3D 12 and OpenGL, with its own BVH traversal and hardware ray queries where the device offers them, falling back to the CPU with a note when it cannot render a scene. Run so far only on software Vulkan and software OpenGL, with no physical graphics card; Metal and Direct3D 12 have not been run.
 - **Files in and out.** Readers for glTF and GLB, OBJ with MTL, STL and PLY models with a clean-up pass (weld, normals, repeated parts, units, up axis, standing on the floor); PNG and Radiance HDR pictures read and written, OpenEXR (uncompressed float) written.
 - **The command line.** `./formshot render model.glb out.png --samples 256` renders a picture without the window. `./formshot cli` runs the engine's own program, `formshot-engine`, with `render`, `info`, `convert`, `catalogue`, `dispatch`, `version` and `help`. Run so far: the sample scene renders byte-identical on 1 and 2 threads, and a GLB and `.fshot` round trip renders the same picture from both files.
 - **The agent dock.** A shell, Chat and tabs for Claude Code, Codex, Cursor and Antigravity, each connected to FormShot's MCP server.
@@ -82,12 +83,12 @@ Everything else in this README marked planned is on the plan with the version it
 <table>
   <tr>
     <td width="33%" valign="top">
-      <h4>Today (0.2.0)</h4>
-      Home and projects · Scene tree · Camera, environment and image settings · CPU path tracer · Develop and tone maps · <code>.fshot</code> projects · Command line render · MCP · Agent dock
+      <h4>Today (0.3.0)</h4>
+      Home and projects · Scene tree · Camera, environment and image settings · CPU path tracer · GPU path tracer · Develop and tone maps · <code>.fshot</code> projects · Command line render · MCP · Agent dock
     </td>
     <td width="33%" valign="top">
       <h4>Planned</h4>
-      GPU tracer with our own BVH and hardware ray queries (0.3.0) · Live WebGPU viewport (0.4.0) · Import, CAD through FormCAD's kernel, materials and the library (0.5.0 to 0.6.0) · Lighting, cameras, output and denoising (0.7.0 to 0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
+      Live WebGPU viewport (0.4.0) · Import, CAD through FormCAD's kernel, materials and the library (0.5.0 to 0.6.0) · Lighting, cameras, output and denoising (0.7.0 to 0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
     </td>
     <td width="33%" valign="top">
       <h4>Formats</h4>
@@ -146,7 +147,7 @@ cd formshot
 Render from the command line with `./formshot render model.glb out.png --samples 256` (also `--width`, `--height`, `--threads`, `--seed` and `--denoise`). `./formshot desktop dev` opens the desktop window instead, after `./formshot install-desktop`. On Windows use `formshot_oc_install.bat` and `formshot.bat`. `FORMSHOT_DATA` moves the data folder and `FORMSHOT_PROJECTS` the projects folder (`~/Documents/FormShot` by default).
 
 > [!IMPORTANT]
-> **Status:** pre-release. FormShot 0.2.0 has the shell, the document and project file, the CPU path tracer and the command line render. It has not been built or tested as a desktop app on any platform yet. See [`CHANGELOG.md`](CHANGELOG.md).
+> **Status:** pre-release. FormShot 0.3.0 has the shell, the document and project file, the CPU and GPU path tracers and the command line render. It has not been built or tested as a desktop app on any platform yet. See [`CHANGELOG.md`](CHANGELOG.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 

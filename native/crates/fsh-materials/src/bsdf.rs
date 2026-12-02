@@ -4,10 +4,12 @@ use fsh_core::math::{INV_PI, ONE_MINUS_EPSILON};
 use fsh_core::sampling::{cosine_hemisphere, uniform_hemisphere, uniform_hemisphere_pdf};
 use fsh_core::{lerp, Frame, Rgb, Vec2, Vec3};
 
+use crate::film::{film_conductor, film_dielectric, gulbrandsen, FilmLayer};
 use crate::fresnel::{dielectric, eta_from_weight, reflect, refract, F82};
 use crate::ggx::Ggx;
 use crate::inputs::SurfaceInputs;
 use crate::lobes::{eon_albedo, eon_eval, sheen_eval};
+use crate::optics::Optics;
 use crate::tables::tables;
 
 /// World-space frame at a hit point; normals need not be unit or agree in sign.
@@ -116,6 +118,7 @@ pub struct Bsdf {
     e_avg: f32,
     emission: Rgb,
     opacity: f32,
+    film: FilmLayer,
 }
 
 #[derive(Clone, Copy)]
@@ -125,6 +128,7 @@ struct Ctx {
     wo: Vec3,
     eta: f32,
     eta_r: f32,
+    film_n2: f32,
     r_opaque: f32,
     r_trans: f32,
     front: bool,
@@ -238,7 +242,79 @@ impl Bsdf {
             e_avg,
             emission: s.emission,
             opacity: s.opacity,
+            film: FilmLayer::NONE,
         }
+    }
+
+    /// As `new`, with the thin film of `optics` on the specular base (the dispersion of `optics` is the renderer's job).
+    pub fn new_optics(inputs: &SurfaceInputs, optics: &Optics, frame: &ShadingFrame, eta: f32) -> Self {
+        let mut b = Self::new(inputs, frame, eta);
+        if !optics.has_film() {
+            return b;
+        }
+        let s = inputs.sanitized();
+        let eta = if eta.is_finite() && eta > 0.0 { eta.clamp(0.25, 4.0) } else { s.specular_ior };
+        let exterior = s.specular_ior / eta;
+        let above = lerp(exterior, s.coat_ior, s.coat_weight);
+        let mut metal_n = Rgb::WHITE;
+        let mut metal_k = Rgb::BLACK;
+        for c in 0..3 {
+            let (n, k) = gulbrandsen(b.rho[c], b.spec_color[c]);
+            metal_n[c] = n / above;
+            metal_k[c] = k / above;
+        }
+        b.film = FilmLayer {
+            weight: optics.film_weight,
+            d: optics.film_thickness,
+            n2_front: optics.film_ior / above,
+            n2_ext: optics.film_ior / exterior,
+            metal_n,
+            metal_k,
+        };
+        b
+    }
+
+    fn film_on(&self) -> bool {
+        self.film.weight > 0.0
+    }
+
+    fn diel_film(&self, c: &Ctx, cos: f32, eta: f32) -> Rgb {
+        let f = dielectric(cos, eta);
+        let a = film_dielectric(cos, c.film_n2, eta, self.film.d);
+        Rgb::gray(f) + (a - Rgb::gray(f)) * self.film.weight
+    }
+
+    fn spec_fresnel_rgb(&self, c: &Ctx, cos: f32) -> Rgb {
+        if !self.film_on() {
+            return Rgb::gray(spec_fresnel(c, cos));
+        }
+        let mut f = self.diel_film(c, cos, c.eta) * c.r_trans;
+        if c.r_opaque > 0.0 {
+            f += self.diel_film(c, cos, c.eta_r) * c.r_opaque;
+        }
+        f
+    }
+
+    fn trans_fresnel(&self, c: &Ctx, cos: f32) -> Rgb {
+        if !self.film_on() {
+            return Rgb::gray(1.0 - dielectric(cos, c.eta));
+        }
+        (Rgb::WHITE - self.diel_film(c, cos, c.eta)).non_negative()
+    }
+
+    fn metal_fresnel(&self, c: &Ctx, cos: f32) -> Rgb {
+        let f = self.f82.eval(cos);
+        if !self.film_on() {
+            return f;
+        }
+        let fl = &self.film;
+        let a = film_conductor(cos, c.film_n2, fl.metal_n, fl.metal_k, fl.d);
+        f + (a - f) * fl.weight
+    }
+
+    fn film_delta(&self, c: &Ctx, mu: f32, eta: f32) -> Rgb {
+        let e1 = if self.spec_delta { 1.0 } else { tables().cond(mu, self.spec.alpha_eff()).clamp(0.0, 1.0) };
+        (self.diel_film(c, mu, eta) - Rgb::gray(dielectric(mu, eta))) * e1
     }
 
     /// Geometric opacity for stochastic pass-through.
@@ -367,6 +443,7 @@ impl Bsdf {
             wo,
             eta: 1.0,
             eta_r: 1.0,
+            film_n2: if interior { self.film.n2_ext * self.eta_back } else { self.film.n2_front },
             r_opaque: 0.0,
             r_trans: 0.0,
             front,
@@ -392,6 +469,11 @@ impl Bsdf {
             c.a[SPEC_R] = Rgb::gray(er * norm);
             c.w[SPEC_T] = Rgb::gray(norm);
             c.a[SPEC_T] = Rgb::gray(et);
+            if self.film_on() {
+                let dt = self.film_delta(&c, mu, c.eta);
+                c.a[SPEC_R] = ((Rgb::gray(er) + dt) * norm).non_negative();
+                c.a[SPEC_T] = (Rgb::gray(et) - dt).non_negative();
+            }
             c.above = Rgb::BLACK;
         } else {
             c.eta = self.eta_trans;
@@ -423,7 +505,7 @@ impl Bsdf {
                 c.e_o = e;
                 c.ms_p = if self.spec_delta || 1.0 - self.e_avg < 1e-4 { 0.0 } else { 1.0 - e };
                 c.w[METAL] = above * (self.metalness * self.spec_weight);
-                c.a[METAL] = self.f82.eval(mu) * e + self.f_ms * (1.0 - e);
+                c.a[METAL] = self.metal_fresnel(&c, mu) * e + self.f_ms * (1.0 - e);
             }
             let dw = above * (1.0 - self.metalness);
             if dw.max_element() > 0.0 {
@@ -449,6 +531,14 @@ impl Bsdf {
                 c.a[SPEC_T] = Rgb::gray(et);
                 c.w[DIFFUSE] = dw * ((1.0 - tw) * (1.0 - erf).max(0.0));
                 c.a[DIFFUSE] = eon_albedo(self.rho, self.sigma, mu);
+                if self.film_on() {
+                    let dt = self.film_delta(&c, mu, c.eta);
+                    let d_o = if c.eta_r == c.eta { dt } else { self.film_delta(&c, mu, c.eta_r) };
+                    let rf = Rgb::gray(erf) + d_o;
+                    c.a[SPEC_R] = ((rf * c.r_opaque) + (Rgb::gray(er) + dt) * c.r_trans).non_negative();
+                    c.a[SPEC_T] = (Rgb::gray(et) - dt).non_negative();
+                    c.w[DIFFUSE] = dw * ((Rgb::WHITE - rf).non_negative() * (1.0 - tw));
+                }
             }
         }
         let mut total = 0.0;
@@ -533,7 +623,7 @@ impl Bsdf {
                 let mut v = Rgb::BLACK;
                 let mut p = 0.0;
                 if let Some((core, pdf, ch)) = self.spec.reflection(wo, wi) {
-                    v = self.f82.eval(ch) * core;
+                    v = self.metal_fresnel(c, ch) * core;
                     p = (1.0 - c.ms_p) * pdf;
                 }
                 if c.ms_p > 0.0 {
@@ -545,17 +635,22 @@ impl Bsdf {
                 (v, p)
             }
             SPEC_R => match self.spec.reflection(wo, wi) {
+                Some((core, pdf, ch)) if self.film_on() => (self.spec_fresnel_rgb(c, ch) * core, pdf),
                 Some((core, pdf, ch)) => (Rgb::gray(core * spec_fresnel(c, ch)), pdf),
                 None => none,
             },
             SPEC_T => {
                 if self.thin {
                     match self.spec.reflection(wo, Vec3::new(wi.x, wi.y, -wi.z)) {
+                        Some((core, pdf, ch)) if self.film_on() => (self.trans_fresnel(c, ch) * core, pdf),
                         Some((core, pdf, ch)) => (Rgb::gray(core * (1.0 - dielectric(ch, c.eta))), pdf),
                         None => none,
                     }
                 } else {
                     match self.spec.transmission(wo, wi, c.eta) {
+                        Some((core, pdf, ch)) if self.film_on() => {
+                            (self.trans_fresnel(c, ch) * (core / (c.eta * c.eta)), pdf)
+                        }
                         Some((core, pdf, ch)) => {
                             let f = 1.0 - dielectric(ch, c.eta);
                             (Rgb::gray(core * f / (c.eta * c.eta)), pdf)
@@ -603,15 +698,17 @@ impl Bsdf {
         let mirror = Vec3::new(-wo.x, -wo.y, wo.z);
         match i {
             COAT => Some((mirror, Rgb::gray(dielectric(wo.z, self.coat_eta)), false)),
-            METAL => Some((mirror, self.f82.eval(wo.z), false)),
-            SPEC_R => Some((mirror, Rgb::gray(spec_fresnel(c, wo.z)), false)),
+            METAL => Some((mirror, self.metal_fresnel(c, wo.z), false)),
+            SPEC_R => Some((mirror, self.spec_fresnel_rgb(c, wo.z), false)),
             SPEC_T => {
                 let f = 1.0 - dielectric(wo.z, c.eta);
+                let fc = if self.film_on() { self.trans_fresnel(c, wo.z) } else { Rgb::gray(f) };
                 if self.thin || (c.eta - 1.0).abs() < ETA_PASS {
-                    Some((-wo, Rgb::gray(f), true))
+                    Some((-wo, fc, true))
                 } else {
                     let wt = refract(wo, Vec3::Z, c.eta)?;
-                    Some((wt, Rgb::gray(f / (c.eta * c.eta)), true))
+                    let fc = if self.film_on() { fc / (c.eta * c.eta) } else { Rgb::gray(f / (c.eta * c.eta)) };
+                    Some((wt, fc, true))
                 }
             }
             _ => None,

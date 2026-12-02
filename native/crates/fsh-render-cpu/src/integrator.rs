@@ -397,7 +397,11 @@ impl Ctx<'_> {
                 }
             }
             let frame = ShadingFrame { shading_normal: ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
-            let bsdf = Bsdf::new(&inputs, &frame, eta);
+            let bsdf = if inst.optics.has_film() {
+                Bsdf::new_optics(&inputs, &inst.optics, &frame, eta)
+            } else {
+                Bsdf::new(&inputs, &frame, eta)
+            };
             if first {
                 out.albedo = bsdf.albedo(wo);
                 first = false;

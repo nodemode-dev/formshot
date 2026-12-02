@@ -107,19 +107,19 @@ pub(crate) struct State {
 }
 
 impl State {
-    fn note(&mut self, out: &Outcome) {
+    pub(crate) fn note(&mut self, out: &Outcome) {
         if let Some(j) = self.journal.as_mut() {
             j.record(out, &self.editor);
         }
     }
 
-    fn note_begin(&mut self, label: &str) {
+    pub(crate) fn note_begin(&mut self, label: &str) {
         if let Some(j) = self.journal.as_mut() {
             j.begin(label, &self.editor);
         }
     }
 
-    fn note_end(&mut self) {
+    pub(crate) fn note_end(&mut self) {
         if let Some(j) = self.journal.as_mut() {
             j.end(&self.editor);
         }
@@ -1361,7 +1361,7 @@ fn still_options(args: &Value) -> Result<StillOptions> {
 }
 
 /// Camera position and target that fit every visible part, keeping the active camera's direction.
-fn frame_values(doc: &Document, margin: f32) -> Result<Value> {
+pub(crate) fn frame_values(doc: &Document, margin: f32) -> Result<Value> {
     let snap = fsh_scene::flatten(doc);
     if snap.bounds.is_empty() || snap.instances.is_empty() {
         return Err(EngineError::state("nothing visible to frame"));

@@ -1,23 +1,52 @@
 //! Models and materials handed over by other Form apps (0.5.0).
 
 use super::ExtCommand;
-use crate::engine::{Engine, State};
+use crate::engine::{frame_values, Engine, State};
 use crate::error::{EngineError, Result};
 use crate::util::{get_bool, get_str};
+use fsh_core::{DocKey, MaterialKey, NodeId, TextureKey};
+use fsh_format::Project;
 use fsh_io::family::{self, Inspection};
-use fsh_io::{RawScene, Watch};
-use fsh_scene::ChangeLevel;
+use fsh_io::{surface_params, CleanOptions, ImportOptions, RawScene, Watch};
+use fsh_scene::{
+    ChangeLevel, Command, Document, Editor, Import, ImportMaterial, ImportPayload, ImportTexture, Material, NodeKind, Outcome, TextureRef,
+};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::Path;
 
-pub(super) static COMMANDS: &[ExtCommand] = &[ExtCommand {
-    name: "handoff.inspect",
-    description: "Tell what a file or folder another Form app wrote is (a GoF folder from FormSculpt or FormFabric, a FormSurface export folder of maps, a FormCAD, FormSculpt or FormFabric model) and what it holds, without changing the document.",
-    level: ChangeLevel::None,
-    mutates: false,
-    read_only: true,
-    schema: inspect_schema,
-}];
+pub(super) static COMMANDS: &[ExtCommand] = &[
+    ExtCommand {
+        name: "handoff.inspect",
+        description: "Tell what a file or folder another Form app wrote is (a GoF folder from FormSculpt or FormFabric, a FormSurface export folder of maps, a FormCAD, FormSculpt or FormFabric model) and what it holds, without changing the document.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: inspect_schema,
+    },
+    ExtCommand {
+        name: "handoff.open",
+        description: "Open what another Form app handed over, as a new document or added to the current one as one undo step; every node that arrives records source.app, source.path and source.node in its metadata, and FormSurface's maps arrive as texture references by role and colour space.",
+        level: ChangeLevel::Full,
+        mutates: true,
+        read_only: false,
+        schema: open_schema,
+    },
+];
+
+fn open_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": path_schema(),
+            "item": item_schema(),
+            "as": {"type": "string", "enum": ["new", "add"], "default": "add", "description": "new replaces the document with a new one holding the hand-off; add puts it into the current document as one undo step."},
+            "frame": {"type": "boolean", "description": "Frame the camera on the scene afterwards; by default when the document had no parts before, or for a new document."}
+        },
+        "required": ["path"],
+        "additionalProperties": false
+    })
+}
 
 fn path_schema() -> Value {
     json!({"type": "string", "minLength": 1, "description": "Absolute path of the file or folder: a GoF folder (holding gof.json), a FormSurface export folder or one of its files, or a model file."})
@@ -79,9 +108,144 @@ fn inspect(args: &Value) -> Result<Value> {
     Ok(out)
 }
 
-pub(super) fn dispatch(_engine: &Engine, _st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
+fn materials_command(raw: &RawScene, doc: &Document) -> Command {
+    let mut next = doc.next_key().max(1);
+    let mut key = || {
+        next += 1;
+        next - 1
+    };
+    let mut payload = ImportPayload::default();
+    let mut tex_keys: Vec<Option<TextureKey>> = vec![None; raw.textures.len()];
+    for (i, t) in raw.textures.iter().enumerate() {
+        let k = TextureKey::from_raw(key());
+        tex_keys[i] = Some(k);
+        let texture = TextureRef { path: t.uri.clone(), role: t.role, uv_set: t.uv_set, colour_space: Some(t.colour_space.to_string()) };
+        payload.textures.push(ImportTexture { key: k, texture });
+    }
+    for m in &raw.materials {
+        let mut material = Material::new(m.name.clone(), if m.metallic > 0.5 { "metal" } else { "generic" }, surface_params(m));
+        material.textures = m.textures.iter().filter_map(|&t| tex_keys.get(t).copied().flatten()).collect();
+        payload.materials.push(ImportMaterial { key: MaterialKey::from_raw(key()), material });
+    }
+    Command::Import(Import { parent: None, payload })
+}
+
+fn stamp(cmd: &mut Command, insp: &Inspection) {
+    let Command::Import(import) = cmd else { return };
+    let nodes = &mut import.payload.nodes;
+    let names: HashMap<NodeId, (String, Option<NodeId>)> = nodes.iter().map(|n| (n.id, (n.node.name.clone(), n.node.parent))).collect();
+    let source = insp.source_path().to_string_lossy().into_owned();
+    let extra = insp.metadata();
+    for n in nodes.iter_mut() {
+        let mut path = vec![n.node.name.clone()];
+        let mut up = n.node.parent;
+        let mut guard = 0;
+        while let Some(p) = up.and_then(|p| names.get(&p)) {
+            path.push(p.0.clone());
+            up = p.1;
+            guard += 1;
+            if guard > names.len() {
+                break;
+            }
+        }
+        path.reverse();
+        let root = n.node.parent.is_none_or(|p| !names.contains_key(&p));
+        let meta = &mut n.node.metadata;
+        meta.insert("source.path".into(), source.clone());
+        meta.insert("source.node".into(), path.join("/"));
+        for (k, v) in &extra {
+            if root || k == "source.app" || k == "source.handoff" {
+                meta.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
+fn has_parts(doc: &Document) -> bool {
+    doc.nodes().values().any(|n| matches!(n.kind, NodeKind::Part { .. }))
+}
+
+fn open(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
+    let mode = get_str(args, "as").unwrap_or("add");
+    if !matches!(mode, "new" | "add") {
+        return Err(EngineError::args(format!("as is new or add, not \"{mode}\"")));
+    }
+    let insp = inspection(args)?;
+    let watch = Watch::new();
+    let mut raw = insp.read(&watch)?;
+    let materials_only = insp.materials_only();
+    let report = if materials_only { None } else { Some(fsh_io::clean(&mut raw, &CleanOptions::default(), &watch)?) };
+    if mode == "new" {
+        let doc = crate::sample::build(None, &insp.title)?;
+        let mut editor = Editor::new(doc);
+        editor.history_mut().mark_saved();
+        engine.install_editor(st, editor, None, Project::default());
+    }
+    let was_empty = !has_parts(st.editor.document());
+    let mut cmd = if materials_only {
+        materials_command(&raw, st.editor.document())
+    } else {
+        fsh_io::to_import_command(&raw, st.editor.document(), &ImportOptions { parent: None, wrap_in_group: true }, &watch)?
+    };
+    stamp(&mut cmd, &insp);
+    let from = insp.app.map(|a| a.name()).or(insp.writer.as_deref()).unwrap_or("another app");
+    let label = format!("Hand-off from {from}: {}", insp.title);
+    let frame = get_bool(args, "frame").unwrap_or(was_empty && !materials_only);
+    st.editor.begin_group(&label);
+    st.note_begin(&label);
+    let result = (|| -> Result<Outcome> {
+        let out = st.editor.execute(cmd)?;
+        st.note(&out);
+        if frame {
+            if let Ok(values) = frame_values(st.editor.document(), 1.15) {
+                let index = st.editor.document().active_camera_index();
+                let framed = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                st.note(&framed);
+            }
+        }
+        Ok(out)
+    })();
+    let out = match result {
+        Ok(o) => {
+            st.editor.end_group()?;
+            st.note_end();
+            o
+        }
+        Err(e) => {
+            if let Ok(back) = st.editor.abandon_group() {
+                st.note(&back);
+            }
+            return Err(e);
+        }
+    };
+    let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
+    reply["name"] = json!("handoff.open");
+    reply["as"] = json!(mode);
+    reply["app"] = json!(insp.app.map(|a| a.id()));
+    reply["app_name"] = json!(from);
+    reply["kind"] = json!(insp.kind.as_str());
+    reply["title"] = json!(insp.title);
+    reply["source"] = json!(insp.source_path().to_string_lossy());
+    reply["materials_only"] = json!(materials_only);
+    reply["contents"] = contents(&raw);
+    reply["maps"] = json!(insp.maps().iter().map(|m| m.to_json()).collect::<Vec<_>>());
+    if let Some(r) = report {
+        reply["report"] = json!({
+            "triangles_dropped": r.triangles_dropped, "vertices_welded": r.vertices_welded, "meshes_given_normals": r.meshes_given_normals,
+            "instances_found": r.instances_found, "unit": r.unit.as_str(), "unit_guessed": r.unit_guessed, "up_axis": r.up_axis.as_str(),
+            "warnings": r.warnings,
+        });
+    }
+    if !insp.warnings.is_empty() {
+        reply["notes"] = json!(insp.warnings);
+    }
+    Ok(reply)
+}
+
+pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     match name {
         "handoff.inspect" => Some(inspect(args)),
+        "handoff.open" => Some(open(engine, st, args)),
         _ => None,
     }
 }

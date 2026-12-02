@@ -5,6 +5,8 @@ mod clean;
 mod convert;
 pub mod deflate;
 mod error;
+#[cfg(not(target_arch = "wasm32"))]
+mod fbx;
 mod exr;
 pub mod family;
 mod glb_write;
@@ -34,6 +36,8 @@ pub use picture::{FloatPicture, Picture, Samples};
 pub use ply::read_ply;
 pub use png::{read_png, write_png, write_png_rgb16, write_png_rgba8};
 pub use raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture, UpAxis};
+#[cfg(not(target_arch = "wasm32"))]
+pub use fbx::read_fbx;
 pub use stl::read_stl;
 pub use threemf::read_3mf;
 pub use watch::{Stage, Watch};
@@ -55,6 +59,8 @@ pub enum ModelFormat {
     Ply,
     /// 3D Manufacturing Format package.
     ThreeMf,
+    /// Autodesk FBX, binary or ASCII (not in the wasm32 build).
+    Fbx,
     /// STEP (ISO 10303-21); read by the CAD worker through fsh-cad, not by this crate.
     Step,
     /// IGES; read by the CAD worker through fsh-cad, not by this crate.
@@ -66,13 +72,14 @@ pub type Format = ModelFormat;
 
 impl ModelFormat {
     /// Every format.
-    pub const ALL: [ModelFormat; 8] = [
+    pub const ALL: [ModelFormat; 9] = [
         ModelFormat::Gltf,
         ModelFormat::Glb,
         ModelFormat::Obj,
         ModelFormat::Stl,
         ModelFormat::Ply,
         ModelFormat::ThreeMf,
+        ModelFormat::Fbx,
         ModelFormat::Step,
         ModelFormat::Iges,
     ];
@@ -86,6 +93,7 @@ impl ModelFormat {
             ModelFormat::Stl => "stl",
             ModelFormat::Ply => "ply",
             ModelFormat::ThreeMf => "3mf",
+            ModelFormat::Fbx => "fbx",
             ModelFormat::Step => "step",
             ModelFormat::Iges => "iges",
         }
@@ -100,6 +108,7 @@ impl ModelFormat {
             "stl" => ModelFormat::Stl,
             "ply" => ModelFormat::Ply,
             "3mf" => ModelFormat::ThreeMf,
+            "fbx" => ModelFormat::Fbx,
             "step" | "stp" => ModelFormat::Step,
             "iges" | "igs" => ModelFormat::Iges,
             _ => return None,
@@ -110,6 +119,10 @@ impl ModelFormat {
     pub fn read_here(self) -> bool {
         !matches!(self, ModelFormat::Step | ModelFormat::Iges)
     }
+}
+
+fn looks_like_fbx(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"Kaydara FBX Binary") || bytes[..bytes.len().min(4096)].windows(18).any(|w| w == b"FBXHeaderExtension")
 }
 
 fn looks_like_step(bytes: &[u8]) -> bool {
@@ -139,6 +152,9 @@ pub fn detect_model(name: &str, bytes: &[u8]) -> Option<ModelFormat> {
     }
     if threemf::is_3mf(bytes) {
         return Some(ModelFormat::ThreeMf);
+    }
+    if looks_like_fbx(bytes) {
+        return Some(ModelFormat::Fbx);
     }
     if stl::is_binary_stl(bytes) || stl::is_ascii_stl(bytes) {
         return Some(ModelFormat::Stl);
@@ -171,6 +187,10 @@ pub fn read_model_bytes(format: ModelFormat, bytes: &[u8], name: &str, siblings:
         ModelFormat::Stl => read_stl(bytes, name, watch),
         ModelFormat::Ply => read_ply(bytes, name, watch),
         ModelFormat::ThreeMf => read_3mf(bytes, name, watch),
+        #[cfg(not(target_arch = "wasm32"))]
+        ModelFormat::Fbx => read_fbx(bytes, name, siblings, watch),
+        #[cfg(target_arch = "wasm32")]
+        ModelFormat::Fbx => Err(IoError::Unsupported("FBX files are read by the desktop engine, not in the browser".into())),
         ModelFormat::Step | ModelFormat::Iges => Err(IoError::Unsupported(format!(
             "{} files are read by the CAD worker (fsh-cad), not by the mesh readers",
             format.extension().to_ascii_uppercase()

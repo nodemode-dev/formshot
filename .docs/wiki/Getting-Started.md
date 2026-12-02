@@ -14,6 +14,10 @@ Render without the window:
 
 ```bash
 ./formshot render model.glb out.png --samples 256
+./formshot render model.glb out.png --device gpu    # on the best graphics card; the processor takes over if it cannot
+./formshot cli devices                              # what can render on this computer
 ```
+
+To let the window run the path tracer itself through WebGPU, build the optional browser engine with `./formshot engine wasm` (it installs the pinned wasm-bindgen the first time). Without it the window shows streamed frames from the engine, which is also what it falls back to. See [Rendering](Rendering) and [Viewport](Viewport).
 
 For the desktop app: `./formshot install-desktop`, then `./formshot desktop dev`, or `./build_app` for the installable app. On Linux this needs the WebKitGTK 4.1, AppIndicator and librsvg development packages and patchelf.

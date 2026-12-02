@@ -94,7 +94,8 @@ pub struct Preserved {
 pub struct Project {
     /// The document.
     pub document: Document,
-    /// Embedded texture files by member path (`textures/<fnv64 hex>-<length>.<ext>`).
+    /// Embedded texture files by member path (`textures/<sha256 prefix>.<ext>`, or the older
+    /// `textures/<fnv64 hex>-<length>.<ext>`).
     pub textures: BTreeMap<String, Vec<u8>>,
     /// Optional preview image (PNG bytes).
     pub preview_png: Option<Vec<u8>>,
@@ -133,13 +134,36 @@ fn sanitize_ext(ext: &str) -> Option<String> {
     (!e.is_empty() && e.len() <= 8 && e.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(e)
 }
 
+/// Folder of embedded textures inside a project.
+pub const TEXTURES_PREFIX: &str = "textures/";
+/// Largest texture embedded in a project; larger images are referenced by path.
+pub const MAX_EMBED_TEXTURE_BYTES: usize = 256 << 20;
+const SHA_DIGITS: usize = 32;
+
+/// Member path of an embedded texture: `textures/<first 32 hex digits of its SHA-256>.<ext>`; None for a bad
+/// extension.
+pub fn texture_member(bytes: &[u8], ext: &str) -> Option<String> {
+    let ext = sanitize_ext(ext)?;
+    Some(format!("{TEXTURES_PREFIX}{}.{ext}", crate::sha256::sha256_hex(bytes, SHA_DIGITS)))
+}
+
+fn is_lower_hex(s: &str, digits: usize) -> bool {
+    s.len() == digits && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
 fn check_texture_member(name: &str, data: &[u8]) -> core::result::Result<(), String> {
-    let rest = name.strip_prefix("textures/").ok_or("is not under textures/")?;
+    let rest = name.strip_prefix(TEXTURES_PREFIX).ok_or("is not under textures/")?;
     let (stem, ext) = rest.rsplit_once('.').ok_or("has no extension")?;
     if sanitize_ext(ext).as_deref() != Some(ext) {
         return Err("has an invalid extension".into());
     }
-    let (hash, len) = stem.split_once('-').ok_or("is not named <hash>-<length>")?;
+    if is_lower_hex(stem, SHA_DIGITS) {
+        if crate::sha256::sha256_hex(data, SHA_DIGITS) != stem {
+            return Err("content does not match the SHA-256 in its name (the texture is damaged)".into());
+        }
+        return Ok(());
+    }
+    let (hash, len) = stem.split_once('-').ok_or("is not named <sha256> or <hash>-<length>")?;
     if hash.len() != 16 || !hash.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
         return Err("is not named by a 16-digit lowercase hex hash".into());
     }
@@ -158,10 +182,14 @@ impl Project {
         Self { document, ..Default::default() }
     }
 
-    /// Stores texture bytes by content hash and returns the `TextureRef.path` that refers to them.
+    /// Stores texture bytes by content hash (`textures/<sha256 prefix>.<ext>`) and returns the `TextureRef.path`
+    /// that refers to them; refuses images above [`MAX_EMBED_TEXTURE_BYTES`].
     pub fn embed_texture(&mut self, bytes: Vec<u8>, ext: &str) -> Result<String> {
-        let ext = sanitize_ext(ext).ok_or_else(|| FormatError::Document(format!("texture extension {ext:?} is not 1 to 8 letters or digits")))?;
-        let name = format!("textures/{:016x}-{}.{ext}", hash_bytes(&bytes), bytes.len());
+        if bytes.len() > MAX_EMBED_TEXTURE_BYTES {
+            return Err(FormatError::Document(format!("an embedded texture may hold at most 256 MiB; this one has {} bytes", bytes.len())));
+        }
+        let name = texture_member(&bytes, ext)
+            .ok_or_else(|| FormatError::Document(format!("texture extension {ext:?} is not 1 to 8 letters or digits")))?;
         self.textures.entry(name.clone()).or_insert(bytes);
         Ok(format!("{EMBED_SCHEME}{name}"))
     }

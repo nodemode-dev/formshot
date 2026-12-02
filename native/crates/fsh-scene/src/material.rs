@@ -1,5 +1,6 @@
 use crate::error::{non_negative, range, Result, SceneError};
 use crate::graph::MaterialGraph;
+use crate::labels::{validate_labels, Label};
 use crate::ser;
 use crate::slots::{MaterialInput, TextureSlot};
 use fsh_core::{Rgb, TextureKey};
@@ -246,11 +247,14 @@ pub struct Material {
     /// Node graph whose outputs drive inputs over slots and constants (left out of the JSON when absent).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graph: Option<Box<MaterialGraph>>,
+    /// Images projected onto the parts, drawn in order over slots and graph (left out of the JSON when empty).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<Label>,
 }
 
 /// Every field a material's JSON may hold, including those left out when empty (for readers that keep unknown
 /// fields apart).
-pub const MATERIAL_FIELDS: [&str; 6] = ["name", "type_id", "params", "textures", "slots", "graph"];
+pub const MATERIAL_FIELDS: [&str; 7] = ["name", "type_id", "params", "textures", "slots", "graph", "labels"];
 
 impl Default for Material {
     fn default() -> Self {
@@ -261,6 +265,7 @@ impl Default for Material {
             textures: Vec::new(),
             slots: BTreeMap::new(),
             graph: None,
+            labels: Vec::new(),
         }
     }
 }
@@ -278,6 +283,7 @@ impl Material {
         if let Some(g) = &self.graph {
             v.extend(g.texture_keys());
         }
+        v.extend(self.labels.iter().filter_map(|l| l.texture));
         v.sort_unstable();
         v.dedup();
         v
@@ -307,6 +313,9 @@ impl Material {
         if let Some(g) = &mut self.graph {
             g.map_textures(&f);
         }
+        for l in &mut self.labels {
+            l.texture = l.texture.and_then(&f);
+        }
     }
 
     /// Checks parameters and name.
@@ -320,6 +329,7 @@ impl Material {
         for (input, slot) in &self.slots {
             slot.validate(*input)?;
         }
+        validate_labels(&self.labels)?;
         self.params.validate()
     }
 }

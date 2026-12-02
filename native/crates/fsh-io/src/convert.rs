@@ -11,6 +11,18 @@ use std::sync::Arc;
 /// Luminance in nits given to an emissive colour of 1 (glTF emissiveFactor times strength).
 pub const EMISSIVE_NITS_PER_UNIT: f32 = 100.0;
 
+/// Node metadata key set on parts whose mesh carries vertex colours; its value says how the material uses them.
+pub const VERTEX_COLOURS_KEY: &str = "material.vertex_colours";
+
+/// The value of [`VERTEX_COLOURS_KEY`]: the vertex colour multiplies the material's base colour.
+pub const VERTEX_COLOURS_MULTIPLY: &str = "multiply";
+
+fn flag_colours(node: &mut Node, mesh: &crate::raw::RawMesh) {
+    if !mesh.colours.is_empty() {
+        node.metadata.insert(VERTEX_COLOURS_KEY.to_string(), VERTEX_COLOURS_MULTIPLY.to_string());
+    }
+}
+
 /// Where and how an import lands in the document.
 #[derive(Clone, Debug, Default)]
 pub struct ImportOptions {
@@ -213,6 +225,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             let (_, off) = source(mi);
             let (t, ok) = trs_or_hidden(&(n.transform * off));
             let mut node = Node::new(n.name.clone(), part_of(mi));
+            flag_colours(&mut node, &scene.meshes[source(mi).0]);
             node.transform = t;
             node.visible = ok;
             node.parent = parent;
@@ -232,6 +245,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         for mi in parts {
             let (_, off) = source(mi);
             let mut node = Node::new(scene.meshes[mi].name.clone(), part_of(mi));
+            flag_colours(&mut node, &scene.meshes[source(mi).0]);
             let (t, ok) = trs_or_hidden(&off);
             node.transform = t;
             node.visible = ok;

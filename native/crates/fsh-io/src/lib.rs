@@ -26,7 +26,7 @@ mod watch;
 mod zip;
 
 pub use clean::{clean, guess_unit, world_bounds, CleanOptions, CleanReport, UnitGuess};
-pub use convert::{surface_params, to_import_command, ImportOptions, EMISSIVE_NITS_PER_UNIT};
+pub use convert::{surface_params, to_import_command, ImportOptions, EMISSIVE_NITS_PER_UNIT, VERTEX_COLOURS_KEY, VERTEX_COLOURS_MULTIPLY};
 pub use error::{IoError, Result};
 pub use exr::write_exr;
 pub use glb_write::write_glb;

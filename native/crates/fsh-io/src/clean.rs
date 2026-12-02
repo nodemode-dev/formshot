@@ -57,6 +57,10 @@ pub struct CleanReport {
     pub meshes_given_normals: usize,
     /// Meshes that received generated tangents.
     pub meshes_given_tangents: usize,
+    /// Meshes whose vertex colours were all white and were dropped.
+    pub white_colours_dropped: usize,
+    /// Meshes that keep vertex colours (their parts are flagged with [`crate::VERTEX_COLOURS_KEY`]).
+    pub meshes_with_vertex_colours: usize,
     /// Meshes replaced by an instance of an equal mesh.
     pub instances_found: usize,
     /// Of those, instances that are rotated or mirrored copies rather than moved ones.
@@ -125,6 +129,17 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
     let mut rep = CleanReport { warnings: std::mem::take(&mut scene.warnings), ..Default::default() };
     scene.add_nodes_for_loose_meshes();
     validate(scene, &mut rep, watch)?;
+    for m in &mut scene.meshes {
+        if m.colours.is_empty() {
+            continue;
+        }
+        if m.colours.iter().all(|c| c.x >= 0.999 && c.y >= 0.999 && c.z >= 0.999 && c.w >= 0.999) {
+            m.colours = Vec::new();
+            rep.white_colours_dropped += 1;
+        } else {
+            rep.meshes_with_vertex_colours += 1;
+        }
+    }
     let mut tans = std::mem::take(&mut scene.tangents);
     tans.resize(scene.meshes.len(), Vec::new());
     for (m, t) in scene.meshes.iter().zip(tans.iter_mut()) {

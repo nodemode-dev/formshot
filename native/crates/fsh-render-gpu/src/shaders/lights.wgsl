@@ -114,9 +114,9 @@ fn emissive_radiance(r: u32, q: vec3<f32>, b1: f32, b2: f32, wo: vec3<f32>) -> v
     let slot = tword(r + 18u);
     let ng = emissive_normal(r);
     let sn = shading_normal(inst, slot, b1, b2);
-    let ns = select(ng, sn.v, sn.ok);
-    let m = instance_inputs(inst);
-    return bsdf_emitted(m, make_shading_frame(ns, ng), instance_eta(inst), wo) * m.opacity;
+    var ns = select(ng, sn.v, sn.ok);
+    let m = shade_inputs(inst, slot, b1, b2, q, ng, &ns, 0.0);
+    return bsdf_emitted(m, make_shading_frame(ns, ng), m.eta, wo) * m.opacity;
 }
 
 fn emissive_sample(k: u32, pick_prob: f32, p: vec3<f32>, u: vec2<f32>) -> LightSample {

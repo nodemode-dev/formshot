@@ -20,6 +20,19 @@ struct SampleOut {
     instance: u32,
 }
 
+const CONE_MIN_COS: f32 = 0.05;
+
+fn cone_widening(flags: u32, m: BsdfInputs) -> f32 {
+    if (flags & LOBE_DELTA) != 0u {
+        return 0.0;
+    }
+    if (flags & LOBE_DIFFUSE) != 0u {
+        return 2.0;
+    }
+    let r = clampf(m.specular_roughness, 0.0, 1.0);
+    return 2.0 * r * r;
+}
+
 fn background(d: vec3<f32>, from_camera: bool) -> vec3<f32> {
     if frame.background == BG_COLOUR {
         return frame.background_colour;
@@ -177,7 +190,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
 
         let dir = normalize_or(ray.dir, vec3<f32>(0.0));
         let wo = -dir;
-        cone.x = abs(cone.x + cone.y * select(h.t, t_ground, catcher) * length3(ray.dir));
+        let seg = select(h.t, t_ground, catcher) * length3(ray.dir);
+        let footprint = abs(cone.x + cone.y * seg) / maxf(abs(dot3(h.ng, dir)), CONE_MIN_COS);
+        cone.x += cone.y * seg;
         var p: vec3<f32>;
         var ng = UP;
         var ns = UP;
@@ -200,7 +215,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             ng = h.ng;
             let sn = shading_normal(h.instance, h.slot, h.u, h.v);
             ns = select(ng, sn.v, sn.ok);
-            m = shade_inputs(h.instance, h.slot, h.u, h.v, p, ng, &ns, cone.x);
+            m = shade_inputs(h.instance, h.slot, h.u, h.v, p, ng, &ns, footprint);
             if regularize {
                 m = bsdf_regularized(m, frame.roughness_floor);
             }
@@ -338,6 +353,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 f = clamp(lit / total, 0.0, 1.0);
             }
             if bs.valid != 0u {
+                cone.y += cone_widening(bs.flags, m);
                 mirror = true;
                 mirror_b = b;
                 mirror_f = f;
@@ -378,6 +394,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         camera_chain = camera_chain && spec;
         prev_delta = spec;
         prev_pdf = bs.pdf;
+        cone.y += cone_widening(bs.flags, m);
         if diffuse {
             regularize = true;
         }

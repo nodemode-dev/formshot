@@ -217,7 +217,8 @@ fn scaled(c: Rgb, f: f32) -> [f32; 3] {
 }
 
 /// Fits the type's preset graph to a preset: wood and marble colours around the preset's average tone (light 1.3x,
-/// dark 0.55x for wood; base 1.08x, vein 0.45x for marble), and the flake lerps around its roughness and metalness.
+/// dark 0.55x for wood; base 1.08x, vein 0.45x for marble), the flake tint around its base colour (1x between flakes,
+/// 1.5x on them) and the flake lerps around its roughness and metalness.
 fn tune(graph: &mut MaterialGraph, p: &SurfaceParams) {
     let outputs: Vec<(MaterialInput, u32)> = graph.outputs.iter().map(|(i, s)| (*i, s.0)).collect();
     for (input, node) in outputs {
@@ -230,6 +231,10 @@ fn tune(graph: &mut MaterialGraph, p: &SurfaceParams) {
             (GraphOp::Marble { .. }, MaterialInput::BaseColor) => {
                 n.inputs.insert("colour1".into(), SocketValue::Colour(scaled(p.base_color, 1.08)));
                 n.inputs.insert("colour2".into(), SocketValue::Colour(scaled(p.base_color, 0.45)));
+            }
+            (GraphOp::Mix {}, MaterialInput::BaseColor) => {
+                n.inputs.insert("a".into(), SocketValue::Colour(scaled(p.base_color, 1.0)));
+                n.inputs.insert("b".into(), SocketValue::Colour(scaled(p.base_color, 1.5)));
             }
             (GraphOp::Math { op: MathOp::Lerp }, MaterialInput::SpecularRoughness) => {
                 let r = p.specular_roughness;

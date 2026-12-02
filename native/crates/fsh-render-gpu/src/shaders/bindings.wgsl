@@ -10,6 +10,11 @@ const MASK_SHIFT: u32 = 8u;
 const INST_FLIP: u32 = 1u;
 const INST_IN_TREE: u32 = 2u;
 const INST_TINT: u32 = 4u;
+const INST_NORMALS: u32 = 8u;
+const INST_UV_SHIFT: u32 = 4u;
+const INST_UV_MASK: u32 = 7u;
+const INST_TANGENTS: u32 = 128u;
+const MAT_PROGRAM: u32 = 1u;
 
 const M_CAMERA: u32 = 1u;
 const M_SHADOW: u32 = 2u;
@@ -115,6 +120,10 @@ struct Frame {
     region_y0: u32,
     region_x1: u32,
     region_y1: u32,
+    textures: u32,
+    pad0: u32,
+    pad1: u32,
+    pad2: u32,
 }
 
 struct Sobol {
@@ -138,8 +147,7 @@ struct Triangle {
 }
 
 struct Vertex {
-    normal: vec3<f32>,
-    pad: f32,
+    v: vec4<f32>,
 }
 
 struct Instance {
@@ -295,6 +303,14 @@ fn instance_normal(inv: array<vec4<f32>, 3>, n: vec3<f32>) -> vec3<f32> {
         inv[0].y * n.x + inv[1].y * n.y + inv[2].y * n.z,
         inv[0].z * n.x + inv[1].z * n.y + inv[2].z * n.z,
     );
+}
+
+fn vertex_uv_sets(flags: u32) -> u32 {
+    return (flags >> INST_UV_SHIFT) & INST_UV_MASK;
+}
+
+fn vertex_stride(flags: u32) -> u32 {
+    return select(0u, 1u, (flags & INST_NORMALS) != 0u) + (vertex_uv_sets(flags) + 1u) / 2u + select(0u, 1u, (flags & INST_TANGENTS) != 0u);
 }
 
 fn env_pixel(i: u32) -> vec3<f32> {

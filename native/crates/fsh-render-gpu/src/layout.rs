@@ -41,7 +41,7 @@ pub const B_SOBOL: u32 = 1;
 pub const B_NODES: u32 = 2;
 /// Group 0: `array<Triangle>`.
 pub const B_TRIS: u32 = 3;
-/// Group 0: `array<vec4<f32>>` vertex normals.
+/// Group 0: `array<Vertex>` vertex attribute slots (normals, uv sets, tangents).
 pub const B_VERTS: u32 = 4;
 /// Group 0: `array<Instance>`.
 pub const B_INSTANCES: u32 = 5;
@@ -89,6 +89,19 @@ pub const INST_FLIP: u32 = 1 << 0;
 pub const INST_IN_TREE: u32 = 1 << 1;
 /// `Instance::flags`: `tint` replaces the material's base colour.
 pub const INST_TINT: u32 = 1 << 2;
+/// `Instance::flags`: the mesh's vertex slots start with authored normals.
+pub const INST_NORMALS: u32 = 1 << 3;
+/// `Instance::flags`: shift of the 3-bit count of uv sets in the mesh's vertex slots (0..=4).
+pub const INST_UV_SHIFT: u32 = 4;
+/// `Instance::flags`: mask of the uv set count after the shift.
+pub const INST_UV_MASK: u32 = 7;
+/// `Instance::flags`: the mesh's vertex slots end with a tangent and sign.
+pub const INST_TANGENTS: u32 = 1 << 7;
+/// Uv sets the vertex record carries; a program reading more is refused (`material_program`).
+pub const MAX_GPU_UV_SETS: u32 = 4;
+
+/// `Material::flags`: the material runs the program at `Material::program` (a float offset into `tables`).
+pub const MAT_PROGRAM: u32 = 1 << 0;
 
 /// Visibility bit: camera rays.
 pub const M_CAMERA: u32 = 1;
@@ -142,7 +155,8 @@ pub const BSDF_NX: u32 = 16;
 /// BSDF table: sheen roughness rows.
 pub const BSDF_NS: u32 = 16;
 
-/// Camera, integrator, environment, counts and the render region; uniform at group 0 binding 0 (288 bytes).
+/// Camera, integrator, environment, counts, the render region and the texture directory offset (`textures`, a float
+/// offset into `tables`, `NONE` without textures); uniform at group 0 binding 0 (304 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Frame {
@@ -208,6 +222,10 @@ pub struct Frame {
     pub region_y0: u32,
     pub region_x1: u32,
     pub region_y1: u32,
+    pub textures: u32,
+    pub pad0: u32,
+    pub pad1: u32,
+    pub pad2: u32,
 }
 
 /// Byte offset of `Frame::samples`, written alone before each pass.
@@ -244,12 +262,18 @@ pub struct Triangle {
     pub i2: u32,
 }
 
-/// One authored vertex normal (16 bytes, w = 0).
+/// One 16-byte vertex attribute slot. A mesh's vertices are `stride` slots each (`vertex_stride`), in this order and
+/// only for what the mesh carries: authored normal (xyz, w 0), uv sets 0 and 1 (u0, v0, u1, v1), uv sets 2 and 3,
+/// tangent (xyz, handedness sign in w). The instance flags say which are present.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Vertex {
-    pub normal: [f32; 3],
-    pub pad: f32,
+    pub v: [f32; 4],
+}
+
+/// Slots per vertex for a mesh with the given attributes.
+pub fn vertex_stride(normals: bool, uv_sets: u32, tangents: bool) -> u32 {
+    u32::from(normals) + uv_sets.min(MAX_GPU_UV_SETS).div_ceil(2) + u32::from(tangents)
 }
 
 /// One instance (128 bytes).
@@ -353,7 +377,7 @@ pub struct AccumPixel {
 }
 
 const _: () = {
-    assert!(std::mem::size_of::<Frame>() == 288);
+    assert!(std::mem::size_of::<Frame>() == 304);
     assert!(std::mem::size_of::<Sobol>() == 8192);
     assert!(std::mem::size_of::<BvhNode>() == 32);
     assert!(std::mem::size_of::<Triangle>() == 48);

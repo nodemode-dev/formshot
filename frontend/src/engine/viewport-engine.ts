@@ -21,6 +21,7 @@ export interface ViewportStatus {
   backend: string;
   resolutionScale: number | null;
   converged: number | null;
+  note?: string;
   message: string;
 }
 

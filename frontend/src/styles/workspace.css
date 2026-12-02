@@ -52,6 +52,14 @@
 .fsh-ws-menu-note:empty { display: none; }
 .fsh-ws-menu-text { display: flex; flex-direction: column; min-width: 0; }
 .fsh-ws-menu-note { color: var(--text-faint); font-size: var(--fs-10); }
+.fsh-ws-devmenu { width: 300px; }
+.fsh-ws-devmenu-head { display: flex; flex-direction: column; gap: var(--space-0); padding: var(--space-1) var(--space-2) var(--space-2); }
+.fsh-ws-devmenu-now { overflow: hidden; color: var(--text-primary); font-size: var(--fs-11); font-weight: var(--fw-medium); white-space: nowrap; text-overflow: ellipsis; }
+.fsh-ws-devmenu-note { display: -webkit-box; min-height: calc(2 * var(--lh) * var(--fs-10)); overflow: hidden; color: var(--warn); font-size: var(--fs-10); line-height: var(--lh); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fsh-ws-menu-heading { padding: var(--space-1) var(--space-2) var(--space-0) calc(var(--space-1) + 18px + var(--space-1)); color: var(--text-faint); font-size: var(--fs-10); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: 0.04em; }
+.fsh-ws-menu-sep { height: 1px; margin: var(--space-1) var(--space-1); background: var(--line-1); }
+.fsh-ws-devmenu .fsh-ws-menu-note:empty { display: block; }
+.fsh-ws-devmenu .fsh-ws-menu-note { min-height: calc(var(--lh) * var(--fs-10)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .fsh-ws-lib { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .fsh-ws-lib-head { display: flex; align-items: center; flex: none; height: 36px; padding: 0 var(--space-3); border-bottom: 1px solid var(--line-0); }

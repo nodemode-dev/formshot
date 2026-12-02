@@ -8,6 +8,7 @@ import { chooseViewportEngine, drawingKind, registerViewportEngine, type Viewpor
 import { frameLater, type Workspace } from './context';
 import { glyph } from './glyphs';
 import { IslandMenu } from './island-menu';
+import { DeviceMenu } from './device-menu';
 import { rayAt } from '../engine/raster/renderer';
 import { DEFAULT_POSE } from '../engine/camera-nav';
 
@@ -71,6 +72,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
   let engineCanvas: HTMLCanvasElement | null = null;
   let applyMode: () => void = () => undefined;
   let paintState: () => void = () => undefined;
+  let paintDevices: () => void = () => undefined;
   let providerLabel = 'Streamed frames';
   let choiceNote = '';
   let applied: ViewMode | null = null;
@@ -165,6 +167,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
   <button class="fsh-ws-tool" type="button" data-cmd="view.frame" title="Frame All" aria-label="Frame All">${glyph('frame')}</button>
   <button class="fsh-ws-tool fsh-ws-shading-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Shading" aria-label="Shading">${glyph('shading')}<span class="fsh-ws-tool-text fsh-ws-mode-text"></span>${icon('chevronDown', 12)}</button>
   <button class="fsh-ws-tool fsh-ws-guides-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Composition Guides" aria-label="Composition Guides">${glyph('guides')}${icon('chevronDown', 12)}</button>
+  <button class="fsh-ws-tool fsh-ws-device-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Device and Quality" aria-label="Device and Quality">${glyph('chip')}${icon('chevronDown', 12)}</button>
   <button class="fsh-ws-tool fsh-ws-pause" type="button" data-cmd="viewport.pause" title="Pause Render" aria-label="Pause Render" aria-pressed="false">${icon('pause')}</button>
   <button class="fsh-ws-tool" type="button" data-cmd="viewport.screenshot" title="Save Viewport Image" aria-label="Save Viewport Image">${glyph('screenshot')}</button>
 </div>
@@ -221,6 +224,16 @@ export function mountViewport(ws: Workspace): ViewportControls {
         note: () => '',
         run: () => view.toggleGuide(g),
       })), false);
+      const deviceBtn = q<HTMLButtonElement>(root, '.fsh-ws-device-btn');
+      const devices = new DeviceMenu(ws, ctx.slots.overlayRoot, deviceBtn, () => {
+        const s = engine.status();
+        return { device: s.device, backend: s.backend, label: engine.label ?? providerLabel, note: s.note ?? '' };
+      });
+      paintDevices = (): void => {
+        if (devices.isOpen) devices.paint();
+        setTitle(deviceBtn, t('Device and Quality: {device}', { device: devices.summary() }));
+      };
+      client.onCatalogue(() => { void devices.refresh(); });
       const gizmoBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-gizmo]')];
       const spaceBtn = q<HTMLButtonElement>(root, '.fsh-ws-space');
       const paintTools = (): void => {
@@ -318,6 +331,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
         const out = outputSize(ws);
         setText(sizeChip, `${out.width} × ${out.height}`);
         setClass(root, 'can-navigate', ws.canRun(CAMERA_SET));
+        paintDevices();
       };
 
       render.onChange(paintState);

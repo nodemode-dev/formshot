@@ -16,7 +16,7 @@ export const GLYPHS = {
   universal: s('<circle cx="12" cy="12" r="6.5"/><path d="M12 2.8v4.4M12 16.8v4.4M2.8 12h4.4M16.8 12h4.4"/><circle cx="12" cy="12" r="1.4"/>'),
   world: s('<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.4 2.2 3.5 4.9 3.5 8s-1.1 5.8-3.5 8c-2.4-2.2-3.5-4.9-3.5-8S9.6 6.2 12 4z"/>'),
   local: s('<path d="M12 3.5 19.5 7.7v8.6L12 20.5l-7.5-4.2V7.7z"/><path d="M12 11.9 4.5 7.7M12 11.9l7.5-4.2M12 11.9v8.6"/>'),
-  guides: s('<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M9.2 5v14M14.8 5v14M3.5 9.7h17M3.5 14.3h17" opacity=".7"/>'),
+  chip: s('<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" rx=".5"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/>'),  guides: s('<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M9.2 5v14M14.8 5v14M3.5 9.7h17M3.5 14.3h17" opacity=".7"/>'),
 } as const;
 
 export type GlyphName = keyof typeof GLYPHS;

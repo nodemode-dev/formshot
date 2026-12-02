@@ -15,6 +15,7 @@ export interface RenderInfo {
   backend: string;
   resolutionScale: number | null;
   converged: number | null;
+  note: string;
 }
 
 export const STREAMED_KIND = 'streamed';
@@ -57,7 +58,7 @@ function fraction(v: unknown): number | null {
 
 export class RenderLoop implements ViewportEngine {
   readonly kind = STREAMED_KIND;
-  info: RenderInfo = { state: 'idle', samples: 0, target: 0, width: 0, height: 0, message: '', regime: null, device: '', backend: '', resolutionScale: null, converged: null };
+  info: RenderInfo = { state: 'idle', samples: 0, target: 0, width: 0, height: 0, message: '', regime: null, device: '', backend: '', resolutionScale: null, converged: null, note: '' };
   frameUrl: string | null = null;
   frameBlob: Blob | null = null;
   options: () => Record<string, unknown> = () => ({});
@@ -97,7 +98,7 @@ export class RenderLoop implements ViewportEngine {
     const i = this.info;
     return {
       kind: this.kind, state: i.state, regime: i.regime, samples: i.samples, target: i.target, device: i.device, backend: i.backend,
-      resolutionScale: i.resolutionScale, converged: i.converged, message: i.message,
+      resolutionScale: i.resolutionScale, converged: i.converged, message: i.message, note: i.note,
     };
   }
 
@@ -237,7 +238,7 @@ export class RenderLoop implements ViewportEngine {
     this.set({
       state: next, samples, target, width, height, message: '', regime: r,
       device: text(o.device_name, o.device), backend: text(o.backend), resolutionScale: scale,
-      converged: fraction(o.converged ?? o.converged_fraction ?? o.convergence),
+      converged: fraction(o.converged ?? o.converged_fraction ?? o.convergence), note: text(o.note),
     });
   }
 
@@ -302,7 +303,7 @@ export class RenderLoop implements ViewportEngine {
     const next = { ...this.info, ...patch };
     const a = this.info;
     if (a.state === next.state && a.samples === next.samples && a.target === next.target && a.width === next.width && a.height === next.height && a.message === next.message
-      && a.regime === next.regime && a.device === next.device && a.backend === next.backend && a.resolutionScale === next.resolutionScale && a.converged === next.converged) return;
+      && a.regime === next.regime && a.device === next.device && a.backend === next.backend && a.resolutionScale === next.resolutionScale && a.converged === next.converged && a.note === next.note) return;
     this.info = next;
     for (const fn of this.changeFns) fn();
   }

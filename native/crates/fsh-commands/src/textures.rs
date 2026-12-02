@@ -224,6 +224,13 @@ pub(crate) fn embed_command_path(st: &mut State, name: &str, args: &mut Value) -
     }
 }
 
+/// The images of a texture list other than the renderer's (a material preview's) from the session's cache, which keeps
+/// the renderer's images.
+pub(crate) fn lookup(st: &mut State, list: &[RenderTexture]) -> TextureSet {
+    let b = base(st);
+    st.textures.cache.lookup(list, &st.kept, b.as_deref()).set
+}
+
 /// The set for a new renderer or a still of `snap` (remembered as what the renderer has); `None` without textures.
 pub(crate) fn for_snapshot(st: &mut State, snap: &RenderSnapshot, warnings: &mut Vec<String>) -> Option<TextureSet> {
     let b = base(st);

@@ -205,10 +205,18 @@ fn png(size: u32, rgba: &[u8]) -> Result<String> {
     Ok(base64(&fsh_io::write_png_rgba8(size, size, rgba)?))
 }
 
-fn preview(st: &State, args: &Value) -> Result<Value> {
+fn preview(st: &mut State, args: &Value) -> Result<Value> {
     let (key, m) = material(st, args)?;
+    let m = m.clone();
     let size = get_u32(args, "size")?.unwrap_or(128).clamp(PREVIEW_MIN, PREVIEW_MAX);
-    let maps = bake_preview(m, st.editor.document().textures(), size, &NoTextures)?;
+    let list = {
+        let mut table = TextureTable::new(st.editor.document().textures());
+        compile_material(&m, &mut table)?;
+        table.list
+    };
+    let set = crate::textures::lookup(st, &list);
+    let sampler: &dyn fsh_scene::fsh_materials::TextureSampler = if list.is_empty() { &NoTextures } else { &set };
+    let maps = bake_preview(&m, st.editor.document().textures(), size, sampler)?;
     let b = &maps.program.base;
     let lin = b.base_color.to_linear_srgb();
     Ok(json!({

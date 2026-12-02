@@ -93,14 +93,24 @@ fn file_name(uri: &str) -> String {
 enum Outcome {
     Embed(String),
     Keep,
+    Missing(String),
     Drop,
+}
+
+/// Where a relative reference that could not be found was expected: inside `folder`, never above it.
+fn expected_at(folder: Option<&Path>, uri: &str) -> Option<String> {
+    let rel = uri.replace('\\', "/");
+    let p = Path::new(&rel);
+    let plain = p.is_relative() && !rel.contains(':') && p.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
+    plain.then(|| folder.map(|f| f.join(p).to_string_lossy().into_owned())).flatten()
 }
 
 /// Turns every texture of `raw` into an embedded project member (`fshot:textures/<sha256>.<ext>`) where it can:
 /// images inside the file and image files beside it that the engine decodes and that hold at most 256 MiB. Larger
-/// files keep their path, files that cannot be found keep their reference (the slot shows its fallback), and
-/// images in formats the engine does not read are dropped with their slots.
-pub(crate) fn embed(raw: &mut RawScene, watch: &Watch) -> Embeds {
+/// files keep their path, files that cannot be found keep their reference (made absolute in `folder`, the model's
+/// folder, so the slot can be pointed at the file later; the slot shows its fallback meanwhile), and images in
+/// formats the engine does not read are dropped with their slots.
+pub(crate) fn embed(raw: &mut RawScene, folder: Option<&Path>, watch: &Watch) -> Embeds {
     let mut out = Embeds::default();
     let mut done: BTreeMap<String, Outcome> = BTreeMap::new();
     for i in 0..raw.textures.len() {
@@ -112,11 +122,11 @@ pub(crate) fn embed(raw: &mut RawScene, watch: &Watch) -> Embeds {
             continue;
         }
         if !done.contains_key(&uri) {
-            let outcome = resolve(raw, &uri, &mut out);
+            let outcome = resolve(raw, &uri, folder, &mut out);
             done.insert(uri.clone(), outcome);
         }
         match &done[&uri] {
-            Outcome::Embed(path) => raw.textures[i].uri = path.clone(),
+            Outcome::Embed(path) | Outcome::Missing(path) => raw.textures[i].uri = path.clone(),
             Outcome::Keep => {}
             Outcome::Drop => raw.textures[i].uri = String::new(),
         }
@@ -125,7 +135,7 @@ pub(crate) fn embed(raw: &mut RawScene, watch: &Watch) -> Embeds {
     out
 }
 
-fn resolve(raw: &RawScene, uri: &str, out: &mut Embeds) -> Outcome {
+fn resolve(raw: &RawScene, uri: &str, folder: Option<&Path>, out: &mut Embeds) -> Outcome {
     let (name, bytes) = if uri.starts_with(EMBEDDED_PREFIX) {
         let Some(img) = raw.image_of(uri) else {
             out.skipped.push(json!({"name": uri, "reason": "the image is not in the file"}));
@@ -142,8 +152,16 @@ fn resolve(raw: &RawScene, uri: &str, out: &mut Embeds) -> Outcome {
         let len = match std::fs::metadata(path) {
             Ok(m) if path.is_absolute() && m.is_file() => m.len(),
             _ => {
-                out.missing.push(json!({"name": file_name(uri), "path": uri}));
-                return Outcome::Keep;
+                return match expected_at(folder, uri) {
+                    Some(abs) => {
+                        out.missing.push(json!({"name": file_name(uri), "path": abs}));
+                        Outcome::Missing(abs)
+                    }
+                    None => {
+                        out.missing.push(json!({"name": file_name(uri), "path": uri}));
+                        Outcome::Keep
+                    }
+                };
             }
         };
         if len > MAX_EMBED_TEXTURE_BYTES as u64 {

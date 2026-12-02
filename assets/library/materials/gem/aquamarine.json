@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/aquamarine",
+  "name": "Aquamarine",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.58,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 70.9,
+    "transmission_color": [0.3989, 0.5757, 0.7192],
+    "transmission_depth": 0.005
+  },
+  "tags": ["crystal", "transparent", "dispersion", "blue", "tinted", "jewellery"],
+  "source": {
+    "kind": "published",
+    "reference": "Museum of Fine Arts Boston, CAMEO: Conservation and Art Materials Encyclopedia Online, Properties of Gemstones table; LibreTexts Geosciences, Gemology, Emerald: dispersion 0.014",
+    "urls": ["https://cameo.mfa.org/wiki/Gemstone", "https://geo.libretexts.org/Bookshelves/Geology/Gemology/16%3A_Gemstones/16.04%3A_Beryl/16.4.03%3A_Emerald"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.58: the mid value of beryl's ordinary index 1.574 to 1.586 (CAMEO); beryl dispersion 0.014 (LibreTexts Gemology). The Abbe number 70.9 is converted from the published B-G dispersion 0.014 (nG - nB) with nF - nC = 0.5845 (nG - nB), Cauchy's two-term relation. transmission_color authored as sRGB #8ccbe0, the sea blue of iron in beryl, through 0.005 m.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

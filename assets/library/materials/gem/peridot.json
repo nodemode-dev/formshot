@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/peridot",
+  "name": "Peridot",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.67,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 57.3,
+    "transmission_color": [0.3782, 0.506, 0.0846],
+    "transmission_depth": 0.005
+  },
+  "tags": ["crystal", "transparent", "dispersion", "green", "tinted", "jewellery"],
+  "source": {
+    "kind": "published",
+    "reference": "Museum of Fine Arts Boston, CAMEO: Conservation and Art Materials Encyclopedia Online, Properties of Gemstones table",
+    "urls": ["https://cameo.mfa.org/wiki/Gemstone"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.67: the mid value of the beta index 1.652 to 1.698 (CAMEO). The Abbe number 57.3 is converted from the published B-G dispersion 0.02 (nG - nB) with nF - nC = 0.5845 (nG - nB), Cauchy's two-term relation. transmission_color authored as sRGB #9ac02a, olive green of iron in olivine, through 0.005 m.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

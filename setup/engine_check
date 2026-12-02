@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+command -v cargo >/dev/null 2>&1 || fsh_die "cargo not found; install Rust from https://rustup.rs"
+cd "$FSH_ROOT/native"
+cargo check --workspace --all-targets
+if cargo clippy --version >/dev/null 2>&1; then cargo clippy --workspace --all-targets -- -D warnings; fi
+fsh_say "engine check clean"

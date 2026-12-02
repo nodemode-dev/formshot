@@ -20,10 +20,18 @@ Usage:
       --denoise        run the denoiser on the result
       --environment E  studio or sky
       --transparent    transparent background (straight alpha)
-      --device D       cpu (default) or gpu
+      --device D       cpu (default), gpu (the best adapter) or gpu:<n> from devices; a GPU that cannot
+                       render this scene falls back to the CPU and the output says why
   formshot-engine info <file>                     what a model or .fshot project holds
   formshot-engine convert <input> <output.fshot|.glb>
-  formshot-engine devices [--json]                render engines this build offers
+  formshot-engine devices [--json]                the CPU and every GPU adapter on this machine
+  formshot-engine bench [options]                 time each device to a fixed sample count on the sample scene
+      --samples N      samples per pixel (default 16)
+      --width W        image width (default 320)
+      --height H       image height (default 240)
+      --threads T      CPU worker threads, 0 for every core (default 0)
+      --json           the table as JSON
+      FORMSHOT_GPU_FEATURES=allow lets the GPU engine draw scenes it lists only feature refusals for
   formshot-engine catalogue                       every command as JSON
   formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\"} or {\"id\",\"error\"}
       --journal DIR    keep a crash journal in a session folder under DIR (default: $FORMSHOT_JOURNAL_DIR, else none)
@@ -32,7 +40,6 @@ Usage:
 ";
 
 const JOURNAL_ENV: &str = "FORMSHOT_JOURNAL_DIR";
-const GPU_LATER: &str = "the GPU path tracer arrives in the next step of this version";
 
 enum Failure {
     Usage(String),
@@ -160,17 +167,8 @@ fn render(args: &[String]) -> Outcome {
     };
     let threads: usize = p.number("threads")?.unwrap_or(0);
     let engine = Engine::with_options(EngineOptions { threaded: false, threads });
-    match p.value("device").unwrap_or("cpu") {
-        "cpu" => {}
-        "gpu" => {
-            let reply = run(&engine, "render.set_device", json!({"id": "gpu"}))?;
-            if reply["device"] != "gpu" && !reply["device"].as_str().unwrap_or("").starts_with("gpu:") {
-                return Err(Failure::Run(format!("--device gpu: {GPU_LATER}; render with --device cpu meanwhile")));
-            }
-        }
-        other => return Err(Failure::Usage(format!("--device must be cpu or gpu, got \"{other}\""))),
-    }
     load(&engine, input)?;
+    let selected = select_device(&engine, p.value("device").unwrap_or("cpu"))?;
     if let Some(env) = p.value("environment") {
         match env {
             "studio" | "sky" => {
@@ -203,6 +201,10 @@ fn render(args: &[String]) -> Outcome {
     for w in &report.warnings {
         eprintln!("formshot-engine: warning: {w}");
     }
+    println!("device: {} ({})", report.device, report.backend);
+    if let Some(n) = report.note.as_ref().or(selected.as_ref()) {
+        println!("note: {n}");
+    }
     println!(
         "{} {}x{} {} samples in {:.2} s (scene build {:.2} s), {} rays, {:.2} Mrays/s, {}{} bytes",
         report.path.display(),
@@ -219,6 +221,16 @@ fn render(args: &[String]) -> Outcome {
     Ok(())
 }
 
+/// Selects `cpu`, `gpu` (the best adapter) or `gpu:<n>` for the session; the engine falls back to the CPU with a
+/// note when a GPU cannot render, and the still's report says which device drew it.
+fn select_device(engine: &Engine, id: &str) -> Result<Option<String>, Failure> {
+    if id != "cpu" && id != "gpu" && !id.strip_prefix("gpu:").is_some_and(|n| n.parse::<usize>().is_ok()) {
+        return Err(Failure::Usage(format!("--device must be cpu, gpu or gpu:<n>, got \"{id}\"")));
+    }
+    let reply = run(engine, "render.set_device", json!({"id": id}))?;
+    Ok(reply["note"].as_str().map(str::to_string))
+}
+
 fn devices(args: &[String]) -> Outcome {
     let p = parse(args, &["json"])?;
     if let Some(extra) = p.positional.first() {
@@ -231,21 +243,22 @@ fn devices(args: &[String]) -> Outcome {
         return Ok(());
     }
     let current = reply["current"].as_str().unwrap_or("");
+    println!("  {:<7} {:<4} {:<8} {:<9} name", "id", "kind", "backend", "rayquery");
     for d in reply["devices"].as_array().into_iter().flatten() {
         let id = d["id"].as_str().unwrap_or("");
         println!(
-            "{} {:<8} {:<4} {:<8} {}{}{}",
+            "{} {:<7} {:<4} {:<8} {:<9} {}{}",
             if id == current { "*" } else { " " },
             id,
             d["kind"].as_str().unwrap_or(""),
             d["backend"].as_str().unwrap_or(""),
+            if d["ray_query"] == true { "yes" } else { "no" },
             d["name"].as_str().unwrap_or(""),
-            if d["ray_query"] == true { ", ray queries" } else { "" },
             if d["available"] == true { String::new() } else { format!(" (unavailable: {})", d["reason"].as_str().unwrap_or("refused")) },
         );
     }
     if !reply["devices"].as_array().into_iter().flatten().any(|d| d["kind"] == "gpu") {
-        println!("  gpu      none yet: {GPU_LATER}");
+        println!("  no GPU adapter found: the CPU path tracer renders");
     }
     Ok(())
 }

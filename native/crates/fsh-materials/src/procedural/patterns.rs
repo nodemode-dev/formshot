@@ -1,5 +1,5 @@
-use super::common::{aa, footprint, lerp, mix3, mode, num, position, seed_of, splat, V4};
-use super::noise::{fractal, Fractal};
+use super::common::{aa, coord, footprint, lerp, mix3, mode, num, octave_seed, position, seed_of, splat, V4};
+use super::noise::{fractal, perlin, Fractal};
 use std::f32::consts::TAU;
 
 const CHECKER_OFFSET: f32 = 1.0e-4;
@@ -52,6 +52,26 @@ pub(super) fn wave(output: u32, at: impl Fn(usize) -> V4) -> V4 {
         _ => 0.5 - 0.5 * (TAU * fr).cos(),
     };
     grey(output, lerp(0.5, y, aa(fw * (1.0 + distortion.abs()))), 1)
+}
+
+const FINE_ACROSS: f32 = 3.1;
+const FINE_ALONG: f32 = 0.6;
+
+pub(super) fn brushed(at: impl Fn(usize) -> V4) -> V4 {
+    let v = at(0);
+    let lines = num(at(1)[0]).abs();
+    let length = num(at(2)[0]).abs().max(1.0e-6);
+    let strength = num(at(3)[0]);
+    let seed = seed_of(at(4)[0]);
+    let w = footprint(v);
+    let (x, y, z) = (coord(v[0]), coord(v[1]), coord(v[2]));
+    let qa = [coord(x / length), coord(y * lines), coord(z * lines)];
+    let a = perlin(qa, seed) * aa((w * lines).max(w / length));
+    let fine = lines * FINE_ACROSS;
+    let short = length * FINE_ALONG;
+    let qb = [coord(x / short), coord(y * fine), coord(z * fine)];
+    let b = perlin(qb, octave_seed(seed, 1)) * aa((w * fine).max(w / short));
+    splat((0.5 + strength * (0.6 * a + 0.4 * b)).clamp(0.0, 1.0))
 }
 
 pub(super) fn gradient(output: u32, at: impl Fn(usize) -> V4) -> V4 {

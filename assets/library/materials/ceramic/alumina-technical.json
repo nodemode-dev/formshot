@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "ceramic/alumina-technical",
+  "name": "Alumina ceramic, technical",
+  "category": "Ceramic",
+  "type": "ceramic",
+  "params": {
+    "base_color": [0.8871, 0.88, 0.8305],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.3,
+    "specular_roughness": 0.3,
+    "specular_ior": 1.7682,
+    "coat_weight": 0.0
+  },
+  "tags": ["ceramic", "satin", "white", "opaque", "industrial"],
+  "source": {
+    "kind": "published",
+    "reference": "I. H. Malitson. Refraction and dispersion of synthetic sapphire. J. Opt. Soc. Am. 52, 1377-1379 (1962); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Al2O3/nk/Malitson.yml"],
+    "notes": "Sintered aluminium oxide, as in insulators and wear parts. specular_ior 1.7682 is the measured ordinary index of sapphire (Al2O3) at 587.6 nm. Colour sRGB #f3f1ea and roughness 0.3 (ground finish) authored.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

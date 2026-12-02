@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "rubber/black-rubber-matte",
+  "name": "Black rubber, matte",
+  "category": "Rubber",
+  "type": "rubber",
+  "params": {
+    "base_color": [0.006, 0.006, 0.006],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.7,
+    "specular_ior": 1.52,
+    "coat_weight": 0.0
+  },
+  "tags": ["elastomer", "matte", "black", "opaque", "industrial"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Moulded black rubber with a dull bloom. base_color authored as sRGB #121212; specular roughness 0.7 and diffuse roughness 0.5 authored. specular_ior 1.52 authored: the commonly quoted index of natural rubber (cis-polyisoprene) and of carbon-black filled compounds' binder.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

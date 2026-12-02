@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "rubber/nitrile-blue",
+  "name": "Nitrile rubber, blue",
+  "category": "Rubber",
+  "type": "rubber",
+  "params": {
+    "base_color": [0.1098, 0.1571, 0.5669],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.5,
+    "specular_ior": 1.52,
+    "coat_weight": 0.0
+  },
+  "tags": ["elastomer", "matte", "blue", "opaque", "industrial"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Blue-dyed nitrile, as in gloves and O-rings. base_color authored as sRGB #3a6fd0; specular roughness 0.5 and diffuse roughness 0.5 authored. specular_ior 1.52 authored: the commonly quoted index of natural rubber (cis-polyisoprene) and of carbon-black filled compounds' binder.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

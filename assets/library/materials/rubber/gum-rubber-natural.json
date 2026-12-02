@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "rubber/gum-rubber-natural",
+  "name": "Gum rubber, natural",
+  "category": "Rubber",
+  "type": "rubber",
+  "params": {
+    "base_color": [0.3872, 0.2679, 0.1007],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.5,
+    "specular_ior": 1.52,
+    "coat_weight": 0.0
+  },
+  "tags": ["elastomer", "matte", "brown", "opaque", "apparel"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Unfilled natural crepe or gum rubber, as on shoe soles. base_color authored as sRGB #b98a4c; specular roughness 0.5 and diffuse roughness 0.5 authored. specular_ior 1.52 authored: the commonly quoted index of natural rubber (cis-polyisoprene) and of carbon-black filled compounds' binder.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -2,6 +2,7 @@ use crate::compile::{compile_material, TextureTable};
 use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
 use crate::graph::MaterialGraph;
+use crate::labels::{check_label_fields, Label, MaterialLabelAdd, MaterialLabelMove, MaterialLabelRef, MaterialLabelSet};
 use crate::material::{Material, SurfaceParams, TextureRef, TextureRole};
 use crate::slots::{MapProjection, MaterialInput, TextureSlot};
 use crate::types::material_type;
@@ -684,6 +685,10 @@ commands! {
     MaterialSetSlot(MaterialSetSlot) = "material.set_slot", Region, "Drive a material input with an image texture (an existing texture or a new path); give only the slot fields to change.";
     MaterialClearSlot(MaterialClearSlot) = "material.clear_slot", Region, "Remove the texture slot of a material input; the constant applies again.";
     MaterialSetGraph(MaterialSetGraph) = "material.set_graph", Region, "Replace a material's node graph, or remove it with null.";
+    MaterialLabelAdd(MaterialLabelAdd) = "material.label_add", Region, "Add a label (an image projected onto the parts wearing the material), optionally adding its image file in the same step; answers the new label id.";
+    MaterialLabelSet(MaterialLabelSet) = "material.label_set", Region, "Change a label; give only the fields to change (path replaces its image with a new texture).";
+    MaterialLabelRemove(MaterialLabelRef) = "material.label_remove", Region, "Remove a label from a material.";
+    MaterialLabelMove(MaterialLabelMove) = "material.label_move", Region, "Move a label within its material's list; later labels print over earlier ones.";
     MaterialAssign(MaterialAssign) = "material.assign", Region, "Assign a material to every part in the given nodes' subtrees.";
     MaterialRename(MaterialRename) = "material.rename", None, "Rename a material.";
     MaterialRemove(MaterialRef) = "material.remove", Region, "Remove a material; parts wearing it fall back to the default material.";
@@ -909,6 +914,7 @@ impl Command {
             Command::SetPivot(a) => k(a.id.raw()),
             Command::MaterialSetParams(a) => k(a.key.raw()),
             Command::MaterialSetSlot(a) if a.path.is_none() => k(a.key.raw() << 5 | a.input as u64),
+            Command::MaterialLabelSet(a) if a.path.is_none() => k(a.key.raw() << 24 | (a.id as u64 & 0xff_ffff)),
             Command::CameraSet(a) => k(a.index as u64),
             Command::EnvironmentSet(_) | Command::GroundSet(_) | Command::ImageSetStyle(_) | Command::RenderSetSettings(_) => k(0),
             _ => None,
@@ -949,6 +955,7 @@ impl Command {
                     let mut m = t.material(Some(&cur.name));
                     m.textures = cur.textures.clone();
                     m.slots = cur.slots.clone();
+                    m.labels = cur.labels.clone();
                     a.preset = Some(Box::new(m));
                 }
             }
@@ -969,6 +976,8 @@ impl Command {
                 }
                 a.slot = full_value(&slot)?;
             }
+            Command::MaterialLabelAdd(a) => resolve_label_add(doc, a)?,
+            Command::MaterialLabelSet(a) => resolve_label_set(doc, a)?,
             Command::TextureAdd(a) => a.key = Some(fresh(doc, a.key)?),
             Command::Duplicate(a) => {
                 let tops = top_level(doc, &a.ids)?;
@@ -1275,6 +1284,10 @@ impl Command {
                 tx.material_mut(a.key)?.graph = m.graph;
                 Ok(Applied::at(material_level(tx.doc, a.key)))
             }
+            Command::MaterialLabelAdd(a) => apply_label_add(tx, a),
+            Command::MaterialLabelSet(a) => apply_label_set(tx, a),
+            Command::MaterialLabelRemove(a) => apply_label_remove(tx, a),
+            Command::MaterialLabelMove(a) => apply_label_move(tx, a),
             Command::MaterialAssign(a) => {
                 if let Some(m) = a.material {
                     if tx.doc.material(m).is_none() {
@@ -1496,6 +1509,120 @@ fn apply_duplicate(tx: &mut Tx, a: &Duplicate) -> Result<Applied> {
         created.push(new_top.raw());
     }
     Ok(Applied { level: ChangeLevel::Full, created })
+}
+
+fn no_label(id: u32) -> SceneError {
+    SceneError::value("id", format!("the material has no label {id}"))
+}
+
+fn label_of(v: &Value) -> Result<Label> {
+    serde_json::from_value(v.clone()).map_err(|e| SceneError::InvalidArguments(format!("label: {e}")))
+}
+
+fn resolve_label_texture(doc: &mut Document, path: &Option<String>, key: &mut Option<TextureKey>, label: &mut Label) -> Result<()> {
+    *key = match path {
+        Some(_) => Some(fresh(doc, *key)?),
+        None => None,
+    };
+    if let Some(k) = *key {
+        label.texture = Some(k);
+    }
+    Ok(())
+}
+
+fn resolve_label_add(doc: &mut Document, a: &mut MaterialLabelAdd) -> Result<()> {
+    let m = doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?;
+    let next = m.labels.iter().map(|l| l.id).max().unwrap_or(0) + 1;
+    check_label_fields(&a.label)?;
+    let mut label: Label = if a.label.is_null() { Label::default() } else { patched(&Label::default(), &a.label)? };
+    if label.id == 0 {
+        label.id = next;
+    }
+    resolve_label_texture(doc, &a.path, &mut a.texture_key, &mut label)?;
+    a.label = full_value(&label)?;
+    Ok(())
+}
+
+fn resolve_label_set(doc: &mut Document, a: &mut MaterialLabelSet) -> Result<()> {
+    let m = doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?;
+    let cur = m.labels.iter().find(|l| l.id == a.id).cloned().ok_or_else(|| no_label(a.id))?;
+    check_label_fields(&a.label)?;
+    let mut label: Label = if a.label.is_null() { cur } else { patched(&cur, &a.label)? };
+    label.id = a.id;
+    resolve_label_texture(doc, &a.path, &mut a.texture_key, &mut label)?;
+    a.label = full_value(&label)?;
+    Ok(())
+}
+
+fn add_label_texture(tx: &mut Tx, material: MaterialKey, path: &Option<String>, key: Option<TextureKey>, colour_space: &Option<String>) -> Result<Vec<u64>> {
+    let Some(path) = path else { return Ok(Vec::new()) };
+    let key = key.ok_or_else(unresolved)?;
+    if !key.is_some() || tx.doc.textures().contains_key(&key) {
+        return Err(SceneError::KeyNotFresh(key.raw()));
+    }
+    let texture = TextureRef { path: path.clone(), role: TextureRole::BaseColour, uv_set: 0, colour_space: colour_space.clone() };
+    texture.validate()?;
+    tx.doc.observe(key.raw());
+    tx.set_texture(key, Some(texture));
+    tx.material_mut(material)?.textures.push(key);
+    Ok(vec![key.raw()])
+}
+
+fn check_label(doc: &Document, label: &Label) -> Result<()> {
+    label.validate()?;
+    match label.texture {
+        Some(t) if !doc.textures().contains_key(&t) => Err(SceneError::UnknownTexture(t)),
+        _ => Ok(()),
+    }
+}
+
+fn label_index(doc: &Document, key: MaterialKey, id: u32) -> Result<usize> {
+    let m = doc.material(key).ok_or(SceneError::UnknownMaterial(key))?;
+    m.labels.iter().position(|l| l.id == id).ok_or_else(|| no_label(id))
+}
+
+fn apply_label_add(tx: &mut Tx, a: &MaterialLabelAdd) -> Result<Applied> {
+    let label = label_of(&a.label)?;
+    let m = tx.doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?;
+    if label.id == 0 || m.labels.iter().any(|l| l.id == label.id) {
+        return Err(SceneError::value("label.id", format!("{} is zero or already used in this material", label.id)));
+    }
+    let made = add_label_texture(tx, a.key, &a.path, a.texture_key, &a.colour_space)?;
+    check_label(tx.doc, &label)?;
+    let id = label.id;
+    let labels = &mut tx.material_mut(a.key)?.labels;
+    let at = a.index.unwrap_or(labels.len()).min(labels.len());
+    labels.insert(at, label);
+    let mut created = vec![id as u64];
+    created.extend(made);
+    Ok(Applied { level: material_level(tx.doc, a.key), created })
+}
+
+fn apply_label_set(tx: &mut Tx, a: &MaterialLabelSet) -> Result<Applied> {
+    let label = label_of(&a.label)?;
+    if label.id != a.id {
+        return Err(SceneError::value("label.id", "cannot change a label's id"));
+    }
+    let i = label_index(tx.doc, a.key, a.id)?;
+    let created = add_label_texture(tx, a.key, &a.path, a.texture_key, &a.colour_space)?;
+    check_label(tx.doc, &label)?;
+    tx.material_mut(a.key)?.labels[i] = label;
+    Ok(Applied { level: material_level(tx.doc, a.key), created })
+}
+
+fn apply_label_remove(tx: &mut Tx, a: &MaterialLabelRef) -> Result<Applied> {
+    let i = label_index(tx.doc, a.key, a.id)?;
+    tx.material_mut(a.key)?.labels.remove(i);
+    Ok(Applied::at(material_level(tx.doc, a.key)))
+}
+
+fn apply_label_move(tx: &mut Tx, a: &MaterialLabelMove) -> Result<Applied> {
+    let i = label_index(tx.doc, a.key, a.id)?;
+    let labels = &mut tx.material_mut(a.key)?.labels;
+    let label = labels.remove(i);
+    let at = a.index.min(labels.len());
+    labels.insert(at, label);
+    Ok(Applied::at(material_level(tx.doc, a.key)))
 }
 
 fn resolve_import(doc: &mut Document, p: &mut ImportPayload) -> Result<()> {

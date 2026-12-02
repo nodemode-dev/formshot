@@ -1,8 +1,9 @@
 use crate::error::{Result, SceneError};
 use crate::ser;
-use fsh_core::{TextureKey, Vec3};
+use fsh_core::{MaterialKey, TextureKey, Vec3};
 use fsh_materials::ColourSpace;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// An image projected onto the parts wearing a material (a decal), placed in the object space of those parts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -61,6 +62,20 @@ impl Default for Label {
             metalness: None,
         }
     }
+}
+
+/// Every field a label's JSON holds.
+pub const LABEL_FIELDS: [&str; 15] = [
+    "id", "name", "texture", "colour_space", "origin", "normal", "up", "size", "rotation", "depth", "opacity", "two_sided",
+    "visible", "roughness", "metalness",
+];
+
+/// Refuses a partial label naming a field labels do not have (command arguments; files keep unknown fields).
+pub fn check_label_fields(partial: &Value) -> Result<()> {
+    if let Some(k) = partial.as_object().and_then(|o| o.keys().find(|k| !LABEL_FIELDS.contains(&k.as_str()))) {
+        return Err(SceneError::value("label", format!("labels have no field \"{k}\"")));
+    }
+    Ok(())
 }
 
 fn v3(a: [f32; 3]) -> Vec3 {
@@ -124,6 +139,77 @@ impl Label {
         let o = self.origin;
         [o[0], o[1], o[2], r.x, r.y, r.z, u.x, u.y, u.z, n.x, n.y, n.z]
     }
+}
+
+/// `material.label_add` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialLabelAdd {
+    /// Material.
+    #[serde(alias = "material", with = "ser::key")]
+    pub key: MaterialKey,
+    /// Partial label over the defaults (stored in history as the full label with its id).
+    #[serde(default)]
+    pub label: Value,
+    /// Position in the list; last when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+    /// Image file to add as a new texture for the label in the same step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Colour-space hint for the new texture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour_space: Option<String>,
+    /// Key of the new texture; allocated when `path` is given.
+    #[serde(default, with = "ser::key_opt", skip_serializing_if = "Option::is_none")]
+    pub texture_key: Option<TextureKey>,
+}
+
+/// `material.label_set` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialLabelSet {
+    /// Material.
+    #[serde(alias = "material", with = "ser::key")]
+    pub key: MaterialKey,
+    /// Label id.
+    pub id: u32,
+    /// Partial label merged onto the current one (stored in history as the full label).
+    #[serde(default)]
+    pub label: Value,
+    /// Image file to add as a new texture and use for the label in the same step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Colour-space hint for the new texture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour_space: Option<String>,
+    /// Key of the new texture; allocated when `path` is given.
+    #[serde(default, with = "ser::key_opt", skip_serializing_if = "Option::is_none")]
+    pub texture_key: Option<TextureKey>,
+}
+
+/// `material.label_remove` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialLabelRef {
+    /// Material.
+    #[serde(alias = "material", with = "ser::key")]
+    pub key: MaterialKey,
+    /// Label id.
+    pub id: u32,
+}
+
+/// `material.label_move` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialLabelMove {
+    /// Material.
+    #[serde(alias = "material", with = "ser::key")]
+    pub key: MaterialKey,
+    /// Label id.
+    pub id: u32,
+    /// New position in the list (clamped to the end); later labels draw over earlier ones.
+    pub index: usize,
 }
 
 /// Checks a material's label list: each label, and ids non-zero and unique.

@@ -1,0 +1,102 @@
+use fsh_materials::{srgb8_table, Texels, TextureImage, TextureSet};
+
+use crate::layout::NONE;
+
+/// Floats of the directory header: image count, LUT offset, two zero words.
+pub const TEXTURE_HEADER: usize = 4;
+/// Floats per image record: levels, colour space, storage, first level record offset.
+pub const TEXTURE_RECORD: usize = 4;
+/// Floats per level record: width, height, texel offset high 16 bits, low 16 bits.
+pub const LEVEL_RECORD: usize = 4;
+/// Floats of the sRGB decode table.
+pub const SRGB_LUT: usize = 256;
+/// `storage` word: four 8-bit channels in two floats per texel (`r + 256 g`, `b + 256 a`).
+pub const STORAGE_RGBA8: u32 = 0;
+/// `storage` word: four floats per texel.
+pub const STORAGE_RGBAF32: u32 = 1;
+
+fn level_ok(w: u32, h: u32, texels: &Texels) -> bool {
+    let n = w as usize * h as usize * 4;
+    w > 0
+        && h > 0
+        && match texels {
+            Texels::Rgba8(v) => v.len() == n,
+            Texels::RgbaF32(v) => v.len() == n,
+        }
+}
+
+fn usable(img: &TextureImage) -> bool {
+    let Some(first) = img.levels.first() else { return false };
+    let rgba8 = matches!(first.texels, Texels::Rgba8(_));
+    img.levels.iter().all(|l| level_ok(l.width, l.height, &l.texels) && matches!(l.texels, Texels::Rgba8(_)) == rgba8)
+}
+
+/// Floats the texture block of `set` takes in `tables` (0 when there is nothing to pack).
+pub fn block_len(set: Option<&TextureSet>) -> usize {
+    let Some(set) = set.filter(|s| !s.images.is_empty()) else { return 0 };
+    let mut n = TEXTURE_HEADER + TEXTURE_RECORD * set.images.len() + SRGB_LUT;
+    for img in set.images.iter().flatten().filter(|i| usable(i)) {
+        n += LEVEL_RECORD * img.levels.len();
+        for l in &img.levels {
+            let texels = l.width as usize * l.height as usize;
+            n += match l.texels {
+                Texels::Rgba8(_) => 2 * texels,
+                Texels::RgbaF32(_) => 4 * texels,
+            };
+        }
+    }
+    n
+}
+
+/// Appends the texture block of `set` to `tables` and returns the float offset of its directory (`NONE` when there is
+/// nothing to pack). Every offset inside the block is relative to the directory, so the words stay exact floats
+/// however far into `tables` the block starts. An image that is missing or malformed gets zero levels and samples its
+/// fallback.
+pub fn append(set: Option<&TextureSet>, tables: &mut Vec<f32>) -> u32 {
+    let Some(set) = set.filter(|s| !s.images.is_empty()) else { return NONE };
+    let dir = tables.len();
+    tables.reserve(block_len(Some(set)));
+    let count = set.images.len();
+    let images: Vec<Option<&TextureImage>> = set.images.iter().map(|i| i.as_deref().filter(|i| usable(i))).collect();
+    let level_records: usize = images.iter().flatten().map(|i| i.levels.len()).sum();
+    let lut = TEXTURE_HEADER + TEXTURE_RECORD * count + LEVEL_RECORD * level_records;
+    tables.extend_from_slice(&[count as f32, lut as f32, 0.0, 0.0]);
+    let mut level_at = TEXTURE_HEADER + TEXTURE_RECORD * count;
+    for img in &images {
+        match img {
+            Some(i) => {
+                let storage = if matches!(i.levels[0].texels, Texels::Rgba8(_)) { STORAGE_RGBA8 } else { STORAGE_RGBAF32 };
+                tables.extend_from_slice(&[i.levels.len() as f32, i.colour_space.code() as f32, storage as f32, level_at as f32]);
+                level_at += LEVEL_RECORD * i.levels.len();
+            }
+            None => tables.extend_from_slice(&[0.0; TEXTURE_RECORD]),
+        }
+    }
+    let mut texel_at = lut + SRGB_LUT;
+    for i in images.iter().flatten() {
+        for l in &i.levels {
+            let at = texel_at as u64;
+            tables.extend_from_slice(&[l.width as f32, l.height as f32, (at >> 16) as f32, (at & 0xffff) as f32]);
+            let texels = l.width as usize * l.height as usize;
+            texel_at += match l.texels {
+                Texels::Rgba8(_) => 2 * texels,
+                Texels::RgbaF32(_) => 4 * texels,
+            };
+        }
+    }
+    tables.extend_from_slice(srgb8_table());
+    for i in images.iter().flatten() {
+        for l in &i.levels {
+            match &l.texels {
+                Texels::Rgba8(v) => {
+                    for t in v.as_chunks::<4>().0 {
+                        tables.push(t[0] as f32 + 256.0 * t[1] as f32);
+                        tables.push(t[2] as f32 + 256.0 * t[3] as f32);
+                    }
+                }
+                Texels::RgbaF32(v) => tables.extend_from_slice(v),
+            }
+        }
+    }
+    dir as u32
+}

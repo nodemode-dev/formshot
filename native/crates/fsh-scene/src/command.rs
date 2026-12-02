@@ -432,7 +432,7 @@ pub struct MaterialCreate {
     pub key: Option<MaterialKey>,
     /// Material.
     #[serde(default)]
-    pub material: Material,
+    pub material: Box<Material>,
     /// Start from this material type's preset instead of `material` (dropped once resolved).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_id: Option<String>,
@@ -939,7 +939,7 @@ impl Command {
             Command::MaterialCreate(a) => {
                 if let Some(id) = a.type_id.take() {
                     let t = material_type(&id).ok_or_else(|| SceneError::value("type", format!("unknown material type \"{id}\"")))?;
-                    a.material = t.material(a.name.as_deref());
+                    *a.material = t.material(a.name.as_deref());
                 } else if let Some(n) = a.name.as_ref().filter(|n| !n.trim().is_empty()) {
                     a.material.name = n.clone();
                 }
@@ -1211,7 +1211,7 @@ impl Command {
                 a.material.validate()?;
                 a.material.validate_refs(tx.doc.textures())?;
                 tx.doc.observe(key.raw());
-                tx.set_material(key, Some(a.material.clone()));
+                tx.set_material(key, Some((*a.material).clone()));
                 Ok(Applied { level: ChangeLevel::None, created: vec![key.raw()] })
             }
             Command::MaterialSetParams(a) => {

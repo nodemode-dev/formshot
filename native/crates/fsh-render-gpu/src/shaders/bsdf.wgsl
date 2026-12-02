@@ -644,3 +644,109 @@ fn bsdf_prepare(b: Bsdf, wo_in: vec3<f32>) -> BsdfCtx {
     }
     return c;
 }
+
+fn spec_fresnel(c: ptr<function, BsdfCtx>, cos: f32) -> f32 {
+    var f = (*c).r_trans * fresnel_dielectric(cos, (*c).eta);
+    if ((*c).r_opaque > 0.0) {
+        f += (*c).r_opaque * fresnel_dielectric(cos, (*c).eta_r);
+    }
+    return f;
+}
+
+fn eval_lobe(b: Bsdf, c: ptr<function, BsdfCtx>, i: u32, wi: vec3<f32>) -> BsdfEval {
+    let wo = (*c).wo;
+    let none = BsdfEval(vec3<f32>(0.0), 0.0);
+    switch i {
+        case 0u: {
+            return BsdfEval(vec3<f32>(sheen_eval(b.fuzz_r, wo, wi)), uniform_hemisphere_pdf());
+        }
+        case 1u: {
+            let r = ggx_reflection(b.coat, wo, wi);
+            if (!r.ok) {
+                return none;
+            }
+            return BsdfEval(vec3<f32>(r.core * fresnel_dielectric(r.c, b.coat_eta)), r.pdf);
+        }
+        case 2u: {
+            var v = vec3<f32>(0.0);
+            var p = 0.0;
+            let r = ggx_reflection(b.spec, wo, wi);
+            if (r.ok) {
+                v = f82_eval(b.f82, r.c) * r.core;
+                p = (1.0 - (*c).ms_p) * r.pdf;
+            }
+            if ((*c).ms_p > 0.0) {
+                let ei = clamp(bsdf_table_cond(wi.z, ggx_alpha_eff(b.spec)), 0.0, 1.0);
+                let k = (1.0 - (*c).e_o) * (1.0 - ei) * INV_PI / (1.0 - b.e_avg);
+                v += b.f_ms * (k * wi.z);
+                p += (*c).ms_p * wi.z * INV_PI;
+            }
+            return BsdfEval(v, p);
+        }
+        case 3u: {
+            let r = ggx_reflection(b.spec, wo, wi);
+            if (!r.ok) {
+                return none;
+            }
+            return BsdfEval(vec3<f32>(r.core * spec_fresnel(c, r.c)), r.pdf);
+        }
+        case 4u: {
+            let eta = (*c).eta;
+            if (b.thin) {
+                let r = ggx_reflection(b.spec, wo, vec3<f32>(wi.x, wi.y, -wi.z));
+                if (!r.ok) {
+                    return none;
+                }
+                return BsdfEval(vec3<f32>(r.core * (1.0 - fresnel_dielectric(r.c, eta))), r.pdf);
+            }
+            let r = ggx_transmission(b.spec, wo, wi, eta);
+            if (!r.ok) {
+                return none;
+            }
+            let f = 1.0 - fresnel_dielectric(r.c, eta);
+            return BsdfEval(vec3<f32>(r.core * f / (eta * eta)), r.pdf);
+        }
+        default: {
+            return BsdfEval(eon_eval(b.rho, b.sigma, wo, wi), maxf(wi.z, 0.0) * INV_PI);
+        }
+    }
+}
+
+fn bsdf_eval_ctx(b: Bsdf, c: ptr<function, BsdfCtx>, wi_in: vec3<f32>) -> BsdfEval {
+    let win = try_normalize(wi_in);
+    if (!win.ok) {
+        return BsdfEval(vec3<f32>(0.0), 0.0);
+    }
+    let wi_w = win.v;
+    let wi = to_local((*c).frame, wi_w);
+    let geo_refl = dot3((*c).ng, wi_w) > 0.0;
+    var value = vec3<f32>(0.0);
+    var pdf = 0.0;
+    for (var i = 0u; i < L_COUNT; i++) {
+        if (ctx_delta(c, i) || (*c).sel[i] <= 0.0) {
+            continue;
+        }
+        var ok: bool;
+        if (i == L_SPEC_T) {
+            ok = !geo_refl && wi.z < 0.0;
+        } else {
+            ok = geo_refl && wi.z > 0.0;
+        }
+        if (!ok) {
+            continue;
+        }
+        let e = eval_lobe(b, c, i, wi);
+        value += (*c).w[i] * e.value;
+        pdf += (*c).sel[i] * e.pdf;
+    }
+    if (geo_refl && wi.z > 0.0 && !b.thin && !ctx_delta(c, L_SPEC_T) && (*c).sel[L_SPEC_T] > 0.0) {
+        let r = ggx_reflection(b.spec, (*c).wo, wi);
+        if (r.ok && (1.0 - r.c * r.c) >= (*c).eta * (*c).eta) {
+            pdf += (*c).sel[L_SPEC_T] * r.pdf;
+        }
+    }
+    if (finite_v3(value) && finite_f32(pdf)) {
+        return BsdfEval(non_negative3(value), maxf(pdf, 0.0));
+    }
+    return BsdfEval(vec3<f32>(0.0), 0.0);
+}

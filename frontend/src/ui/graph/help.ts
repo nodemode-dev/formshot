@@ -9,7 +9,7 @@ export class HelpPopover {
 
   constructor(host: HTMLElement) {
     const rows = KEY_ACTIONS.map((a) => {
-      const keys = a.shown.map((k) => `<kbd>${escapeHtml(k === 'Space' ? t('Space') : formatKeys(k))}</kbd>`).join(' ');
+      const keys = a.shown.map((k) => `<kbd>${escapeHtml(k === 'Space' ? t('Space bar') : formatKeys(k))}</kbd>`).join(' ');
       return `<div class="fsh-graph-help-row" role="listitem"><span class="fsh-graph-help-keys" data-no-i18n>${keys}</span><span>${escapeHtml(t(a.label))}</span></div>`;
     }).join('');
     this.root = el(`<div class="fsh-graph-help" role="dialog" aria-label="${escapeHtml(t('Node editor keys'))}" tabindex="-1" hidden>

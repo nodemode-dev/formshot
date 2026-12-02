@@ -3,7 +3,9 @@ import { el, setHidden, setText } from '../../shell/dom';
 import type { NodeSummary } from '../../engine/types';
 import type { Workspace } from '../context';
 import { Edits } from '../material/edits';
+import { mountLabels } from '../labels';
 import { mountGraph } from '../material/graph';
+import { mountLibraryHook } from '../material/library';
 import { mountList, type ListHost } from '../material/list';
 import { mountParams } from '../material/params';
 import { mountSlots } from '../material/slots';
@@ -79,6 +81,21 @@ export const mountMaterialPage: PageMount = (host, ws) => {
 
   const graph = mountGraph(section(host, 'Graph'), ws, store, { current: () => current });
   listeners.add(graph.update);
+
+  const labelsHost = el('<div class="fsh-mat-labels"></div>');
+  section(host, 'Labels').appendChild(labelsHost);
+  const labels = mountLabels(labelsHost, ws);
+  let labelsFor: string | null | undefined;
+  const showLabels = (): void => {
+    const key = current !== null && store.row(current) ? current : null;
+    if (key === labelsFor) return;
+    labelsFor = key;
+    labels.show(key);
+  };
+  listeners.add(showLabels);
+
+  const library = mountLibraryHook(section(host, 'Library'), ws, store, { current: () => current });
+  listeners.add(library.update);
   const paintNone = (): void => setHidden(none, current !== null && store.row(current) !== null);
   listeners.add(paintNone);
 
@@ -115,6 +132,7 @@ export const mountMaterialPage: PageMount = (host, ws) => {
   follow();
   paintStatus();
   paintNone();
+  showLabels();
   const offs = [store.onChange(follow), store.onChange(paintStatus), store.onChange(paintNone), ws.client.onSummary(follow)];
-  return () => { watch.disconnect(); offLayout(); offNote(); list.dispose(); params.dispose(); slots.dispose(); graph.dispose(); for (const off of offs) off(); };
+  return () => { watch.disconnect(); offLayout(); offNote(); list.dispose(); params.dispose(); slots.dispose(); graph.dispose(); library.dispose(); for (const off of offs) off(); };
 };

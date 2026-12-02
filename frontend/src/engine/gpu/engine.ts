@@ -382,7 +382,6 @@ export class GpuEngine implements ViewportEngine {
     this.fallbackReason = reason;
     if (this.gpuStarted) rememberFailure(reason);
     this.textures?.close();
-    this.textures = null;
     try { this.viewport?.free(); } catch { this.viewport = null; }
     this.viewport = null;
     const provider = viewportEngines().find((p) => p.kind === STREAMED);

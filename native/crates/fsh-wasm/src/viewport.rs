@@ -183,8 +183,10 @@ impl GpuViewport {
     }
 
     fn fit(&mut self) -> Result<(), JsError> {
-        let (w, h) = render_size(self.canvas_size.0, self.canvas_size.1, self.max_side, self.scale());
+        let (w, h) = render_size(self.canvas_size.0, self.canvas_size.1, self.max_side, 1.0);
         self.tracer.resize(w, h).map_err(err)?;
+        let scale = self.scale();
+        self.tracer.set_scale(scale).map_err(err)?;
         self.needs_present = true;
         Ok(())
     }
@@ -235,7 +237,7 @@ impl GpuViewport {
             return Ok(false);
         }
         self.settle_timing();
-        let more = self.moving || self.tracer.samples < self.target;
+        let more = self.moving || self.tracer.requested() < self.target;
         if !more && !self.needs_present {
             return Ok(false);
         }
@@ -248,14 +250,16 @@ impl GpuViewport {
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => return Ok(false),
             other => return Err(self.fail(format!("the canvas gave no texture: {other:?}"))),
         };
-        let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport frame") });
         if more {
-            let n = if self.moving { 1 } else { self.spp.min(self.target.saturating_sub(self.tracer.samples)).max(1) };
+            let n = if self.moving { 1 } else { self.spp.min(self.target.saturating_sub(self.tracer.requested())).max(1) };
             self.spp = n.max(1);
-            self.tracer.encode_pass(&mut enc, n);
+            if let Err(e) = self.tracer.submit(n) {
+                return Err(self.fail(e.to_string()));
+            }
             self.passes += 1;
         }
+        let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport frame") });
         let snap = self.tracer.snapshot().clone();
         let transparent = snap.environment.background == BackgroundMode::Transparent;
         self.present.encode(&self.ctx, &mut enc, self.tracer.accum(), &snap.image, transparent, &view);
@@ -383,17 +387,17 @@ impl GpuViewport {
     /// Samples, regime, backend, adapter and frame counters as JSON.
     pub fn status(&self) -> String {
         let a = self.ctx.report();
-        let (w, h) = self.tracer.size();
-        let (entry, hash) = self.tracer.kernel();
+        let (w, h) = self.tracer.film_size();
+        let (entry, hash, lines) = self.tracer.kernel();
         let regime = if self.moving {
             "moving"
-        } else if self.tracer.samples >= self.target {
+        } else if self.tracer.requested() >= self.target {
             "settled"
         } else {
             "refining"
         };
         json!({
-            "samples": self.tracer.samples,
+            "samples": self.tracer.requested(),
             "target": self.target,
             "regime": regime,
             "backend": "WebGPU",
@@ -413,6 +417,7 @@ impl GpuViewport {
             "in_flight": self.in_flight.load(Ordering::Acquire),
             "kernel": entry,
             "kernel_hash": format!("{hash:016x}"),
+            "kernel_lines": lines,
             "device_bytes": self.tracer.device_bytes(),
             "format": format!("{:?}", self.config.format),
             "alpha_mode": format!("{:?}", self.config.alpha_mode),

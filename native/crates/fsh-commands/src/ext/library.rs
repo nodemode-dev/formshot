@@ -167,6 +167,9 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
 ];
 
 fn lib_err(e: String) -> EngineError {
+    if e.starts_with("no preset") || e.starts_with("no user preset") {
+        return EngineError::args(e);
+    }
     EngineError::state(e)
 }
 
@@ -197,7 +200,7 @@ fn list(args: &Value) -> Result<Value> {
     };
     if !words.is_empty() {
         on_shelf = on_shelf.into_iter().filter_map(|(p, _)| search::score(&p, &words).map(|s| (p, s))).collect();
-        on_shelf.sort_by(|a, b| b.1.cmp(&a.1));
+        on_shelf.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.name.chars().count().cmp(&b.0.name.chars().count())));
     }
     let categories: Vec<Value> = CATEGORIES
         .iter()

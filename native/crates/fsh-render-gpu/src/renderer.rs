@@ -12,10 +12,11 @@ use crate::accum::{Accumulator, GpuFramebuffer};
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
 use crate::host::HostScene;
-use crate::layout::{LIGHT_EMISSIVE, WORKGROUP_X, WORKGROUP_Y};
+use crate::layout::{INST_NORMALS, LIGHT_EMISSIVE, MAT_PROGRAM, WORKGROUP_X, WORKGROUP_Y};
 use crate::pipeline::{CacheStatus, Constants, Kernel};
 use crate::refusals::{Refusal, RefusalKind, Refusals};
-use crate::scene::{Changes, GpuScene};
+use crate::scene::{Changes, GpuScene, TEXTURE_MEMORY};
+use fsh_materials::TextureSet;
 use crate::traversal::{GpuStats, Traversal, TraversalMode, TraversalReport};
 
 /// Entry file of the path tracing megakernel `render_pass` dispatches.
@@ -39,38 +40,55 @@ pub struct Features {
     pub catcher: bool,
     /// Some mesh has authored normals: `USE_NORMALS`.
     pub normals: bool,
+    /// Some material runs a program (textures, procedurals, graphs, labels): `USE_PROGRAMS`. The interpreter is
+    /// compiled out otherwise, so a material that starts running a program in a scene without one compiles a kernel.
+    pub programs: bool,
 }
 
 impl Features {
     /// Every feature on: the kernel that runs any scene.
-    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true };
+    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
-    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false };
+    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false };
 
     /// The features a host scene uses.
     pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
         Self {
             lamps: host.lights.records.iter().any(|r| r.kind != LIGHT_EMISSIVE),
             catcher: snapshot.ground.shadow_catcher,
-            normals: !host.vertices.is_empty(),
+            normals: host.vertex_flags.iter().any(|f| f & INST_NORMALS != 0),
+            programs: host.materials.iter().any(|m| m.flags & MAT_PROGRAM != 0),
         }
     }
 
     /// True when a kernel built for `self` renders a scene that uses `need` (every feature `need` has is on).
     pub fn covers(&self, need: &Features) -> bool {
-        (self.lamps || !need.lamps) && (self.catcher || !need.catcher) && (self.normals || !need.normals)
+        (self.lamps || !need.lamps)
+            && (self.catcher || !need.catcher)
+            && (self.normals || !need.normals)
+            && (self.programs || !need.programs)
     }
 
     /// The features on in either.
     pub fn union(&self, other: &Features) -> Self {
-        Self { lamps: self.lamps || other.lamps, catcher: self.catcher || other.catcher, normals: self.normals || other.normals }
+        Self {
+            lamps: self.lamps || other.lamps,
+            catcher: self.catcher || other.catcher,
+            normals: self.normals || other.normals,
+            programs: self.programs || other.programs,
+        }
     }
 
     /// The override constants of this specialisation.
     pub fn constants(&self) -> Constants {
         let b = |v: bool| if v { 1.0 } else { 0.0 };
-        vec![("USE_LAMPS", b(self.lamps)), ("USE_CATCHER", b(self.catcher)), ("USE_NORMALS", b(self.normals))]
+        vec![
+            ("USE_LAMPS", b(self.lamps)),
+            ("USE_CATCHER", b(self.catcher)),
+            ("USE_NORMALS", b(self.normals)),
+            ("USE_PROGRAMS", b(self.programs)),
+        ]
     }
 }
 
@@ -487,6 +505,7 @@ impl GpuRenderer {
         if let Some(r) = Refusals::stack(self.scene.host().bvh.stack_bound) {
             refusals.list.push(r);
         }
+        refusals.list.extend(self.refusals.list.iter().filter(|r| r.code == TEXTURE_MEMORY).cloned());
         self.refusals = refusals;
         let blocking = self.refusals.blocking();
         if !blocking.is_empty() {
@@ -525,6 +544,28 @@ impl GpuRenderer {
         let _ = self.specialise();
         self.reset();
         c
+    }
+
+    /// Supplies the pixels of the textures the snapshot's material programs sample (`RenderSnapshot::textures` order,
+    /// as the engine's texture loader builds them for the CPU renderer), or clears them with `None` (every lookup then
+    /// gives its fallback); resets accumulation. A set whose texels do not fit the `tables` binding with the lighting
+    /// tables and programs is refused (Limit code `texture_memory` in `refusals()`), keeping the current pixels.
+    pub fn set_textures(&mut self, textures: Option<TextureSet>) -> Changes {
+        self.refusals.list.retain(|r| r.code != TEXTURE_MEMORY);
+        match self.scene.set_textures(textures) {
+            Ok(c) => {
+                self.reset();
+                c
+            }
+            Err(GpuError::Refused(list)) => {
+                self.refusals.list.extend(list);
+                Changes::default()
+            }
+            Err(e) => {
+                self.refusals.list.push(Refusal { kind: RefusalKind::Limit, code: TEXTURE_MEMORY, message: e.to_string() });
+                Changes::default()
+            }
+        }
     }
 
     /// Moves the camera: writes only the camera block of the frame uniform (76 bytes); resets accumulation.

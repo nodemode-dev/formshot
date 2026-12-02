@@ -25,6 +25,11 @@ backend/
                               frame_bytes, mesh_bytes (FSHM v1), snapshot_bytes, journal_dir, apply_preferences
   app/engine_routes.py        /api/engine/* (catalogue, dispatch, status, mesh/{key}, snapshot) and /api/render/*
   app/routers/mcp.py          HTTP MCP endpoint /mcp over the engine catalogue
+  app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
+  app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its checked download; CLI main()
+  app/routers/handoff.py      /api/handoff/*: watched family folders, held offers, per-app choices, inspect and open
+  app/routers/textures.py     /api/textures: texture image uploads for material slots
+  app/routers/library.py      /api/library/*: preset thumbnails from the engine's cache, the index, batch queueing
   app/agent/                  agent bus: config, events, commands, router, terminal, cmd_terminal, claude_code,
                               agent_programs, cmd_agents, cmd_chat, cmd_prefs, external, consent, agent_lookup
 ```
@@ -35,6 +40,7 @@ backend/
 - [Engine bridge](#engine-bridge)
 - [Projects library](#projects-library)
 - [Agents, MCP and consent](#agents-mcp-and-consent)
+- [Import, CAD, hand-offs, textures and the library](#import-cad-hand-offs-textures-and-the-library)
 - [Verification](#verification)
 
 ## Layout and names
@@ -128,6 +134,56 @@ FormSculpt's JSON-RPC endpoint (initialize, tools/list, tools/call, ping, prompt
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
 Every route other than GET, HEAD and OPTIONS needs `x-formshot-window-key`, except `/api/agent`, `/mcp` and `POST /api/window/key`. Streams and images take a `?ticket=` from `POST /api/window/ticket` (one use, 30 s). The key is claimed once per start (409 after; 404 when the shell prints it). Tab tokens are kept off the window routes.
+
+## Import, CAD, hand-offs, textures and the library
+
+### app/routers/imports.py · model uploads without python-multipart
+- refers-to: app/routers/imports.py :: POST /api/imports, DELETE /api/imports/{id}, POST /api/imports/scan, clean_name, receive, FIELD_LIMIT
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+A browser cannot hand the engine a path, so `POST /api/imports` streams a multipart upload to `<projects>/.imports/<16 hex id>/` and answers `{id, path, folder, name, files, bytes}`; `path` is absolute and is what the engine opens. Part `main` is the model (the first file part when none is named), parts `files` are siblings with relative names kept up to 4 folders so glTF texture URIs resolve. A small streaming parser in the router reads the body, so requirements.txt did not grow (python-multipart is not installed and FastAPI's `UploadFile` would need it). Names: NFC, control characters and `<>:"|?*` become `_`, leading dots and trailing dots or spaces dropped, 120 characters per segment with the extension kept, Windows device names prefixed with `_` (`CON.glb` is stored as `_CON.glb`), `..` refused; main must be in `project_library.MESH_SUFFIXES`, siblings a model, `.bin`, `.mtl` or image. Limits: 1 GiB per file (`MESH_LIMIT`), 2 GiB per upload, 256 files; a failed or disconnected upload removes its folder. `POST /api/imports/scan {paths}` expands desktop folder drops into model files (depth 6, 500 files). The window key is required on all three (the guard plus `window_key.require`).
+
+### app/routers/imports.py · the .imports sweep
+- refers-to: app/routers/imports.py :: sweep, sweep_forever, lifespan, KEEP_SECONDS, SWEEP_EVERY
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+An upload is kept after a successful import because the imported nodes carry `source.path` and `file.reimport` reads it again; removing it at once would break Reimport. A cancelled, failed or aborted upload is deleted at once by the window. Folders under `<projects>/.imports/` whose name is a 16-hex id, that are real directories (not links) and hold nothing modified in the last 24 hours (`KEEP_SECONDS`, the newest modified time of the folder and everything in it) are removed when the service starts and every hour after (`SWEEP_EVERY`) in a worker thread. The router's `lifespan` is merged into the app's by FastAPI's `include_router`, so main.py is untouched. After 24 hours, Reimport of such parts reports a missing source for that file, not a crash; CAD parts still retessellate from their kept source.
+
+### app/routers/cad.py, setup/cad_worker · fetching the CAD worker
+- refers-to: app/routers/cad.py :: GET /api/cad/worker, POST /api/cad/worker/fetch, RELEASE, TAG, RECORD_SHA256, BASE, load_record, target_of, host_triple, status, main
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The engine never touches the network, so the service downloads FormCAD's kernel worker, following FormCAD's own kernel service: tag `occt-8.0.1` from `github.com/nodemode-dev/formai-binaries` releases; the record `occt-licence.json` pinned by SHA-256 (`RECORD_SHA256` 7881704...b621); its `targets[triple]`; `SHA256SUMS` must list the pinned record hash and the archive hash, and the archive is checked against it; `tarfile` with `filter="data"`; every file is checked against the record (links must match `link`) and nothing outside it is accepted; then the folder is renamed to `<cache>/formshot/workers/occt-8.0.1`. The record is cached in `workers/.records/`, `.fetch-*` scratch folders older than an hour are removed. `FORMSHOT_CAD_RELEASE_URL` points at a mirror with the same files; `FORMSHOT_CAD_RECORD` names a local record, which must still match the pin. To take a new worker release, change `RELEASE` and `RECORD_SHA256`. `GET /api/cad/worker?probe=` answers `worker` (the engine's `cad.status`, with probe passed on), `published` (tag, triple, archive, file count and bytes, or `available: false` with the reason, waiting at most 15 s for an uncached record), `installed`, `cache` and `fetch` (the job). `POST /api/cad/worker/fetch` (window key) answers 409 with a plain reason when the record has no file for this triple, else starts a thread publishing `cad.worker` events (`state`, `stage`: record, download, unpack, verify, done; `fraction`, `message`). There is no cancel route and the events carry no byte counts; the window handles both if they appear. `python -m app.routers.cad fetch|status` is the same code from the command line.
+
+### app/routers/handoff.py · watching the family's folders, held for consent
+- refers-to: app/routers/handoff.py :: GET/POST /api/handoff/apps, GET /api/handoff/offers, POST /api/handoff/offers/{id}, GET /api/handoff/available, POST /api/handoff/inspect, POST /api/handoff/open
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Anything another program can send is held for the person's consent first, as the dock's outside-agents rule does. Sources: the GoF folder (`FORMSHOT_HANDOFF_GOF`, else `FORMSCULPT_GOF`, else `~/Formsculpt/GoF`) and FormSurface's exports (`FORMSHOT_HANDOFF_SURFACE/exports`, else `FORMSURFACE_DATA/exports`, else the `data` its service reports at `FORMSURFACE_SERVICE` or `127.0.0.1:FORMSURFACE_PORT|8766/api/health` with a 1 s timeout, cached 30 s, no proxy, else `~/FormSurface/exports`). A daemon thread started by the first `GET /offers` scans every 2 s only while the window is live (an SSE subscriber or a `GET /offers` in the last 8 s). An item counts when it is meant for FormShot (GoF target `any` or `formshot`; every FormSurface export folder) and unchanged for 1.5 s; the first scan of a place only records, so nothing old is offered. Per app: `blocked` drops (`handoff.blocked`), `allowed` opens as `add` at once (`handoff.opened` with `auto: true`), `ask` holds an offer (`handoff.offered`); a newer version of an item replaces its waiting offer. `POST /offers/{id} {answer: deny|once|always, as: add|new}`: `always` stores the app as allowed and opens its other waiting offers; a failed open puts the offer back. Choices and marks live in `<data>/handoff.json`, not settings.json, whose `clean()` keeps known keys only. `/inspect` and `/open` are the window's own choice, with no prompt; every open publishes `document.changed` and `handoff.opened`. Outside agents reach the engine's `handoff.*` commands through MCP and its consent.
+
+### app/routers/textures.py · texture uploads
+- refers-to: app/routers/textures.py :: POST /api/textures, DELETE /api/textures/{id}
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`POST /api/textures` (window key, multipart, one PNG, JPEG, HDR or EXR image under any file part name, `file` or `image`) stores the file at `<projects>/.textures/<16 hex id>/<clean name>` and answers `{id, path, name, bytes}`; `DELETE /api/textures/{id}` removes it. It reuses `clean_name`, `receive` and `FIELD_LIMIT` from imports.py, so no python-multipart. 512 MiB per image (413, also from Content-Length before reading), an empty image 400, one image per upload, failed uploads remove their folder. The engine embeds the image in the project on save, so the upload folder is only a staging place; nothing sweeps `.textures` yet.
+
+### app/routers/library.py · thumbnails without holding the engine lock
+- refers-to: app/routers/library.py :: GET /api/library/thumbnail/{id}, GET /api/library/index, POST /api/library/thumbnails, bundled_library
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`GET /thumbnail/{id}?size=128&h=<sha256>` serves `image/png` straight from the engine's cache when `h` matches a cached file (`Cache-Control: public, max-age=31536000, immutable`), without asking the engine; otherwise it asks `library.thumbnail` (no wait) and polls every 150 ms for up to 60 s, so the service's engine lock is never held for a render, then answers 200, 503 with `Retry-After: 2` while rendering, 500 with the reason on failure, 404 for an unknown id, 422 for a bad size. `ETag: "<sha256>-<size>"` and `If-None-Match` give 304; without `h` it answers `no-cache`. `GET /index` passes `category`, `query` and `shelf` to `library.list`. `POST /thumbnails {ids, size}` queues a batch (window key by the guard). When frozen and `FORMSHOT_LIBRARY` is unset, `bundled_library()` finds the bundled library from `sys.executable` by the same places the engine checks and sets `FORMSHOT_LIBRARY` for the engine it starts, because the engine unpacked by PyInstaller sits in a temporary folder where "beside the program" finds nothing.
+
+### app/engine_routes.py · optional uv0 and tangent sections in the mesh block
+- refers-to: app/engine_routes.py :: mesh_block, GET /api/engine/mesh/{key}
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`mesh_block(reply)` wraps `app.engine.mesh_bytes` (unchanged) and appends uv set 0 (2 f32 per vertex) and tangents (4 f32 per vertex) when `scene.mesh_data` gives `uv0_b64` and `tangents_b64`, signalled by bits 16 and 17 of header word 1, whose low 16 bits stay the version 1. Readers that read the prefix and ignore trailing bytes (the WebGPU mirror checks `byteLength >= need` only) keep working. The imports `base64`, `binascii` and `struct` sit inside this region (marked `noqa: E402`) so the shared import block was not touched. Checked on synthetic replies: 100 bytes with word 1 = 1; with both sections 172 bytes and word 1 = 0x30001.
+
+### (import, CAD, hand-off, texture and library routes) · verification
+- refers-to: app/routers/imports.py, cad.py, handoff.py, textures.py, library.py
+- kind: verification
+- logged: v0.6.0 · 2026-12-02
+Each against a running service from the shared venv on its own loopback port. Imports: 403 without the window key, 200 with it (glTF plus bin byte-identical on disk), 400 for a `.py` main and for `../../x.glb`, `CON.glb` stored as `_CON.glb`, 413 for a 1.1 GB file with its partial folder removed, DELETE 403, 200, 404; scan expanded a folder to three model files. Sweep: after start a 3-day-old id folder was gone, a new one and a non-id folder stayed; at +25 h the new one went too. CAD: the fetch through the service installed occt-8.0.1 (7061 files) into a fresh cache with 34 events, 403 without the key; a patched aarch64 triple got 409; wrong hash, extra file, unrecorded link, unsafe path and a changed record were refused. Hand-offs: real FormSculpt sends and FormSurface exports produced prompts in headless Chrome, Always allow opened three, a blocked app produced none, requests without the key got 403. Textures: 403, 200 with identical bytes, `file` and `image` part names, 400 for `.py`, empty, `../../evil.png`, two files and non-multipart, 413 for 600 MB, DELETE 403, 200, 404. Library: index passthrough, ETag and 304, immutable with `h`, a miss rendered in 10.4 s then 0.005 s, 404, 422, batch 403 then 200. `python -c "import app.main"` passes. Not run: `GET /api/cad/worker?probe=true` through a running service, Windows and macOS, the frozen build.
 
 ## Verification
 

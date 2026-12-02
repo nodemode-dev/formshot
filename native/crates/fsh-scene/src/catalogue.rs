@@ -28,6 +28,7 @@ const MERGEABLE: &[&str] = &[
     "scene.set_pivot",
     "material.set_params",
     "material.set_slot",
+    "material.set_graph",
     "material.label_set",
     "camera.set",
     "environment.set",
@@ -520,7 +521,11 @@ fn schema(name: &str) -> Value {
             &["key", "input"],
         ),
         "material.set_graph" => obj(
-            vec![("key", key("Material (alias: material)")), ("graph", opt(describe(graph_schema(), "The whole graph; null removes it")))],
+            vec![
+                ("key", key("Material (alias: material)")),
+                ("graph", opt(describe(graph_schema(), "The whole graph; null removes it"))),
+                ("merge", json!({"type": "boolean", "default": false, "description": "Merge into the previous merging set_graph of this material until history.barrier, so a value drag is one undo step"})),
+            ],
             &["key", "graph"],
         ),
         "material.label_add" => obj(

@@ -485,6 +485,9 @@ pub struct MaterialSetGraph {
     /// The whole graph, or null to remove it.
     #[serde(default)]
     pub graph: Option<Box<MaterialGraph>>,
+    /// Merge into the previous `material.set_graph` of this material until a barrier (value drags).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub merge: bool,
 }
 
 /// `material.set_params` arguments.
@@ -915,6 +918,7 @@ impl Command {
             Command::MaterialSetParams(a) => k(a.key.raw()),
             Command::MaterialSetSlot(a) if a.path.is_none() => k(a.key.raw() << 5 | a.input as u64),
             Command::MaterialLabelSet(a) if a.path.is_none() => k(a.key.raw() << 24 | (a.id as u64 & 0xff_ffff)),
+            Command::MaterialSetGraph(a) if a.merge => k(a.key.raw()),
             Command::CameraSet(a) => k(a.index as u64),
             Command::EnvironmentSet(_) | Command::GroundSet(_) | Command::ImageSetStyle(_) | Command::RenderSetSettings(_) => k(0),
             _ => None,

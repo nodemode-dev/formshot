@@ -22,6 +22,7 @@ Usage:
       --transparent    transparent background (straight alpha)
   formshot-engine info <file>                     what a model or .fshot project holds
   formshot-engine convert <input> <output.fshot|.glb>
+  formshot-engine devices [--json]                render engines this build offers
   formshot-engine catalogue                       every command as JSON
   formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\"} or {\"id\",\"error\"}
       --journal DIR    keep a crash journal in a session folder under DIR (default: $FORMSHOT_JOURNAL_DIR, else none)
@@ -30,6 +31,7 @@ Usage:
 ";
 
 const JOURNAL_ENV: &str = "FORMSHOT_JOURNAL_DIR";
+const GPU_LATER: &str = "the GPU path tracer arrives in the next step of this version";
 
 enum Failure {
     Usage(String),
@@ -59,6 +61,7 @@ fn main() -> ExitCode {
             println!("{}", fsh_commands::catalogue());
             Ok(())
         }
+        Some("devices") => devices(&args[1..]),
         Some("render") => render(&args[1..]),
         Some("info") => info(&args[1..]),
         Some("convert") => convert(&args[1..]),
@@ -202,6 +205,37 @@ fn render(args: &[String]) -> Outcome {
         if report.denoised { "denoised, " } else { "" },
         report.bytes
     );
+    Ok(())
+}
+
+fn devices(args: &[String]) -> Outcome {
+    let p = parse(args, &["json"])?;
+    if let Some(extra) = p.positional.first() {
+        return Err(Failure::Usage(format!("devices takes no argument \"{extra}\"")));
+    }
+    let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
+    let reply = run(&engine, "render.devices", json!({}))?;
+    if p.flag("json") {
+        println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
+        return Ok(());
+    }
+    let current = reply["current"].as_str().unwrap_or("");
+    for d in reply["devices"].as_array().into_iter().flatten() {
+        let id = d["id"].as_str().unwrap_or("");
+        println!(
+            "{} {:<8} {:<4} {:<8} {}{}{}",
+            if id == current { "*" } else { " " },
+            id,
+            d["kind"].as_str().unwrap_or(""),
+            d["backend"].as_str().unwrap_or(""),
+            d["name"].as_str().unwrap_or(""),
+            if d["ray_query"] == true { ", ray queries" } else { "" },
+            if d["available"] == true { String::new() } else { format!(" (unavailable: {})", d["reason"].as_str().unwrap_or("refused")) },
+        );
+    }
+    if !reply["devices"].as_array().into_iter().flatten().any(|d| d["kind"] == "gpu") {
+        println!("  gpu      none yet: {GPU_LATER}");
+    }
     Ok(())
 }
 

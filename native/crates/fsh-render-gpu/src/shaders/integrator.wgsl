@@ -338,12 +338,18 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             let pdf_l = ls.pdf * choice.prob;
             if ls.valid && pdf_l > 0.0 && !is_black3(ls.radiance) {
                 let ev = bsdf_eval_ctx(bsdf, &ctx, ls.wi);
-                if !is_black3(ev.value) {
+                var f = ev.value;
+                if channel != NONE && !hero && dot3(ls.wi, ng) * dot3(wo, ng) < 0.0 {
+                    var one = vec3<f32>(0.0);
+                    one[channel] = 3.0;
+                    f *= one;
+                }
+                if !is_black3(f) {
                     var w = 1.0;
                     if !ls.delta {
                         w = power_heuristic(1.0, pdf_l, 1.0, ev.pdf);
                     }
-                    let c = tp * ev.value * ls.radiance * (w / pdf_l);
+                    let c = tp * f * ls.radiance * (w / pdf_l);
                     if ls.shadows {
                         shadow_rays[0] = shadow_ray(p, ng, ls.wi, ls.aim, ls.has_aim);
                         shadow_value[0] = c;

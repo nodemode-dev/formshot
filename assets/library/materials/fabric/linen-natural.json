@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "fabric/linen-natural",
+  "name": "Linen, natural",
+  "category": "Fabric",
+  "type": "fabric",
+  "params": {
+    "base_color": [0.546, 0.5067, 0.3814],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 1.0,
+    "specular_weight": 0.25,
+    "specular_roughness": 0.8,
+    "fuzz_weight": 1.0,
+    "fuzz_color": [0.7549, 0.719, 0.5859],
+    "fuzz_roughness": 0.6,
+    "specular_ior": 1.4701
+  },
+  "tags": ["natural-fibre", "fuzz", "matte", "brown", "apparel"],
+  "source": {
+    "kind": "published",
+    "reference": "N. Sultanova, S. Kasarova, I. Nikolov. Dispersion properties of optical polymers. Acta Physica Polonica A 116, 585-587 (2009) (fit of the experimental data with the Sellmeier dispersion formula: Mikhail Polyanskiy); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C6H10O5)n%20-%20cellulose/nk/Sultanova.yml"],
+    "notes": "Woven or felted fibre: a rough diffuse base with a weak specular and a fuzz layer for the fibres standing off the surface. base_color sRGB #c9bca2 and fuzz colour sRGB #e6dcc6 authored (fuzz lighter, as stray fibres scatter un-dyed light); fuzz roughness 0.6 authored. specular_ior 1.4701 is the measured n of linen (cellulose) at 587.6 nm.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_weight", "specular_roughness", "fuzz_color", "fuzz_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

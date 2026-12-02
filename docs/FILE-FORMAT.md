@@ -32,7 +32,7 @@ Members are always written in this order:
 | 3 | `materials/<key>.json` | one material per member, ascending key |
 | 4 | `meshes/<key>.fshmesh` | one binary mesh per member, ascending key |
 | 5 | `textures/<sha256-32>.<ext>` (or the older `textures/<fnv64 hex>-<byte length>.<ext>`) | embedded texture files the scene references, ascending name |
-| 6 | `sources/<fnv64 hex>.<ext>` | kept CAD source files (STEP, IGES), ascending name; only when there are any |
+| 6 | `sources/<fnv64 hex>.<ext>` | kept STEP and IGES files some node still refers to, ascending name; only when there are any |
 | 7 | `preview.png` | optional preview picture |
 | 8 | anything else | members from a newer writer, kept unchanged, ascending name |
 
@@ -119,7 +119,7 @@ Model imports embed the textures they find: PNG, JPEG, Radiance HDR and OpenEXR 
 
 ## Kept CAD sources
 
-A STEP or IGES file imported through the CAD worker is kept inside the project, so its parts can be tessellated again at another quality after the original file is moved or deleted. It is stored as `sources/<16 lowercase hexadecimal digits of its FNV-1a 64 hash>.<ext>` and listed in the manifest's `sources` field; the part nodes name it in their metadata as `source.cad: "fshot:sources/..."`. A load checks the name, that the member holds at most 64 MiB, and that its hash matches the name. A source above 64 MiB is not kept; its parts name the absolute path instead. Kept sources are not removed when an import is undone, because undo can bring the parts back, and a re-import keeps both the old and the new source.
+A STEP or IGES file imported through the CAD worker is kept inside the project, so its parts can be tessellated again at another quality after the original file is moved or deleted. It is stored as `sources/<16 lowercase hexadecimal digits of its FNV-1a 64 hash>.<ext>` and listed in the manifest's `sources` field; the part nodes name it in their metadata as `source.cad: "fshot:sources/..."`. A load checks the name, that the member holds at most 64 MiB, and that its hash matches the name. A source above 64 MiB is not kept; its parts name the absolute path instead. A save writes only the sources that some node's metadata names; the running session keeps every source it has seen, so undoing the removal of a CAD part and saving again writes its source back.
 
 ## Metadata written by imports
 

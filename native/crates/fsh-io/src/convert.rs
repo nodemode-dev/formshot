@@ -3,10 +3,40 @@ use crate::raw::{RawMaterial, RawMaterialExtra, RawScene};
 use crate::watch::{Stage, Watch};
 use fsh_core::{DocKey, MaterialKey, Mat4, MeshKey, NodeId, Rgb, TextureKey, Vec3};
 use fsh_scene::{
-    Command, Document, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture, Material, Mesh,
-    Node, NodeKind, SceneError, SurfaceParams, TextureRef, TextureSlot, Trs,
+    Command, Document, GraphNode, GraphOp, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture,
+    Material, MaterialGraph, MaterialInput, MathOp, Mesh, Node, NodeKind, SceneError, SocketValue, SurfaceParams,
+    TextureRef, TextureSlot, Trs,
 };
 use std::sync::Arc;
+
+/// Opacity of a masked material (glTF alphaMode MASK) as a graph: the opacity slot's texture alpha times `factor`,
+/// fully opaque from `cutoff` up and fully clear below it (`clamp((a - cutoff + 1e-4) * 1e4, 0, 1)`).
+fn cutoff_graph(slot: &TextureSlot, factor: f32, cutoff: f32) -> MaterialGraph {
+    let mut g = MaterialGraph::new();
+    let tex = g.add(GraphNode::new(GraphOp::Texture {
+        texture: Some(slot.texture),
+        projection: slot.projection,
+        transform: slot.transform,
+        wrap: slot.wrap,
+        filter: slot.filter,
+        colour_space: slot.colour_space,
+        fallback: slot.fallback.unwrap_or([1.0; 4]),
+    }));
+    let math = |op, b: f32| GraphNode::new(GraphOp::Math { op }).with("b", SocketValue::Float(b));
+    let scaled = g.add(math(MathOp::Multiply, factor));
+    let shifted = g.add(math(MathOp::Subtract, cutoff - 1.0e-4));
+    let steep = g.add(math(MathOp::Multiply, 1.0e4));
+    let step = g.add(math(MathOp::Clamp, 0.0).with("c", SocketValue::Float(1.0)));
+    g.link(tex, "alpha", scaled, "a");
+    g.link(scaled, "value", shifted, "a");
+    g.link(shifted, "value", steep, "a");
+    g.link(steep, "value", step, "a");
+    g.output(MaterialInput::GeometryOpacity, step, "value");
+    for (n, x) in [(scaled, 200.0), (shifted, 400.0), (steep, 600.0), (step, 800.0)] {
+        g.nodes.entry(n).and_modify(|node| node.position = [x, 0.0]);
+    }
+    g
+}
 
 /// Luminance in nits given to an emissive colour of 1 (glTF emissiveFactor times strength).
 pub const EMISSIVE_NITS_PER_UNIT: f32 = 100.0;
@@ -244,6 +274,11 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
                     material.textures.push(key);
                 }
                 material.slots.insert(rs.input, slot);
+            }
+        }
+        if let Some(c) = scene.extras.get(i).and_then(|x| x.alpha_cutoff) {
+            if let Some(slot) = material.slots.remove(&MaterialInput::GeometryOpacity) {
+                material.graph = Some(Box::new(cutoff_graph(&slot, material.params.geometry_opacity, c)));
             }
         }
         payload.materials.push(ImportMaterial { key, material });

@@ -5,7 +5,7 @@ use super::surface::{is_formsurface_obj, read_surface, SurfaceExport};
 use crate::error::{IoError, Result};
 use crate::raw::{RawMaterial, RawScene, RawTexture};
 use crate::watch::Watch;
-use fsh_scene::TextureRole;
+use fsh_core::LengthUnit;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -233,17 +233,6 @@ fn attach(material: &mut RawMaterial, textures: &mut Vec<RawTexture>, maps: &[&M
     for m in maps {
         textures.push(RawTexture { uri: m.path.to_string_lossy().into_owned(), role: m.role, uv_set: m.uv_set, colour_space: m.colour_space });
         material.textures.push(textures.len() - 1);
-        match m.role {
-            TextureRole::BaseColour => material.base_colour = [1.0; 3],
-            TextureRole::Roughness => material.roughness = 1.0,
-            TextureRole::Metalness => material.metallic = 1.0,
-            TextureRole::OcclusionRoughnessMetalness => {
-                material.roughness = 1.0;
-                material.metallic = 1.0;
-            }
-            TextureRole::Emission => material.emissive = [1.0; 3],
-            _ => {}
-        }
     }
 }
 
@@ -292,6 +281,16 @@ impl Inspection {
         self.model.as_deref().unwrap_or(&self.path)
     }
 
+    /// The unit the sender declares for the file apart from the file itself (a GoF entry's units).
+    pub fn declared_unit(&self) -> Option<LengthUnit> {
+        match self.entry.as_ref()?.units.as_deref()? {
+            "m" => Some(LengthUnit::Metre),
+            "cm" => Some(LengthUnit::Centimetre),
+            "mm" => Some(LengthUnit::Millimetre),
+            _ => None,
+        }
+    }
+
     /// True when only materials arrive (maps without a mesh).
     pub fn materials_only(&self) -> bool {
         self.model.is_none() && !self.maps().is_empty()
@@ -307,9 +306,15 @@ impl Inspection {
             None => return Err(IoError::Unsupported(format!("{} holds nothing FormShot can read", self.path.display()))),
         };
         let folder = self.model.as_deref().and_then(Path::parent).map(Path::to_path_buf).unwrap_or_else(|| self.path.clone());
+        let mut found = Vec::new();
         for t in &mut scene.textures {
-            t.uri = resolve_texture(&t.uri, &folder);
+            let resolved = resolve_texture(&t.uri, &folder);
+            if resolved != t.uri && Path::new(&resolved).is_file() {
+                found.push(t.uri.clone());
+            }
+            t.uri = resolved;
         }
+        scene.warnings.retain(|w| !found.iter().any(|uri| w.contains(uri.as_str()) && w.contains("not found")));
         if self.app == Some(FamilyApp::FormSurface) {
             scene.warnings.retain(|w| !(w.starts_with("material ") && w.ends_with("is not defined in any library; a default was used")));
         }

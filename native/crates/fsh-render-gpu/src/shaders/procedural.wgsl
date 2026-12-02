@@ -306,6 +306,43 @@ fn proc_checker(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u
     return proc_mix3(proc_arg(args, count, 3u), proc_arg(args, count, 2u), fac);
 }
 
+fn proc_grey(output: u32, value: f32, colour_output: u32) -> vec4<f32> {
+    if (output == colour_output) {
+        return vec4<f32>(value, value, value, 1.0);
+    }
+    return vec4<f32>(value);
+}
+
+fn proc_wave(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let scale = proc_num(proc_arg(args, count, 1u).x);
+    let distortion = proc_num(proc_arg(args, count, 2u).x);
+    let detail = clamp(proc_num(proc_arg(args, count, 3u).x), 0.0, 15.0);
+    let phase = proc_num(proc_arg(args, count, 4u).x);
+    let settings = proc_arg(args, count, 5u);
+    let seed = proc_seed(settings.x);
+    let rings = proc_mode(settings.y, 1u) == 1u;
+    let profile = proc_mode(settings.z, 2u);
+    let fw = proc_footprint(v) * abs(scale);
+    let p = proc_position(v, scale);
+    var s = p.x;
+    if (rings) {
+        s = sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+    }
+    if (distortion != 0.0) {
+        s += distortion * proc_fractal(p, seed, detail + 1.0, 2.0, 0.5, fw, false);
+    }
+    s += phase;
+    let fr = s - floor(s);
+    var y = 0.5 - 0.5 * cos(PROC_TAU * fr);
+    if (profile == 1u) {
+        y = fr;
+    } else if (profile == 2u) {
+        y = 1.0 - abs(2.0 * fr - 1.0);
+    }
+    return proc_grey(output, proc_lerp(0.5, y, proc_aa(fw * (1.0 + abs(distortion)))), 1u);
+}
+
 fn proc_gradient(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
     let v = proc_arg(args, count, 0u);
     let p = proc_position(v, 1.0);
@@ -351,6 +388,9 @@ fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>,
         }
         case 4u: {
             return proc_gradient(output, args, count);
+        }
+        case 5u: {
+            return proc_wave(output, args, count);
         }
         default: {
             return proc_neutral(kind, output, args, count);

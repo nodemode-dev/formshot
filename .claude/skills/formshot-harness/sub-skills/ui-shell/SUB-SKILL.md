@@ -7,11 +7,11 @@ description: "Changes formshot's window: the static frame in index.html and its 
 
 ## Purpose
 
-Own `frontend/`. The window draws no pixels of the scene itself: the viewport shows the engine's frames. Hands back a change with no flash, no layout shift and every string translated.
+Own `frontend/` outside the viewport. The viewport itself (raster modes, picking, gizmo, the viewport engines) belongs to `sub-skills/viewport/SUB-SKILL.md`. Hands back a change with no flash, no layout shift and every string translated.
 
 ## Preconditions
 
-State at 0.2.0: the frame, Home, the workspace, menus, Preferences and the dock build and type-check; the workspace ran in headless Chrome against a stand-in engine. Planned: the WebGPU viewport with solid, wireframe and material preview modes (0.4.0), the material library contents (0.5.0 to 0.6.0).
+State at 0.2.0: the frame, Home, the workspace, menus, Preferences and the dock build and type-check; the workspace ran in headless Chrome against a stand-in engine. Planned: the WebGPU viewport with solid, wireframe and material preview modes (0.4.0), the material library contents (0.5.0 to 0.6.0). Since then the viewport's modes landed (raster in WebGL2, the WebGPU engine optional and falling back to streamed frames), Preferences > Rendering gained the device block, Viewport quality and Adaptive sampling, and the `gpuview` i18n namespace was added beside `workspace`.
 
 ## Procedure
 

@@ -1,14 +1,19 @@
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { GraphCanvas, type Rect, type View } from './canvas';
+import { el } from '../../shell/dom';
+import { icon, type IconName } from '../../shell/icons';
+import { comboOf } from '../../shell/registry';
 import { Committer, placeError, type CommitResult } from './commit';
+import { HelpPopover } from './help';
 import { Interaction } from './interact';
-import { groupOf } from './labels';
+import { actionFor, type ActionId } from './keys';
+import { groupOf, words } from './labels';
 import { LinkLayer, type Point } from './links';
 import { PickMenu, type PickItem } from './menu';
 import {
-  converts, emptyGraph, graphJson, graphSig, inputSpec, linkKey, materialInputType, MAX_NODES, newNode, nextId, OUTPUT_NODE, outputKey,
-  outputType, parseGraph, type Catalogue, type GLink, type GNode, type Graph, type SocketType, type SocketValue,
+  cloneNode, converts, emptyGraph, graphJson, graphSig, inputSpec, linkKey, materialInputType, MAX_NODES, newNode, nextId, OUTPUT_NODE, outputKey,
+  outputType, parseGraph, removeNodes, type Catalogue, type GLink, type GNode, type Graph, type SocketType, type SocketValue,
 } from './model';
 import { GraphSource, type TextureInfo } from './source';
 import { StatusLine } from './status';
@@ -37,6 +42,7 @@ export class GraphEditor implements NodeHost {
   readonly committer: Committer;
   readonly status: StatusLine;
   readonly menu: PickMenu;
+  readonly help: HelpPopover;
   interaction: Interaction | null = null;
   private good = '';
   private goodSig = '';
@@ -50,8 +56,34 @@ export class GraphEditor implements NodeHost {
     this.committer = new Committer(ws, () => this.material);
     this.committer.onResult = (r, live) => this.result(r, live);
     this.menu = new PickMenu(ws.ctx.slots.overlayRoot);
+    this.help = new HelpPopover(this.win.root);
+    this.tools();
     this.win.root.addEventListener('keydown', (e) => this.key(e));
-    this.win.onClose = () => this.remember();
+    this.win.root.addEventListener('keyup', (e) => { if (e.key === ' ') this.space(false); });
+    window.addEventListener('blur', () => this.space(false));
+    this.win.onClose = () => { this.space(false); this.menu.close(false); this.help.close(false); this.remember(); };
+  }
+
+  private tools(): void {
+    const button = (name: IconName, label: string, keys: string, run: () => void): void => {
+      const b = el<HTMLButtonElement>(`<button type="button" class="fsh-icon-btn">${icon(name, 16)}</button>`);
+      b.setAttribute('aria-label', t(label));
+      b.title = `${t(label)} (${keys})`;
+      b.addEventListener('click', run);
+      this.win.tools.appendChild(b);
+    };
+    button('plus', 'Add a node', 'Tab', () => {
+      const r = this.canvas?.host.getBoundingClientRect();
+      if (r) this.openAddMenu(r.left + r.width / 2 - 130, r.top + 24);
+    });
+    button('fit', 'Frame all nodes', 'F', () => this.frameAll());
+    button('help', 'Show these keys', '?', () => this.help.toggle());
+  }
+
+  private space(on: boolean): void {
+    if (!this.canvas || this.canvas.spaceHeld === on) return;
+    this.canvas.spaceHeld = on;
+    this.canvas.host.classList.toggle('is-space', on);
   }
 
   textures(): TextureInfo[] { return this.textureList; }
@@ -365,10 +397,200 @@ export class GraphEditor implements NodeHost {
   }
 
   private key(e: KeyboardEvent): void {
-    if (e.key === 'Escape' && !e.defaultPrevented) {
+    if (e.defaultPrevented || e.isComposing) return;
+    const target = e.target as HTMLElement;
+    const node = target.closest<HTMLElement>('.fsh-graph-node');
+    const onSurface = target === this.canvas?.host || target === node;
+    if (e.key === 'Escape') {
+      if (node && target !== node) node.focus({ preventScroll: true });
+      else if (node) this.focus();
+      else if (this.selection.size && target === this.canvas?.host) this.select(new Set());
+      else this.win.close();
       e.preventDefault();
       e.stopPropagation();
-      this.win.close();
+      return;
+    }
+    if (e.key === ' ' && onSurface) { this.space(true); e.preventDefault(); e.stopPropagation(); return; }
+    if (!onSurface) return;
+    const combo = comboOf(e);
+    const action = actionFor(combo);
+    if (!action || !this.run(action, combo, node)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  private run(action: ActionId, combo: string, node: HTMLElement | null): boolean {
+    const focused = node ? Number(node.dataset.node) : null;
+    switch (action) {
+      case 'add': {
+        const p = this.interaction?.pointer;
+        const r = this.canvas?.host.getBoundingClientRect();
+        if (p) this.openAddMenu(p[0], p[1]);
+        else if (r) this.openAddMenu(r.left + r.width / 2, r.top + r.height / 2);
+        return true;
+      }
+      case 'links': if (focused !== null) this.openLinksMenu(focused); return focused !== null;
+      case 'delete': this.deleteSelection(); return true;
+      case 'duplicate': this.duplicate(); return true;
+      case 'copy': this.copy(); return true;
+      case 'cut': this.copy(); this.deleteSelection(); return true;
+      case 'paste': this.paste(); return true;
+      case 'selectAll': this.select(new Set(this.views.keys())); return true;
+      case 'frame': this.frameAll(); return true;
+      case 'zoomIn': this.canvas?.zoomCentre(1.25); return true;
+      case 'zoomOut': this.canvas?.zoomCentre(0.8); return true;
+      case 'zoomReset': { const v = this.canvas?.view; if (v) this.canvas?.zoomCentre(1 / v.z); return true; }
+      case 'next': this.focusNext(focused, combo); return true;
+      case 'nudge': this.nudge(combo); return true;
+      case 'enter': {
+        const first = node?.querySelector<HTMLElement>('select, input, .fsh-ws-num[tabindex="0"], .fsh-graph-ramp-stop[tabindex="0"], button:not(.fsh-graph-sock)');
+        first?.focus();
+        return first !== null && first !== undefined;
+      }
+      case 'help': this.help.toggle(); return true;
+      default: return false;
     }
   }
+
+  private focusNext(from: number | null, combo: string): void {
+    const all: Array<[number, number, number]> = [...this.views.values()].map((v) => [v.id, v.x + v.w / 2, v.y + v.h / 2]);
+    if (this.out) all.push([OUTPUT_NODE, this.out.x + this.out.w / 2, this.out.y + this.out.h / 2]);
+    if (!all.length) return;
+    const cur = all.find((a) => a[0] === from);
+    let pick: [number, number, number] | undefined;
+    if (!cur) pick = all.sort((a, b) => a[1] - b[1] || a[2] - b[2])[0];
+    else {
+      const dir = combo === 'Left' ? [-1, 0] : combo === 'Right' ? [1, 0] : combo === 'Up' ? [0, -1] : [0, 1];
+      let best = Infinity;
+      for (const a of all) {
+        if (a[0] === cur[0]) continue;
+        const dx = a[1] - cur[1], dy = a[2] - cur[2];
+        const along = dx * dir[0] + dy * dir[1];
+        if (along <= 0) continue;
+        const score = along + Math.abs(dx * dir[1] - dy * dir[0]) * 2;
+        if (score < best) { best = score; pick = a; }
+      }
+    }
+    if (!pick) return;
+    this.select(new Set([pick[0]]));
+    const v = pick[0] === OUTPUT_NODE ? this.out : this.views.get(pick[0]);
+    v?.el.focus({ preventScroll: true });
+    this.reveal(pick[0]);
+  }
+
+  private reveal(id: number): void {
+    const c = this.canvas, v = id === OUTPUT_NODE ? this.out : this.views.get(id);
+    if (!c || !v) return;
+    const { x, y, z } = c.view, w = c.host.clientWidth, h = c.host.clientHeight;
+    const sx = v.x * z + x, sy = v.y * z + y;
+    let nx = x, ny = y;
+    if (sx < 16) nx += 16 - sx; else if (sx + v.w * z > w - 16) nx -= sx + v.w * z - (w - 16);
+    if (sy < 16) ny += 16 - sy; else if (sy + v.h * z > h - 16) ny -= sy + v.h * z - (h - 16);
+    c.setView({ x: nx, y: ny, z });
+  }
+
+  private nudge(combo: string): void {
+    const step = 24;
+    const d: Point = combo.endsWith('Left') ? [-step, 0] : combo.endsWith('Right') ? [step, 0] : combo.endsWith('Up') ? [0, -step] : [0, step];
+    const ids = [...this.selection];
+    if (!ids.length) return;
+    for (const id of ids) { const p = this.position(id); if (p) this.moveTo(id, [p[0] + d[0], p[1] + d[1]]); }
+    this.finishMove(ids);
+  }
+
+  deleteSelection(): void {
+    const ids = new Set([...this.selection].filter((id) => id !== OUTPUT_NODE && this.graph.nodes.has(id)));
+    if (!ids.size) return;
+    removeNodes(this.graph, ids);
+    this.apply(this.graph);
+    this.select(new Set());
+    this.focus();
+    this.finish();
+  }
+
+  private grab(): Clip | null {
+    const ids = [...this.selection].filter((id) => this.graph.nodes.has(id));
+    if (!ids.length) return null;
+    const set = new Set(ids);
+    return {
+      nodes: ids.map((id) => cloneNode(this.graph.nodes.get(id) as GNode)),
+      links: this.graph.links.filter((l) => set.has(l.from[0]) && set.has(l.to[0])).map((l) => ({ from: [...l.from] as [number, string], to: [...l.to] as [number, string] })),
+    };
+  }
+
+  copy(): void {
+    const c = this.grab();
+    if (c) { clipboard = c; this.status.note(t('Copied {n} nodes.', { n: c.nodes.length })); }
+  }
+
+  paste(): void {
+    if (clipboard) this.place(clipboard, null);
+  }
+
+  duplicate(): void {
+    const c = this.grab();
+    if (c) this.place(c, [24, 24]);
+  }
+
+  private place(clip: Clip, offset: Point | null): void {
+    if (this.graph.nodes.size + clip.nodes.length > MAX_NODES) { this.ws.ctx.toast(t('A graph holds at most {n} nodes.', { n: MAX_NODES }), 'error'); return; }
+    let d: Point = offset ?? [24, 24];
+    const p = this.interaction?.pointer;
+    if (!offset && p && this.canvas) {
+      const at = this.canvas.toCanvas(p[0], p[1]);
+      const x0 = Math.min(...clip.nodes.map((n) => n.position[0])), y0 = Math.min(...clip.nodes.map((n) => n.position[1]));
+      d = [at[0] - x0, at[1] - y0];
+    }
+    const ids = new Map<number, number>();
+    let next = nextId(this.graph);
+    for (const n of clip.nodes) {
+      const id = next++;
+      ids.set(n.id, id);
+      const copy = cloneNode(n, id);
+      copy.position = [Math.round(n.position[0] + d[0]), Math.round(n.position[1] + d[1])];
+      if (copy.kind === 'texture' && copy.settings.texture !== null && !this.textureList.some((x) => x.key === String(copy.settings.texture))) copy.settings.texture = null;
+      this.graph.nodes.set(id, copy);
+    }
+    for (const l of clip.links) this.graph.links.push({ from: [ids.get(l.from[0]) as number, l.from[1]], to: [ids.get(l.to[0]) as number, l.to[1]] });
+    this.apply(this.graph);
+    this.select(new Set(ids.values()));
+    this.finish();
+  }
+
+  private openLinksMenu(id: number): void {
+    const items: PickItem[] = [];
+    const ends: Array<{ node: number; dir: 'in' | 'out'; name: string; ty: SocketType; label: string }> = [];
+    const all = [...this.views.values(), ...(this.out ? [this.out] : [])];
+    for (const v of all) for (const s of v.sockets.values()) ends.push({ node: v.id, dir: s.dir, name: s.name, ty: s.ty, label: `${v.id === OUTPUT_NODE ? t('Material output') : this.nodeName(v.id)} ${v.id === OUTPUT_NODE ? '' : v.id}: ${s.label}` });
+    const mine = ends.filter((e) => e.node === id);
+    const actions = new Map<string, () => void>();
+    for (const a of mine) {
+      for (const b of ends) {
+        if (b.node === id || b.dir === a.dir || this.interaction?.refusal(a, b, null)) continue;
+        const out = a.dir === 'out' ? a : b, inp = a.dir === 'out' ? b : a;
+        const key = `c:${out.node}:${out.name}>${inp.node}:${inp.name}`;
+        items.push({ id: key, label: `${out.label} > ${inp.label}`, group: t('Connect') });
+        actions.set(key, () => this.connect([out.node, out.name], inp.node, inp.name, null));
+      }
+    }
+    for (const l of this.graph.links) {
+      if (l.from[0] !== id && l.to[0] !== id) continue;
+      const key = `d:${linkKey(l)}`;
+      items.push({ id: key, label: `${this.nodeName(l.from[0])} ${l.from[0]}: ${t(words(l.from[1]))} > ${this.nodeName(l.to[0])} ${l.to[0]}: ${t(words(l.to[1]))}`, group: t('Disconnect') });
+      actions.set(key, () => this.disconnect(linkKey(l)));
+    }
+    for (const [input, r] of this.graph.outputs) {
+      if (r[0] !== id && id !== OUTPUT_NODE) continue;
+      const key = `d:${outputKey(input, r)}`;
+      items.push({ id: key, label: `${this.nodeName(r[0])} ${r[0]}: ${t(words(r[1]))} > ${t('Material output')}: ${t(words(input))}`, group: t('Disconnect') });
+      actions.set(key, () => this.disconnect(outputKey(input, r)));
+    }
+    const v = id === OUTPUT_NODE ? this.out : this.views.get(id);
+    const r = v?.el.getBoundingClientRect();
+    this.menu.show(t('Connect or disconnect'), items, r ? r.right + 8 : 100, r ? r.top : 100, (item) => actions.get(item.id)?.());
+  }
 }
+
+interface Clip { nodes: GNode[]; links: GLink[] }
+
+let clipboard: Clip | null = null;

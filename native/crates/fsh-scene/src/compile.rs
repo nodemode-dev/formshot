@@ -1,10 +1,11 @@
 use crate::error::{Result, SceneError};
 use crate::graph::{GraphNode, GraphOp, MaterialGraph, MathOp, RampInterpolation, SocketType};
+use crate::labels::Label;
 use crate::material::{Material, SurfaceParams, TextureRef};
 use crate::slots::{Channel, CoordSpace, MapProjection, MaterialInput, TextureSlot, UvTransform};
 use crate::snapshot::{RenderTexture, SCENE_UNITS_PER_NIT};
 use fsh_core::TextureKey;
-use fsh_materials::program::{input, NEED_BUMP, NEED_NORMAL, NEED_PROCEDURAL, NEED_TANGENT, NEED_TEXTURES, NEED_UV0};
+use fsh_materials::program::{input, LABEL_ONE_SIDED, NEED_BUMP, NEED_NORMAL, NEED_PROCEDURAL, NEED_TANGENT, NEED_TEXTURES, NEED_UV0};
 use fsh_materials::{fold, ColourSpace, Field, Filter, Instr, Op, Output, Program, SurfaceInputs, Wrap, REGISTERS};
 use std::collections::BTreeMap;
 
@@ -577,10 +578,55 @@ fn allocate(code: Vec<VInstr>, outputs: &[(Field, u32)], consts: &mut Vec<f32>) 
     Ok((out, outs, used))
 }
 
-/// Compiles a material (constants, slots, graph) to a program; textures are added to `table`.
+fn label_layers(e: &mut Emitter, m: &Material, results: &mut Vec<(MaterialInput, Val)>) {
+    let mut hit: Option<(u32, u32)> = None;
+    for l in m.labels.iter().filter(|l| l.active()) {
+        let Some(key) = l.texture else { continue };
+        let cs = l.colour_space.or_else(|| e.table.hint(key).and_then(ColourSpace::parse)).unwrap_or(ColourSpace::Srgb);
+        let Some(index) = e.table.index(key, cs, Filter::Trilinear) else { continue };
+        e.needs |= NEED_TEXTURES;
+        let (p, n) = match hit {
+            Some(h) => h,
+            None => {
+                let (p, n) = (e.input(input::POSITION_OBJECT, 0, 0), e.input(input::NORMAL_OBJECT, 0, 0));
+                let h = (e.reg(p), e.reg(n));
+                hit = Some(h);
+                h
+            }
+        };
+        let k = e.pool(&l.consts());
+        let flags = if l.two_sided { 0 } else { LABEL_ONE_SIDED };
+        let uvm = e.push(Op::Label, flags, p, k, n, Vec::new());
+        let at = e.reg(uvm);
+        let fallback = e.pool(&[0.0; 4]);
+        let texel = e.push(Op::Tex, Wrap::Clamp.code() | Filter::Trilinear.code() << 2, at, index, fallback, Vec::new());
+        let alpha = e.swizzle(texel, SPLAT_W);
+        let mask = e.swizzle(uvm, SPLAT_W);
+        let mut a = e.bin(Op::Mul, alpha, mask);
+        if l.opacity < 1.0 {
+            a = e.bin(Op::Mul, a, Val::K(splat(l.opacity)));
+        }
+        let mut over = |input: MaterialInput, value: Val| {
+            let i = results.iter().position(|r| r.0 == input).unwrap_or_else(|| {
+                results.push((input, Val::K(input.constant(&m.params))));
+                results.len() - 1
+            });
+            results[i].1 = e.tri(Op::Lerp, results[i].1, value, a);
+        };
+        over(MaterialInput::BaseColor, texel);
+        if let Some(r) = l.roughness {
+            over(MaterialInput::SpecularRoughness, Val::K(splat(r)));
+        }
+        if let Some(v) = l.metalness {
+            over(MaterialInput::BaseMetalness, Val::K(splat(v)));
+        }
+    }
+}
+
+/// Compiles a material (constants, slots, graph, then labels in order) to a program; textures are added to `table`.
 pub fn compile_material(m: &Material, table: &mut TextureTable) -> Result<Program> {
     let mut base = base_inputs(&m.params);
-    if m.slots.is_empty() && m.graph.is_none() {
+    if m.slots.is_empty() && m.graph.is_none() && !m.labels.iter().any(Label::active) {
         return Ok(Program::constant(base));
     }
     let mut e = Emitter { code: Vec::new(), consts: Vec::new(), next: 0, kregs: BTreeMap::new(), needs: 0, table, memo: BTreeMap::new() };
@@ -608,7 +654,8 @@ pub fn compile_material(m: &Material, table: &mut TextureTable) -> Result<Progra
         };
         results.push((input, v));
     }
-    let normal = match g.and_then(|g| g.outputs.get(&MaterialInput::Normal).map(|r| (g, r))) {
+    label_layers(&mut e, m, &mut results);
+    let normal =match g.and_then(|g| g.outputs.get(&MaterialInput::Normal).map(|r| (g, r))) {
         Some((g, r)) => Some(e.node_out(g, r.0, &r.1, 0, 0)?.0),
         None => {
             let mapped = m.slots.get(&MaterialInput::Normal).map(|slot| {

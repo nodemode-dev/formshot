@@ -148,7 +148,7 @@ The format version stays 1.0.0: every addition is optional and older files load 
 | `sources/` members and the manifest's `sources` | keeps them as unknown members and fields and writes them back; cannot tessellate again |
 | texture members named by SHA-256 | refuses the file: its loader reports that the member "is not named <hash>-<length>". Files without embedded textures are not affected |
 | import metadata keys | keeps them; they are plain node metadata |
-| an environment naming a `fshot:textures/...` member | refuses the file for the SHA-256 member name above; an engine that accepts the name but predates embedded environments looks for the path on disk and falls back to the studio |
+| an environment naming a `fshot:textures/...` member | refuses the file for the SHA-256 member name above; an engine that accepts the name but predates embedded environments treats the member name as a path on disk and cannot load the image |
 
 
 ## What a load checks

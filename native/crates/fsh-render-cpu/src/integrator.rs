@@ -1,5 +1,5 @@
 use fsh_accel::{Hit, Intersector};
-use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, SOBOL_DIMENSIONS};
+use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL};
 use fsh_core::sampling::power_heuristic;
 use fsh_core::{PixelSampler, Ray, Rgb, Vec2, Vec3};
 use fsh_materials::{Bsdf, LobeFlags, ShadingFrame, SurfaceInputs};
@@ -10,6 +10,7 @@ use crate::env::EnvMap;
 use crate::film::NO_INSTANCE;
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::lights::{LightChoice, LightSet};
+use crate::spec::{catcher_dim, MAX_PASS_THROUGH, ROULETTE_MAX_Q};
 
 #[derive(Clone, Copy, Debug)]
 struct LightSample {
@@ -85,8 +86,6 @@ pub(crate) struct SampleOut {
     pub hit: bool,
 }
 
-const CATCHER_DIM: u32 = SOBOL_DIMENSIONS;
-const MAX_PASS_THROUGH: u32 = 64;
 
 impl Ctx<'_> {
     fn background(&self, d: Vec3, from_camera: bool) -> Rgb {
@@ -162,9 +161,8 @@ impl Ctx<'_> {
                 }
             }
         }
-        let base = CATCHER_DIM + vertex * 4;
-        if let Some((choice, pl)) = self.lights.pick_lamp(sp.get_1d(base)) {
-            if let Some(ls) = self.sample_light(choice, p, sp.get_2d(base + 1)) {
+        if let Some((choice, pl)) = self.lights.pick_lamp(sp.get_1d(catcher_dim(vertex, 0))) {
+            if let Some(ls) = self.sample_light(choice, p, sp.get_2d(catcher_dim(vertex, 1))) {
                 let cos = ls.wi.y;
                 if cos > 0.0 && ls.pdf > 0.0 {
                     let c = ls.radiance.luminance() * cos / (ls.pdf * pl);
@@ -453,7 +451,7 @@ impl Ctx<'_> {
                 M_GLOSSY
             };
             if bounces + trans >= s.roulette_start {
-                let q = (t.max_element() * eta_scale).min(0.95);
+                let q = (t.max_element() * eta_scale).min(ROULETTE_MAX_Q);
                 if !(q > 0.0) || sp.get_1d(bounce_dim(vertex, BOUNCE_ROULETTE)) >= q {
                     break;
                 }

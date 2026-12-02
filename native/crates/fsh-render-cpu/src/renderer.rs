@@ -17,12 +17,13 @@ use crate::geometry::Geometry;
 use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
 use crate::emissive::EmissiveSet;
 use crate::lights::{Lamp, LightSet};
+use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV_TABLE_SIZE};
 use crate::sky::{studio_radiance, SkyModel};
 
 /// Environment path that selects the built-in studio sweep.
 pub const STUDIO_PATH: &str = "builtin:studio";
-const ENV_W: usize = 1024;
-const ENV_H: usize = 512;
+const ENV_W: usize = ENV_TABLE_SIZE.0 as usize;
+const ENV_H: usize = ENV_TABLE_SIZE.1 as usize;
 const MAX_SIDE: u32 = 16384;
 
 /// Running totals.
@@ -184,7 +185,8 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
         EnvironmentSource::Studio => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, studio_radiance), None),
         EnvironmentSource::Uniform { colour } => {
             let c = *colour;
-            (EnvMap::from_fn(64, 32, scale, rot, par, move |_| c), None)
+            let (w, h) = UNIFORM_ENV_TABLE_SIZE;
+            (EnvMap::from_fn(w as usize, h as usize, scale, rot, par, move |_| c), None)
         }
     }
 }
@@ -377,6 +379,21 @@ impl Renderer {
     /// Film size in pixels (the output size scaled by the resolution scale).
     pub fn film_size(&self) -> (u32, u32) {
         (self.film.width(), self.film.height())
+    }
+
+    /// Plain copy of the environment sampling table in use.
+    pub fn environment_table(&self) -> EnvTable {
+        self.env.export()
+    }
+
+    /// Plain copy of the light-selection table, lamps and emissive triangles in use.
+    pub fn light_table(&self) -> LightTable {
+        self.lights.export()
+    }
+
+    /// Plain copy of the camera model for the current film size.
+    pub fn camera_table(&self) -> CameraTable {
+        self.camera.export()
     }
 
     fn camera_for(&self, cam: &RenderCamera) -> CameraModel {

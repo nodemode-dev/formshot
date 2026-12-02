@@ -4,6 +4,7 @@ use fsh_core::{Frame, Ray, Rgb, Vec2, Vec3};
 use fsh_scene::{RenderLight, RenderLightShape};
 
 use crate::emissive::EmissiveSet;
+use crate::spec::{lamp_flags, LampKind, LampRecord, LightTable, ENV_SHARE_MAX, ENV_SHARE_MIN};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Shape {
@@ -119,6 +120,33 @@ impl Lamp {
             shadows: true,
             two_sided: false,
         }
+    }
+
+    pub(crate) fn record(&self) -> LampRecord {
+        let a = |v: Vec3| [v.x, v.y, v.z];
+        let z = [0.0; 3];
+        let flags = [
+            (self.camera, lamp_flags::CAMERA),
+            (self.specular, lamp_flags::SPECULAR),
+            (self.lights_surfaces, lamp_flags::LIGHTS_SURFACES),
+            (self.shadows, lamp_flags::SHADOWS),
+            (self.two_sided, lamp_flags::TWO_SIDED),
+        ]
+        .iter()
+        .filter(|f| f.0)
+        .fold(0, |acc, f| acc | f.1);
+        let (kind, position, u, v, normal, params) = match self.shape {
+            Shape::Rect { centre, u, v, normal, area } => (LampKind::Rect, a(centre), a(u), a(v), a(normal), [area, 0.0, 0.0, 0.0]),
+            Shape::Disc { centre, u, v, normal, area } => (LampKind::Disc, a(centre), a(u), a(v), a(normal), [area, 0.0, 0.0, 0.0]),
+            Shape::Point { position } => (LampKind::Point, a(position), z, z, z, [0.0; 4]),
+            Shape::Sphere { centre, radius } => (LampKind::Sphere, a(centre), z, z, z, [radius, 0.0, 0.0, 0.0]),
+            Shape::Spot { position, direction, cos_inner, cos_outer } => {
+                (LampKind::Spot, a(position), z, z, a(direction), [cos_inner, cos_outer, 0.0, 0.0])
+            }
+            Shape::Directional { to_light } => (LampKind::Directional, z, z, z, a(to_light), [0.0; 4]),
+            Shape::Sun { to_light, cos_half, frame } => (LampKind::Sun, z, a(frame.t), a(frame.b), a(to_light), [cos_half, 0.0, 0.0, 0.0]),
+        };
+        LampRecord { kind, flags, emission: [self.emission.r, self.emission.g, self.emission.b], position, u, v, normal, params }
     }
 
     /// Irradiance this lamp would give a surface at `centre`, `radius` from the scene centre, used for selection.
@@ -348,7 +376,7 @@ impl LightSet {
         w.push(if emissive.is_empty() { 0.0 } else { emissive.importance.max(0.0) });
         let lamp_sum: f32 = w.iter().sum();
         let env_prob = match env_power {
-            Some(e) if lamp_sum > 0.0 => (e / (e + lamp_sum)).clamp(0.2, 0.8),
+            Some(e) if lamp_sum > 0.0 => (e / (e + lamp_sum)).clamp(ENV_SHARE_MIN, ENV_SHARE_MAX),
             Some(_) => 1.0,
             None => 0.0,
         };
@@ -384,9 +412,18 @@ impl LightSet {
         self.probs.get(self.lamps.len()).copied().unwrap_or(0.0)
     }
 
-    /// Selection probabilities: environment, then each lamp, then the emissive group.
-    pub(crate) fn table(&self) -> (f32, &[f32], &[f32]) {
-        (self.env_prob, &self.probs, &self.cdf)
+    /// Plain copy of the whole selection table.
+    pub(crate) fn export(&self) -> LightTable {
+        LightTable {
+            env_prob: self.env_prob,
+            lamps: self.lamps.iter().map(Lamp::record).collect(),
+            slot_probs: self.probs.clone(),
+            slot_cdf: self.cdf.clone(),
+            emissive: self.emissive.tris.clone(),
+            emissive_pmf: self.emissive.pmf.clone(),
+            emissive_cdf: self.emissive.cdf.clone(),
+            emissive_first: self.emissive.first.clone(),
+        }
     }
 
     fn slot(&self, t: f32, total: f32) -> Option<(LightChoice, f32, f32)> {

@@ -13,6 +13,7 @@ mod integrator;
 mod lights;
 mod renderer;
 mod sky;
+pub mod spec;
 
 pub use camera::PixelFilter;
 pub use clock::{default_clock, Clock};

@@ -2,6 +2,8 @@ use fsh_core::sampling::concentric_disk;
 use fsh_core::{Ray, Vec2, Vec3};
 use fsh_scene::{Projection, RenderCamera};
 
+use crate::spec::CameraTable;
+
 /// Reconstruction filter, importance-sampled into the pixel jitter so the film stays a plain running mean.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PixelFilter {
@@ -74,6 +76,26 @@ impl CameraModel {
 
     pub(crate) fn camera(&self) -> &RenderCamera {
         &self.cam
+    }
+
+    pub(crate) fn export(&self) -> CameraTable {
+        let c = &self.cam;
+        let a = |v: Vec3| [v.x, v.y, v.z];
+        CameraTable {
+            position: a(c.position),
+            right: a(c.right),
+            up: a(c.up),
+            forward: a(c.forward),
+            orthographic: c.projection == Projection::Orthographic,
+            tan_x: self.tan_x,
+            tan_y: self.tan_y,
+            half_w: self.half_w,
+            half_h: self.half_h,
+            film_width: self.width,
+            film_height: self.height,
+            aperture_radius: c.aperture_radius,
+            focus_distance: c.focus_distance,
+        }
     }
 
     /// Ray through film position (`fx`, `fy`) in pixels from the top-left corner, with a lens sample.

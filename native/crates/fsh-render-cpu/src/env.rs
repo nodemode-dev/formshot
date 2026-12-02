@@ -3,6 +3,7 @@ use fsh_core::{Rgb, Vec2, Vec3};
 use rayon::prelude::*;
 
 use crate::error::{RenderError, Result};
+use crate::spec::EnvTable;
 
 /// An equirectangular radiance image (ACEScg, scene-linear, row 0 at the zenith, u = 0.5 toward -Z).
 #[derive(Clone, Debug, PartialEq)]
@@ -103,6 +104,22 @@ impl EnvMap {
         let total = marg[h];
         let (sin_r, cos_r) = if rotation.is_finite() { rotation.sin_cos() } else { (0.0, 1.0) };
         Self { w, h, pixels, func, cond, marg, total, scale, cos_r, sin_r, irradiance: (irr * 0.25) as f32 * scale }
+    }
+
+    pub(crate) fn export(&self) -> EnvTable {
+        EnvTable {
+            width: self.w as u32,
+            height: self.h as u32,
+            pixels: self.pixels.iter().map(|p| [p.r, p.g, p.b]).collect(),
+            func: self.func.clone(),
+            conditional: self.cond.clone(),
+            marginal: self.marg.clone(),
+            total: self.total,
+            scale: self.scale,
+            rotation_cos: self.cos_r,
+            rotation_sin: self.sin_r,
+            power: self.irradiance,
+        }
     }
 
     fn to_local(&self, d: Vec3) -> Vec3 {

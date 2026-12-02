@@ -8,7 +8,7 @@ use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, RenderCamera, Ren
 use rayon::prelude::*;
 
 use crate::camera::CameraModel;
-use crate::denoise::denoise;
+use crate::denoise::denoise_with;
 use crate::develop::{develop, Image};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
@@ -134,14 +134,14 @@ fn rotate_to_world(d: Vec3, rotation: f32) -> Vec3 {
     Vec3::new(c * d.x + s * d.z, d.y, -s * d.x + c * d.z)
 }
 
-fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvMap, Option<Lamp>) {
+fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool) -> (EnvMap, Option<Lamp>) {
     let e = &snap.environment;
     let scale = e.brightness;
     let rot = e.rotation;
     match &e.source {
         EnvironmentSource::Sky { sky } => {
             let model = SkyModel::new(sky);
-            let env = EnvMap::from_fn(ENV_W, ENV_H, scale, rot, |d| model.radiance(d));
+            let env = EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, |d| model.radiance(d));
             let (dir, irr) = model.sun(sky);
             let irr = irr * scale.max(0.0);
             let sun = (irr.luminance() > 0.0 && sky.sun_size > 0.0 && irr.is_finite())
@@ -150,12 +150,12 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvMap
         }
         EnvironmentSource::Hdri { path } => match image {
             Some(img) if path != STUDIO_PATH => (EnvMap::from_image(img, scale, rot), None),
-            _ => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, studio_radiance), None),
+            _ => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, studio_radiance), None),
         },
-        EnvironmentSource::Studio => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, studio_radiance), None),
+        EnvironmentSource::Studio => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, studio_radiance), None),
         EnvironmentSource::Uniform { colour } => {
             let c = *colour;
-            (EnvMap::from_fn(64, 32, scale, rot, move |_| c), None)
+            (EnvMap::from_fn(64, 32, scale, rot, par, move |_| c), None)
         }
     }
 }
@@ -193,10 +193,10 @@ impl Renderer {
         let height = snapshot.render.height;
         check_size(width, height)?;
         fsh_core::sampler::warm_up();
-        let (geometry, env, sun) = exec.run(|_| -> Result<_> {
+        let (geometry, env, sun) = exec.run(|par| -> Result<_> {
             fsh_materials::warm_up();
-            let g = Geometry::build(&snapshot, None)?;
-            let (env, sun) = build_environment(&snapshot, None);
+            let g = Geometry::build(&snapshot, None, par)?;
+            let (env, sun) = build_environment(&snapshot, None, par);
             Ok((g, env, sun))
         })?;
         let lights = build_lights(&snapshot, &env, sun);
@@ -221,8 +221,8 @@ impl Renderer {
 
     /// Replaces the snapshot, reusing mesh BVHs whose mesh `Arc` is unchanged; resets accumulation.
     pub fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
-        let geometry = self.exec.run(|_| Geometry::build(&snapshot, Some(&self.geometry)))?;
-        let (env, sun) = self.exec.run(|_| build_environment(&snapshot, self.env_image.as_ref()));
+        let geometry = self.exec.run(|par| Geometry::build(&snapshot, Some(&self.geometry), par))?;
+        let (env, sun) = self.exec.run(|par| build_environment(&snapshot, self.env_image.as_ref(), par));
         self.lights = build_lights(&snapshot, &env, sun);
         self.env = env;
         self.geometry = geometry;
@@ -244,7 +244,7 @@ impl Renderer {
     /// Supplies the pixels for an `Hdri` environment (loaded by the caller); rebuilds the sampling table and resets.
     pub fn set_environment_image(&mut self, image: Option<EnvImage>) {
         self.env_image = image;
-        let (env, sun) = self.exec.run(|_| build_environment(&self.snapshot, self.env_image.as_ref()));
+        let (env, sun) = self.exec.run(|par| build_environment(&self.snapshot, self.env_image.as_ref(), par));
         self.lights = build_lights(&self.snapshot, &env, sun);
         self.env = env;
         self.reset();
@@ -450,7 +450,7 @@ impl Renderer {
     pub fn denoised(&self, strength: f32) -> Vec<Rgb> {
         let means = self.film.means();
         let (w, h) = (self.width, self.height);
-        self.exec.run(|_| denoise(&means, w, h, strength))
+        self.exec.run(|par| denoise_with(&means, w, h, strength, par))
     }
 
     /// Develops the current accumulation with the display style, optionally denoised at `denoise` strength.
@@ -458,7 +458,7 @@ impl Renderer {
         let means = self.film.means();
         let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
         let radiance: Vec<Rgb> = match denoise_strength {
-            Some(s) if s > 0.0 => self.exec.run(|_| denoise(&means, self.width, self.height, s)),
+            Some(s) if s > 0.0 => self.exec.run(|par| denoise_with(&means, self.width, self.height, s, par)),
             _ => means.iter().map(|m| m.radiance).collect(),
         };
         let transparent = self.snapshot.environment.background == BackgroundMode::Transparent;

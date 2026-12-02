@@ -13,7 +13,7 @@ mod renderer;
 mod sky;
 
 pub use camera::PixelFilter;
-pub use denoise::denoise;
+pub use denoise::{denoise, denoise_with};
 pub use develop::{aces_fitted, agx, develop, display, pbr_neutral, Image};
 pub use env::EnvImage;
 pub use error::{RenderError, Result};

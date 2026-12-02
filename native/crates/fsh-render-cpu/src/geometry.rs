@@ -89,7 +89,7 @@ pub(crate) struct SurfacePoint {
 }
 
 impl Geometry {
-    pub(crate) fn build(snap: &RenderSnapshot, previous: Option<&Geometry>) -> Result<Self> {
+    pub(crate) fn build(snap: &RenderSnapshot, previous: Option<&Geometry>, parallel: bool) -> Result<Self> {
         let jobs: Vec<(usize, Option<Arc<MeshBvh>>)> = snap
             .meshes
             .iter()
@@ -100,17 +100,16 @@ impl Geometry {
                 (i, reuse)
             })
             .collect();
-        let built: Vec<Result<CachedMesh>> = jobs
-            .into_par_iter()
-            .map(|(i, reuse)| {
-                let mesh = snap.meshes[i].clone();
-                let bvh = match reuse {
-                    Some(b) => b,
-                    None => Arc::new(MeshBvh::build(&mesh.positions, &mesh.indices)?),
-                };
-                Ok(CachedMesh { key: Arc::as_ptr(&mesh) as usize, mesh, bvh })
-            })
-            .collect();
+        let one = |(i, reuse): (usize, Option<Arc<MeshBvh>>)| -> Result<CachedMesh> {
+            let mesh = snap.meshes[i].clone();
+            let bvh = match reuse {
+                Some(b) => b,
+                None => Arc::new(MeshBvh::build(&mesh.positions, &mesh.indices)?),
+            };
+            Ok(CachedMesh { key: Arc::as_ptr(&mesh) as usize, mesh, bvh })
+        };
+        let built: Vec<Result<CachedMesh>> =
+            if parallel { jobs.into_par_iter().map(one).collect() } else { jobs.into_iter().map(one).collect() };
         let mut meshes = Vec::with_capacity(built.len());
         for b in built {
             meshes.push(b?);

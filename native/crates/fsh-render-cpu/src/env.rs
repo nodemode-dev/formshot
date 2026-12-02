@@ -55,18 +55,23 @@ pub(crate) struct EnvMap {
 }
 
 impl EnvMap {
-    pub(crate) fn from_fn<F>(w: usize, h: usize, scale: f32, rotation: f32, f: F) -> Self
+    pub(crate) fn from_fn<F>(w: usize, h: usize, scale: f32, rotation: f32, parallel: bool, f: F) -> Self
     where
         F: Fn(Vec3) -> Rgb + Sync,
     {
         let mut pixels = vec![Rgb::BLACK; w * h];
-        pixels.par_chunks_mut(w).enumerate().for_each(|(j, row)| {
+        let row_fn = |(j, row): (usize, &mut [Rgb])| {
             for (i, p) in row.iter_mut().enumerate() {
                 let uv = Vec2::new((i as f32 + 0.5) / w as f32, (j as f32 + 0.5) / h as f32);
                 let v = f(dir_from_equirect_uv(uv));
                 *p = if v.is_finite() { v.non_negative() } else { Rgb::BLACK };
             }
-        });
+        };
+        if parallel {
+            pixels.par_chunks_mut(w).enumerate().for_each(row_fn);
+        } else {
+            pixels.chunks_mut(w).enumerate().for_each(row_fn);
+        }
         Self::from_pixels(w, h, pixels, scale, rotation)
     }
 

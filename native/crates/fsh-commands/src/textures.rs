@@ -1,7 +1,9 @@
 use crate::engine::State;
 use crate::render::Held;
+use fsh_core::Rgb;
 use fsh_format::Project;
 use fsh_io::{decode_image, ImagePixels};
+pub use fsh_render_cpu::EnvImage;
 use fsh_scene::fsh_materials::{ColourSpace, TextureImage, TextureSet};
 use fsh_scene::{RenderSnapshot, RenderTexture};
 use serde_json::{json, Value};
@@ -20,6 +22,29 @@ pub fn texture_image(name: &str, bytes: &[u8], colour_space: ColourSpace, mipmap
         ImagePixels::RgbaF32(v) => TextureImage::from_rgba_f32(d.width, d.height, v, colour_space, mipmaps),
     };
     img.ok_or_else(|| format!("{name} decoded to an image of the wrong size"))
+}
+
+/// Decodes an environment image (Radiance HDR or OpenEXR, scene-linear sRGB, top row first) into ACEScg pixels.
+pub fn environment_image(name: &str, bytes: &[u8]) -> Result<EnvImage, String> {
+    match fsh_io::detect_picture(name, bytes) {
+        Some(fsh_io::PictureFormat::Hdr) => {
+            let p = fsh_io::read_hdr(bytes).map_err(|e| e.to_string())?;
+            let pixels = (0..p.height)
+                .flat_map(|y| (0..p.width).map(move |x| (x, y)))
+                .map(|(x, y)| Rgb::from_linear_srgb(p.rgb(x, y)))
+                .collect();
+            EnvImage::new(p.width, p.height, pixels).map_err(|e| e.to_string())
+        }
+        Some(fsh_io::PictureFormat::Exr) => {
+            let d = decode_image(name, bytes).map_err(|e| e.to_string())?;
+            let ImagePixels::RgbaF32(v) = d.pixels else {
+                return Err(format!("environment image {name} does not hold float pixels"));
+            };
+            let pixels = v.as_chunks::<4>().0.iter().map(|p| Rgb::from_linear_srgb([p[0], p[1], p[2]])).collect();
+            EnvImage::new(d.width, d.height, pixels).map_err(|e| e.to_string())
+        }
+        _ => Err(format!("environment image {name} is not a Radiance .hdr or OpenEXR file")),
+    }
 }
 
 /// Where a texture path points: an `fshot:` member of the project or a file (relative paths against `base`).

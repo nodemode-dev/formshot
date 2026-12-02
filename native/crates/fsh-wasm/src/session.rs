@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use fsh_commands::textures::{environment_image, EnvImage};
 use fsh_commands::{Engine, EngineOptions};
-use fsh_scene::{Editor, RenderSnapshot};
+use fsh_scene::{Editor, EnvironmentSource, RenderSnapshot};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -26,6 +27,7 @@ pub struct Scene {
     pub(crate) snapshot: Arc<RenderSnapshot>,
     pub(crate) revision: u64,
     pub(crate) textures: SceneTextures,
+    pub(crate) environment: Option<(String, Arc<EnvImage>)>,
 }
 
 #[wasm_bindgen]
@@ -56,6 +58,7 @@ impl Scene {
             "program_textures": programs.iter().map(|m| m.program.textures.len()).sum::<usize>(),
             "textures": s.textures.len(),
             "textures_ready": self.textures.set.images.iter().filter(|i| i.is_some()).count(),
+            "environment_image": self.environment.as_ref().map(|(p, i)| json!({"path": p, "width": i.width, "height": i.height})),
         })
         .to_string()
     }
@@ -69,9 +72,27 @@ pub struct Session {
     revision: u64,
     embedded: BTreeMap<String, Vec<u8>>,
     store: TextureStore,
+    environment: Option<(String, Arc<EnvImage>)>,
 }
 
 impl Session {
+    /// Decodes the environment image the loaded project embeds (`fshot:` HDRI path), keeping the decoded one while
+    /// the path stays the same; images outside the project are not read in the window.
+    fn keep_environment(&mut self) {
+        let path = match &self.engine.document().environment().source {
+            EnvironmentSource::Hdri { path } if path.starts_with(EMBED_SCHEME) => path.clone(),
+            _ => {
+                self.environment = None;
+                return;
+            }
+        };
+        if self.environment.as_ref().is_some_and(|(p, _)| *p == path) {
+            return;
+        }
+        let member = &path[EMBED_SCHEME.len()..];
+        self.environment = self.embedded.get(member).and_then(|b| environment_image(&path, b).ok()).map(|img| (path, Arc::new(img)));
+    }
+
     fn snapshot(&self) -> Arc<RenderSnapshot> {
         Editor::new(self.engine.document()).snapshot()
     }
@@ -100,6 +121,7 @@ impl Session {
             revision: 1,
             embedded: BTreeMap::new(),
             store: TextureStore::default(),
+            environment: None,
         }
     }
 
@@ -123,6 +145,7 @@ impl Session {
         let title = project.document.info().name.clone();
         self.engine.set_document(project.document, None);
         self.embedded = project.textures;
+        self.keep_environment();
         self.keep_pending_members();
         self.revision += 1;
         Ok(json!({"ok": true, "title": title, "format_version": report.version.to_string(), "warnings": report.warnings, "migrations": report.migrations}).to_string())
@@ -181,7 +204,7 @@ impl Session {
     pub fn scene(&self) -> Scene {
         let snapshot = self.snapshot();
         let textures = self.store.scene_textures(&snapshot);
-        Scene { snapshot, revision: self.revision, textures }
+        Scene { snapshot, revision: self.revision, textures, environment: self.environment.clone() }
     }
 
     /// The textures the current document samples, each `{index, key, path, colour_space, mipmaps, embedded, held,

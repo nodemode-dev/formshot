@@ -9,7 +9,7 @@ use crate::sample;
 use crate::summary::{summary, DocInfo};
 use crate::util::{base64, get_bool, get_f32, get_str, get_u32, key_of, numeric_keys, parse_args, vec3_json};
 use crate::view;
-use fsh_core::{DocKey, LengthUnit, NodeId, Rgb, Vec3};
+use fsh_core::{DocKey, LengthUnit, NodeId, Vec3};
 use fsh_format::{Project, SaveOptions};
 use fsh_io::{CleanOptions, FloatPicture, UpAxis};
 use crate::device::{self, PreviewRenderer, RegionReset};
@@ -201,25 +201,7 @@ fn load_env_image(path: &str, kept: &Project) -> std::result::Result<EnvImage, S
         Some(_) => kept.texture_bytes(path).map(<[u8]>::to_vec).ok_or_else(|| format!("environment image {path} is not in the project"))?,
         None => std::fs::read(path).map_err(|e| format!("cannot read environment image {path}: {e}"))?,
     };
-    match fsh_io::detect_picture(path, &bytes) {
-        Some(fsh_io::PictureFormat::Hdr) => {
-            let p = fsh_io::read_hdr(&bytes).map_err(|e| e.to_string())?;
-            let pixels = (0..p.height)
-                .flat_map(|y| (0..p.width).map(move |x| (x, y)))
-                .map(|(x, y)| Rgb::from_linear_srgb(p.rgb(x, y)))
-                .collect();
-            EnvImage::new(p.width, p.height, pixels).map_err(|e| e.to_string())
-        }
-        Some(fsh_io::PictureFormat::Exr) => {
-            let d = fsh_io::decode_image(path, &bytes).map_err(|e| e.to_string())?;
-            let fsh_io::ImagePixels::RgbaF32(v) = d.pixels else {
-                return Err(format!("environment image {path} does not hold float pixels"));
-            };
-            let pixels = v.as_chunks::<4>().0.iter().map(|p| Rgb::from_linear_srgb([p[0], p[1], p[2]])).collect();
-            EnvImage::new(d.width, d.height, pixels).map_err(|e| e.to_string())
-        }
-        _ => Err(format!("environment image {path} is not a Radiance .hdr or OpenEXR file")),
-    }
+    crate::textures::environment_image(path, &bytes)
 }
 
 fn parse_unit(s: &str) -> Result<LengthUnit> {

@@ -54,6 +54,7 @@ pub struct GpuViewport {
     revision: u64,
     texture_tag: Vec<(Ident, u64)>,
     textures_wired: bool,
+    environment: Option<String>,
 }
 
 type MapResult = std::result::Result<(), String>;
@@ -151,6 +152,10 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
     let mut tracer = Tracer::new(ctx.clone(), &scene.snapshot, w, h).await.map_err(err)?;
     let texture_tag = scene.textures.tag.clone();
     let textures_wired = if texture_tag.is_empty() { false } else { tracer.set_textures(scene.textures.set).map_err(err)? };
+    let environment = scene.environment.as_ref().map(|(p, _)| p.clone());
+    if let Some((_, img)) = &scene.environment {
+        tracer.set_environment_image(Some((**img).clone()));
+    }
     let present = Present::new(&ctx, tracer.accum(), format, premultiply);
     let target = scene.snapshot.render.samples.max(1);
     Ok(GpuViewport {
@@ -177,6 +182,7 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
         revision: scene.revision,
         texture_tag,
         textures_wired,
+        environment,
     })
 }
 
@@ -293,6 +299,11 @@ impl GpuViewport {
         if textures {
             self.texture_tag = scene.textures.tag;
             self.textures_wired = self.tracer.set_textures(scene.textures.set).map_err(|e| self.fail(e.to_string()))?;
+        }
+        let environment = scene.environment.as_ref().map(|(p, _)| p.clone());
+        if environment != self.environment {
+            self.tracer.set_environment_image(scene.environment.as_ref().map(|(_, img)| (**img).clone()));
+            self.environment = environment;
         }
         let c = self.tracer.set_scene(&scene.snapshot).map_err(|e| self.fail(e.to_string()))?;
         self.target = scene.snapshot.render.samples.max(1);

@@ -31,6 +31,10 @@ impl Tracer {
         Ok(true)
     }
 
+    pub fn set_environment_image(&mut self, image: Option<fsh_render_cpu::EnvImage>) {
+        let _ = self.r.set_environment_image(image);
+    }
+
     pub fn textures(&self) -> Option<&TextureSet> {
         self.textures.as_ref()
     }

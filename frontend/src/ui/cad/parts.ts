@@ -20,6 +20,7 @@ const SUMMARY = 'scene.summary';
 const SCENE_MEMBER = 'scene.json';
 const REFRESH_EVENTS = ['scene.changed', 'document.changed', 'history.changed', 'selection.changed', 'hello', 'resync', 'ui.import.done', 'ui.cad.retessellated'];
 const DEBOUNCE_MS = 250;
+const STALE_MS = 800;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
@@ -99,6 +100,7 @@ class CadIndex {
   nodes = new Map<string, SceneNode>();
   selection: string[] = [];
   private signature = '';
+  private loadedAt = -Infinity;
   private timer = 0;
   private running: Promise<void> | null = null;
   private again = false;
@@ -118,15 +120,20 @@ class CadIndex {
     this.schedule();
   }
 
-  schedule(): void {
+  schedule(delay = DEBOUNCE_MS): void {
     window.clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => void this.refresh(), DEBOUNCE_MS);
+    this.timer = window.setTimeout(() => void this.refresh(), delay);
+  }
+
+  touch(): void {
+    if (!this.running && performance.now() - this.loadedAt > STALE_MS) this.schedule(0);
   }
 
   refresh(): Promise<void> {
     if (this.running) { this.again = true; return this.running; }
     this.running = this.load().finally(() => {
       this.running = null;
+      this.loadedAt = performance.now();
       for (const fn of this.fns) fn();
       if (this.again) { this.again = false; void this.refresh(); }
     });

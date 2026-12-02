@@ -56,14 +56,18 @@ export function mount(ctx: ModuleContext): void {
     return '';
   };
   const DESCRIPTION = 'Rebuild the meshes of parts imported from STEP or IGES at another quality, as one undo step.';
+  let shown = '';
   const update = (): void => {
+    const reason = why();
+    if (reason === shown) return;
+    shown = reason;
     const cmd = registry.getCommand(RETESSELLATE);
-    if (cmd) cmd.description = why() || DESCRIPTION;
+    if (cmd) cmd.description = reason || DESCRIPTION;
     registry.refreshState();
   };
   registry.registerCommand({
     id: RETESSELLATE, label: 'Re-tessellate CAD Parts...', group: 'Scene', icon: 'refresh', description: DESCRIPTION,
-    enabled: () => why() === '',
+    enabled: () => { cadIndex.touch(); return why() === ''; },
     run: () => openRetessellate(() => engine.has(ESTIMATE)),
   });
   registry.registerMenu({ id: 'scene', items: [{ command: RETESSELLATE, section: 3 }] });
@@ -76,6 +80,7 @@ export function mount(ctx: ModuleContext): void {
     run: () => registry.runCommand('file.import'),
   });
   cadIndex.onChange(update);
+  registry.onCommandRun((cmd) => { if (cmd.id !== RETESSELLATE && !cmd.id.startsWith('cad.')) cadIndex.schedule(); });
   ctx.events.on('hello', readCatalogue);
   ctx.events.on('resync', readCatalogue);
   ctx.onReady(readCatalogue);

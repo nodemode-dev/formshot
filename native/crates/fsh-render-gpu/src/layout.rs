@@ -14,6 +14,17 @@ pub const MIN_UNIFORM_BINDING: u64 = 8192;
 pub const TRACE_STACK: u32 = 64;
 /// Byte stride of one band record in the band uniform buffer.
 pub const BAND_STRIDE: u64 = 256;
+/// Low byte of `BvhNode::info`: leaf count (0 = interior).
+pub const COUNT_MASK: u32 = 0xff;
+/// Shift of the upper 24 bits of `BvhNode::info`: the visibility mask on top-level nodes, the mesh's first triangle
+/// slot on a mesh root (hardware traversal maps a primitive index to a slot with it).
+pub const MESH_BASE_SHIFT: u32 = 8;
+/// First triangle slots must stay below this to fit a mesh root's `info`.
+pub const MESH_BASE_LIMIT: u32 = 1 << 24;
+/// Bind groups the hardware traversal kernel uses (scene, film, acceleration structure).
+pub const HW_BIND_GROUPS: u32 = 3;
+/// Largest instance index a top-level instance's 24-bit custom index can carry.
+pub const HW_CUSTOM_LIMIT: u32 = 1 << 24;
 
 /// Bind group of scene data.
 pub const GROUP_SCENE: u32 = 0;

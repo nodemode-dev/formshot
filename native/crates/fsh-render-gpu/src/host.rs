@@ -12,8 +12,8 @@ use crate::env::{build_environment, EnvTables};
 use crate::error::Result;
 use crate::layout::{
     BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex, BG_COLOUR, BG_ENVIRONMENT, BG_TRANSPARENT,
-    FILTER_BOX, FILTER_GAUSSIAN, FILTER_TENT, INST_TINT, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION, NONE,
-    PROJ_ORTHOGRAPHIC, PROJ_PERSPECTIVE,
+    COUNT_MASK, FILTER_BOX, FILTER_GAUSSIAN, FILTER_TENT, INST_TINT, MESH_BASE_LIMIT, MESH_BASE_SHIFT, M_CAMERA, M_DIFFUSE,
+    M_GLOSSY, M_SHADOW, M_TRANSMISSION, NONE, PROJ_ORTHOGRAPHIC, PROJ_PERSPECTIVE,
 };
 use crate::lights::{LampSpec, LightTable};
 
@@ -30,6 +30,9 @@ pub struct HostScene {
     pub instance_ids: Vec<u32>,
     /// Upload records.
     pub nodes: Vec<BvhNode>,
+    /// Every mesh root carries its first triangle slot in `info >> 8` (false when some slot needs more than 24 bits;
+    /// hardware traversal is then unavailable).
+    pub mesh_bases: bool,
     /// Upload records.
     pub triangles: Vec<Triangle>,
     /// Upload records.
@@ -162,6 +165,25 @@ fn node_record(n: &GpuNode) -> BvhNode {
     BvhNode { min: n.min, data: n.data, max: n.max, info: n.meta }
 }
 
+/// Writes each mesh's first triangle slot into the upper 24 bits of its root node's `info` (unused below the top
+/// level), so a hardware hit's primitive index maps back to a slot; returns false when a slot does not fit 24 bits.
+fn mark_mesh_bases(nodes: &mut [BvhNode], bvh: &GpuBvh) -> bool {
+    let mut ok = true;
+    for m in &bvh.meshes {
+        if m.node_count == 0 {
+            continue;
+        }
+        if m.tri_base >= MESH_BASE_LIMIT {
+            ok = false;
+            continue;
+        }
+        if let Some(n) = nodes.get_mut(m.node_base as usize) {
+            n.info = (n.info & COUNT_MASK) | (m.tri_base << MESH_BASE_SHIFT);
+        }
+    }
+    ok
+}
+
 /// Instance records joining the exported geometry with materials, tints and normal offsets.
 fn instance_records(snap: &RenderSnapshot, bvh: &GpuBvh, ids: &[u32], vertex_bases: &[u32]) -> Vec<Instance> {
     bvh.instances
@@ -234,7 +256,8 @@ impl HostScene {
                 _ => vertex_bases.push(NONE),
             }
         }
-        let nodes = bvh.nodes.iter().map(node_record).collect();
+        let mut nodes: Vec<BvhNode> = bvh.nodes.iter().map(node_record).collect();
+        let mesh_bases = mark_mesh_bases(&mut nodes, &bvh);
         let triangles = bvh
             .triangles
             .iter()
@@ -250,6 +273,7 @@ impl HostScene {
             meshes,
             instance_ids,
             nodes,
+            mesh_bases,
             triangles,
             vertices,
             vertex_bases,

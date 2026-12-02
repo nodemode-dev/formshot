@@ -9,7 +9,7 @@ use crate::error::{GpuError, Result};
 use crate::host::{set_camera_film, set_settings, HostScene};
 use crate::layout::{
     BvhNode, Frame, Instance, Triangle, Vertex, B_FRAME, B_INSTANCES, B_LIGHTS, B_MATERIALS, B_NODES, B_SOBOL, B_TABLES,
-    B_TRIS, B_VERTS, FRAME_CAMERA_BYTES, FRAME_SAMPLES_OFFSET,
+    B_TRIS, B_VERTS, FRAME_CAMERA_BYTES, FRAME_HW_TLAS, FRAME_SAMPLES_OFFSET,
 };
 use crate::refusals::{Refusal, RefusalKind};
 
@@ -93,15 +93,25 @@ pub struct GpuScene {
     layout: wgpu::BindGroupLayout,
     group: wgpu::BindGroup,
     revision: u32,
+    hw_tlas: bool,
 }
 
 const S_NODES: usize = 0;
+const S_TRIS: usize = 1;
 const S_INSTANCES: usize = 3;
 const S_MATERIALS: usize = 4;
 const S_LIGHTS: usize = 5;
 const S_TABLES: usize = 6;
 const SLOT_BINDINGS: [u32; 7] = [B_NODES, B_TRIS, B_VERTS, B_INSTANCES, B_MATERIALS, B_LIGHTS, B_TABLES];
 const SLOT_NAMES: [&str; 7] = ["nodes", "triangles", "vertices", "instances", "materials", "lights", "tables"];
+
+fn slot_usage(ctx: &GpuContext, i: usize) -> wgpu::BufferUsages {
+    if i == S_TRIS && ctx.has_ray_query() {
+        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::BLAS_INPUT
+    } else {
+        wgpu::BufferUsages::STORAGE
+    }
+}
 
 fn slot_bytes(h: &HostScene) -> [Vec<u8>; 7] {
     [
@@ -129,10 +139,10 @@ impl GpuScene {
         };
         let frame = mk("frame", bytemuck::bytes_of(&host.frame), wgpu::BufferUsages::UNIFORM);
         let sobol = mk("sobol", bytemuck::bytes_of(&host.sobol), wgpu::BufferUsages::UNIFORM);
-        let slots = std::array::from_fn(|i| Slot { size: bytes[i].len() as u64, buffer: mk(SLOT_NAMES[i], &bytes[i], wgpu::BufferUsages::STORAGE) });
+        let slots = std::array::from_fn(|i| Slot { size: bytes[i].len() as u64, buffer: mk(SLOT_NAMES[i], &bytes[i], slot_usage(&ctx, i)) });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("scene"), entries: &scene_layout_entries() });
         let group = Self::bind(device, &layout, &frame, &sobol, &slots);
-        Ok(Self { ctx, host, snapshot, image, settings, frame, sobol, slots, layout, group, revision: 0 })
+        Ok(Self { ctx, host, snapshot, image, settings, frame, sobol, slots, layout, group, revision: 0, hw_tlas: false })
     }
 
     fn check_sizes(ctx: &GpuContext, bytes: &[Vec<u8>; 7]) -> Result<()> {
@@ -172,7 +182,7 @@ impl GpuScene {
             let buffer = self.ctx.device().create_buffer(&wgpu::BufferDescriptor {
                 label: Some(SLOT_NAMES[i]),
                 size: data.len() as u64,
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                usage: slot_usage(&self.ctx, i) | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
             self.ctx.queue().write_buffer(&buffer, 0, data);
@@ -185,6 +195,11 @@ impl GpuScene {
     fn write_frame(&mut self, changes: &mut Changes) {
         self.revision = self.revision.wrapping_add(1);
         self.host.frame.revision = self.revision;
+        if self.hw_tlas {
+            self.host.frame.flags |= FRAME_HW_TLAS;
+        } else {
+            self.host.frame.flags &= !FRAME_HW_TLAS;
+        }
         self.ctx.queue().write_buffer(&self.frame, 0, bytemuck::bytes_of(&self.host.frame));
         changes.frame = true;
         changes.bytes += std::mem::size_of::<Frame>() as u64;
@@ -357,6 +372,23 @@ impl GpuScene {
     /// Current snapshot.
     pub fn snapshot(&self) -> &Arc<RenderSnapshot> {
         &self.snapshot
+    }
+
+    /// Marks the frame as traced through a top-level acceleration structure in group 2 (`FRAME_HW_TLAS`) or not, and
+    /// rewrites the frame when that changes.
+    pub fn set_hw_tlas(&mut self, on: bool) -> Changes {
+        let mut c = Changes::default();
+        if self.hw_tlas != on {
+            self.hw_tlas = on;
+            self.write_frame(&mut c);
+        }
+        c
+    }
+
+    /// The triangle buffer (group 0 binding 3); with ray queries on it is also the vertex input of every bottom-level
+    /// structure (Float32x3 at stride 16, three vertices per slot).
+    pub fn triangle_buffer(&self) -> &wgpu::Buffer {
+        &self.slots[S_TRIS].buffer
     }
 
     /// Bind group 0 layout.

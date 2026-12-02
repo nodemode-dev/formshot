@@ -1,6 +1,7 @@
 import { api, ApiError } from '../shell/api';
+import type { Regime, ViewportCamera, ViewportEngine, ViewportEngineProvider, ViewportStatus } from './viewport-engine';
 
-export type RenderState = 'idle' | 'starting' | 'converging' | 'settled' | 'paused' | 'unavailable' | 'offline' | 'error';
+export type RenderState = 'idle' | 'starting' | 'converging' | 'settled' | 'paused' | 'suspended' | 'unavailable' | 'offline' | 'error';
 
 export interface RenderInfo {
   state: RenderState;
@@ -9,7 +10,15 @@ export interface RenderInfo {
   width: number;
   height: number;
   message: string;
+  regime: Regime | null;
+  device: string;
+  backend: string;
+  resolutionScale: number | null;
+  converged: number | null;
 }
+
+export const STREAMED_KIND = 'streamed';
+const REGIMES: readonly Regime[] = ['moving', 'refining', 'settled'];
 
 export interface PreviewSize { width: number; height: number }
 
@@ -36,12 +45,27 @@ function body(raw: unknown): Record<string, unknown> {
   return o;
 }
 
-export class RenderLoop {
-  info: RenderInfo = { state: 'idle', samples: 0, target: 0, width: 0, height: 0, message: '' };
+function text(...vals: unknown[]): string {
+  for (const v of vals) if (typeof v === 'string' && v) return v;
+  return '';
+}
+
+function fraction(v: unknown): number | null {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  return Math.min(1, Math.max(0, v > 1 ? v / 100 : v));
+}
+
+export class RenderLoop implements ViewportEngine {
+  readonly kind = STREAMED_KIND;
+  info: RenderInfo = { state: 'idle', samples: 0, target: 0, width: 0, height: 0, message: '', regime: null, device: '', backend: '', resolutionScale: null, converged: null };
   frameUrl: string | null = null;
   frameBlob: Blob | null = null;
   options: () => Record<string, unknown> = () => ({});
   private olderUrl: string | null = null;
+  private canvas: HTMLCanvasElement | null = null;
+  private drawing = 0;
+  private suspended = false;
+  private readonly wakeFns = new Set<() => void>();
   private wanted = false;
   private paused = false;
   private preview: PreviewSize | null = null;
@@ -58,17 +82,46 @@ export class RenderLoop {
   onChange(fn: () => void): () => void { this.changeFns.add(fn); return () => { this.changeFns.delete(fn); }; }
   onFrame(fn: () => void): () => void { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
 
-  get running(): boolean { return this.wanted && !this.paused; }
+  onStatus(fn: () => void): () => void { return this.onChange(fn); }
+  onWake(fn: () => void): () => void { this.wakeFns.add(fn); return () => { this.wakeFns.delete(fn); }; }
+
+  get running(): boolean { return this.wanted && !this.paused && !this.suspended; }
   get isPaused(): boolean { return this.paused; }
+  get isSuspended(): boolean { return this.suspended; }
   get active(): boolean {
     const s = this.info.state;
     return this.wanted && (s === 'starting' || s === 'converging' || s === 'settled' || s === 'paused');
   }
 
-  start(): void {
+  status(): ViewportStatus {
+    const i = this.info;
+    return {
+      kind: this.kind, state: i.state, regime: i.regime, samples: i.samples, target: i.target, device: i.device, backend: i.backend,
+      resolutionScale: i.resolutionScale, converged: i.converged ?? (i.target > 0 ? Math.min(1, i.samples / i.target) : null), message: i.message,
+    };
+  }
+
+  setCamera(_camera: ViewportCamera): void { this.kick(); }
+
+  suspend(on: boolean): void {
+    if (on === this.suspended) return;
+    this.suspended = on;
+    if (on) {
+      this.halt();
+      if (this.wanted && !this.paused) void this.post('/api/render/stop');
+      this.set({ state: 'suspended' });
+      return;
+    }
+    if (this.wanted && !this.paused) void this.begin();
+    else this.set({ state: this.paused ? 'paused' : 'idle' });
+  }
+
+  start(canvas?: HTMLCanvasElement): void {
+    if (canvas) this.canvas = canvas;
     this.wanted = true;
     this.paused = false;
     this.retryMs = RETRY_MIN_MS;
+    if (this.suspended) { for (const fn of this.wakeFns) fn(); return; }
     if (this.preview) { void this.begin(); return; }
     this.halt();
     this.set({ state: 'starting', message: '' });
@@ -179,7 +232,26 @@ export class RenderLoop {
     if (state === 'paused') next = 'paused';
     else if (SETTLED.includes(state) || (target > 0 && samples >= target)) next = 'settled';
     else if (STOPPED.includes(state) || o.running === false) next = samples > 0 ? 'settled' : 'idle';
-    this.set({ state: next, samples, target, width, height, message: '' });
+    const r = typeof o.regime === 'string' && (REGIMES as readonly string[]).includes(o.regime) ? o.regime as Regime : null;
+    const scale = typeof o.resolution_scale === 'number' && Number.isFinite(o.resolution_scale) ? o.resolution_scale : null;
+    this.set({
+      state: next, samples, target, width, height, message: '', regime: r,
+      device: text(o.device_name, o.device), backend: text(o.backend), resolutionScale: scale,
+      converged: fraction(o.converged ?? o.converged_fraction ?? o.convergence),
+    });
+  }
+
+  private draw(blob: Blob): void {
+    const canvas = this.canvas;
+    if (!canvas || typeof createImageBitmap !== 'function') return;
+    const ticket = ++this.drawing;
+    void createImageBitmap(blob).then((bitmap) => {
+      if (ticket !== this.drawing) { bitmap.close(); return; }
+      if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) { canvas.width = bitmap.width; canvas.height = bitmap.height; }
+      canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      for (const fn of this.frameFns) fn();
+    }).catch(() => undefined);
   }
 
   private async fetchFrame(gen: number): Promise<void> {
@@ -201,7 +273,8 @@ export class RenderLoop {
       this.frameBlob = blob;
       this.frameUrl = URL.createObjectURL(blob);
       this.shownSamples = want;
-      for (const fn of this.frameFns) fn();
+      if (this.canvas) this.draw(blob);
+      else for (const fn of this.frameFns) fn();
     } catch {
       return;
     } finally {
@@ -228,8 +301,13 @@ export class RenderLoop {
   private set(patch: Partial<RenderInfo>): void {
     const next = { ...this.info, ...patch };
     const a = this.info;
-    if (a.state === next.state && a.samples === next.samples && a.target === next.target && a.width === next.width && a.height === next.height && a.message === next.message) return;
+    if (a.state === next.state && a.samples === next.samples && a.target === next.target && a.width === next.width && a.height === next.height && a.message === next.message
+      && a.regime === next.regime && a.device === next.device && a.backend === next.backend && a.resolutionScale === next.resolutionScale && a.converged === next.converged) return;
     this.info = next;
     for (const fn of this.changeFns) fn();
   }
+}
+
+export function streamedProvider(loop: RenderLoop): ViewportEngineProvider {
+  return { kind: STREAMED_KIND, label: 'Streamed frames', priority: 0, available: () => true, create: () => loop };
 }

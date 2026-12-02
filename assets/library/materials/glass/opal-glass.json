@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "glass/opal-glass",
+  "name": "Opal glass",
+  "category": "Glass",
+  "type": "glass",
+  "params": {
+    "base_color": [0.8864, 0.8875, 0.8593],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.05,
+    "specular_ior": 1.5234,
+    "transmission_weight": 0.0,
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.8864, 0.8875, 0.8593],
+    "subsurface_radius": 0.002,
+    "subsurface_radius_scale": [1.0, 0.9, 0.8]
+  },
+  "tags": ["glass", "translucent", "subsurface", "white", "lighting"],
+  "source": {
+    "kind": "published",
+    "reference": "M. Rubin. Optical properties of soda lime silica glasses. Sol. Energy Mater. 12, 275-288 (1985); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/glass/misc/soda-lime/nk/Rubin-clear.yml"],
+    "notes": "Opal (milk) glass: a clear soda-lime base (measured n 1.5234) with light-scattering inclusions, modelled as subsurface with transmission off. Colour sRGB #f2f2ee, mean free path 2 mm and the warm radius scale are authored so a 3 mm lamp shade diffuses fully.",
+    "authored": ["base_color", "specular_roughness", "subsurface_color", "subsurface_radius", "subsurface_radius_scale"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "glass/bottle-glass-green",
+  "name": "Bottle glass, green",
+  "category": "Glass",
+  "type": "glass",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.5234,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.1599, 0.3022, 0.0789],
+    "transmission_depth": 0.003,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 64.0
+  },
+  "tags": ["glass", "transparent", "green", "tinted", "packaging"],
+  "source": {
+    "kind": "published",
+    "reference": "M. Rubin. Optical properties of soda lime silica glasses. Sol. Energy Mater. 12, 275-288 (1985); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/glass/misc/soda-lime/nk/Rubin-clear.yml"],
+    "notes": "specular_ior 1.5234 is the measured n at 587.6 nm and Abbe number 64.0 is (nd - 1)/(nF - nC) from the same data. Dispersion stored but off (scale 0); set the scale to 1 for spectral fire. transmission_color authored as sRGB #4f9a3e, the green of iron and chromium coloured container glass seen through a 3 mm wall; the measured clear soda-lime index is kept.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -1,0 +1,29 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "glass/window-pane-thin-frosted",
+  "name": "Window pane, thin frosted",
+  "category": "Glass",
+  "type": "glass_thin",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.35,
+    "specular_ior": 1.5234,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.94, 0.9693, 0.968],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 64.0,
+    "geometry_thin_walled": true
+  },
+  "tags": ["glass", "transparent", "clear", "frosted", "architectural", "thin-walled"],
+  "source": {
+    "kind": "published",
+    "reference": "M. Rubin. Optical properties of soda lime silica glasses. Sol. Energy Mater. 12, 275-288 (1985); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/glass/misc/soda-lime/nk/Rubin-clear.yml"],
+    "notes": "specular_ior 1.5234 is the measured n at 587.6 nm and Abbe number 64.0 is (nd - 1)/(nF - nC) from the same data. transmission_color is the measured absorption (Beer-Lambert from k, CIE 1931 under D65) through one 6 mm pane, applied at the surface of the thin shell. Dispersion stored but off (scale 0); set the scale to 1 for spectral fire. Roughness 0.35 authored for an acid-etched pane.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

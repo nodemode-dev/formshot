@@ -170,7 +170,7 @@ mod native {
         let read = fsh_cad::read(&abs, &ReadOptions { quality, ..ReadOptions::default() }, watch).map_err(cad_error)?;
         let mut raw = read.scene;
         let report = fsh_io::clean(&mut raw, &clean, watch)?;
-        let ext = abs.extension().and_then(|e| e.to_str()).unwrap_or("step").to_ascii_lowercase();
+        let ext = read.format.extension().to_string();
         let size = std::fs::metadata(&abs).map(|m| m.len()).unwrap_or(u64::MAX);
         let source = if size <= fsh_format::MAX_SOURCE_BYTES as u64 {
             Some((std::fs::read(&abs).map_err(|e| EngineError::File(format!("{} cannot be read: {e}", abs.display())))?, ext))

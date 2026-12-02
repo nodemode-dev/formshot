@@ -317,3 +317,330 @@ fn sheen_eval(r: f32, wo: vec3<f32>, wi: vec3<f32>) -> f32 {
     let v = 1.0 / maxf(4.0 * (wi.z + wo.z - wi.z * wo.z), 1e-6);
     return d * v * wi.z;
 }
+
+struct Bsdf {
+    ns: vec3<f32>,
+    ng: vec3<f32>,
+    tangent: vec3<f32>,
+    rho: vec3<f32>,
+    sigma: f32,
+    metalness: f32,
+    spec_weight: f32,
+    spec_color: vec3<f32>,
+    spec: Ggx,
+    spec_delta: bool,
+    eta_front: f32,
+    eta_trans: f32,
+    eta_back: f32,
+    trans_weight: f32,
+    trans_color: vec3<f32>,
+    thin: bool,
+    coat_weight: f32,
+    coat_color: vec3<f32>,
+    coat: Ggx,
+    coat_delta: bool,
+    coat_eta: f32,
+    fuzz_weight: f32,
+    fuzz_color: vec3<f32>,
+    fuzz_r: f32,
+    f82: F82,
+    f_ms: vec3<f32>,
+    e_avg: f32,
+    emission: vec3<f32>,
+    opacity: f32,
+}
+
+fn bsdf_new(s: BsdfInputs, frame: ShadingFrame, eta_in: f32) -> Bsdf {
+    let ng = normalize_or(frame.ng, vec3<f32>(0.0, 0.0, 1.0));
+    var ns = normalize_or(frame.n, ng);
+    if (dot3(ns, ng) < 0.0) {
+        ns = -ns;
+    }
+    var tangent = vec3<f32>(0.0);
+    if (finite_v3(frame.t)) {
+        tangent = frame.t;
+    }
+    var eta = s.specular_ior;
+    if (finite_f32(eta_in) && eta_in > 0.0) {
+        eta = clamp(eta_in, 0.25, 4.0);
+    }
+    let exterior = s.specular_ior / eta;
+    let cw = s.coat_weight;
+    var rb = s.specular_roughness;
+    if (cw > 0.0) {
+        let rc = s.coat_roughness;
+        let rb2 = rb * rb;
+        let rc2 = rc * rc;
+        let q = rb2 * rb2 + 2.0 * (rc2 * rc2);
+        var root = 0.0;
+        if (q > 0.0) {
+            root = pow(q, 0.25);
+        }
+        rb = lerpf(rb, minf(root, 1.0), cw);
+    }
+    let spec = ggx_from_roughness(rb, s.specular_anisotropy);
+    let coat = ggx_from_roughness(s.coat_roughness, 0.0);
+    var under = clamp(s.specular_ior / lerpf(exterior, s.coat_ior, cw), 0.25, 4.0);
+    if (cw > 0.0 && under < 1.0 && eta >= 1.0) {
+        under = 1.0 / under;
+    }
+    let eta_front = eta_from_weight(under, s.specular_weight);
+    let eta_trans = eta_from_weight(eta, s.specular_weight);
+    let eta_back = 1.0 / eta_trans;
+    let coat_eta = clamp(s.coat_ior / exterior, 0.25, 4.0);
+    let rho = s.base_color * s.base_weight;
+    let f82 = f82_new(rho, s.specular_color);
+    var e_avg = 1.0;
+    if (!spec.delta) {
+        e_avg = bsdf_table_cond_avg(ggx_alpha_eff(spec.g));
+    }
+    let fa = f82_average(f82);
+    let f_ms = (fa * fa * e_avg) / max3s(vec3<f32>(1.0) - fa * (1.0 - e_avg), 1e-6);
+    return Bsdf(
+        ns,
+        ng,
+        tangent,
+        rho,
+        s.base_diffuse_roughness,
+        s.base_metalness,
+        s.specular_weight,
+        s.specular_color,
+        spec.g,
+        spec.delta,
+        eta_front,
+        eta_trans,
+        eta_back,
+        s.transmission_weight,
+        s.transmission_color,
+        s.thin_walled != 0u,
+        cw,
+        s.coat_color,
+        coat.g,
+        coat.delta,
+        coat_eta,
+        s.fuzz_weight,
+        s.fuzz_color,
+        s.fuzz_roughness,
+        f82,
+        f_ms,
+        e_avg,
+        s.emission,
+        s.opacity,
+    );
+}
+
+fn bsdf_built_delta_only(b: Bsdf) -> bool {
+    let diffuse = (1.0 - b.metalness) * (1.0 - b.trans_weight) * max_element3(b.rho) > 0.0;
+    let rough_spec = !b.spec_delta;
+    let rough_coat = b.coat_weight > 0.0 && !b.coat_delta;
+    return !(b.fuzz_weight > 0.0 || diffuse || rough_spec || rough_coat);
+}
+
+const L_FUZZ: u32 = 0u;
+const L_COAT: u32 = 1u;
+const L_METAL: u32 = 2u;
+const L_SPEC_R: u32 = 3u;
+const L_SPEC_T: u32 = 4u;
+const L_DIFFUSE: u32 = 5u;
+const L_COUNT: u32 = 6u;
+const BSDF_BEND: f32 = 0.01;
+const BSDF_ETA_PASS: f32 = 1e-3;
+
+struct BsdfCtx {
+    frame: LocalFrame,
+    ng: vec3<f32>,
+    wo: vec3<f32>,
+    eta: f32,
+    eta_r: f32,
+    r_opaque: f32,
+    r_trans: f32,
+    front: bool,
+    ok: bool,
+    w: array<vec3<f32>, 6>,
+    a: array<vec3<f32>, 6>,
+    sel: array<f32, 6>,
+    delta: u32,
+    e_o: f32,
+    ms_p: f32,
+    above: vec3<f32>,
+}
+
+fn ctx_delta(c: ptr<function, BsdfCtx>, i: u32) -> bool {
+    return ((*c).delta & (1u << i)) != 0u;
+}
+
+fn bsdf_diel(mu: f32, g: Ggx, eta: f32) -> vec2<f32> {
+    return bsdf_table_diel(mu, ggx_alpha_eff(g), eta);
+}
+
+fn interface_albedo(b: Bsdf, c: ptr<function, BsdfCtx>, mu: f32) -> vec2<f32> {
+    let eta = (*c).eta;
+    if (b.spec_delta) {
+        let f = fresnel_dielectric(mu, eta);
+        return vec2<f32>(f, 1.0 - f);
+    }
+    let er = bsdf_diel(mu, b.spec, eta).x;
+    if (ctx_delta(c, L_SPEC_T)) {
+        return vec2<f32>(er, maxf(1.0 - er, 0.0));
+    }
+    if (b.thin) {
+        let e1 = bsdf_table_cond(mu, ggx_alpha_eff(b.spec));
+        return vec2<f32>(er, maxf(e1 - er, 0.0));
+    }
+    return bsdf_diel(mu, b.spec, eta);
+}
+
+fn bsdf_prepare(b: Bsdf, wo_in: vec3<f32>) -> BsdfCtx {
+    var c: BsdfCtx;
+    c.ok = false;
+    let won = try_normalize(wo_in);
+    if (!won.ok) {
+        return c;
+    }
+    let wo_w = won.v;
+    let side = dot3(b.ng, wo_w);
+    if (!(abs(side) > 1e-9)) {
+        return c;
+    }
+    let front = side > 0.0;
+    let interior = !front && b.trans_weight > 0.0 && !b.thin;
+    var ng = b.ng;
+    var ns = b.ns;
+    if (!front) {
+        ng = -b.ng;
+        ns = -b.ns;
+    }
+    let cn = dot3(ns, wo_w);
+    if (cn < BSDF_BEND) {
+        ns = normalize_or(ns + wo_w * (BSDF_BEND - cn), ng);
+    }
+    let frame = frame_from_normal_tangent(ns, b.tangent);
+    let wl = to_local(frame, wo_w);
+    let wo = normalize_or(vec3<f32>(wl.x, wl.y, maxf(wl.z, 1e-4)), vec3<f32>(0.0, 0.0, 1.0));
+    let mu = wo.z;
+    c.frame = frame;
+    c.ng = ng;
+    c.wo = wo;
+    c.eta = 1.0;
+    c.eta_r = 1.0;
+    c.r_opaque = 0.0;
+    c.r_trans = 0.0;
+    c.front = front;
+    c.ok = true;
+    c.e_o = 1.0;
+    c.ms_p = 0.0;
+    c.above = vec3<f32>(1.0);
+    c.delta = 0u;
+    if (b.coat_delta) {
+        c.delta |= 1u << L_COAT;
+    }
+    if (b.spec_delta) {
+        c.delta |= (1u << L_METAL) | (1u << L_SPEC_R);
+    }
+    if (interior) {
+        c.eta = b.eta_back;
+        c.eta_r = b.eta_back;
+        if (b.spec_delta || abs(c.eta - 1.0) < BSDF_ETA_PASS) {
+            c.delta |= 1u << L_SPEC_T;
+        }
+        let e = interface_albedo(b, &c, mu);
+        let norm = 1.0 / maxf(e.x + e.y, 1e-4);
+        c.r_trans = norm;
+        c.w[L_SPEC_R] = vec3<f32>(1.0);
+        c.a[L_SPEC_R] = vec3<f32>(e.x * norm);
+        c.w[L_SPEC_T] = vec3<f32>(norm);
+        c.a[L_SPEC_T] = vec3<f32>(e.y);
+        c.above = vec3<f32>(0.0);
+    } else {
+        c.eta = b.eta_trans;
+        c.eta_r = b.eta_front;
+        if (b.spec_delta || (!b.thin && abs(c.eta - 1.0) < BSDF_ETA_PASS)) {
+            c.delta |= 1u << L_SPEC_T;
+        }
+        var fuzz_a = 1.0;
+        if (b.fuzz_weight > 0.0) {
+            let e = clamp(bsdf_table_sheen(mu, b.fuzz_r), 0.0, 1.0);
+            c.w[L_FUZZ] = b.fuzz_color * b.fuzz_weight;
+            c.a[L_FUZZ] = vec3<f32>(e);
+            fuzz_a = 1.0 - b.fuzz_weight * e;
+        }
+        var coat_a = vec3<f32>(1.0);
+        let cw = b.coat_weight;
+        if (cw > 0.0) {
+            var e: f32;
+            if (b.coat_delta) {
+                e = fresnel_dielectric(mu, b.coat_eta);
+            } else {
+                e = bsdf_diel(mu, b.coat, b.coat_eta).x;
+            }
+            c.w[L_COAT] = vec3<f32>(fuzz_a * cw);
+            c.a[L_COAT] = vec3<f32>(e);
+            coat_a = vec3<f32>(1.0 - cw) + b.coat_color * (cw * maxf(1.0 - e, 0.0));
+        }
+        let above = coat_a * fuzz_a;
+        c.above = above;
+        if (b.metalness > 0.0) {
+            var e = 1.0;
+            if (!b.spec_delta) {
+                e = clamp(bsdf_table_cond(mu, ggx_alpha_eff(b.spec)), 0.0, 1.0);
+            }
+            c.e_o = e;
+            if (b.spec_delta || 1.0 - b.e_avg < 1e-4) {
+                c.ms_p = 0.0;
+            } else {
+                c.ms_p = 1.0 - e;
+            }
+            c.w[L_METAL] = above * (b.metalness * b.spec_weight);
+            c.a[L_METAL] = f82_eval(b.f82, mu) * e + b.f_ms * (1.0 - e);
+        }
+        let dw = above * (1.0 - b.metalness);
+        if (max_element3(dw) > 0.0) {
+            let tw = b.trans_weight;
+            let e = interface_albedo(b, &c, mu);
+            let er = e.x;
+            let et = e.y;
+            var norm: f32;
+            if (b.thin && !b.spec_delta) {
+                norm = 1.0 / maxf(bsdf_table_cond(mu, ggx_alpha_eff(b.spec)), 1e-4);
+            } else {
+                norm = 1.0 / maxf(er + et, 1e-4);
+            }
+            var erf: f32;
+            if (c.eta_r == c.eta) {
+                erf = er;
+            } else if (b.spec_delta) {
+                erf = fresnel_dielectric(mu, c.eta_r);
+            } else {
+                erf = bsdf_diel(mu, b.spec, c.eta_r).x;
+            }
+            c.r_opaque = 1.0 - tw;
+            c.r_trans = tw * norm;
+            c.w[L_SPEC_R] = dw * b.spec_color;
+            c.a[L_SPEC_R] = vec3<f32>(c.r_opaque * erf + c.r_trans * er);
+            c.w[L_SPEC_T] = dw * b.trans_color * (tw * norm);
+            c.a[L_SPEC_T] = vec3<f32>(et);
+            c.w[L_DIFFUSE] = dw * ((1.0 - tw) * maxf(1.0 - erf, 0.0));
+            c.a[L_DIFFUSE] = eon_albedo(b.rho, b.sigma, mu);
+        }
+    }
+    var total = 0.0;
+    for (var i = 0u; i < L_COUNT; i++) {
+        let l = luminance(c.w[i] * c.a[i]);
+        var p = 0.0;
+        if (finite_f32(l) && l > 0.0) {
+            p = l;
+        }
+        c.sel[i] = p;
+        total += p;
+    }
+    if (total > 0.0 && finite_f32(total)) {
+        for (var i = 0u; i < L_COUNT; i++) {
+            c.sel[i] /= total;
+        }
+    } else {
+        for (var i = 0u; i < L_COUNT; i++) {
+            c.sel[i] = 0.0;
+        }
+    }
+    return c;
+}

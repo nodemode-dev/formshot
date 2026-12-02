@@ -216,6 +216,52 @@ fn replace_mesh(st: &mut State, d: NodeId, mesh: &ImportMesh, outs: &mut Vec<Out
     Ok(new_id)
 }
 
+/// The reader turns a file node holding one mesh into a part, and one holding several into a group of parts. When
+/// the document has the group and the file now has the part, the part is split back into a group and its one part
+/// (named after the mesh), so the parts match by path.
+fn expand_top(p: &mut ImportPayload, i: usize) {
+    let Some((mesh, material)) = part_of(&p.nodes[i].node) else { return };
+    let mesh_name = p.meshes.iter().find(|m| m.key == mesh).map(|m| m.mesh.name.clone()).unwrap_or_else(|| p.nodes[i].node.name.clone());
+    let child_id = NodeId::from_raw(run::payload_max_key(p) + 1);
+    let top = &mut p.nodes[i];
+    let mut child = Node::new(mesh_name.clone(), NodeKind::Part { mesh, material });
+    child.parent = Some(top.id);
+    child.metadata = top.node.metadata.clone();
+    child.metadata.remove(source::OPTIONS);
+    child.metadata.insert(source::NODE.to_string(), source::join(source::source_node(&top.node), &mesh_name));
+    top.node.kind = NodeKind::Group;
+    p.nodes.insert(i + 1, ImportNode { id: child_id, node: child });
+}
+
+/// The other way round: the document has the part and the file now has a group. The part is put under a new group
+/// in its place that takes over its transform and its top-node metadata; returns the group.
+fn wrap_top(st: &mut State, top: NodeId, top_path: String, outs: &mut Vec<Outcome>) -> Result<NodeId> {
+    let doc = st.editor.document();
+    let old = doc.get_node(top)?.clone();
+    if doc.is_locked(top) {
+        return Err(EngineError::state(format!("{} is locked, and the file now holds a group in its place", old.name)));
+    }
+    let mesh_name = part_of(&old).and_then(|(m, _)| doc.mesh(m)).map(|m| m.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| old.name.clone());
+    let index = index_in_parent(doc, top);
+    let transform = serde_json::to_value(old.transform).map_err(|e| EngineError::state(e.to_string()))?;
+    dispatch(st, "scene.add_group", json!({"name": old.name, "parent": old.parent.map(|p| p.raw()), "index": index, "transform": transform}), outs)?;
+    let group = outs.last().and_then(|o| o.created.first().copied()).ok_or_else(|| EngineError::state("the group was not made"))?;
+    let mut meta: Vec<(&str, Value)> = vec![(source::PATH, json!(source::source_path(&old))), (source::NODE, json!(top_path))];
+    if let Some(o) = old.metadata.get(source::OPTIONS) {
+        meta.push((source::OPTIONS, json!(o)));
+    }
+    for (k, v) in meta {
+        dispatch(st, "scene.set_metadata", json!({"id": group, "key": k, "value": v}), outs)?;
+    }
+    dispatch(st, "scene.reparent", json!({"ids": [top.raw()], "parent": group, "keep_world": true}), outs)?;
+    dispatch(st, "scene.set_metadata", json!({"id": top.raw(), "key": source::OPTIONS, "value": null}), outs)?;
+    dispatch(st, "scene.set_metadata", json!({"id": top.raw(), "key": source::NODE, "value": source::join(&top_path, &mesh_name)}), outs)?;
+    if old.name == source::file_name(&old) && mesh_name != old.name {
+        dispatch(st, "scene.rename", json!({"id": top.raw(), "name": mesh_name}), outs)?;
+    }
+    Ok(NodeId::from_raw(group))
+}
+
 fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileReport) -> Result<()> {
     let doc = st.editor.document();
     let top_node = doc.get_node(top)?;
@@ -224,7 +270,19 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
     let a = ImportArgs::parse(&stored, Some(false))?;
     let prepared = run::prepare(Path::new(&file), &a, doc, &Watch::new())?;
     rep.warnings.extend(prepared.report.warnings.iter().cloned());
-    let p = plan(doc, top, payload_of(prepared.cmd)?)?;
+    let mut payload = payload_of(prepared.cmd)?;
+    let top_is_part = part_of(top_node).is_some();
+    let new_tops: Vec<usize> = payload.nodes.iter().enumerate().filter(|(_, n)| n.node.parent.is_none()).map(|(i, _)| i).collect();
+    let mut top = top;
+    if let [i] = new_tops[..] {
+        match (top_is_part, part_of(&payload.nodes[i].node).is_some()) {
+            (false, true) => expand_top(&mut payload, i),
+            (true, false) => top = wrap_top(st, top, source::source_node(&payload.nodes[i].node).to_string(), outs)?,
+            _ => {}
+        }
+    }
+    let doc = st.editor.document();
+    let p = plan(doc, top, payload)?;
     let pnodes: BTreeMap<NodeId, &ImportNode> = p.payload.nodes.iter().map(|n| (n.id, n)).collect();
     let meshes: BTreeMap<MeshKey, &ImportMesh> = p.payload.meshes.iter().map(|m| (m.key, m)).collect();
 
@@ -306,6 +364,13 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
     for (d, path) in paths {
         dispatch(st, "scene.set_metadata", json!({"id": d.raw(), "key": source::NODE, "value": path}), outs)?;
     }
+    if !returned.is_empty() {
+        let ids: Vec<u64> = returned.iter().map(|d| d.raw()).collect();
+        dispatch(st, "scene.set_visible", json!({"ids": ids, "visible": true}), outs)?;
+        for id in ids {
+            dispatch(st, "scene.set_metadata", json!({"id": id, "key": source::MISSING, "value": null}), outs)?;
+        }
+    }
     for (d, mesh) in swaps {
         replace_mesh(st, d, &mesh, outs)?;
         rep.updated += 1;
@@ -318,13 +383,6 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
         dispatch(st, "scene.set_visible", json!({"ids": hide, "visible": false}), outs)?;
         for id in &hide {
             dispatch(st, "scene.set_metadata", json!({"id": id, "key": source::MISSING, "value": "true"}), outs)?;
-        }
-    }
-    if !returned.is_empty() {
-        let ids: Vec<u64> = returned.iter().map(|d| d.raw()).collect();
-        dispatch(st, "scene.set_visible", json!({"ids": ids, "visible": true}), outs)?;
-        for id in ids {
-            dispatch(st, "scene.set_metadata", json!({"id": id, "key": source::MISSING, "value": null}), outs)?;
         }
     }
     Ok(())

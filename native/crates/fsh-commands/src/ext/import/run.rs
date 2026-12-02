@@ -38,7 +38,7 @@ pub(crate) fn prepare(path: &Path, a: &ImportArgs, doc: &Document, watch: &Watch
     Ok(Prepared { path: path.to_path_buf(), cmd, report })
 }
 
-fn payload_max_key(p: &ImportPayload) -> u64 {
+pub(crate) fn payload_max_key(p: &ImportPayload) -> u64 {
     let meshes = p.meshes.iter().map(|m| m.key.raw());
     let materials = p.materials.iter().map(|m| m.key.raw());
     let textures = p.textures.iter().map(|t| t.key.raw());

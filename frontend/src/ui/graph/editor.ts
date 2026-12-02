@@ -61,13 +61,20 @@ export class GraphEditor implements NodeHost {
     this.status = new StatusLine(this.win.status, () => this.revert());
     this.committer = new Committer(ws, () => this.material);
     this.committer.onResult = (r, live) => this.result(r, live);
+    this.committer.onIdle = () => this.finish();
     this.menu = new PickMenu(ws.ctx.slots.overlayRoot);
     this.help = new HelpPopover(this.win.root);
     this.tools();
     this.win.root.addEventListener('keydown', (e) => this.key(e));
     this.win.root.addEventListener('keyup', (e) => { if (e.key === ' ') this.space(false); });
     window.addEventListener('blur', () => this.space(false));
-    this.win.onClose = () => { this.space(false); this.menu.close(false); this.help.close(false); this.remember(); };
+    this.win.onClose = () => {
+      this.space(false);
+      this.menu.close(false);
+      this.help.close(false);
+      if (this.committer.open) this.finish();
+      this.remember();
+    };
     ws.client.onDispatch((n) => { if (!this.committer.own.has(n.args) && !QUIET.test(n.name)) this.dirty(); });
     for (const type of OUTSIDE_EVENTS) ws.ctx.events.on(type, () => this.dirty());
   }
@@ -426,7 +433,7 @@ export class GraphEditor implements NodeHost {
 
   finish(): void {
     if (!this.material) return;
-    if (graphSig(this.graph) === this.goodSig && !this.failed) return;
+    if (graphSig(this.graph) === this.goodSig && !this.failed && !this.committer.open) return;
     this.committer.commit(graphJson(this.graph));
   }
 

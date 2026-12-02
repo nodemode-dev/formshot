@@ -6,6 +6,7 @@ export interface CommitResult { ok: boolean; error: string; graph: string }
 const SET = 'material.set_graph';
 const BEGIN = 'history.begin_group';
 const END = 'history.end_group';
+const IDLE_MS = 2000;
 
 export class Committer {
   private chain: Promise<void> = Promise.resolve();
@@ -15,6 +16,8 @@ export class Committer {
   private sent = 0;
   readonly own = new WeakSet<object>();
   onResult: ((r: CommitResult, live: boolean) => void) | null = null;
+  onIdle: (() => void) | null = null;
+  private idleTimer: number | undefined;
   private readonly flushLive = frameLater(() => {
     const g = this.pendingLive;
     if (!g || this.queued > 0) { if (g) this.flushLive(); return; }
@@ -25,6 +28,7 @@ export class Committer {
   constructor(private readonly ws: Workspace, private readonly material: () => string | null) {}
 
   get busy(): boolean { return this.queued > 0 || this.pendingLive !== null || this.grouping; }
+  get open(): boolean { return this.grouping; }
   get count(): number { return this.sent; }
 
   live(graph: Record<string, unknown>, label: string): void {
@@ -35,9 +39,12 @@ export class Committer {
     }
     this.pendingLive = graph;
     this.flushLive();
+    window.clearTimeout(this.idleTimer);
+    this.idleTimer = window.setTimeout(() => { if (this.grouping) this.onIdle?.(); }, IDLE_MS);
   }
 
   commit(graph: Record<string, unknown>): void {
+    window.clearTimeout(this.idleTimer);
     this.pendingLive = null;
     this.send(graph, false);
     if (this.grouping) {

@@ -12,6 +12,7 @@ use web_sys::HtmlCanvasElement;
 
 use crate::present::Present;
 use crate::session::Scene;
+use crate::textures::Ident;
 use crate::tracer::Tracer;
 
 const MOVING_SCALE: f32 = 0.5;
@@ -51,6 +52,8 @@ pub struct GpuViewport {
     passes: u64,
     error: Option<String>,
     revision: u64,
+    texture_tag: Vec<(Ident, u64)>,
+    textures_wired: bool,
 }
 
 type MapResult = std::result::Result<(), String>;
@@ -145,7 +148,9 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
     surface.configure(ctx.device(), &config);
     let max_side = max_side.clamp(64, 8192);
     let (w, h) = render_size(cw, ch, max_side, 1.0);
-    let tracer = Tracer::new(ctx.clone(), &scene.snapshot, w, h).await.map_err(err)?;
+    let mut tracer = Tracer::new(ctx.clone(), &scene.snapshot, w, h).await.map_err(err)?;
+    let texture_tag = scene.textures.tag.clone();
+    let textures_wired = if texture_tag.is_empty() { false } else { tracer.set_textures(scene.textures.set).map_err(err)? };
     let present = Present::new(&ctx, tracer.accum(), format, premultiply);
     let target = scene.snapshot.render.samples.max(1);
     Ok(GpuViewport {
@@ -170,6 +175,8 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
         passes: 0,
         error: None,
         revision: scene.revision,
+        texture_tag,
+        textures_wired,
     })
 }
 
@@ -282,11 +289,16 @@ impl GpuViewport {
 
     /// Moves to a new render view of the document (partial uploads; accumulation restarts).
     pub fn set_scene(&mut self, scene: Scene) -> Result<String, JsError> {
+        let textures = scene.textures.tag != self.texture_tag;
+        if textures {
+            self.texture_tag = scene.textures.tag;
+            self.textures_wired = self.tracer.set_textures(scene.textures.set).map_err(|e| self.fail(e.to_string()))?;
+        }
         let c = self.tracer.set_scene(&scene.snapshot).map_err(|e| self.fail(e.to_string()))?;
         self.target = scene.snapshot.render.samples.max(1);
         self.revision = scene.revision;
         self.needs_present = true;
-        Ok(json!({"frame": c.frame, "geometry": c.geometry, "instances": c.instances, "materials": c.materials, "lights": c.lights, "environment": c.environment, "bytes": c.bytes}).to_string())
+        Ok(json!({"frame": c.frame, "geometry": c.geometry, "instances": c.instances, "materials": c.materials, "lights": c.lights, "environment": c.environment, "textures": textures, "bytes": c.bytes}).to_string())
     }
 
     /// Takes only the camera of a render view (one uniform write; accumulation restarts).
@@ -419,6 +431,9 @@ impl GpuViewport {
             "kernel_hash": format!("{hash:016x}"),
             "kernel_lines": lines,
             "device_bytes": self.tracer.device_bytes(),
+            "textures": self.tracer.textures().map_or(0, |s| s.images.len()),
+            "textures_ready": self.tracer.textures().map_or(0, |s| s.images.iter().filter(|i| i.is_some()).count()),
+            "textures_wired": self.textures_wired,
             "format": format!("{:?}", self.config.format),
             "alpha_mode": format!("{:?}", self.config.alpha_mode),
             "stopped": self.stopped,

@@ -2,12 +2,14 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use fsh_render_gpu::{Accumulator, Changes, GpuContext, GpuRenderer, Refusals, RendererOptions, Result};
+use fsh_scene::fsh_materials::TextureSet;
 use fsh_scene::{RenderCamera, RenderSnapshot};
 
 pub struct Tracer {
     r: GpuRenderer,
     width: u32,
     height: u32,
+    textures: Option<TextureSet>,
 }
 
 fn sized(snapshot: &RenderSnapshot, width: u32, height: u32) -> Arc<RenderSnapshot> {
@@ -20,7 +22,16 @@ fn sized(snapshot: &RenderSnapshot, width: u32, height: u32) -> Arc<RenderSnapsh
 impl Tracer {
     pub async fn new(ctx: Arc<GpuContext>, snapshot: &RenderSnapshot, width: u32, height: u32) -> Result<Self> {
         let r = GpuRenderer::with_context(ctx, sized(snapshot, width, height), RendererOptions::default()).await?;
-        Ok(Self { r, width, height })
+        Ok(Self { r, width, height, textures: None })
+    }
+
+    pub fn set_textures(&mut self, set: TextureSet) -> Result<bool> {
+        self.textures = Some(set);
+        Ok(false)
+    }
+
+    pub fn textures(&self) -> Option<&TextureSet> {
+        self.textures.as_ref()
     }
 
     pub fn set_scene(&mut self, snapshot: &RenderSnapshot) -> Result<Changes> {

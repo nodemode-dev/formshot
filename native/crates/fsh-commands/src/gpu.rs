@@ -13,6 +13,7 @@ mod native {
     use crate::error::{EngineError, Result};
     use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Stats};
     use fsh_render_gpu::{AdapterReport, ContextOptions, GpuContext, GpuError, GpuRenderer, LimitsReport, Refusal, Refusals, RendererOptions};
+    use fsh_scene::fsh_materials::TextureSet;
     use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::sync::atomic::AtomicBool;
@@ -232,6 +233,16 @@ mod native {
         fn set_environment_image(&mut self, image: Option<EnvImage>) {
             self.env = image.clone();
             self.r.set_environment_image(image);
+        }
+
+        fn set_textures(&mut self, textures: Option<TextureSet>) {
+            if self.stop.as_ref().is_some_and(|(code, _)| *code == FAILED) {
+                return;
+            }
+            match catch_unwind(AssertUnwindSafe(|| self.r.set_textures(textures))) {
+                Ok(_) => self.stop = describe(&effective(self.r.refusals().list.clone())).map(|why| (REFUSED, why)),
+                Err(_) => self.stop = Some((FAILED, "the GPU driver stopped with an internal error".into())),
+            }
         }
 
         fn set_resolution_scale(&mut self, scale: f32) -> f32 {

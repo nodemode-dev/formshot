@@ -16,10 +16,13 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("surface.wgsl", include_str!("shaders/surface.wgsl")),
     ("lights.wgsl", include_str!("shaders/lights.wgsl")),
     ("catcher.wgsl", include_str!("shaders/catcher.wgsl")),
+    ("features.wgsl", include_str!("shaders/features.wgsl")),
+    ("integrator.wgsl", include_str!("shaders/integrator.wgsl")),
+    ("kernel.wgsl", include_str!("shaders/kernel.wgsl")),
 ];
 
 /// Entry modules: each assembles into one compute shader with entry point `main`.
-pub const KERNELS: &[&str] = &["plumbing.wgsl"];
+pub const KERNELS: &[&str] = &["kernel.wgsl", "plumbing.wgsl"];
 
 /// The embedded text of one file.
 pub fn source(name: &str) -> Option<&'static str> {

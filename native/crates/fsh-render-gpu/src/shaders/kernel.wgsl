@@ -1,0 +1,39 @@
+#include "bindings.wgsl"
+#include "integrator.wgsl"
+
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let step = max(band.row_step, 1u);
+    let ly = band.row_phase + gid.y * step;
+    if gid.x >= band.width || ly >= band.rows {
+        return;
+    }
+    let x = gid.x;
+    let y = band.y0 + ly;
+    let p = ly * band.width + x;
+    let pixel = y * frame.width + x;
+    var acc = accum[p];
+    if USE_ADAPTIVE && (acc.spare1 & RETIRED_BIT) != 0u {
+        return;
+    }
+    traced_rays = 0u;
+    if acc.count == 0u && frame.samples > 0u {
+        acc.spare0 = centre_instance(x, y);
+    }
+    for (var s = 0u; s < frame.samples; s += 1u) {
+        let o = path_sample(x, y, pixel, acc.count);
+        acc.radiance += o.radiance;
+        acc.alpha += o.alpha;
+        let lum = luminance(o.radiance);
+        acc.lum_sq += lum * lum;
+        if o.hit {
+            acc.albedo += o.albedo;
+            acc.normal += o.normal;
+            acc.depth += o.depth;
+            acc.hits += 1u;
+        }
+        acc.count += 1u;
+    }
+    acc.spare1 = (acc.spare1 & RETIRED_BIT) | ((acc.spare1 + traced_rays) & RAY_COUNT_MASK);
+    accum[p] = acc;
+}

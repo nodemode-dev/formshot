@@ -13,8 +13,8 @@ use crate::pipeline::{CacheStatus, Kernel};
 use crate::refusals::Refusals;
 use crate::scene::{Changes, GpuScene};
 
-/// Entry file of the kernel `render_pass` dispatches until the integrator lands.
-pub const KERNEL_ENTRY: &str = "plumbing.wgsl";
+/// Entry file of the path tracing megakernel `render_pass` dispatches.
+pub const KERNEL_ENTRY: &str = "kernel.wgsl";
 
 /// How to build a GPU renderer.
 #[derive(Clone, Debug, Default)]

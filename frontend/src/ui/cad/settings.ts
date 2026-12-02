@@ -21,7 +21,7 @@ export function settingsPage(host: HTMLElement): () => void {
 <dl class="fsh-cad-facts">
 <div><dt>Status</dt><dd data-f="state"><span class="fsh-cad-dot"></span><span class="fsh-cad-state-text"></span></dd></div>
 <div><dt>Version</dt><dd data-f="version" class="fsh-tabular" data-no-i18n></dd></div>
-<div><dt>Program</dt><dd data-f="path" class="fsh-cad-path fsh-selectable" data-no-i18n></dd></div>
+<div><dt>Program</dt><dd class="fsh-cad-path fsh-selectable" data-no-i18n><bdi data-f="path" dir="ltr"></bdi></dd></div>
 <div><dt>Found in</dt><dd data-f="origin"></dd></div>
 <div><dt>This computer</dt><dd data-f="platform" class="fsh-tabular" data-no-i18n></dd></div>
 <div><dt>Published</dt><dd data-f="published" class="fsh-tabular" data-no-i18n></dd></div>
@@ -84,12 +84,12 @@ export function settingsPage(host: HTMLElement): () => void {
 
     let reason = '';
     if (worker.error) reason = t('The status could not be read: {reason}', { reason: worker.error });
+    else if (known && !have && w?.code === 'cad_worker_missing') reason = t('Not installed yet. FormShot looks for it in {folder}; download it here to open STEP and IGES files.', { folder: w.cache ?? s.cache });
     else if (known && !have) reason = w?.reason ? t('Not available: {reason}', { reason: w.reason }) : t('Not available.');
     if (!reason && known && p && !p.available && !have) reason = p.reason ?? '';
     if (probe && !probe.available && probe.reason) reason = t('The worker did not answer: {reason}', { reason: probe.reason });
     setText(q(root, '.fsh-cad-reason'), reason);
 
-    setText(q(root, '.fsh-cad-fetch-label'), have ? t('Download the CAD worker again') : t('Download the CAD worker'));
     setDisabled(fetchBtn, running || !known || p?.available === false);
     setTitle(fetchBtn, p?.available === false ? p.reason ?? '' : '');
     setDisabled(cancelBtn, !running || !job.cancellable);

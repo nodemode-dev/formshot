@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/rose-gold-polished",
+  "name": "Rose gold, polished",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.9159, 0.758, 0.4866],
+    "base_metalness": 1.0,
+    "specular_color": [0.9843, 0.9849, 0.9668],
+    "specular_roughness": 0.04
+  },
+  "tags": ["alloy", "pink", "polished", "jewellery", "opaque"],
+  "source": {
+    "kind": "authored",
+    "reference": "K. M. McPeak, S. V. Jayanti, S. J. P. Kress, S. Meyer, S. Iotti, A. Rossinelli, D. J. Norris. Plasmonic films can easily be better: Rules and recipes. ACS Photonics 2, 326-333 (2015); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024); K. M. McPeak, S. V. Jayanti, S. J. P. Kress, S. Meyer, S. Iotti, A. Rossinelli, D. J. Norris. Plasmonic films can easily be better: Rules and recipes. ACS Photonics 2, 326-333 (2015); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Au/nk/McPeak.yml", "https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Cu/nk/McPeak.yml"],
+    "notes": "Authored approximation: no measured n and k for gold-copper alloys in the database. Colour and edge tint are a 55 to 45 blend of the measured gold and copper values, close to an 18 carat rose alloy's look. Roughness authored, polished finish.",
+    "authored": ["base_color", "specular_color", "specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

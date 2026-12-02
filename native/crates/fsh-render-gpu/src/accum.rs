@@ -28,6 +28,8 @@ fn sums(p: &AccumPixel) -> PixelSums {
         depth: p.depth,
         hits: p.hits,
         count: p.count,
+        retired: false,
+        instance: u32::MAX,
     }
 }
 

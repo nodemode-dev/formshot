@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.4.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.5.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -9,7 +9,7 @@ frontend/
   index.html                    the frame: every slot with a fixed id, pre-paint theme, accent, layout, dock and motion script
   public/splash.html            the desktop splash window's page, copied into dist/ by vite build
   vite.config.ts                host false, dev 5300 and preview 5301 strictPort, /api proxied to 127.0.0.1:8300 with ws
-  package.json, package-lock.json  version 0.4.0, the family's pinned set, no icon libraries, no three.js
+  package.json, package-lock.json  version 0.5.0, the family's pinned set, no icon libraries, no three.js
   public/formshot-logo.svg      hand-drawn mark (hexagon with lens), the favicon
   src/main.ts                   boot order: window key, language, shell, modules, translator, reveal, events
   src/version.ts                VERSION, a version site

@@ -701,6 +701,26 @@ impl GraphNode {
     }
 }
 
+mod node_map {
+    use super::GraphNode;
+    use serde::{Deserialize, Deserializer, Serializer};
+    use std::collections::BTreeMap;
+
+    pub fn serialize<S: Serializer>(m: &BTreeMap<u32, GraphNode>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(m.iter().map(|(k, v)| (k.to_string(), v)))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<u32, GraphNode>, D::Error> {
+        let raw = BTreeMap::<String, GraphNode>::deserialize(d)?;
+        let mut out = BTreeMap::new();
+        for (k, v) in raw {
+            let id = k.trim().parse::<u32>().map_err(|_| serde::de::Error::custom(format!("node id \"{k}\" is not a number")))?;
+            out.insert(id, v);
+        }
+        Ok(out)
+    }
+}
+
 /// A node socket: `[node, "socket"]`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct SocketRef(pub u32, pub String);
@@ -726,6 +746,7 @@ pub struct Link {
 #[serde(default)]
 pub struct MaterialGraph {
     /// Nodes by id.
+    #[serde(with = "node_map")]
     pub nodes: BTreeMap<u32, GraphNode>,
     /// Links, sorted by (to, from).
     pub links: Vec<Link>,

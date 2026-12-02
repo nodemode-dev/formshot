@@ -23,6 +23,7 @@ struct FileReport {
     updated: usize,
     warnings: Vec<String>,
     error: Option<EngineError>,
+    report: Option<Value>,
 }
 
 fn same_shape(a: &Mesh, b: &Mesh) -> bool {
@@ -290,6 +291,7 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
     let a = ImportArgs::parse(&stored, Some(false))?;
     let prepared = run::prepare(Path::new(&file), &a, doc, &Watch::new())?;
     rep.warnings.extend(prepared.report.warnings.iter().cloned());
+    rep.report = Some(run::report_json(&prepared.report));
     let mut payload = payload_of(prepared.cmd)?;
     let top_is_part = part_of(top_node).is_some();
     let new_tops: Vec<usize> = payload.nodes.iter().enumerate().filter(|(_, n)| n.node.parent.is_none()).map(|(i, _)| i).collect();
@@ -446,6 +448,9 @@ pub(crate) fn reimport(engine: &Engine, st: &mut State, nodes: Option<Vec<NodeId
         .iter()
         .map(|(path, r)| {
             let mut v = json!({"path": path, "matched": r.matched, "added": r.added, "hidden": r.hidden, "updated": r.updated, "warnings": r.warnings});
+            if let Some(rp) = &r.report {
+                v["report"] = rp.clone();
+            }
             if let Some(e) = &r.error {
                 v["error"] = json!({"message": e.to_string(), "code": e.code()});
             }

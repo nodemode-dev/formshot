@@ -4,6 +4,7 @@
 mod context;
 mod env;
 mod error;
+mod host;
 pub mod layout;
 mod lights;
 mod refusals;
@@ -15,6 +16,7 @@ pub mod validate;
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
 pub use env::{build_environment, EnvTables};
 pub use error::{GpuError, Result};
+pub use host::{build_materials, material_record, set_camera, set_settings, sobol_table, HostScene};
 pub use lights::{LampSpec, LightTable};
 pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
 

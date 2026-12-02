@@ -1,4 +1,4 @@
-import { qualityOf, STATUS_COMMAND } from '../engine/devices';
+import { parseEngineView, STATUS_COMMAND, VIEWPORT_COMMAND } from '../engine/devices';
 import { closePreview, MaterialSource, PREVIEW_DEFAULT, PREVIEW_SIZES } from '../engine/raster/materials';
 import { RasterRenderer, type RasterMode } from '../engine/raster/renderer';
 import { MeshSource, type MaterialInfo, type RasterInstance } from '../engine/raster/scene-data';
@@ -73,6 +73,13 @@ export class RasterView {
     this.source = new MeshSource((name, args) => ws.client.dispatch(name, args), (name) => ws.client.has(name));
     this.materials = new MaterialSource((name, args) => ws.client.dispatch(name, args), (name) => ws.client.has(name));
     this.renderer.onRestore(() => { void this.syncMaterials(); });
+    ws.client.onDispatch((n) => {
+      if (n.name !== VIEWPORT_COMMAND) return;
+      const q = parseEngineView(n.result).quality;
+      if (!q) return;
+      this.qualityAt = performance.now();
+      this.setPreviewSize(PREVIEW_SIZES[q]);
+    });
     if (new URLSearchParams(window.location.search).has('raster-debug')) (window as unknown as Record<string, unknown>).__formshotRaster = this;
     if (!this.renderer.gl || this.renderer.error) { this.state = 'unsupported'; this.message = this.renderer.error; }
     camera.onChange(() => this.renderer.setCamera(camera.raster()));
@@ -103,9 +110,7 @@ export class RasterView {
     if (!client.has(STATUS_COMMAND) || performance.now() - this.qualityAt < 5000) return;
     this.qualityAt = performance.now();
     try {
-      const raw = await client.dispatch(STATUS_COMMAND, {}) as Record<string, unknown> | null;
-      const o = (raw && typeof raw.result === 'object' && raw.result ? raw.result : raw) as Record<string, unknown> | null;
-      const q = qualityOf(o?.budget_ms);
+      const q = parseEngineView(await client.dispatch(STATUS_COMMAND, {})).quality;
       this.previewSize = q ? PREVIEW_SIZES[q] : PREVIEW_DEFAULT;
     } catch {
       this.previewSize = PREVIEW_DEFAULT;

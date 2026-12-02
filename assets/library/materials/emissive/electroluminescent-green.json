@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "emissive/electroluminescent-green",
+  "name": "Electroluminescent panel, green",
+  "category": "Emissive",
+  "type": "emissive",
+  "params": {
+    "base_color": [0.0, 0.0, 0.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "emission_luminance": 30.0,
+    "emission_color": [0.0, 1.4378, 0.5737]
+  },
+  "tags": ["light-source", "emissive", "green", "display"],
+  "source": {
+    "kind": "published",
+    "reference": "Orders of magnitude (luminance), Wikipedia, luminance table and its cited sources",
+    "urls": ["https://en.wikipedia.org/wiki/Orders_of_magnitude_(illuminance)#Luminance"],
+    "notes": "Luminance 30 nits, a green electroluminescent source. emission_color is a band centred at 510 nm, 25 nm wide (authored from the typical zinc sulphide copper phosphor), normalised to luminance 1. Roughness authored.",
+    "authored": ["emission_color", "specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

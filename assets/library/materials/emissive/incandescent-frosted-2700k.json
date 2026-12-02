@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "emissive/incandescent-frosted-2700k",
+  "name": "Incandescent bulb, frosted",
+  "category": "Emissive",
+  "type": "emissive",
+  "params": {
+    "base_color": [0.0, 0.0, 0.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "emission_luminance": 130000.0,
+    "emission_color": [1.3466, 0.9131, 0.3332]
+  },
+  "tags": ["light-source", "emissive", "orange", "lighting"],
+  "source": {
+    "kind": "published",
+    "reference": "Orders of magnitude (luminance), Wikipedia, luminance table and its cited sources",
+    "urls": ["https://en.wikipedia.org/wiki/Orders_of_magnitude_(illuminance)#Luminance"],
+    "notes": "Luminance 130000 nits, a frosted incandescent bulb. emission_color is a 2700 K blackbody normalised to luminance 1, the usual colour temperature of a household tungsten lamp (authored). Roughness authored.",
+    "authored": ["emission_color", "specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

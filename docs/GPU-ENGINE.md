@@ -8,7 +8,7 @@ The engine has run only on software implementations: Vulkan on lavapipe (Mesa's 
 
 ## Shape
 
-- **One megakernel.** One invocation is one pixel taking its samples in order (`@workgroup_size(8, 8)`). The host dispatches once per band of rows. Materials are data, parameter records in a buffer, so changing a material never compiles a shader.
+- **One megakernel.** One invocation is one pixel taking its samples in order (`@workgroup_size(8, 8)`). The host dispatches once per band of rows. Materials are data, parameter records in a buffer, and texture slots, graphs and labels are a material program the kernel interprets from the `tables` buffer, so changing a material never compiles a shader (a scene that starts using programs compiles the interpreter variant once).
 - **Two traversal paths behind one interface.** Every module calls `trace_closest(ray, mask) -> TraceHit` and `trace_occluded(ray, mask) -> bool`. The software path walks FormShot's own two-level BVH, flattened from `fsh-accel` into storage buffers; it runs wherever compute runs (Vulkan, Metal, Direct3D 12, OpenGL with compute, WebGPU). The hardware path uses ray queries over acceleration structures built by the driver, where the adapter offers them.
 - **Bands.** The film is split into row bands that each fit one storage binding (2048 by 1536 needs two at 128 MiB). Natively a pass is split further into dispatches of about 0.1 s over interleaved rows, checking the cancel flag between them, so no dispatch runs long enough to trip an operating system's GPU watchdog.
 - **Readback.** The film holds the same running sums as the CPU's `PixelSums`. Develop (exposure, tone map, denoise) runs through `fsh-render-cpu`'s own develop step after a readback; in the window the WebAssembly build resolves and tone maps on the GPU instead.
@@ -26,6 +26,8 @@ Measured at 320 by 240, 16 samples per pixel, against the CPU on 2 threads:
 | glass (rough, tinted and thin-walled spheres) | 0.00001 | 0.00001 | 0.000011 |
 | sky and sun with a thin lens | 0.00000 | 0.00000 | 0.000001 |
 
+Material programs, textures and optics, against the CPU on lavapipe at 320 by 240 and 16 samples: a scene with a uv checker, a normal map with roughness from alpha, box-projected colour and bump and a spherical checker (128 px textures with mips) 0.000083, the same with ray queries and with software traversal; soap bubbles 0.00001; anodised titanium and pearl paints 0.00001; a flint prism and a diamond 0.00000; a rough prism 0.00007. On llvmpipe GL: bubbles 0.00001, the prism 0.00000. Program evaluation alone, compared value by value with the CPU interpreter over 77 programs, agrees within 1.4e-5 except bump through cylindrical and spherical projections, where finite-difference heights make the CPU itself move by more for a one-ulp change of the hit.
+
 The residual sits on the horizon rows: last-bit rounding of near-horizontal camera rays, and with ray queries the shadow catcher's grazing occlusion probes. A change to sampling, lights or materials lands on the CPU first and is then ported.
 
 ## Bind groups
@@ -34,15 +36,15 @@ Twelve bindings in at most three groups. The scene and film groups use exactly 8
 
 | Group | Binding | WGSL | Element | Holds |
 | --- | --- | --- | --- | --- |
-| 0 | 0 | `var<uniform> frame: Frame` | 288 B | camera, film, settings, counts, offsets and the render region |
+| 0 | 0 | `var<uniform> frame: Frame` | 304 B | camera, film, settings, counts, offsets, the render region and the texture directory offset |
 | 0 | 1 | `var<uniform> sobol: Sobol` | 8192 B | Sobol direction numbers, 64 dimensions by 32 bits |
 | 0 | 2 | `var<storage, read> nodes: array<BvhNode>` | 32 B | top level, then every mesh's nodes |
 | 0 | 3 | `var<storage, read> tris: array<Triangle>` | 48 B | object-space corners in leaf order |
-| 0 | 4 | `var<storage, read> verts: array<Vertex>` | 16 B | authored vertex normals |
+| 0 | 4 | `var<storage, read> verts: array<Vertex>` | 16 B | per-vertex attribute slots: authored normals, and uv sets and tangents of meshes that run a material program |
 | 0 | 5 | `var<storage, read> instances: array<Instance>` | 128 B | placed instances |
-| 0 | 6 | `var<storage, read> materials: array<Material>` | 144 B | surface parameter records |
+| 0 | 6 | `var<storage, read> materials: array<Material>` | 160 B | surface parameter records with program offsets, thin film and dispersion |
 | 0 | 7 | `var<storage, read> lights: array<Light>` | 96 B | lamps, sun and the emissive group |
-| 0 | 8 | `var<storage, read> tables: array<f32>` | 4 B | environment, BSDF energy and emissive tables |
+| 0 | 8 | `var<storage, read> tables: array<f32>` | 4 B | environment, BSDF energy, textures, material programs and emissive tables |
 | 1 | 0 | `var<uniform> band: Band` | 48 B in a 256 B slot | the band and the adaptive settings |
 | 1 | 1 | `var<storage, read_write> accum: array<AccumPixel>` | 64 B | the band's running sums |
 | 2 | 0 | `var tlas: acceleration_structure` | | ray-query variant only |
@@ -53,7 +55,7 @@ Every buffer holds at least one zeroed element. Counts come from the Frame, neve
 
 Offsets are in bytes; `vec3` fields take 12 bytes and share their 16-byte row with the scalar after them.
 
-**Frame (288).**
+**Frame (304).**
 
 | Offset | Fields |
 | --- | --- |
@@ -75,6 +77,7 @@ Offsets are in bytes; `vec3` fields take 12 bytes and share their 16-byte row wi
 | 240 | bsdf_cond, bsdf_cond_avg, bsdf_diel, bsdf_sheen (float offsets into `tables`) |
 | 256 | flags (bit 0 BSDF tables present, bit 1 acceleration structure bound, bit 2 adaptive sampling on, bit 3 render region on), revision, samples, pass_index |
 | 272 | region_x0, region_y0, region_x1, region_y1 (film pixels; with flag bit 3, pixels outside return at once) |
+| 288 | textures (float offset of the texture directory in `tables`, NONE when the scene samples no texture), pad0, pad1, pad2 |
 
 The first 76 bytes are the camera block: a camera move writes only those. Camera values are derived exactly as the CPU's `CameraModel` derives them.
 
@@ -82,7 +85,16 @@ The first 76 bytes are the camera block: a camera move writes only those. Camera
 
 **Triangle (48).** c0, i0, c1, i1, c2, i2: object-space corners with each corner's vertex index within its mesh (for normals, `verts[instance.vertex_base + i]`). With a 16-byte stride, `tris` doubles as the vertex buffer of the ray-query structures.
 
-**Vertex (16).** normal (vec3), pad. Meshes without authored normals have `vertex_base` NONE and use the geometric normal, as on the CPU.
+**Vertex (16).** One attribute slot, `v: vec4`. A mesh owns `stride * vertex_count` slots from its instance's `vertex_base`, vertex i at `vertex_base + i * stride`, and the instance flags say which slots exist, in this order:
+
+| Slot | Present when | Holds |
+| --- | --- | --- |
+| normal | flag bit 3 (`INST_NORMALS`) | authored normal xyz, 0 |
+| uv sets 0 and 1 | uv set count (flags bits 4 to 6) at least 1 | (u0, v0, u1, v1) |
+| uv sets 2 and 3 | uv set count at least 3 | (u2, v2, u3, v3) |
+| tangent | flag bit 7 (`INST_TANGENTS`) | tangent xyz, handedness sign |
+
+Uvs are packed as the mesh stores them (v up). Uv sets and tangents are packed only for meshes worn by an instance whose material program is not constant, so a scene without programs keeps one slot per vertex with authored normals and none without; a mesh with normals, one uv set and tangents takes three. Meshes with no slots have `vertex_base` NONE and use the geometric normal, as on the CPU.
 
 **Instance (128).**
 
@@ -91,9 +103,9 @@ The first 76 bytes are the camera block: a camera move writes only those. Camera
 | 0 | world: three vec4 rows of local to world (w is the translation) |
 | 48 | inv: three vec4 rows of world to local |
 | 96 | tint (vec3, valid with flag bit 2), material |
-| 112 | root (absolute mesh root node, NONE for an empty mesh), vertex_base, mask (camera 1, shadow 2, diffuse 4, glossy 8, transmission 16), flags (bit 0 flips handedness, bit 1 in the top tree, bit 2 has tint) |
+| 112 | root (absolute mesh root node, NONE for an empty mesh), vertex_base, mask (camera 1, shadow 2, diffuse 4, glossy 8, transmission 16), flags (bit 0 flips handedness, bit 1 in the top tree, bit 2 has tint, bit 3 authored normals, bits 4 to 6 uv set count 0 to 4, bit 7 tangents) |
 
-**Material (144).** The sanitized surface inputs of `fsh-materials`: base colour and weight, specular colour, metalness, transmission colour, diffuse roughness, coat colour, specular weight, fuzz colour, specular roughness, emission (already in scene units), specular ior, anisotropy, transmission weight, coat weight and roughness, coat ior, fuzz weight and roughness, opacity, then thin_walled, eta, program (reserved for bytecode materials) and flags. The records are the snapshot's materials, then the default material, then the ground.
+**Material (160).** The constant block of the material's compiled program (`program.base`, which for a material without slots, graph or labels equals the sanitized parameters), as the sanitized surface inputs of `fsh-materials`: base colour and weight, specular colour, metalness, transmission colour, diffuse roughness, coat colour, specular weight, fuzz colour, specular roughness, emission (already in scene units), specular ior, anisotropy, transmission weight, coat weight and roughness, coat ior, fuzz weight and roughness, opacity, then thin_walled, eta, program (the float offset in `tables` of the material's encoded program, NONE for a constant or refused program) and flags (bit 0 `MAT_PROGRAM`: run the program), then at 144 to 160 film_weight, film_thickness (micrometres), film_ior and dispersion (the Cauchy slope; 0 for none), written from the material's parameters, never by a program. Materials that share one program share one blob. The records are the snapshot's materials, then the default material, then the ground.
 
 **Light (96).** kind (0 rectangle, 1 disc, 2 point, 3 sphere, 4 spot, 5 directional, 6 sun, 7 the emissive group), flags (camera, specular, lights surfaces, shadows, two-sided), prob and cdf (the CPU's selection table), then emission and area, position and radius, u and cos_inner, v and cos_outer, normal and importance.
 
@@ -103,24 +115,28 @@ The first 76 bytes are the camera block: a camera move writes only those. Camera
 
 ## The tables buffer
 
-One `array<f32>` holds three blocks, each found through Frame offsets:
+One `array<f32>` holds five blocks in this order, each found through Frame or material offsets. All integers stored in it are exact floats below 2^24.
 
 | Block | Contents |
 | --- | --- |
 | Environment | pixels (width by height by 3, row 0 at the zenith, before the scale), the luminance function, the row CDFs (width + 1 per row) and the marginal (height + 1) |
 | BSDF energy | a 16-word header (magic "FSBT", version 1, dimensions, offsets), then conductor `[32 roughness][32 mu]`, its average `[32]`, dielectric `[2 sides][16 eta][32 roughness][32 mu][reflect, transmit]` and sheen `[16 roughness][32 mu]`: 67,120 floats |
+| Textures | at `Frame.textures` = D, offsets inside relative to D: `[N, lut, 0, 0]`; N records `[levels, colour space (0 srgb, 1 linear, 2 acescg, 3 data), storage (0 rgba8, 1 rgbaf32), first level record]`; level records `[width, height, texel offset >> 16, texel offset & 0xffff]`; the 256 floats of the sRGB decode table; texels, rgba8 as two floats `r + 256 g` and `b + 256 a`, rgbaf32 as four. A missing image, or one whose first level is malformed, has 0 levels and samples the fallback; levels after a malformed one are left out, as on the CPU. The block is the engine's `TextureSet`, in the snapshot's texture order, packed by `texpack.rs` |
+| Programs | each non-constant material's `Program::encode_f32()` blob (see [`MATERIALS.md`](MATERIALS.md)), pointed at by its record's `program` |
 | Emissive | a header (count and offsets), the triangle CDF, 20-float records (three corners, normal, area, emission, probability, instance, slot, two-sided) and per-instance slot maps |
+
+`GpuRenderer::set_textures(Option<TextureSet>)` repacks the texture block and resets the film; a material edit rewrites the program blobs; an environment change moves every later offset and so rewrites the material records; a change in which meshes need uv sets rebuilds geometry.
 
 ## Shader modules
 
-Twenty-one WGSL files live in `src/shaders/`, embedded into the binary and assembled by an `#include "file"` preprocessor (include once, `enable` lines hoisted to the top). During development `RendererOptions::shader_dir` loads them from a folder without rebuilding.
+Twenty-four WGSL files live in `src/shaders/`, embedded into the binary and assembled by an `#include "file"` preprocessor (include once, `enable` lines hoisted to the top). During development `RendererOptions::shader_dir` loads them from a folder without rebuilding.
 
 | Module | Holds |
 | --- | --- |
 | `bindings.wgsl` | constants, every struct, groups 0 and 1, run-time infinity, mask and instance helpers |
 | `bindings_hw.wgsl` | `enable wgpu_ray_query;` and group 2 |
 | `math.wgsl` | pure helpers with no bindings: NaN-safe min, max and clamp, an accurate `sin_cos`, frames, warps, MIS heuristics, ray offset |
-| `features.wgsl` | the override constants `USE_LAMPS`, `USE_CATCHER`, `USE_NORMALS` |
+| `features.wgsl` | the override constants `USE_LAMPS`, `USE_CATCHER`, `USE_NORMALS`, `USE_PROGRAMS` |
 | `sampler.wgsl` | the sampler, bit-identical to `fsh-core` |
 | `traverse_common.wgsl` | slab test, watertight triangle test, ray validity, world normal |
 | `traverse_sw.wgsl` | the software two-level BVH traversal with an ordered 64-entry stack |
@@ -128,12 +144,15 @@ Twenty-one WGSL files live in `src/shaders/`, embedded into the binary and assem
 | `trace.wgsl`, `trace_hw.wgsl` | one-line indirections; the assembler swaps one for the other to make the hardware kernel |
 | `camera.wgsl` | pixel filters, pinhole, thin lens and orthographic rays |
 | `env.wgsl` | environment evaluation, pdf and sampling |
-| `surface.wgsl` | ray spawning, hit points, shading normals, tinted inputs, counted traces |
+| `surface.wgsl` | ray spawning, hit points, shading normals from the strided vertex slots, `hit_ctx` and `shade_inputs` (the program, then the tint), counted traces |
+| `texture.wgsl` | `tex_sample`: the texture directory, nearest, bilinear and trilinear filtering, repeat, clamp and mirror, the sRGB table, primaries to ACEScg |
+| `procedural.wgsl` | the ten procedural patterns, with the CPU's integer hashing |
+| `program.wgsl` | `HitCtx`, `run_program` over opcodes 0 to 24 (24 is the label projection), polynomial `atan2` and `acos` so projections do not depend on driver precision, `sanitize_inputs` |
 | `lights.wgsl` | every lamp kind, emissive triangles, light choice |
 | `catcher.wgsl` | the shadow catcher's sampler dimensions |
-| `bsdf_tables.wgsl`, `bsdf.wgsl` | the energy-table lookups and the layered surface BSDF |
-| `integrator.wgsl` | `path_sample`, the port of the CPU's path loop |
-| `kernel.wgsl` | the megakernel entry (about 3,400 lines once assembled) |
+| `bsdf_tables.wgsl`, `bsdf.wgsl` | the energy-table lookups and the layered surface BSDF, with the thin-film Fresnel (`bsdf_add_film`) |
+| `integrator.wgsl` | `path_sample`, the port of the CPU's path loop, with ray-cone footprints and the dispersion hero channel |
+| `kernel.wgsl` | the megakernel entry (about 4,350 lines once assembled for software traversal, 4,268 for ray queries) |
 | `adaptive.wgsl` | the adaptive-sampling pass that retires and revives pixels |
 | `plumbing.wgsl` | the first placeholder kernel, kept as a minimal smoke test |
 
@@ -143,7 +162,7 @@ Rules for kernel authors: never write an infinity, a NaN or the largest float as
 
 ## Specialisation and kernel cache
 
-The three override constants switch off the code for lamps, the shadow catcher and authored normals when a scene does not need it. Adaptive sampling is not a constant: the kernel skips retired pixels when the Frame's adaptive flag is set, so switching adaptive sampling on or off never compiles a kernel. The renderer keeps up to four compiled variants. `RendererOptions::features` asks for at least a set of features (`Features::NONE` means exactly the scene's own variant); by default the native renderer builds the scene's variant and the window uses the variant with everything on. A scene change uses the renderer's own variant or a kept one that covers the scene. Natively a missing variant is compiled when the scene changes; on WebAssembly, when no kept kernel covers the scene, the pass returns a shader error before any dispatch instead of drawing a wrong picture, `needs_specialise()` says so, and `specialise_async()` compiles the missing variant (it works on any target). The window does not call it yet. Where the driver offers a pipeline cache (Vulkan yes, OpenGL no) compiled kernels are kept on disk, keyed by adapter, driver, WGSL hash and constants.
+The four override constants switch off the code for lamps, the shadow catcher, authored normals and the material program interpreter (`USE_PROGRAMS`, on when some material record has `MAT_PROGRAM`) when a scene does not need it; the thin-film code has no constant and is in every kernel. Adaptive sampling is not a constant: the kernel skips retired pixels when the Frame's adaptive flag is set, so switching adaptive sampling on or off never compiles a kernel. The renderer keeps up to four compiled variants. `RendererOptions::features` asks for at least a set of features (`Features::NONE` means exactly the scene's own variant); by default the native renderer builds the scene's variant and the window uses the variant with everything on. A scene change uses the renderer's own variant or a kept one that covers the scene. Natively a missing variant is compiled when the scene changes; on WebAssembly, when no kept kernel covers the scene, the pass returns a shader error before any dispatch instead of drawing a wrong picture, `needs_specialise()` says so, and `specialise_async()` compiles the missing variant (it works on any target). The window does not call it yet. Where the driver offers a pipeline cache (Vulkan yes, OpenGL no) compiled kernels are kept on disk, keyed by adapter, driver, WGSL hash and constants.
 
 ## Render region
 
@@ -159,8 +178,8 @@ Before anything is uploaded, `Refusals::check` compares the scene with the adapt
 
 | Kind | Codes | Effect |
 | --- | --- | --- |
-| Limit | resolution, nodes, triangles, vertices, instances, materials, lights, frame_width, frame_size, bvh_depth, environment_size | the GPU cannot hold the job; it renders on the CPU |
-| Feature | adaptive_bands (adaptive sampling on a film larger than one binding) | the GPU picture would differ from the CPU's; the job renders on the CPU |
+| Limit | resolution, nodes, triangles, vertices, instances, materials, lights, frame_width, frame_size, bvh_depth, environment_size, texture_memory (the tables block with the textures would pass the largest storage binding; raised at upload or by `set_textures`, which keeps the old pixels) | the GPU cannot hold the job; it renders on the CPU |
+| Feature | adaptive_bands (adaptive sampling on a film larger than one binding); material_program (a material in use whose program fails its checks, needs more than 32 registers, uses an opcode outside `GPU_OPCODES` or a procedural outside `GPU_PROCEDURALS`, or reads a uv set past 4; such programs are not uploaded) | the GPU picture would differ from the CPU's; the job renders on the CPU |
 
 The engine session in `fsh-commands` then applies a ladder, and every rung leaves a plain note in `render.status`, in the reply to `render.set_device` and in the command line's output:
 

@@ -510,8 +510,25 @@ impl Engine {
                 held.restarted_full();
             }
         }
+        if level != ChangeLevel::Display && !camera_only {
+            self.return_to_gpu(st, &mut warnings);
+        }
         self.render.set_target(Self::target(st));
         warnings
+    }
+
+    /// When a GPU is selected but the CPU draws because the GPU refused an earlier scene, and the scene now passes the
+    /// refusal check, asks the render thread for the GPU again. Failed devices stay on the CPU.
+    fn return_to_gpu(&self, st: &mut State, warnings: &mut Vec<String>) {
+        if st.device == device::CPU || self.render.building() || self.render.failed().contains_key(&st.device) {
+            return;
+        }
+        if self.render.engine().is_none_or(|(d, _)| d == st.device) {
+            return;
+        }
+        if device::refusal(&st.device, &Self::view_snapshot(st)).is_none() {
+            self.request_renderer(st, warnings);
+        }
     }
 
     fn install(&self, st: &mut State, doc: Document, path: Option<PathBuf>, kept: Project) {

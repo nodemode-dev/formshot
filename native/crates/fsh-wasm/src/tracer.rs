@@ -20,8 +20,9 @@ fn sized(snapshot: &RenderSnapshot, width: u32, height: u32) -> Arc<RenderSnapsh
 }
 
 impl Tracer {
-    pub async fn new(ctx: Arc<GpuContext>, snapshot: &RenderSnapshot, width: u32, height: u32) -> Result<Self> {
-        let r = GpuRenderer::with_context(ctx, sized(snapshot, width, height), RendererOptions::default()).await?;
+    pub async fn new(ctx: Arc<GpuContext>, snapshot: &RenderSnapshot, width: u32, height: u32, kernel: Option<String>) -> Result<Self> {
+        let opts = RendererOptions { kernel, ..RendererOptions::default() };
+        let r = GpuRenderer::with_context(ctx, sized(snapshot, width, height), opts).await?;
         Ok(Self { r, width, height, textures: None })
     }
 

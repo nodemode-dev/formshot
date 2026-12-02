@@ -44,7 +44,7 @@ export interface WasmEngine {
   version(): string;
   catalogue(): string;
   Session: new () => WasmSession;
-  create_viewport(canvas: HTMLCanvasElement, scene: WasmScene, maxSide: number): Promise<WasmViewport>;
+  create_viewport(canvas: HTMLCanvasElement, scene: WasmScene, maxSide: number, kernel?: string): Promise<WasmViewport>;
   scene_refusals(scene: WasmScene): string;
   decode_texture(bytes: Uint8Array, path: string, colourSpace: string, mipmaps: boolean): Uint8Array;
   compiled(): WebAssembly.Module | null;

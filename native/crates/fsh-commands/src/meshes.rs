@@ -2,7 +2,7 @@ use crate::error::{EngineError, Result};
 use crate::util::{base64, num};
 use fsh_core::sampler::hash_bytes;
 use fsh_core::{DocKey, MeshKey, NodeId, Rgb};
-use fsh_scene::{Document, Editor, Mesh, NodeKind, SurfaceParams};
+use fsh_scene::{Document, Editor, Mesh, NodeKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -29,14 +29,19 @@ fn walk(ed: &Editor, id: NodeId, out: &mut Vec<Value>, used: &mut BTreeMap<u64, 
             used.insert(mesh.raw(), Arc::clone(m));
             let world = doc.world_transform(id).map(|t| t.m.m).unwrap_or([[0.0; 4]; 4]);
             let material = *material;
-            let base = material.and_then(|k| doc.material(k)).map(|m| m.params.base_color).unwrap_or(SurfaceParams::default().base_color);
+            let params = material.and_then(|k| doc.material(k)).map(|m| m.params).unwrap_or_default();
+            let colour = display_colour(n.colour.unwrap_or(params.base_color));
+            let (metalness, roughness) = (num(params.base_metalness.clamp(0.0, 1.0)), num(params.specular_roughness.clamp(0.0, 1.0)));
             let sel = ed.selection().nodes();
             out.push(json!({
                 "node": id.raw().to_string(),
                 "mesh": mesh.raw().to_string(),
                 "world": world.iter().flatten().map(|x| num(*x)).collect::<Vec<_>>(),
                 "material": material.map(|k| Value::String(k.raw().to_string())).unwrap_or(Value::Null),
-                "color": display_colour(n.colour.unwrap_or(base)),
+                "color": colour,
+                "metalness": metalness,
+                "roughness": roughness,
+                "material_params": {"base_color": colour, "metalness": metalness, "roughness": roughness},
                 "visible": doc.is_visible(id),
                 "selected": sel.iter().any(|s| doc.is_same_or_ancestor(*s, id)),
             }));

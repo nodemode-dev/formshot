@@ -18,6 +18,7 @@ mod settings;
 mod slots;
 mod snapshot;
 mod tx;
+mod types;
 
 pub use catalogue::{catalogue, catalogue_json, CommandInfo};
 pub use command::{
@@ -53,3 +54,4 @@ pub use snapshot::{
     SCENE_UNITS_PER_NIT,
 };
 pub use tx::UndoRecord;
+pub use types::{material_type, material_types, metal_colour, types_json, MaterialType, ParamKind, ParamSpec, METALS};

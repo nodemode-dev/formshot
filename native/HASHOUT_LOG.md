@@ -45,7 +45,7 @@ native/
   crates/fsh-scene/src/snapshot.rs        RenderSnapshot, flatten, SCENE_UNITS_PER_NIT
   crates/fsh-io/src/                      raw scene, glTF/GLB, OBJ+MTL, STL, PLY readers, clean-up, convert, GLB writer, deflate, PNG, HDR, EXR
   crates/fsh-format/src/                  zip, canonical json, meshbin, version, project save/load, journal, session and recovery
-  crates/fsh-render-cpu/src/              geometry, env, sky, lights, camera, film, integrator, denoise, develop, renderer
+  crates/fsh-render-cpu/src/              geometry, env, sky, lights, emissive, camera, film, integrator, denoise, develop, renderer, clock, spec (the GPU port's specification)
   crates/fsh-commands/src/                engine session, dispatch, catalogue, alias table, background render, summary, samples, GLB export
   crates/fsh-cli/src/main.rs              formshot-engine: render, info, convert, catalogue, dispatch, version, help
   crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature), pyproject.toml for maturin
@@ -303,6 +303,36 @@ Sources: procedural sky and sun (own single-scattering model, E0 = 5 scene units
 - kind: verification
 - logged: v0.2.0 · 2026-12-02
 Not done: adaptive sampling, emissive-triangle sampling, light tree, IES, caustics, media, volume absorption, cutaways, textures, region reset (every update but `update_display` resets). fsh-commands should load HDRIs and route `ChangeLevel::Display` to `update_display`. Clippy: 19 deliberate `neg_cmp_op_on_partial_ord`. Scratch (/home/claude/targets/rendercpu/scratch): four spheres, a rect light, the catcher and the studio at 640x480, 64 spp, 1 thread 70.1 s and 2 threads 78.3 s on a shared box; float buffers bit-identical; the picture was looked at (light, shadows, reflections, glass and coat as expected, no firefly at 64 spp).
+
+### crates/fsh-render-cpu/src/renderer.rs, clock.rs · inline execution and the host clock
+- refers-to: crates/fsh-render-cpu/src/renderer.rs :: Execution, Renderer::set_clock, render_pass_scaled, set_resolution_scale, film_size, scaled_size, MIN_RESOLUTION_SCALE; src/clock.rs :: Clock, default_clock
+- kind: decision
+- logged: v0.3.0 · 2026-12-02
+`Execution` is `Pooled(n)` or `Inline`; wasm32 forces `Inline`, which makes no rayon call from this crate. fsh-accel's BVH build still uses rayon, so a native inline renderer still starts rayon's global pool (measured 1 thread before, 3 after); on wasm32 rayon-core falls back to the current thread. Time comes from `Clock = fn() -> f64`: `default_clock()` reads `Instant` natively and stands at 0 on wasm32 until the host installs one (`set_clock`), because `Instant::now()` panics on wasm32-unknown-unknown. A reduced-resolution pass renders a film of `max(1, round(side * s))` per side for s in [1/16, 1]; the camera keeps the output aspect (`CameraModel::with_aspect`), and `develop()` returns the output size, upscaled `Nearest` or `Bilinear` (default) from the film. `means()`, `instance_ids()`, `reset_region()` and `denoised()` work in film pixels.
+
+### crates/fsh-render-cpu/src/film.rs · adaptive sampling, region reset, first-hit ids
+- refers-to: crates/fsh-render-cpu/src/film.rs :: PixelSums.retired, PixelSums.instance, AdaptiveSettings, relative_error, update_adaptive, PixelRect, clear_region, instance_ids, NO_INSTANCE; src/renderer.rs :: reset_region, update_materials, instances_rect, Stats
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+Adaptive: `err = sqrt(max(lum_sq/n - L^2, 0)/n) / max(L, lum_floor)`, infinite below 2 samples; a pixel retires when its count reaches the warm-up (16, at least 2), its error is under the threshold (0.02) and no 8-neighbour past the warm-up exceeds revive (4) times the threshold. Retirement is recomputed from the film sums after every pass, with no state of its own. With adaptive on, `Stats.samples` is `requested` (samples asked of active pixels by complete passes), so a loop `while samples < target` stays finite and monotone; `min_samples`, `max_samples` and `converged` report the spread. Region reset clears sums only and keeps timings; `update_materials` keeps the BVHs and the film when meshes, transforms and visibility match and rebuilds the light table, so pixels outside the rectangle keep stale reflections of the old material: pad with `PixelRect::padded`. The first-hit id buffer holds snapshot instance indices from the pixel-centre pinhole ray taken when a pixel's count is 0, `NO_INSTANCE` for a miss or when the catcher is nearer; records are looked up by `Hit::instance_id` (commit 6493d8c corrects f773fe8, which had kept the acceleration index).
+
+### crates/fsh-render-cpu/src/emissive.rs, lights.rs · emissive surfaces as lights
+- refers-to: crates/fsh-render-cpu/src/emissive.rs :: EmissiveTriangle, EmissiveSet; src/lights.rs :: LightChoice, LightSet, Lamp::record, LightSet::export; src/integrator.rs :: sample_light, IntegratorSettings.emissive_lights
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+Instances whose emission times opacity is not black and which every indirect ray type sees become one light slot after the lamps, weighted by the sum over triangles of `lum(E) area sides / max(|centroid - centre|^2, r^2)`. Inside the slot a triangle is chosen by power from the light-choice number rescaled inside its slot (`u' = clamp((t - cdf[k]) / p_k, 0, 1 - eps/2)`), so no new sampler dimension is used. Barycentrics are `uniform_triangle(u)`; radiance is `Bsdf::new(..).emission(-wi) * opacity`, the same coat and fuzz attenuation and front-side rule as a hit; pdf `d^2 / (|n . wi| area)` times the selection probability. Hits on an emitter after a non-delta bounce are MIS-weighted against that pdf. `sample_light` is shared by next-event estimation and the shadow catcher, so an emissive panel now casts catcher shadows.
+
+### crates/fsh-render-cpu/src/spec.rs · the specification the GPU port follows
+- refers-to: crates/fsh-render-cpu/src/spec.rs :: DRAW_ORDER, catcher_dim, invert_cdf, EnvTable, LampKind, lamp_flags, LampRecord, LightTable, CameraTable; src/renderer.rs :: environment_table, light_table, camera_table
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`spec` is a public module so the GPU engine can check its own tables against the CPU's instead of copying private code. `DRAW_ORDER` lists every sampler draw with its condition: DIM_PIXEL 0 and DIM_LENS 2 (2D); per path vertex `bounce_dim(v, o) = 6 + 8v + o` with BSDF 0, LIGHT 2, LIGHT_SELECT 4, LOBE 5, ROULETTE 6, SPARE 7; catcher probes `64 + 4v + o`. The vertex counter rises on every BSDF bounce, opacity pass-through and catcher mirror bounce. The step order of `Ctx::sample`, the clamp rule (indirect contributions scaled to `10 rr_scale` in summed RGB, direct never clamped, NEE flagged by `direct`, hits by `arrive_direct`), the light-selection table (environment share clamped to 0.2..0.8), lamp and sun sampling, the catcher rule and the ray offset rule are written out in full in [docs/GPU-ENGINE.md](../docs/GPU-ENGINE.md); the code here is the authority when they differ.
+
+### crates/fsh-render-cpu · verification of the turn-2 changes
+- refers-to: crates/fsh-render-cpu :: (crate)
+- kind: verification
+- logged: v0.3.0 · 2026-12-02
+Release program outside the repo, 2-core shared box. Sample scene 240x160 at 8 spp: float buffers bit-identical for `Pooled(1)`, `Pooled(2)` and `Inline`, denoised develop identical too, sample-scene hash 103ecc3c0cc449f3 unchanged across every commit. Adaptive at 64 requested spp: 58.3% of pixels retired, mean 38.9 spp, mean absolute difference to a 512 spp reference 0.00653 against 0.00781 for uniform 39 spp. Region reset: 35094 of 35094 outside pixels kept their bits and 3306 of 3306 inside were cleared; `update_materials` took 0.003 ms. Emissive scene (962 emitting triangles): NEE with MIS and BSDF-only references agree on mean luminance (0.08538 against 0.08525); variance over 8 seeds at 16 spp 3.36e-3 with MIS against 1.08e-2 without. Interaction at 480x320: a 1-spp pass 629 ms at scale 1, 176 ms at 0.5, 54 ms at 0.25. wasm32: `cargo check` and clippy pass; a cdylib probe under node 22 trapped in fsh-materials' threaded table build until that loop was made serial, then rendered 60x40 at 2 spp in 1.56 s with bits differing from native (libm differs). Clippy: 0 warnings for the crate (19 before). Not in the CPU path either: textures, IES, light tree, volumes, cutaways, caustics through the catcher.
 
 ## fsh-commands
 

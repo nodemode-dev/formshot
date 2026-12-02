@@ -54,6 +54,21 @@ pub struct Status {
     pub width: u32,
     pub height: u32,
     pub live: Option<Live>,
+    pub moving: bool,
+    pub scale: f32,
+}
+
+impl Status {
+    /// `moving` while the camera moves, `refining` while passes are added, `settled` otherwise.
+    pub fn regime(&self) -> &'static str {
+        if self.moving {
+            "moving"
+        } else if self.state == RenderState::Running {
+            "refining"
+        } else {
+            "settled"
+        }
+    }
 }
 
 /// A developed frame kept for render.frame and export.
@@ -70,7 +85,12 @@ struct Ctl {
     quit: bool,
     target: u32,
     seconds_per_sample: f64,
+    moving: bool,
+    scale: f32,
 }
+
+/// Resolution asked of the renderer while the camera moves.
+pub const MOVING_SCALE: f32 = 0.5;
 
 type Slot = Option<Box<dyn PreviewRenderer>>;
 
@@ -111,8 +131,12 @@ impl Held<'_> {
     }
 
     /// Installs or removes the renderer.
-    pub fn set(&mut self, r: Slot) {
+    pub fn set(&mut self, mut r: Slot) {
         if let Some(g) = self.guard.as_mut() {
+            let mut c = lock(&self.control.shared.ctl);
+            let want = if c.moving { MOVING_SCALE } else { 1.0 };
+            c.scale = r.as_deref_mut().map(|r| r.set_resolution_scale(want)).unwrap_or(1.0);
+            drop(c);
             self.control.shared.present.store(r.is_some(), Ordering::SeqCst);
             *lock(&self.control.shared.engine) = r.as_deref().map(|r| (r.device().to_string(), r.backend().to_string()));
             **g = r;
@@ -151,9 +175,9 @@ fn store_frame(shared: &Shared, r: &dyn PreviewRenderer) {
     *lock(&shared.frame) = Some(Frame { image: Arc::new(image), samples: r.stats().samples, serial });
 }
 
-fn pass_size(done: u32, target: u32, seconds_per_sample: f64) -> u32 {
+fn pass_size(done: u32, target: u32, seconds_per_sample: f64, moving: bool) -> u32 {
     let left = target.saturating_sub(done).max(1);
-    if done < 2 {
+    if done < 2 || moving {
         return 1;
     }
     let by_time = if seconds_per_sample > 0.0 { (PASS_SECONDS / seconds_per_sample).floor() as u32 } else { 1 };
@@ -162,12 +186,12 @@ fn pass_size(done: u32, target: u32, seconds_per_sample: f64) -> u32 {
 
 fn step(shared: &Shared) -> bool {
     let mut g = lock(&shared.renderer);
-    let (target, sps) = {
+    let (target, sps, moving) = {
         let c = lock(&shared.ctl);
         if !c.running || c.converged {
             return false;
         }
-        (c.target, c.seconds_per_sample)
+        (c.target, c.seconds_per_sample, c.moving)
     };
     let Some(r) = g.as_deref_mut() else {
         drop(g);
@@ -181,7 +205,7 @@ fn step(shared: &Shared) -> bool {
         lock(&shared.ctl).converged = true;
         return false;
     }
-    let n = pass_size(done, target, sps);
+    let n = pass_size(done, target, sps, moving);
     let t = Instant::now();
     let report = r.render_pass(n, &shared.interrupt);
     if report.complete && n > 0 {
@@ -225,7 +249,15 @@ impl RenderControl {
             present: AtomicBool::new(false),
             interrupt: AtomicBool::new(false),
             pending: AtomicUsize::new(0),
-            ctl: Mutex::new(Ctl { running: false, converged: false, quit: false, target: 64, seconds_per_sample: 0.0 }),
+            ctl: Mutex::new(Ctl {
+                running: false,
+                converged: false,
+                quit: false,
+                target: 64,
+                seconds_per_sample: 0.0,
+                moving: false,
+                scale: 1.0,
+            }),
             wake: Condvar::new(),
             frame: Mutex::new(None),
             serial: AtomicUsize::new(0),
@@ -303,9 +335,9 @@ impl RenderControl {
 
     /// Where the render stands; never waits for a pass (counters come from the last frame while one runs).
     pub fn status(&self) -> Status {
-        let (running, converged, target) = {
+        let (running, converged, target, moving, scale) = {
             let c = lock(&self.shared.ctl);
-            (c.running, c.converged, c.target)
+            (c.running, c.converged, c.target, c.moving, c.scale)
         };
         let frame = lock(&self.shared.frame).clone();
         let live = self.try_stats();
@@ -322,7 +354,7 @@ impl RenderControl {
         } else {
             RenderState::Idle
         };
-        Status { state, samples, target, width, height, live }
+        Status { state, samples, target, width, height, live, moving, scale }
     }
 
     fn try_stats(&self) -> Option<Live> {
@@ -340,6 +372,24 @@ impl RenderControl {
     /// Forgets the kept frame (new document).
     pub fn clear_frame(&self) {
         *lock(&self.shared.frame) = None;
+    }
+
+    /// Enters or leaves the moving regime: 1-sample passes at the renderer's reduced resolution while active, the
+    /// full resolution and normal pass sizes after. Returns the resolution scale now in use.
+    pub fn set_interaction(&self, active: bool) -> f32 {
+        let want = if active { MOVING_SCALE } else { 1.0 };
+        let mut held = self.hold();
+        let before = lock(&self.shared.ctl).scale;
+        let scale = held.renderer().map(|r| r.set_resolution_scale(want)).unwrap_or(1.0);
+        {
+            let mut c = lock(&self.shared.ctl);
+            c.moving = active;
+            c.scale = scale;
+        }
+        if scale != before {
+            held.restarted();
+        }
+        scale
     }
 
     /// Device id and backend of the installed renderer, if any (never waits for a pass).

@@ -44,6 +44,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("render.stop", Nothing, false, false, "Stop the background render, keeping its samples."),
     cmd("render.still", Nothing, false, false, "Render the document to a file at full settings and wait for it (png, hdr or exr)."),
     cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
+    cmd("render.interaction", Nothing, false, false, "Tell the engine whether the camera is moving: while active the preview adds 1-sample passes at reduced resolution (regime moving), then refines and settles at full resolution. Returns render.status."),
     cmd("render.devices", Nothing, false, true, "Render engines this build offers: {devices: [{id, name, kind, backend, ray_query, available, reason?}], current}."),
     cmd("render.set_device", Full, false, false, "Choose the engine for preview and final renders by id (cpu, gpu:<n>) for this session only, never saved in the project; an unavailable GPU falls back to the CPU with a note."),
     cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
@@ -157,6 +158,7 @@ pub(crate) fn engine_schema(name: &str) -> Value {
             &["path"],
         ),
         "view.bounds" => obj(vec![("nodes", id_list())], &[]),
+        "render.interaction" => obj(vec![("active", b("True while the camera is being moved, false when it stops"))], &["active"]),
         "render.set_device" => obj(vec![("id", s("Device id from render.devices: cpu or gpu:<n>"))], &["id"]),
         "scene.mesh_data" => obj(vec![("key", json!({"type": ["string", "integer"], "description": "Mesh key from scene.meshes"}))], &["key"]),
         "view.pick" => obj(

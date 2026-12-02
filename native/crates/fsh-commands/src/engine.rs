@@ -615,6 +615,11 @@ impl Engine {
                 let b = view::bounds(st.editor.document(), &snap, nodes.as_deref())?;
                 Ok(view::bounds_json(&b))
             }
+            "render.interaction" => {
+                let active = get_bool(args, "active").ok_or_else(|| EngineError::args("render.interaction needs active (true or false)"))?;
+                self.render.set_interaction(active);
+                Ok(self.status(st))
+            }
             "render.devices" => {
                 let list: Vec<Value> = device::devices(st.threads).iter().map(device::DeviceInfo::json).collect();
                 Ok(json!({"devices": list, "current": st.device}))
@@ -829,6 +834,8 @@ impl Engine {
         });
         v["device"] = json!(device);
         v["backend"] = json!(backend);
+        v["regime"] = json!(s.regime());
+        v["resolution_scale"] = crate::util::num(s.scale);
         if let Some(l) = s.live {
             v["rays"] = json!(l.rays);
             v["seconds"] = json!(l.seconds);

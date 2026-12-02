@@ -97,9 +97,8 @@ impl TextureCache {
             (Key { path: t.path.clone(), colour_space: t.colour_space, length: bytes.len() as u64, modified: 0 }, None)
         } else {
             let at = texture_location(&t.path, base);
-            let meta = std::fs::metadata(&at).map_err(|e| format!("cannot read {}: {e}", at.display()))?;
-            let modified = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
-            (Key { path: at.to_string_lossy().into_owned(), colour_space: t.colour_space, length: meta.len(), modified }, Some(at))
+            let (length, modified) = file_stamp(&at).map_err(|e| format!("cannot read {}: {e}", at.display()))?;
+            (Key { path: at.to_string_lossy().into_owned(), colour_space: t.colour_space, length, modified }, Some(at))
         };
         if let Some(img) = self.images.get_mut(&key) {
             if t.mipmaps && img.levels.len() == 1 && (img.levels[0].width > 1 || img.levels[0].height > 1) {
@@ -121,11 +120,28 @@ impl TextureCache {
     }
 }
 
-/// The engine session's texture state: the cache, the list last handed to the renderer and the last warnings.
+/// Length and modified time (nanoseconds since the epoch, 0 when unknown) of a file.
+fn file_stamp(at: &Path) -> std::io::Result<(u64, u128)> {
+    let meta = std::fs::metadata(at)?;
+    let modified = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    Ok((meta.len(), modified))
+}
+
+/// File stamps of a texture list (`None` for embedded members and unreadable files).
+fn stamps(list: &[RenderTexture], base: Option<&Path>) -> Vec<Option<(u64, u128)>> {
+    list.iter()
+        .map(|t| (!t.path.starts_with(fsh_format::EMBED_SCHEME)).then(|| file_stamp(&texture_location(&t.path, base)).ok()).flatten())
+        .collect()
+}
+
+type Given = (Vec<RenderTexture>, Option<PathBuf>, Vec<Option<(u64, u128)>>);
+
+/// The engine session's texture state: the cache, the list last handed to the renderer (with its folder and the
+/// files' stamps) and the last warnings.
 #[derive(Default)]
 pub(crate) struct Textures {
     cache: TextureCache,
-    given: Option<(Vec<RenderTexture>, Option<PathBuf>)>,
+    given: Option<Given>,
     warnings: Vec<String>,
     loaded: usize,
 }
@@ -133,24 +149,25 @@ pub(crate) struct Textures {
 impl Textures {
     /// Loads the list for a new renderer or a still and remembers it as given.
     pub(crate) fn load(&mut self, list: &[RenderTexture], project: &Project, base: Option<&Path>, warnings: &mut Vec<String>) -> TextureSet {
+        let now = stamps(list, base);
         let l = self.cache.load(list, project, base);
         self.loaded = l.set.images.iter().filter(|i| i.is_some()).count();
-        if l.decoded > 0 || !self.same(list, base) {
+        if l.decoded > 0 || !self.same(list, base, &now) {
             warnings.extend(l.warnings.iter().cloned());
         }
         self.warnings = l.warnings;
-        self.given = Some((list.to_vec(), base.map(Path::to_path_buf)));
+        self.given = Some((list.to_vec(), base.map(Path::to_path_buf), now));
         l.set
     }
 
-    fn same(&self, list: &[RenderTexture], base: Option<&Path>) -> bool {
-        self.given.as_ref().is_some_and(|(l, b)| l.as_slice() == list && b.as_deref() == base)
+    fn same(&self, list: &[RenderTexture], base: Option<&Path>, now: &[Option<(u64, u128)>]) -> bool {
+        self.given.as_ref().is_some_and(|(l, b, s)| l.as_slice() == list && b.as_deref() == base && s.as_slice() == now)
     }
 
-    /// The set to hand to the running renderer when the list (or the folder relative paths start from) differs from
-    /// the one it has; `None` when unchanged.
+    /// The set to hand to the running renderer when the list, the folder relative paths start from, or a file's
+    /// length or modified time differs from what it has; `None` when unchanged.
     pub(crate) fn changed(&mut self, list: &[RenderTexture], project: &Project, base: Option<&Path>, warnings: &mut Vec<String>) -> Option<TextureSet> {
-        if self.same(list, base) {
+        if self.same(list, base, &stamps(list, base)) {
             return None;
         }
         Some(self.load(list, project, base, warnings))
@@ -158,7 +175,7 @@ impl Textures {
 
     /// `render.status` entry: `{count, loaded, missing, warnings}`.
     pub(crate) fn status(&self) -> Value {
-        let count = self.given.as_ref().map_or(0, |(l, _)| l.len());
+        let count = self.given.as_ref().map_or(0, |(l, _, _)| l.len());
         json!({"count": count, "loaded": self.loaded, "missing": count.saturating_sub(self.loaded), "warnings": self.warnings})
     }
 }

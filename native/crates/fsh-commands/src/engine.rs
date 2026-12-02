@@ -531,7 +531,11 @@ impl Engine {
                 };
                 st.last_reset = if matches!(reset, RegionReset::Full) { "full" } else { "region" };
                 st.last_region = Some(reset);
-                held.restarted();
+                if new_textures {
+                    held.restarted_full();
+                } else {
+                    held.restarted();
+                }
             }
             ChangeLevel::Full => {
                 st.last_reset = "full";
@@ -992,6 +996,12 @@ impl Engine {
                 r.set_snapshot(snap)?;
             }
             held.restarted_full();
+        } else if !self.render.building() {
+            let snap = Self::view_snapshot(st);
+            let mut held = self.render.hold();
+            if crate::textures::sync(st, &mut held, &snap, &mut warnings) {
+                held.restarted_full();
+            }
         }
         self.render.start(Self::target(st));
         st.png_cache = None;

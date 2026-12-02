@@ -36,7 +36,7 @@ pub fn read_jpeg(bytes: &[u8]) -> Result<Picture> {
     match channels {
         1 | 3 if data.len() == px * channels => Picture::new(w, h, channels as u8, Samples::U8(data)),
         4 if data.len() == px * 4 => {
-            let rgb = data.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]).collect();
+            let rgb = data.as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
             Picture::new(w, h, 3, Samples::U8(rgb))
         }
         _ => Err(IoError::Malformed(format!("JPEG decoded to {} bytes for {w}x{h}", data.len()))),

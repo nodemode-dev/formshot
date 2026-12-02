@@ -39,7 +39,7 @@ pub use hdr::{read_hdr, write_hdr};
 pub use jpeg::{is_jpeg, read_jpeg, JPEG_MAX_SIDE};
 pub use obj::{read_obj, roughness_from_phong};
 pub use paths::Siblings;
-pub use picture::{FloatPicture, Picture, Samples};
+pub use picture::{decode_image, detect_image, half_to_f32, DecodedImage, FloatPicture, ImageFormat, ImagePixels, Picture, Samples};
 pub use ply::read_ply;
 pub use png::{read_png, write_png, write_png_rgb16, write_png_rgba8};
 pub use raw::{

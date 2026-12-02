@@ -2,6 +2,42 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. FormShot has not been released; these versions exist in the repository only.
 
+## 0.2.0 · 2026-12-02
+
+FormShot can hold a scene, save it as a project and render it on the processor.
+
+### Added
+
+- A scene made of groups, parts, lights and cutaways, where parts can share one mesh and one material.
+- Every change to a scene is a named command, and every command can be undone and redone.
+- Dragging a value makes one undo step, not one per movement.
+- Edits that belong together, such as an import, undo as one step.
+- Locked parts and groups refuse changes until you unlock them; you can still rename them.
+- Hidden groups hide everything inside them, and hidden lights stop lighting the scene.
+- Materials share one layered surface: base colour and metalness, specular roughness and index of refraction, coat, transmission, a soft fuzz layer for cloth and emission.
+- Lights: rectangle and disc area lights, point lights, spot lights and a sun, set in lumens, candela, nits or lux, with a colour or a colour temperature.
+- Cameras with focal length, f-number and focus distance, and more than one saved camera per scene.
+- A procedural sky and sun, a built-in studio sweep or a uniform colour as the environment, with rotation and brightness.
+- A ground that catches shadows under the model, with optional reflection.
+- Exposure in stops and a choice of tone maps (Neutral, AgX, ACES, sRGB and raw).
+- FormShot projects save as `.fshot` files; saving the same scene twice gives the same file.
+- A journal of the commands in a session, with rotating snapshots, so work can be recovered after a crash.
+- Models are read from glTF and GLB, OBJ with MTL, STL and PLY files, and cleaned up on the way in: welded, given normals, repeated parts found, units and the up axis set, and stood on the floor.
+- Pictures are written as PNG (8 or 16 bit), Radiance HDR and OpenEXR, and PNG and HDR pictures can be read.
+- A path tracer that runs on the processor and makes the reference picture for every later renderer.
+- A denoiser of FormShot's own that cleans the picture without touching the samples behind it.
+- The path tracer gives the same picture whatever the number of processor threads: the sample scene rendered byte for byte the same on 1 and 2 threads.
+- `./formshot render model.glb out.png --samples 256` renders a picture from the command line, with options for size, samples, threads, seed and denoising.
+- `./formshot cli` runs the engine's command line program, `formshot-engine`: `render`, `info`, `convert`, `catalogue`, `dispatch`, `version` and `help`.
+- `./formshot cli catalogue` lists all 75 engine commands (39 for the document, 25 for the app, files, history and rendering, and 11 aliases), and `./formshot cli info` describes a model or a project.
+- `./formshot cli convert` writes a scene as GLB or as a `.fshot` project; a model taken through GLB and `.fshot` renders the same picture from both files.
+- The window shows the engine's picture as it gets cleaner, with a chip that says whether it is still rendering or has settled.
+- Orbit, pan and zoom move the camera from the viewport, and Frame All fits the scene.
+- The Scene page lists the scene as a tree: select, rename, hide and lock parts from it.
+- The Camera, Environment and Image pages change the camera, the environment, exposure, tone map and output size.
+- Agents can read and change the scene through FormShot's MCP server, with your yes in the window first.
+- The interface is translated into 23 languages.
+
 ## 0.1.0 · 2026-12-02
 
 The family shell, with no renderer yet.

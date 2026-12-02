@@ -12,7 +12,7 @@ Generated from the engine's command catalogue (formshot 0.3.0) by `./formshot ag
 - Environment: `environment.set`
 - Ground: `ground.set`
 - Image: `image.set_style`
-- Rendering: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.viewport`
+- Rendering: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.region`, `render.viewport`
 - Units: `units.set_display`
 - Document: `document.set_info`, `document.new`, `document.open`, `document.import`, `document.save`, `document.close`
 - App: `app.version`, `app.catalogue`
@@ -460,7 +460,7 @@ Start progressive rendering in the background (preview size and sample target op
 
 ## render.status
 
-State, samples done, target and size of the background render.
+State, samples done, target and size of the background render; job moves whenever the film restarts from nothing, and the counters always belong to that job.
 
 - no parameters
 
@@ -468,7 +468,7 @@ Note: read-only.
 
 ## render.frame
 
-The latest developed frame as png_base64, optionally denoised.
+The latest developed frame of the current job as png_base64, optionally denoised; png_base64 is null until the job has a frame (job says which job).
 
 - `denoise`: boolean; Denoise the frame (does not touch accumulation)
 
@@ -535,6 +535,16 @@ Note: read-only.
 Choose the engine for preview and final renders by id (cpu, gpu for the best adapter, gpu:<n>) for this session only, never saved in the project. A GPU that is unavailable, refuses the scene or fails falls back to the CPU with a note (also in render.status and render.still); a failed device is not retried this session.
 
 - `id`: string; required; Device id from render.devices: cpu, gpu (the best adapter) or gpu:<n>
+
+## render.region
+
+Limit progressive passes and convergence statistics (samples, min and max samples, converged fraction) to a rectangle given as fractions of the image, or clear it with clear: true; samples are kept and the whole picture is still developed. The region stays for the session and follows device changes. GPU devices apply it; the CPU path tracer answers with region_note (not supported on this device yet) and keeps rendering the whole image. Returns render.status with applied.
+
+- `clear`: boolean; Remove the region: passes cover the whole image again
+- `height`: number; range 0 to 1; Height as a fraction of the image height
+- `width`: number; range 0 to 1; Width as a fraction of the image width
+- `x`: number; range 0 to 1; Left edge as a fraction of the image width
+- `y`: number; range 0 to 1; Top edge as a fraction of the image height
 
 ## render.viewport
 

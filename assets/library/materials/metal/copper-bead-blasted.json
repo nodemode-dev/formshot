@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/copper-bead-blasted",
+  "name": "Copper, bead blasted",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.9015, 0.7108, 0.5855],
+    "base_metalness": 1.0,
+    "specular_color": [0.9872, 0.9665, 0.9613],
+    "specular_roughness": 0.45
+  },
+  "tags": ["pure-metal", "orange", "kitchen", "rough", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "K. M. McPeak, S. V. Jayanti, S. J. P. Kress, S. Meyer, S. Iotti, A. Rossinelli, D. J. Norris. Plasmonic films can easily be better: Rules and recipes. ACS Photonics 2, 326-333 (2015); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Cu/nk/McPeak.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0074 of the exact Fresnel reflectance at every angle. Roughness authored, bead blasted: uniform micro-roughness, reflections blurred to a sheen.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

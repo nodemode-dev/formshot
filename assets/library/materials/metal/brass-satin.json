@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/brass-satin",
+  "name": "Brass, satin",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.842, 0.7827, 0.4718],
+    "base_metalness": 1.0,
+    "specular_color": [0.9631, 0.9771, 1.0],
+    "specular_roughness": 0.25
+  },
+  "tags": ["alloy", "gold", "architectural", "satin", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "M. R. Querry. Optical constants, Contractor Report CRDC-CR-85034 (1985); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/other/alloys/Cu-Zn/nk/Querry-Cu70Zn30.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0214 of the exact Fresnel reflectance at every angle. Roughness authored, satin: fine abrasive finish, soft highlight, reflections still recognisable.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

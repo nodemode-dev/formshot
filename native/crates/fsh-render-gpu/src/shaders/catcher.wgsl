@@ -29,7 +29,7 @@ fn catcher_ratio(sp: PixelSampler, vertex: u32, p: vec3<f32>) -> f32 {
             }
         }
     }
-    if frame.light_count > 0u {
+    if (USE_LAMPS || has_emissive()) && frame.light_count > 0u {
         let choice = light_pick_lamp(sampler_1d(sp, catcher_dim(vertex, 0u)));
         if choice.kind != CHOICE_NONE {
             let ls = sample_light(choice, p, sampler_2d(sp, catcher_dim(vertex, 1u)));

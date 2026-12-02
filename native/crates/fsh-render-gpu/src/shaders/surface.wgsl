@@ -2,6 +2,7 @@
 #include "math.wgsl"
 #include "bsdf.wgsl"
 #include "trace.wgsl"
+#include "features.wgsl"
 
 var<private> traced_rays: u32;
 
@@ -41,7 +42,7 @@ fn hit_point(inst: u32, slot: u32, u: f32, v: f32) -> vec3<f32> {
 
 fn shading_normal(inst: u32, slot: u32, b1: f32, b2: f32) -> Normalized {
     let rec = instances[inst];
-    if rec.vertex_base == NONE {
+    if !USE_NORMALS || rec.vertex_base == NONE {
         return Normalized(vec3<f32>(0.0), false);
     }
     let t = tris[slot];

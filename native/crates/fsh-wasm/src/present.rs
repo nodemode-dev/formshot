@@ -30,7 +30,7 @@ pub struct Present {
     blit_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     sampler: wgpu::Sampler,
-    picture: Option<(u32, u32, wgpu::BindGroup, wgpu::BindGroup)>,
+    picture: Option<(u32, u32, wgpu::BindGroup, wgpu::BindGroup, wgpu::Texture)>,
     premultiply: bool,
 }
 
@@ -131,7 +131,7 @@ impl Present {
     }
 
     fn groups(&mut self, ctx: &GpuContext, width: u32, height: u32) -> (&wgpu::BindGroup, &wgpu::BindGroup) {
-        if !matches!(&self.picture, Some((w, h, _, _)) if *w == width && *h == height) {
+        if !matches!(&self.picture, Some((w, h, _, _, _)) if *w == width && *h == height) {
             let device = ctx.device();
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("present picture"),
@@ -140,7 +140,7 @@ impl Present {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -160,10 +160,15 @@ impl Present {
                     wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 ],
             });
-            self.picture = Some((width, height, resolve, blit));
+            self.picture = Some((width, height, resolve, blit, texture));
         }
-        let (_, _, r, b) = self.picture.as_ref().expect("picture groups were just made");
+        let (_, _, r, b, _) = self.picture.as_ref().expect("picture groups were just made");
         (r, b)
+    }
+
+    /// The last resolved picture (display-encoded RGBA8) with its size.
+    pub fn picture(&self) -> Option<(wgpu::Texture, u32, u32)> {
+        self.picture.as_ref().map(|(w, h, _, _, t)| (t.clone(), *w, *h))
     }
 
     pub fn encode(

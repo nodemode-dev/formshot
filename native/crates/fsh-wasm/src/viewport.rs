@@ -1,5 +1,8 @@
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 
 use fsh_render_gpu::{ContextOptions, GpuContext, RefusalKind};
 use fsh_scene::BackgroundMode;
@@ -48,6 +51,47 @@ pub struct GpuViewport {
     passes: u64,
     error: Option<String>,
     revision: u64,
+}
+
+type MapResult = std::result::Result<(), String>;
+
+#[derive(Default)]
+struct MappedState {
+    done: Option<MapResult>,
+    waker: Option<Waker>,
+}
+
+struct Mapped(Arc<Mutex<MappedState>>);
+
+impl Mapped {
+    fn pair() -> (Mapped, Mapped) {
+        let s = Arc::new(Mutex::new(MappedState::default()));
+        (Mapped(s.clone()), Mapped(s))
+    }
+
+    fn set(&self, r: MapResult) {
+        if let Ok(mut g) = self.0.lock() {
+            g.done = Some(r);
+            if let Some(w) = g.waker.take() {
+                w.wake();
+            }
+        }
+    }
+}
+
+impl Future for Mapped {
+    type Output = MapResult;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<MapResult> {
+        let Ok(mut g) = self.0.lock() else { return Poll::Ready(Err("the map state was poisoned".into())) };
+        match g.done.take() {
+            Some(r) => Poll::Ready(r),
+            None => {
+                g.waker = Some(cx.waker().clone());
+                Poll::Pending
+            }
+        }
+    }
 }
 
 fn refusal_list(r: &fsh_render_gpu::Refusals) -> String {
@@ -268,6 +312,51 @@ impl GpuViewport {
         self.config.height = h;
         self.surface.configure(self.ctx.device(), &self.config);
         self.fit()
+    }
+
+    /// Reads the last presented picture back (display-encoded RGBA8, rows top to bottom) without blocking: resolves to
+    /// a Uint8Array of width x height x 4 bytes, the size given by `picture_size()`. For saving the view; frames never
+    /// need it.
+    pub fn read_picture(&self) -> js_sys::Promise {
+        let Some((texture, w, h)) = self.present.picture() else {
+            return js_sys::Promise::reject(&JsValue::from_str("nothing has been presented yet"));
+        };
+        let device = self.ctx.device().clone();
+        let queue = self.ctx.queue().clone();
+        wasm_bindgen_futures::future_to_promise(async move {
+            let row = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("viewport picture"),
+                size: row as u64 * h as u64,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport picture") });
+            enc.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(h) } },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            queue.submit([enc.finish()]);
+            let (tx, rx) = Mapped::pair();
+            buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| tx.set(r.map_err(|e| e.to_string())));
+            rx.await.map_err(|e| JsValue::from_str(&e))?;
+            let mut out = Vec::with_capacity((w * h * 4) as usize);
+            {
+                let view = buffer.slice(..).get_mapped_range().map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
+                for y in 0..h as usize {
+                    let start = y * row as usize;
+                    out.extend_from_slice(&view[start..start + w as usize * 4]);
+                }
+            }
+            buffer.unmap();
+            Ok(js_sys::Uint8Array::from(out.as_slice()).into())
+        })
+    }
+
+    /// Width and height of the picture `read_picture` returns.
+    pub fn picture_size(&self) -> Vec<u32> {
+        self.present.picture().map_or_else(Vec::new, |(_, w, h)| vec![w, h])
     }
 
     /// Samples per pixel to stop at (the document's sample count by default).

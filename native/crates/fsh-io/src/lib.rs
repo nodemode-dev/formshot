@@ -218,6 +218,58 @@ pub fn read_any(path: &Path, watch: &Watch) -> Result<RawScene> {
     read_model(path, watch)
 }
 
+/// What a model file holds, read without cleaning or touching any document (for `import.probe`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Probe {
+    /// Detected format.
+    pub format: ModelFormat,
+    /// Unit the file declares, if any.
+    pub units_declared: Option<fsh_core::LengthUnit>,
+    /// The size-based guess (always filled, so the window can offer it even when the file declares a unit).
+    pub units_guess: UnitGuess,
+    /// True when no unit is declared, so an import would use the guess.
+    pub unit_guessed: bool,
+    /// Up axis the file declares, if any.
+    pub up_axis: Option<UpAxis>,
+    /// World bounds in file units and file axes.
+    pub bounds: fsh_core::Aabb,
+    /// Triangles drawn by the nodes (instanced meshes counted once per use).
+    pub triangles: usize,
+    /// Meshes in the file.
+    pub meshes: usize,
+    /// Nodes in the file.
+    pub nodes: usize,
+    /// Materials in the file.
+    pub materials: usize,
+    /// Reader warnings.
+    pub warnings: Vec<String>,
+}
+
+/// Reads a model file and summarises it; STEP and IGES answer that the CAD worker reads them.
+pub fn probe(path: &Path, watch: &Watch) -> Result<Probe> {
+    let bytes = std::fs::read(path)?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let format = detect_model(name, &bytes).ok_or_else(|| IoError::UnknownFormat(name.to_string()))?;
+    let mut raw = read_model_bytes(format, &bytes, &paths::stem(path), &Siblings::of(path), watch)?;
+    raw.add_nodes_for_loose_meshes();
+    let bounds = world_bounds(&raw);
+    let triangles = raw.nodes.iter().flat_map(|n| n.meshes.iter()).filter_map(|&m| raw.meshes.get(m)).map(RawMesh::triangle_count).sum();
+    let units_declared = raw.unit.filter(|u| *u != fsh_core::LengthUnit::Unspecified);
+    Ok(Probe {
+        format,
+        units_declared,
+        units_guess: guess_unit(bounds.diagonal().length()),
+        unit_guessed: units_declared.is_none(),
+        up_axis: raw.up_axis,
+        bounds,
+        triangles,
+        meshes: raw.meshes.len(),
+        nodes: raw.nodes.len(),
+        materials: raw.materials.len(),
+        warnings: raw.warnings,
+    })
+}
+
 /// Reads, cleans and converts a model file into one `scene.import` command plus the clean-up report.
 pub fn import_file(
     path: &Path,

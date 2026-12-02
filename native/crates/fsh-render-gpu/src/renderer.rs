@@ -16,6 +16,7 @@ use crate::layout::{LIGHT_EMISSIVE, WORKGROUP_X, WORKGROUP_Y};
 use crate::pipeline::{CacheStatus, Constants, Kernel};
 use crate::refusals::{Refusal, RefusalKind, Refusals};
 use crate::scene::{Changes, GpuScene};
+use crate::traversal::{GpuStats, Traversal, TraversalMode, TraversalReport};
 
 /// Entry file of the path tracing megakernel `render_pass` dispatches.
 pub const KERNEL_ENTRY: &str = "kernel.wgsl";
@@ -74,6 +75,8 @@ pub struct RendererOptions {
     pub kernel: Option<String>,
     /// Folder of WGSL files read before the embedded copies (native development); `None` uses the embedded files.
     pub shader_dir: Option<PathBuf>,
+    /// Traversal to use; the environment variable `FORMSHOT_GPU_TRAVERSAL` wins over it when set.
+    pub traversal: TraversalMode,
 }
 
 /// The GPU path tracer for one snapshot, with the CPU renderer's shape: snapshot in, passes of samples, sums out.
@@ -82,8 +85,12 @@ pub struct GpuRenderer {
     ctx: Arc<GpuContext>,
     scene: GpuScene,
     accum: Accumulator,
-    kernels: Vec<(Features, Kernel)>,
+    kernels: Vec<(Features, Traversal, Kernel)>,
     features: Features,
+    traversal: TraversalReport,
+    #[cfg(not(target_arch = "wasm32"))]
+    hw: Option<crate::hwaccel::HwAccel>,
+    hw_refused: Option<String>,
     adaptive_kernel: Kernel,
     opts: RendererOptions,
     refusals: Refusals,
@@ -185,17 +192,18 @@ impl GpuRenderer {
         let adaptive = AdaptiveSettings::default();
         let features = Features::of(scene.host(), &snapshot, adaptive.enabled);
         let layouts = [scene.layout(), accum.layout()];
-        let entry = opts.kernel.as_deref().unwrap_or(KERNEL_ENTRY);
         let (cache, dir) = (opts.cache_dir.as_deref(), opts.shader_dir.as_deref());
-        let kernel = Kernel::build(&ctx, entry, &layouts, &features.constants(), cache, dir).await?;
         let adaptive_kernel = Kernel::build(&ctx, ADAPTIVE_ENTRY, &layouts, &[], cache, dir).await?;
-        ctx.check()?;
-        Ok(Self {
+        let mut r = Self {
             ctx,
             scene,
             accum,
-            kernels: vec![(features, kernel)],
+            kernels: Vec::new(),
             features,
+            traversal: TraversalReport::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            hw: None,
+            hw_refused: None,
             adaptive_kernel,
             opts,
             refusals,
@@ -212,39 +220,158 @@ impl GpuRenderer {
             film: None,
             pixel_cost: 0.0,
             budget: DEFAULT_TIME_BUDGET,
-        })
+        };
+        r.settle_traversal(None);
+        let kernel = match r.compile(features, r.traversal.active).await {
+            Ok(k) => k,
+            Err(e) if r.traversal.active == Traversal::Hardware => {
+                r.fall_back(format!("the hardware kernel did not compile ({e})"));
+                r.compile(features, Traversal::Software).await?
+            }
+            Err(e) => return Err(e),
+        };
+        r.kernels.push((features, r.traversal.active, kernel));
+        r.ctx.check()?;
+        Ok(r)
     }
 
     fn kernel(&self) -> &Kernel {
-        self.kernels.iter().find(|(f, _)| *f == self.features).or(self.kernels.first()).map(|(_, k)| k).expect("a compiled kernel")
+        self.kernels
+            .iter()
+            .find(|(f, t, _)| *f == self.features && *t == self.traversal.active)
+            .or(self.kernels.first())
+            .map(|(_, _, k)| k)
+            .expect("a compiled kernel")
     }
 
-    /// Makes sure the kernel for the current scene features is compiled (native: compiles now when needed; WebAssembly
-    /// always runs the kernel with every feature on).
+    /// Compiles the megakernel for `features` in the `traversal` variant against the current bind group layouts.
+    async fn compile(&self, features: Features, traversal: Traversal) -> Result<Kernel> {
+        let entry = self.opts.kernel.as_deref().unwrap_or(KERNEL_ENTRY);
+        let (cache, dir) = (self.opts.cache_dir.as_deref(), self.opts.shader_dir.as_deref());
+        let constants = features.constants();
+        #[cfg(not(target_arch = "wasm32"))]
+        if traversal == Traversal::Hardware {
+            let hw = self.hw.as_ref().ok_or_else(|| GpuError::Shader("no acceleration structures for the hardware kernel".into()))?;
+            let layouts = [self.scene.layout(), self.accum.layout(), hw.layout()];
+            return Kernel::build_variant(&self.ctx, entry, &layouts, &constants, cache, dir, true).await;
+        }
+        let layouts = [self.scene.layout(), self.accum.layout()];
+        Kernel::build_variant(&self.ctx, entry, &layouts, &constants, cache, dir, false).await
+    }
+
+    /// Makes sure the kernel for the current scene features and traversal is compiled (native: compiles now when
+    /// needed, falling back to the software traversal when the hardware kernel does not compile; WebAssembly always
+    /// runs the software kernel with every feature on).
     fn specialise(&mut self) -> Result<()> {
         let want = Features::of(self.scene.host(), self.scene.snapshot(), self.adaptive.enabled);
         self.features = want;
-        if let Some(i) = self.kernels.iter().position(|(f, _)| *f == want) {
+        let active = self.traversal.active;
+        if let Some(i) = self.kernels.iter().position(|(f, t, _)| *f == want && *t == active) {
             let k = self.kernels.remove(i);
             self.kernels.insert(0, k);
             return Ok(());
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let layouts = [self.scene.layout(), self.accum.layout()];
-            let entry = self.opts.kernel.as_deref().unwrap_or(KERNEL_ENTRY);
-            let k = pollster::block_on(Kernel::build(
-                &self.ctx,
-                entry,
-                &layouts,
-                &want.constants(),
-                self.opts.cache_dir.as_deref(),
-                self.opts.shader_dir.as_deref(),
-            ))?;
-            self.kernels.insert(0, (want, k));
+            let k = match pollster::block_on(self.compile(want, active)) {
+                Ok(k) => k,
+                Err(e) if active == Traversal::Hardware => {
+                    self.fall_back(format!("the hardware kernel did not compile ({e})"));
+                    return self.specialise();
+                }
+                Err(e) => return Err(e),
+            };
+            self.kernels.insert(0, (want, active, k));
             self.kernels.truncate(KERNEL_SLOTS);
         }
         Ok(())
+    }
+
+    /// Decides the traversal for the uploaded scene and brings the hardware structures up to date: nothing to do when
+    /// `changes` touched neither geometry nor instances, the top level only when instances alone changed, new bottom
+    /// levels for changed meshes when geometry changed, everything when `changes` is `None`. Any failure turns the
+    /// software traversal on with a note in the report; it is never an error.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn settle_traversal(&mut self, changes: Option<Changes>) {
+        let (mode, source, note) = TraversalMode::resolve(self.opts.traversal);
+        let by = match source {
+            "environment" => format!("by {}", crate::traversal::TRAVERSAL_ENV),
+            _ => "by the renderer option".to_string(),
+        };
+        let offered = self.ctx.has_ray_query();
+        let want = match mode {
+            TraversalMode::Software => false,
+            TraversalMode::Hardware => true,
+            TraversalMode::Auto => offered,
+        };
+        let mut report = TraversalReport { requested: mode, source, ..TraversalReport::default() };
+        if let (true, Some(why)) = (want, self.hw_refused.clone()) {
+            self.hw = None;
+            report.fallback = true;
+            report.reason = format!("hardware traversal unavailable: {why}; the software traversal runs");
+        } else if !want {
+            self.hw = None;
+            report.reason = match mode {
+                TraversalMode::Software => format!("software traversal asked for {by}"),
+                _ => "the adapter offers no ray queries".to_string(),
+            };
+        } else {
+            let built = match (self.hw.as_mut(), changes) {
+                (Some(_), Some(c)) if !c.geometry && !c.instances => Ok(()),
+                (Some(hw), Some(c)) => hw.rebuild(&self.scene, !c.geometry),
+                _ => crate::hwaccel::HwAccel::new(self.ctx.clone(), &self.scene).map(|h| self.hw = Some(h)),
+            };
+            match built {
+                Ok(()) => {
+                    let a = self.hw.as_ref().map(|h| h.report().clone()).unwrap_or_default();
+                    report.active = Traversal::Hardware;
+                    let why = match mode {
+                        TraversalMode::Hardware => format!("hardware traversal asked for {by}"),
+                        _ => "the adapter offers ray queries".to_string(),
+                    };
+                    report.reason = format!("{why}; acceleration structures hold {} meshes and {} instances", a.meshes, a.instances);
+                    report.accel = Some(a);
+                }
+                Err(e) => {
+                    self.hw = None;
+                    report.fallback = true;
+                    report.reason = format!("hardware traversal unavailable: {e}; the software traversal runs");
+                }
+            }
+        }
+        if let Some(n) = note {
+            report.reason = format!("{}; {n}", report.reason);
+        }
+        self.scene.set_hw_tlas(report.active == Traversal::Hardware);
+        self.traversal = report;
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn settle_traversal(&mut self, _changes: Option<Changes>) {
+        let (mode, source, _) = TraversalMode::resolve(self.opts.traversal);
+        self.traversal = TraversalReport {
+            requested: mode,
+            source,
+            active: Traversal::Software,
+            reason: "WebAssembly builds trace with the software traversal: WebGPU offers no ray queries".into(),
+            fallback: mode == TraversalMode::Hardware,
+            accel: None,
+        };
+    }
+
+    /// Drops the hardware structures and runs the software traversal from now on, with `why` in the report.
+    fn fall_back(&mut self, why: String) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.hw = None;
+        }
+        self.hw_refused = Some(why.clone());
+        self.scene.set_hw_tlas(false);
+        let t = &mut self.traversal;
+        t.active = Traversal::Software;
+        t.fallback = true;
+        t.accel = None;
+        t.reason = format!("hardware traversal unavailable: {why}; the software traversal runs");
     }
 
     fn film_aspect(&self) -> f32 {
@@ -284,6 +411,7 @@ impl GpuRenderer {
         self.camera = snapshot.camera;
         let changes = self.scene.update(snapshot)?;
         self.scene.set_settings(self.settings);
+        self.settle_traversal(Some(changes));
         if let Some(r) = Refusals::stack(self.scene.host().bvh.stack_bound) {
             refusals.list.push(r);
         }
@@ -455,6 +583,10 @@ impl GpuRenderer {
         let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("pass"), timestamp_writes: None });
         pass.set_pipeline(&self.kernel().pipeline);
         pass.set_bind_group(0, self.scene.group(), &[]);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Traversal::Hardware, Some(hw)) = (self.traversal.active, self.hw.as_ref()) {
+            pass.set_bind_group(crate::layout::GROUP_HW, hw.group(), &[]);
+        }
         for (b, g) in self.accum.bands().iter().zip(self.accum.groups()) {
             if phase >= b.rows {
                 continue;
@@ -677,6 +809,17 @@ impl GpuRenderer {
     /// Statistics since the last reset (`samples` is exact after a readback, otherwise the count of complete passes).
     pub fn stats(&self) -> Stats {
         self.stats
+    }
+
+    /// `stats()` with the traversal in use and why, for the engine's status line.
+    pub fn statistics(&self) -> GpuStats {
+        let t = &self.traversal;
+        GpuStats { base: self.stats, traversal: t.active, traversal_reason: t.reason.clone(), accel: t.accel.clone() }
+    }
+
+    /// Which traversal runs (software BVH or hardware ray queries), what was asked for and why.
+    pub fn traversal(&self) -> &TraversalReport {
+        &self.traversal
     }
 
     /// The device.

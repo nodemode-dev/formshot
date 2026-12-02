@@ -36,7 +36,7 @@ pub use pipeline::{cache_file, CacheStatus, Constants, Kernel};
 pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
 pub use renderer::{develop_means, Features, GpuRenderer, RendererOptions, ADAPTIVE_ENTRY, DEFAULT_TIME_BUDGET, KERNEL_ENTRY};
 pub use scene::{scene_layout_entries, Changes, GpuScene};
-pub use traversal::AccelReport;
+pub use traversal::{AccelReport, GpuStats, Traversal, TraversalMode, TraversalReport, TRAVERSAL_ENV};
 
 /// Plan phases still ahead of the GPU engine.
 pub const ARRIVES_IN: &str = "P3 GPU tracer";

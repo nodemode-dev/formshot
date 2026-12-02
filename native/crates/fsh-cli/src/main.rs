@@ -20,6 +20,7 @@ Usage:
       --denoise        run the denoiser on the result
       --environment E  studio or sky
       --transparent    transparent background (straight alpha)
+      --device D       cpu (default) or gpu
   formshot-engine info <file>                     what a model or .fshot project holds
   formshot-engine convert <input> <output.fshot|.glb>
   formshot-engine devices [--json]                render engines this build offers
@@ -153,12 +154,22 @@ fn load(engine: &Engine, input: &str) -> Result<(), Failure> {
 }
 
 fn render(args: &[String]) -> Outcome {
-    let p = parse(args, &["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent"])?;
+    let p = parse(args, &["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device"])?;
     let [input, output] = p.positional.as_slice() else {
         return Err(Failure::Usage("render needs <input> and <output>".into()));
     };
     let threads: usize = p.number("threads")?.unwrap_or(0);
     let engine = Engine::with_options(EngineOptions { threaded: false, threads });
+    match p.value("device").unwrap_or("cpu") {
+        "cpu" => {}
+        "gpu" => {
+            let reply = run(&engine, "render.set_device", json!({"id": "gpu"}))?;
+            if reply["device"] != "gpu" && !reply["device"].as_str().unwrap_or("").starts_with("gpu:") {
+                return Err(Failure::Run(format!("--device gpu: {GPU_LATER}; render with --device cpu meanwhile")));
+            }
+        }
+        other => return Err(Failure::Usage(format!("--device must be cpu or gpu, got \"{other}\""))),
+    }
     load(&engine, input)?;
     if let Some(env) = p.value("environment") {
         match env {

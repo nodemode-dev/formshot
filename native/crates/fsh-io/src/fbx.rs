@@ -164,7 +164,7 @@ fn material(m: &ufbx::Material, scene: &mut RawScene, siblings: &Siblings, sets:
     let glossy = m.features.roughness_as_glossiness.enabled;
     let specular = p.specular_color.texture.as_ref().or(p.specular_factor.texture.as_ref()).or(m.fbx.specular_color.texture.as_ref()).or(m.fbx.specular_factor.texture.as_ref());
     let bump = m.fbx.bump.texture.as_ref().filter(|_| p.normal_map.texture.is_none() && m.fbx.normal_map.texture.is_none());
-    let maps: [(Option<&ufbx::Ref<ufbx::Texture>>, bool, TextureRole, &'static str, MaterialInput); 8] = [
+    let maps: [(Option<&ufbx::Ref<ufbx::Texture>>, bool, TextureRole, &'static str, MaterialInput); 9] = [
         (p.base_color.texture.as_ref().or(m.fbx.diffuse_color.texture.as_ref()), false, TextureRole::BaseColour, "srgb", MaterialInput::BaseColor),
         (p.roughness.texture.as_ref(), glossy, TextureRole::Roughness, "linear", MaterialInput::SpecularRoughness),
         (p.glossiness.texture.as_ref().filter(|_| p.roughness.texture.is_none()), true, TextureRole::Roughness, "linear", MaterialInput::SpecularRoughness),
@@ -173,6 +173,7 @@ fn material(m: &ufbx::Material, scene: &mut RawScene, siblings: &Siblings, sets:
         (p.emission_color.texture.as_ref().or(m.fbx.emission_color.texture.as_ref()), false, TextureRole::Emission, "srgb", MaterialInput::EmissionColor),
         (specular, false, TextureRole::Other, "srgb", MaterialInput::SpecularWeight),
         (bump, false, TextureRole::Bump, "linear", MaterialInput::Bump),
+        (m.fbx.displacement.texture.as_ref(), false, TextureRole::Other, "linear", MaterialInput::Displacement),
     ];
     let mut out = Vec::new();
     let opacity = match (p.opacity.texture.as_ref(), m.fbx.transparency_factor.texture.as_ref().or(m.fbx.transparency_color.texture.as_ref())) {
@@ -202,6 +203,7 @@ fn material(m: &ufbx::Material, scene: &mut RawScene, siblings: &Siblings, sets:
         slot.invert = invert;
         match input {
             MaterialInput::Bump => slot.strength = 0.001 * map_value(&m.fbx.bump_factor, 1.0).clamp(0.0, 1000.0),
+            MaterialInput::Displacement => slot.strength = 0.01 * map_value(&m.fbx.displacement_factor, 1.0).clamp(0.0, 1000.0),
             MaterialInput::GeometryOpacity => {
                 let alpha = scene.image_of(&uri).map(|i| crate::obj::png_has_alpha(&i.bytes)).unwrap_or_else(|| crate::obj::has_alpha(&uri));
                 slot.channel = if alpha { Channel::A } else { Channel::Luminance };

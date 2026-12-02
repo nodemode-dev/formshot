@@ -343,6 +343,7 @@ fn read_mtl(bytes: &[u8], siblings: &Siblings, scene: &mut RawScene, index: &mut
             "norm" | "map_Kn" => texture = Some((TextureRole::Normal, "linear", MaterialInput::Normal)),
             "map_d" => texture = Some((TextureRole::Opacity, "linear", MaterialInput::GeometryOpacity)),
             "map_Ke" => texture = Some((TextureRole::Emission, "srgb", MaterialInput::EmissionColor)),
+            "disp" => texture = Some((TextureRole::Other, "linear", MaterialInput::Displacement)),
             _ => {}
         }
         if let Some((role, space, input)) = texture {

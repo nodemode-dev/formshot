@@ -13,7 +13,7 @@ export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rende
 export type Value = string | number | boolean;
 export type Store = 'local' | 'service' | 'render' | 'prefs' | 'live';
 export type Control = 'toggle' | 'select' | 'segment' | 'number' | 'slider' | 'text' | 'command' | 'action' | 'note' | 'block';
-export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices';
+export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device';
 export type Option = readonly [value: string, label: string, off?: string];
 
 export interface PageDef { id: PageId; title: string; icon: string; order: number }
@@ -96,6 +96,10 @@ function readIntensity(): number {
 
 const menusOff = (): string | null => (isMac && inTauri() ? null : 'Only for the macOS desktop app');
 
+function engineViewport(args: Record<string, unknown>): void {
+  void api.dispatch('render.viewport', args).catch(() => undefined);
+}
+
 export const SETTINGS: readonly SettingDef[] = [
   { id: 'homeAtLaunch', page: 'general', group: 'Startup', label: 'Show Home screen at launch', control: 'toggle', def: true, store: 'local' },
   { id: 'homeOnLastClose', page: 'general', group: 'Startup', label: 'Show Home screen when the last project closes', control: 'toggle', def: true, store: 'local' },
@@ -124,9 +128,14 @@ export const SETTINGS: readonly SettingDef[] = [
 
   { id: 'shortcuts', page: 'keyboard', group: 'Shortcuts', label: 'Shortcuts', control: 'block', block: 'shortcuts' },
 
-  { id: 'renderDevice', page: 'rendering', group: 'Device', label: 'Render device', control: 'select', def: 'cpu', store: 'render', key: 'device',
-    options: [['cpu', 'Processor (CPU)'], ['gpu', 'Graphics card (GPU)', 'Coming in a later version']],
-    description: 'FormShot renders on the processor for now. GPU rendering is coming and cannot be chosen yet.' },
+  { id: 'renderDevice', page: 'rendering', group: 'Device', label: 'Render device', control: 'block', block: 'device', def: 'cpu', store: 'render', key: 'device',
+    description: 'Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.' },
+  { id: 'viewportQuality', page: 'rendering', group: 'Viewport', label: 'Viewport quality', control: 'segment', def: 'balanced', store: 'render', key: 'viewportQuality',
+    options: [['smooth', 'Smooth'], ['balanced', 'Balanced'], ['sharp', 'Sharp']], apply: (v) => engineViewport({ quality: v }),
+    description: 'How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.' },
+  { id: 'adaptiveSampling', page: 'rendering', group: 'Viewport', label: 'Adaptive sampling', control: 'toggle', def: true, store: 'render', key: 'adaptiveSampling',
+    apply: (v) => engineViewport({ adaptive: v === true }),
+    description: 'Spends samples where the viewport is still noisy and stops where it is clean.' },
   { id: 'renderSamples', page: 'rendering', group: 'Quality', label: 'Default samples', control: 'number', def: 128, min: 1, max: 65536, step: 1, store: 'render', key: 'samples',
     description: 'How many samples a new render takes before it stops.' },
   { id: 'viewportDenoise', page: 'rendering', group: 'Quality', label: 'Denoise the viewport', control: 'toggle', def: true, store: 'render', key: 'viewportDenoise',
@@ -768,6 +777,86 @@ function noticesBlock(): Row {
   return { el: root, sync: () => undefined };
 }
 
+interface DeviceEntry { id: string; name: string; kind: string; backend: string; available: boolean; reason?: string }
+interface DeviceList { devices?: DeviceEntry[]; current?: string; active?: string }
+interface DeviceChoice { device?: string; name?: string; note?: string }
+
+const BEST_GPU = 'gpu';
+
+function deviceLabel(d: DeviceEntry): string {
+  if (d.id === BEST_GPU) return t('Best graphics card (GPU)');
+  if (d.kind === 'cpu') return t('Processor (CPU)');
+  const base = d.backend ? `${d.name} (${d.backend})` : d.name;
+  return d.available ? base : `${base}: ${t('Unavailable: {reason}', { reason: d.reason ?? '' })}`;
+}
+
+function deviceBlock(def: SettingDef, env: BlockEnv): Row {
+  const root = el(`<label class="fsh-settings-field">${fieldHead(def)}<select class="fsh-input fsh-settings-select" translate="no"></select></label>`);
+  const sel = q<HTMLSelectElement>(root, 'select');
+  sel.setAttribute('aria-label', label(def));
+  let found: DeviceEntry[] | null = null;
+  let state: 'idle' | 'asking' | 'done' | 'failed' = 'idle';
+  let note = '';
+  const saved = (): string => String(readSetting(def.id) ?? 'cpu');
+  const entries = (): DeviceEntry[] => {
+    const cpu: DeviceEntry = { id: 'cpu', name: '', kind: 'cpu', backend: 'cpu', available: true };
+    const list = found ? found.slice() : [cpu];
+    if (found?.some((d) => d.kind === 'gpu' && d.available)) list.splice(1, 0, { id: BEST_GPU, name: '', kind: 'gpu', backend: '', available: true });
+    const s = saved();
+    if (!list.some((d) => d.id === s)) {
+      list.push({ id: s, name: s, kind: 'gpu', backend: '', available: !found, reason: found ? t('Not found on this computer') : undefined });
+    }
+    return list;
+  };
+  const fill = (o: HTMLOptionElement, d: DeviceEntry): void => {
+    if (o.value !== d.id) o.value = d.id;
+    const text = deviceLabel(d);
+    if (o.textContent !== text) o.textContent = text;
+    if (o.disabled !== !d.available) o.disabled = !d.available;
+    if (o.title !== (d.reason ?? '')) o.title = d.reason ?? '';
+  };
+  const paint = (): void => {
+    paintHead(root, def);
+    patchList(sel, entries(), {
+      key: (d) => d.id,
+      create: (d) => { const o = document.createElement('option'); fill(o, d); return o; },
+      update: (n, d) => fill(n as HTMLOptionElement, d),
+    });
+    setValue(sel, saved());
+    const status = state === 'asking' ? t('Looking for devices...') : state === 'failed' ? t('The engine is not reachable; the saved choice applies when it starts.') : note;
+    const desc = q(root, '.fsh-settings-desc');
+    setText(desc, [def.description ? t(def.description) : '', status].filter(Boolean).join(' '));
+    setHidden(desc, false);
+  };
+  const ask = (): void => {
+    state = 'asking';
+    paint();
+    api.dispatch<DeviceList>('render.devices').then((r) => {
+      found = Array.isArray(r?.devices) ? r.devices : [];
+      state = 'done';
+      paint();
+    }, () => { state = 'failed'; paint(); });
+  };
+  sel.addEventListener('change', () => {
+    const id = sel.value;
+    writeSetting(def.id, id);
+    note = '';
+    paint();
+    api.dispatch<DeviceChoice>('render.set_device', { id }).then((r) => {
+      note = r?.note ?? (r?.name ? t('Rendering on {device}.', { device: r.name }) : '');
+      paint();
+    }, (err: unknown) => { note = errText(err); paint(); });
+  });
+  env.onClose(() => { if (state !== 'asking') state = 'idle'; });
+  return {
+    el: root,
+    sync: () => {
+      if (state === 'idle' && env.isOpen()) ask();
+      else paint();
+    },
+  };
+}
+
 function blockRow(def: SettingDef, env: BlockEnv): Row {
   switch (def.block) {
     case 'themes': return themesBlock();
@@ -779,6 +868,7 @@ function blockRow(def: SettingDef, env: BlockEnv): Row {
     case 'mcp': return mcpBlock();
     case 'about': return aboutBlock(env);
     case 'notices': return noticesBlock();
+    case 'device': return deviceBlock(def, env);
     default: return noteRow(def);
   }
 }

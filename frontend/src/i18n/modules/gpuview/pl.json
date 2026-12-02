@@ -1,0 +1,19 @@
+{
+  "Streamed frames (WebGPU off)": "Klatki strumieniowane (WebGPU wyłączony)",
+  "The GPU engine refuses this work: {reason}": "Silnik GPU odrzuca to zadanie: {reason}",
+  "The GPU path tracer could not start: {reason}": "Nie udało się uruchomić path tracera GPU: {reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "Path tracer GPU nie uruchomił się w ciągu {seconds} s; okno pokazuje klatki strumieniowane",
+  "The project snapshot could not be read ({status})": "Nie udało się odczytać migawki projektu ({status})",
+  "WebGPU in the window failed earlier in this session: {reason}": "WebGPU w oknie zawiódł wcześniej w tej sesji: {reason}",
+  "The browser engine did not load: {reason}": "Silnik przeglądarkowy nie został wczytany: {reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)": "Pakiet silnika przeglądarkowego nie jest zbudowany (uruchom ./formshot engine wasm)",
+  "The mesh reply is not an FSHM block": "Odpowiedź z siatką nie jest blokiem FSHM",
+  "The mesh reply is shorter than its header says": "Odpowiedź z siatką jest krótsza, niż wskazuje jej nagłówek",
+  "The mesh {key} could not be read ({status})": "Nie udało się odczytać siatki {key} ({status})",
+  "The viewport gave the GPU engine no canvas": "Widok 3D nie udostępnił silnikowi GPU płótna",
+  "This window has no WebGPU (navigator.gpu is missing)": "To okno nie ma WebGPU (brak navigator.gpu)",
+  "WebGPU found no usable adapter": "WebGPU nie znalazł użytecznego adaptera",
+  "WebGPU in the window": "WebGPU w oknie",
+  "WebGPU in the window is not available": "WebGPU w oknie jest niedostępny",
+  "WebGPU in the window is turned off": "WebGPU w oknie jest wyłączony"
+}

@@ -21,7 +21,7 @@ use ChangeLevel::{Display, Full, None as Nothing};
 pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("app.version", Nothing, false, true, "Engine, format and catalogue versions."),
     cmd("app.catalogue", Nothing, false, true, "This catalogue, as JSON."),
-    cmd("scene.summary", Nothing, false, true, "The document tree with ids as decimal strings, cameras, environment, ground, image style, render settings, selection, history and the dirty flag."),
+    cmd("scene.summary", Nothing, false, true, "The document tree with ids as decimal strings, cameras, environment, ground, image style, render settings, selection, history and the dirty flag; content_revision moves on every document change except camera moves."),
     cmd("selection.set", Nothing, false, false, "Select nodes (replace, add, toggle or remove); ids as numbers or decimal strings."),
     cmd("selection.clear", Nothing, false, false, "Clear the selection."),
     cmd("history.undo", Full, true, false, "Undo the last step."),
@@ -38,12 +38,25 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("file.close", Full, true, false, "Close the document, leaving an empty one, and stop rendering."),
     cmd("file.export_image", Nothing, false, false, "Write the latest progressive frame to png, hdr or exr."),
     cmd("file.export_model", Nothing, false, false, "Write the visible document as a binary glTF (.glb)."),
+    cmd("file.snapshot", Nothing, false, true, "The whole current document as .fshot bytes in fshot_b64 (embedded textures included, no preview picture); the path, history and dirty flag are untouched. The window's engine loads it to mirror the service exactly."),
     cmd("render.start", Nothing, false, false, "Start progressive rendering in the background (preview size and sample target optional)."),
-    cmd("render.status", Nothing, false, true, "State, samples done, target and size of the background render."),
-    cmd("render.frame", Nothing, false, true, "The latest developed frame as png_base64, optionally denoised."),
+    cmd("render.status", Nothing, false, true, "State, samples done, target and size of the background render; job moves whenever the film restarts from nothing, and the counters always belong to that job."),
+    cmd("render.frame", Nothing, false, true, "The latest developed frame of the current job as png_base64, optionally denoised; png_base64 is null until the job has a frame (job says which job)."),
     cmd("render.stop", Nothing, false, false, "Stop the background render, keeping its samples."),
     cmd("render.still", Nothing, false, false, "Render the document to a file at full settings and wait for it (png, hdr or exr)."),
     cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
+    cmd("file.recover_list", Nothing, false, true, "Sessions that ended without closing (a crash) and can be recovered from their journal: {sessions: [{session, project, app_version, started_ms, modified_ms, commands}], journal}."),
+    cmd("file.recover", Full, true, false, "Rebuild a crashed session's document and undo history from its journal (or its newest snapshot), make it the current document, and delete the crashed session's folder."),
+    cmd("render.interaction", Nothing, false, false, "Tell the engine whether the camera is moving: while active the preview adds 1-sample passes at reduced resolution (regime moving), then refines and settles at full resolution. Returns render.status."),
+    cmd("render.devices", Nothing, false, true, "Render engines this machine offers: {devices: [{id, name, kind, backend, ray_query, available, reason?}], current, active}. current is the selected device, active the one drawing now."),
+    cmd("render.set_device", Full, false, false, "Choose the engine for preview and final renders by id (cpu, gpu for the best adapter, gpu:<n>) for this session only, never saved in the project. A GPU that is unavailable, refuses the scene or fails falls back to the CPU with a note (also in render.status and render.still); a failed device is not retried this session."),
+    cmd("render.region", Nothing, false, false, "Limit progressive passes and convergence statistics (samples, min and max samples, converged fraction) to a rectangle given as fractions of the image, or clear it with clear: true; samples are kept and the whole picture is still developed. The region stays for the session and follows device changes. GPU devices apply it; the CPU path tracer answers with region_note (not supported on this device yet) and keeps rendering the whole image. Returns render.status with applied."),
+    cmd("render.viewport", Nothing, false, false, "Viewport preferences for this session: quality (smooth, balanced, sharp) or budget_ms sets the time an interaction pass aims at (16, 33, 66 ms); adaptive turns adaptive sampling on or off while refining. Returns render.status."),
+    cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
+    cmd("view.pick", Nothing, false, true, "The visible part under a viewport pixel through the active camera: {node, distance, point, normal, locked}; node is null on a miss. Locked parts are picked and report locked true."),
+    cmd("scene.meshes", Nothing, false, true, "Raster view of the scene: meshes {key, vertices, triangles, revision} and every part as an instance {node, mesh, world (16 numbers, row-major), material, color (display sRGB), metalness, roughness, material_params {base_color, metalness, roughness}, visible, selected}, with a revision that moves only when geometry, transforms, visibility, selection, assignments or part colours change."),
+    cmd("scene.mesh_data", Nothing, false, true, "One mesh's geometry as base64 little-endian arrays: positions_b64 and normals_b64 (f32 xyz) and indices_b64 (u32); the service serves the same bytes as GET /api/engine/mesh/{key}."),
+    cmd("view.frame", Full, true, false, "Move the active camera, keeping its view direction, so the given nodes (or every visible part) fill the given fraction of the view; one undo step that never merges with camera drags. Returns the camera."),
 ];
 
 fn s(desc: &str) -> Value {
@@ -149,6 +162,47 @@ pub(crate) fn engine_schema(name: &str) -> Value {
             ],
             &["path"],
         ),
+        "view.bounds" => obj(vec![("nodes", id_list())], &[]),
+        "file.recover" => obj(vec![("session", s("Session id from file.recover_list"))], &["session"]),
+        "render.interaction" => obj(vec![("active", b("True while the camera is being moved, false when it stops"))], &["active"]),
+        "render.region" => obj(
+            vec![
+                ("x", json!({"type": "number", "minimum": 0, "maximum": 1, "description": "Left edge as a fraction of the image width"})),
+                ("y", json!({"type": "number", "minimum": 0, "maximum": 1, "description": "Top edge as a fraction of the image height"})),
+                ("width", json!({"type": "number", "minimum": 0, "maximum": 1, "description": "Width as a fraction of the image width"})),
+                ("height", json!({"type": "number", "minimum": 0, "maximum": 1, "description": "Height as a fraction of the image height"})),
+                ("clear", b("Remove the region: passes cover the whole image again")),
+            ],
+            &[],
+        ),
+        "render.set_device" => obj(vec![("id", s("Device id from render.devices: cpu, gpu (the best adapter) or gpu:<n>"))], &["id"]),
+        "render.viewport" => obj(
+            vec![
+                ("quality", json!({"type": "string", "enum": ["smooth", "balanced", "sharp"], "description": "Interaction time budget: smooth 16 ms, balanced 33 ms, sharp 66 ms"})),
+                ("budget_ms", json!({"type": "number", "minimum": 5, "maximum": 1000, "description": "Interaction time budget in milliseconds (overrides quality)"})),
+                ("adaptive", b("Adaptive sampling while refining at full resolution")),
+            ],
+            &[],
+        ),
+        "scene.mesh_data" => obj(vec![("key", json!({"type": ["string", "integer"], "description": "Mesh key from scene.meshes"}))], &["key"]),
+        "view.pick" => obj(
+            vec![
+                ("x", json!({"type": "number", "description": "Viewport x in pixels from the left edge"})),
+                ("y", json!({"type": "number", "description": "Viewport y in pixels from the top edge"})),
+                ("width", json!({"type": "number", "minimum": 1, "description": "Viewport width in pixels"})),
+                ("height", json!({"type": "number", "minimum": 1, "description": "Viewport height in pixels"})),
+            ],
+            &["x", "y", "width", "height"],
+        ),
+        "view.frame" => obj(
+            vec![
+                ("nodes", id_list()),
+                ("fill", json!({"type": "number", "minimum": 0.05, "maximum": 1, "default": 0.8, "description": "Fraction of the shorter side of the view the framed parts take"})),
+                ("width", json!({"type": "number", "minimum": 1, "description": "Viewport width in pixels (aspect only); the document's when absent"})),
+                ("height", json!({"type": "number", "minimum": 1, "description": "Viewport height in pixels (aspect only)"})),
+            ],
+            &[],
+        ),
         _ => obj(vec![], &[]),
     }
 }
@@ -226,6 +280,15 @@ pub fn catalogue_value() -> Value {
         "format_version": fsh_format::FORMAT_VERSION.to_string(),
         "commands": commands,
         "aliases": aliases,
+        "envelope": {
+            "request": "{id, name, args}",
+            "reply": "{id, result, meta} on success, {id, error: {message, code}, meta} on failure",
+            "meta": {
+                "revision": "Session change counter after the command: moves on every change (document, camera, selection, saves); never goes down",
+                "content_revision": "Document content counter after the command: moves on document changes other than camera moves and on every load; never goes down; scene.summary and file.snapshot report the same number",
+            },
+            "note": "Compare meta with the last values seen to notice changes made by other clients (CLI, MCP, agents) without polling scene.summary; transports that cannot carry meta leave it out",
+        },
     })
 }
 

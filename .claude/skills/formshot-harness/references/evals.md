@@ -48,6 +48,10 @@ Expected observable behaviour:
 - Edit fsh-materials coat layering
 - Run the formshot doctor and notices check
 - Why does the formshot palette miss my engine command
+- The formshot GPU render differs from the CPU picture on the horizon
+- Add a storage buffer to the fsh-render-gpu kernel
+- The formshot viewport chip says streamed frames instead of WebGPU
+- Make the formshot gizmo snap rotation to 5 degrees
 
 ## Should not trigger
 

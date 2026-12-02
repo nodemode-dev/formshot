@@ -62,10 +62,21 @@ pub fn surface_inputs(p: &SurfaceParams, tint: Option<fsh_core::Rgb>) -> Surface
     .sanitized()
 }
 
+fn instance_inputs(snap: &RenderSnapshot, idx: usize) -> SurfaceInputs {
+    let Some(inst) = snap.instances.get(idx) else { return SurfaceInputs::default().sanitized() };
+    let params = snap
+        .materials
+        .get(inst.material.index())
+        .or_else(|| snap.materials.get(snap.default_material.index()))
+        .map(|m| m.params)
+        .unwrap_or_default();
+    surface_inputs(&params, inst.tint)
+}
+
 #[derive(Clone)]
 pub(crate) struct CachedMesh {
     key: usize,
-    mesh: Arc<Mesh>,
+    pub mesh: Arc<Mesh>,
     bvh: Arc<MeshBvh>,
 }
 
@@ -74,6 +85,7 @@ pub(crate) struct InstanceData {
     pub inputs: SurfaceInputs,
     pub eta: f32,
     pub transform: Transform,
+    pub rays: u8,
 }
 
 pub(crate) struct Geometry {
@@ -89,7 +101,7 @@ pub(crate) struct SurfacePoint {
 }
 
 impl Geometry {
-    pub(crate) fn build(snap: &RenderSnapshot, previous: Option<&Geometry>) -> Result<Self> {
+    pub(crate) fn build(snap: &RenderSnapshot, previous: Option<&Geometry>, parallel: bool) -> Result<Self> {
         let jobs: Vec<(usize, Option<Arc<MeshBvh>>)> = snap
             .meshes
             .iter()
@@ -100,17 +112,16 @@ impl Geometry {
                 (i, reuse)
             })
             .collect();
-        let built: Vec<Result<CachedMesh>> = jobs
-            .into_par_iter()
-            .map(|(i, reuse)| {
-                let mesh = snap.meshes[i].clone();
-                let bvh = match reuse {
-                    Some(b) => b,
-                    None => Arc::new(MeshBvh::build(&mesh.positions, &mesh.indices)?),
-                };
-                Ok(CachedMesh { key: Arc::as_ptr(&mesh) as usize, mesh, bvh })
-            })
-            .collect();
+        let one = |(i, reuse): (usize, Option<Arc<MeshBvh>>)| -> Result<CachedMesh> {
+            let mesh = snap.meshes[i].clone();
+            let bvh = match reuse {
+                Some(b) => b,
+                None => Arc::new(MeshBvh::build(&mesh.positions, &mesh.indices)?),
+            };
+            Ok(CachedMesh { key: Arc::as_ptr(&mesh) as usize, mesh, bvh })
+        };
+        let built: Vec<Result<CachedMesh>> =
+            if parallel { jobs.into_par_iter().map(one).collect() } else { jobs.into_iter().map(one).collect() };
         let mut meshes = Vec::with_capacity(built.len());
         for b in built {
             meshes.push(b?);
@@ -119,44 +130,62 @@ impl Geometry {
         let mut instances = Vec::with_capacity(snap.instances.len());
         for (idx, inst) in snap.instances.iter().enumerate() {
             let mi = inst.mesh.index();
+            let inputs = instance_inputs(snap, idx);
+            instances.push(InstanceData {
+                mesh: mi,
+                inputs,
+                eta: Bsdf::relative_ior(&inputs, 1.0),
+                transform: inst.transform,
+                rays: inst.rays,
+            });
             let Some(cm) = meshes.get(mi) else { continue };
             let Ok(a) = Instance::new(cm.bvh.clone(), inst.transform, idx as u32, accel_mask(inst.rays)) else { continue };
-            let params = snap
-                .materials
-                .get(inst.material.index())
-                .or_else(|| snap.materials.get(snap.default_material.index()))
-                .map(|m| m.params)
-                .unwrap_or_default();
-            let inputs = surface_inputs(&params, inst.tint);
             accel.push(a);
-            instances.push(InstanceData { mesh: mi, inputs, eta: Bsdf::relative_ior(&inputs, 1.0), transform: inst.transform });
         }
         let scene = Scene::new(accel)?;
         Ok(Self { scene, meshes, instances })
+    }
+
+    /// True when `snap` has the same meshes and instance layout, so only materials may differ.
+    pub(crate) fn same_layout(&self, snap: &RenderSnapshot) -> bool {
+        self.meshes.len() == snap.meshes.len()
+            && self.meshes.iter().zip(&snap.meshes).all(|(c, m)| Arc::ptr_eq(&c.mesh, m))
+            && self.instances.len() == snap.instances.len()
+            && self
+                .instances
+                .iter()
+                .zip(&snap.instances)
+                .all(|(a, b)| a.mesh == b.mesh.index() && a.transform == b.transform && a.rays == b.rays)
+    }
+
+    /// Re-reads every instance's material from `snap` (same layout), keeping the acceleration structures.
+    pub(crate) fn refresh_materials(&mut self, snap: &RenderSnapshot) {
+        for (idx, inst) in self.instances.iter_mut().enumerate() {
+            inst.inputs = instance_inputs(snap, idx);
+            inst.eta = Bsdf::relative_ior(&inst.inputs, 1.0);
+        }
     }
 
     pub(crate) fn surface(&self, hit: &Hit) -> Option<SurfacePoint> {
         let corners = self.scene.hit_corners(hit)?;
         let p = hit.point_from_corners(&corners);
         let ng = hit.ng;
-        let inst = self.instances.get(hit.instance as usize)?;
-        let mesh = &self.meshes.get(inst.mesh)?.mesh;
-        let mut ns = ng;
-        if mesh.has_normals() {
-            let base = hit.prim as usize * 3;
-            if let (Some(&a), Some(&b), Some(&c)) = (mesh.indices.get(base), mesh.indices.get(base + 1), mesh.indices.get(base + 2)) {
-                if let (Some(&na), Some(&nb), Some(&nc)) =
-                    (mesh.normals.get(a as usize), mesh.normals.get(b as usize), mesh.normals.get(c as usize))
-                {
-                    let n = inst.transform.normal(hit.interpolate(na, nb, nc));
-                    if let Some(n) = n.try_normalize() {
-                        if n.is_finite() {
-                            ns = n;
-                        }
-                    }
-                }
-            }
-        }
+        self.instances.get(hit.instance_id as usize)?;
+        let ns = self.shading_normal(hit.instance_id, hit.prim, hit.u, hit.v).unwrap_or(ng);
         Some(SurfacePoint { p, ng, ns })
+    }
+
+    /// Interpolated world shading normal of (snapshot instance, triangle) at barycentrics of corners 1 and 2.
+    pub(crate) fn shading_normal(&self, instance: u32, prim: u32, b1: f32, b2: f32) -> Option<Vec3> {
+        let inst = self.instances.get(instance as usize)?;
+        let mesh = &self.meshes.get(inst.mesh)?.mesh;
+        if !mesh.has_normals() {
+            return None;
+        }
+        let base = prim as usize * 3;
+        let (a, b, c) = (*mesh.indices.get(base)?, *mesh.indices.get(base + 1)?, *mesh.indices.get(base + 2)?);
+        let (na, nb, nc) = (*mesh.normals.get(a as usize)?, *mesh.normals.get(b as usize)?, *mesh.normals.get(c as usize)?);
+        let n = inst.transform.normal(na * (1.0 - b1 - b2) + nb * b1 + nc * b2).try_normalize()?;
+        n.is_finite().then_some(n)
     }
 }

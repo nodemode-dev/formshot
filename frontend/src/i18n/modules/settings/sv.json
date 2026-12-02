@@ -109,5 +109,20 @@
   "Version {version}": "Version {version}",
   "Workspace": "Arbetsyta",
   "Your name, written into exported files": "Ditt namn, skrivet i exporterade filer",
-  "{keys} was moved from {command}": "{keys} flyttades från {command}"
+  "{keys} was moved from {command}": "{keys} flyttades från {command}",
+  "Adaptive sampling": "Adaptiv sampling",
+  "Balanced": "Balanserad",
+  "Best graphics card (GPU)": "Bästa grafikkortet (GPU)",
+  "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Hur lång tid en bildruta i vyfönstret får ta medan kameran rör sig: mjuk håller det flytande, skarp behåller fler detaljer.",
+  "Looking for devices...": "Söker efter enheter...",
+  "Not found on this computer": "Hittades inte på den här datorn",
+  "Rendering on {device}.": "Renderar på {device}.",
+  "Sharp": "Skarp",
+  "Smooth": "Mjuk",
+  "Spends samples where the viewport is still noisy and stops where it is clean.": "Lägger samplingar där vyfönstret fortfarande är brusigt och stannar där det är rent.",
+  "The engine is not reachable; the saved choice applies when it starts.": "Motorn går inte att nå; det sparade valet gäller när den startar.",
+  "Unavailable: {reason}": "Inte tillgänglig: {reason}",
+  "Viewport": "Vyfönster",
+  "Viewport quality": "Vyfönstrets kvalitet",
+  "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Var förhandsvisningar och slutliga renderingar ritas. Valet hör till den här datorn och sparas aldrig i projektet."
 }

@@ -109,5 +109,20 @@
   "Version {version}": "Wersja {version}",
   "Workspace": "Obszar roboczy",
   "Your name, written into exported files": "Twoje imię i nazwisko, zapisywane w eksportowanych plikach",
-  "{keys} was moved from {command}": "{keys} przeniesiono z polecenia {command}"
+  "{keys} was moved from {command}": "{keys} przeniesiono z polecenia {command}",
+  "Adaptive sampling": "Próbkowanie adaptacyjne",
+  "Balanced": "Zrównoważone",
+  "Best graphics card (GPU)": "Najlepsza karta graficzna (GPU)",
+  "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Ile czasu może zająć klatka widoku 3D podczas ruchu kamery: płynny zachowuje płynność, ostry zachowuje więcej szczegółów.",
+  "Looking for devices...": "Szukanie urządzeń...",
+  "Not found on this computer": "Nie znaleziono na tym komputerze",
+  "Rendering on {device}.": "Renderowanie na urządzeniu {device}.",
+  "Sharp": "Ostry",
+  "Smooth": "Płynny",
+  "Spends samples where the viewport is still noisy and stops where it is clean.": "Wydaje próbki tam, gdzie widok 3D jest jeszcze zaszumiony, i zatrzymuje się, gdy jest czysty.",
+  "The engine is not reachable; the saved choice applies when it starts.": "Silnik jest niedostępny; zapisany wybór zostanie zastosowany po jego uruchomieniu.",
+  "Unavailable: {reason}": "Niedostępne: {reason}",
+  "Viewport": "Widok 3D",
+  "Viewport quality": "Jakość widoku 3D",
+  "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Gdzie rysowane są podglądy i końcowe rendery. Wybór dotyczy tego komputera i nigdy nie jest zapisywany w projekcie."
 }

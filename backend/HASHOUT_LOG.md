@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.2.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.4.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -12,7 +12,7 @@ backend/
   requirements.txt            fastapi 0.143.0, uvicorn 0.54.0, websockets 17.2, ptyprocess 0.7.0 / pywinpty 3.0.5
   requirements_macos.txt      the same without the Windows terminal package
   requirements_desktop.txt    pyinstaller 6.16.0
-  app/__init__.py             __version__ = "0.2.0", the single version source
+  app/__init__.py             __version__ = "0.4.0", the single version source
   app/main.py                 the app: middleware, /api/health, /api/agent, /api/live, static frontend fallback
   app/startup.py              engine lock, shell watch, stand-alone refusal
   app/local_guard.py          Host and Origin guard
@@ -21,8 +21,9 @@ backend/
   app/settings.py             [data]/settings.json, the consent choice `agents`
   app/project_library.py      the Home library on disk: projects, templates, Trash, previews, stored model, project file
   app/projects.py             routes over the library
-  app/engine.py               engine bridge: Binding (fsh_py) and Process (formshot-engine dispatch) transports, frame_bytes
-  app/engine_routes.py        /api/engine/* and /api/render/*
+  app/engine.py               engine bridge: Binding (fsh_py) and Process (formshot-engine dispatch --journal) transports,
+                              frame_bytes, mesh_bytes (FSHM v1), snapshot_bytes, journal_dir, apply_preferences
+  app/engine_routes.py        /api/engine/* (catalogue, dispatch, status, mesh/{key}, snapshot) and /api/render/*
   app/routers/mcp.py          HTTP MCP endpoint /mcp over the engine catalogue
   app/agent/                  agent bus: config, events, commands, router, terminal, cmd_terminal, claude_code,
                               agent_programs, cmd_agents, cmd_chat, cmd_prefs, external, consent, agent_lookup
@@ -75,6 +76,30 @@ The PyInstaller entry is FormSurface's. The frozen sidecar is named `formshot-en
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
 The routes pass straight through to `render.start` (POST body), `render.status` (query parameters as string args), `render.frame` and `render.stop`. `GET /api/render/frame` looks in the reply, and in a nested `result` or `frame`, for a base64 PNG under `png_base64`, `png` or `image` (a data URL is accepted) and answers `image/png`, or 204 when there is no frame yet.
+
+### app/engine_routes.py, app/engine.py · binary mesh route
+- refers-to: app/engine_routes.py :: GET /api/engine/mesh/{key}; app/engine.py :: mesh_bytes
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The window's raster modes need every mesh, and base64 inside JSON costs a third more bytes and a decode, so `GET /api/engine/mesh/{key}` answers `application/octet-stream` (`Cache-Control: no-store`): a 16-byte header (magic `FSHM`, u32 version 1, u32 vertex count, u32 index count), then positions (3 f32 each), normals (3 f32 each) and u32 indices, little endian. `mesh_bytes` packs it from the engine's `scene.mesh_data` reply. Like other GET routes that return bytes, it needs the window key or a one-use ticket (`window_key.held_or_ticket`); a key that is not a decimal number answers 400, an unknown mesh the engine's 422. Verified with the release engine on a private port: 403 without the key, 200 with it, 222,376 bytes for mesh 8 of the sample (FSHM v1, 4,753 vertices, 27,072 indices), and a ticket worked once.
+
+### app/engine_routes.py, app/engine.py · project snapshot route
+- refers-to: app/engine_routes.py :: GET /api/engine/snapshot; app/engine.py :: snapshot_bytes
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`GET /api/engine/snapshot` answers the engine's `file.snapshot` as the `.fshot` bytes themselves (`application/octet-stream`, `Cache-Control: no-store`, header `X-Formshot-Content-Revision`), so the window's WebAssembly engine can copy the service's document exactly instead of rebuilding it from listings. `snapshot_bytes` decodes the base64 and checks the ZIP magic before answering; the service still never opens the ZIP. Window key or ticket as above. Verified: 200 with 549,663 bytes and content revision 2 for the sample, 403 without the key.
+
+### app/engine_routes.py, app/engine.py · reply meta on the dispatch route
+- refers-to: app/engine_routes.py :: POST /api/engine/dispatch; app/engine.py :: Process.meta, Engine.dispatch_meta
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`formshot-engine dispatch` now puts `meta: {revision, content_revision}` on every reply. `Process` keeps the meta of the reply it last matched, `Engine.dispatch_meta` returns the result with that meta under the engine lock, and `POST /api/engine/dispatch` forwards it unchanged as the compact JSON header `X-Formshot-Meta`; the body is still the bare result, so existing clients are unaffected. The `fsh_py` binding has no meta, so no header is sent on that transport, and failed calls answer as before without it. Verified on 127.0.0.1:8395 with the release engine: `scene.summary` 1/1, `file.new` 2/2, `environment.set` 3/3, `camera.set` revision 4 and content 3, `render.status` 4/3, `render.region` answered with the header; a call without the window key 403.
+
+### app/engine.py · journal folder and render preferences
+- refers-to: app/engine.py :: journal_dir, JOURNAL_FOLDER, Binding, Process, apply_preferences, render_preferences
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The engine now keeps a crash journal: the binding opens `fsh_py.Session(<data>/sessions)` and the dispatch child starts as `formshot-engine dispatch --journal <data>/sessions`, so a crashed or killed engine can be recovered with `file.recover_list` and `file.recover` (verified by killing the child mid-session through the service). Each time an engine session starts (binding connect, each fresh dispatch process), `apply_preferences` re-sends the stored Rendering preferences from settings.json's `render` block: `device` as `render.set_device` (when not cpu), `viewportQuality` and `adaptiveSampling` as `render.viewport`. Verified by loading a settings file and seeing gpu, sharp and no adaptive applied. Not added: a `scene.changed` event after dispatch, so edits made outside the window client reach the window only at its next own dispatch or through the WebGPU engine's poll.
 
 ## Projects library
 

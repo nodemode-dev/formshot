@@ -11,7 +11,7 @@ Own `backend/`. The service never opens a `.fshot` itself and never fakes an eng
 
 ## Preconditions
 
-State at 0.2.0: the service ran here with its health, window key, projects, terminals, consent and MCP routes, and against a stand-in engine for the bridge. Not run: the `fsh_py` binding transport, Windows, macOS and the frozen build.
+State at 0.2.0: the service ran here with its health, window key, projects, terminals, consent and MCP routes, and against a stand-in engine for the bridge. Not run: the `fsh_py` binding transport, Windows, macOS and the frozen build. Since then: `GET /api/engine/mesh/{key}` (FSHM v1 binary) and `GET /api/engine/snapshot` (`.fshot` bytes with `X-Formshot-Content-Revision`) serve the viewport, the engine keeps its crash journal in `<data>/sessions`, and stored Rendering preferences are re-sent at each engine session start; all ran against the release engine.
 
 ## Procedure
 
@@ -21,6 +21,7 @@ State at 0.2.0: the service ran here with its health, window key, projects, term
 4. Engine errors map as the bridge does: refused 422, crashed 502, not built 503, timeout 504, each with a sentence. Never answer with made-up data.
 5. Settings and environment names: `FORMSHOT_<KEY>` first, then `FSH_<KEY>`.
 6. Requirements are pinned; a new package gets a row in `NOTICE.md` and is checked by `./formshot notices --check`.
+7. Byte routes (meshes, snapshots, frames) answer `application/octet-stream` or the image type with `Cache-Control: no-store`, take the window key or a one-use ticket, and check what the engine sent (magic numbers, base64) before answering.
 
 ## Gate
 

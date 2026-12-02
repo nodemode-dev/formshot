@@ -2,14 +2,18 @@ use crate::alias;
 use crate::catalogue::{catalogue_value, ENGINE_COMMANDS};
 use crate::error::{EngineError, Result};
 use crate::export::raw_scene;
-use crate::render::{Held, RenderControl};
+use crate::journal::CrashJournal;
+use crate::meshes::MeshView;
+use crate::render::{Build, Held, RenderControl};
 use crate::sample;
 use crate::summary::{summary, DocInfo};
 use crate::util::{base64, get_bool, get_f32, get_str, get_u32, key_of, numeric_keys, parse_args, vec3_json};
+use crate::view;
 use fsh_core::{DocKey, LengthUnit, NodeId, Rgb, Vec3};
 use fsh_format::{Project, SaveOptions};
 use fsh_io::{CleanOptions, FloatPicture, ImportOptions, UpAxis, Watch};
-use fsh_render_cpu::{EnvImage, Image, Renderer, STUDIO_PATH};
+use crate::device::{self, PreviewRenderer, RegionReset};
+use fsh_render_cpu::{EnvImage, Image, STUDIO_PATH};
 use fsh_scene::{
     BackgroundMode, ChangeLevel, Command, Document, Editor, EnvironmentSource, NodeKind, Outcome, RenderSnapshot,
     SelectMode, SelectionLevel, ToneMap,
@@ -17,8 +21,9 @@ use fsh_scene::{
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Instant;
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+
+use crate::clock::Moment;
 
 const MAX_PREVIEW_SIDE: u32 = 4096;
 
@@ -67,6 +72,12 @@ pub struct StillReport {
     pub denoised: bool,
     pub bytes: usize,
     pub warnings: Vec<String>,
+    /// Device that drew the picture (`cpu` or `gpu:<n>`).
+    pub device: String,
+    /// Its backend (`cpu`, `Vulkan`, `Gl`, ...).
+    pub backend: String,
+    /// Why the device asked for did not draw it, when it fell back.
+    pub note: Option<String>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -81,11 +92,44 @@ struct State {
     path: Option<PathBuf>,
     kept: Project,
     revision: u64,
+    content: u64,
     view: View,
     threads: usize,
     env_cache: Option<(String, EnvImage)>,
     renderer_env: Option<String>,
     png_cache: Option<(u64, Arc<String>)>,
+    picks: view::PickCache,
+    mesh_view: MeshView,
+    device: String,
+    last_reset: &'static str,
+    last_region: Option<RegionReset>,
+    journal: Option<CrashJournal>,
+}
+
+impl State {
+    fn note(&mut self, out: &Outcome) {
+        if let Some(j) = self.journal.as_mut() {
+            j.record(out, &self.editor);
+        }
+    }
+
+    fn note_begin(&mut self, label: &str) {
+        if let Some(j) = self.journal.as_mut() {
+            j.begin(label, &self.editor);
+        }
+    }
+
+    fn note_end(&mut self) {
+        if let Some(j) = self.journal.as_mut() {
+            j.end(&self.editor);
+        }
+    }
+
+    fn note_barrier(&mut self) {
+        if let Some(j) = self.journal.as_mut() {
+            j.barrier(&self.editor);
+        }
+    }
 }
 
 /// One engine session: the document with its history and selection, the project it came from, and a background renderer.
@@ -130,7 +174,7 @@ pub fn encode_image(image: &Image, format: &str) -> Result<Vec<u8>> {
     Ok(match format {
         "png" => fsh_io::write_png_rgba8(image.width, image.height, &image.rgba8)?,
         "hdr" => {
-            let rgb: Vec<f32> = image.linear.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+            let rgb: Vec<f32> = image.linear.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
             fsh_io::write_hdr(&FloatPicture::new(image.width, image.height, 3, rgb)?)?
         }
         _ => fsh_io::write_exr(&FloatPicture::new(image.width, image.height, 4, image.linear.clone())?)?,
@@ -138,6 +182,9 @@ pub fn encode_image(image: &Image, format: &str) -> Result<Vec<u8>> {
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    if cfg!(target_arch = "wasm32") {
+        return Err(EngineError::File(format!("{} cannot be written: this build has no file system", path.display())));
+    }
     fsh_format::atomic_write(path, bytes).map_err(EngineError::from)
 }
 
@@ -204,6 +251,14 @@ impl Default for Engine {
     }
 }
 
+impl Drop for Engine {
+    fn drop(&mut self) {
+        if let Some(j) = lock(&self.state).journal.take() {
+            j.close();
+        }
+    }
+}
+
 impl Engine {
     /// A session with an empty studio document and a threaded background renderer on every core.
     pub fn new() -> Self {
@@ -221,13 +276,20 @@ impl Engine {
                 path: None,
                 kept: Project::default(),
                 revision: 1,
+                content: 1,
                 view: View::default(),
                 threads: opts.threads,
                 env_cache: None,
                 renderer_env: None,
                 png_cache: None,
+                picks: view::PickCache::default(),
+                mesh_view: MeshView::default(),
+                device: device::CPU.to_string(),
+                last_reset: "none",
+                last_region: None,
+                journal: None,
             }),
-            render: RenderControl::new(opts.threaded),
+            render: RenderControl::new(opts.threaded, opts.threads),
         }
     }
 
@@ -256,6 +318,7 @@ impl Engine {
         }
         let camera_only = matches!(name.as_str(), "camera.set" | "camera.set_active");
         let out = st.editor.dispatch(&name, args)?;
+        st.note(&out);
         Ok(self.changed(&mut st, &out, camera_only))
     }
 
@@ -265,6 +328,37 @@ impl Engine {
         self.install(&mut st, doc, path, Project::default());
     }
 
+    /// Starts (or with `None` stops and deletes) the crash journal: one fsh-format session directory under `root`
+    /// recording every history change, listed by `file.recover_list` after a crash. Returns the session directory.
+    pub fn set_journal_root(&self, root: Option<PathBuf>) -> Result<Option<PathBuf>> {
+        let mut st = lock(&self.state);
+        if let Some(j) = st.journal.take() {
+            j.close();
+        }
+        let Some(root) = root else { return Ok(None) };
+        let j = CrashJournal::start(root, &st.editor, &st.kept.textures, st.path.as_deref());
+        if let Some(e) = j.error() {
+            return Err(EngineError::File(format!("the crash journal could not start: {e}")));
+        }
+        let dir = j.dir().map(Path::to_path_buf);
+        st.journal = Some(j);
+        Ok(dir)
+    }
+
+    /// The session's change counters: `revision` (moves on every change, selection and camera included) and
+    /// `content_revision` (moves on document changes other than camera moves, and on every document load). Both only
+    /// grow. Transports put them in each reply's `meta` so a client notices changes made by other clients.
+    pub fn revisions(&self) -> (u64, u64) {
+        let st = lock(&self.state);
+        (st.revision, st.content)
+    }
+
+    /// `revisions` as the `meta` object of a reply envelope.
+    pub fn reply_meta(&self) -> Value {
+        let (revision, content) = self.revisions();
+        json!({"revision": revision, "content_revision": content})
+    }
+
     /// A copy of the current document.
     pub fn document(&self) -> Document {
         lock(&self.state).editor.document().clone()
@@ -272,16 +366,29 @@ impl Engine {
 
     fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
         st.revision += 1;
+        if !camera_only {
+            st.content += 1;
+        }
+        st.last_reset = "none";
+        st.last_region = None;
         let warnings = self.refresh_render(st, out.level, camera_only);
         let mut reply = json!({
             "ok": true,
             "name": out.name,
             "change": level_str(out.level),
+            "reset": st.last_reset,
             "created": ids_json(&out.created),
             "merged": out.merged,
             "revision": st.revision,
             "dirty": st.editor.history().is_dirty(),
         });
+        if let Some(RegionReset::Region { rect, cleared, total }) = st.last_region {
+            reply["region"] = json!({
+                "rect": rect.map(|r| json!([r.x0, r.y0, r.x1, r.y1])).unwrap_or(Value::Null),
+                "cleared": cleared,
+                "total": total,
+            });
+        }
         if !warnings.is_empty() {
             reply["warnings"] = json!(warnings);
         }
@@ -351,15 +458,40 @@ impl Engine {
         }
     }
 
+    fn build_env(st: &mut State, warnings: &mut Vec<String>) -> (String, Option<EnvImage>) {
+        let want = Self::hdri_path(st.editor.document());
+        let key = want.clone().unwrap_or_default();
+        st.renderer_env = Some(key.clone());
+        (key, want.and_then(|p| Self::cached_env(st, &p, warnings)))
+    }
+
+    fn request_renderer(&self, st: &mut State, warnings: &mut Vec<String>) {
+        let snap = Self::view_snapshot(st);
+        let (key, env) = Self::build_env(st, warnings);
+        self.render.request(Build::new(&st.device, snap, env, key));
+    }
+
+    fn update_request(&self, st: &mut State, warnings: &mut Vec<String>) -> bool {
+        let snap = Self::view_snapshot(st);
+        let env = Self::env_image(st, warnings);
+        self.render.update_request(snap, env)
+    }
+
     fn refresh_render(&self, st: &mut State, level: ChangeLevel, camera_only: bool) -> Vec<String> {
         let mut warnings = Vec::new();
         st.png_cache = None;
+        if level != ChangeLevel::None && self.render.building() && self.update_request(st, &mut warnings) {
+            st.last_reset = "full";
+            self.render.set_target(Self::target(st));
+            return warnings;
+        }
         if !self.render.has_renderer() {
             return warnings;
         }
         match level {
             ChangeLevel::None => {}
             ChangeLevel::Display => {
+                st.last_reset = "display";
                 let style = *st.editor.document().image_style();
                 let mut held = self.render.hold();
                 if let Some(r) = held.renderer() {
@@ -367,7 +499,23 @@ impl Engine {
                 }
                 held.redevelop();
             }
-            ChangeLevel::Region | ChangeLevel::Full => {
+            ChangeLevel::Region => {
+                let snap = Self::view_snapshot(st);
+                let mut held = self.render.hold();
+                let reset = match held.renderer().map(|r| r.update_region(&snap)) {
+                    Some(Ok(r)) => r,
+                    Some(Err(e)) => {
+                        warnings.push(format!("the renderer kept the previous scene: {e}"));
+                        RegionReset::Full
+                    }
+                    None => RegionReset::Full,
+                };
+                st.last_reset = if matches!(reset, RegionReset::Full) { "full" } else { "region" };
+                st.last_region = Some(reset);
+                held.restarted();
+            }
+            ChangeLevel::Full => {
+                st.last_reset = "full";
                 let snap = Self::view_snapshot(st);
                 let mut held = self.render.hold();
                 if camera_only {
@@ -382,23 +530,51 @@ impl Engine {
                         }
                     }
                 }
-                held.restarted();
+                held.restarted_full();
             }
+        }
+        if level != ChangeLevel::Display && !camera_only {
+            self.return_to_gpu(st, &mut warnings);
         }
         self.render.set_target(Self::target(st));
         warnings
     }
 
+    /// When a GPU is selected but the CPU draws because the GPU refused an earlier scene, and the scene now passes the
+    /// refusal check, asks the render thread for the GPU again. Failed devices stay on the CPU.
+    fn return_to_gpu(&self, st: &mut State, warnings: &mut Vec<String>) {
+        if st.device == device::CPU || self.render.building() || self.render.failed().contains_key(&st.device) {
+            return;
+        }
+        if self.render.engine().is_none_or(|(d, _)| d == st.device) {
+            return;
+        }
+        if device::refusal(&st.device, &Self::view_snapshot(st)).is_none() {
+            self.request_renderer(st, warnings);
+        }
+    }
+
     fn install(&self, st: &mut State, doc: Document, path: Option<PathBuf>, kept: Project) {
-        st.editor.replace_document(doc);
-        st.editor.history_mut().mark_saved();
+        let mut editor = Editor::new(doc);
+        editor.history_mut().mark_saved();
+        self.install_editor(st, editor, path, kept);
+    }
+
+    fn install_editor(&self, st: &mut State, editor: Editor, path: Option<PathBuf>, kept: Project) {
+        st.editor = editor;
         st.path = path;
         st.kept = Project { document: Document::default(), ..kept };
+        if let Some(j) = st.journal.as_mut() {
+            j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+        }
         st.revision += 1;
+        st.content += 1;
         st.png_cache = None;
         st.renderer_env = None;
-        if self.render.has_renderer() {
-            let mut w = Vec::new();
+        let mut w = Vec::new();
+        if self.render.building() && self.update_request(st, &mut w) {
+            self.render.set_target(Self::target(st));
+        } else if self.render.has_renderer() {
             let snap = Self::view_snapshot(st);
             let mut held = self.render.hold();
             Self::sync_env(st, &mut held, &mut w);
@@ -407,7 +583,7 @@ impl Engine {
                     held.set(None);
                 }
             }
-            held.restarted();
+            held.restarted_full();
             drop(held);
             self.render.set_target(Self::target(st));
         }
@@ -426,7 +602,9 @@ impl Engine {
             "app.catalogue" => Ok(catalogue_value()),
             "scene.summary" => {
                 let path = st.path.as_ref().map(|p| p.to_string_lossy().into_owned());
-                Ok(summary(&st.editor, &DocInfo { path: path.as_deref(), revision: st.revision }))
+                let mut v = summary(&st.editor, &DocInfo { path: path.as_deref(), revision: st.revision });
+                v["content_revision"] = json!(st.content);
+                Ok(v)
             }
             "selection.set" => {
                 let ids: Vec<NodeId> = match args.get("ids") {
@@ -458,27 +636,34 @@ impl Engine {
             }
             "history.undo" => {
                 let out = st.editor.undo()?;
+                st.note(&out);
                 Ok(self.changed(st, &out, false))
             }
             "history.redo" => {
                 let out = st.editor.redo()?;
+                st.note(&out);
                 Ok(self.changed(st, &out, false))
             }
             "history.abandon_group" => {
                 let out = st.editor.abandon_group()?;
+                st.note(&out);
                 Ok(self.changed(st, &out, false))
             }
             "history.begin_group" => {
-                st.editor.begin_group(get_str(args, "label").unwrap_or("Group"));
+                let label = get_str(args, "label").unwrap_or("Group");
+                st.editor.begin_group(label);
+                st.note_begin(label);
                 Ok(json!({"ok": true, "change": "none", "group_depth": st.editor.history().group_depth()}))
             }
             "history.end_group" => {
                 st.editor.end_group()?;
+                st.note_end();
                 st.revision += 1;
                 Ok(json!({"ok": true, "change": "none", "group_depth": st.editor.history().group_depth(), "revision": st.revision}))
             }
             "history.barrier" => {
                 st.editor.barrier();
+                st.note_barrier();
                 Ok(json!({"ok": true, "change": "none"}))
             }
             "camera.frame" => {
@@ -486,6 +671,7 @@ impl Engine {
                 let values = frame_values(st.editor.document(), margin)?;
                 let index = st.editor.document().active_camera_index();
                 let out = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                st.note(&out);
                 Ok(self.changed(st, &out, true))
             }
             "file.new" => {
@@ -539,6 +725,11 @@ impl Engine {
                 st.kept.preview_png = project.preview_png;
                 st.editor.history_mut().mark_saved();
                 st.path = Some(path.clone());
+                if st.editor.history().group_depth() == 0 {
+                    if let Some(j) = st.journal.as_mut() {
+                        j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+                    }
+                }
                 st.revision += 1;
                 Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "bytes": bytes.len(), "revision": st.revision}))
             }
@@ -574,6 +765,16 @@ impl Engine {
                 write_file(&path, &bytes)?;
                 Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "meshes": raw.meshes.len(), "nodes": raw.nodes.len(), "bytes": bytes.len()}))
             }
+            "file.snapshot" => {
+                let project = Project {
+                    document: st.editor.document().clone(),
+                    textures: st.kept.textures.clone(),
+                    preview_png: None,
+                    preserved: st.kept.preserved.clone(),
+                };
+                let bytes = fsh_format::save_bytes(&project, &SaveOptions::default())?;
+                Ok(json!({"ok": true, "change": "none", "fshot_b64": base64(&bytes), "bytes": bytes.len(), "revision": st.revision, "content_revision": st.content}))
+            }
             "render.start" => self.render_start(st, args),
             "render.status" => {
                 self.render.pump();
@@ -600,6 +801,142 @@ impl Engine {
                 let report = self.still_locked(st, &opts, &mut |_, _| {})?;
                 Ok(still_json(&report))
             }
+            "view.bounds" => {
+                let nodes = view::node_list(st.editor.document(), args)?;
+                let snap = st.editor.snapshot();
+                let b = view::bounds(st.editor.document(), &snap, nodes.as_deref())?;
+                Ok(view::bounds_json(&b))
+            }
+            "file.recover_list" => {
+                let Some(j) = st.journal.as_ref() else {
+                    return Ok(json!({"sessions": [], "journal": null, "note": "this engine session keeps no crash journal"}));
+                };
+                let found = fsh_format::recover(j.root())?;
+                let sessions: Vec<Value> = found
+                    .iter()
+                    .map(|s| {
+                        json!({
+                            "session": s.id, "project": s.project, "app_version": s.app_version,
+                            "started_ms": s.started_ms, "modified_ms": s.modified_ms, "commands": s.commands,
+                            "journal_error": s.journal_error,
+                        })
+                    })
+                    .collect();
+                let own = j.dir().map(|d| d.to_string_lossy().into_owned());
+                Ok(json!({"sessions": sessions, "journal": {"root": j.root().to_string_lossy(), "session": own, "error": j.error()}}))
+            }
+            "file.recover" => {
+                let id = get_str(args, "session").ok_or_else(|| EngineError::args("file.recover needs session (an id from file.recover_list)"))?;
+                let root = st.journal.as_ref().map(|j| j.root().to_path_buf()).ok_or_else(|| EngineError::state("this engine session keeps no crash journal"))?;
+                let found = fsh_format::recover(&root)?;
+                let crashed = found.into_iter().find(|s| s.id == id).ok_or_else(|| EngineError::state(format!("no recoverable session \"{id}\"")))?;
+                let rec = crashed.recover()?;
+                let strategy = match &rec.strategy {
+                    fsh_format::RecoveryStrategy::Journal { entries } => json!({"kind": "journal", "entries": entries}),
+                    fsh_format::RecoveryStrategy::SnapshotAndJournal { slot, entries } => json!({"kind": "snapshot_and_journal", "slot": slot, "entries": entries}),
+                    fsh_format::RecoveryStrategy::Snapshot { slot } => json!({"kind": "snapshot", "slot": slot}),
+                };
+                let path = crashed.project.clone().map(PathBuf::from);
+                let kept = Project { textures: rec.textures, ..Project::default() };
+                let commands = crashed.commands;
+                self.install_editor(st, rec.editor, path, kept);
+                self.render.clear_frame();
+                let discarded = crashed.discard().is_ok();
+                Ok(json!({
+                    "ok": true, "change": "full", "session": id, "strategy": strategy, "notes": rec.notes,
+                    "commands": commands, "discarded": discarded, "title": st.editor.document().info().name,
+                    "dirty": st.editor.history().is_dirty(), "undo_depth": st.editor.history().depth(), "revision": st.revision,
+                }))
+            }
+            "render.interaction" => {
+                let active = get_bool(args, "active").ok_or_else(|| EngineError::args("render.interaction needs active (true or false)"))?;
+                self.render.set_interaction(active);
+                Ok(self.status(st))
+            }
+            "render.viewport" => {
+                let quality = match get_str(args, "quality") {
+                    None => None,
+                    Some("smooth") => Some(0.016),
+                    Some("balanced") => Some(crate::render::DEFAULT_BUDGET),
+                    Some("sharp") => Some(0.066),
+                    Some(other) => return Err(EngineError::args(format!("unknown quality \"{other}\" (smooth, balanced or sharp)"))),
+                };
+                let budget = get_f32(args, "budget_ms")?.map(|ms| ms as f64 / 1000.0).or(quality);
+                self.render.set_viewport(budget, get_bool(args, "adaptive"));
+                Ok(self.status(st))
+            }
+            "render.region" => {
+                let rect = if get_bool(args, "clear").unwrap_or(false) {
+                    None
+                } else {
+                    let need = |k: &str| {
+                        get_f32(args, k)?
+                            .filter(|v| v.is_finite())
+                            .ok_or_else(|| EngineError::args(format!("render.region needs {k} (a fraction of the image), or clear: true")))
+                    };
+                    let (x, y) = (need("x")?.clamp(0.0, 1.0), need("y")?.clamp(0.0, 1.0));
+                    let (w, h) = (need("width")?.clamp(0.0, 1.0 - x), need("height")?.clamp(0.0, 1.0 - y));
+                    if w <= 0.0 || h <= 0.0 {
+                        return Err(EngineError::args("render.region needs a width and height above 0"));
+                    }
+                    Some([x, y, w, h])
+                };
+                let note = self.render.set_region(rect);
+                st.png_cache = None;
+                let mut v = self.status(st);
+                v["ok"] = json!(true);
+                v["change"] = json!("none");
+                v["applied"] = json!(rect.is_none() || note.is_none());
+                Ok(v)
+            }
+            "render.devices" => {
+                let list: Vec<Value> = device::devices(st.threads, &self.render.failed()).iter().map(device::DeviceInfo::json).collect();
+                let active = self.render.engine().map(|(d, _)| d).unwrap_or_else(|| st.device.clone());
+                Ok(json!({"devices": list, "current": st.device, "active": active}))
+            }
+            "render.set_device" => {
+                let id = get_str(args, "id").ok_or_else(|| EngineError::args("render.set_device needs id"))?.to_string();
+                self.set_device(st, &id)
+            }
+            "scene.meshes" => {
+                let State { editor, mesh_view, .. } = st;
+                Ok(mesh_view.listing(editor))
+            }
+            "scene.mesh_data" => {
+                let key = args.get("key").and_then(key_of).ok_or_else(|| EngineError::args("scene.mesh_data needs key"))?;
+                crate::meshes::mesh_data(st.editor.document(), key)
+            }
+            "view.pick" => {
+                let need = |k: &str| get_f32(args, k)?.ok_or_else(|| EngineError::args(format!("view.pick needs {k}")));
+                let (x, y, w, h) = (need("x")?, need("y")?, need("width")?, need("height")?);
+                let snap = st.editor.snapshot();
+                let State { editor, picks, .. } = st;
+                view::pick(editor.document(), &snap, picks, x, y, w, h)
+            }
+            "view.frame" => {
+                let fill = get_f32(args, "fill")?.unwrap_or(0.8);
+                let doc = st.editor.document();
+                let nodes = view::node_list(doc, args)?;
+                let snap = st.editor.snapshot();
+                let b = view::bounds(doc, &snap, nodes.as_deref())?;
+                let aspect = match (get_f32(args, "width")?, get_f32(args, "height")?) {
+                    (Some(w), Some(h)) if w >= 1.0 && h >= 1.0 => w / h,
+                    _ => doc.render_settings().aspect(),
+                };
+                let values = view::frame_values(doc.active_camera(), &b, fill, aspect);
+                let index = doc.active_camera_index();
+                st.editor.barrier();
+                st.note_barrier();
+                let out = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                st.note(&out);
+                st.editor.barrier();
+                st.note_barrier();
+                let mut reply = self.changed(st, &out, true);
+                reply["name"] = json!("view.frame");
+                reply["camera"] = serde_json::to_value(st.editor.document().active_camera()).unwrap_or(Value::Null);
+                reply["bounds"] = view::bounds_json(&b);
+                Ok(reply)
+            }
             other => Err(EngineError::UnknownCommand(other.to_string())),
         }
     }
@@ -613,8 +950,10 @@ impl Engine {
         let (cmd, report) = fsh_io::import_file(path, st.editor.document(), &clean, &import, &Watch::new())?;
         let label = format!("Import {}", get_str(args, "name").map(str::to_string).unwrap_or_else(|| title_from(path)));
         st.editor.begin_group(&label);
+        st.note_begin(&label);
         let result = (|| -> Result<Outcome> {
             let out = st.editor.execute(cmd)?;
+            st.note(&out);
             if let Some(name) = get_str(args, "name").filter(|n| !n.is_empty()) {
                 let stem = title_from(Path::new(name));
                 let roots: Vec<u64> = out
@@ -624,13 +963,15 @@ impl Engine {
                     .filter(|k| st.editor.document().node(NodeId::from_raw(*k)).is_some_and(|n| n.parent.is_none() && n.name == title_from(path)))
                     .collect();
                 for r in roots {
-                    st.editor.dispatch("scene.rename", json!({"id": r, "name": stem}))?;
+                    let renamed = st.editor.dispatch("scene.rename", json!({"id": r, "name": stem}))?;
+                    st.note(&renamed);
                 }
             }
             if frame.unwrap_or(was_empty) {
                 if let Ok(values) = frame_values(st.editor.document(), 1.15) {
                     let index = st.editor.document().active_camera_index();
-                    st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                    let framed = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
+                    st.note(&framed);
                 }
             }
             Ok(out)
@@ -638,10 +979,13 @@ impl Engine {
         let out = match result {
             Ok(o) => {
                 st.editor.end_group()?;
+                st.note_end();
                 o
             }
             Err(e) => {
-                let _ = st.editor.abandon_group();
+                if let Ok(back) = st.editor.abandon_group() {
+                    st.note(&back);
+                }
                 return Err(e);
             }
         };
@@ -675,21 +1019,15 @@ impl Engine {
         let changed = view != st.view;
         st.view = view;
         let mut warnings = Vec::new();
-        if !self.render.has_renderer() {
-            let snap = Self::view_snapshot(st);
-            let r = Renderer::with_threads(snap, st.threads)?;
-            let mut held = self.render.hold();
-            held.set(Some(r));
-            st.renderer_env = None;
-            Self::sync_env(st, &mut held, &mut warnings);
-            held.restarted();
-        } else if changed {
+        if !self.render.active() {
+            self.request_renderer(st, &mut warnings);
+        } else if changed && !(self.render.building() && self.update_request(st, &mut warnings)) {
             let snap = Self::view_snapshot(st);
             let mut held = self.render.hold();
             if let Some(r) = held.renderer() {
                 r.set_snapshot(snap)?;
             }
-            held.restarted();
+            held.restarted_full();
         }
         self.render.start(Self::target(st));
         st.png_cache = None;
@@ -698,6 +1036,59 @@ impl Engine {
             s["warnings"] = json!(warnings);
         }
         Ok(s)
+    }
+
+    fn device_info(&self, st: &State, id: &str) -> device::DeviceInfo {
+        let all = device::devices(st.threads, &self.render.failed());
+        all.iter().find(|d| d.id == id).cloned().unwrap_or_else(|| device::cpu_device(st.threads))
+    }
+
+    /// Resolves a device id as `render.set_device` and `render.still` take it: the device to select, and the note
+    /// when the CPU must render instead.
+    fn resolve_device(&self, st: &State, id: &str) -> Result<(String, Option<String>)> {
+        let failed = self.render.failed();
+        let all = device::devices(st.threads, &failed);
+        let wanted = if id == "gpu" { device::preferred_gpu(&failed) } else { Some(id.to_string()) };
+        Ok(match wanted.as_deref().and_then(|w| all.iter().find(|d| d.id == w)) {
+            Some(d) if d.available => (d.id.clone(), None),
+            Some(d) => (device::CPU.to_string(), Some(device::fallback_note(&d.id, d.reason.as_deref().unwrap_or("it is not available")))),
+            None if id == "gpu" => (device::CPU.to_string(), Some(device::NO_GPU.to_string())),
+            None if id.starts_with("gpu:") => (device::CPU.to_string(), Some(device::fallback_note(id, "there is no such adapter"))),
+            None => {
+                let ids: Vec<&str> = all.iter().map(|d| d.id.as_str()).collect();
+                return Err(EngineError::args(format!("unknown device \"{id}\" (this machine offers {}, or gpu for the best)", ids.join(", "))));
+            }
+        })
+    }
+
+    fn set_device(&self, st: &mut State, id: &str) -> Result<Value> {
+        let (chosen, mut note) = self.resolve_device(st, id)?;
+        let snap = Self::view_snapshot(st);
+        if chosen != device::CPU {
+            if let Some(why) = device::refusal(&chosen, &snap) {
+                note = Some(device::fallback_note(&chosen, &format!("the GPU engine refuses this scene: {why}")));
+            }
+        }
+        let switched = chosen != st.device;
+        st.device = chosen.clone();
+        let mut warnings = Vec::new();
+        if switched && self.render.active() {
+            self.request_renderer(st, &mut warnings);
+            st.png_cache = None;
+        }
+        let effective = if note.is_some() { device::CPU.to_string() } else { chosen.clone() };
+        let info = self.device_info(st, &effective);
+        let mut reply = json!({
+            "ok": true, "change": if switched { "full" } else { "none" }, "device": info.id, "backend": info.backend,
+            "name": info.name, "selected": chosen, "requested": id, "pending": self.render.building(),
+        });
+        if let Some(n) = note {
+            reply["note"] = json!(n);
+        }
+        if !warnings.is_empty() {
+            reply["warnings"] = json!(warnings);
+        }
+        Ok(reply)
     }
 
     fn status(&self, st: &State) -> Value {
@@ -712,10 +1103,41 @@ impl Engine {
             "height": s.height,
             "revision": st.revision,
         });
+        let (device, backend) = self.render.engine().unwrap_or_else(|| {
+            let id = self.render.requested_device().unwrap_or_else(|| st.device.clone());
+            let info = self.device_info(st, &id);
+            (info.id, info.backend)
+        });
+        v["device"] = json!(device);
+        v["backend"] = json!(backend);
+        v["selected"] = json!(st.device);
+        v["preparing"] = json!(s.preparing);
+        v["job"] = json!(s.job);
+        v["regime"] = json!(s.regime());
+        v["resolution_scale"] = crate::util::num(s.scale);
+        v["budget_ms"] = json!((s.budget * 1000.0).round());
+        v["adaptive"] = json!(s.adaptive);
         if let Some(l) = s.live {
             v["rays"] = json!(l.rays);
             v["seconds"] = json!(l.seconds);
             v["passes"] = json!(l.passes);
+            v["min_samples"] = json!(l.min_samples);
+            v["max_samples"] = json!(l.max_samples);
+            v["converged_fraction"] = crate::util::num(l.converged);
+        }
+        let (region, region_note) = self.render.region();
+        v["region"] = match region {
+            Some([x, y, w, h]) => json!({
+                "x": crate::util::num(x), "y": crate::util::num(y), "width": crate::util::num(w), "height": crate::util::num(h),
+                "active": region_note.is_none(),
+            }),
+            None => Value::Null,
+        };
+        if let Some(n) = region_note.filter(|_| region.is_some()) {
+            v["region_note"] = json!(n);
+        }
+        if let Some(n) = self.render.note() {
+            v["note"] = json!(n);
         }
         if let Some(e) = self.render.error() {
             v["error"] = json!(e);
@@ -725,18 +1147,20 @@ impl Engine {
 
     fn frame(&self, st: &mut State, denoise: bool) -> Result<Value> {
         self.render.pump();
+        let job = self.render.job();
+        let none = json!({"png_base64": null, "width": 0, "height": 0, "samples": 0, "denoised": false, "job": job});
+        let Some(f) = self.render.frame() else {
+            return Ok(none);
+        };
         if denoise {
             return match self.render.denoised()? {
                 Some((img, samples)) => {
                     let png = fsh_io::write_png_rgba8(img.width, img.height, &img.rgba8)?;
-                    Ok(json!({"png_base64": base64(&png), "width": img.width, "height": img.height, "samples": samples, "denoised": true}))
+                    Ok(json!({"png_base64": base64(&png), "width": img.width, "height": img.height, "samples": samples, "denoised": true, "job": job}))
                 }
-                None => Ok(json!({"png_base64": null, "width": 0, "height": 0, "samples": 0, "denoised": false})),
+                None => Ok(none),
             };
         }
-        let Some(f) = self.render.frame() else {
-            return Ok(json!({"png_base64": null, "width": 0, "height": 0, "samples": 0, "denoised": false}));
-        };
         let encoded = match &st.png_cache {
             Some((serial, s)) if *serial == f.serial => Arc::clone(s),
             _ => {
@@ -746,7 +1170,7 @@ impl Engine {
                 s
             }
         };
-        Ok(json!({"png_base64": encoded.as_str(), "width": f.image.width, "height": f.image.height, "samples": f.samples, "denoised": false, "serial": f.serial}))
+        Ok(json!({"png_base64": encoded.as_str(), "width": f.image.width, "height": f.image.height, "samples": f.samples, "denoised": false, "serial": f.serial, "job": f.job}))
     }
 
     /// Renders the document to a file and waits; `progress(done, target)` is called after every pass.
@@ -782,39 +1206,107 @@ impl Engine {
         let threads = opts.threads.unwrap_or(st.threads);
         let mut warnings = Vec::new();
         let env = Self::hdri_path(doc).and_then(|p| Self::cached_env(st, &p, &mut warnings));
-        let _quiet = self.render.hold();
-        let t0 = Instant::now();
-        let mut r = Renderer::with_threads(Arc::new(snap), threads)?;
-        if env.is_some() {
-            r.set_environment_image(env);
-        }
-        let build_seconds = t0.elapsed().as_secs_f64();
-        let never = AtomicBool::new(false);
-        let mut rays = 0u64;
-        let t1 = Instant::now();
-        while r.stats().samples < target {
-            let done = r.stats().samples;
-            let n = (target - done).min(if done < 4 { 1 } else { 8 });
-            rays += r.render_pass(n, &never).rays;
-            progress(r.stats().samples, target);
-        }
-        let seconds = t1.elapsed().as_secs_f64();
-        let image = r.develop(denoise.then_some(1.0));
-        let bytes = encode_image(&image, format)?;
+        let job = StillJob { device: st.device.clone(), snapshot: Arc::new(snap), env, threads, target, denoise };
+        let out = if self.render.threaded() {
+            let (tx, rx) = mpsc::channel::<StillMessage>();
+            self.render.on_render_thread(move |failed| {
+                let step = tx.clone();
+                let result = job.run(failed, &mut |d, t| {
+                    let _ = step.send(StillMessage::Progress(d, t));
+                });
+                let _ = tx.send(StillMessage::Done(Box::new(result)));
+            });
+            loop {
+                match rx.recv() {
+                    Ok(StillMessage::Progress(d, t)) => progress(d, t),
+                    Ok(StillMessage::Done(r)) => break *r,
+                    Err(_) => break Err(EngineError::state("the render thread stopped during the still render")),
+                }
+            }
+        } else {
+            self.render.with_failed(|failed| job.run(failed, progress))
+        }?;
+        let bytes = encode_image(&out.image, format)?;
         write_file(&opts.path, &bytes)?;
         Ok(StillReport {
             path: opts.path.clone(),
             format,
-            width: image.width,
-            height: image.height,
-            samples: r.stats().samples,
-            rays,
-            seconds,
-            build_seconds,
+            width: out.image.width,
+            height: out.image.height,
+            samples: out.samples,
+            rays: out.rays,
+            seconds: out.seconds,
+            build_seconds: out.build_seconds,
             denoised: denoise,
             bytes: bytes.len(),
             warnings,
+            device: out.device,
+            backend: out.backend,
+            note: out.note,
         })
+    }
+}
+
+enum StillMessage {
+    Progress(u32, u32),
+    Done(Box<Result<StillOut>>),
+}
+
+struct StillOut {
+    image: Image,
+    samples: u32,
+    rays: u64,
+    seconds: f64,
+    build_seconds: f64,
+    device: String,
+    backend: String,
+    note: Option<String>,
+}
+
+/// One blocking still render, run where renderers are made: the render thread, or the only thread.
+struct StillJob {
+    device: String,
+    snapshot: Arc<RenderSnapshot>,
+    env: Option<EnvImage>,
+    threads: usize,
+    target: u32,
+    denoise: bool,
+}
+
+impl StillJob {
+    fn passes(&self, r: &mut dyn PreviewRenderer, progress: &mut dyn FnMut(u32, u32)) -> Result<(Image, u32, u64, f64)> {
+        let never = AtomicBool::new(false);
+        let mut rays = 0u64;
+        let t1 = Moment::now();
+        while r.stats().samples < self.target {
+            let done = r.stats().samples;
+            let n = (self.target - done).min(if done < 4 { 1 } else { 8 });
+            rays += r.render_pass(n, &never)?.rays;
+            progress(r.stats().samples, self.target);
+        }
+        let seconds = t1.elapsed().as_secs_f64();
+        let image = r.develop(self.denoise.then_some(1.0))?;
+        Ok((image, r.stats().samples, rays.max(r.stats().rays), seconds))
+    }
+
+    fn run(self, failed: &mut device::Failed, progress: &mut dyn FnMut(u32, u32)) -> Result<StillOut> {
+        let t0 = Moment::now();
+        let opened = device::open(&self.device, Arc::clone(&self.snapshot), self.env.clone(), self.threads, failed)?;
+        let mut note = opened.note;
+        let mut r = opened.renderer;
+        let mut build_seconds = t0.elapsed().as_secs_f64();
+        let (image, samples, rays, seconds) = match self.passes(r.as_mut(), progress) {
+            Ok(done) => done,
+            Err(e) if r.device() != device::CPU => {
+                note = Some(device::failure_note(r.device(), &e, failed));
+                let t0 = Moment::now();
+                r = device::cpu(Arc::clone(&self.snapshot), self.env.clone(), self.threads)?;
+                build_seconds += t0.elapsed().as_secs_f64();
+                self.passes(r.as_mut(), progress)?
+            }
+            Err(e) => return Err(e),
+        };
+        Ok(StillOut { image, samples, rays, seconds, build_seconds, device: r.device().to_string(), backend: r.backend().to_string(), note })
     }
 }
 
@@ -834,6 +1326,9 @@ pub fn still_json(r: &StillReport) -> Value {
         "denoised": r.denoised,
         "bytes": r.bytes,
         "warnings": r.warnings,
+        "device": r.device,
+        "backend": r.backend,
+        "note": r.note,
     })
 }
 

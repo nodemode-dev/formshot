@@ -2,6 +2,65 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. FormShot has not been released; these versions exist in the repository only.
 
+## 0.4.0 · 2026-12-02
+
+The viewport is live: you can see the scene in four modes, pick and move parts in it, and keep a path-traced picture refining while you work.
+
+### Added
+
+- The viewport has four shading modes: Rendered, Material preview, Solid and Wireframe. The last three are drawn in the window itself, so they answer at once, with a soft contact shadow under the model.
+- Click a part in the viewport to select it; Shift adds, Ctrl toggles, Ctrl+Shift removes, and Alt or a double click selects the whole group. Shift or Ctrl with a drag selects every visible part inside a box.
+- Selected parts are outlined in every mode, over the path-traced picture too.
+- A gizmo moves, rotates and scales the selection (Q, W, E and R), in world or local axes. Hold Ctrl to snap to the grid, to 15 degrees or to steps of 0.1. A drag is one undo step, even with several parts selected.
+- Lights and cameras are drawn as outlines in the viewport, from their real shape, size and field of view.
+- Navigation presets for mouse, trackpad and touch: orbit, pan, dolly, zoom, focal length on Alt and the wheel, and dolly toward the cursor.
+- F frames the selection, Shift+F frames everything, Home resets the camera, Alt+Mod+1 to 6 look from the front, back, left, right, top and bottom, and O shows the rule-of-thirds guide (centre and safe-area guides too).
+- While you move the camera the path tracer renders fast, lower-resolution passes, then climbs back to full resolution and keeps refining once you stop.
+- The viewport chip says whether the picture is moving, refining or settled, how far it has converged, which device is drawing it, and, when the window is not drawing the path tracer itself, why.
+- The viewport's island menu chooses the render device, the viewport quality (smooth, balanced or sharp) and adaptive sampling for the session, with a link to Preferences > Rendering for the saved choice.
+- Region render on the graphics card: `render.region` (and Render Region in the viewport's menu, then a dragged rectangle) limits the GPU path tracer's passes and its sample counts to part of the image, while the rest keeps its samples. On the processor the engine answers that regions are not supported on that device yet and renders the whole picture.
+- `render.status` and `render.frame` carry a job number that moves whenever the picture restarts from nothing, and `render.frame` gives no picture until the new job has one, so the viewport never shows the previous camera's picture as the new one.
+- Every reply of `formshot-engine dispatch` carries the document's revision and content revision (`meta`), and the service forwards them on `/api/engine/dispatch` as the `X-Formshot-Meta` header.
+- Switching adaptive sampling on the graphics card no longer recompiles the path-tracing kernel, so the first switch no longer stalls the picture for several seconds.
+- The path tracer can run inside the window through WebAssembly and WebGPU, built with `./formshot engine wasm`. If it does not start within 45 seconds, or its graphics device is lost, the window switches to the engine's streamed frames and says why, and remembers the reason for that tab.
+- The window's engine loads an exact copy of the open project from the service and follows its changes.
+- After a crash, `file.recover_list` lists the sessions the engine kept a journal for, and `file.recover` brings one back with its undo history, from the palette, MCP or the command line.
+- Agents and the command line can pick a part under a point (`view.pick`), frame parts (`view.frame`), read the scene's size (`view.bounds`) and list its meshes (`scene.meshes`); the engine catalogue now has 88 commands.
+
+### Checked
+
+- The viewport ran in headless Chrome against the real engine: all four modes, picking, box selection, outlines, gizmo moves, rotations with snapping and undo, light and camera outlines, framing and views, and the chip through moving, refining and settled. Under a fourfold CPU slowdown the layout shift fell to 0.00015, all of it from the top bar's Render button.
+- A killed engine was recovered with `file.recover_list` and `file.recover`, with its document and three undo steps, directly and through the service.
+- Region render ran through the engine on software Vulkan (lavapipe): the region converged on its own and the whole picture resumed after it was cleared; inside the region the pixels matched a full-image render exactly. On the processor the engine replied that regions are not supported there. The Render Region drag in the window has not been run against an engine that has the command.
+- Job numbers ran on the processor and on software Vulkan: after a restart, status and frame reported the new job with no samples and no picture until its first pass. Revisions were read from the engine and through the service.
+- The path tracer in the window has not drawn a frame anywhere yet. The software WebGPU available for testing (SwiftShader in headless Chromium) runs out of memory compiling the path-tracing kernel, so the start-up guard fell back to streamed frames, as designed. No browser with a real graphics card was tried, so streamed frames are what runs, unless a real GPU proves otherwise.
+- Not run: the Tauri desktop build, Safari and Firefox, and trackpad, touch and Safari gestures, whose code paths were written but not exercised.
+
+## 0.3.0 · 2026-12-02
+
+FormShot can render on the graphics card, and the picture matches the one the processor makes.
+
+### Added
+
+- A path tracer that runs on the graphics card through Vulkan, Metal, Direct3D 12 and OpenGL, tracing rays with FormShot's own BVH traversal.
+- On graphics cards that offer hardware ray queries, the GPU path tracer uses them to trace rays.
+- The GPU path tracer renders everything the CPU engine renders (lights, sun, sky, studio sweep, environment images, materials, shadow catcher, depth of field and filters) and gives the same picture.
+- Preferences > Rendering lists the processor and the graphics cards, and lets you choose which one renders; a device that cannot render shows why.
+- `./formshot cli render` takes `--device cpu`, `gpu` or `gpu:<n>` and prints which device drew the picture.
+- `./formshot cli devices` lists the render devices, with whether each can render and whether it offers ray queries.
+- `./formshot cli bench` measures how many samples per second each device renders.
+- When the graphics card cannot render a scene, or fails while rendering, the render moves to the processor and shows a note saying why.
+- Adaptive sampling: pixels that are already clean stop taking samples so the noisy ones get them, with a switch in Preferences > Rendering.
+- While you move the camera the viewport renders at a reduced resolution and returns to full size when you stop; Viewport quality (smooth, balanced or sharp) in Preferences > Rendering sets how far it goes down.
+- Changing a material restarts only the part of the picture around the parts that use it; the rest keeps its samples.
+- Surfaces that give off light are sampled as lights, so glowing panels and bulbs light a scene with much less noise.
+- A surface that gives off light now casts shadows on the shadow-catcher floor.
+
+### Checked
+
+- GPU rendering was run only on software Vulkan and software OpenGL, with no physical graphics card. On four test scenes it matched the CPU picture within 0.00004 mean absolute difference with FormShot's own traversal, and within 0.00006 with hardware ray queries on software Vulkan.
+- Metal and Direct3D 12 were not run, and hardware ray queries have not run on a real graphics card.
+
 ## 0.2.0 · 2026-12-02
 
 FormShot can hold a scene, save it as a project and render it on the processor.

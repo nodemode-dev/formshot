@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.2.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.4.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -9,7 +9,7 @@ frontend/
   index.html                    the frame: every slot with a fixed id, pre-paint theme, accent, layout, dock and motion script
   public/splash.html            the desktop splash window's page, copied into dist/ by vite build
   vite.config.ts                host false, dev 5300 and preview 5301 strictPort, /api proxied to 127.0.0.1:8300 with ws
-  package.json, package-lock.json  version 0.2.0, the family's pinned set, no icon libraries, no three.js
+  package.json, package-lock.json  version 0.4.0, the family's pinned set, no icon libraries, no three.js
   public/formshot-logo.svg      hand-drawn mark (hexagon with lens), the favicon
   src/main.ts                   boot order: window key, language, shell, modules, translator, reveal, events
   src/version.ts                VERSION, a version site
@@ -50,7 +50,16 @@ frontend/
   src/ui/pages/*.ts             page helpers, Scene tree, Camera, Environment and Image tables
   src/ui/params.ts, number-field.ts  table-driven parameter rows and the scrub field
   src/ui/statusbar.ts, glyphs.ts
-  src/engine/types.ts, client.ts, render.ts, camera-nav.ts  engine client, render loop, orbit maths (no DOM)
+  src/engine/types.ts, client.ts, render.ts, camera-nav.ts  engine client, render loop (the streamed viewport engine), orbit maths (no DOM)
+  src/engine/viewport-engine.ts  ViewportEngine and provider registry, drawingKind, optional engines loaded by import.meta.glob
+  src/engine/scene-graph.ts, devices.ts  parents, placement and axes from the summary; device and view parsing
+  src/engine/raster/            WebGL2 raster renderer: math, gl helpers, shaders, scene data (scene.meshes, FSHM meshes)
+  src/engine/gpu/               the WebGPU viewport engine: wasm package loader, probe, service mirror, engine, provider
+  src/engine/pkg/               fsh_wasm.js and fsh_wasm_bg.wasm from ./formshot engine wasm, ignored by git, optional
+  src/ui/viewport.ts, raster-view.ts, view-state.ts, view-camera.ts, view-commands.ts  modes, canvases, engine choice, view commands
+  src/ui/navigation.ts, viewport-input.ts, picking.ts  presets, input router, pick and box select
+  src/ui/gizmo.ts, gizmo-control.ts, overlay.ts, scene-outlines.ts, hud.ts  gizmo, guides, outlines, chip text
+  src/ui/island-menu.ts, device-menu.ts, stacked.ts  island menus, the device and quality menu, stacked labels
   src/shell/commands.ts, command-palette.ts  app-level commands and the palette
   src/styles/workspace.css
 ```
@@ -67,6 +76,7 @@ frontend/
 - [The splash](#the-splash)
 - [Translations](#translations)
 - [Seams pass](#seams-pass)
+- [The live viewport](#the-live-viewport)
 
 ## The frame and the shell
 
@@ -284,3 +294,59 @@ Home's template fallback (`service` ids on each template) stays: removing it tou
 - kind: stub
 - logged: v0.2.0 · 2026-12-02
 Hand-drawn icons outside `src/shell/icons.ts`, left where they are and candidates for the shared icon module: the workspace's `part`, `group`, `cutaway`, `shading`, `frame`, `screenshot`, `star` (unused so far), the Preferences window's `interface`, `workspace`, `keyboard`, `fold`, and Home's `cloudOff` and `pin`.
+
+## The live viewport
+
+### src/engine/raster/*, src/ui/raster-view.ts · raster modes in WebGL2
+- refers-to: src/engine/raster/renderer.ts :: RasterRenderer, cameraMatrices, rayAt; src/engine/raster/scene-data.ts; src/engine/raster/gl.ts :: Program, Target; src/engine/raster/shaders.ts; src/engine/raster/math.ts; src/ui/raster-view.ts
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The entry "the window draws no scene pixels" above is superseded: the window now draws Solid, Wireframe and Material preview itself with WebGL2, and an outline overlay over the path-traced frame. Geometry comes from `scene.meshes` (instances with row-major world matrices, display colours, metalness and roughness) and `GET /api/engine/mesh/{key}` (FSHM v1 binary: 16-byte header `FSHM`, version 1, vertex count, index count, then f32 positions, f32 normals, u32 indices, little endian), falling back to `scene.mesh_data` base64 when the route answers 404 or 405; meshes are cached by key and revision and normals computed when absent. `RasterRenderer` draws into a 4x MSAA target (capped by MAX_SAMPLES) blitted to the canvas, builds one VAO per mesh once and wireframe edge buffers lazily, and redraws only on invalidation (camera, instances, selection, size, style, lines). Shaders: a camera-relative studio matte for Solid, an analytic studio light with an environment-BRDF approximation for Material preview (from the engine's metalness and roughness, else `material_params`, else nothing; the old type-name guess table is gone), a top-down contact shadow with a separable blur, the ground, and an id pass (RGBA8, index + 1, alpha marks selection) that serves picking, box selection and the selection outline. The path tracer is stopped (`render.stop`) while a raster mode shows; returning to Rendered holds the raster picture until a fresh streamed frame arrives (at most 5 s), so the old position never flashes.
+
+### src/ui/navigation.ts, viewport-input.ts, view-camera.ts, view-commands.ts · navigation, presets and framing
+- refers-to: src/ui/navigation.ts :: presets; src/ui/viewport-input.ts :: input router, regionArmed, region; src/ui/view-camera.ts :: onInteraction; src/ui/view-commands.ts; src/ui/view-state.ts
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The FormShot preset: left drag orbits, middle or right drag pans, Alt with right or middle drag dollies, the wheel zooms, Alt+wheel changes the focal length, Ctrl+wheel or pinch dollies toward the cursor; trackpad scroll orbits and Shift+scroll pans; touch orbits with one finger, pans and pinches with two. Because a plain left drag orbits in this preset, box selection is Shift or Ctrl with a left drag; presets that leave the left button free box-select with a plain drag (`view.navigation.<preset>`). Camera drags send `camera.set` at most once per animation frame, `render.interaction {active: true}` before the first and `{active: false}` then `history.barrier` at release. Commands: `view.mode {mode}` and `view.mode.render|material|solid|wireframe`, `view.frame` (F: the selection, else everything), `view.frameAll` (Shift+F), `view.resetCamera` (Home), `view.look.front|back|left|right|top|bottom` (Alt+Mod+1 to 6), `view.guides.thirds` (O), `center` and `safe`. The shell's label for `view.frame` is now "Frame Selection", so the View menu no longer shows two "Frame All" rows.
+
+### src/ui/picking.ts, gizmo.ts, gizmo-control.ts, overlay.ts, scene-outlines.ts, src/engine/scene-graph.ts · picking, selection and the gizmo
+- refers-to: src/ui/picking.ts; src/ui/gizmo.ts :: handles, placement.axes; src/ui/gizmo-control.ts :: drag, interacting; src/ui/overlay.ts; src/ui/scene-outlines.ts :: lightOutline, camera outlines; src/engine/scene-graph.ts :: SceneGraph, Placement
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+A click runs `view.pick` and falls back to the raster id buffer; Shift adds, Ctrl toggles, Ctrl+Shift removes, Alt or a double click selects at group level; box selection reads the id buffer (visible parts only). The selection outline is drawn from the id pass in every mode, over the path-traced frame too. `SceneGraph` reads local placement from the summary's `trs`, then the 16-number `transform`, then a legacy Trs object, and world placement from `world`; `Placement.axes` gives orthonormal local axes for local-space handles. Gizmo modes: universal (Q), move (W), rotate (E), scale (R), world or local space (`gizmo.space`). Drags preview locally, send `scene.set_transform` at most once per frame in order, wrap several nodes in `history.begin_group`/`end_group`, and send `history.barrier` and `render.interaction` at release; a press that does not move sends nothing. Ctrl snaps to a decade grid, 15 degrees and 0.1 scale. Light outlines come from node `shape` and `size` (spot emitter, cone and blend ring; disc; point radius; sun angular diameter; rectangle), cameras from `fov_x`, `fov_y` and `aspect`, orthographic cameras as a box; lights hidden through a parent are skipped.
+
+### src/ui/viewport.ts, hud.ts, device-menu.ts, stacked.ts, statusbar.ts, src/engine/devices.ts · the chip, the device menu and a stable frame
+- refers-to: src/ui/hud.ts :: hudTitle, regime labels; src/ui/device-menu.ts :: DeviceMenu; src/engine/devices.ts :: parseDevices, parseEngineView, qualityOf, regionArgs; src/ui/stacked.ts :: stackedHtml, showStacked; src/ui/viewport.ts
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+The state chip reads the engine that is drawing on every paint (no cached label), so after a fallback it names the streamed engine, and its tooltip says "Not drawing in the window because: {reason}". It shows the regime with the resolution scale and converged share (Moving · 60% resolution, Refining · n of 256 · 80% converged, Settled · n samples). The frame's `data-engine` follows the drawing engine and hides a stale canvas. The island's device menu lists `render.devices` (unavailable rows disabled with their reason), a quality radio (smooth, balanced, sharp), an adaptive sampling checkbox, a region row, a link to Preferences > Rendering, a header "Drawing: device · backend · engine" and a reserved two-line note; its changes apply to the session (`render.set_device`, `render.viewport`), saved choices stay on the Preferences page. The window command `render.region` is enabled only when the engine catalogue has `render.region`, which it does not yet, so the row and the Render menu item are disabled with that reason; proposed arguments are `{x, y, width, height}` as fractions of the image, `{clear: true}` to clear. Text that changes (chip, status segments, shading labels) is laid out with all its labels stacked in one grid cell, so the width is the widest label's and nothing shifts. Seven labels shared with other namespaces are not added to the workspace tables, because namespaces merge alphabetically and workspace English placeholders would hide their translations.
+
+### src/shell/settings-pages.ts · Rendering preferences
+- refers-to: src/shell/settings-pages.ts :: device block, Viewport group; src/shell/commands.ts :: view.frame label
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+Render device is a block filled from `render.devices` ("Best graphics card (GPU)" when one is available, unavailable adapters disabled with their reason), applied through `render.set_device` with its note shown. The Viewport group has Viewport quality (smooth, balanced, sharp) and Adaptive sampling, sent with `render.viewport` and stored per machine in the service's `render` settings, which the service re-applies at each engine session start. 15 strings went into the settings namespace. There is no `formshot.viewportEngine` setting on this page yet, so the WebGPU choice is read from localStorage (see the next entries).
+
+### (viewport) · verification of the raster side
+- refers-to: src/ui/viewport.ts :: (module)
+- kind: verification
+- logged: v0.3.0 · 2026-12-02
+`npx tsc --noEmit` clean; `vite build` passes; the i18n key-set check passes with 204 workspace keys in every table. Against a service with the release engine and lavapipe (render.devices: cpu, gpu:0 Vulkan with ray queries, gpu:1 GL), in headless Chrome with SwiftShader WebGL2, screenshots looked at: solid, wireframe, material and rendered agree in framing; click pick and box select with outlines; F, Shift+F, top view, pan and zoom; gizmo move with one undo step that Mod+Z restored, a snapped 90 degree rotation, a local-axis drag on a rotated cube moving by the tangent of its rotation; spot, disc and camera outlines; a material change previewed as polished metal; the chip going Moving, Moving · 60% resolution, Refining, Settled; gpu:0 and gpu:1 drawing streamed frames from the device menu. DOM stability with a 4x CPU throttle and a cache-ignoring reload, then mode switches, pick, gizmo drag, orbit and the device menu: layout-shift entries went from 14 (CLS 0.00733) to 2 (CLS 0.00015), both from the top bar's Render/Stop button, which changes width with its label; 0 of 277 sampled frames were black while moving. Not run: a real GPU, Tauri, trackpad, touch and Safari gestures (code paths only), the region drag (no engine command), context loss, child nodes under scaled parents.
+
+### src/engine/viewport-engine.ts, render.ts · two viewport engines behind one seam
+- refers-to: src/engine/viewport-engine.ts :: ViewportEngine, ViewportEngineProvider, registerViewportEngine, viewportEngines, chooseViewportEngine, loadOptionalEngines, drawingKind; src/engine/render.ts :: RenderLoop (kind 'streamed'), streamedProvider, suspend
+- kind: decision
+- logged: v0.3.0 · 2026-12-02
+A viewport engine has `start(canvas)`, `stop()`, `setCamera`, `status()`, optional `onStatus`, `setInteraction`, `suspend`, `label` and `fallbackReason`. `RenderLoop` is the streamed engine: it polls `/api/render/status` and draws `/api/render/frame` PNGs into its canvas, reads `regime`, device, backend, `resolution_scale` and the converged share, fetches frames only when samples are above 0, and treats the film as empty after `render.start` while `render.status` still repeats the start reply's stats (the engine keeps the previous job's numbers for about half a second). Optional engines join through `import.meta.glob` of `src/engine/gpu/viewport.ts` (`provider` or `register(add)`), so `vite build` passes when they are absent; the highest-priority available provider wins (WebGPU 10, streamed below) and the reasons the others gave reach the chip's tooltip.
+
+### src/engine/gpu/* · WebGPU in the window, the guard and the fallback
+- refers-to: src/engine/gpu/wasm.ts; src/engine/gpu/probe.ts :: viewportEngineChoice, ENGINE_KEY, guardMs, failedEarlier, rememberFailure, maxSide, parseRefusals; src/engine/gpu/engine.ts :: GpuEngine, rawStatus, picture; src/engine/gpu/mirror.ts :: ServiceMirror; src/engine/gpu/viewport.ts :: provider, register
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`wasm.ts` loads `../pkg/fsh_wasm.js` through `import.meta.glob`, so the package is optional at build and at run time. The probe answers in order: the choice (`?gpuview=auto|window|streamed`, the older force and off accepted; then `settings.get {key: "formshot.viewportEngine"}`; then localStorage `formshot.viewportEngine`; then the older `formshot.gpuview`; default auto), a failure remembered in this tab (sessionStorage `formshot.viewportEngine.failed`, skipped when the choice is window), `navigator.gpu` and an adapter, the package and its init, and the scene's Feature refusals. Any "no" keeps streamed frames and gives the plain reason. `GpuEngine` then mirrors the service into its own `Session` (exact `.fshot` bytes from `GET /api/engine/snapshot`, falling back to `file.snapshot` over dispatch, then to the lossy mesh rebuild for engines without either), creates the viewport on its own canvas (`formshot.gpuview.maxSide`, default 1280) and draws from requestAnimationFrame. The guard: `create_viewport` (the kernel compile) and the first completed pass race a timer (`formshot.viewportEngine.guardMs`, default 45,000 ms); on timeout or error it falls back to streamed frames with "The GPU path tracer did not start within 45 s; the window shows streamed frames", remembers the reason for the tab, and frees a viewport that arrives late. At run time a thrown `frame()` (device lost, GPU error) also hands over to the streamed engine and emits `ui.gpuview.fallback {reason}`. While it runs, the mirror polls every 600 ms: with `content_revision` in the summary it reloads only when that moves (one summary call per poll), otherwise it compares summary and mesh listings without camera, selection, history and revision. The camera never goes through the poll: `setCamera` writes `camera.set` into the local session and one uniform. Edits still go to the service, and the poll brings them back. `rawStatus()` adds startup times (`createMs`, `firstPassMs`), the mirror mode, bytes and notes; `?gpuview-debug` keeps the engine at `window.__formshotGpuview`. The gpuview namespace has 17 strings, with English placeholders in the 23 language tables and es-MX and fr-CA empty, as in other namespaces.
+
+### src/engine/gpu/* · what ran in the browser
+- refers-to: src/engine/gpu/engine.ts :: (module)
+- kind: verification
+- logged: v0.3.0 · 2026-12-02
+`npx tsc --noEmit` clean; `vite build` passes with the package (it emits `fsh_wasm_bg-*.wasm`) and without it; `setup/i18n.py check` 100%. Headless Chromium 1243 with SwiftShader WebGPU, the real built app and a service with the release engine, each browser in a memory cgroup: WebGPU was chosen by default (chip "Starting · google swiftshader · WebGPU in the window") and the mirror loaded the exact snapshot (549,663 bytes, no notes); the megakernel never finished compiling and was OOM-killed at the 4,000 MB limit at about 107 s. With the 45 s guard it fell back with the sentence above and CPU frames drew; with a 20 s guard it fell back at 18 to 20 s, and the next visit in the same tab went straight to streamed frames with no GPU engine made. Preference streamed: "WebGPU viewport not used: WebGPU in the window is turned off". Package absent: "The browser engine package is not built (run ./formshot engine wasm)". Destroying the GPUDevice mid-run (with the earlier placeholder kernel, which did draw): the chip's nodes switched to "cpu · Streamed frames (WebGPU off)" with the loss in the tooltip. A WebGPU canvas is never composited by these headless builds, so the drawn pictures were read back with `read_picture()`. Not run: a real GPU browser, so the path tracer in the window has drawn no frame; the content-revision reload, a run-time loss after a real start and the moving regime with the real kernel (the poll starts after the first pass); Safari, Firefox, Tauri; HDRI environments (the snapshot carries a path on the service machine).

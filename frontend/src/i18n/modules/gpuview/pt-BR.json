@@ -1,0 +1,19 @@
+{
+  "Streamed frames (WebGPU off)": "Quadros transmitidos (WebGPU desativado)",
+  "The GPU engine refuses this work: {reason}": "O motor de GPU recusa este trabalho: {reason}",
+  "The GPU path tracer could not start: {reason}": "O path tracer de GPU não pôde iniciar: {reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "O path tracer de GPU não iniciou em {seconds} s; a janela mostra quadros transmitidos",
+  "The project snapshot could not be read ({status})": "Não foi possível ler o instantâneo do projeto ({status})",
+  "WebGPU in the window failed earlier in this session: {reason}": "O WebGPU na janela falhou antes nesta sessão: {reason}",
+  "The browser engine did not load: {reason}": "O motor do navegador não carregou: {reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)": "O pacote do motor do navegador não foi compilado (execute ./formshot engine wasm)",
+  "The mesh reply is not an FSHM block": "A resposta da malha não é um bloco FSHM",
+  "The mesh reply is shorter than its header says": "A resposta da malha é menor do que seu cabeçalho indica",
+  "The mesh {key} could not be read ({status})": "Não foi possível ler a malha {key} ({status})",
+  "The viewport gave the GPU engine no canvas": "O viewport não deu nenhum canvas ao motor de GPU",
+  "This window has no WebGPU (navigator.gpu is missing)": "Esta janela não tem WebGPU (falta navigator.gpu)",
+  "WebGPU found no usable adapter": "O WebGPU não encontrou nenhum adaptador utilizável",
+  "WebGPU in the window": "WebGPU na janela",
+  "WebGPU in the window is not available": "O WebGPU na janela não está disponível",
+  "WebGPU in the window is turned off": "O WebGPU na janela está desativado"
+}

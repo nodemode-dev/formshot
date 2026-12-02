@@ -1,0 +1,368 @@
+use bytemuck::{Pod, Zeroable};
+
+/// Absent index or offset.
+pub const NONE: u32 = u32::MAX;
+/// Workgroup width of every kernel.
+pub const WORKGROUP_X: u32 = 8;
+/// Workgroup height of every kernel.
+pub const WORKGROUP_Y: u32 = 8;
+/// Storage buffers bound by the main kernel (the WebGPU default limit).
+pub const MIN_STORAGE_BUFFERS: u32 = 8;
+/// Smallest uniform binding the kernel needs (the Sobol table).
+pub const MIN_UNIFORM_BINDING: u64 = 8192;
+/// Entries in the WGSL traversal stack; a scene whose `stack_bound` exceeds it is refused.
+pub const TRACE_STACK: u32 = 64;
+/// Byte stride of one band record in the band uniform buffer.
+pub const BAND_STRIDE: u64 = 256;
+/// Low byte of `BvhNode::info`: leaf count (0 = interior).
+pub const COUNT_MASK: u32 = 0xff;
+/// Shift of the upper 24 bits of `BvhNode::info`: the visibility mask on top-level nodes, the mesh's first triangle
+/// slot on a mesh root (hardware traversal maps a primitive index to a slot with it).
+pub const MESH_BASE_SHIFT: u32 = 8;
+/// First triangle slots must stay below this to fit a mesh root's `info`.
+pub const MESH_BASE_LIMIT: u32 = 1 << 24;
+/// Bind groups the hardware traversal kernel uses (scene, film, acceleration structure).
+pub const HW_BIND_GROUPS: u32 = 3;
+/// Largest instance index a top-level instance's 24-bit custom index can carry.
+pub const HW_CUSTOM_LIMIT: u32 = 1 << 24;
+
+/// Bind group of scene data.
+pub const GROUP_SCENE: u32 = 0;
+/// Bind group of the film.
+pub const GROUP_FILM: u32 = 1;
+/// Bind group of the hardware acceleration structure (ray-query variant only).
+pub const GROUP_HW: u32 = 2;
+
+/// Group 0: `Frame` uniform.
+pub const B_FRAME: u32 = 0;
+/// Group 0: Sobol direction numbers, uniform.
+pub const B_SOBOL: u32 = 1;
+/// Group 0: `array<BvhNode>`.
+pub const B_NODES: u32 = 2;
+/// Group 0: `array<Triangle>`.
+pub const B_TRIS: u32 = 3;
+/// Group 0: `array<vec4<f32>>` vertex normals.
+pub const B_VERTS: u32 = 4;
+/// Group 0: `array<Instance>`.
+pub const B_INSTANCES: u32 = 5;
+/// Group 0: `array<Material>`.
+pub const B_MATERIALS: u32 = 6;
+/// Group 0: `array<Light>`.
+pub const B_LIGHTS: u32 = 7;
+/// Group 0: `array<f32>` environment and BSDF tables.
+pub const B_TABLES: u32 = 8;
+/// Group 1: `Band` uniform.
+pub const B_BAND: u32 = 0;
+/// Group 1: `array<AccumPixel>`, read-write.
+pub const B_ACCUM: u32 = 1;
+/// Group 2: top-level acceleration structure.
+pub const B_TLAS: u32 = 0;
+
+/// `Frame::cam_projection`: perspective.
+pub const PROJ_PERSPECTIVE: u32 = 0;
+/// `Frame::cam_projection`: orthographic.
+pub const PROJ_ORTHOGRAPHIC: u32 = 1;
+/// `Frame::filter_kind`: box.
+pub const FILTER_BOX: u32 = 0;
+/// `Frame::filter_kind`: tent, `filter_param` is the radius.
+pub const FILTER_TENT: u32 = 1;
+/// `Frame::filter_kind`: Gaussian, `filter_param` is sigma.
+pub const FILTER_GAUSSIAN: u32 = 2;
+/// `Frame::background`: environment.
+pub const BG_ENVIRONMENT: u32 = 0;
+/// `Frame::background`: flat colour.
+pub const BG_COLOUR: u32 = 1;
+/// `Frame::background`: transparent.
+pub const BG_TRANSPARENT: u32 = 2;
+/// `Frame::flags`: the BSDF energy tables are present in `tables`.
+pub const FRAME_BSDF_TABLES: u32 = 1 << 0;
+/// `Frame::flags`: group 2 holds a top-level acceleration structure.
+pub const FRAME_HW_TLAS: u32 = 1 << 1;
+/// `Frame::flags`: adaptive sampling is on; the megakernel skips retired pixels.
+pub const FRAME_ADAPTIVE: u32 = 1 << 2;
+/// `Frame::flags`: passes add samples only to film pixels inside `region_x0..region_x1`, `region_y0..region_y1`.
+pub const FRAME_REGION: u32 = 1 << 3;
+
+/// `Instance::flags`: the transform swaps handedness.
+pub const INST_FLIP: u32 = 1 << 0;
+/// `Instance::flags`: the instance is in the top tree.
+pub const INST_IN_TREE: u32 = 1 << 1;
+/// `Instance::flags`: `tint` replaces the material's base colour.
+pub const INST_TINT: u32 = 1 << 2;
+
+/// Visibility bit: camera rays.
+pub const M_CAMERA: u32 = 1;
+/// Visibility bit: shadow rays.
+pub const M_SHADOW: u32 = 2;
+/// Visibility bit: diffuse bounces.
+pub const M_DIFFUSE: u32 = 4;
+/// Visibility bit: glossy bounces.
+pub const M_GLOSSY: u32 = 8;
+/// Visibility bit: transmission bounces.
+pub const M_TRANSMISSION: u32 = 16;
+
+/// `Light::kind` values.
+pub const LIGHT_RECT: u32 = 0;
+/// Disc.
+pub const LIGHT_DISC: u32 = 1;
+/// Point.
+pub const LIGHT_POINT: u32 = 2;
+/// Sphere.
+pub const LIGHT_SPHERE: u32 = 3;
+/// Spot.
+pub const LIGHT_SPOT: u32 = 4;
+/// Directional (delta) sun.
+pub const LIGHT_DIRECTIONAL: u32 = 5;
+/// Sun disc.
+pub const LIGHT_SUN: u32 = 6;
+/// The emissive-triangle group: the last record when `Frame::emissive` is set; never hit or sampled as a lamp.
+pub const LIGHT_EMISSIVE: u32 = 7;
+/// Floats per emissive triangle record in `tables`: corners 0..9, normal 9..12, area 12, emission 13..16, pmf 16,
+/// instance 17, slot 18, two-sided 19 (u32 words stored by bit pattern).
+pub const EMISSIVE_STRIDE: u32 = 20;
+/// Floats of the emissive block header: triangle count, cdf offset, record offset, instance map offset.
+pub const EMISSIVE_HEADER: u32 = 4;
+/// `Light::flags`: visible to camera rays.
+pub const LF_CAMERA: u32 = 1 << 0;
+/// `Light::flags`: visible in specular chains.
+pub const LF_SPECULAR: u32 = 1 << 1;
+/// `Light::flags`: lights surfaces (diffuse or specular).
+pub const LF_LIGHTS_SURFACES: u32 = 1 << 2;
+/// `Light::flags`: casts shadows.
+pub const LF_SHADOWS: u32 = 1 << 3;
+/// `Light::flags`: emits from both faces.
+pub const LF_TWO_SIDED: u32 = 1 << 4;
+
+/// BSDF table: cosine samples per row.
+pub const BSDF_NM: u32 = 32;
+/// BSDF table: roughness rows.
+pub const BSDF_NR: u32 = 32;
+/// BSDF table: dielectric eta steps per side.
+pub const BSDF_NX: u32 = 16;
+/// BSDF table: sheen roughness rows.
+pub const BSDF_NS: u32 = 16;
+
+/// Camera, integrator, environment, counts and the render region; uniform at group 0 binding 0 (288 bytes).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Frame {
+    pub cam_position: [f32; 3],
+    pub cam_projection: u32,
+    pub cam_right: [f32; 3],
+    pub cam_tan_x: f32,
+    pub cam_up: [f32; 3],
+    pub cam_tan_y: f32,
+    pub cam_forward: [f32; 3],
+    pub cam_aperture: f32,
+    pub cam_focus: f32,
+    pub cam_half_w: f32,
+    pub cam_half_h: f32,
+    pub emissive: u32,
+    pub width: u32,
+    pub height: u32,
+    pub film_w: f32,
+    pub film_h: f32,
+    pub seed: u32,
+    pub max_bounces: u32,
+    pub max_transmission: u32,
+    pub roulette_start: u32,
+    pub indirect_clamp: f32,
+    pub roughness_floor: f32,
+    pub filter_kind: u32,
+    pub filter_param: f32,
+    pub background: u32,
+    pub ground_on: u32,
+    pub ground_height: f32,
+    pub ground_reflection: f32,
+    pub background_colour: [f32; 3],
+    pub ground_material: u32,
+    pub env_w: u32,
+    pub env_h: u32,
+    pub env_total: f32,
+    pub env_scale: f32,
+    pub env_cos_r: f32,
+    pub env_sin_r: f32,
+    pub env_black: u32,
+    pub env_pixels: u32,
+    pub env_func: u32,
+    pub env_cond: u32,
+    pub env_marg: u32,
+    pub light_count: u32,
+    pub env_prob: f32,
+    pub lamp_total: f32,
+    pub instance_count: u32,
+    pub material_count: u32,
+    pub top_count: u32,
+    pub node_count: u32,
+    pub triangle_count: u32,
+    pub stack_bound: u32,
+    pub bsdf_cond: u32,
+    pub bsdf_cond_avg: u32,
+    pub bsdf_diel: u32,
+    pub bsdf_sheen: u32,
+    pub flags: u32,
+    pub revision: u32,
+    pub samples: u32,
+    pub pass_index: u32,
+    pub region_x0: u32,
+    pub region_y0: u32,
+    pub region_x1: u32,
+    pub region_y1: u32,
+}
+
+/// Byte offset of `Frame::samples`, written alone before each pass.
+pub const FRAME_SAMPLES_OFFSET: u64 = 264;
+/// Bytes at the start of `Frame` that hold the camera (position through `cam_half_h`), written alone on a camera move.
+pub const FRAME_CAMERA_BYTES: u64 = 76;
+
+/// Sobol direction numbers, dimension `d` bit `b` at flat index `d * 32 + b`; uniform at group 0 binding 1.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+pub struct Sobol {
+    pub v: [[u32; 4]; 512],
+}
+
+/// One BVH node (32 bytes); fsh_accel::GpuNode with `meta` named `info` (`meta` is reserved in WGSL).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct BvhNode {
+    pub min: [f32; 3],
+    pub data: u32,
+    pub max: [f32; 3],
+    pub info: u32,
+}
+
+/// One triangle in leaf order (48 bytes): object-space corners, each with its mesh-relative vertex index.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Triangle {
+    pub c0: [f32; 3],
+    pub i0: u32,
+    pub c1: [f32; 3],
+    pub i1: u32,
+    pub c2: [f32; 3],
+    pub i2: u32,
+}
+
+/// One authored vertex normal (16 bytes, w = 0).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Vertex {
+    pub normal: [f32; 3],
+    pub pad: f32,
+}
+
+/// One instance (128 bytes).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Instance {
+    pub world: [[f32; 4]; 3],
+    pub inv: [[f32; 4]; 3],
+    pub tint: [f32; 3],
+    pub material: u32,
+    pub root: u32,
+    pub vertex_base: u32,
+    pub mask: u32,
+    pub flags: u32,
+}
+
+/// Sanitized surface inputs of one material (144 bytes), mirroring fsh_materials::SurfaceInputs.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Material {
+    pub base_color: [f32; 3],
+    pub base_weight: f32,
+    pub specular_color: [f32; 3],
+    pub base_metalness: f32,
+    pub transmission_color: [f32; 3],
+    pub base_diffuse_roughness: f32,
+    pub coat_color: [f32; 3],
+    pub specular_weight: f32,
+    pub fuzz_color: [f32; 3],
+    pub specular_roughness: f32,
+    pub emission: [f32; 3],
+    pub specular_ior: f32,
+    pub specular_anisotropy: f32,
+    pub transmission_weight: f32,
+    pub coat_weight: f32,
+    pub coat_roughness: f32,
+    pub coat_ior: f32,
+    pub fuzz_weight: f32,
+    pub fuzz_roughness: f32,
+    pub opacity: f32,
+    pub thin_walled: u32,
+    pub eta: f32,
+    pub program: u32,
+    pub flags: u32,
+}
+
+/// One analytic lamp with its selection probability (96 bytes).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Light {
+    pub kind: u32,
+    pub flags: u32,
+    pub prob: f32,
+    pub cdf: f32,
+    pub emission: [f32; 3],
+    pub area: f32,
+    pub p: [f32; 3],
+    pub radius: f32,
+    pub u: [f32; 3],
+    pub cos_inner: f32,
+    pub v: [f32; 3],
+    pub cos_outer: f32,
+    pub n: [f32; 3],
+    pub importance: f32,
+}
+
+/// Which rows of the film one dispatch covers; one 256-byte slot per band in the band uniform buffer. With
+/// `row_step` > 1 a dispatch covers band rows `row_phase, row_phase + row_step, ...` only. The `adapt_*` words carry
+/// the adaptive sampling rule for the retire kernel (`adapt_on` 0 clears every retired flag).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Band {
+    pub y0: u32,
+    pub rows: u32,
+    pub width: u32,
+    pub first_pixel: u32,
+    pub row_step: u32,
+    pub row_phase: u32,
+    pub adapt_warmup: u32,
+    pub adapt_on: u32,
+    pub adapt_threshold: f32,
+    pub adapt_revive: f32,
+    pub adapt_floor: f32,
+    pub pad: u32,
+}
+
+/// Running sums of one pixel (64 bytes), the fields of fsh_render_cpu::PixelSums.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct AccumPixel {
+    pub radiance: [f32; 3],
+    pub alpha: f32,
+    pub albedo: [f32; 3],
+    pub lum_sq: f32,
+    pub normal: [f32; 3],
+    pub depth: f32,
+    pub hits: u32,
+    pub count: u32,
+    pub spare0: u32,
+    pub spare1: u32,
+}
+
+const _: () = {
+    assert!(std::mem::size_of::<Frame>() == 288);
+    assert!(std::mem::size_of::<Sobol>() == 8192);
+    assert!(std::mem::size_of::<BvhNode>() == 32);
+    assert!(std::mem::size_of::<Triangle>() == 48);
+    assert!(std::mem::size_of::<Vertex>() == 16);
+    assert!(std::mem::size_of::<Instance>() == 128);
+    assert!(std::mem::size_of::<Material>() == 144);
+    assert!(std::mem::size_of::<Light>() == 96);
+    assert!(std::mem::size_of::<Band>() == 48);
+    assert!(std::mem::size_of::<AccumPixel>() == 64);
+    assert!(std::mem::offset_of!(Frame, samples) as u64 == FRAME_SAMPLES_OFFSET);
+    assert!(std::mem::offset_of!(Frame, emissive) as u64 == FRAME_CAMERA_BYTES);
+};

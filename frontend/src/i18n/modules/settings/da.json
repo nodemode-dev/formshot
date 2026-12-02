@@ -109,5 +109,20 @@
  "Version {version}": "Version {version}",
  "Workspace": "Arbejdsområde",
  "Your name, written into exported files": "Dit navn, skrevet ind i eksporterede filer",
- "{keys} was moved from {command}": "{keys} blev flyttet fra {command}"
+ "{keys} was moved from {command}": "{keys} blev flyttet fra {command}",
+ "Adaptive sampling": "Adaptiv sampling",
+ "Balanced": "Afbalanceret",
+ "Best graphics card (GPU)": "Bedste grafikkort (GPU)",
+ "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Hvor lang tid et viewport-billede må tage, mens kameraet bevæger sig: jævn forbliver flydende, skarp bevarer flere detaljer.",
+ "Looking for devices...": "Leder efter enheder...",
+ "Not found on this computer": "Ikke fundet på denne computer",
+ "Rendering on {device}.": "Renderer på {device}.",
+ "Sharp": "Skarp",
+ "Smooth": "Jævn",
+ "Spends samples where the viewport is still noisy and stops where it is clean.": "Bruger samples, hvor viewporten stadig er støjende, og stopper, hvor den er ren.",
+ "The engine is not reachable; the saved choice applies when it starts.": "Motoren kan ikke nås; det gemte valg gælder, når den starter.",
+ "Unavailable: {reason}": "Ikke tilgængelig: {reason}",
+ "Viewport": "Viewport",
+ "Viewport quality": "Viewport-kvalitet",
+ "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Hvor eksempelvisninger og endelige renders tegnes. Valget hører til denne computer og gemmes aldrig i projektet."
 }

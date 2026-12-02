@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "formshot-engine 0.2.0, the FormShot engine
+const USAGE: &str = "formshot-engine 0.4.0, the FormShot engine
 
 Usage:
   formshot-engine render <input> <output.png|.hdr|.exr> [options]
@@ -20,13 +20,29 @@ Usage:
       --denoise        run the denoiser on the result
       --environment E  studio or sky
       --transparent    transparent background (straight alpha)
+      --device D       cpu (default), gpu (the best adapter) or gpu:<n> from devices; a GPU that cannot
+                       render this scene falls back to the CPU and the output says why
   formshot-engine info <file>                     what a model or .fshot project holds
   formshot-engine convert <input> <output.fshot|.glb>
+  formshot-engine devices [--json]                the CPU and every GPU adapter on this machine
+  formshot-engine bench [options]                 time each device to a fixed sample count on the sample scene,
+                                                  count its rays and compare its picture with the CPU's
+      --samples N      samples per pixel (default 16)
+      --width W        image width (default 320)
+      --height H       image height (default 240)
+      --threads T      CPU worker threads, 0 for every core (default 0)
+      --json           the table as JSON
+      FORMSHOT_GPU_FEATURES=allow lets the GPU engine draw scenes it lists only feature refusals for
+      FORMSHOT_GPU_FAULT=refuse|open|pass forces a GPU refusal, a failed open or a lost device (development)
   formshot-engine catalogue                       every command as JSON
-  formshot-engine dispatch                        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\"} or {\"id\",\"error\"}
+  formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\",\"meta\"} or {\"id\",\"error\",\"meta\"};
+                                                  meta is {\"revision\",\"content_revision\"} after the command
+      --journal DIR    keep a crash journal in a session folder under DIR (default: $FORMSHOT_JOURNAL_DIR, else none)
   formshot-engine version
   formshot-engine help
 ";
+
+const JOURNAL_ENV: &str = "FORMSHOT_JOURNAL_DIR";
 
 enum Failure {
     Usage(String),
@@ -56,10 +72,12 @@ fn main() -> ExitCode {
             println!("{}", fsh_commands::catalogue());
             Ok(())
         }
+        Some("devices") => devices(&args[1..]),
+        Some("bench") => bench(&args[1..]),
         Some("render") => render(&args[1..]),
         Some("info") => info(&args[1..]),
         Some("convert") => convert(&args[1..]),
-        Some("dispatch") => dispatch(),
+        Some("dispatch") => dispatch(&args[1..]),
         Some(other) => Err(Failure::Usage(format!("unknown command \"{other}\""))),
     };
     match result {
@@ -147,13 +165,14 @@ fn load(engine: &Engine, input: &str) -> Result<(), Failure> {
 }
 
 fn render(args: &[String]) -> Outcome {
-    let p = parse(args, &["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent"])?;
+    let p = parse(args, &["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device"])?;
     let [input, output] = p.positional.as_slice() else {
         return Err(Failure::Usage("render needs <input> and <output>".into()));
     };
     let threads: usize = p.number("threads")?.unwrap_or(0);
     let engine = Engine::with_options(EngineOptions { threaded: false, threads });
     load(&engine, input)?;
+    let selected = select_device(&engine, p.value("device").unwrap_or("cpu"))?;
     if let Some(env) = p.value("environment") {
         match env {
             "studio" | "sky" => {
@@ -186,6 +205,10 @@ fn render(args: &[String]) -> Outcome {
     for w in &report.warnings {
         eprintln!("formshot-engine: warning: {w}");
     }
+    println!("device: {} ({})", report.device, report.backend);
+    if let Some(n) = report.note.as_ref().or(selected.as_ref()) {
+        println!("note: {n}");
+    }
     println!(
         "{} {}x{} {} samples in {:.2} s (scene build {:.2} s), {} rays, {:.2} Mrays/s, {}{} bytes",
         report.path.display(),
@@ -200,6 +223,160 @@ fn render(args: &[String]) -> Outcome {
         report.bytes
     );
     Ok(())
+}
+
+/// Selects `cpu`, `gpu` (the best adapter) or `gpu:<n>` for the session; the engine falls back to the CPU with a
+/// note when a GPU cannot render, and the still's report says which device drew it.
+fn select_device(engine: &Engine, id: &str) -> Result<Option<String>, Failure> {
+    if id != "cpu" && id != "gpu" && !id.strip_prefix("gpu:").is_some_and(|n| n.parse::<usize>().is_ok()) {
+        return Err(Failure::Usage(format!("--device must be cpu, gpu or gpu:<n>, got \"{id}\"")));
+    }
+    let reply = run(engine, "render.set_device", json!({"id": id}))?;
+    Ok(reply["note"].as_str().map(str::to_string))
+}
+
+fn devices(args: &[String]) -> Outcome {
+    let p = parse(args, &["json"])?;
+    if let Some(extra) = p.positional.first() {
+        return Err(Failure::Usage(format!("devices takes no argument \"{extra}\"")));
+    }
+    let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
+    let reply = run(&engine, "render.devices", json!({}))?;
+    if p.flag("json") {
+        println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
+        return Ok(());
+    }
+    let current = reply["current"].as_str().unwrap_or("");
+    println!("  {:<7} {:<4} {:<8} {:<9} name", "id", "kind", "backend", "rayquery");
+    for d in reply["devices"].as_array().into_iter().flatten() {
+        let id = d["id"].as_str().unwrap_or("");
+        println!(
+            "{} {:<7} {:<4} {:<8} {:<9} {}{}",
+            if id == current { "*" } else { " " },
+            id,
+            d["kind"].as_str().unwrap_or(""),
+            d["backend"].as_str().unwrap_or(""),
+            if d["ray_query"] == true { "yes" } else { "no" },
+            d["name"].as_str().unwrap_or(""),
+            if d["available"] == true { String::new() } else { format!(" (unavailable: {})", d["reason"].as_str().unwrap_or("refused")) },
+        );
+    }
+    if !reply["devices"].as_array().into_iter().flatten().any(|d| d["kind"] == "gpu") {
+        println!("  no GPU adapter found: the CPU path tracer renders");
+    }
+    Ok(())
+}
+
+fn bench(args: &[String]) -> Outcome {
+    let p = parse(args, &["samples", "width", "height", "threads", "json"])?;
+    if let Some(extra) = p.positional.first() {
+        return Err(Failure::Usage(format!("bench takes no argument \"{extra}\"")));
+    }
+    let samples: u32 = p.number("samples")?.unwrap_or(16).max(1);
+    let width: u32 = p.number("width")?.unwrap_or(320).max(1);
+    let height: u32 = p.number("height")?.unwrap_or(240).max(1);
+    let threads: usize = p.number("threads")?.unwrap_or(0);
+    let probe = Engine::with_options(EngineOptions { threaded: false, threads });
+    let listed = run(&probe, "render.devices", json!({}))?;
+    let tmp = std::env::temp_dir().join(format!("formshot-bench-{}.hdr", std::process::id()));
+    let mut rows = Vec::new();
+    let mut reference: Option<fsh_io::FloatPicture> = None;
+    for d in listed["devices"].as_array().into_iter().flatten() {
+        let id = d["id"].as_str().unwrap_or("").to_string();
+        let mut row = json!({"device": id, "backend": d["backend"], "name": d["name"]});
+        if d["available"] != true {
+            row["note"] = json!(format!("unavailable: {}", d["reason"].as_str().unwrap_or("refused")));
+            rows.push(row);
+            continue;
+        }
+        let engine = Engine::with_options(EngineOptions { threaded: false, threads });
+        load(&engine, "sample")?;
+        let selected = select_device(&engine, &id)?;
+        let opts = StillOptions {
+            path: tmp.clone(),
+            width: Some(width),
+            height: Some(height),
+            samples: Some(samples),
+            seed: Some(1),
+            threads: Some(threads),
+            denoise: Some(false),
+            ..StillOptions::default()
+        };
+        match engine.render_still(&opts, &mut |_, _| {}) {
+            Ok(r) => {
+                row["drew"] = json!(r.device);
+                row["samples"] = json!(r.samples);
+                row["build_seconds"] = json!(r.build_seconds);
+                row["seconds"] = json!(r.seconds);
+                row["msamples_per_second"] = json!(r.width as f64 * r.height as f64 * r.samples as f64 / r.seconds.max(1e-9) / 1.0e6);
+                row["rays"] = json!(r.rays);
+                row["mrays_per_second"] = json!(r.rays as f64 / r.seconds.max(1e-9) / 1.0e6);
+                match std::fs::read(&tmp).ok().and_then(|b| fsh_io::read_hdr(&b).ok()) {
+                    Some(pic) => match &reference {
+                        Some(cpu) => {
+                            if let Some(d) = mean_abs_difference(cpu, &pic) {
+                                row["mad_vs_cpu"] = json!(d);
+                            }
+                        }
+                        None if r.device == "cpu" => reference = Some(pic),
+                        None => {}
+                    },
+                    None => row["note"] = json!("the rendered picture could not be read back"),
+                }
+                if let Some(n) = r.note.or(selected) {
+                    row["note"] = json!(n);
+                }
+            }
+            Err(e) => row["note"] = json!(format!("failed: {e}")),
+        }
+        rows.push(row);
+    }
+    let _ = std::fs::remove_file(&tmp);
+    if p.flag("json") {
+        let out = json!({"scene": "sample", "width": width, "height": height, "samples": samples, "rows": rows});
+        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+        return Ok(());
+    }
+    println!("sample scene, {width}x{height}, {samples} samples per pixel, seed 1, no denoise; MAD is the mean absolute linear difference from the CPU picture");
+    println!(
+        "{:<7} {:<8} {:<7} {:>8} {:>9} {:>11} {:>10} {:>9} {:>9}  name",
+        "device", "backend", "drew", "build s", "render s", "Msamples/s", "Mrays", "Mrays/s", "MAD"
+    );
+    for r in &rows {
+        let f = |k: &str, prec: usize| r[k].as_f64().map(|v| format!("{v:.prec$}")).unwrap_or_else(|| "-".into());
+        println!(
+            "{:<7} {:<8} {:<7} {:>8} {:>9} {:>11} {:>10} {:>9} {:>9}  {}",
+            r["device"].as_str().unwrap_or(""),
+            r["backend"].as_str().unwrap_or(""),
+            r["drew"].as_str().unwrap_or("-"),
+            f("build_seconds", 2),
+            f("seconds", 3),
+            f("msamples_per_second", 2),
+            r["rays"].as_f64().map(|v| format!("{:.2}", v / 1.0e6)).unwrap_or_else(|| "-".into()),
+            f("mrays_per_second", 2),
+            f("mad_vs_cpu", 5),
+            r["name"].as_str().unwrap_or(""),
+        );
+    }
+    for r in rows.iter().filter(|r| r["note"].is_string()) {
+        println!("{}: {}", r["device"].as_str().unwrap_or(""), r["note"].as_str().unwrap_or(""));
+    }
+    Ok(())
+}
+
+fn mean_abs_difference(a: &fsh_io::FloatPicture, b: &fsh_io::FloatPicture) -> Option<f64> {
+    if (a.width, a.height) != (b.width, b.height) || a.data.is_empty() {
+        return None;
+    }
+    let (ca, cb) = (a.channels.max(3) as usize, b.channels.max(3) as usize);
+    let pixels = (a.width as usize) * (a.height as usize);
+    let mut sum = 0.0f64;
+    for p in 0..pixels {
+        for c in 0..3 {
+            sum += (a.data[p * ca + c] as f64 - b.data[p * cb + c] as f64).abs();
+        }
+    }
+    Some(sum / (pixels * 3) as f64)
 }
 
 fn info(args: &[String]) -> Outcome {
@@ -300,8 +477,18 @@ fn reply_line(out: &mut impl Write, v: &Value) -> bool {
     writeln!(out, "{v}").and_then(|_| out.flush()).is_ok()
 }
 
-fn dispatch() -> Outcome {
+fn dispatch(args: &[String]) -> Outcome {
+    let p = parse(args, &["journal"])?;
+    if let Some(extra) = p.positional.first() {
+        return Err(Failure::Usage(format!("dispatch takes no argument \"{extra}\"")));
+    }
     let engine = Engine::new();
+    let journal = p.value("journal").map(PathBuf::from).or_else(|| std::env::var_os(JOURNAL_ENV).filter(|v| !v.is_empty()).map(PathBuf::from));
+    if let Some(root) = journal {
+        if let Err(e) = engine.set_journal_root(Some(root)) {
+            eprintln!("formshot-engine: warning: {e}");
+        }
+    }
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
@@ -316,14 +503,15 @@ fn dispatch() -> Outcome {
         let req: Value = match serde_json::from_str(&line) {
             Ok(v) => v,
             Err(e) => {
-                if !reply_line(&mut out, &json!({"id": null, "error": {"message": format!("request is not JSON: {e}"), "code": "invalid_request"}})) {
+                let error = json!({"message": format!("request is not JSON: {e}"), "code": "invalid_request"});
+                if !reply_line(&mut out, &json!({"id": null, "error": error, "meta": engine.reply_meta()})) {
                     return Ok(());
                 }
                 continue;
             }
         };
         let id = req.get("id").cloned().unwrap_or(Value::Null);
-        let reply = match req.get("name").and_then(Value::as_str) {
+        let mut reply = match req.get("name").and_then(Value::as_str) {
             None => json!({"id": id, "error": {"message": "request needs a name", "code": "invalid_request"}}),
             Some(name) => {
                 let args = match req.get("args") {
@@ -337,6 +525,7 @@ fn dispatch() -> Outcome {
                 }
             }
         };
+        reply["meta"] = engine.reply_meta();
         if !reply_line(&mut out, &reply) {
             return Ok(());
         }

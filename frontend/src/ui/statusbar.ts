@@ -2,6 +2,7 @@ import { el, q, setAttr, setText, setTitle } from '../shell/dom';
 import { registerPanel } from '../shell/registry';
 import { t } from '../i18n';
 import type { Workspace } from './context';
+import { showStacked, stackedHtml } from './stacked';
 import { outputSize } from './viewport';
 
 const MESSAGE_MS = 8000;
@@ -58,8 +59,9 @@ export function mountStatusbar(ws: Workspace): void {
     order: 90,
     title: 'Engine status',
     mount(host) {
+      const ENGINE_LABELS = { ready: t('Engine ready'), connecting: t('Connecting to the engine'), offline: t('Service not reachable'), unavailable: t('Engine not available') };
       const root = el(`<div class="fsh-ws-status is-right">
-<span class="fsh-ws-status-engine"><span class="fsh-ws-dot"></span><span class="fsh-ws-status-engine-text"></span></span>
+<span class="fsh-ws-status-engine"><span class="fsh-ws-dot"></span><span class="fsh-ws-status-engine-text fsh-ws-stack">${stackedHtml(ENGINE_LABELS)}</span></span>
 <span class="fsh-sep" aria-hidden="true"></span>
 <span class="fsh-ws-status-size fsh-tabular" data-no-i18n></span>
 <span class="fsh-sep" aria-hidden="true"></span>
@@ -75,10 +77,8 @@ export function mountStatusbar(ws: Workspace): void {
         const state = client.state;
         const key = state === 'ready' ? (render.info.state === 'converging' || render.info.state === 'starting' ? 'busy' : 'settled')
           : state === 'connecting' ? 'busy' : 'off';
-        const label = state === 'ready' ? t('Engine ready') : state === 'connecting' ? t('Connecting to the engine')
-          : state === 'offline' ? t('Service not reachable') : t('Engine not available');
         setAttr(engine, 'data-state', key);
-        setText(engineText, label);
+        showStacked(engineText, state);
         setTitle(engine, client.reason);
         const out = outputSize(ws);
         setText(size, `${out.width} × ${out.height}`);

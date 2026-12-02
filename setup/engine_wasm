@@ -5,20 +5,29 @@ fsh_rust_env
 command -v cargo >/dev/null 2>&1 || fsh_die "cargo not found; install Rust from https://rustup.rs"
 want="$(fsh_locked_version wasm-bindgen)"
 [ -n "$want" ] || fsh_die "fsh-wasm has no wasm-bindgen binding yet (native/Cargo.lock names no wasm-bindgen); there is no browser engine to build"
-command -v wasm-bindgen >/dev/null 2>&1 || fsh_die "wasm-bindgen $want is missing: run ./formshot install"
-wasm-bindgen --version | grep -q " $want\$" || fsh_die "wasm-bindgen is $(wasm-bindgen --version | awk '{print $2}') but native/Cargo.lock pins $want: run ./formshot install"
+tdir="${FSH_WASM_TARGET_DIR:-$FSH_ROOT/native/target}"
+tools="$tdir/tools"
+bindgen=""
+for b in "$tools/bin/wasm-bindgen" "$(command -v wasm-bindgen 2>/dev/null)"; do
+  if [ -n "$b" ] && [ -x "$b" ] && "$b" --version | grep -q " $want\$"; then bindgen="$b"; break; fi
+done
+if [ -z "$bindgen" ]; then
+  fsh_say "wasm-bindgen $want (the version native/Cargo.lock pins) is missing; installing wasm-bindgen-cli into $tools"
+  cargo install wasm-bindgen-cli --version "$want" --locked --root "$tools" --target-dir "$tdir/tools-build" || fsh_die "cargo install wasm-bindgen-cli --version $want failed"
+  bindgen="$tools/bin/wasm-bindgen"
+fi
 cd "$FSH_ROOT/native"
 target=wasm32-unknown-unknown
 sysroot="$(rustc --print sysroot)"
 if [ -d "$sysroot/lib/rustlib/$target/lib" ]; then
-  cargo build -p fsh-wasm --lib --release --target "$target"
+  cargo build -p fsh-wasm --lib --release --target "$target" --target-dir "$tdir"
 elif [ -d "$sysroot/lib/rustlib/src/rust/library/std" ]; then
   fsh_say "no prebuilt $target standard library; building it from source"
-  RUSTC_BOOTSTRAP=1 cargo build -p fsh-wasm --lib --release --target "$target" -Zbuild-std=std,panic_abort
+  RUSTC_BOOTSTRAP=1 cargo build -p fsh-wasm --lib --release --target "$target" --target-dir "$tdir" -Zbuild-std=std,panic_abort
 else
   fsh_die "the $target target is missing: run rustup target add $target (or rustup component add rust-src)"
 fi
 out="$FSH_ROOT/frontend/src/engine/pkg"
 mkdir -p "$out"
-wasm-bindgen --target web --out-dir "$out" "$FSH_ROOT/native/target/$target/release/fsh_wasm.wasm"
-fsh_say "browser engine $(du -h "$out/fsh_wasm_bg.wasm" | cut -f1) at frontend/src/engine/pkg/fsh_wasm_bg.wasm"
+"$bindgen" --target web --out-dir "$out" "$tdir/$target/release/fsh_wasm.wasm"
+fsh_say "browser engine $(du -h "$out/fsh_wasm_bg.wasm" | cut -f1) at frontend/src/engine/pkg/fsh_wasm_bg.wasm (ignored by git; the window loads it when present)"

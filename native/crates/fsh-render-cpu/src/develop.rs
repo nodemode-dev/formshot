@@ -95,6 +95,59 @@ pub fn aces_fitted(c: [f32; 3]) -> [f32; 3] {
     mul3(&OUTPUT, [fit(v[0]), fit(v[1]), fit(v[2])])
 }
 
+/// How a film smaller than the output is enlarged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Upscale {
+    /// The film pixel whose area holds the output pixel centre.
+    Nearest,
+    /// Bilinear between the four nearest film pixel centres, edges clamped.
+    #[default]
+    Bilinear,
+}
+
+/// Enlarges row-major radiance and coverage from `sw` x `sh` to `dw` x `dh`. Output pixel centre (x + 0.5, y + 0.5)
+/// maps to film position ((x + 0.5) * sw / dw, (y + 0.5) * sh / dh); nearest takes the pixel containing it,
+/// bilinear blends the pixel centres around it (position minus 0.5, clamped to the film).
+pub fn upscale(radiance: &[Rgb], alpha: &[f32], sw: u32, sh: u32, dw: u32, dh: u32, mode: Upscale) -> (Vec<Rgb>, Vec<f32>) {
+    let (sw, sh, dw, dh) = (sw as usize, sh as usize, dw as usize, dh as usize);
+    let n = dw * dh;
+    let mut out_r = Vec::with_capacity(n);
+    let mut out_a = Vec::with_capacity(n);
+    if sw == 0 || sh == 0 || radiance.len() < sw * sh || alpha.len() < sw * sh {
+        return (vec![Rgb::BLACK; n], vec![0.0; n]);
+    }
+    let kx = sw as f32 / dw.max(1) as f32;
+    let ky = sh as f32 / dh.max(1) as f32;
+    for y in 0..dh {
+        let fy = (y as f32 + 0.5) * ky;
+        for x in 0..dw {
+            let fx = (x as f32 + 0.5) * kx;
+            match mode {
+                Upscale::Nearest => {
+                    let i = (fy as usize).min(sh - 1) * sw + (fx as usize).min(sw - 1);
+                    out_r.push(radiance[i]);
+                    out_a.push(alpha[i]);
+                }
+                Upscale::Bilinear => {
+                    let px = (fx - 0.5).clamp(0.0, (sw - 1) as f32);
+                    let py = (fy - 0.5).clamp(0.0, (sh - 1) as f32);
+                    let (x0, y0) = (px as usize, py as usize);
+                    let (x1, y1) = ((x0 + 1).min(sw - 1), (y0 + 1).min(sh - 1));
+                    let (tx, ty) = (px - x0 as f32, py - y0 as f32);
+                    let at = |xx: usize, yy: usize| yy * sw + xx;
+                    let r = (radiance[at(x0, y0)] * (1.0 - tx) + radiance[at(x1, y0)] * tx) * (1.0 - ty)
+                        + (radiance[at(x0, y1)] * (1.0 - tx) + radiance[at(x1, y1)] * tx) * ty;
+                    let a = (alpha[at(x0, y0)] * (1.0 - tx) + alpha[at(x1, y0)] * tx) * (1.0 - ty)
+                        + (alpha[at(x0, y1)] * (1.0 - tx) + alpha[at(x1, y1)] * tx) * ty;
+                    out_r.push(r);
+                    out_a.push(a);
+                }
+            }
+        }
+    }
+    (out_r, out_a)
+}
+
 /// Develops mean radiance (ACEScg) and coverage into display and linear buffers.
 pub fn develop(radiance: &[Rgb], alpha: &[f32], width: u32, height: u32, style: &ImageStyle, transparent: bool) -> Image {
     let n = width as usize * height as usize;

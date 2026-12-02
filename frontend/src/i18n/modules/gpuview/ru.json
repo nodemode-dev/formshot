@@ -1,0 +1,19 @@
+{
+  "Streamed frames (WebGPU off)": "Потоковые кадры (WebGPU выключен)",
+  "The GPU engine refuses this work: {reason}": "GPU-движок отказывается от этой задачи: {reason}",
+  "The GPU path tracer could not start: {reason}": "Не удалось запустить GPU-трассировку путей: {reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "GPU-трассировка путей не запустилась за {seconds} с; окно показывает потоковые кадры",
+  "The project snapshot could not be read ({status})": "Не удалось прочитать снимок проекта ({status})",
+  "WebGPU in the window failed earlier in this session: {reason}": "WebGPU в окне уже давал сбой в этом сеансе: {reason}",
+  "The browser engine did not load: {reason}": "Браузерный движок не загрузился: {reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)": "Пакет браузерного движка не собран (выполните ./formshot engine wasm)",
+  "The mesh reply is not an FSHM block": "Ответ с мешем не является блоком FSHM",
+  "The mesh reply is shorter than its header says": "Ответ с мешем короче, чем указано в его заголовке",
+  "The mesh {key} could not be read ({status})": "Не удалось прочитать меш {key} ({status})",
+  "The viewport gave the GPU engine no canvas": "Вьюпорт не предоставил GPU-движку холст",
+  "This window has no WebGPU (navigator.gpu is missing)": "В этом окне нет WebGPU (navigator.gpu отсутствует)",
+  "WebGPU found no usable adapter": "WebGPU не нашёл подходящего адаптера",
+  "WebGPU in the window": "WebGPU в окне",
+  "WebGPU in the window is not available": "WebGPU в окне недоступен",
+  "WebGPU in the window is turned off": "WebGPU в окне выключен"
+}

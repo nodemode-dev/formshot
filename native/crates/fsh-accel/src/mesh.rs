@@ -14,9 +14,9 @@ const NO_SLOT: u32 = u32::MAX;
 /// Bottom-level BVH over one triangle mesh, holding its own copy of the triangles in leaf order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MeshBvh {
-    nodes: Vec<Node>,
-    tris: Vec<[Vec3; 3]>,
-    prims: Vec<u32>,
+    pub(crate) nodes: Vec<Node>,
+    pub(crate) tris: Vec<[Vec3; 3]>,
+    pub(crate) prims: Vec<u32>,
     slots: Vec<u32>,
     bounds: Aabb,
     depth: u32,

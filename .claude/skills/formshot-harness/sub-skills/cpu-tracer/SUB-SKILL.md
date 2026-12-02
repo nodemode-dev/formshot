@@ -7,11 +7,11 @@ description: "Changes formshot's CPU rendering path: fsh-accel (two-level SAH BV
 
 ## Purpose
 
-Own the specification engine. The CPU picture is the reference the planned GPU tracer (0.3.0) must match, so correctness and determinism come before speed. Hands back a change with a measured picture.
+Own the specification engine. The CPU picture is the reference the GPU tracer (planned for 0.3.0, now built in fsh-render-gpu) must match within 0.005 mean absolute difference, so correctness and determinism come before speed. Hands back a change with a measured picture.
 
 ## Preconditions
 
-State at 0.2.0: fsh-accel is built and measured (about 1.6 Mrays/s on 2 threads for a 200k-triangle sphere instanced 100 times, 0 leaks in the watertight probe). The renderer's own state is in `native/HASHOUT_LOG.md` § fsh-render-cpu; read it before assuming a feature exists.
+State at 0.2.0: fsh-accel is built and measured (about 1.6 Mrays/s on 2 threads for a 200k-triangle sphere instanced 100 times, 0 leaks in the watertight probe). The renderer's own state is in `native/HASHOUT_LOG.md` § fsh-render-cpu; read it before assuming a feature exists. Since then the renderer gained inline execution (forced on wasm32), an installable clock, reduced-resolution passes with upscaling, adaptive sampling, region resets with `update_materials`, first-hit instance ids, emissive surfaces sampled as lights, and the public `spec` module that the GPU port reads.
 
 ## Procedure
 
@@ -21,10 +21,12 @@ State at 0.2.0: fsh-accel is built and measured (about 1.6 Mrays/s on 2 threads 
 4. Materials come only through `fsh_materials::Bsdf`; delta lobes are never MIS-weighted.
 5. Lights and the sky use `SCENE_UNITS_PER_NIT` from fsh-scene for photometry.
 6. A change that alters pictures gets a CHANGELOG line written for a person ("glass edges are less noisy"), not a formula.
+7. A new draw, light, table or integrator step is recorded in `src/spec.rs` (`DRAW_ORDER` and the exported tables), then ported to the GPU through `sub-skills/gpu-tracer/SUB-SKILL.md`; until it is ported, the GPU engine must refuse the feature so the job stays on the CPU.
+8. Never call `std::time::Instant` or spawn threads on a path that runs on wasm32: use the renderer's clock and `Execution::Inline`.
 
 ## Gate
 
-Done when `cargo check` is clean for the touched crates, and `./formshot render` on a sample scene ran at two thread counts with identical output bytes, plus a before and after timing if speed was the point.
+Done when `cargo check` is clean for the touched crates (and for wasm32 when the change touches the renderer), `./formshot render` on a sample scene ran at two thread counts with identical output bytes, plus a before and after timing if speed was the point, and `formshot-engine bench` on a software Vulkan or GL adapter still shows the GPU within tolerance of the CPU.
 
 ## Hands back
 

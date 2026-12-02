@@ -1,0 +1,67 @@
+import { t } from '../../i18n';
+
+export interface WasmScene {
+  revision(): number;
+  size(): Uint32Array;
+  counts(): string;
+  free(): void;
+}
+
+export interface WasmSession {
+  dispatch(name: string, argsJson: string): string;
+  revision(): number;
+  load_project(bytes: Uint8Array): string;
+  load_model(bytes: Uint8Array, name: string): string;
+  mirror_has(key: string, revision: number): boolean;
+  mirror_mesh(key: string, revision: number, positions: Float32Array, normals: Float32Array, indices: Uint32Array): void;
+  mirror_apply(listingJson: string, summaryJson: string): string;
+  scene(): WasmScene;
+  free(): void;
+}
+
+export interface WasmViewport {
+  frame(): boolean;
+  set_scene(scene: WasmScene): string;
+  set_camera(scene: WasmScene): void;
+  interaction(active: boolean): void;
+  resize(width: number, height: number): void;
+  set_target(samples: number): void;
+  stop(): void;
+  resume(): void;
+  refusals(): string;
+  status(): string;
+  read_picture(): Promise<Uint8Array>;
+  picture_size(): Uint32Array;
+  free(): void;
+}
+
+export interface WasmEngine {
+  version(): string;
+  catalogue(): string;
+  Session: new () => WasmSession;
+  create_viewport(canvas: HTMLCanvasElement, scene: WasmScene, maxSide: number): Promise<WasmViewport>;
+  scene_refusals(scene: WasmScene): string;
+}
+
+interface WasmModule extends WasmEngine {
+  default: (input?: unknown) => Promise<unknown>;
+}
+
+const found = import.meta.glob<WasmModule>('../pkg/fsh_wasm.js');
+let loading: Promise<WasmEngine> | null = null;
+
+export function packagePresent(): boolean {
+  return Object.keys(found).length > 0;
+}
+
+export function loadEngine(): Promise<WasmEngine> {
+  if (loading) return loading;
+  const load = Object.values(found)[0];
+  if (!load) return Promise.reject(new Error(t('The browser engine package is not built (run ./formshot engine wasm)')));
+  loading = load().then(async (mod) => {
+    await mod.default();
+    return mod;
+  });
+  loading.catch(() => { loading = null; });
+  return loading;
+}

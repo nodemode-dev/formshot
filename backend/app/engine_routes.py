@@ -1,12 +1,15 @@
+import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.engine import EngineError, EngineUnavailable, engine, frame_bytes
+from app import window_key
+from app.engine import EngineError, EngineUnavailable, engine, frame_bytes, mesh_bytes, snapshot_bytes
 
 router = APIRouter()
+MESH_KEY_DIGITS = 20
 
 
 class Call(BaseModel):
@@ -52,8 +55,41 @@ async def catalogue():
 
 
 @router.post("/api/engine/dispatch")
-async def dispatch(call: Call):
-    return await run(call.name, call.args)
+async def dispatch(call: Call, response: Response):
+    try:
+        result, meta = await run_in_threadpool(engine.dispatch_meta, call.name, call.args)
+    except EngineUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+    except EngineError as error:
+        raise HTTPException(error.status, str(error)) from None
+    if isinstance(meta, dict):
+        response.headers["X-Formshot-Meta"] = json.dumps(meta, separators=(",", ":"))
+    return result
+
+
+@router.get("/api/engine/mesh/{key}")
+async def mesh(key: str, request: Request) -> Response:
+    window_key.held_or_ticket(request)
+    if not key.isdigit() or len(key) > MESH_KEY_DIGITS:
+        raise HTTPException(400, "A mesh key is a decimal number from scene.meshes")
+    reply = await run("scene.mesh_data", {"key": key})
+    try:
+        data = mesh_bytes(reply)
+    except EngineError as error:
+        raise HTTPException(error.status, str(error)) from None
+    return Response(content=data, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/engine/snapshot")
+async def snapshot(request: Request) -> Response:
+    window_key.held_or_ticket(request)
+    reply = await run("file.snapshot", {})
+    try:
+        data = snapshot_bytes(reply)
+    except EngineError as error:
+        raise HTTPException(error.status, str(error)) from None
+    headers = {"Cache-Control": "no-store", "X-Formshot-Content-Revision": str(reply.get("content_revision", ""))}
+    return Response(content=data, media_type="application/octet-stream", headers=headers)
 
 
 @router.post("/api/render/start")

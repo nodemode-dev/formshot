@@ -161,7 +161,7 @@ export function registerWorkspaceCommands(client: EngineClient, render: RenderLo
       enabled: () => render.active, checked: () => render.isPaused, run: () => render.togglePause(),
     },
     { id: 'viewport.screenshot', label: 'Save Viewport Image', group: 'View', icon: 'image', keys: ['P'], enabled: () => hooks.hasFrame(), run: () => hooks.screenshot() },
-    { id: 'view.frame', label: 'Frame All', group: 'View', icon: 'fit', keys: ['F'], run: () => hooks.frameAll() },
+    { id: 'view.frame', label: 'Frame Selection', group: 'View', icon: 'fit', keys: ['F'], run: () => hooks.frameAll() },
     {
       id: 'workspace.load', label: 'Open Project File', group: 'File', palette: false,
       run: async (args?: Record<string, unknown>) => {

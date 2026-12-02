@@ -12,6 +12,11 @@ const ALBEDO_FLOOR: f32 = 0.03;
 
 /// Edge-aware a-trous wavelet filter guided by albedo, normal and depth; returns a filtered copy blended by `strength`.
 pub fn denoise(means: &[PixelMean], width: u32, height: u32, strength: f32) -> Vec<Rgb> {
+    denoise_with(means, width, height, strength, true)
+}
+
+/// `denoise` on rayon rows when `parallel`, or on the calling thread alone; the result is the same.
+pub fn denoise_with(means: &[PixelMean], width: u32, height: u32, strength: f32, parallel: bool) -> Vec<Rgb> {
     let (w, h) = (width as usize, height as usize);
     let n = w * h;
     let raw: Vec<Rgb> = means.iter().map(|m| m.radiance).collect();
@@ -66,7 +71,7 @@ pub fn denoise(means: &[PixelMean], width: u32, height: u32, strength: f32) -> V
         let step = 1isize << level;
         let src_l = &light;
         let src_v = &var;
-        next_light.par_chunks_mut(w).zip(next_var.par_chunks_mut(w)).enumerate().for_each(|(y, (row_l, row_v))| {
+        let row_fn = |(y, (row_l, row_v)): (usize, (&mut [Rgb], &mut [f32]))| {
             for x in 0..w {
                 let i = y * w + x;
                 if !hit[i] {
@@ -102,7 +107,7 @@ pub fn denoise(means: &[PixelMean], width: u32, height: u32, strength: f32) -> V
                         let wz = (-(means[j].depth - dc).abs() / (SIGMA_DEPTH * grad[i] * dist + 1.0e-3 * dc.max(1.0e-3))).exp();
                         let wl = (-(q.luminance() - lc).abs() / sigma_l).exp();
                         let wk = hx * hy * wn * wz * wl;
-                        if !(wk > 0.0) || !wk.is_finite() {
+                        if wk.is_nan() || wk <= 0.0 || !wk.is_finite() {
                             continue;
                         }
                         sum += q * wk;
@@ -118,7 +123,12 @@ pub fn denoise(means: &[PixelMean], width: u32, height: u32, strength: f32) -> V
                     row_v[x] = src_v[i];
                 }
             }
-        });
+        };
+        if parallel {
+            next_light.par_chunks_mut(w).zip(next_var.par_chunks_mut(w)).enumerate().for_each(row_fn);
+        } else {
+            next_light.chunks_mut(w).zip(next_var.chunks_mut(w)).enumerate().for_each(row_fn);
+        }
         core::mem::swap(&mut light, &mut next_light);
         core::mem::swap(&mut var, &mut next_var);
     }

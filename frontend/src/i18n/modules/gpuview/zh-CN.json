@@ -1,0 +1,19 @@
+{
+  "Streamed frames (WebGPU off)": "流式画面（WebGPU 已关闭）",
+  "The GPU engine refuses this work: {reason}": "GPU 引擎拒绝此任务：{reason}",
+  "The GPU path tracer could not start: {reason}": "GPU 路径追踪器无法启动：{reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "GPU 路径追踪器未能在 {seconds} 秒内启动；窗口显示流式画面",
+  "The project snapshot could not be read ({status})": "无法读取项目快照（{status}）",
+  "WebGPU in the window failed earlier in this session: {reason}": "本次会话中窗口内的 WebGPU 此前已失败：{reason}",
+  "The browser engine did not load: {reason}": "浏览器引擎未能加载：{reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)": "浏览器引擎包尚未构建（请运行 ./formshot engine wasm）",
+  "The mesh reply is not an FSHM block": "网格响应不是 FSHM 数据块",
+  "The mesh reply is shorter than its header says": "网格响应比其头部声明的长度更短",
+  "The mesh {key} could not be read ({status})": "无法读取网格 {key}（{status}）",
+  "The viewport gave the GPU engine no canvas": "视口没有给 GPU 引擎提供画布",
+  "This window has no WebGPU (navigator.gpu is missing)": "此窗口没有 WebGPU（缺少 navigator.gpu）",
+  "WebGPU found no usable adapter": "WebGPU 未找到可用的适配器",
+  "WebGPU in the window": "窗口内的 WebGPU",
+  "WebGPU in the window is not available": "窗口内的 WebGPU 不可用",
+  "WebGPU in the window is turned off": "窗口内的 WebGPU 已关闭"
+}

@@ -1,0 +1,19 @@
+{
+  "Streamed frames (WebGPU off)": "ストリーミングフレーム（WebGPU オフ）",
+  "The GPU engine refuses this work: {reason}": "GPU エンジンがこの処理を拒否しました：{reason}",
+  "The GPU path tracer could not start: {reason}": "GPU パストレーサーを開始できませんでした：{reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "GPU パストレーサーが {seconds} 秒以内に開始しなかったため、ウィンドウにはストリーミングフレームを表示しています",
+  "The project snapshot could not be read ({status})": "プロジェクトのスナップショットを読み込めませんでした（{status}）",
+  "WebGPU in the window failed earlier in this session: {reason}": "このセッションで、ウィンドウ内の WebGPU が先ほど失敗しました：{reason}",
+  "The browser engine did not load: {reason}": "ブラウザエンジンを読み込めませんでした：{reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)": "ブラウザエンジンのパッケージがビルドされていません（./formshot engine wasm を実行してください）",
+  "The mesh reply is not an FSHM block": "メッシュの応答は FSHM ブロックではありません",
+  "The mesh reply is shorter than its header says": "メッシュの応答がヘッダーの示す長さより短くなっています",
+  "The mesh {key} could not be read ({status})": "メッシュ {key} を読み込めませんでした（{status}）",
+  "The viewport gave the GPU engine no canvas": "ビューポートが GPU エンジンにキャンバスを渡しませんでした",
+  "This window has no WebGPU (navigator.gpu is missing)": "このウィンドウには WebGPU がありません（navigator.gpu が見つかりません）",
+  "WebGPU found no usable adapter": "WebGPU で使用できるアダプターが見つかりませんでした",
+  "WebGPU in the window": "ウィンドウ内の WebGPU",
+  "WebGPU in the window is not available": "ウィンドウ内の WebGPU は利用できません",
+  "WebGPU in the window is turned off": "ウィンドウ内の WebGPU はオフです"
+}

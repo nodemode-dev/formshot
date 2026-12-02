@@ -2,6 +2,8 @@ use fsh_core::sampling::concentric_disk;
 use fsh_core::{Ray, Vec2, Vec3};
 use fsh_scene::{Projection, RenderCamera};
 
+use crate::spec::CameraTable;
+
 /// Reconstruction filter, importance-sampled into the pixel jitter so the film stays a plain running mean.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PixelFilter {
@@ -60,7 +62,11 @@ pub(crate) struct CameraModel {
 
 impl CameraModel {
     pub(crate) fn new(cam: &RenderCamera, width: u32, height: u32) -> Self {
-        let aspect = width.max(1) as f32 / height.max(1) as f32;
+        Self::with_aspect(cam, width, height, width.max(1) as f32 / height.max(1) as f32)
+    }
+
+    /// Film of `width` x `height` pixels framing the picture aspect `aspect` (the output's, when the film is scaled).
+    pub(crate) fn with_aspect(cam: &RenderCamera, width: u32, height: u32, aspect: f32) -> Self {
         let f = cam.focal_length.max(1.0e-5);
         let tan_x = (cam.sensor_width.max(1.0e-5) / (2.0 * f)).min(1.0e4);
         let tan_y = tan_x / aspect;
@@ -70,6 +76,26 @@ impl CameraModel {
 
     pub(crate) fn camera(&self) -> &RenderCamera {
         &self.cam
+    }
+
+    pub(crate) fn export(&self) -> CameraTable {
+        let c = &self.cam;
+        let a = |v: Vec3| [v.x, v.y, v.z];
+        CameraTable {
+            position: a(c.position),
+            right: a(c.right),
+            up: a(c.up),
+            forward: a(c.forward),
+            orthographic: c.projection == Projection::Orthographic,
+            tan_x: self.tan_x,
+            tan_y: self.tan_y,
+            half_w: self.half_w,
+            half_h: self.half_h,
+            film_width: self.width,
+            film_height: self.height,
+            aperture_radius: c.aperture_radius,
+            focus_distance: c.focus_distance,
+        }
     }
 
     /// Ray through film position (`fx`, `fy`) in pixels from the top-left corner, with a lens sample.

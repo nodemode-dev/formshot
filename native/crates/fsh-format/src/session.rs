@@ -10,8 +10,8 @@ use serde_json::{Map, Value};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use crate::platform::{need_file_system, now_ms, process_id};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Number of rotating background snapshot slots.
 pub const SNAPSHOT_SLOTS: usize = 4;
@@ -25,10 +25,6 @@ pub const META_FILE: &str = "session.json";
 pub const JOURNAL_FILE: &str = "journal.jsonl";
 
 static SESSION_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
 
 fn session_opts() -> SaveOptions {
     SaveOptions { app_version: "session".into() }
@@ -105,21 +101,22 @@ impl SnapshotJob {
 impl Session {
     /// Starts a session under `root` (one subdirectory per session) for a project opened from `project` (if any).
     pub fn start(root: &Path, base: &Project, project: Option<&Path>) -> Result<Session> {
+        need_file_system(root)?;
         std::fs::create_dir_all(root).map_err(|e| FormatError::io(root, e))?;
         let started = now_ms();
-        let id = format!("{started:013}-{}-{}", std::process::id(), SESSION_COUNTER.fetch_add(1, Ordering::Relaxed));
+        let id = format!("{started:013}-{}-{}", process_id(), SESSION_COUNTER.fetch_add(1, Ordering::Relaxed));
         let dir = root.join(&id);
         std::fs::create_dir(&dir).map_err(|e| FormatError::io(&dir, e))?;
         let lock_path = dir.join(LOCK_FILE);
         let mut lock = OpenOptions::new().read(true).write(true).create_new(true).open(&lock_path).map_err(|e| FormatError::io(&lock_path, e))?;
         lock.try_lock().map_err(|e| FormatError::Session(format!("cannot lock {}: {e}", lock_path.display())))?;
-        let _ = writeln!(lock, "{}", std::process::id());
+        let _ = writeln!(lock, "{}", process_id());
         let mut meta = Map::new();
         meta.insert("id".into(), Value::from(id));
         meta.insert("app_version".into(), Value::from(fsh_core::ENGINE_VERSION));
         meta.insert("project".into(), project.map(|p| Value::from(p.display().to_string())).unwrap_or(Value::Null));
         meta.insert("started_ms".into(), Value::from(started));
-        meta.insert("pid".into(), Value::from(std::process::id()));
+        meta.insert("pid".into(), Value::from(process_id()));
         atomic_write(&dir.join(META_FILE), to_canonical(&Value::Object(meta), true).as_bytes())?;
         let jpath = dir.join(JOURNAL_FILE);
         let mut s = Session {
@@ -392,7 +389,7 @@ fn mtime_ms(p: &Path) -> u64 {
     std::fs::metadata(p)
         .and_then(|m| m.modified())
         .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }
@@ -492,6 +489,7 @@ impl RecoverableSession {
 /// Lists crashed sessions under `root` that hold content, newest first. Live sessions (lock held) are skipped and
 /// crashed sessions with nothing to recover are deleted silently.
 pub fn recover(root: &Path) -> Result<Vec<RecoverableSession>> {
+    need_file_system(root)?;
     let rd = match std::fs::read_dir(root) {
         Ok(rd) => rd,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

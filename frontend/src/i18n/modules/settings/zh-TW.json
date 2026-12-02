@@ -109,5 +109,20 @@
   "Version {version}": "版本 {version}",
   "Workspace": "工作區",
   "Your name, written into exported files": "你的姓名，會寫入匯出的檔案",
-  "{keys} was moved from {command}": "{keys} 已從 {command} 移走"
+  "{keys} was moved from {command}": "{keys} 已從 {command} 移走",
+  "Adaptive sampling": "自適應取樣",
+  "Balanced": "均衡",
+  "Best graphics card (GPU)": "最佳顯示卡 (GPU)",
+  "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "攝影機移動時每個視埠畫面可用的時間：流暢優先保持順暢，銳利優先保留更多細節。",
+  "Looking for devices...": "正在尋找裝置...",
+  "Not found on this computer": "在此電腦上找不到",
+  "Rendering on {device}.": "正在 {device} 上算圖。",
+  "Sharp": "銳利",
+  "Smooth": "流暢",
+  "Spends samples where the viewport is still noisy and stops where it is clean.": "把取樣用在視埠仍有雜訊的地方，畫面乾淨後即停止。",
+  "The engine is not reachable; the saved choice applies when it starts.": "無法連線到引擎；引擎啟動後將套用已儲存的選擇。",
+  "Unavailable: {reason}": "無法使用：{reason}",
+  "Viewport": "視埠",
+  "Viewport quality": "視埠品質",
+  "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "預覽與最終算圖的繪製位置。此選擇屬於這台電腦，不會儲存到專案中。"
 }

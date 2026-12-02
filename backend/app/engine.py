@@ -4,6 +4,7 @@ import itertools
 import json
 import os
 import queue
+import struct
 import subprocess
 import sys
 import threading
@@ -16,7 +17,15 @@ NOT_BUILT = ("The FormShot engine is not built: neither the fsh_py module nor th
              "Build it with cargo build -p fsh-cli in native/, or set FORMSHOT_ENGINE to the program's path.")
 PNG = b"\x89PNG\r\n\x1a\n"
 FRAME_KEYS = ("png_base64", "png", "image")
+MESH_MAGIC = b"FSHM"
+MESH_VERSION = 1
+ZIP_MAGIC = b"PK\x03\x04"
+JOURNAL_FOLDER = "sessions"
 TAIL = 20
+DEVICE_KEY = "device"
+QUALITY_KEY = "viewportQuality"
+ADAPTIVE_KEY = "adaptiveSampling"
+QUALITIES = ("smooth", "balanced", "sharp")
 
 
 class EngineUnavailable(RuntimeError):
@@ -35,6 +44,10 @@ def timeout() -> float:
         return max(1.0, float(raw)) if raw else 120.0
     except ValueError:
         return 120.0
+
+
+def journal_dir() -> Path:
+    return config.data_dir() / JOURNAL_FOLDER
 
 
 def candidates() -> list[Path]:
@@ -74,7 +87,10 @@ class Binding:
 
     def __init__(self, module) -> None:
         self.module = module
-        self.session = module.Session()
+        try:
+            self.session = module.Session(str(journal_dir()))
+        except TypeError:
+            self.session = module.Session()
         self.path = getattr(module, "__file__", "") or ""
 
     def catalogue(self):
@@ -106,6 +122,8 @@ class Process:
         self.tail: list[str] = []
         self.ids = itertools.count(1)
         self.listed = None
+        self.applying = False
+        self.meta = None
 
     def _start(self) -> subprocess.Popen:
         if self.proc is not None and self.proc.poll() is None:
@@ -113,7 +131,7 @@ class Process:
         self.lines = queue.Queue()
         self.tail = []
         try:
-            proc = subprocess.Popen([self.path, "dispatch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            proc = subprocess.Popen([self.path, "dispatch", "--journal", str(journal_dir())], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     text=True, encoding="utf-8", errors="replace", bufsize=1, cwd=str(config.data_dir()))
         except OSError as error:
             raise EngineUnavailable(f"The engine program {self.path} could not start: {error.strerror or error}") from None
@@ -157,7 +175,15 @@ class Process:
         return self.listed
 
     def dispatch(self, name: str, args: dict):
+        fresh = self.proc is None or self.proc.poll() is not None
         proc = self._start()
+        if fresh and not self.applying:
+            self.applying = True
+            try:
+                apply_preferences(self)
+            finally:
+                self.applying = False
+            proc = self._start()
         rid = next(self.ids)
         try:
             proc.stdin.write(json.dumps({"id": rid, "name": name, "args": args}) + "\n")
@@ -179,6 +205,7 @@ class Process:
                 continue
             if not isinstance(reply, dict) or reply.get("id") != rid:
                 continue
+            self.meta = reply.get("meta")
             if "error" in reply:
                 error = reply.get("error")
                 message = error.get("message") if isinstance(error, dict) else str(error)
@@ -199,6 +226,36 @@ class Process:
             proc.kill()
 
 
+def render_preferences() -> dict:
+    from app import settings
+
+    stored = settings.read().get("render")
+    return stored if isinstance(stored, dict) else {}
+
+
+def apply_preferences(transport) -> list[str]:
+    prefs = render_preferences()
+    calls = []
+    device = prefs.get(DEVICE_KEY)
+    if isinstance(device, str) and device and device != "cpu":
+        calls.append(("render.set_device", {"id": device}))
+    viewport = {}
+    if prefs.get(QUALITY_KEY) in QUALITIES:
+        viewport["quality"] = prefs[QUALITY_KEY]
+    if isinstance(prefs.get(ADAPTIVE_KEY), bool):
+        viewport["adaptive"] = prefs[ADAPTIVE_KEY]
+    if viewport:
+        calls.append(("render.viewport", viewport))
+    applied = []
+    for name, args in calls:
+        try:
+            transport.dispatch(name, args)
+            applied.append(name)
+        except (EngineError, EngineUnavailable):
+            continue
+    return applied
+
+
 class Engine:
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -215,6 +272,7 @@ class Engine:
         if fsh_py is not None:
             try:
                 self.transport = Binding(fsh_py)
+                apply_preferences(self.transport)
                 return self.transport
             except Exception as error:
                 self.reason = f"The fsh_py module was found but could not open a session: {error}"
@@ -247,6 +305,12 @@ class Engine:
     def dispatch(self, name: str, args: dict | None = None):
         with self.lock:
             return self._connect().dispatch(name, args or {})
+
+    def dispatch_meta(self, name: str, args: dict | None = None):
+        with self.lock:
+            transport = self._connect()
+            result = transport.dispatch(name, args or {})
+            return result, getattr(transport, "meta", None)
 
     def read_only(self, name: str) -> bool:
         try:
@@ -288,6 +352,34 @@ def frame_bytes(value) -> bytes | None:
                 if found is not None:
                     return found
     return None
+
+
+def mesh_bytes(value) -> bytes:
+    if not isinstance(value, dict):
+        raise EngineError("The engine answered scene.mesh_data without a mesh", 502)
+    try:
+        positions = base64.b64decode(value.get("positions_b64") or "", validate=True)
+        normals = base64.b64decode(value.get("normals_b64") or "", validate=True)
+        indices = base64.b64decode(value.get("indices_b64") or "", validate=True)
+    except (binascii.Error, ValueError, TypeError):
+        raise EngineError("The engine answered scene.mesh_data with arrays that are not base64", 502) from None
+    vertices, count = len(positions) // 12, len(indices) // 4
+    if len(positions) % 12 or len(normals) != len(positions) or len(indices) % 4:
+        raise EngineError("The engine answered scene.mesh_data with arrays of mismatched sizes", 502)
+    return MESH_MAGIC + struct.pack("<III", MESH_VERSION, vertices, count) + positions + normals + indices
+
+
+def snapshot_bytes(value) -> bytes:
+    data = value.get("fshot_b64") if isinstance(value, dict) else None
+    if not isinstance(data, str) or not data:
+        raise EngineError("The engine answered file.snapshot without project bytes", 502)
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        raise EngineError("The engine answered file.snapshot with bytes that are not base64", 502) from None
+    if not raw.startswith(ZIP_MAGIC):
+        raise EngineError("The engine answered file.snapshot with bytes that are not a .fshot project", 502)
+    return raw
 
 
 engine = Engine()

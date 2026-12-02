@@ -1,0 +1,6 @@
+override USE_LAMPS: bool = true;
+override USE_CATCHER: bool = true;
+override USE_NORMALS: bool = true;
+
+const RETIRED_BIT: u32 = 0x80000000u;
+const RAY_COUNT_MASK: u32 = 0x7fffffffu;

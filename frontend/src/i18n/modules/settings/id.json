@@ -109,5 +109,20 @@
   "Version {version}": "Versi {version}",
   "Workspace": "Ruang Kerja",
   "Your name, written into exported files": "Nama Anda, ditulis ke dalam file yang diekspor",
-  "{keys} was moved from {command}": "{keys} dipindahkan dari {command}"
+  "{keys} was moved from {command}": "{keys} dipindahkan dari {command}",
+  "Adaptive sampling": "Sampling adaptif",
+  "Balanced": "Seimbang",
+  "Best graphics card (GPU)": "Kartu grafis terbaik (GPU)",
+  "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Berapa lama satu frame viewport boleh memakan waktu saat kamera bergerak: halus tetap mulus, tajam mempertahankan lebih banyak detail.",
+  "Looking for devices...": "Mencari perangkat...",
+  "Not found on this computer": "Tidak ditemukan di komputer ini",
+  "Rendering on {device}.": "Merender dengan {device}.",
+  "Sharp": "Tajam",
+  "Smooth": "Halus",
+  "Spends samples where the viewport is still noisy and stops where it is clean.": "Memakai sampel di bagian viewport yang masih berderau dan berhenti saat sudah bersih.",
+  "The engine is not reachable; the saved choice applies when it starts.": "Mesin tidak dapat dijangkau; pilihan tersimpan berlaku saat mesin mulai.",
+  "Unavailable: {reason}": "Tidak tersedia: {reason}",
+  "Viewport": "Viewport",
+  "Viewport quality": "Kualitas viewport",
+  "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Tempat pratinjau dan render akhir digambar. Pilihan ini milik komputer ini dan tidak pernah disimpan di dalam proyek."
 }

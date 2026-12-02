@@ -1,6 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
 
 use fsh_core::{Rgb, Vec3};
 use fsh_materials::SurfaceInputs;
@@ -8,27 +7,39 @@ use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, RenderCamera, Ren
 use rayon::prelude::*;
 
 use crate::camera::CameraModel;
-use crate::denoise::denoise;
-use crate::develop::{develop, Image};
+use crate::clock::{default_clock, Clock};
+use crate::denoise::denoise_with;
+use crate::develop::{develop, upscale, Image, Upscale};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
-use crate::film::{Framebuffer, PixelMean, TILE};
+use crate::film::{instance_rect, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, TILE};
 use crate::geometry::Geometry;
 use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
+use crate::emissive::EmissiveSet;
 use crate::lights::{Lamp, LightSet};
+use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV_TABLE_SIZE};
 use crate::sky::{studio_radiance, SkyModel};
 
 /// Environment path that selects the built-in studio sweep.
 pub const STUDIO_PATH: &str = "builtin:studio";
-const ENV_W: usize = 1024;
-const ENV_H: usize = 512;
+const ENV_W: usize = ENV_TABLE_SIZE.0 as usize;
+const ENV_H: usize = ENV_TABLE_SIZE.1 as usize;
 const MAX_SIDE: u32 = 16384;
 
 /// Running totals.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stats {
-    /// Smallest per-pixel sample count.
+    /// Progress in samples per pixel: the smallest count with adaptive sampling off; with it on, `requested`
+    /// (retired pixels stop below it, revived ones may lag).
     pub samples: u32,
+    /// Smallest per-pixel sample count over all pixels.
+    pub min_samples: u32,
+    /// Largest per-pixel sample count.
+    pub max_samples: u32,
+    /// Fraction of pixels retired by adaptive sampling (0 with it off).
+    pub converged: f32,
+    /// Samples asked of every active pixel by the complete passes since the reset.
+    pub requested: u32,
     /// Rays traced since the last reset (camera, bounce and shadow).
     pub rays: u64,
     /// Seconds spent in `render_pass` since the last reset.
@@ -50,6 +61,56 @@ pub struct PassReport {
     pub seconds: f64,
 }
 
+/// Where passes, builds and the denoiser run; the pictures are bit-identical either way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Execution {
+    /// A local rayon pool of this many workers (0 picks the core count).
+    Pooled(usize),
+    /// The calling thread only: no pool is built and this crate makes no rayon call.
+    Inline,
+}
+
+impl Default for Execution {
+    fn default() -> Self {
+        if cfg!(target_arch = "wasm32") {
+            Self::Inline
+        } else {
+            Self::Pooled(0)
+        }
+    }
+}
+
+impl Execution {
+    fn resolved(self) -> Self {
+        if cfg!(target_arch = "wasm32") {
+            Self::Inline
+        } else {
+            self
+        }
+    }
+}
+
+enum Exec {
+    Pool(rayon::ThreadPool),
+    Inline,
+}
+
+impl Exec {
+    fn new(e: Execution) -> Result<Self> {
+        match e.resolved() {
+            Execution::Pooled(n) => Ok(Self::Pool(make_pool(n)?)),
+            Execution::Inline => Ok(Self::Inline),
+        }
+    }
+
+    fn run<R: Send>(&self, f: impl FnOnce(bool) -> R + Send) -> R {
+        match self {
+            Self::Pool(p) => p.install(|| f(true)),
+            Self::Inline => f(false),
+        }
+    }
+}
+
 /// The CPU path tracer: owns acceleration structures, light tables and the framebuffer for one snapshot.
 pub struct Renderer {
     snapshot: Arc<RenderSnapshot>,
@@ -57,19 +118,38 @@ pub struct Renderer {
     lights: LightSet,
     env: EnvMap,
     env_image: Option<EnvImage>,
+    sun: Option<Lamp>,
     camera: CameraModel,
     style: ImageStyle,
     settings: IntegratorSettings,
+    adaptive: AdaptiveSettings,
+    scale: f32,
+    upscale: Upscale,
     width: u32,
     height: u32,
     film: Framebuffer,
-    pool: rayon::ThreadPool,
-    threads: usize,
+    exec: Exec,
+    execution: Execution,
+    clock: Clock,
     stats: Stats,
 }
 
 fn make_pool(threads: usize) -> Result<rayon::ThreadPool> {
     rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| RenderError::ThreadPool(e.to_string()))
+}
+
+/// Smallest resolution scale accepted.
+pub const MIN_RESOLUTION_SCALE: f32 = 1.0 / 16.0;
+
+/// Film size for an output of `width` x `height` at resolution `scale` (clamped to [1/16, 1]): each side
+/// `max(1, round(side * scale))`.
+pub fn scaled_size(width: u32, height: u32, scale: f32) -> (u32, u32) {
+    let s = if scale.is_finite() { scale.clamp(MIN_RESOLUTION_SCALE, 1.0) } else { 1.0 };
+    if s >= 1.0 {
+        return (width, height);
+    }
+    let f = |v: u32| ((v as f32 * s).round() as u32).clamp(1, v.max(1));
+    (f(width), f(height))
 }
 
 fn check_size(width: u32, height: u32) -> Result<()> {
@@ -84,14 +164,14 @@ fn rotate_to_world(d: Vec3, rotation: f32) -> Vec3 {
     Vec3::new(c * d.x + s * d.z, d.y, -s * d.x + c * d.z)
 }
 
-fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvMap, Option<Lamp>) {
+fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool) -> (EnvMap, Option<Lamp>) {
     let e = &snap.environment;
     let scale = e.brightness;
     let rot = e.rotation;
     match &e.source {
         EnvironmentSource::Sky { sky } => {
             let model = SkyModel::new(sky);
-            let env = EnvMap::from_fn(ENV_W, ENV_H, scale, rot, |d| model.radiance(d));
+            let env = EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, |d| model.radiance(d));
             let (dir, irr) = model.sun(sky);
             let irr = irr * scale.max(0.0);
             let sun = (irr.luminance() > 0.0 && sky.sun_size > 0.0 && irr.is_finite())
@@ -100,17 +180,18 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvMap
         }
         EnvironmentSource::Hdri { path } => match image {
             Some(img) if path != STUDIO_PATH => (EnvMap::from_image(img, scale, rot), None),
-            _ => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, studio_radiance), None),
+            _ => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, studio_radiance), None),
         },
-        EnvironmentSource::Studio => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, studio_radiance), None),
+        EnvironmentSource::Studio => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, studio_radiance), None),
         EnvironmentSource::Uniform { colour } => {
             let c = *colour;
-            (EnvMap::from_fn(64, 32, scale, rot, move |_| c), None)
+            let (w, h) = UNIFORM_ENV_TABLE_SIZE;
+            (EnvMap::from_fn(w as usize, h as usize, scale, rot, par, move |_| c), None)
         }
     }
 }
 
-fn build_lights(snap: &RenderSnapshot, env: &EnvMap, sun: Option<Lamp>) -> LightSet {
+fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>) -> LightSet {
     let mut lamps: Vec<Lamp> = snap.lights.iter().filter_map(Lamp::from_render).collect();
     if let Some(s) = sun {
         lamps.push(s);
@@ -121,30 +202,37 @@ fn build_lights(snap: &RenderSnapshot, env: &EnvMap, sun: Option<Lamp>) -> Light
         (snap.bounds.centroid(), (snap.bounds.diagonal().length() * 0.5).max(1.0e-3))
     };
     let env_power = (!env.is_black()).then(|| env.power());
-    LightSet::new(lamps, env_power, centre, radius)
+    let tris = if emissive { EmissiveSet::build(geo, centre, radius) } else { EmissiveSet::default() };
+    LightSet::new(lamps, tris, env_power, centre, radius)
 }
 
 impl Renderer {
-    /// Builds a renderer on every available core.
+    /// Builds a renderer with the default execution: every available core, or inline on wasm32.
     pub fn new(snapshot: Arc<RenderSnapshot>) -> Result<Self> {
-        Self::with_threads(snapshot, 0)
+        Self::with_execution(snapshot, Execution::default())
     }
 
-    /// Builds a renderer on a local pool of `threads` workers (0 picks the core count).
+    /// Builds a renderer on a local pool of `threads` workers (0 picks the core count); inline on wasm32.
     pub fn with_threads(snapshot: Arc<RenderSnapshot>, threads: usize) -> Result<Self> {
-        let pool = make_pool(threads)?;
+        Self::with_execution(snapshot, Execution::Pooled(threads))
+    }
+
+    /// Builds a renderer with the given execution (always inline on wasm32).
+    pub fn with_execution(snapshot: Arc<RenderSnapshot>, execution: Execution) -> Result<Self> {
+        let execution = execution.resolved();
+        let exec = Exec::new(execution)?;
         let width = snapshot.render.width;
         let height = snapshot.render.height;
         check_size(width, height)?;
         fsh_core::sampler::warm_up();
-        let (geometry, env, sun) = pool.install(|| -> Result<_> {
+        let (geometry, env, sun) = exec.run(|par| -> Result<_> {
             fsh_materials::warm_up();
-            let g = Geometry::build(&snapshot, None)?;
-            let (env, sun) = build_environment(&snapshot, None);
+            let g = Geometry::build(&snapshot, None, par)?;
+            let (env, sun) = build_environment(&snapshot, None, par);
             Ok((g, env, sun))
         })?;
-        let lights = build_lights(&snapshot, &env, sun);
         let settings = IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() };
+        let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun);
         Ok(Self {
             camera: CameraModel::new(&snapshot.camera, width, height),
             style: snapshot.image,
@@ -154,21 +242,27 @@ impl Renderer {
             lights,
             env,
             env_image: None,
+            sun,
             settings,
+            adaptive: AdaptiveSettings::default(),
+            scale: 1.0,
+            upscale: Upscale::Bilinear,
             width,
             height,
-            pool,
-            threads,
+            exec,
+            execution,
+            clock: default_clock(),
             stats: Stats::default(),
         })
     }
 
     /// Replaces the snapshot, reusing mesh BVHs whose mesh `Arc` is unchanged; resets accumulation.
     pub fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
-        let geometry = self.pool.install(|| Geometry::build(&snapshot, Some(&self.geometry)))?;
-        let (env, sun) = self.pool.install(|| build_environment(&snapshot, self.env_image.as_ref()));
-        self.lights = build_lights(&snapshot, &env, sun);
+        let geometry = self.exec.run(|par| Geometry::build(&snapshot, Some(&self.geometry), par))?;
+        let (env, sun) = self.exec.run(|par| build_environment(&snapshot, self.env_image.as_ref(), par));
+        self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun);
         self.env = env;
+        self.sun = sun;
         self.geometry = geometry;
         self.style = snapshot.image;
         self.settings.max_bounces = snapshot.render.max_bounces;
@@ -177,9 +271,9 @@ impl Renderer {
             check_size(snapshot.render.width, snapshot.render.height)?;
             self.width = snapshot.render.width;
             self.height = snapshot.render.height;
-            self.film = Framebuffer::new(self.width, self.height);
         }
-        self.camera = CameraModel::new(&snapshot.camera, self.width, self.height);
+        self.camera = self.camera_for(&snapshot.camera);
+        self.refit_film();
         self.snapshot = snapshot;
         self.reset();
         Ok(())
@@ -188,15 +282,20 @@ impl Renderer {
     /// Supplies the pixels for an `Hdri` environment (loaded by the caller); rebuilds the sampling table and resets.
     pub fn set_environment_image(&mut self, image: Option<EnvImage>) {
         self.env_image = image;
-        let (env, sun) = self.pool.install(|| build_environment(&self.snapshot, self.env_image.as_ref()));
-        self.lights = build_lights(&self.snapshot, &env, sun);
+        let (env, sun) = self.exec.run(|par| build_environment(&self.snapshot, self.env_image.as_ref(), par));
+        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &env, sun);
         self.env = env;
+        self.sun = sun;
         self.reset();
+    }
+
+    fn rebuild_lights(&mut self) {
+        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &self.env, self.sun);
     }
 
     /// Moves the camera without rebuilding anything; resets accumulation.
     pub fn update_camera(&mut self, camera: &RenderCamera) {
-        self.camera = CameraModel::new(camera, self.width, self.height);
+        self.camera = self.camera_for(camera);
         self.reset();
     }
 
@@ -207,8 +306,32 @@ impl Renderer {
 
     /// Changes integrator settings; resets accumulation.
     pub fn set_settings(&mut self, settings: IntegratorSettings) {
+        let relight = settings.emissive_lights != self.settings.emissive_lights;
         self.settings = settings;
+        if relight {
+            self.rebuild_lights();
+        }
         self.reset();
+    }
+
+    /// Changes adaptive sampling; keeps the samples and re-decides which pixels are retired.
+    pub fn set_adaptive(&mut self, adaptive: AdaptiveSettings) {
+        self.adaptive = adaptive;
+        self.refresh_progress();
+    }
+
+    /// Adaptive sampling settings.
+    pub fn adaptive(&self) -> &AdaptiveSettings {
+        &self.adaptive
+    }
+
+    fn refresh_progress(&mut self) {
+        let retired = self.film.update_adaptive(&self.adaptive);
+        let total = (self.film.width() as usize * self.film.height() as usize).max(1);
+        self.stats.converged = retired as f32 / total as f32;
+        self.stats.min_samples = self.film.min_samples();
+        self.stats.max_samples = self.film.max_samples();
+        self.stats.samples = if self.adaptive.enabled { self.stats.requested } else { self.stats.min_samples };
     }
 
     /// Changes the image size; resets accumulation.
@@ -216,28 +339,141 @@ impl Renderer {
         check_size(width, height)?;
         self.width = width;
         self.height = height;
-        self.film = Framebuffer::new(width, height);
-        self.camera = CameraModel::new(self.camera.camera(), width, height);
+        let cam = *self.camera.camera();
+        self.camera = self.camera_for(&cam);
+        self.refit_film();
         self.reset();
         Ok(())
     }
 
+    /// Renders later passes at `scale` (clamped to [1/16, 1]) of the output size, upscaled by `develop`; a change of
+    /// film size resets accumulation, the acceleration structures and lights are kept.
+    pub fn set_resolution_scale(&mut self, scale: f32) {
+        let s = if scale.is_finite() { scale.clamp(MIN_RESOLUTION_SCALE, 1.0) } else { 1.0 };
+        if s == self.scale {
+            return;
+        }
+        self.scale = s;
+        let cam = *self.camera.camera();
+        self.camera = self.camera_for(&cam);
+        if self.refit_film() {
+            self.reset();
+        }
+    }
+
+    /// Resolution scale in force.
+    pub fn resolution_scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// How `develop` enlarges a scaled film to the output size.
+    pub fn set_upscale(&mut self, upscale: Upscale) {
+        self.upscale = upscale;
+    }
+
+    /// Upscale filter in force.
+    pub fn upscale(&self) -> Upscale {
+        self.upscale
+    }
+
+    /// Film size in pixels (the output size scaled by the resolution scale).
+    pub fn film_size(&self) -> (u32, u32) {
+        (self.film.width(), self.film.height())
+    }
+
+    /// Plain copy of the environment sampling table in use.
+    pub fn environment_table(&self) -> EnvTable {
+        self.env.export()
+    }
+
+    /// Plain copy of the light-selection table, lamps and emissive triangles in use.
+    pub fn light_table(&self) -> LightTable {
+        self.lights.export()
+    }
+
+    /// Plain copy of the camera model for the current film size.
+    pub fn camera_table(&self) -> CameraTable {
+        self.camera.export()
+    }
+
+    fn camera_for(&self, cam: &RenderCamera) -> CameraModel {
+        let (fw, fh) = scaled_size(self.width, self.height, self.scale);
+        CameraModel::with_aspect(cam, fw, fh, self.width.max(1) as f32 / self.height.max(1) as f32)
+    }
+
+    fn refit_film(&mut self) -> bool {
+        let (fw, fh) = scaled_size(self.width, self.height, self.scale);
+        if self.film.width() == fw && self.film.height() == fh {
+            return false;
+        }
+        self.film = Framebuffer::new(fw, fh);
+        true
+    }
+
     /// Rebuilds the local pool with `threads` workers (0 picks the core count); output does not depend on it.
     pub fn set_threads(&mut self, threads: usize) -> Result<()> {
-        self.pool = make_pool(threads)?;
-        self.threads = threads;
+        self.set_execution(Execution::Pooled(threads))
+    }
+
+    /// Switches between a pool and the inline path (inline stays on wasm32); output does not depend on it.
+    pub fn set_execution(&mut self, execution: Execution) -> Result<()> {
+        let execution = execution.resolved();
+        self.exec = Exec::new(execution)?;
+        self.execution = execution;
         Ok(())
     }
 
-    /// Worker count asked for (0 means the core count).
+    /// Execution in force.
+    pub fn execution(&self) -> Execution {
+        self.execution
+    }
+
+    /// Replaces the clock used for timings (a wasm32 host passes one backed by `performance.now()`).
+    pub fn set_clock(&mut self, clock: Clock) {
+        self.clock = clock;
+    }
+
+    /// Worker count asked for (0 means the core count, 1 when inline).
     pub fn threads(&self) -> usize {
-        self.threads
+        match self.execution {
+            Execution::Pooled(n) => n,
+            Execution::Inline => 1,
+        }
     }
 
     /// Clears the framebuffer and statistics.
     pub fn reset(&mut self) {
         self.film.clear();
         self.stats = Stats::default();
+    }
+
+    /// Clears accumulation inside `rect` (film pixels) only; pixels outside keep every bit, and timings are kept.
+    pub fn reset_region(&mut self, rect: PixelRect) {
+        self.film.clear_region(rect);
+        self.refresh_progress();
+    }
+
+    /// Row-major first-hit instance ids of the film (snapshot instance indices, `NO_INSTANCE` for none).
+    pub fn instance_ids(&self) -> Vec<u32> {
+        self.film.instance_ids()
+    }
+
+    /// Film rectangle covered by the given snapshot instance indices in the first-hit id buffer.
+    pub fn instances_rect(&self, instances: &[u32]) -> Option<PixelRect> {
+        instance_rect(&self.film.instance_ids(), self.film.width(), instances)
+    }
+
+    /// Takes new materials from `snapshot` without touching acceleration structures or accumulation when its meshes,
+    /// transforms and visibility match the current ones (returns true); otherwise falls back to `set_snapshot`.
+    pub fn update_materials(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<bool> {
+        if !self.geometry.same_layout(&snapshot) {
+            self.set_snapshot(snapshot)?;
+            return Ok(false);
+        }
+        self.geometry.refresh_materials(&snapshot);
+        self.snapshot = snapshot;
+        self.rebuild_lights();
+        Ok(true)
     }
 
     /// Current snapshot.
@@ -310,82 +546,110 @@ impl Renderer {
 
     /// Adds `samples` samples to every pixel over 16 x 16 tiles; tiles not started when `cancel` is set are skipped.
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
-        let start = Instant::now();
-        let (w, h) = (self.width as usize, self.height as usize);
+        let start = (self.clock)();
+        let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
         let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings);
         let film = &mut self.film;
-        let (rays, skipped) = self.pool.install(|| {
-            film.pixels_mut()
-                .par_chunks_mut(TILE * TILE)
-                .enumerate()
-                .map(|(ti, tile)| {
-                    if cancel.load(Ordering::Relaxed) {
-                        return (0u64, 1u32);
+        let kernel = |ti: usize, tile: &mut [PixelSums]| -> (u64, u32) {
+            if cancel.load(Ordering::Relaxed) {
+                return (0, 1);
+            }
+            let (tx, ty) = (ti % tiles_x, ti / tiles_x);
+            let mut rays = 0u64;
+            for ly in 0..TILE {
+                let y = ty * TILE + ly;
+                if y >= h {
+                    break;
+                }
+                for lx in 0..TILE {
+                    let x = tx * TILE + lx;
+                    if x >= w {
+                        break;
                     }
-                    let (tx, ty) = (ti % tiles_x, ti / tiles_x);
-                    let mut rays = 0u64;
-                    for ly in 0..TILE {
-                        let y = ty * TILE + ly;
-                        if y >= h {
-                            break;
-                        }
-                        for lx in 0..TILE {
-                            let x = tx * TILE + lx;
-                            if x >= w {
-                                break;
-                            }
-                            let px = &mut tile[ly * TILE + lx];
-                            let pixel = (y * w + x) as u32;
-                            for _ in 0..samples {
-                                let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays);
-                                px.radiance += o.radiance;
-                                px.alpha += o.alpha;
-                                let lum = o.radiance.luminance();
-                                px.lum_sq += lum * lum;
-                                if o.hit {
-                                    px.albedo += o.albedo;
-                                    px.normal += o.normal;
-                                    px.depth += o.depth;
-                                    px.hits += 1;
-                                }
-                                px.count += 1;
-                            }
-                        }
+                    let px = &mut tile[ly * TILE + lx];
+                    if px.retired {
+                        continue;
                     }
-                    (rays, 0u32)
-                })
-                .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+                    if px.count == 0 && samples > 0 {
+                        px.instance = ctx.centre_instance(x as u32, y as u32, &mut rays);
+                    }
+                    let pixel = (y * w + x) as u32;
+                    for _ in 0..samples {
+                        let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays);
+                        px.radiance += o.radiance;
+                        px.alpha += o.alpha;
+                        let lum = o.radiance.luminance();
+                        px.lum_sq += lum * lum;
+                        if o.hit {
+                            px.albedo += o.albedo;
+                            px.normal += o.normal;
+                            px.depth += o.depth;
+                            px.hits += 1;
+                        }
+                        px.count += 1;
+                    }
+                }
+            }
+            (rays, 0)
+        };
+        let (rays, skipped) = self.exec.run(|parallel| {
+            let pixels = film.pixels_mut();
+            if parallel {
+                pixels
+                    .par_chunks_mut(TILE * TILE)
+                    .enumerate()
+                    .map(|(ti, tile)| kernel(ti, tile))
+                    .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            } else {
+                pixels.chunks_mut(TILE * TILE).enumerate().map(|(ti, tile)| kernel(ti, tile)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            }
         });
-        let seconds = start.elapsed().as_secs_f64();
+        let seconds = ((self.clock)() - start).max(0.0);
         self.stats.rays += rays;
         self.stats.seconds += seconds;
         self.stats.passes += 1;
-        self.stats.samples = self.film.min_samples();
+        if skipped == 0 {
+            self.stats.requested = self.stats.requested.saturating_add(samples);
+        }
+        self.refresh_progress();
         PassReport { samples, complete: skipped == 0, rays, seconds }
     }
 
-    /// Row-major means of every pixel.
+    /// `set_resolution_scale(scale)` then `render_pass(samples)`: the interaction regime calls this with 1 sample
+    /// and a reduced scale while the camera moves, and with scale 1 once it settles.
+    pub fn render_pass_scaled(&mut self, samples: u32, scale: f32, cancel: &AtomicBool) -> PassReport {
+        self.set_resolution_scale(scale);
+        self.render_pass(samples, cancel)
+    }
+
+    /// Row-major means of every film pixel (film size, see `film_size`).
     pub fn means(&self) -> Vec<PixelMean> {
         self.film.means()
     }
 
-    /// Denoised copy of the mean radiance (ACEScg); the framebuffer is not touched.
+    /// Denoised copy of the mean radiance (ACEScg) at film size; the framebuffer is not touched.
     pub fn denoised(&self, strength: f32) -> Vec<Rgb> {
         let means = self.film.means();
-        let (w, h) = (self.width, self.height);
-        self.pool.install(|| denoise(&means, w, h, strength))
+        let (w, h) = self.film_size();
+        self.exec.run(|par| denoise_with(&means, w, h, strength, par))
     }
 
-    /// Develops the current accumulation with the display style, optionally denoised at `denoise` strength.
+    /// Develops the current accumulation at the output size with the display style, optionally denoised at
+    /// `denoise` strength; a scaled film is denoised at film size, then enlarged with the upscale filter.
     pub fn develop(&self, denoise_strength: Option<f32>) -> Image {
         let means = self.film.means();
+        let (fw, fh) = self.film_size();
         let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
         let radiance: Vec<Rgb> = match denoise_strength {
-            Some(s) if s > 0.0 => self.pool.install(|| denoise(&means, self.width, self.height, s)),
+            Some(s) if s > 0.0 => self.exec.run(|par| denoise_with(&means, fw, fh, s, par)),
             _ => means.iter().map(|m| m.radiance).collect(),
         };
         let transparent = self.snapshot.environment.background == BackgroundMode::Transparent;
+        if (fw, fh) == (self.width, self.height) {
+            return develop(&radiance, &alpha, self.width, self.height, &self.style, transparent);
+        }
+        let (radiance, alpha) = upscale(&radiance, &alpha, fw, fh, self.width, self.height, self.upscale);
         develop(&radiance, &alpha, self.width, self.height, &self.style, transparent)
     }
 }

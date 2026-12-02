@@ -109,5 +109,20 @@
  "Version {version}": "Sürüm {version}",
  "Workspace": "Çalışma Alanı",
  "Your name, written into exported files": "Adınız, dışa aktarılan dosyalara yazılır",
- "{keys} was moved from {command}": "{keys}, {command} komutundan taşındı"
+ "{keys} was moved from {command}": "{keys}, {command} komutundan taşındı",
+ "Adaptive sampling": "Uyarlanabilir örnekleme",
+ "Balanced": "Dengeli",
+ "Best graphics card (GPU)": "En iyi ekran kartı (GPU)",
+ "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Kamera hareket ederken bir görünüm alanı karesinin ne kadar sürebileceği: yumuşak akıcı kalır, keskin daha fazla ayrıntı korur.",
+ "Looking for devices...": "Aygıtlar aranıyor...",
+ "Not found on this computer": "Bu bilgisayarda bulunamadı",
+ "Rendering on {device}.": "{device} üzerinde render ediliyor.",
+ "Sharp": "Keskin",
+ "Smooth": "Yumuşak",
+ "Spends samples where the viewport is still noisy and stops where it is clean.": "Örnekleri görünüm alanının hâlâ gürültülü olduğu yerde harcar, temiz olduğu yerde durur.",
+ "The engine is not reachable; the saved choice applies when it starts.": "Motora ulaşılamıyor; kayıtlı seçim motor başladığında uygulanır.",
+ "Unavailable: {reason}": "Kullanılamıyor: {reason}",
+ "Viewport": "Görünüm alanı",
+ "Viewport quality": "Görünüm alanı kalitesi",
+ "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Önizlemelerin ve son renderların nerede çizileceği. Seçim bu bilgisayara aittir ve projeye asla kaydedilmez."
 }

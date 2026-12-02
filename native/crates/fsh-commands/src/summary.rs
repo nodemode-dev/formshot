@@ -1,6 +1,6 @@
 use crate::util::{num, rgb_json, vec3_json};
 use fsh_core::NodeId;
-use fsh_scene::{BackgroundMode, Editor, EnvironmentSource, NodeKind, ToneMap};
+use fsh_scene::{BackgroundMode, Camera, Editor, EnvironmentSource, LightShape, NodeKind, ToneMap};
 use serde_json::{json, Map, Value};
 
 /// Document identity the engine keeps beside the editor.
@@ -24,6 +24,45 @@ pub fn tone_map_name(t: ToneMap) -> &'static str {
     }
 }
 
+fn matrix(m: &[[f32; 4]; 4]) -> Value {
+    Value::Array(m.iter().flatten().map(|x| num(*x)).collect())
+}
+
+/// Shape name and size in local space (metres, radians): the window's outlines draw lights from these.
+fn light_size(shape: &LightShape) -> (&'static str, Value) {
+    match *shape {
+        LightShape::AreaRect { width, height } => ("area_rect", json!({"width": num(width), "height": num(height)})),
+        LightShape::AreaDisc { radius } => ("area_disc", json!({"radius": num(radius), "width": num(2.0 * radius), "height": num(2.0 * radius)})),
+        LightShape::Point { radius } => ("point", json!({"radius": num(radius)})),
+        LightShape::Spot { radius, cone_angle, blend } => ("spot", json!({"radius": num(radius), "cone_angle": num(cone_angle), "blend": num(blend)})),
+        LightShape::Sun { angular_diameter } => ("sun", json!({"angular_diameter": num(angular_diameter)})),
+    }
+}
+
+/// The frustum numbers of a camera at the document's aspect: fields of view, sensor, clip-free projection data.
+fn camera_entry(c: &Camera, index: usize, active: bool, aspect: f32) -> Value {
+    json!({
+        "index": index,
+        "name": c.name,
+        "active": active,
+        "position": vec3_json(c.position),
+        "target": vec3_json(c.target),
+        "up": vec3_json(c.up),
+        "projection": c.projection,
+        "focal_length_mm": num(c.focal_length_mm),
+        "sensor_width_mm": num(c.sensor_width_mm),
+        "sensor_height_mm": num(c.sensor_width_mm / aspect.max(1.0e-6)),
+        "aspect": num(aspect),
+        "fov_x": num(c.horizontal_fov()),
+        "fov_y": num(c.vertical_fov(aspect)),
+        "ortho_height": num(c.ortho_height),
+        "ortho_width": num(c.ortho_height * aspect),
+        "focus_distance_m": num(c.focus()),
+        "f_number": num(c.f_number),
+        "depth_of_field": c.depth_of_field,
+    })
+}
+
 fn node_entry(ed: &Editor, nid: NodeId, depth: usize, out: &mut Vec<Value>) {
     let doc = ed.document();
     let Some(n) = doc.node(nid) else { return };
@@ -37,6 +76,17 @@ fn node_entry(ed: &Editor, nid: NodeId, depth: usize, out: &mut Vec<Value>) {
     e.insert("shown".into(), json!(doc.is_visible(nid)));
     e.insert("depth".into(), json!(depth));
     e.insert("children".into(), Value::Array(n.children.iter().map(|c| id(*c)).collect()));
+    e.insert("transform".into(), n.transform.to_transform().map(|t| matrix(&t.m.m)).unwrap_or(Value::Null));
+    e.insert("world".into(), doc.world_transform(nid).map(|t| matrix(&t.m.m)).unwrap_or(Value::Null));
+    let t = &n.transform;
+    e.insert(
+        "trs".into(),
+        json!({
+            "translation": vec3_json(t.translation),
+            "rotation": [num(t.rotation.x), num(t.rotation.y), num(t.rotation.z), num(t.rotation.w)],
+            "scale": vec3_json(t.scale),
+        }),
+    );
     match &n.kind {
         NodeKind::Part { mesh, material } => {
             e.insert("mesh".into(), json!(mesh.raw().to_string()));
@@ -47,6 +97,9 @@ fn node_entry(ed: &Editor, nid: NodeId, depth: usize, out: &mut Vec<Value>) {
         }
         NodeKind::Light { light } => {
             e.insert("light".into(), serde_json::to_value(light).unwrap_or(Value::Null));
+            let (shape, size) = light_size(&light.shape);
+            e.insert("shape".into(), json!(shape));
+            e.insert("size".into(), size);
         }
         _ => {}
     }
@@ -95,12 +148,9 @@ pub fn summary(ed: &Editor, info: &DocInfo) -> Value {
         node_entry(ed, *r, 0, &mut nodes);
     }
     let cam = doc.active_camera();
-    let cameras: Vec<Value> = doc
-        .cameras()
-        .iter()
-        .enumerate()
-        .map(|(i, c)| json!({"index": i, "name": c.name, "active": i == doc.active_camera_index()}))
-        .collect();
+    let aspect = doc.render_settings().aspect();
+    let cameras: Vec<Value> =
+        doc.cameras().iter().enumerate().map(|(i, c)| camera_entry(c, i, i == doc.active_camera_index(), aspect)).collect();
     let snap = fsh_scene::flatten(doc);
     let bounds = if snap.bounds.is_empty() {
         Value::Null

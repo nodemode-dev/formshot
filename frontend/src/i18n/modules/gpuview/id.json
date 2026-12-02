@@ -1,0 +1,19 @@
+{
+  "Streamed frames (WebGPU off)": "Frame streaming (WebGPU mati)",
+  "The GPU engine refuses this work: {reason}": "Mesin GPU menolak pekerjaan ini: {reason}",
+  "The GPU path tracer could not start: {reason}": "Path tracer GPU tidak dapat dimulai: {reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "Path tracer GPU tidak mulai dalam {seconds} dtk; jendela menampilkan frame streaming",
+  "The project snapshot could not be read ({status})": "Snapshot proyek tidak dapat dibaca ({status})",
+  "WebGPU in the window failed earlier in this session: {reason}": "WebGPU di jendela gagal sebelumnya dalam sesi ini: {reason}",
+  "The browser engine did not load: {reason}": "Mesin browser tidak termuat: {reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)": "Paket mesin browser belum dibuat (jalankan ./formshot engine wasm)",
+  "The mesh reply is not an FSHM block": "Balasan mesh bukan blok FSHM",
+  "The mesh reply is shorter than its header says": "Balasan mesh lebih pendek daripada yang tertulis di header",
+  "The mesh {key} could not be read ({status})": "Mesh {key} tidak dapat dibaca ({status})",
+  "The viewport gave the GPU engine no canvas": "Viewport tidak memberi kanvas kepada mesin GPU",
+  "This window has no WebGPU (navigator.gpu is missing)": "Jendela ini tidak memiliki WebGPU (navigator.gpu tidak ada)",
+  "WebGPU found no usable adapter": "WebGPU tidak menemukan adaptor yang dapat dipakai",
+  "WebGPU in the window": "WebGPU di jendela",
+  "WebGPU in the window is not available": "WebGPU di jendela tidak tersedia",
+  "WebGPU in the window is turned off": "WebGPU di jendela dimatikan"
+}

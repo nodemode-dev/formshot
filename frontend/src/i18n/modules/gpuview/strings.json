@@ -1,0 +1,19 @@
+[
+  "Streamed frames (WebGPU off)",
+  "The GPU engine refuses this work: {reason}",
+  "The GPU path tracer could not start: {reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames",
+  "The browser engine did not load: {reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)",
+  "The mesh reply is not an FSHM block",
+  "The mesh reply is shorter than its header says",
+  "The mesh {key} could not be read ({status})",
+  "The project snapshot could not be read ({status})",
+  "The viewport gave the GPU engine no canvas",
+  "This window has no WebGPU (navigator.gpu is missing)",
+  "WebGPU found no usable adapter",
+  "WebGPU in the window",
+  "WebGPU in the window failed earlier in this session: {reason}",
+  "WebGPU in the window is not available",
+  "WebGPU in the window is turned off"
+]

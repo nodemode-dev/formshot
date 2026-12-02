@@ -109,5 +109,20 @@
  "Version {version}": "Versione {version}",
  "Workspace": "Area di lavoro",
  "Your name, written into exported files": "Il tuo nome, scritto nei file esportati",
- "{keys} was moved from {command}": "{keys} è stato spostato da {command}"
+ "{keys} was moved from {command}": "{keys} è stato spostato da {command}",
+ "Adaptive sampling": "Campionamento adattivo",
+ "Balanced": "Bilanciato",
+ "Best graphics card (GPU)": "Migliore scheda grafica (GPU)",
+ "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Quanto può durare un fotogramma del viewport mentre la fotocamera si muove: fluido resta scorrevole, nitido mantiene più dettaglio.",
+ "Looking for devices...": "Ricerca dei dispositivi...",
+ "Not found on this computer": "Non trovato su questo computer",
+ "Rendering on {device}.": "Rendering su {device}.",
+ "Sharp": "Nitido",
+ "Smooth": "Fluido",
+ "Spends samples where the viewport is still noisy and stops where it is clean.": "Impiega campioni dove il viewport è ancora rumoroso e si ferma dove è pulito.",
+ "The engine is not reachable; the saved choice applies when it starts.": "Il motore non è raggiungibile; la scelta salvata verrà applicata al suo avvio.",
+ "Unavailable: {reason}": "Non disponibile: {reason}",
+ "Viewport": "Viewport",
+ "Viewport quality": "Qualità del viewport",
+ "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Dove vengono disegnate le anteprime e i render finali. La scelta appartiene a questo computer e non viene mai salvata nel progetto."
 }

@@ -109,5 +109,20 @@
   "Version {version}": "Версия {version}",
   "Workspace": "Рабочая область",
   "Your name, written into exported files": "Ваше имя, записываемое в экспортируемые файлы",
-  "{keys} was moved from {command}": "{keys} перенесено с команды {command}"
+  "{keys} was moved from {command}": "{keys} перенесено с команды {command}",
+  "Adaptive sampling": "Адаптивная выборка",
+  "Balanced": "Сбалансированно",
+  "Best graphics card (GPU)": "Лучшая видеокарта (GPU)",
+  "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Сколько времени может занимать кадр вьюпорта при движении камеры: плавный режим сохраняет плавность, чёткий оставляет больше деталей.",
+  "Looking for devices...": "Поиск устройств...",
+  "Not found on this computer": "Не найдено на этом компьютере",
+  "Rendering on {device}.": "Рендер на устройстве {device}.",
+  "Sharp": "Чёткий",
+  "Smooth": "Плавный",
+  "Spends samples where the viewport is still noisy and stops where it is clean.": "Тратит сэмплы там, где вьюпорт ещё шумный, и останавливается, когда изображение чистое.",
+  "The engine is not reachable; the saved choice applies when it starts.": "Движок недоступен; сохранённый выбор применится при его запуске.",
+  "Unavailable: {reason}": "Недоступно: {reason}",
+  "Viewport": "Вьюпорт",
+  "Viewport quality": "Качество вьюпорта",
+  "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Где отрисовываются предпросмотр и итоговые рендеры. Выбор относится к этому компьютеру и никогда не сохраняется в проекте."
 }

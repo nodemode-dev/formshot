@@ -109,5 +109,20 @@
  "Version {version}": "Versio {version}",
  "Workspace": "Työtila",
  "Your name, written into exported files": "Nimesi, kirjoitettuna viedyihin tiedostoihin",
- "{keys} was moved from {command}": "{keys} siirrettiin komennolta {command}"
+ "{keys} was moved from {command}": "{keys} siirrettiin komennolta {command}",
+ "Adaptive sampling": "Mukautuva näytteistys",
+ "Balanced": "Tasapainoinen",
+ "Best graphics card (GPU)": "Paras näytönohjain (GPU)",
+ "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Kuinka kauan katseluikkunan kuva saa kestää kameran liikkuessa: pehmeä pysyy sujuvana, terävä säilyttää enemmän yksityiskohtia.",
+ "Looking for devices...": "Etsitään laitteita...",
+ "Not found on this computer": "Ei löytynyt tästä tietokoneesta",
+ "Rendering on {device}.": "Renderöidään laitteella {device}.",
+ "Sharp": "Terävä",
+ "Smooth": "Pehmeä",
+ "Spends samples where the viewport is still noisy and stops where it is clean.": "Käyttää näytteitä siellä, missä katseluikkuna on vielä kohinainen, ja pysähtyy, kun se on puhdas.",
+ "The engine is not reachable; the saved choice applies when it starts.": "Moottoria ei tavoiteta; tallennettu valinta otetaan käyttöön sen käynnistyessä.",
+ "Unavailable: {reason}": "Ei käytettävissä: {reason}",
+ "Viewport": "Katseluikkuna",
+ "Viewport quality": "Katseluikkunan laatu",
+ "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Missä esikatselut ja lopulliset renderöinnit piirretään. Valinta kuuluu tälle tietokoneelle, eikä sitä koskaan tallenneta projektiin."
 }

@@ -10,6 +10,7 @@ import { mountInspector } from './inspector';
 import { mountLibrary } from './library';
 import { mountStatusbar } from './statusbar';
 import { mountViewport } from './viewport';
+import { registerViewCommands } from './view-commands';
 
 const RERENDER: ReadonlySet<string> = new Set(['region', 'full', 'display']);
 
@@ -27,6 +28,7 @@ export function mount(ctx: ModuleContext): void {
   mountInspector(ws);
   mountStatusbar(ws);
 
+  registerViewCommands(viewport);
   const palette = new CommandPalette(ctx.slots.overlayRoot);
   registerWorkspaceCommands(client, render, {
     openPalette: () => palette.open(),

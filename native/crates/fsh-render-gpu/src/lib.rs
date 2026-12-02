@@ -1,23 +1,63 @@
-//! FormShot GPU path tracer: not written yet. Every image comes from fsh-render-cpu until P3; this crate only states what is missing.
+//! FormShot GPU path tracer on wgpu (Vulkan, Metal, Direct3D 12, GL and WebGPU): adapter choice, flat scene
+//! buffers, accumulation, WGSL modules and the engine API shaped like fsh-render-cpu's.
 
-/// Plan phase in which the GPU engine starts to exist at all.
+mod accum;
+mod bsdf_tables;
+mod context;
+mod emissive;
+mod env;
+mod error;
+mod host;
+#[cfg(not(target_arch = "wasm32"))]
+mod hwaccel;
+pub mod layout;
+mod lights;
+mod pipeline;
+mod refusals;
+mod renderer;
+mod scene;
+pub mod shaders;
+mod sky;
+mod traversal;
+#[cfg(feature = "validate")]
+pub mod validate;
+
+pub use accum::{film_layout_entries, rows_per_band, Accumulator, GpuFramebuffer, RETIRED_BIT};
+pub use bsdf_tables::BsdfTables;
+pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
+pub use emissive::{instance_inputs, EmissiveTable};
+pub use env::{build_environment, EnvTables};
+pub use error::{GpuError, Result};
+pub use host::{build_materials, material_record, set_camera, set_settings, sobol_table, HostScene};
+#[cfg(not(target_arch = "wasm32"))]
+pub use hwaccel::{hw_layout_entries, HwAccel};
+pub use lights::{LampSpec, LightTable};
+pub use pipeline::{cache_file, CacheStatus, Constants, Kernel};
+pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
+pub use renderer::{develop_means, Features, GpuRenderer, RendererOptions, ADAPTIVE_ENTRY, DEFAULT_TIME_BUDGET, KERNEL_ENTRY};
+pub use scene::{scene_layout_entries, Changes, GpuScene};
+pub use traversal::{AccelReport, GpuStats, Traversal, TraversalMode, TraversalReport, TRAVERSAL_ENV};
+
+/// Plan phases still ahead of the GPU engine.
 pub const ARRIVES_IN: &str = "P3 GPU tracer";
 
-/// What the GPU engine does not do yet, each with the plan phase it arrives in. Today that is everything.
+/// What the GPU engine does not do yet or has not been shown to do, each with the plan phase it belongs to.
 pub fn refusals() -> Vec<&'static str> {
     vec![
-        "no GPU tracing at all: compute megakernel over the shared BVH (P3 GPU tracer)",
-        "no bytecode material interpreter or pipeline cache (P3 GPU tracer)",
-        "no hardware ray-query path (P3 GPU tracer)",
-        "no agreement check against the CPU specification engine (P3 GPU tracer)",
-        "no WebAssembly and WebGPU viewport, no solid, wireframe or material-preview modes (P4 Live viewport)",
+        "no bytecode material interpreter: materials are parameter records (P3 GPU tracer)",
+        "hardware ray-query traversal has run only on a software Vulkan implementation, never on ray-tracing hardware; \
+         the software BVH traversal is the fallback everywhere (P3 GPU tracer)",
+        "no ray queries in WebAssembly: WebGPU offers none, so the browser engine always uses the software traversal \
+         (P4 Live viewport)",
+        "the megakernel has not run in a browser here: software WebGPU runs out of memory compiling it (P4 Live viewport)",
         "no GPU node-graph materials (P7 Materials)",
         "no GPU denoiser (P12 Denoise)",
         "no GPU nested media, subsurface, volumes or spectral mode (P15 Advanced transport)",
     ]
 }
 
-/// Always false: there is no GPU renderer in this build.
+/// True when some adapter here can run the engine (enumerates adapters; native only).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn available() -> bool {
-    false
+    GpuContext::adapters(&ContextOptions::default()).iter().any(|r| r.usable)
 }

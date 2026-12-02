@@ -2,18 +2,21 @@
 
 This describes FormShot 0.2.0 as it is in the repository. Parts that the plan schedules for later versions are marked planned with their version. The rationale behind each part lives in the HASHOUT logs: [`native/HASHOUT_LOG.md`](../native/HASHOUT_LOG.md), [`backend/HASHOUT_LOG.md`](../backend/HASHOUT_LOG.md), [`frontend/HASHOUT_LOG.md`](../frontend/HASHOUT_LOG.md), [`setup/HASHOUT_LOG.md`](../setup/HASHOUT_LOG.md) and [`src-tauri/HASHOUT_LOG.md`](../src-tauri/HASHOUT_LOG.md).
 
+Since 0.2.0 the repository has gained the GPU engine, the live viewport and a crash journal the engine actually writes; the sections [The GPU engine](#the-gpu-engine), [The live viewport](#the-live-viewport) and [The crash journal](#the-crash-journal) describe them, with the detail in [`GPU-ENGINE.md`](GPU-ENGINE.md) and [`VIEWPORT.md`](VIEWPORT.md). GPU rendering has run only on software Vulkan, software OpenGL and software WebGPU, never on a physical graphics card.
+
 ## The pieces
 
 ```text
             window (frontend/, Vite on 5300 in development)
+               |  raster modes in WebGL2; optional engine in the window (fsh-wasm on WebGPU)
                |  /api/engine/*  /api/render/*  /api/projects/*  /api/events
                v
             service (backend/, FastAPI on 127.0.0.1:8300)  <--  /mcp  <--  agents (./formshot mcp)
-               |  fsh_py binding, or formshot-engine dispatch (JSON lines)
+               |  fsh_py binding, or formshot-engine dispatch --journal (JSON lines)
                v
-            engine (native/, Rust): fsh-commands -> document, renderer, files
+            engine (native/, Rust): fsh-commands -> document, CPU or GPU renderer, files, crash journal
                ^
-               |  formshot-engine render | info | convert | catalogue | dispatch | version
+               |  formshot-engine render | info | convert | devices | bench | catalogue | dispatch | version
             command line (./formshot render, ./formshot cli)
 
 desktop: src-tauri starts the frozen service (formshot-engine-backend) and opens the window on its page
@@ -23,7 +26,7 @@ Conventions everywhere in the engine: right-handed, Y up, metres, radians, colou
 
 ## The engine crates
 
-All crates live in `native/crates/`, edition 2021, Apache-2.0, version 0.2.0. `fsh-py` and `fsh-wasm` are outside the workspace's default members, so a plain `cargo build` does not need Python or the wasm target.
+All crates live in `native/crates/`, edition 2021, Apache-2.0, version 0.4.0. `fsh-py` and `fsh-wasm` are outside the workspace's default members, so a plain `cargo build` does not need Python or the wasm target; `fsh-render-gpu` is a default member, so a plain build compiles wgpu.
 
 | Crate | Holds | Depends on |
 | --- | --- | --- |
@@ -34,13 +37,13 @@ All crates live in `native/crates/`, edition 2021, Apache-2.0, version 0.2.0. `f
 | `fsh-io` | glTF/GLB, OBJ with MTL, STL and PLY readers into a neutral raw scene, the clean-up pass (validate, weld, normals, instances, units, up axis, floor and centre) and the conversion to one `scene.import` command; a GLB writer without textures; PNG (8 or 16 bit) and Radiance HDR readers and writers, an uncompressed float OpenEXR writer, and its own deflate, CRC-32 and Adler-32 | fsh-core, fsh-scene, serde_json |
 | `fsh-format` | the `.fshot` project file: a stored ZIP of a manifest, the scene and material JSON and binary meshes, saved deterministically, loaded with validation, written atomically; the JSONL command journal with rotating snapshots and recovery | fsh-core, fsh-scene, serde, serde_json |
 | `fsh-render-cpu` | the CPU path tracer, the specification engine: tiles on rayon, next-event estimation, MIS, Russian roulette, environment importance sampling, procedural sky and studio sweep, analytic lights, shadow-catcher ground, thin lens, a framebuffer of running sums with progressive passes and a cancel flag, the develop step (exposure; Neutral, AgX, ACES, sRGB and raw transforms) and the a-trous denoiser | fsh-core, fsh-scene, fsh-accel, fsh-materials, rayon |
-| `fsh-render-gpu` | placeholder with its list of refusals; the GPU tracer is planned for 0.3.0 | fsh-core |
-| `fsh-commands` | the one command catalogue (75 entries: 39 document commands from `fsh-scene`, 25 engine commands for the app, selection, history, files and rendering, and 11 aliases from its one alias table) and `dispatch(session, name, args)` over an `Engine` session that owns the document, the history, the renderer and its background render thread | every crate above |
-| `fsh-cli` | the `formshot-engine` program: `render`, `info`, `convert`, `catalogue`, `dispatch` over JSON lines on stdin, `version` and `help`. Run so far: the sample scene rendered byte-identical on 1 and 2 threads, and a GLB and `.fshot` round trip (`convert` to GLB, then to `.fshot`) rendered byte-identical pictures from both files | fsh-commands |
-| `fsh-py` | the PyO3 module `fsh_py`: `catalogue()` and `Session().dispatch(name, args_json)`, behind a feature so the workspace builds without Python | fsh-commands |
-| `fsh-wasm` | the wasm-bindgen binding with the same two calls, for a window without the service | fsh-commands |
+| `fsh-render-gpu` | the GPU path tracer on wgpu 30 compute: adapters and refusals, the flat scene buffers, one WGSL megakernel with a software BVH traversal and a ray-query variant, the film in row bands, adaptive sampling, reduced-resolution passes and readback through the CPU's develop step (see [`GPU-ENGINE.md`](GPU-ENGINE.md)) | fsh-core, fsh-scene, fsh-accel, fsh-materials, fsh-render-cpu, wgpu, bytemuck, pollster (native), naga (validation feature only) |
+| `fsh-commands` | the one command catalogue (88 entries: 39 document commands from `fsh-scene`, 38 engine commands for the app, selection, history, files, viewing and rendering, and 11 aliases from its one alias table) and `dispatch(session, name, args)` over an `Engine` session that owns the document, the history, the selected renderer (CPU or GPU behind one `PreviewRenderer` trait), its background render thread and the crash journal | every crate above; fsh-render-gpu and pollster natively only |
+| `fsh-cli` | the `formshot-engine` program: `render` (with `--device`), `info`, `convert`, `devices`, `bench`, `catalogue`, `dispatch` over JSON lines on stdin (with `--journal`), `version` and `help`. Run so far: the sample scene rendered byte-identical on 1 and 2 threads, a GLB and `.fshot` round trip rendered byte-identical pictures from both files, and `bench` rendered the sample on the CPU, software Vulkan and software OpenGL within 0.00001 of each other | fsh-commands, fsh-io |
+| `fsh-py` | the PyO3 module `fsh_py`: `catalogue()` and `Session(journal=None).dispatch(name, args_json)`, behind a feature so the workspace builds without Python | fsh-commands |
+| `fsh-wasm` | the wasm-bindgen package for the window: the document and commands in a `Session`, a mirror of the service's document, and `create_viewport`, which runs `fsh-render-gpu` on WebGPU and presents to a canvas | fsh-commands; on wasm32 also fsh-render-cpu, fsh-render-gpu, wgpu (WebGPU), js-sys, web-sys, wasm-bindgen-futures |
 
-The planned crates and features arrive by phase: the GPU tracer with our own BVH in compute shaders and hardware ray queries (0.3.0), the WebGPU viewport with a native streamed fallback (0.4.0), more importers and CAD through FormCAD's kernel worker, material presets and the node graph, and the library (0.5.0 to 0.6.0), lighting, cameras, output and the denoisers (0.7.0 to 0.8.0), shots, animation and advanced transport (0.9.0 to 0.10.0), editors and exchange (0.11.0 to 0.12.0), and agents, the render farm and the release (0.13.0 to 0.14.0).
+The planned crates and features arrive by phase. The GPU tracer with our own BVH in compute shaders and hardware ray queries (0.3.0) and the WebGPU viewport with a native streamed fallback (0.4.0) are in the tree, with the limits named below. Still to come: more importers and CAD through FormCAD's kernel worker, material presets and the node graph, and the library (0.5.0 to 0.6.0), lighting, cameras, output and the denoisers (0.7.0 to 0.8.0), shots, animation and advanced transport (0.9.0 to 0.10.0), editors and exchange (0.11.0 to 0.12.0), and agents, the render farm and the release (0.13.0 to 0.14.0).
 
 ## The document and the command registry
 
@@ -60,7 +63,7 @@ How each surface gets to the catalogue:
 | --- | --- |
 | Window | `GET /api/engine/catalogue`; each entry is registered in the command registry as `engine.<name>` and appears in the palette; edits go through `POST /api/engine/dispatch` |
 | MCP | `POST /mcp` `tools/list` returns the catalogue as tools with the same dotted names; `tools/call` dispatches through consent |
-| Command line | `formshot-engine catalogue` (or `./formshot cli catalogue`) prints all 75 entries; `formshot-engine dispatch` reads `{"id","name","args"}` lines and answers each |
+| Command line | `formshot-engine catalogue` (or `./formshot cli catalogue`) prints all 88 entries; `formshot-engine dispatch` reads `{"id","name","args"}` lines and answers each with `{id, result}` or `{id, error}` plus `meta: {revision, content_revision}` |
 | Agent skills | `./formshot agents sync` writes `.claude/skills/formshot-rendering/references/tools.md`, mirrors the skill into `.agents/skills` and writes `agents/manifest.json` |
 
 ## The project file
@@ -76,6 +79,8 @@ In the projects library each project is a folder `<projects>/<name>/` holding `p
 - **Guards.** A local guard refuses any Host or Origin that is not this computer. A window key is created at each start and claimed once by the window; every non-read route needs it in `x-formshot-window-key`, and streams and images take a one-time ticket instead. `/api/agent` and `/mcp` are open but go through consent.
 - **Engine bridge.** `backend/app/engine.py` tries the `fsh_py` binding first, then runs a `formshot-engine dispatch` child found by `FORMSHOT_ENGINE`, the frozen bundle or `native/target`. Calls are serialised. Errors keep their meaning: refused 422, crashed 502, not built 503, timed out 504, each with a sentence. Nothing is faked when the engine is missing.
 - **Render routes.** `/api/render/start`, `status`, `frame` and `stop` pass through to the engine's render commands; `frame` answers the latest PNG, or 204 before the first.
+- **Byte routes for the viewport.** `GET /api/engine/mesh/{key}` answers one mesh as binary (`FSHM` version 1) for the raster modes, and `GET /api/engine/snapshot` answers the current document as `.fshot` bytes with its content revision in a header, for the engine in the window. Both need the window key or a one-use ticket.
+- **Engine sessions.** Each time an engine session starts, the stored Rendering preferences (device, viewport quality, adaptive sampling) are sent to it, and the engine keeps its crash journal in `<data>/sessions`.
 - **Projects.** `/api/projects` and its Trash, templates and library settings serve Home. Every path goes through a check that refuses anything outside the projects folder.
 - **Consent.** Outside agents' changing calls raise a request in the window (deny, once or always). With no live window the request is refused at once. Read-only commands and the app's own dock tabs skip the prompt; Blocked refuses everyone.
 - **Agent bus.** `/api/commands` and `/api/events` carry the dock's terminals, Claude Code, Codex, Cursor and Antigravity tabs, Chat and preferences.
@@ -88,14 +93,39 @@ In the projects library each project is a folder `<projects>/<name>/` holding `p
 - **Frame.** `index.html` holds every slot with a fixed id and a pre-paint script that applies the theme, accent and layout before the first frame. The app stays hidden until every module has mounted, then appears once.
 - **Registry.** `src/shell/registry.ts` holds commands, menus, panels, inspector pages, settings pages and top bar buttons. Menus, the palette, shortcuts and `data-cmd` buttons all run commands. Each slot has one owner.
 - **Modules.** `src/modules.ts` lists the entry modules: the workspace (`src/ui/workspace.ts`), Preferences (`src/shell/settings.ts`), menus and the top bar (`src/shell/topbar.ts`), the dock (`src/shell/dock-adapter.ts`) and Home (`src/shell/home.ts`).
-- **Engine client.** `src/engine/client.ts` reads the catalogue, dispatches, tracks the engine's state (connecting, ready, unavailable, offline) and keeps the scene summary; `src/engine/render.ts` runs the preview loop over the render routes. The engine folder never touches the DOM.
-- **Viewport.** The window draws no scene pixels itself: the viewport shows the engine's frames and sends camera moves at most once per animation frame. Solid, wireframe and material preview modes arrive with the WebGPU viewport (0.4.0).
+- **Engine client.** `src/engine/client.ts` reads the catalogue, dispatches, tracks the engine's state (connecting, ready, unavailable, offline) and keeps the scene summary; `src/engine/render.ts` runs the streamed preview over the render routes; `src/engine/raster/` is the WebGL2 renderer and `src/engine/gpu/` the optional WebGPU engine. The engine folder draws only into canvases it is given and never builds UI.
+- **Viewport.** Rendered mode shows the path tracer; Solid, Wireframe and Material preview (the modes planned for 0.4.0) are drawn in the window with WebGL2; picking, the selection outline, the gizmo, navigation presets, framing and guides work in every mode. See [The live viewport](#the-live-viewport).
 - **Dock.** `src/dock/` is the family's shared agent dock 2.2.1, copied unchanged from FormVis; `src/shell/dock-adapter.ts` connects it to the service.
 - **Languages.** English source strings with 25 more tables, 23 of them translated (`es-MX` and `fr-CA` hold only their differences); each module keeps its own tables under `src/i18n/modules/<namespace>/`.
 
 ## The desktop shell
 
-`src-tauri/` is a Tauri 2 app, identifier `ai.nodemode.formshot`. It shows the splash (`frontend/public/splash.html`), starts the frozen service `formshot-engine-backend` with `FORMSHOT_PORT`, `FORMSHOT_PARENT_PID` and `FORMSHOT_WINDOW_KEY_STDOUT=1`, reads the window key and the address from its output, and opens the main window on the service's own page with the key handed only to that origin. It holds the quit hand-shake, opened files and the `.fshot` association, one instance per data folder, and the updater commands (inactive until a signing key is set). On Windows a job object ends the service with the app.
+`src-tauri/` is a Tauri 2 app, identifier `ai.nodemode.formshot`. It shows the splash (`frontend/public/splash.html`), starts the frozen service `formshot-engine-backend` with `FORMSHOT_PORT`, `FORMSHOT_PARENT_PID` and `FORMSHOT_WINDOW_KEY_STDOUT=1`, reads the window key and the address from its output, and opens the main window on the service's own page with the key handed only to that origin. It holds the quit hand-shake, opened files and the `.fshot` association, one instance per data folder, and the updater commands (inactive until a signing key is set). On Windows a job object ends the service with the app. The desktop build has not been run.
+
+## The GPU engine
+
+`fsh-render-gpu` is a second renderer behind the same snapshot. [`GPU-ENGINE.md`](GPU-ENGINE.md) has the buffer layouts and the shader map; the outline:
+
+- **Megakernel.** One WGSL compute kernel in which one invocation is one pixel taking its samples. Materials are parameter records in a buffer, so a material edit never compiles a shader. Override constants leave out lamps, the shadow catcher or authored normals when a scene has none; up to four variants are kept; natively a missing variant compiles when the scene changes, and on WebAssembly a caller compiles it with `specialise_async`. Adaptive sampling is a flag in the frame uniform, so switching it never compiles a kernel.
+- **Render region.** `render.region` limits passes and statistics to a rectangle of the image on the GPU engine (the pixels outside keep their samples, and the whole picture is still developed); the CPU engine answers that regions are not supported on that device yet and renders the whole image.
+- **Two traversal paths.** One `trace_closest` and `trace_occluded` interface, implemented by a software walk of FormShot's own two-level BVH (flattened from `fsh-accel` into storage buffers, so it runs wherever compute runs: Vulkan, Metal, Direct3D 12, OpenGL and WebGPU) and by hardware ray queries over driver-built structures where the adapter offers them. A closest hit found by ray queries is refined with the software path's watertight test, so both give the same hits. A missing feature or a failed build drops to the software path with a note; `FORMSHOT_GPU_TRAVERSAL` forces either.
+- **Parity rule.** `fsh-render-cpu` is the specification: same sampler and draw dimensions, same BSDF (with the same energy tables uploaded), same light, environment and emissive tables. The two engines trace the same paths, and their pictures must agree within a mean absolute difference of 0.005 at equal samples; on the four test scenes they agree within 0.00006. Changes to sampling, lights or materials land on the CPU first.
+- **Refusals and the fallback ladder.** Before upload, the scene is checked against the adapter's limits; a refused scene renders on the CPU with a note. A device that fails to open, or is lost or errors during a pass, hands the job to the CPU in place and is listed as unavailable for the rest of the session. Every rung shows a plain note in `render.status`, `render.set_device` and the command line.
+- **Device selection.** `render.devices` lists `cpu` and each `gpu:<n>`; `render.set_device`, the command line's `--device` and Preferences > Rendering take `cpu`, `gpu` (the preferred adapter: discrete first, OpenGL last) or `gpu:<n>`. Stills and the live preview both go through the selected device.
+
+## The live viewport
+
+[`VIEWPORT.md`](VIEWPORT.md) has the whole story; the outline:
+
+- **Raster modes in WebGL2.** Solid, Wireframe and Material preview are drawn in the window from `scene.meshes` and the binary mesh route, with 4x multisampling, a contact shadow and an id buffer that serves picking, box selection and the selection outline. They redraw only when something they show changes.
+- **The path tracer in the window.** When `./formshot engine wasm` has built the package and the browser has WebGPU, the window runs `fsh-render-gpu` itself through `fsh-wasm`, on a mirror of the service's document loaded from the snapshot route. A guard gives the first kernel compile and first pass 45 s; on timeout, error or device loss the window falls back to streamed frames and says why. It has not drawn a frame on any machine yet: software WebGPU runs out of memory compiling the kernel, and no browser with a real GPU was available.
+- **Streamed frames, the fallback.** The engine renders natively (CPU or GPU) and the window shows its frames from `/api/render/*`. This is the working path today.
+- **Interaction regimes.** `render.interaction` tells the engine the camera is moving: 1-sample passes at a reduced resolution sized to the frame budget (Viewport quality: 16, 33 or 66 ms), then a ladder of 0.25, 0.5 and full resolution 150 ms after the last move, then accumulation until settled.
+- **Invalidation levels.** Commands report `none`, `display` (re-develop, keep samples), `region` (the CPU clears only the screen rectangle of the parts using an edited material) or `full`; camera moves write only the camera block. `scene.summary` carries a `content_revision` that camera moves do not change.
+
+## The crash journal
+
+The engine now drives `fsh-format`'s journal. The service starts it with `<data>/sessions` (`formshot-engine dispatch --journal`, or `fsh_py.Session(journal)`); every editor mutation is recorded after it applies, with snapshots every 100 entries. `file.recover_list` lists sessions left behind with their command counts and any journal error, and `file.recover {session}` restores the document and its undo history from the journal, a snapshot plus the journal, or the newest snapshot. Killing the engine mid-session and recovering through these commands has been run; the window has no recovery dialog yet, so recovery goes through the palette, MCP or the command line. The window's WebAssembly session keeps no journal.
 
 ## Ports and processes
 
@@ -107,3 +137,4 @@ In the projects library each project is a folder `<projects>/<name>/` holding `p
 | `formshot-engine` | the Rust command line program (`fsh-cli`) |
 | `formshot-engine-backend` | the frozen service, the desktop sidecar |
 | `fsh_py` | the engine as a Python module inside the service |
+| `fsh_wasm` | the engine as a WebAssembly package in the window, built by `./formshot engine wasm` into `frontend/src/engine/pkg` |

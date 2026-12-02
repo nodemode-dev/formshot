@@ -3,6 +3,7 @@ use fsh_core::{Rgb, Vec2, Vec3};
 use rayon::prelude::*;
 
 use crate::error::{RenderError, Result};
+use crate::spec::{invert_cdf, EnvTable};
 
 /// An equirectangular radiance image (ACEScg, scene-linear, row 0 at the zenith, u = 0.5 toward -Z).
 #[derive(Clone, Debug, PartialEq)]
@@ -55,18 +56,23 @@ pub(crate) struct EnvMap {
 }
 
 impl EnvMap {
-    pub(crate) fn from_fn<F>(w: usize, h: usize, scale: f32, rotation: f32, f: F) -> Self
+    pub(crate) fn from_fn<F>(w: usize, h: usize, scale: f32, rotation: f32, parallel: bool, f: F) -> Self
     where
         F: Fn(Vec3) -> Rgb + Sync,
     {
         let mut pixels = vec![Rgb::BLACK; w * h];
-        pixels.par_chunks_mut(w).enumerate().for_each(|(j, row)| {
+        let row_fn = |(j, row): (usize, &mut [Rgb])| {
             for (i, p) in row.iter_mut().enumerate() {
                 let uv = Vec2::new((i as f32 + 0.5) / w as f32, (j as f32 + 0.5) / h as f32);
                 let v = f(dir_from_equirect_uv(uv));
                 *p = if v.is_finite() { v.non_negative() } else { Rgb::BLACK };
             }
-        });
+        };
+        if parallel {
+            pixels.par_chunks_mut(w).enumerate().for_each(row_fn);
+        } else {
+            pixels.chunks_mut(w).enumerate().for_each(row_fn);
+        }
         Self::from_pixels(w, h, pixels, scale, rotation)
     }
 
@@ -100,6 +106,22 @@ impl EnvMap {
         Self { w, h, pixels, func, cond, marg, total, scale, cos_r, sin_r, irradiance: (irr * 0.25) as f32 * scale }
     }
 
+    pub(crate) fn export(&self) -> EnvTable {
+        EnvTable {
+            width: self.w as u32,
+            height: self.h as u32,
+            pixels: self.pixels.iter().map(|p| [p.r, p.g, p.b]).collect(),
+            func: self.func.clone(),
+            conditional: self.cond.clone(),
+            marginal: self.marg.clone(),
+            total: self.total,
+            scale: self.scale,
+            rotation_cos: self.cos_r,
+            rotation_sin: self.sin_r,
+            power: self.irradiance,
+        }
+    }
+
     fn to_local(&self, d: Vec3) -> Vec3 {
         Vec3::new(self.cos_r * d.x - self.sin_r * d.z, d.y, self.sin_r * d.x + self.cos_r * d.z)
     }
@@ -114,7 +136,7 @@ impl EnvMap {
     }
 
     pub(crate) fn is_black(&self) -> bool {
-        !(self.total > 0.0) || self.scale <= 0.0
+        self.total.is_nan() || self.total <= 0.0 || self.scale <= 0.0
     }
 
     /// Bilinear radiance toward world direction `d`.
@@ -161,30 +183,18 @@ impl EnvMap {
         if self.is_black() {
             return None;
         }
-        let (j, dv) = invert(&self.marg, u.y * self.total);
+        let (j, dv) = invert_cdf(&self.marg, u.y * self.total);
         let row = &self.cond[j * (self.w + 1)..(j + 1) * (self.w + 1)];
-        let (i, du) = invert(row, u.x * row[self.w]);
+        let (i, du) = invert_cdf(row, u.x * row[self.w]);
         let uv = Vec2::new((i as f32 + du) / self.w as f32, (j as f32 + dv) / self.h as f32);
         let local = dir_from_equirect_uv(uv);
         let st = (1.0 - local.y * local.y).max(0.0).sqrt();
         let f = self.func[j * self.w + i];
-        if st <= 1.0e-6 || !(f > 0.0) {
+        if st <= 1.0e-6 || f.is_nan() || f <= 0.0 {
             return None;
         }
         let pdf = f / self.total / (2.0 * PI * PI * st);
         let wi = self.to_world(local).normalize();
         Some(EnvSample { wi, radiance: self.eval(wi), pdf })
     }
-}
-
-fn invert(cdf: &[f32], target: f32) -> (usize, f32) {
-    let n = cdf.len() - 1;
-    let k = cdf.partition_point(|&c| c <= target).clamp(1, n) - 1;
-    let mut k = k;
-    while k + 1 < n && !(cdf[k + 1] > cdf[k]) {
-        k += 1;
-    }
-    let span = cdf[k + 1] - cdf[k];
-    let f = if span > 0.0 { ((target - cdf[k]) / span).clamp(0.0, 0.999_999) } else { 0.5 };
-    (k, f)
 }

@@ -1,0 +1,19 @@
+{
+  "Streamed frames (WebGPU off)": "Khung hình truyền trực tuyến (WebGPU tắt)",
+  "The GPU engine refuses this work: {reason}": "Công cụ GPU từ chối tác vụ này: {reason}",
+  "The GPU path tracer could not start: {reason}": "Không thể khởi động path tracer GPU: {reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "Path tracer GPU không khởi động trong {seconds} giây; cửa sổ hiển thị khung hình truyền trực tuyến",
+  "The project snapshot could not be read ({status})": "Không đọc được ảnh chụp nhanh của dự án ({status})",
+  "WebGPU in the window failed earlier in this session: {reason}": "WebGPU trong cửa sổ đã lỗi trước đó trong phiên này: {reason}",
+  "The browser engine did not load: {reason}": "Công cụ trình duyệt không tải được: {reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)": "Gói công cụ trình duyệt chưa được dựng (chạy ./formshot engine wasm)",
+  "The mesh reply is not an FSHM block": "Phản hồi lưới không phải khối FSHM",
+  "The mesh reply is shorter than its header says": "Phản hồi lưới ngắn hơn so với tiêu đề của nó",
+  "The mesh {key} could not be read ({status})": "Không đọc được lưới {key} ({status})",
+  "The viewport gave the GPU engine no canvas": "Khung nhìn không cấp canvas cho công cụ GPU",
+  "This window has no WebGPU (navigator.gpu is missing)": "Cửa sổ này không có WebGPU (thiếu navigator.gpu)",
+  "WebGPU found no usable adapter": "WebGPU không tìm thấy bộ điều hợp nào dùng được",
+  "WebGPU in the window": "WebGPU trong cửa sổ",
+  "WebGPU in the window is not available": "WebGPU trong cửa sổ không khả dụng",
+  "WebGPU in the window is turned off": "WebGPU trong cửa sổ đang tắt"
+}

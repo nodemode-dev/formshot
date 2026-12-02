@@ -39,7 +39,9 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 
 1. `render.set_settings` sets `width`, `height`, `samples`, `max_bounces`, `seed` and `denoise`.
 2. Start the render with the render tools the catalogue offers, read their status until the samples are reached, then fetch the frame.
-3. From a shell, `./formshot render model.glb out.png --samples 256` renders a file without the window.
+3. From a shell, `./formshot render model.glb out.png --samples 256` renders a file without the window; add `--device gpu` to use the graphics card.
+4. `render.devices` lists `cpu` and each `gpu:<n>` with whether it can render; `render.set_device {id}` chooses (`cpu`, `gpu` or `gpu:<n>`). When the graphics card cannot render the scene or fails, the processor renders instead and `render.status` carries a `note` saying why: report that note to the person rather than retrying.
+5. To frame the product, `view.frame` with `{nodes}` (or nothing, for everything) moves the active camera; `view.bounds` gives the scene's size and centre.
 
 ## When something fails
 
@@ -48,3 +50,4 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 - "unknown command": the name is not in the catalogue; read `tools/list` again.
 - A refusal that asks for the window: the person must open formshot and allow agents there. Say so instead of retrying.
 - To take a step back, use the undo tool the catalogue offers; never rebuild the scene by hand.
+- After a crash, `file.recover_list` lists the sessions the engine journaled and `file.recover {session}` restores one with its undo history; ask the person before recovering over their open document.

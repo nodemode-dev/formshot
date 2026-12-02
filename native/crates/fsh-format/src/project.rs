@@ -505,6 +505,7 @@ pub(crate) fn decode(bytes: &[u8], strict: bool) -> Result<(Project, LoadReport)
 
 /// Reads and decodes a project file.
 pub fn load_file(path: &Path) -> Result<(Project, LoadReport)> {
+    crate::platform::need_file_system(path)?;
     let meta = std::fs::metadata(path).map_err(|e| FormatError::io(path, e))?;
     if meta.len() > MAX_BYTES {
         return Err(FormatError::container(format!("{} is larger than 4 GiB", path.display())));
@@ -523,6 +524,7 @@ static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Writes bytes to a sibling temporary file, syncs it, then renames it over `path`.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+    crate::platform::need_file_system(path)?;
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let file_name = path
         .file_name()
@@ -530,7 +532,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = dir.join(format!(
         ".{}.tmp-{}-{}",
         file_name.to_string_lossy(),
-        std::process::id(),
+        crate::platform::process_id(),
         TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
     let result = (|| -> std::io::Result<()> {

@@ -109,5 +109,20 @@
  "Version {version}": "Version {version}",
  "Workspace": "Espace de travail",
  "Your name, written into exported files": "Votre nom, inscrit dans les fichiers exportés",
- "{keys} was moved from {command}": "{keys} a été retiré de {command}"
+ "{keys} was moved from {command}": "{keys} a été retiré de {command}",
+ "Adaptive sampling": "Échantillonnage adaptatif",
+ "Balanced": "Équilibré",
+ "Best graphics card (GPU)": "Meilleure carte graphique (GPU)",
+ "How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.": "Durée maximale d'une image de la vue 3D pendant le mouvement de la caméra : fluide reste souple, net garde plus de détails.",
+ "Looking for devices...": "Recherche de périphériques...",
+ "Not found on this computer": "Introuvable sur cet ordinateur",
+ "Rendering on {device}.": "Rendu sur {device}.",
+ "Sharp": "Net",
+ "Smooth": "Fluide",
+ "Spends samples where the viewport is still noisy and stops where it is clean.": "Dépense des échantillons là où la vue 3D est encore bruitée et s'arrête là où elle est propre.",
+ "The engine is not reachable; the saved choice applies when it starts.": "Le moteur est inaccessible ; le choix enregistré s'appliquera à son démarrage.",
+ "Unavailable: {reason}": "Indisponible : {reason}",
+ "Viewport": "Vue 3D",
+ "Viewport quality": "Qualité de la vue 3D",
+ "Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.": "Où les aperçus et les rendus finaux sont dessinés. Le choix appartient à cet ordinateur et n'est jamais enregistré dans le projet."
 }

@@ -1,0 +1,19 @@
+{
+  "Streamed frames (WebGPU off)": "Streamované snímky (WebGPU vypnuto)",
+  "The GPU engine refuses this work: {reason}": "Engine GPU tuto práci odmítá: {reason}",
+  "The GPU path tracer could not start: {reason}": "Path tracer na GPU se nepodařilo spustit: {reason}",
+  "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "Path tracer na GPU se nespustil do {seconds} s; okno zobrazuje streamované snímky",
+  "The project snapshot could not be read ({status})": "Snímek projektu se nepodařilo přečíst ({status})",
+  "WebGPU in the window failed earlier in this session: {reason}": "WebGPU v okně selhalo dříve v této relaci: {reason}",
+  "The browser engine did not load: {reason}": "Engine v prohlížeči se nenačetl: {reason}",
+  "The browser engine package is not built (run ./formshot engine wasm)": "Balíček enginu pro prohlížeč není sestaven (spusťte ./formshot engine wasm)",
+  "The mesh reply is not an FSHM block": "Odpověď se sítí není blok FSHM",
+  "The mesh reply is shorter than its header says": "Odpověď se sítí je kratší, než uvádí její hlavička",
+  "The mesh {key} could not be read ({status})": "Síť {key} se nepodařilo přečíst ({status})",
+  "The viewport gave the GPU engine no canvas": "Pohled nepředal enginu GPU žádné plátno",
+  "This window has no WebGPU (navigator.gpu is missing)": "Toto okno nemá WebGPU (chybí navigator.gpu)",
+  "WebGPU found no usable adapter": "WebGPU nenašlo žádný použitelný adaptér",
+  "WebGPU in the window": "WebGPU v okně",
+  "WebGPU in the window is not available": "WebGPU v okně není k dispozici",
+  "WebGPU in the window is turned off": "WebGPU v okně je vypnuto"
+}

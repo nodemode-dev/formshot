@@ -11,6 +11,26 @@ export type NativeDrop =
 
 export const desktop = (): boolean => inTauri();
 
+const OPEN_EVENT = 'formshot://open-paths';
+
+export async function listenOpens(fn: (paths: string[]) => void): Promise<() => void> {
+  if (!desktop()) return () => undefined;
+  const strings = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string' && p !== '') : []);
+  try {
+    const { listen } = await import('@tauri-apps/api/event');
+    const { invoke } = await import('@tauri-apps/api/core');
+    const off = await listen<unknown>(OPEN_EVENT, (e) => {
+      const paths = strings(e.payload);
+      if (paths.length) fn(paths);
+    });
+    const waiting = strings(await invoke<unknown>('take_pending_opens'));
+    if (waiting.length) fn(waiting);
+    return off;
+  } catch {
+    return () => undefined;
+  }
+}
+
 export async function pickPaths(): Promise<string[] | null> {
   if (!desktop()) return null;
   try {

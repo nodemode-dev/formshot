@@ -4,8 +4,9 @@ import { api } from '../../shell/api';
 import type { CommandSpec, MenuEntry } from '../../shell/registry';
 import { t } from '../../i18n';
 import { catalogue, COMMANDS, errorText, resultCounts, type Outcome } from './engine';
-import { acceptList, baseName, isModel, stemOf } from './formats';
-import { desktop, expandPaths, pickPaths } from './desktop';
+import { acceptList, baseName, extOf, isModel, stemOf } from './formats';
+import { desktop, expandPaths, listenOpens, pickPaths } from './desktop';
+import { confirmDialog } from '../../shell/dialog';
 import { mountDropZone } from './drop';
 import { forgetImports, recentImports, rememberImport } from './recent';
 import { ImportSheet, type Source } from './sheet';
@@ -160,5 +161,63 @@ export function mount(ctx: ModuleContext): void {
     onHome: (paths) => {
       void registry.callCommand('file.new', { title: stemOf(paths[0]) }).then(() => importer.paths(paths)).catch((err: unknown) => ctx.toast(errorText(err), 'error'));
     },
+  });
+
+  const engineReady = (): Promise<boolean> => new Promise((resolve) => {
+    if (catalogue.state === 'ready') { resolve(true); return; }
+    const stop = (ok: boolean): void => { off(); window.clearTimeout(timer); resolve(ok); };
+    const off = catalogue.onChange(() => { if (catalogue.state === 'ready') stop(true); });
+    const timer = window.setTimeout(() => stop(false), 60000);
+  });
+
+  const documentState = async (): Promise<{ hasDocument: boolean; title: string; dirty: boolean }> => {
+    try {
+      const out = await registry.callCommand('workspace.state');
+      const s = out.result && typeof out.result === 'object' ? out.result as Record<string, unknown> : {};
+      return { hasDocument: s.hasDocument === true, title: typeof s.title === 'string' ? s.title : '', dirty: s.dirty === true };
+    } catch {
+      return { hasDocument: false, title: '', dirty: false };
+    }
+  };
+
+  const openGiven = async (given: readonly string[]): Promise<void> => {
+    const projects = given.filter((p) => extOf(p) === 'fshot');
+    const models = given.filter(isModel);
+    if (projects.length > 1) ctx.toast(t('FormShot opens one project at a time; {n} other project files were left unopened.', { n: projects.length - 1 }));
+    if (projects.length) {
+      const path = projects[0];
+      const state = await documentState();
+      const sure = !state.hasDocument || !state.dirty || await confirmDialog(t('Discard unsaved changes?'), t('Opening {name} will close the open project and discard its unsaved changes.', { name: baseName(path) }));
+      if (!sure) return;
+      try {
+        await registry.callCommand('workspace.load', { path, title: stemOf(path), saved: true });
+      } catch (err) {
+        ctx.toast(t('Could not open {name}: {reason}', { name: baseName(path), reason: errorText(err) }), 'error');
+        return;
+      }
+    }
+    if (!models.length) return;
+    const state = await documentState();
+    if (state.hasDocument) {
+      if (document.documentElement.classList.contains('fsh-home-open')) events.emit({ type: 'ui.workspace.loaded', title: state.title, path: '' });
+    } else {
+      try {
+        await registry.callCommand('file.new', { title: stemOf(models[0]) });
+      } catch (err) {
+        ctx.toast(errorText(err), 'error');
+        return;
+      }
+    }
+    await importer.paths(models);
+  };
+
+  let opening: Promise<void> = Promise.resolve();
+  ctx.onReady(() => {
+    void listenOpens((paths) => {
+      opening = opening.then(async () => {
+        if (!await engineReady()) { ctx.toast(t('The engine did not start in time, so the files FormShot was given were not opened.'), 'error'); return; }
+        await openGiven(paths);
+      }).catch((err: unknown) => ctx.toast(errorText(err), 'error'));
+    });
   });
 }

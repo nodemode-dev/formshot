@@ -152,7 +152,7 @@ async def agent(request: Request):
     if target == WINDOW:
         return {"command": command, "result": await relay.send(command, args, timeout)}
     try:
-        result = await run_in_threadpool(engine.dispatch, command, args)
+        result = await run_in_threadpool(engine.dispatch_outside, command, args, "agent")
     except EngineUnavailable as error:
         raise HTTPException(503, str(error)) from None
     except EngineError as error:

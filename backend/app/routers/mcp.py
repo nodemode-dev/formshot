@@ -71,7 +71,7 @@ async def call_tool(name: str, args: dict, tab: bool, agent: str) -> dict:
         if refusal:
             return {"content": [{"type": "text", "text": refusal}], "isError": True}
     try:
-        reply = await run_in_threadpool(engine.dispatch, name, args)
+        reply = await run_in_threadpool(engine.dispatch_outside, name, args, "mcp")
     except (EngineUnavailable, EngineError) as error:
         return _text({"message": str(error)}, error=True)
     if isinstance(reply, dict) and reply.get("ok") is False:

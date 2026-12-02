@@ -69,6 +69,16 @@ export class Committer {
     });
   }
 
+  run(name: string, args: Record<string, unknown>): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      this.queued++;
+      this.own.add(args);
+      this.chain = this.chain.then(async () => {
+        try { resolve(await this.ws.client.dispatch(name, args)); } catch (err) { reject(err); } finally { this.queued--; }
+      });
+    });
+  }
+
   idle(): Promise<void> { return this.chain; }
 }
 

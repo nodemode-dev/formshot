@@ -121,11 +121,10 @@ fn render_size(w: u32, h: u32, max_side: u32, scale: f32) -> (u32, u32) {
 }
 
 /// Opens WebGPU on `canvas`, uploads `scene` and returns a viewport. `max_side` caps the rendered size in pixels
-/// (the canvas is filled by the blit). `kernel` names another kernel entry file of the renderer (development only, for
-/// example `plumbing.wgsl` where a software adapter cannot compile the path tracer); leave it out.
+/// (the canvas is filled by the blit).
 #[allow(clippy::arc_with_non_send_sync)]
 #[wasm_bindgen]
-pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: u32, kernel: Option<String>) -> Result<GpuViewport, JsError> {
+pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: u32) -> Result<GpuViewport, JsError> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::BROWSER_WEBGPU;
     let instance = wgpu::Instance::new(desc);
@@ -149,7 +148,7 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
     surface.configure(ctx.device(), &config);
     let max_side = max_side.clamp(64, 8192);
     let (w, h) = render_size(cw, ch, max_side, 1.0);
-    let mut tracer = Tracer::new(ctx.clone(), &scene.snapshot, w, h, kernel.filter(|k| !k.is_empty())).await.map_err(err)?;
+    let mut tracer = Tracer::new(ctx.clone(), &scene.snapshot, w, h).await.map_err(err)?;
     let texture_tag = scene.textures.tag.clone();
     let textures_wired = if texture_tag.is_empty() { false } else { tracer.set_textures(scene.textures.set).map_err(err)? };
     let present = Present::new(&ctx, tracer.accum(), format, premultiply);

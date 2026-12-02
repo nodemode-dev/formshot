@@ -14,7 +14,6 @@ const STATUS_MS = 150;
 const MAX_DPR = 2;
 const DEBUG_PARAM = 'gpuview-debug';
 const DEBUG_HANDLE = '__formshotGpuview';
-const KERNEL_PARAM = 'gpuview-kernel';
 
 const REGIMES: readonly Regime[] = ['moving', 'refining', 'settled'];
 
@@ -254,8 +253,7 @@ export class GpuEngine implements ViewportEngine {
     const late = (): string => t('The GPU path tracer did not start within {seconds} s; the window shows streamed frames', { seconds: Math.round(limit / 1000) });
     let viewport: WasmViewport;
     try {
-      const kernel = new URLSearchParams(window.location.search).get(KERNEL_PARAM) ?? undefined;
-      viewport = await within(this.engine.create_viewport(this.canvas, session.scene(), maxSide(), kernel), limit, late, (v) => { try { v.free(); } catch { return; } });
+      viewport = await within(this.engine.create_viewport(this.canvas, session.scene(), maxSide()), limit, late, (v) => { try { v.free(); } catch { return; } });
     } catch (err) {
       if (err instanceof Late) throw err;
       throw new Error(t('The GPU path tracer could not start: {reason}', { reason: message(err) }));

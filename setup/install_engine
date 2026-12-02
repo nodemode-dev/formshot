@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+command -v cargo >/dev/null 2>&1 || fsh_die "Rust is required: https://rustup.rs"
+cd "$FSH_ROOT"
+pinned="$(fsh_toolchain)"
+if command -v rustup >/dev/null 2>&1; then
+  fsh_say "installing the pinned toolchain ${pinned:-from rust-toolchain.toml} with clippy, rustfmt and wasm32-unknown-unknown"
+  rustup toolchain install
+  rustup target add wasm32-unknown-unknown
+else
+  fsh_say "rustup not found; the pinned toolchain ${pinned} and the wasm32 target are not managed here"
+fi
+want="$(fsh_locked_version wasm-bindgen)"
+if [ -z "$want" ]; then
+  fsh_say "native/Cargo.lock names no wasm-bindgen yet; wasm-bindgen-cli was not installed"
+elif command -v wasm-bindgen >/dev/null 2>&1 && wasm-bindgen --version | grep -q " $want\$"; then
+  fsh_say "wasm-bindgen $want present"
+else
+  cargo install wasm-bindgen-cli --version "$want" --locked
+fi

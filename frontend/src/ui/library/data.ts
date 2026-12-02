@@ -8,7 +8,6 @@ export const APPLY = 'library.apply';
 export const FAVORITE = 'library.favorite';
 export const SAVE = 'library.save';
 export const REMOVE = 'library.remove';
-export const RECENT = 'library.recent';
 export const ASSIGN = 'material.assign';
 
 export const CATEGORIES: readonly string[] = ['Metal', 'Plastic', 'Glass', 'Paint', 'Rubber', 'Fabric', 'Wood', 'Stone', 'Ceramic', 'Liquid', 'Gem', 'Emissive'];
@@ -103,12 +102,6 @@ export function parseList(raw: unknown): Preset[] {
     if (p && !seen.has(p.id)) { seen.add(p.id); out.push(p); }
   }
   return out;
-}
-
-export function parseIds(raw: unknown): string[] {
-  const top = obj(raw);
-  const o = obj(top?.result) ?? top;
-  return listOf(o, obj(raw) ? o : raw).map((x) => typeof x === 'string' ? x : str(obj(x)?.id)).filter(Boolean);
 }
 
 export function parseDetail(raw: unknown): PresetDetail | null {

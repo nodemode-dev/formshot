@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 use fsh_core::{Rgb, Vec3};
-use fsh_render_cpu::{PixelMean, PixelSums};
+use fsh_render_cpu::{AdaptiveSettings, PixelMean, PixelRect, PixelSums, NO_INSTANCE};
 
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
@@ -16,7 +16,11 @@ pub struct GpuFramebuffer {
     width: u32,
     height: u32,
     pixels: Vec<PixelSums>,
+    rays: u64,
 }
+
+/// `AccumPixel::spare1` bit marking a pixel retired by adaptive sampling; the low 31 bits count its rays.
+pub const RETIRED_BIT: u32 = 1 << 31;
 
 fn sums(p: &AccumPixel) -> PixelSums {
     PixelSums {
@@ -28,8 +32,8 @@ fn sums(p: &AccumPixel) -> PixelSums {
         depth: p.depth,
         hits: p.hits,
         count: p.count,
-        retired: false,
-        instance: u32::MAX,
+        retired: p.spare1 & RETIRED_BIT != 0,
+        instance: if p.count > 0 { p.spare0 } else { NO_INSTANCE },
     }
 }
 
@@ -88,6 +92,43 @@ impl GpuFramebuffer {
     /// Smallest per-pixel sample count.
     pub fn min_samples(&self) -> u32 {
         self.pixels.iter().map(|p| p.count).min().unwrap_or(0)
+    }
+
+    /// Largest per-pixel sample count.
+    pub fn max_samples(&self) -> u32 {
+        self.pixels.iter().map(|p| p.count).max().unwrap_or(0)
+    }
+
+    /// Smallest sample count among pixels adaptive sampling has not retired, `None` when all are retired.
+    pub fn active_min_samples(&self) -> Option<u32> {
+        self.pixels.iter().filter(|p| !p.retired).map(|p| p.count).min()
+    }
+
+    /// Pixels retired by adaptive sampling.
+    pub fn retired(&self) -> usize {
+        self.pixels.iter().filter(|p| p.retired).count()
+    }
+
+    /// Rays traced into these sums (camera, bounce, shadow and catcher probes) since the last clear.
+    pub fn rays(&self) -> u64 {
+        self.rays
+    }
+
+    /// Row-major first-hit instance ids (snapshot indices after `map_instances`, `NO_INSTANCE` for none).
+    pub fn instance_ids(&self) -> Vec<u32> {
+        self.pixels.iter().map(|p| p.instance).collect()
+    }
+
+    /// Replaces accelerated instance indices by snapshot indices and drops retired flags when adaptive sampling is off.
+    pub(crate) fn finish(&mut self, ids: &[u32], adaptive: bool) {
+        for p in self.pixels.iter_mut() {
+            if p.instance != NO_INSTANCE {
+                p.instance = ids.get(p.instance as usize).copied().unwrap_or(NO_INSTANCE);
+            }
+            if !adaptive {
+                p.retired = false;
+            }
+        }
     }
 }
 
@@ -283,14 +324,45 @@ impl Accumulator {
         bytes
     }
 
-    fn take(staging: &wgpu::Buffer, bytes: u64, out: &mut Vec<PixelSums>) -> Result<()> {
+    fn take(staging: &wgpu::Buffer, bytes: u64, out: &mut Vec<PixelSums>, rays: &mut u64) -> Result<()> {
         {
             let view = staging.slice(..bytes).get_mapped_range().map_err(|e| GpuError::Readback(format!("{e:?}")))?;
             let px: &[AccumPixel] = bytemuck::cast_slice(&view);
             out.extend(px.iter().map(sums));
+            *rays += px.iter().map(|p| (p.spare1 & !RETIRED_BIT) as u64).sum::<u64>();
         }
         staging.unmap();
         Ok(())
+    }
+
+    /// Writes every band's interleave (`step` rows apart, starting at `phase`) and adaptive words.
+    pub fn write_bands(&mut self, ctx: &GpuContext, step: u32, phase: u32, adaptive: Option<&AdaptiveSettings>) {
+        for (k, b) in self.bands.iter_mut().enumerate() {
+            b.row_step = step.max(1);
+            b.row_phase = phase;
+            b.adapt_on = adaptive.map_or(0, |a| a.enabled as u32);
+            if let Some(a) = adaptive {
+                b.adapt_warmup = a.warmup;
+                b.adapt_threshold = a.threshold;
+                b.adapt_revive = a.revive;
+                b.adapt_floor = a.lum_floor;
+            }
+            ctx.queue().write_buffer(&self.band_buffer, BAND_STRIDE * k as u64, bytemuck::bytes_of(b));
+        }
+    }
+
+    /// Records a clear of the sums inside `rect` (clipped to the film); every other pixel keeps its bits.
+    pub fn clear_region(&self, encoder: &mut wgpu::CommandEncoder, rect: PixelRect) {
+        let px = std::mem::size_of::<AccumPixel>() as u64;
+        let x1 = rect.x1.min(self.width);
+        let y1 = rect.y1.min(self.height);
+        if x1 <= rect.x0 || y1 <= rect.y0 {
+            return;
+        }
+        for y in rect.y0..y1 {
+            let start = (y as u64 * self.width as u64 + rect.x0 as u64) * px;
+            encoder.clear_buffer(&self.buffer, start, Some((x1 - rect.x0) as u64 * px));
+        }
     }
 
     /// Copies every sum back, band by band; blocks until the device is done.
@@ -298,6 +370,7 @@ impl Accumulator {
     pub fn read(&self, ctx: &GpuContext) -> Result<GpuFramebuffer> {
         let (staging, row) = self.staging(ctx);
         let mut pixels = Vec::with_capacity(self.width as usize * self.height as usize);
+        let mut rays = 0u64;
         for b in &self.bands {
             let bytes = self.copy_band(ctx, &staging, row, b);
             let state = Arc::new(Mutex::new(None));
@@ -310,18 +383,19 @@ impl Accumulator {
             ctx.device().poll(wgpu::PollType::wait_indefinitely()).map_err(|e| GpuError::Readback(e.to_string()))?;
             ctx.check()?;
             match state.lock().ok().and_then(|g| g.clone()) {
-                Some(Ok(())) => Self::take(&staging, bytes, &mut pixels)?,
+                Some(Ok(())) => Self::take(&staging, bytes, &mut pixels, &mut rays)?,
                 Some(Err(e)) => return Err(GpuError::Readback(e)),
                 None => return Err(GpuError::Readback("the mapping did not complete".into())),
             }
         }
-        Ok(GpuFramebuffer { width: self.width, height: self.height, pixels })
+        Ok(GpuFramebuffer { width: self.width, height: self.height, pixels, rays })
     }
 
     /// Copies every sum back, band by band, without blocking the thread (the way to read back on WebAssembly).
     pub async fn read_async(&self, ctx: &GpuContext) -> Result<GpuFramebuffer> {
         let (staging, row) = self.staging(ctx);
         let mut pixels = Vec::with_capacity(self.width as usize * self.height as usize);
+        let mut rays = 0u64;
         for b in &self.bands {
             let bytes = self.copy_band(ctx, &staging, row, b);
             let map = MapFuture::new(&staging, bytes);
@@ -329,9 +403,9 @@ impl Accumulator {
             ctx.device().poll(wgpu::PollType::wait_indefinitely()).map_err(|e| GpuError::Readback(e.to_string()))?;
             map.await.map_err(GpuError::Readback)?;
             ctx.check()?;
-            Self::take(&staging, bytes, &mut pixels)?;
+            Self::take(&staging, bytes, &mut pixels, &mut rays)?;
         }
-        Ok(GpuFramebuffer { width: self.width, height: self.height, pixels })
+        Ok(GpuFramebuffer { width: self.width, height: self.height, pixels, rays })
     }
 }
 

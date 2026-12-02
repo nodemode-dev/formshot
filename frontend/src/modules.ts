@@ -4,6 +4,8 @@ import { mount as settings } from './shell/settings';
 import { mount as menu } from './shell/topbar';
 import { mount as dock } from './shell/dock-adapter';
 import { mount as home } from './shell/home';
+import { mount as importer } from './ui/import/index';
+import { mount as handoff } from './ui/handoff/index';
 
 export const MODULES: readonly ShellModule[] = [
   { id: 'workspace', mount: workspace },
@@ -11,4 +13,6 @@ export const MODULES: readonly ShellModule[] = [
   { id: 'menu', mount: menu },
   { id: 'dock', mount: dock },
   { id: 'home', mount: home },
+  { id: 'import', mount: importer },
+  { id: 'handoff', mount: handoff },
 ];

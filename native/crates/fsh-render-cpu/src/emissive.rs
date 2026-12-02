@@ -117,7 +117,7 @@ impl EmissiveSet {
             }
         }
         set.importance = if importance.is_finite() { importance as f32 } else { 0.0 };
-        if !(total > 0.0) {
+        if total.is_nan() || total <= 0.0 {
             set.tris.clear();
             set.pmf.clear();
             set.cdf = vec![0.0];
@@ -174,7 +174,7 @@ impl EmissiveSet {
         let q = t.corners[0] * b[0] + t.corners[1] * b[1] + t.corners[2] * b[2];
         let d = q - p;
         let d2 = d.length_squared();
-        if !(d2 > 1.0e-12) || !(t.area > 0.0) {
+        if d2.is_nan() || d2 <= 1.0e-12 || t.area.is_nan() || t.area <= 0.0 {
             return None;
         }
         let wi = d / d2.sqrt();
@@ -195,7 +195,7 @@ impl EmissiveSet {
     pub(crate) fn pdf(&self, k: usize, group_prob: f32, dist: f32, wi: Vec3) -> f32 {
         let Some(t) = self.tris.get(k) else { return 0.0 };
         let cos = t.normal.dot(wi).abs();
-        if cos <= 1.0e-6 || !(t.area > 0.0) {
+        if cos <= 1.0e-6 || t.area.is_nan() || t.area <= 0.0 {
             return 0.0;
         }
         group_prob * self.pmf[k] * dist * dist / (cos * t.area)

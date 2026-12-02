@@ -277,11 +277,10 @@ impl Framebuffer {
                     'n: for dy in -1i64..=1 {
                         for dx in -1i64..=1 {
                             let (nx, ny) = (x as i64 + dx, y as i64 + dy);
-                            if (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h {
-                                if err[ny as usize * w + nx as usize] > revive {
-                                    keep = true;
-                                    break 'n;
-                                }
+                            let inside = (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h;
+                            if inside && err[ny as usize * w + nx as usize] > revive {
+                                keep = true;
+                                break 'n;
                             }
                         }
                     }

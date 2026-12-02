@@ -42,13 +42,13 @@ impl Lamp {
     pub(crate) fn from_render(l: &RenderLight) -> Option<Self> {
         let shape = match l.shape {
             RenderLightShape::Rect { centre, u, v, normal, area } => {
-                if !(area > 0.0) {
+                if area.is_nan() || area <= 0.0 {
                     return None;
                 }
                 Shape::Rect { centre, u, v, normal: normal.normalize_or(Vec3::Y), area }
             }
             RenderLightShape::Disc { centre, u, v, normal, area } => {
-                if !(area > 0.0) {
+                if area.is_nan() || area <= 0.0 {
                     return None;
                 }
                 Shape::Disc { centre, u, v, normal: normal.normalize_or(Vec3::Y), area }
@@ -192,7 +192,7 @@ impl Lamp {
             Shape::Point { position } => {
                 let d = position - p;
                 let d2 = d.length_squared();
-                if !(d2 > 0.0) {
+                if d2.is_nan() || d2 <= 0.0 {
                     return None;
                 }
                 let wi = d / d2.sqrt();
@@ -201,7 +201,7 @@ impl Lamp {
             Shape::Spot { position, direction, cos_inner, cos_outer } => {
                 let d = position - p;
                 let d2 = d.length_squared();
-                if !(d2 > 0.0) {
+                if d2.is_nan() || d2 <= 0.0 {
                     return None;
                 }
                 let wi = d / d2.sqrt();
@@ -244,7 +244,7 @@ impl Lamp {
     fn area_sample(&self, p: Vec3, q: Vec3, normal: Vec3, area: f32) -> Option<LampSample> {
         let d = q - p;
         let d2 = d.length_squared();
-        if !(d2 > 1.0e-12) {
+        if d2.is_nan() || d2 <= 1.0e-12 {
             return None;
         }
         let dist = d2.sqrt();
@@ -261,7 +261,7 @@ impl Lamp {
         let o = ray.origin;
         let d = ray.direction;
         let dl = d.length();
-        if !(dl > 0.0) {
+        if dl.is_nan() || dl <= 0.0 {
             return None;
         }
         match self.shape {
@@ -271,7 +271,7 @@ impl Lamp {
                     return None;
                 }
                 let t = (centre - o).dot(normal) / denom;
-                if !(t > ray.tmin) || !(t < tmax) {
+                if t.is_nan() || t <= ray.tmin || t >= tmax {
                     return None;
                 }
                 let q = o + d * t - centre;
@@ -296,7 +296,7 @@ impl Lamp {
                 let wd = d / dl;
                 let ts = sphere_hit(o, wd, centre, radius)?;
                 let t = ts / dl;
-                if !(t > ray.tmin) || !(t < tmax) {
+                if t.is_nan() || t <= ray.tmin || t >= tmax {
                     return None;
                 }
                 let dist2 = (centre - o).length_squared();

@@ -107,7 +107,7 @@ pub fn denoise_with(means: &[PixelMean], width: u32, height: u32, strength: f32,
                         let wz = (-(means[j].depth - dc).abs() / (SIGMA_DEPTH * grad[i] * dist + 1.0e-3 * dc.max(1.0e-3))).exp();
                         let wl = (-(q.luminance() - lc).abs() / sigma_l).exp();
                         let wk = hx * hy * wn * wz * wl;
-                        if !(wk > 0.0) || !wk.is_finite() {
+                        if wk.is_nan() || wk <= 0.0 || !wk.is_finite() {
                             continue;
                         }
                         sum += q * wk;

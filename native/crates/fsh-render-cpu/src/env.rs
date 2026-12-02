@@ -136,7 +136,7 @@ impl EnvMap {
     }
 
     pub(crate) fn is_black(&self) -> bool {
-        !(self.total > 0.0) || self.scale <= 0.0
+        self.total.is_nan() || self.total <= 0.0 || self.scale <= 0.0
     }
 
     /// Bilinear radiance toward world direction `d`.
@@ -190,7 +190,7 @@ impl EnvMap {
         let local = dir_from_equirect_uv(uv);
         let st = (1.0 - local.y * local.y).max(0.0).sqrt();
         let f = self.func[j * self.w + i];
-        if st <= 1.0e-6 || !(f > 0.0) {
+        if st <= 1.0e-6 || f.is_nan() || f <= 0.0 {
             return None;
         }
         let pdf = f / self.total / (2.0 * PI * PI * st);
@@ -203,7 +203,7 @@ fn invert(cdf: &[f32], target: f32) -> (usize, f32) {
     let n = cdf.len() - 1;
     let k = cdf.partition_point(|&c| c <= target).clamp(1, n) - 1;
     let mut k = k;
-    while k + 1 < n && !(cdf[k + 1] > cdf[k]) {
+    while k + 1 < n && (cdf[k + 1].is_nan() || cdf[k].is_nan() || cdf[k + 1] <= cdf[k]) {
         k += 1;
     }
     let span = cdf[k + 1] - cdf[k];

@@ -452,7 +452,7 @@ impl Ctx<'_> {
             };
             if bounces + trans >= s.roulette_start {
                 let q = (t.max_element() * eta_scale).min(ROULETTE_MAX_Q);
-                if !(q > 0.0) || sp.get_1d(bounce_dim(vertex, BOUNCE_ROULETTE)) >= q {
+                if q.is_nan() || q <= 0.0 || sp.get_1d(bounce_dim(vertex, BOUNCE_ROULETTE)) >= q {
                     break;
                 }
                 t /= q;

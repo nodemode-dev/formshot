@@ -95,12 +95,12 @@ impl Quality {
             Value::String(s) => Quality::PRESETS
                 .into_iter()
                 .find(|q| q.name() == s.trim().to_ascii_lowercase())
-                .ok_or_else(|| format!("cad_quality {s:?} is not draft, medium, high, ultra or {{chord, angle}}")),
+                .ok_or_else(|| format!("{s:?} is not draft, medium, high, ultra or {{chord, angle}}")),
             Value::Object(o) => {
-                let num = |k: &str| o.get(k).and_then(Value::as_f64).ok_or_else(|| format!("cad_quality needs a number {k}"));
+                let num = |k: &str| o.get(k).and_then(Value::as_f64).ok_or_else(|| format!("a custom quality needs a number {k}"));
                 Quality::custom(num("chord")?, num("angle")?)
             }
-            other => Err(format!("cad_quality {other} is not draft, medium, high, ultra or {{chord, angle}}")),
+            other => Err(format!("{other} is not draft, medium, high, ultra or {{chord, angle}}")),
         }
     }
 }

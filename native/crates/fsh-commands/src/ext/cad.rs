@@ -125,7 +125,7 @@ mod native {
     }
 
     pub(super) fn quality_of(args: &Value, key: &str) -> Result<Quality> {
-        Quality::from_json(opt(args, key).unwrap_or(&Value::Null)).map_err(EngineError::args)
+        Quality::from_json(opt(args, key).unwrap_or(&Value::Null)).map_err(|m| EngineError::args(format!("{key}: {m}")))
     }
 
     pub(super) fn read_cad(path: &Path, quality: &Value, watch: &Watch) -> fsh_io::Result<RawScene> {

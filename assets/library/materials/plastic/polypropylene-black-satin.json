@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/polypropylene-black-satin",
+  "name": "Polypropylene, black satin",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.0086, 0.0086, 0.0086],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "specular_ior": 1.49,
+    "transmission_weight": 0.0,
+    "coat_weight": 0.0
+  },
+  "tags": ["polymer", "satin", "black", "opaque", "automotive"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Opaque pigmented plastic. base_color authored as sRGB #171717. Roughness 0.3 authored: lightly textured mould, soft highlight. specular_ior 1.49: authored typical value for isotactic polypropylene (quoted 1.47 to 1.50).",
+    "authored": ["base_color", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

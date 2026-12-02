@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/pvc-grey-satin",
+  "name": "PVC, grey satin",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.27, 0.2742, 0.2819],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "specular_ior": 1.5425,
+    "transmission_weight": 0.0,
+    "coat_weight": 0.0
+  },
+  "tags": ["polymer", "satin", "grey", "opaque", "architectural"],
+  "source": {
+    "kind": "published",
+    "reference": "X. Zhang, J. Qiu, X. Li, J. Zhao, L. Liu. Complex refractive indices measurements of polymers in visible and near-infrared bands. Appl. Opt. 59, 2337-2344 (2020) (0.4-2 µm); X. Zhang, J. Qiu, J. Zhao, X. Li, L. Liu. Complex refractive indices measurements of polymers in infrared bands. J. Quant. Spectrosc. Radiat. Transf. 252, 107063 (2020) (2-20 µm); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C2H3Cl)n%20-%20polyvinyl%20chloride/nk/Zhang.yml"],
+    "notes": "Opaque pigmented plastic. base_color authored as sRGB #8d8f91. Roughness 0.3 authored: lightly textured mould, soft highlight. specular_ior 1.5425 is the measured n at 587.6 nm.",
+    "authored": ["base_color", "specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

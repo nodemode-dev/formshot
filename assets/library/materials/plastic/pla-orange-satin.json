@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/pla-orange-satin",
+  "name": "PLA, orange satin",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.6008, 0.2396, 0.0483],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "specular_ior": 1.4589,
+    "transmission_weight": 0.0,
+    "coat_weight": 0.0
+  },
+  "tags": ["polymer", "satin", "orange", "opaque", "industrial"],
+  "source": {
+    "kind": "published",
+    "reference": "I. Bodurov, I. Vlaeva, A. Viraneva, T. Yovcheva, S. Sainov. Modified design of a laser refractometer. Nanosci. Nanotechnol. 16, 31-33 (2016); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C3H4O2)n%20-%20polylactic%20acid/nk/Bodurov.yml"],
+    "notes": "Opaque pigmented plastic. base_color authored as sRGB #f07a1a. Roughness 0.3 authored: lightly textured mould, soft highlight. specular_ior 1.4589 is the measured n at 587.6 nm.",
+    "authored": ["base_color", "specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

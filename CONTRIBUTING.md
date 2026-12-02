@@ -30,8 +30,8 @@ The code lives in:
 
 | Folder | What is there |
 | --- | --- |
-| `native/crates` | the engine (Rust): core maths and sampling, the document and commands, the BVH, materials, file formats, the project file, the CPU renderer, the command registry `fsh-commands` and the `formshot-engine` command line |
-| `frontend/src` | the window (TypeScript, Vite): `shell/` frame, registry, menus, Home and Preferences; `ui/` the workspace; `engine/` the engine client, which never touches the DOM; `dock/` the shared agent dock, never edited |
+| `native/crates` | the engine (Rust): core maths and sampling, the document and commands, the BVH, materials, file formats, the project file, the CPU renderer, the GPU renderer (`fsh-render-gpu`, wgpu and WGSL), the command registry `fsh-commands`, the `formshot-engine` command line and the WebAssembly package `fsh-wasm` |
+| `frontend/src` | the window (TypeScript, Vite): `shell/` frame, registry, menus, Home and Preferences; `ui/` the workspace and the viewport; `engine/` the engine client, the WebGL2 raster renderer and the WebGPU engine, which build no UI; `dock/` the shared agent dock, never edited |
 | `backend/app` | the service (Python, FastAPI): projects, the engine bridge, render routes, MCP, consent, terminals and the agent programs |
 | `src-tauri` | the desktop shell (Rust, Tauri 2) |
 | `setup`, `mcp` | the scripts behind `./formshot`, and the MCP stdio bridge |
@@ -73,7 +73,11 @@ tracked text.
 - No test code. FormShot has no test suites until the maintainers ask for them; show
   what you ran and what it printed in the pull request instead.
 - A change that alters rendered pictures says so in the pull request, with the command
-  you ran and the result at two thread counts.
+  you ran and the result at two thread counts. A change to sampling, lights or materials
+  lands on the CPU renderer first and is ported to the GPU renderer; show
+  `./formshot cli bench` with the GPU within 0.005 of the CPU. Without a graphics card,
+  Mesa's software Vulkan driver (lavapipe) runs the GPU renderer: see
+  [docs/GPU-ENGINE.md](docs/GPU-ENGINE.md), and say which drivers you ran on.
 
 ## How changes land
 

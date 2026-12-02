@@ -7,9 +7,10 @@
 - `assets/` is repo-level art (the README logo and the desktop icon source), not app runtime assets: runtime files live in `frontend/public/` and `frontend/src/`.
 - `native/crates/fsh-commands` is the only place an engine command is declared (its catalogue is built on `fsh-scene`'s command table). The window, the CLI (`formshot-engine`), the MCP server and the agent skills read its catalogue; never add a tool name anywhere else. The one exception is window-only service commands that must never reach MCP (`terminal.*`, `claudecode.*`, `agents.*`, `chat.*`, `prefs.*`), which live on the service's bus in `backend/app/agent/`.
 - The document changes only through commands. `fsh-scene`'s `Editor` owns the document, the undo history and the selection; the renderers read an immutable `RenderSnapshot` from `flatten()`, never the live document.
-- `fsh-render-cpu` is the specification engine: the GPU tracer (planned for 0.3.0) must match its pictures within a stated tolerance, so a change to sampling, lights or materials lands on the CPU path first.
+- `fsh-render-cpu` is the specification engine: the GPU tracer (`fsh-render-gpu`, planned for 0.3.0 and now built) must match its pictures within 0.005 mean absolute difference at equal samples, so a change to sampling, lights or materials lands on the CPU path first (and in its public `spec` module), then is ported to WGSL. GPU work has run only on software drivers; say so in every report. `docs/GPU-ENGINE.md` holds the buffer layouts and the shader map.
+- `fsh-render-gpu` keeps 8 storage buffers per shader stage (the WebGPU default); never add a storage binding, and change `src/layout.rs` and `src/shaders/bindings.wgsl` together.
 - `frontend/src/dock/` is the family's shared agent dock, copied byte for byte from FormVis with its `MANIFEST.json`. Never edit it; adapt in `frontend/src/shell/dock-adapter.ts`, and take a new version only as a whole copy.
-- `frontend/src/engine/` never touches the DOM; UI lives in `frontend/src/ui/` and `frontend/src/shell/`.
+- `frontend/src/engine/` builds no UI: it only draws into canvases the viewport hands it (`raster/` with WebGL2, `gpu/` with WebGPU); UI lives in `frontend/src/ui/` and `frontend/src/shell/`. `frontend/src/engine/pkg/` is the built WebAssembly engine (`./formshot engine wasm`), ignored by git and optional at build and run time. `docs/VIEWPORT.md` describes the viewport.
 - `backend/formshot_engine.py` is the PyInstaller entry for the desktop sidecar (`formshot-engine-backend`), not a dev server. Use `./formshot backend` or `./formshot boot`. The Rust command line binary is `formshot-engine`; the two names differ on purpose.
 - `src-tauri/binaries/` receives the frozen service from `setup/freeze_backend`; git ignores it.
 - `./build_app` (and `build_app.bat`) builds the installable desktop app start to finish; `./formshot app` runs it.
@@ -20,7 +21,7 @@
 
 ## Skills
 
-- `formshot-harness` · the orchestrator for all FormShot work: engine crates, the document and commands, the CPU tracer, materials, file formats, the agent substrate, UI shell, service, desktop builds and verification. Route through its `SKILL.md` routing table to the specialist `SUB-SKILL.md`.
+- `formshot-harness` · the orchestrator for all FormShot work: engine crates, the document and commands, the CPU and GPU tracers, materials, file formats, the agent substrate, UI shell, the live viewport, service, desktop builds and verification. Route through its `SKILL.md` routing table to the specialist `SUB-SKILL.md`.
 
 - `formshot-rendering` · operating FormShot through its MCP tools to dress, light and render a scene, not changing its code.
 

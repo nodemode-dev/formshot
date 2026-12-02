@@ -54,6 +54,7 @@ case "$cmd" in
   build) exec setup/build_frontend "$@" ;;
   serve) exec setup/serve "$@" ;;
   freeze) exec setup/freeze_backend "$@" ;;
+  cad) exec setup/cad_worker "$@" ;;
   desktop)
     sub="${1:-dev}"
     [ $# -gt 0 ] && shift

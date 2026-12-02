@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "formshot": {
+      "command": "${workspaceFolder}/formshot",
+      "args": ["mcp"]
+    }
+  }
+}

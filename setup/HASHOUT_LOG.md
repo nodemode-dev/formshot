@@ -14,7 +14,8 @@ setup/lib.sh                    shared helpers: os, python 3.12+, venv, target t
                                 Cargo.lock lookups, engine path, python module name, FSH_SIDECAR
 setup/boot_all, boot_backend, boot_frontend    boot both or one
 setup/install_all, install_engine, install_desktop
-setup/engine_build, engine_check, engine_wasm, engine_cli
+setup/engine_build, engine_check, engine_cli
+setup/engine_wasm               fsh-wasm for wasm32 and wasm-bindgen at the locked version into frontend/src/engine/pkg
 setup/build_frontend, serve, freeze_backend, desktop_dev, desktop_build, clean, doctor
 setup/mcp_stdio.py              server.py with autostart; not called by the launcher (agents.py reads its presence)
 setup/i18n.py                   extract and check the language tables
@@ -66,6 +67,12 @@ No `test`, `bench` or `script` command (no tests by rule; no bench binary; Pytho
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
 install_engine: `rustup toolchain install` from rust-toolchain.toml, the wasm32 target, and wasm-bindgen-cli at exactly the version native/Cargo.lock pins (none pinned yet, and it says so). engine_build: `cargo build --workspace --release --exclude fsh-py --exclude fsh-wasm`, then `maturin develop` of fsh-py into the venv when fsh-py has a pyproject.toml; the Python module name `fsh_py` (what backend/app/engine.py imports) is read from that pyproject when it exists. engine_check: `cargo check --workspace --all-targets` plus clippy with `-D warnings`. engine_wasm: fsh-wasm for wasm32 (build-std fallback), then `wasm-bindgen --target web` into `frontend/src/engine/pkg` (fsh_wasm.js, fsh_wasm_bg.wasm), refusing plainly when Cargo.lock has no wasm-bindgen or the CLI version differs. engine_cli runs `native/target/release/formshot-engine` from the caller's directory (`FSH_CWD`), building fsh-cli first if missing; it backs `./formshot render` (the 0.2.0 exit command) and `./formshot cli`.
+
+### setup/engine_wasm · the browser engine build
+- refers-to: setup/engine_wasm; setup/lib.sh :: fsh_locked_version, fsh_rust_env
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+native/Cargo.lock now pins wasm-bindgen (0.2.130), so `./formshot engine wasm` builds the window's engine instead of refusing. It looks for a wasm-bindgen CLI at exactly the pinned version, first in `<target>/tools/bin`, then on PATH; when none matches it installs one with `cargo install wasm-bindgen-cli --version <pinned> --locked --root <target>/tools` (about 6 minutes on 2 cores, once). Then `cargo build -p fsh-wasm --lib --release --target wasm32-unknown-unknown` (with a `-Zbuild-std` fallback when the toolchain has no prebuilt wasm32 standard library) and `wasm-bindgen --target web` into `frontend/src/engine/pkg`, which git ignores and the window loads only when present. `FSH_WASM_TARGET_DIR` moves the target folder (default `native/target`). Ran: `RUSTUP_TOOLCHAIN=1.99.1 FSH_WASM_TARGET_DIR=<scratch> ./formshot engine wasm`, giving `fsh_wasm_bg.wasm` of 3.66 MB (1.02 MB gzip -9) and `fsh_wasm.js` of 93 KB; the first wasm build took 3 min 48 s. No wasm-opt step.
 
 ### setup/doctor · one line per check
 - refers-to: setup/doctor

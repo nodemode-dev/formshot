@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
-use crate::shaders::{assemble, assemble_with, shader_hash, source};
+use crate::shaders::{assemble_variant, assemble_with, shader_hash, source, variant_name};
 
 /// What happened with the driver pipeline cache for one kernel.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,9 +66,26 @@ impl Kernel {
         cache_dir: Option<&Path>,
         shader_dir: Option<&Path>,
     ) -> Result<Self> {
+        Self::build_variant(ctx, entry, layouts, constants, cache_dir, shader_dir, false).await
+    }
+
+    /// `build` for the software (`hardware` false) or the hardware traversal variant: the hardware variant reads
+    /// `trace_hw.wgsl` wherever a module includes `trace.wgsl` and needs the acceleration-structure layout as group 2.
+    pub async fn build_variant(
+        ctx: &GpuContext,
+        entry: &str,
+        layouts: &[&wgpu::BindGroupLayout],
+        constants: &[(&'static str, f64)],
+        cache_dir: Option<&Path>,
+        shader_dir: Option<&Path>,
+        hardware: bool,
+    ) -> Result<Self> {
         let text = match shader_dir {
-            Some(dir) => assemble_with(entry, &|n| std::fs::read_to_string(dir.join(n)).ok().or_else(|| source(n).map(str::to_owned)))?,
-            None => assemble(entry)?,
+            Some(dir) => assemble_with(entry, &|n| {
+                let n = variant_name(n, hardware);
+                std::fs::read_to_string(dir.join(n)).ok().or_else(|| source(n).map(str::to_owned))
+            })?,
+            None => assemble_variant(entry, hardware)?,
         };
         let hash = shader_hash(&text) ^ fsh_core::sampler::hash_bytes(constants_key(constants).as_bytes()).rotate_left(1);
         let device = ctx.device();

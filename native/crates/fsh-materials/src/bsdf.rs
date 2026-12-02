@@ -293,6 +293,7 @@ impl Bsdf {
     }
 
     /// Samples an incident direction: `u_lobe` picks the lobe, `u` the direction.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     pub fn sample(&self, wo: Vec3, u_lobe: f32, u: Vec2) -> Option<BsdfSample> {
         let c = self.prepare(wo)?;
         let (i, ur) = pick(&c.sel, u_lobe)?;
@@ -341,6 +342,7 @@ impl Bsdf {
         tables().diel(mu, g.alpha_eff(), eta)
     }
 
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     fn prepare(&self, wo_w: Vec3) -> Option<Ctx> {
         let wo_w = wo_w.try_normalize()?;
         let side = self.ng.dot(wo_w);

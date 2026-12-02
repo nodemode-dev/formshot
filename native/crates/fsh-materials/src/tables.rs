@@ -160,9 +160,12 @@ fn fill_diel(diel: &mut [[f32; 2]]) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+type DielGroup<'a> = Vec<(usize, &'a mut [[f32; 2]])>;
+
+#[cfg(not(target_arch = "wasm32"))]
 fn fill_diel(diel: &mut [[f32; 2]]) {
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 8);
-    let mut groups: Vec<Vec<(usize, &mut [[f32; 2]])>> = (0..workers).map(|_| Vec::new()).collect();
+    let mut groups: Vec<DielGroup<'_>> = (0..workers).map(|_| Vec::new()).collect();
     for (ci, chunk) in diel.chunks_mut(NR * NM).enumerate() {
         groups[ci % workers].push((ci, chunk));
     }

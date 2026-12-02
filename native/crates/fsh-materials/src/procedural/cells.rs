@@ -1,4 +1,5 @@
 use super::common::{aa, footprint, hash, lerp, mode, num, pcg3d, position, seed_of, splat, unit, V4};
+use std::f32::consts::TAU;
 
 const FAR: f32 = 1.0e30;
 
@@ -54,6 +55,35 @@ pub(super) fn nearest(p: [f32; 3], seed: u32, randomness: f32, metric: u32) -> N
     }
     best.point = [fl[0] + best.point[0], fl[1] + best.point[1], fl[2] + best.point[2]];
     best
+}
+
+pub(super) fn flakes(output: u32, at: impl Fn(usize) -> V4) -> V4 {
+    let v = at(0);
+    let scale = num(at(1)[0]);
+    let density = num(at(2)[0]).clamp(0.0, 1.0);
+    let spread = num(at(3)[0]).clamp(0.0, 1.0);
+    let seed = seed_of(at(4)[0]);
+    let t = aa(footprint(v) * scale.abs());
+    let n = nearest(position(v, scale), seed, 1.0, 0);
+    let h = pcg3d(n.hash);
+    let on = unit(h[0]) < density;
+    let mask = lerp(density, if on { 1.0 } else { 0.0 }, t);
+    let tilt = if on {
+        let cos_t = 1.0 - unit(h[1]) * spread;
+        let sin_t = (1.0 - cos_t * cos_t).max(0.0).sqrt();
+        let phi = TAU * unit(h[2]);
+        [sin_t * phi.cos(), sin_t * phi.sin(), cos_t]
+    } else {
+        [0.0, 0.0, 1.0]
+    };
+    let m = [tilt[0] * t, tilt[1] * t, lerp(1.0, tilt[2], t)];
+    let len = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt();
+    let m = if len > 0.0 { [m[0] / len, m[1] / len, m[2] / len] } else { [0.0, 0.0, 1.0] };
+    match output {
+        1 => splat(mask),
+        2 => [0.5 + 0.5 * m[0], 0.5 + 0.5 * m[1], 0.5 + 0.5 * m[2], 1.0],
+        _ => [m[0], m[1], m[2], 0.0],
+    }
 }
 
 pub(super) fn voronoi(output: u32, at: impl Fn(usize) -> V4) -> V4 {

@@ -199,6 +199,95 @@ fn proc_fbm(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) 
     return proc_fractal_out(output, proc_position(v, scale), seed, octaves, lacunarity, gain, fw);
 }
 
+const PROC_FAR: f32 = 1.0e30;
+const PROC_VORONOI_MEAN: array<f32, 18> = array<f32, 18>(
+    0.4801, 0.7027, 0.2227, 0.7498, 1.0003, 0.2498, 0.3749, 0.6250, 0.2501,
+    0.5205, 0.7171, 0.1963, 0.7659, 1.0520, 0.2866, 0.4205, 0.5793, 0.1585,
+);
+
+struct ProcNearest {
+    f1: f32,
+    f2: f32,
+    point: vec3<f32>,
+    hash: vec3<u32>,
+}
+
+fn proc_mode(v: f32, hi: u32) -> u32 {
+    return min(u32(clamp(proc_num(v), 0.0, 255.0)), hi);
+}
+
+fn proc_distance(d: vec3<f32>, metric: u32) -> f32 {
+    let a = abs(d);
+    if (metric == 1u) {
+        return a.x + a.y + a.z;
+    }
+    if (metric == 2u) {
+        return max(max(a.x, a.y), a.z);
+    }
+    return sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+}
+
+fn proc_nearest(p: vec3<f32>, seed: u32, randomness: f32, metric: u32) -> ProcNearest {
+    let fl = floor(p);
+    let i = vec3<i32>(fl);
+    let f = p - fl;
+    var best = ProcNearest(PROC_FAR, PROC_FAR, vec3<f32>(0.5), vec3<u32>(0u));
+    for (var dz = -1; dz <= 1; dz++) {
+        for (var dy = -1; dy <= 1; dy++) {
+            for (var dx = -1; dx <= 1; dx++) {
+                let h = proc_hash(i + vec3<i32>(dx, dy, dz), seed);
+                let pt = vec3<f32>(
+                    f32(dx) + 0.5 + randomness * (proc_unit(h.x) - 0.5),
+                    f32(dy) + 0.5 + randomness * (proc_unit(h.y) - 0.5),
+                    f32(dz) + 0.5 + randomness * (proc_unit(h.z) - 0.5),
+                );
+                let d = proc_distance(vec3<f32>(pt.x - f.x, pt.y - f.y, pt.z - f.z), metric);
+                if (d < best.f1) {
+                    best.f2 = best.f1;
+                    best.f1 = d;
+                    best.point = pt;
+                    best.hash = h;
+                } else if (d < best.f2) {
+                    best.f2 = d;
+                }
+            }
+        }
+    }
+    best.point = vec3<f32>(fl.x + best.point.x, fl.y + best.point.y, fl.z + best.point.z);
+    return best;
+}
+
+fn proc_voronoi(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let scale = proc_num(proc_arg(args, count, 1u).x);
+    let randomness = clamp(proc_num(proc_arg(args, count, 2u).x), 0.0, 1.0);
+    let settings = proc_arg(args, count, 3u);
+    let seed = proc_seed(settings.x);
+    let metric = proc_mode(settings.y, 2u);
+    let feature = proc_mode(settings.z, 2u);
+    let t = proc_aa(proc_footprint(v) * abs(scale));
+    let n = proc_nearest(proc_position(v, scale), seed, randomness, metric);
+    if (output == 1u) {
+        let h = proc_pcg3d(n.hash);
+        return vec4<f32>(proc_lerp(0.5, proc_unit(h.x), t), proc_lerp(0.5, proc_unit(h.y), t), proc_lerp(0.5, proc_unit(h.z), t), 1.0);
+    }
+    if (output == 2u) {
+        if (scale == 0.0) {
+            return v;
+        }
+        let w = vec3<f32>(n.point.x / scale, n.point.y / scale, n.point.z / scale);
+        return vec4<f32>(proc_lerp(v.x, w.x, t), proc_lerp(v.y, w.y, t), proc_lerp(v.z, w.z, t), v.w);
+    }
+    var d = n.f1;
+    if (feature == 1u) {
+        d = n.f2;
+    } else if (feature == 2u) {
+        d = n.f2 - n.f1;
+    }
+    let mean = proc_lerp(PROC_VORONOI_MEAN[metric * 3u + feature], PROC_VORONOI_MEAN[9u + metric * 3u + feature], randomness);
+    return vec4<f32>(proc_lerp(mean, d, t));
+}
+
 fn proc_neutral(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
     return vec4<f32>(0.5, 0.5, 0.5, 1.0);
 }
@@ -210,6 +299,9 @@ fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>,
         }
         case 1u: {
             return proc_fbm(output, args, count);
+        }
+        case 2u: {
+            return proc_voronoi(output, args, count);
         }
         default: {
             return proc_neutral(kind, output, args, count);

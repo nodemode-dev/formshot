@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.5.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.6.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -12,7 +12,7 @@ backend/
   requirements.txt            fastapi 0.143.0, uvicorn 0.54.0, websockets 17.2, ptyprocess 0.7.0 / pywinpty 3.0.5
   requirements_macos.txt      the same without the Windows terminal package
   requirements_desktop.txt    pyinstaller 6.16.0
-  app/__init__.py             __version__ = "0.5.0", the single version source
+  app/__init__.py             __version__ = "0.6.0", the single version source
   app/main.py                 the app: middleware, /api/health, /api/agent, /api/live, static frontend fallback
   app/startup.py              engine lock, shell watch, stand-alone refusal
   app/local_guard.py          Host and Origin guard

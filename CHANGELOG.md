@@ -2,6 +2,51 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. FormShot has not been released; these versions exist in the repository only.
 
+## 0.6.0 · 2026-12-02
+
+Materials get types, texture maps, a node graph and labels, both path tracers render them, and a library of 249 presets made from measured and published data sits in the left panel.
+
+### Added
+
+- Eighteen material types (Generic, Plastic, Clear plastic, Metal, Brushed metal, Paint, Metallic paint, Glass, Thin glass, Liquid, Gem, Rubber, Fabric, Ceramic, Diffuse, Emissive, Wood and Stone), each a preset of the one layered surface model, with ten measured metal colours. `material.create {type}` starts from a type, and `material.set_type` keeps the values or resets them to the new type.
+- Texture slots: an image can drive a material's base colour, roughness, metalness, specular weight, coat, coat roughness, emission, opacity, normal, bump or displacement, with a uv set or a box, planar, cylindrical or spherical projection, offset, scale and rotation, repeat, clamp or mirror, filtering, colour space, channel, range, invert and multiply (`material.set_slot`, `material.clear_slot`).
+- A material node graph (`material.set_graph`) with image, mapping, mix, maths, colour ramp, normal map and bump nodes and ten procedural patterns: noise, fractal noise, Voronoi, checker, gradient, wave, brushed lines, flakes, wood and marble. Patterns fade detail finer than a pixel to its average. Wood, Stone and Metallic paint start with a graph, and a procedural normal output can be linked straight to a material's normal.
+- Slots, graphs and labels compile to a small material program that agents can read with `material.program`; materials without them stay exactly as they were.
+- Both path tracers render texture slots, graphs and labels: the processor runs the program at every hit and the graphics card runs the same program in its shader, with the textures packed into its existing buffers (opaque 8-bit images at half the memory). Fine detail is filtered by each pixel's footprint (ray cones), so distant textures and patterns do not shimmer.
+- Textures load from PNG (8 and 16 bit), JPEG (baseline and progressive), Radiance HDR and OpenEXR (scanline; uncompressed, RLE, ZIP, PIZ and PXR24). A missing or unreadable image shows its slot's fallback colour and is named in `render.status`; a texture file changed on disk is picked up at the next render.
+- Texture maps of imported glTF, OBJ, 3MF and FBX files arrive as material texture slots, with glTF's texture transforms and material extensions; masked glTF alpha cuts sharply at its cutoff. Every reader stores texture coordinates with v pointing up.
+- Images found by an import, and images you choose for a slot, a label or the environment, are stored inside the project (named by their SHA-256; projects with the older names still open), so a moved project keeps its textures and its HDRI. Environments can be OpenEXR as well as Radiance HDR.
+- Labels: images printed onto parts like stickers (`material.label_add`, `label_set`, `label_remove`, `label_move`, `material.labels`), with size, rotation, depth, opacity, one or two sides and their own roughness and metalness; the Labels section of the Material page lists them and places one with a click on the part.
+- Thin-film iridescence (soap bubbles, anodised metals, pearl paints) and dispersion in glass and gems (a prism shows separate colour images, a diamond coloured fire), on both tracers.
+- The Material page in the inspector: the material list with swatches, the type's parameters (and all of them on request), texture slots with every setting, the graph's state, labels and Save to library. A drag on a value is one undo step. Images are chosen from disk, through `POST /api/textures` in a browser.
+- The graph editor window: add nodes with Tab, connect with drags or L, copy and paste between materials, a colour ramp editor, links that cannot work refused with the reason, and every change undoable; a value drag is one undo step through `material.set_graph {merge: true}`.
+- Material preview in the viewport shows texture slots, graphs and labels from maps the engine bakes with the real images (`material.preview_maps`), sampled by the mesh's texture coordinates, with GGX highlights.
+- The window's own WebGPU engine receives the document's textures: embedded ones from the project, others through `GET /api/engine/texture`, decoded in a background worker.
+- The material library: 249 presets in twelve categories, each citing the measured data, published tables or authored choices behind its numbers (metal colours and edge tints computed from the refractiveindex.info database, CC0). `library.list` searches and ranks; `library.apply` puts a preset on parts, their group or every part with the same material as one undo step, reusing an identical material; favourites, recent presets and your own saved presets (`library.save`, `library.remove`) are kept in your user data folder.
+- Library thumbnails rendered by FormShot's own CPU path tracer on its material ball, in the background, cached by preset and served by `GET /api/library/thumbnail/<id>`.
+- The Library panel: search, shelves (All, Favorites, Recent, In project, User), category counts, three tile sizes, a virtual grid that scrolls thousands of tiles with twenty nodes, apply by double-click, Enter or by dragging a tile onto a part (Alt for the whole group, Shift for every part with the same material), details with the preset's sources, and Save Selected Material to Library.
+- The desktop app carries the library as a bundle resource and tells the service where it is; `FORMSHOT_LIBRARY` points the engine at another one.
+- Editing a material, applying a library preset or assigning a new material refreshes only the parts that wear it, on the graphics card as on the processor, and the rest of the picture keeps its samples.
+- Steep normal and bump maps no longer leave black rims on polished metal: both tracers keep the reflection just above the surface. When the graphics card fails and the processor takes over, textures come along.
+- `material.get` returns one material with its textures and a summary of its program, and `cad.parts` lists the CAD parts; the window uses them instead of reading the whole project.
+- Edits that agents make through the service or MCP show in the open window at once, and undo and redo stay current after edits that change nothing on screen.
+- `FORMSHOT_CAD_HELLO_TIMEOUT` sets how long a starting CAD worker may take (120 s by default), and a save writes only the CAD sources some part still uses.
+- The material, graph, library and labels pages and the viewport's texture notes are translated into the 23 interface languages.
+
+### Checked
+
+- Materials without slots or graphs render byte-identically to the previous engine, every one compiles to a constant program equal to its old inputs, and older projects and crash journals load and resave byte for byte.
+- All 18 types create, compile and survive a save and reopen; bump of a sloped height gives the expected normal; slot transforms and projections match values worked out by hand.
+- The ten procedural patterns agree between the processor and the graphics card's shader language to within 5.4e-7 over 8192 points each, on software Vulkan only.
+- Untextured scenes render byte-identically to before on the processor, and the graphics card stays within 0.00001 of it on software Vulkan and OpenGL. 77 programs evaluated value by value agree within 1.4e-5 apart from bump through cylindrical and spherical projections. Bubbles, anodised metals, a prism and a diamond agree within 0.00007.
+- Thirty scenes (Khronos glTF samples, every material type, procedurals, labels, thin film, dispersion, normal maps, blended and masked alpha, a preset per library category; under the sky and under a CC0 HDRI) agree between the processor and software Vulkan within 0.0009, with no NaN pixels; constant scenes take the same time as before on both tracers.
+- Applying a preset to one band of a product cleared the same 5,600 of 76,800 pixels on both tracers, all of the changed pixels inside that region.
+- Thin film matches an exact spectral calculation to 0.003 on average over glass and stays energy-conserving (white furnace 0.986 to 1.008).
+- The JPEG reader agrees with libjpeg within 4 levels and the OpenEXR reader with the OpenEXR library bit for bit; thousands of damaged files gave errors, never a crash.
+- glTF, OBJ, 3MF and FBX projects with textures, and a project with images chosen by hand, were moved to a fresh folder, their source images deleted, reopened and rendered with every texture; they also survived a crash and recovery.
+- The Material page, the graph editor and the Library panel ran in headless Chrome against the engine, with drags as one undo step and no layout shift. The library lists 249 presets without warnings; a deliberately damaged copy gave 247 presets and seven warnings and no crash. Thumbnails of every category and all graph presets were looked at.
+- Not yet: the window's own WebGPU engine has run with textures only against a stand-in viewport; no real graphics card, no desktop bundle; the brushed-metal streak direction is not yet tied to the part.
+
 ## 0.5.0 · 2026-12-02
 
 Models come in more ways: 3MF, FBX, STEP and IGES, in the background with a sheet that shows what a file holds, and from the other Form apps.

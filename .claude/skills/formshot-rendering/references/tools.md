@@ -1,12 +1,12 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.5.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.6.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
 - Scene: `scene.add_group`, `scene.add_part`, `scene.add_primitive`, `scene.add_light`, `scene.add_cutaway`, `scene.remove`, `scene.rename`, `scene.set_transform`, `scene.set_visible`, `scene.set_locked`, `scene.set_ray_visibility`, `scene.set_part_colour`, `scene.set_metadata`, `scene.set_pivot`, `scene.set_part_mesh`, `scene.set_light`, `scene.set_cutaway`, `scene.reparent`, `scene.duplicate`, `scene.import`, `scene.summary`, `scene.meshes`, `scene.mesh_data`, `scene.retessellate`
 - Mesh: `mesh.add`, `mesh.remove`
-- Materials: `material.create`, `material.set_params`, `material.set_type`, `material.assign`, `material.rename`, `material.remove`
+- Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`
 - Texture: `texture.add`, `texture.remove`
 - Cameras: `camera.add`, `camera.set`, `camera.set_active`, `camera.remove`, `camera.frame`
 - Environment: `environment.set`
@@ -21,8 +21,9 @@ Generated from the engine's command catalogue (formshot 0.5.0) by `./formshot ag
 - Files: `file.new`, `file.open`, `file.save`, `file.import`, `file.close`, `file.export_image`, `file.export_model`, `file.snapshot`, `file.recover_list`, `file.recover`, `file.reimport`
 - Viewing: `view.bounds`, `view.pick`, `view.frame`
 - Import: `import.probe`, `import.start`, `import.status`, `import.cancel`
-- Cad: `cad.status`
+- Cad: `cad.status`, `cad.parts`
 - Handoff: `handoff.inspect`, `handoff.open`
+- Library: `library.list`, `library.get`, `library.favorite`, `library.recent`, `library.apply`, `library.save`, `library.remove`, `library.thumbnail`, `library.thumbnails`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
 - Redo: `redo`
@@ -207,10 +208,12 @@ Remove a mesh no part uses.
 
 ## material.create
 
-Create a material.
+Create a material, from a material type's preset when type is given.
 
 - `key`: integer; range 1 to inf; Key; allocated when absent
-- `material`: object; fields name, params, textures, type_id
+- `material`: object; fields graph, labels, name, params, slots, textures, type_id
+- `name`: string; Name; the type's name when absent
+- `type`: string (generic | plastic | plastic_clear | metal | metal_brushed | paint | paint_metallic | glass | glass_thin | liquid | gem | rubber | fabric | ceramic | diffuse | emissive | wood | stone); Start from this material type's preset (ignores material)
 
 ## material.set_params
 
@@ -221,10 +224,71 @@ Change a material's surface parameters; give only the fields to change.
 
 ## material.set_type
 
-Change a material's catalogue type id.
+Change a material's type; keep false resets parameters and graph to the type's preset.
 
-- `key`: integer; required; range 1 to inf; Material
-- `type_id`: string; required; Catalogue type id
+- `keep`: boolean; default true; Keep parameters and graph; false resets them to the type's preset
+- `key`: integer; required; range 1 to inf; Material (alias: material)
+- `type_id`: string; required; Material type id (alias: type); see material.types
+
+## material.set_slot
+
+Drive a material input with an image texture (an existing texture or a new path); give only the slot fields to change.
+
+- `colour_space`: string; Colour-space hint for the new texture
+- `input`: string (base_color | base_metalness | specular_weight | specular_roughness | coat_weight | coat_roughness | emission_color | geometry_opacity | normal | bump | displacement); required; Input the texture drives
+- `key`: integer; required; range 1 to inf; Material (alias: material)
+- `path`: string; Image file to add as a new texture in the same step (instead of slot.texture)
+- `slot`: object; Only the slot fields to change; a new slot starts from the defaults; fields channel, colour_space, fallback, filter, flip_y, invert, multiply, projection, range, strength, texture, transform, wrap
+
+## material.clear_slot
+
+Remove the texture slot of a material input; the constant applies again.
+
+- `input`: string (base_color | base_metalness | specular_weight | specular_roughness | coat_weight | coat_roughness | emission_color | geometry_opacity | normal | bump | displacement); required; Input
+- `key`: integer; required; range 1 to inf; Material (alias: material)
+
+## material.set_graph
+
+Replace a material's node graph, or remove it with null.
+
+- `graph`: value; required; The whole graph; null removes it
+- `key`: integer; required; range 1 to inf; Material (alias: material)
+- `merge`: boolean; default false; Merge into the previous merging set_graph of this material until history.barrier, so a value drag is one undo step
+
+## material.label_add
+
+Add a label (an image projected onto the parts wearing the material), optionally adding its image file in the same step; answers the new label id.
+
+- `colour_space`: string; Colour-space hint for the new texture
+- `index`: integer; range 0 to inf; Position in the list; last when absent
+- `key`: integer; required; range 1 to inf; Material (alias: material)
+- `label`: object; Label fields over the defaults (0.1 m square facing +Z, 10 mm deep); fields colour_space, depth, id, metalness, name, normal, opacity, origin, rotation, roughness, size, texture, two_sided, up, visible
+- `path`: string; Image file to add as the label's texture in the same step
+
+## material.label_set
+
+Change a label; give only the fields to change (path replaces its image with a new texture).
+
+- `colour_space`: string; Colour-space hint for the new texture
+- `id`: integer; required; range 1 to inf; Label id
+- `key`: integer; required; range 1 to inf; Material (alias: material)
+- `label`: object; Only the label fields to change; fields colour_space, depth, id, metalness, name, normal, opacity, origin, rotation, roughness, size, texture, two_sided, up, visible
+- `path`: string; Image file to add as the label's new texture in the same step
+
+## material.label_remove
+
+Remove a label from a material.
+
+- `id`: integer; required; range 1 to inf; Label id
+- `key`: integer; required; range 1 to inf; Material (alias: material)
+
+## material.label_move
+
+Move a label within its material's list; later labels print over earlier ones.
+
+- `id`: integer; required; range 1 to inf; Label id
+- `index`: integer; required; range 0 to inf; New position; later labels print over earlier ones
+- `key`: integer; required; range 1 to inf; Material (alias: material)
 
 ## material.assign
 
@@ -625,7 +689,7 @@ Move the active camera, keeping its view direction, so the given nodes (or every
 
 ## import.probe
 
-Read a model file without changing the document: {format, units_declared, units_guess, unit_guessed, up_axis, bounds: {min, max, size} in file units and size_m (the size in metres at units_guess), triangles, meshes, nodes, materials, warnings}.
+Read a model file without changing the document: {format, units_declared, units_guess, unit_guessed, up_axis, bounds: {min, max, size} in file units and size_m (the size in metres at units_guess), triangles, meshes, nodes, materials, textures, images_in_file (images stored inside the model), texture_slots, warnings}.
 
 - `path`: string; required; Model file to read
 - `worker`: boolean; default true; STEP and IGES: also open the file with the CAD worker (bodies, groups, colours, size; a few seconds); false answers from the file's header alone
@@ -682,6 +746,14 @@ Rebuild the meshes of CAD parts from their kept STEP or IGES source at a new qua
 - `nodes`: array of ['string', 'integer']; Parts or groups whose CAD parts are rebuilt; every CAD part when absent
 - `quality`: value; required; Tessellation of STEP and IGES surfaces: a preset, or chord (fraction of the model's diagonal) and angle (degrees)
 
+## cad.parts
+
+Parts imported from STEP or IGES files, with their kept source, original path, quality, unit and up axis; nodes limits the answer to the parts under those nodes.
+
+- `nodes`: array of ['string', 'integer']; Parts or groups to look under; every part when absent
+
+Note: read-only.
+
 ## handoff.inspect
 
 Tell what a file or folder another Form app wrote is (a GoF folder from FormSculpt or FormFabric, a FormSurface export folder of maps, a FormCAD, FormSculpt or FormFabric model) and what it holds, without changing the document.
@@ -700,6 +772,138 @@ Open what another Form app handed over, as a new document or added to the curren
 - `frame`: boolean; Frame the camera on the scene afterwards; by default when the document had no parts before, or for a new document.
 - `item`: ['string', 'integer']; For a GoF folder: the entry's file name, id or name; the newest entry meant for FormShot (target any or formshot) when omitted.
 - `path`: string; required; Absolute path of the file or folder: a GoF folder (holding gof.json), a FormSurface export folder or one of its files, or a model file.
+
+## material.types
+
+The material types (id, name, category, default parameters, the parameters each page shows with ranges and units, preset graph) and the measured metal colours.
+
+- no parameters
+
+Note: read-only.
+
+## material.node_kinds
+
+Material graph node kinds with their input and output sockets, defaults and settings, and the material inputs slots and graph outputs may drive.
+
+- no parameters
+
+Note: read-only.
+
+## material.program
+
+A material's compiled program: whether it is constant, the instructions, constants, outputs, textures it samples and its encoded size.
+
+- `key`: integer; range 1 to inf; Material (alias: material)
+- `material`: integer; range 1 to inf; Same as key
+
+Note: read-only.
+
+## material.preview_maps
+
+Small base colour, roughness, metalness and normal maps of a material baked in uv space by the CPU interpreter (base64 PNG), for the window's raster material view.
+
+- `key`: integer; range 1 to inf; Material (alias: material)
+- `material`: integer; range 1 to inf; Same as key
+- `size`: integer; default 128; range 16 to 512; Map width and height in pixels
+
+Note: read-only.
+
+## material.get
+
+One material's full JSON (name, type, params, texture keys, slots, graph, labels), the document's texture references by key, and a summary of its compiled program.
+
+- `key`: integer; range 1 to inf; Material (alias: material)
+- `material`: integer; range 1 to inf; Same as key
+
+Note: read-only.
+
+## material.labels
+
+A material's labels in print order, each with its image path and pixel size (null when unknown), for the window's label list.
+
+- `key`: integer; range 1 to inf; Material (alias: material)
+- `material`: integer; range 1 to inf; Same as key
+
+Note: read-only.
+
+## library.list
+
+List material library presets by shelf (all, favorites, recent, user), category and search words, ranked when searching, with category counts and library warnings.
+
+- `category`: string; Category name (Metal) or folder (metal), any case
+- `limit`: integer; range 1 to inf; At most this many presets
+- `offset`: integer; default 0; range 0 to inf; Skip this many presets first
+- `query`: string; Words matched against name, tags, category and type, case- and accent-insensitive; results ranked
+- `shelf`: string (all | favorites | recent | user); default "all"; all, favorites, recent (most recent first) or user (the user's own presets)
+
+Note: read-only.
+
+## library.get
+
+One library preset: its file, its source and the material applying it would make.
+
+- `id`: string; required; Preset id (metal/gold-polished, user/my-red)
+
+Note: read-only.
+
+## library.favorite
+
+Mark or unmark a library preset as a favourite (kept in the user's library state).
+
+- `id`: string; required; Preset id
+- `on`: boolean; default true; true marks it a favourite, false unmarks it
+
+## library.recent
+
+The library presets applied most recently, newest first.
+
+- no parameters
+
+Note: read-only.
+
+## library.apply
+
+Apply a library preset to parts as one undo step: builds its material (or reuses an identical one) and assigns it to the parts the scope reaches (part, group or same_material).
+
+- `id`: string; required; Preset id
+- `nodes`: array of ['integer', 'string']; required; Node ids the preset is dropped on (parts or groups)
+- `scope`: string (part | group | same_material); default "part"; part: the parts in the given nodes; group: every part of their parent group; same_material: every part wearing the same material as a given part
+
+## library.save
+
+Save a document material as one of the user's own library presets (user/<slug>).
+
+- `category`: string (Metal | Plastic | Glass | Paint | Rubber | Fabric | Wood | Stone | Ceramic | Liquid | Gem | Emissive); required; Library category
+- `material`: integer; required; range 1 to inf; Material key of the document material to save
+- `name`: string; Preset name (the material's name when absent)
+
+## library.remove
+
+Delete one of the user's own library presets; built-in presets cannot be removed.
+
+- `id`: string; required; Id of one of the user's own presets (user/...)
+
+## library.thumbnail
+
+A preset's thumbnail (the material ball under the studio, CPU path traced, cached as PNG by preset hash and size); a missing one is queued on a background worker.
+
+- `id`: string; required; Preset id
+- `inline`: boolean; default false; Add the PNG as base64 when it is ready
+- `retry`: boolean; default false; Queue again a thumbnail whose render failed
+- `size`: integer; default 128; range 64 to 512; Width and height in pixels
+- `timeout`: integer; default 120; range 1 to 600; Seconds to wait at most
+- `wait`: boolean; default false; Wait for a missing thumbnail to be rendered (otherwise it is queued and the reply says queued)
+
+Note: read-only.
+
+## library.thumbnails
+
+Queue the thumbnails of several presets on the background worker, in the order given, and report each one's state.
+
+- `ids`: array of string; required; Preset ids, most wanted first
+- `size`: integer; default 128; range 64 to 512; Width and height in pixels
+
+Note: read-only.
 
 ## node.set_visible
 

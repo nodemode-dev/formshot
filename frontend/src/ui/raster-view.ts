@@ -121,7 +121,7 @@ export class RasterView {
     if (this.mode !== 'material' || !this.materials.available() || !this.renderer.ready) return;
     this.renderer.setEnvironmentTint(environmentTint(this.ws.client.summary?.environment));
     await this.refreshQuality();
-    const used = new Set(this.instances.map((i) => i.material).filter((k): k is string => k !== null));
+    const used = new Set(this.instances.filter((i) => i.visible).map((i) => i.material).filter((k): k is string => k !== null));
     const size = this.previewSize;
     const wanted = this.materialList.filter((m) => used.has(m.key) && !this.busyMaterials.has(m.key)
       && !this.renderer.hasMaterial(m.key, m.revision, size) && !this.materials.failure(m.key, m.revision, size));

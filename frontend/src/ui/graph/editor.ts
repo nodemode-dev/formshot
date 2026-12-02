@@ -1,13 +1,20 @@
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { GraphCanvas, type Rect, type View } from './canvas';
+import { Committer, placeError, type CommitResult } from './commit';
 import { LinkLayer, type Point } from './links';
-import { linkKey, materialInputType, OUTPUT_NODE, outputKey, outputType, emptyGraph, type Catalogue, type GLink, type GNode, type Graph, type SocketValue } from './model';
+import {
+  converts, emptyGraph, graphJson, graphSig, inputSpec, linkKey, materialInputType, OUTPUT_NODE, outputKey, outputType, parseGraph,
+  type Catalogue, type GLink, type GNode, type Graph, type SocketType, type SocketValue,
+} from './model';
 import { GraphSource, type TextureInfo } from './source';
+import { StatusLine } from './status';
 import { NodeView, OutputView, shapeOf, type NodeHost } from './views';
 import { EditorWindow } from './window';
 
 interface Session { view: View; out: Point }
+
+const PREVIEW_SIZE = 96;
 
 export class GraphEditor implements NodeHost {
   readonly win: EditorWindow;
@@ -24,10 +31,19 @@ export class GraphEditor implements NodeHost {
   private outPos: Point = [0, 0];
   private readonly sessions = new Map<string, Session>();
   private opening = 0;
+  readonly committer: Committer;
+  readonly status: StatusLine;
+  private good = '';
+  private goodSig = '';
+  private failed = false;
+  private previewToken = 0;
 
   constructor(readonly ws: Workspace) {
     this.win = new EditorWindow(ws.ctx.slots.overlayRoot);
     this.source = new GraphSource(ws);
+    this.status = new StatusLine(this.win.status, () => this.revert());
+    this.committer = new Committer(ws, () => this.material);
+    this.committer.onResult = (r, live) => this.result(r, live);
     this.win.root.addEventListener('keydown', (e) => this.key(e));
     this.win.onClose = () => this.remember();
   }
@@ -50,8 +66,9 @@ export class GraphEditor implements NodeHost {
       if (fresh) this.reset();
       this.material = material;
       this.textureList = data.textures;
-      this.apply(data.graph);
+      this.adopt(data.graph);
       if (fresh) this.restore(material);
+      this.refreshPreview();
       this.focus();
     } catch (err) {
       this.ws.ctx.toast(t('The node editor could not open: {reason}', { reason: err instanceof Error ? err.message : String(err) }), 'error');
@@ -93,6 +110,13 @@ export class GraphEditor implements NodeHost {
     this.outPos = b ? [Math.round(b.x + b.w + 96), Math.round(b.y)] : [240, -120];
     this.placeOutput();
     this.frameAll();
+  }
+
+  private adopt(g: Graph): void {
+    this.good = JSON.stringify(graphJson(g));
+    this.goodSig = graphSig(g);
+    this.apply(g);
+    this.showError(null);
   }
 
   apply(next: Graph): void {
@@ -188,17 +212,79 @@ export class GraphEditor implements NodeHost {
     const n = this.graph.nodes.get(node);
     if (!n) return;
     n.inputs[socket] = value;
-    void live;
+    this.changed(live, t('Change a node value'));
   }
 
   editSetting(node: number, name: string, value: unknown, live: boolean): void {
     const n: GNode | undefined = this.graph.nodes.get(node);
     if (!n) return;
+    const shape = shapeOf(n);
     n.settings[name] = value;
-    void live;
+    if (name === 'stops' && Array.isArray(value)) value.sort((a, b) => Number((a as { position: number }).position) - Number((b as { position: number }).position));
+    if (shapeOf(n) !== shape) {
+      const ty = outputType(this.cat, n, 'value');
+      this.graph.links = this.graph.links.filter((l) => l.from[0] !== node || !ty || converts(ty, this.inputType(l.to[0], l.to[1])));
+      for (const [k, r] of [...this.graph.outputs]) if (r[0] === node && ty && !converts(ty, materialInputType(this.cat, k))) this.graph.outputs.delete(k);
+      this.apply(this.graph);
+    } else if (name === 'interpolation') this.views.get(node)?.update(n);
+    this.changed(live, t('Change a node setting'));
+  }
+
+  inputType(node: number, socket: string): SocketType {
+    if (node === OUTPUT_NODE) return materialInputType(this.cat, socket);
+    const n = this.graph.nodes.get(node);
+    return (n && inputSpec(this.cat, n, socket)?.ty) ?? 'float';
   }
 
   addImage(node: number): void { void node; }
+
+  changed(live: boolean, label: string): void {
+    if (live) { this.committer.live(graphJson(this.graph), label); return; }
+    this.finish();
+  }
+
+  finish(): void {
+    if (!this.material) return;
+    if (graphSig(this.graph) === this.goodSig && !this.failed) return;
+    this.committer.commit(graphJson(this.graph));
+  }
+
+  private result(r: CommitResult, live: boolean): void {
+    if (r.ok) {
+      if (live) return;
+      this.good = r.graph;
+      this.goodSig = graphSig(parseGraph(JSON.parse(r.graph)));
+      this.showError(null);
+      this.refreshPreview();
+      return;
+    }
+    this.showError(r.error);
+  }
+
+  private showError(message: string | null): void {
+    const place = message ? placeError(message) : { nodes: new Set<number>(), links: [], inputs: [] };
+    this.failed = message !== null;
+    for (const [id, v] of this.views) v.setError(place.nodes.has(id) ? message : null);
+    for (const k of this.links?.keys() ?? []) this.links?.setClass(k, 'is-error', false);
+    for (const [a, as, b, bs] of place.links) this.links?.setClass(linkKey({ from: [a, as], to: [b, bs] }), 'is-error', true);
+    for (const [b, bs] of place.inputs) for (const l of this.graph.links) if (l.to[0] === b && l.to[1] === bs) this.links?.setClass(linkKey(l), 'is-error', true);
+    this.status.error(message ? t('Not applied: {reason}. The material keeps its last working graph.', { reason: message }) : '');
+  }
+
+  revert(): void {
+    if (!this.good) return;
+    this.apply(parseGraph(JSON.parse(this.good)));
+    this.showError(null);
+  }
+
+  refreshPreview(): void {
+    const material = this.material;
+    if (!material || !this.out) return;
+    const token = ++this.previewToken;
+    void this.source.preview(material, PREVIEW_SIZE).then((src) => {
+      if (token === this.previewToken && this.material === material) void this.out?.setPreview(src);
+    }).catch(() => undefined);
+  }
 
   private key(e: KeyboardEvent): void {
     if (e.key === 'Escape' && !e.defaultPrevented) {

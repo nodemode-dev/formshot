@@ -127,7 +127,7 @@ impl Mesh {
     /// Fills `normals` with area-weighted smooth normals; only call when none were authored.
     pub fn compute_normals(&mut self) {
         let mut acc = vec![Vec3::ZERO; self.positions.len()];
-        for t in self.indices.chunks_exact(3) {
+        for t in self.indices.as_chunks::<3>().0 {
             let (a, b, c) = (t[0] as usize, t[1] as usize, t[2] as usize);
             if a >= acc.len() || b >= acc.len() || c >= acc.len() {
                 continue;

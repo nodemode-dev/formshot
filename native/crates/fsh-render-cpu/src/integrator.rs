@@ -436,7 +436,12 @@ impl Ctx<'_> {
                     let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows));
                     if let Some((wi, li, pdf_l, delta, target, shadows)) = sampled {
                         if pdf_l > 0.0 && !li.is_black() {
-                            let (f, pdf_b) = bsdf.eval(wo, wi);
+                            let (mut f, pdf_b) = bsdf.eval(wo, wi);
+                            if let Some(c) = channel.filter(|_| !hero && wi.dot(surf.ng) * wo.dot(surf.ng) < 0.0) {
+                                let mut one = Rgb::BLACK;
+                                one[c] = 3.0;
+                                f *= one;
+                            }
                             if !f.is_black() {
                                 let visible = if shadows {
                                     *rays += 1;

@@ -338,23 +338,23 @@ def _run() -> None:
         _set("failed", "", 0.0, f"The worker could not be installed ({error}). Nothing was installed.")
 
 
-def engine_status() -> dict:
+def engine_status(probe: bool = False) -> dict:
     try:
         from app.engine import EngineError, EngineUnavailable, engine
 
         try:
-            return engine.dispatch("cad.status", {})
+            return engine.dispatch("cad.status", {"probe": True} if probe else {})
         except (EngineError, EngineUnavailable) as error:
             return {"available": False, "reason": f"The engine could not be asked ({error})."}
     except Exception as error:
         return {"available": False, "reason": f"The engine could not be asked ({error})."}
 
 
-def status(allow_network: bool = True) -> dict:
+def status(allow_network: bool = True, probe: bool = False) -> dict:
     with _lock:
         job = dict(_job)
     return {
-        "worker": engine_status(),
+        "worker": engine_status(probe),
         "published": published(allow_network),
         "installed": installed(),
         "cache": str(workers_dir()),
@@ -363,8 +363,8 @@ def status(allow_network: bool = True) -> dict:
 
 
 @router.get("/worker")
-async def worker_status() -> dict:
-    return await run_in_threadpool(status)
+async def worker_status(probe: bool = False) -> dict:
+    return await run_in_threadpool(status, True, probe)
 
 
 @router.post("/worker/fetch")

@@ -26,10 +26,13 @@
 .fsh-ws-island.is-l { top: 50%; left: var(--space-3); flex-direction: column; transform: translateY(-50%); }
 .fsh-ws-island-sep { flex: none; width: 60%; height: 1px; margin: var(--space-0) auto; background: var(--line-1); }
 .fsh-ws-chip { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-sm); padding: 0 var(--space-2); color: var(--text-secondary); font-size: var(--fs-11); white-space: nowrap; }
-.fsh-ws-state { min-width: 30ch; max-width: min(64ch, 52vw); }
-.fsh-ws-state-text { flex: none; }
-.fsh-ws-state-meta { min-width: 0; overflow: hidden; color: var(--text-faint); text-overflow: ellipsis; }
-.fsh-ws-state-meta:empty { display: none; }
+.fsh-ws-state { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; height: auto; min-width: 30ch; max-width: min(64ch, 52vw); padding: var(--space-1) var(--space-2); }
+.fsh-ws-state > .fsh-ws-dot { grid-row: 1; }
+.fsh-ws-state-text { grid-column: 2; grid-row: 1; overflow: hidden; text-overflow: ellipsis; }
+.fsh-ws-state-meta { grid-column: 2; grid-row: 2; min-width: 0; min-height: calc(var(--lh) * var(--fs-10)); overflow: hidden; color: var(--text-faint); font-size: var(--fs-10); line-height: var(--lh); text-overflow: ellipsis; }
+.fsh-ws-stack { display: inline-grid; }
+.fsh-ws-stack > * { grid-area: 1 / 1; visibility: hidden; white-space: nowrap; }
+.fsh-ws-stack > .is-on { visibility: visible; }
 .fsh-ws-dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-pill); border: 1.5px solid var(--text-faint); background: transparent; }
 [data-state="busy"] > .fsh-ws-dot { border-color: var(--warn); }
 [data-state="moving"] > .fsh-ws-dot { border-color: var(--accent-color); background: var(--accent-color); }
@@ -151,7 +154,7 @@
 
 .fsh-ws-status { display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: 100%; }
 .fsh-ws-status.is-left { flex: 1 1 auto; overflow: hidden; }
-.fsh-ws-status-sel { flex: none; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
+.fsh-ws-status-sel { flex: none; width: 28ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); }
 .fsh-ws-status-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fsh-ws-status-msg[data-kind="error"] { color: var(--danger-text); }
 .theme-light .fsh-ws-status-msg[data-kind="error"] { color: var(--danger-fill-hover); }

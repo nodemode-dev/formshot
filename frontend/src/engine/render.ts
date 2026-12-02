@@ -1,0 +1,235 @@
+import { api, ApiError } from '../shell/api';
+
+export type RenderState = 'idle' | 'starting' | 'converging' | 'settled' | 'paused' | 'unavailable' | 'offline' | 'error';
+
+export interface RenderInfo {
+  state: RenderState;
+  samples: number;
+  target: number;
+  width: number;
+  height: number;
+  message: string;
+}
+
+export interface PreviewSize { width: number; height: number }
+
+const FAST_MS = 250;
+const SLOW_MS = 1000;
+const RETRY_MIN_MS = 2000;
+const RETRY_MAX_MS = 30000;
+const RESIZE_DEBOUNCE_MS = 300;
+const SIZE_WAIT_MS = 1000;
+const SETTLED = ['converged', 'settled', 'done', 'finished', 'complete'];
+const STOPPED = ['idle', 'stopped', 'cancelled'];
+
+function num(...vals: unknown[]): number {
+  for (const v of vals) if (typeof v === 'number' && Number.isFinite(v)) return v;
+  return 0;
+}
+
+function body(raw: unknown): Record<string, unknown> {
+  const o = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  for (const k of ['result', 'status']) {
+    const inner = o[k];
+    if (inner && typeof inner === 'object' && !Array.isArray(inner)) return inner as Record<string, unknown>;
+  }
+  return o;
+}
+
+export class RenderLoop {
+  info: RenderInfo = { state: 'idle', samples: 0, target: 0, width: 0, height: 0, message: '' };
+  frameUrl: string | null = null;
+  frameBlob: Blob | null = null;
+  options: () => Record<string, unknown> = () => ({});
+  private olderUrl: string | null = null;
+  private wanted = false;
+  private paused = false;
+  private preview: PreviewSize | null = null;
+  private pollTimer: number | undefined;
+  private retryTimer: number | undefined;
+  private resizeTimer: number | undefined;
+  private retryMs = RETRY_MIN_MS;
+  private shownSamples = -1;
+  private fetching = false;
+  private generation = 0;
+  private readonly changeFns = new Set<() => void>();
+  private readonly frameFns = new Set<() => void>();
+
+  onChange(fn: () => void): () => void { this.changeFns.add(fn); return () => { this.changeFns.delete(fn); }; }
+  onFrame(fn: () => void): () => void { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
+
+  get running(): boolean { return this.wanted && !this.paused; }
+  get isPaused(): boolean { return this.paused; }
+  get active(): boolean {
+    const s = this.info.state;
+    return this.wanted && (s === 'starting' || s === 'converging' || s === 'settled' || s === 'paused');
+  }
+
+  start(): void {
+    this.wanted = true;
+    this.paused = false;
+    this.retryMs = RETRY_MIN_MS;
+    if (this.preview) { void this.begin(); return; }
+    this.halt();
+    this.set({ state: 'starting', message: '' });
+    this.resizeTimer = window.setTimeout(() => { if (this.running) void this.begin(); }, SIZE_WAIT_MS);
+  }
+
+  stop(): void {
+    this.wanted = false;
+    this.paused = false;
+    this.halt();
+    this.set({ state: 'idle', message: '' });
+    void this.post('/api/render/stop');
+  }
+
+  pause(): void {
+    if (!this.wanted || this.paused) return;
+    this.paused = true;
+    this.halt();
+    this.set({ state: 'paused' });
+    void this.post('/api/render/stop');
+  }
+
+  togglePause(): void {
+    if (this.paused) this.start();
+    else if (this.wanted) this.pause();
+    else this.start();
+  }
+
+  retryNow(): void {
+    if (!this.running) return;
+    if (this.info.state === 'unavailable' || this.info.state === 'offline' || this.info.state === 'error') {
+      this.retryMs = RETRY_MIN_MS;
+      void this.begin();
+    } else this.kick();
+  }
+
+  kick(): void {
+    if (!this.running) return;
+    if (this.info.state === 'error' || this.info.state === 'idle') { void this.begin(); return; }
+    if (this.pollTimer !== undefined) this.schedulePoll(0);
+  }
+
+  setPreviewSize(size: PreviewSize): void {
+    if (this.preview && this.preview.width === size.width && this.preview.height === size.height) return;
+    const first = this.preview === null;
+    this.preview = size;
+    if (!this.running) return;
+    window.clearTimeout(this.resizeTimer);
+    if (first) { void this.begin(); return; }
+    this.resizeTimer = window.setTimeout(() => { if (this.running) void this.begin(); }, RESIZE_DEBOUNCE_MS);
+  }
+
+  private halt(): void {
+    this.generation++;
+    window.clearTimeout(this.pollTimer);
+    window.clearTimeout(this.retryTimer);
+    window.clearTimeout(this.resizeTimer);
+    this.pollTimer = undefined;
+    this.retryTimer = undefined;
+  }
+
+  private async begin(): Promise<void> {
+    this.halt();
+    const gen = this.generation;
+    this.set({ state: 'starting', message: '' });
+    const args: Record<string, unknown> = { ...this.options(), preview: true };
+    if (this.preview) { args.width = this.preview.width; args.height = this.preview.height; }
+    try {
+      const reply = await api.post<unknown>('/api/render/start', args, { timeoutMs: 15000 });
+      if (gen !== this.generation) return;
+      this.retryMs = RETRY_MIN_MS;
+      this.shownSamples = -1;
+      this.apply(reply, 'converging');
+      this.schedulePoll(FAST_MS);
+    } catch (err) {
+      if (gen !== this.generation) return;
+      this.failed(err);
+    }
+  }
+
+  private schedulePoll(ms: number): void {
+    window.clearTimeout(this.pollTimer);
+    const gen = this.generation;
+    this.pollTimer = window.setTimeout(() => { void this.poll(gen); }, ms);
+  }
+
+  private async poll(gen: number): Promise<void> {
+    try {
+      const reply = await api.get<unknown>('/api/render/status', { timeoutMs: 8000 });
+      if (gen !== this.generation) return;
+      this.apply(reply, this.info.state === 'starting' ? 'converging' : this.info.state);
+      if (this.info.samples !== this.shownSamples) void this.fetchFrame(gen);
+      this.schedulePoll(this.info.state === 'converging' ? FAST_MS : SLOW_MS);
+    } catch (err) {
+      if (gen !== this.generation) return;
+      this.failed(err);
+    }
+  }
+
+  private apply(raw: unknown, fallback: RenderState): void {
+    const o = body(raw);
+    const samples = num(o.samples, o.samples_done, o.spp, o.pass);
+    const target = num(o.target, o.target_samples, o.max_samples, o.samples_target, this.info.target);
+    const width = num(o.width, this.preview?.width, this.info.width);
+    const height = num(o.height, this.preview?.height, this.info.height);
+    const state = typeof o.state === 'string' ? o.state : '';
+    let next: RenderState = fallback === 'settled' || fallback === 'converging' ? 'converging' : fallback;
+    if (state === 'paused') next = 'paused';
+    else if (SETTLED.includes(state) || (target > 0 && samples >= target)) next = 'settled';
+    else if (STOPPED.includes(state) || o.running === false) next = samples > 0 ? 'settled' : 'idle';
+    this.set({ state: next, samples, target, width, height, message: '' });
+  }
+
+  private async fetchFrame(gen: number): Promise<void> {
+    if (this.fetching) return;
+    this.fetching = true;
+    const want = this.info.samples;
+    try {
+      const res = await fetch(api.url('/api/render/frame'));
+      if (gen !== this.generation) return;
+      if (res.status === 204) return;
+      if (!res.ok) {
+        if (res.status === 503) this.set({ state: 'unavailable', message: await res.text().catch(() => '') });
+        return;
+      }
+      const blob = await res.blob();
+      if (gen !== this.generation) return;
+      if (this.olderUrl) URL.revokeObjectURL(this.olderUrl);
+      this.olderUrl = this.frameUrl;
+      this.frameBlob = blob;
+      this.frameUrl = URL.createObjectURL(blob);
+      this.shownSamples = want;
+      for (const fn of this.frameFns) fn();
+    } catch {
+      return;
+    } finally {
+      this.fetching = false;
+    }
+  }
+
+  private failed(err: unknown): void {
+    const e = err instanceof ApiError ? err : null;
+    const message = err instanceof Error ? err.message : String(err);
+    if (e && e.status === 0 && e.code === 'aborted') return;
+    if (e && e.status === 503) this.set({ state: 'unavailable', message });
+    else if (e && e.status === 0) this.set({ state: 'offline', message });
+    else { this.set({ state: 'error', message }); return; }
+    window.clearTimeout(this.retryTimer);
+    this.retryTimer = window.setTimeout(() => { if (this.running) void this.begin(); }, this.retryMs);
+    this.retryMs = Math.min(RETRY_MAX_MS, this.retryMs * 2);
+  }
+
+  private async post(path: string): Promise<void> {
+    try { await api.post(path, {}, { timeoutMs: 8000 }); } catch { return; }
+  }
+
+  private set(patch: Partial<RenderInfo>): void {
+    const next = { ...this.info, ...patch };
+    const a = this.info;
+    if (a.state === next.state && a.samples === next.samples && a.target === next.target && a.width === next.width && a.height === next.height && a.message === next.message) return;
+    this.info = next;
+    for (const fn of this.changeFns) fn();
+  }
+}

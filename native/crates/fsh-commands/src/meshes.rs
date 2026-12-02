@@ -59,6 +59,7 @@ fn walk(ed: &Editor, id: NodeId, out: &mut Vec<Value>, used: &mut BTreeMap<u64, 
                 "metalness": metalness,
                 "roughness": roughness,
                 "material_params": {"base_color": colour, "metalness": metalness, "roughness": roughness},
+                "tinted": n.colour.is_some(),
                 "visible": doc.is_visible(id),
                 "selected": sel.iter().any(|s| doc.is_same_or_ancestor(*s, id)),
             }));

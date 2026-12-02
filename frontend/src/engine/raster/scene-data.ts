@@ -17,6 +17,7 @@ export interface RasterInstance {
   color: Vec3;
   visible: boolean;
   selected: boolean;
+  tinted: boolean;
   shade: MaterialLook | null;
 }
 
@@ -93,6 +94,7 @@ export function parseSceneMeshes(raw: unknown): SceneMeshes | null {
       color,
       visible: e.visible !== false,
       selected: e.selected === true,
+      tinted: e.tinted === true,
       shade: look(e, color),
     });
   }

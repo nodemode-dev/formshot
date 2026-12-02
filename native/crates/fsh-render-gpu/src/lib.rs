@@ -7,6 +7,7 @@ mod error;
 pub mod layout;
 mod lights;
 mod refusals;
+pub mod shaders;
 mod sky;
 
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};

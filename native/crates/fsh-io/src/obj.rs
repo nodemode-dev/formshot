@@ -158,11 +158,37 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
     if any_colour {
         col.resize(pos.len(), Vec3::ONE);
     }
-    let mut root = RawNode::new(name, None, Vec::new());
+    scene.nodes.push(RawNode::new(name, None, Vec::new()));
+    let mut groups: Vec<&str> = Vec::new();
+    for p in parts.iter().filter(|p| !p.corners.is_empty()) {
+        if !groups.contains(&p.name.as_str()) {
+            groups.push(&p.name);
+        }
+    }
+    let nested = groups.len() > 1;
+    let multi: Vec<bool> = groups.iter().map(|g| parts.iter().filter(|p| !p.corners.is_empty() && p.name == *g).count() > 1).collect();
+    let group_node: Vec<usize> = if nested {
+        groups
+            .iter()
+            .map(|g| {
+                scene.nodes.push(RawNode::new(*g, Some(0), Vec::new()));
+                scene.nodes.len() - 1
+            })
+            .collect()
+    } else {
+        vec![0]
+    };
+    let names: Vec<String> = groups.iter().map(|g| g.to_string()).collect();
     for (pi, part) in parts.into_iter().enumerate() {
         if part.corners.is_empty() {
             continue;
         }
+        let gi = names.iter().position(|g| *g == part.name).unwrap_or(0);
+        let node = group_node[gi.min(group_node.len() - 1)];
+        let mesh_name = match (&part.material, multi[gi]) {
+            (Some(m), true) => m.clone(),
+            _ => part.name.clone(),
+        };
         if pi % 64 == 0 {
             watch.step(Stage::Reading, 1.0)?;
         }
@@ -172,7 +198,7 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
             scene.warnings.push(format!("{}: some corners lack texture coordinates; UVs dropped", part.name));
         }
         let mut map: HashMap<[u32; 3], u32> = HashMap::new();
-        let mut m = RawMesh { name: part.name.clone(), ..Default::default() };
+        let mut m = RawMesh { name: mesh_name, ..Default::default() };
         let mut uv = Vec::new();
         for c in &part.corners {
             let key = [c[0], if has_uv { c[1] } else { NONE }, if has_n { c[2] } else { NONE }];
@@ -209,9 +235,9 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
             m.material = Some(slot);
         }
         scene.meshes.push(m);
-        root.meshes.push(scene.meshes.len() - 1);
+        let mi = scene.meshes.len() - 1;
+        scene.nodes[node].meshes.push(mi);
     }
-    scene.nodes.push(root);
     watch.step(Stage::Reading, 1.0)?;
     Ok(scene)
 }

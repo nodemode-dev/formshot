@@ -1,5 +1,6 @@
 use crate::error::{malformed, IoError, Result};
 use crate::raw::{RawMesh, RawNode, RawScene};
+use crate::triangulate::triangulate;
 use crate::watch::{Stage, Watch};
 use fsh_core::{srgb_decode, Vec2, Vec3, Vec4};
 
@@ -279,8 +280,16 @@ pub fn read_ply(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
             }
             if is_face && list.len() >= 3 {
                 let idx = |v: f64| if v >= 0.0 && v <= u32::MAX as f64 { v as u32 } else { u32::MAX };
-                for i in 1..list.len() - 1 {
-                    m.indices.extend_from_slice(&[idx(list[0]), idx(list[i]), idx(list[i + 1])]);
+                let ids: Vec<u32> = list.iter().map(|&v| idx(v)).collect();
+                if ids.len() > 3 && ids.iter().all(|&i| (i as usize) < m.positions.len()) {
+                    let pts: Vec<Vec3> = ids.iter().map(|&i| m.positions[i as usize]).collect();
+                    for t in triangulate(&pts) {
+                        m.indices.extend_from_slice(&[ids[t[0]], ids[t[1]], ids[t[2]]]);
+                    }
+                } else {
+                    for i in 1..ids.len() - 1 {
+                        m.indices.extend_from_slice(&[ids[0], ids[i], ids[i + 1]]);
+                    }
                 }
             }
         }

@@ -44,6 +44,9 @@ compiles the ufbx C library into the engine. ufbx's crate package carries no
 licence file, and bevy_mikktspace's carries no Zlib text; both need texts in
 setup/licence_texts. Building ufbx pulls in cc, find-msvc-tools and shlex (all
 MIT OR Apache-2.0), which run at build time only and are named in NOTICE.md.
+The texture work added zune-jpeg (with zune-core; both MIT OR Apache-2.0 OR
+Zlib, each with all three licence files) to fsh-io for JPEG textures; it is
+compiled into the native engine and the WebAssembly engine.
 The FormCAD kernel worker that opens STEP and IGES files is not shipped: it is
 downloaded into the user cache on request and run as a separate program.
 NOTICE.md also lists the data sources of the material library
@@ -413,6 +416,18 @@ crate: zmij 1.0.23
 Licence: MIT
 Source: https://crates.io/crates/zmij/1.0.23
 Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: zune-core 0.5.4
+Licence: MIT OR Apache-2.0 OR Zlib
+Source: https://crates.io/crates/zune-core/0.5.4
+Note: Pulled in by zune-jpeg. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02; the package carries LICENSE-MIT, LICENSE-APACHE and LICENSE-ZLIB. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: zune-jpeg 0.5.15
+Licence: MIT OR Apache-2.0 OR Zlib
+Source: https://crates.io/crates/zune-jpeg/0.5.15
+Note: Direct dependency of fsh-io (JPEG textures), also in the WebAssembly engine. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02; the package carries LICENSE-MIT, LICENSE-APACHE and LICENSE-ZLIB. The full licence text is added by ./formshot notices.
 
 ==============================================================================
 Shared licence texts

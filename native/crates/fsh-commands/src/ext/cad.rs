@@ -460,6 +460,9 @@ mod native {
         st.editor.begin_group(&label);
         st.note_begin(&label);
         let mut replaced = Vec::new();
+        let mut renumbered: HashMap<NodeId, NodeId> = HashMap::new();
+        let selected: Vec<NodeId> = st.editor.selection().nodes().to_vec();
+        let active = st.editor.selection().active();
         let result = (|| -> Result<Outcome> {
             let mut swapped: BTreeMap<u64, fsh_core::MeshKey> = BTreeMap::new();
             let mut last = None;
@@ -506,6 +509,7 @@ mod native {
                 let out = st.editor.execute(Command::Remove(NodeList { ids: vec![t.id] }))?;
                 st.note(&out);
                 replaced.push(json!({"old": t.id.raw().to_string(), "new": new_id.to_string(), "name": t.node.name}));
+                renumbered.insert(t.id, NodeId::new(new_id));
                 last = Some(out);
             }
             for old in new_meshes.keys() {
@@ -530,6 +534,13 @@ mod native {
                 return Err(e);
             }
         };
+        if selected.iter().any(|id| renumbered.contains_key(id)) {
+            let map = |id: &NodeId| renumbered.get(id).copied().unwrap_or(*id);
+            let mut ids: Vec<NodeId> = selected.iter().filter(|id| Some(**id) != active).map(map).collect();
+            ids.extend(active.iter().map(map));
+            let (sel, doc) = st.editor.selection_mut();
+            sel.select(doc, &ids, fsh_scene::SelectMode::Replace);
+        }
         let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
         reply["name"] = json!("scene.retessellate");
         reply["quality"] = quality.to_json();

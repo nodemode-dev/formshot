@@ -150,31 +150,29 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
     }
     let n = scene.meshes.len().max(1);
     if opts.weld {
-        for i in 0..scene.meshes.len() {
+        for (i, (m, t)) in scene.meshes.iter_mut().zip(tans.iter_mut()).enumerate() {
             watch.step(Stage::Welding, i as f32 / n as f32)?;
-            let (welded, unused) = weld(&mut scene.meshes[i], &mut tans[i], watch)?;
+            let (welded, unused) = weld(m, t, watch)?;
             rep.vertices_welded += welded;
             rep.unused_vertices_removed += unused;
         }
     }
     if opts.generate_normals {
         let cos = opts.smoothing_angle_deg.clamp(0.0, 180.0).to_radians().cos();
-        for i in 0..scene.meshes.len() {
+        for (i, (m, t)) in scene.meshes.iter_mut().zip(tans.iter_mut()).enumerate() {
             watch.step(Stage::Normals, i as f32 / n as f32)?;
-            let m = &mut scene.meshes[i];
             if m.normals.is_empty() && !m.indices.is_empty() {
                 smooth_normals(m, cos, watch)?;
-                tans[i].clear();
+                t.clear();
                 rep.meshes_given_normals += 1;
             }
         }
     }
     if opts.generate_tangents {
-        for i in 0..scene.meshes.len() {
+        for (i, (m, t)) in scene.meshes.iter_mut().zip(tans.iter_mut()).enumerate() {
             watch.step(Stage::Tangents, i as f32 / n as f32)?;
-            let m = &mut scene.meshes[i];
-            if tans[i].is_empty() && !m.uvs.is_empty() && !m.normals.is_empty() && !m.indices.is_empty() {
-                tans[i] = mikktspace(m);
+            if t.is_empty() && !m.uvs.is_empty() && !m.normals.is_empty() && !m.indices.is_empty() {
+                *t = mikktspace(m);
                 rep.meshes_given_tangents += 1;
             }
         }

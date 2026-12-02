@@ -625,7 +625,7 @@ impl Reader<'_, '_> {
             scene.warnings.push(format!("{name}: support geometry was skipped"));
             return Ok(());
         }
-        if scene.nodes.len() % 256 == 0 {
+        if scene.nodes.len().is_multiple_of(256) {
             self.watch.step(Stage::Reading, 0.9)?;
         }
         let meshes = self.object_meshes(part, id, scene)?;

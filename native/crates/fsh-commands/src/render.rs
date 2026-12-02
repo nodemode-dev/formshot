@@ -160,6 +160,7 @@ struct Shared {
     jobs: Mutex<VecDeque<Job>>,
     failed: Mutex<Failed>,
     note: Mutex<Option<String>>,
+    live: Mutex<Option<Live>>,
     threads: usize,
 }
 
@@ -229,6 +230,7 @@ fn install(shared: &Shared, g: &mut Slot, r: Slot) {
     }
     shared.present.store(r.is_some(), Ordering::SeqCst);
     *lock(&shared.engine) = r.as_deref().map(|r| (r.device().to_string(), r.backend().to_string()));
+    *lock(&shared.live) = r.as_deref().map(live_of);
     *g = r;
 }
 
@@ -279,10 +281,26 @@ impl Drop for Held<'_> {
     }
 }
 
+fn live_of(r: &dyn PreviewRenderer) -> Live {
+    let st = r.stats();
+    Live {
+        samples: st.samples,
+        width: r.width(),
+        height: r.height(),
+        rays: st.rays,
+        seconds: st.seconds,
+        passes: st.passes,
+        min_samples: st.min_samples,
+        max_samples: st.max_samples,
+        converged: st.converged,
+    }
+}
+
 fn store_frame(shared: &Shared, r: &mut dyn PreviewRenderer) -> Result<()> {
     let image = r.develop(None)?;
     let serial = shared.serial.fetch_add(1, Ordering::SeqCst) as u64 + 1;
     *lock(&shared.frame) = Some(Frame { image: Arc::new(image), samples: r.stats().samples, serial });
+    *lock(&shared.live) = Some(live_of(r));
     Ok(())
 }
 
@@ -520,6 +538,7 @@ impl RenderControl {
             jobs: Mutex::new(VecDeque::new()),
             failed: Mutex::new(Failed::new()),
             note: Mutex::new(None),
+            live: Mutex::new(None),
             threads,
         });
         let worker = if threaded {
@@ -696,20 +715,10 @@ impl RenderControl {
     }
 
     fn try_stats(&self) -> Option<Live> {
-        let g = self.shared.renderer.try_lock().ok()?;
-        let r = g.as_deref()?;
-        let st = r.stats();
-        Some(Live {
-            samples: st.samples,
-            width: r.width(),
-            height: r.height(),
-            rays: st.rays,
-            seconds: st.seconds,
-            passes: st.passes,
-            min_samples: st.min_samples,
-            max_samples: st.max_samples,
-            converged: st.converged,
-        })
+        let Ok(g) = self.shared.renderer.try_lock() else {
+            return *lock(&self.shared.live);
+        };
+        g.as_deref().map(live_of)
     }
 
     /// The latest developed frame.

@@ -1,6 +1,6 @@
 use crate::error::Result;
 use crate::gpu;
-use fsh_render_cpu::{EnvImage, Image, PassReport, Renderer, Stats};
+use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Renderer, Stats};
 use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
@@ -253,7 +253,9 @@ impl PreviewRenderer for CpuPreview {
     }
 
     fn set_adaptive(&mut self, on: bool) {
-        let _ = on;
+        if self.r.adaptive().enabled != on {
+            self.r.set_adaptive(AdaptiveSettings { enabled: on, ..AdaptiveSettings::default() });
+        }
     }
 
     fn update_camera(&mut self, camera: &RenderCamera) {

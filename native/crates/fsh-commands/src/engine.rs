@@ -800,6 +800,18 @@ impl Engine {
                 self.render.set_interaction(active);
                 Ok(self.status(st))
             }
+            "render.viewport" => {
+                let quality = match get_str(args, "quality") {
+                    None => None,
+                    Some("smooth") => Some(0.016),
+                    Some("balanced") => Some(crate::render::DEFAULT_BUDGET),
+                    Some("sharp") => Some(0.066),
+                    Some(other) => return Err(EngineError::args(format!("unknown quality \"{other}\" (smooth, balanced or sharp)"))),
+                };
+                let budget = get_f32(args, "budget_ms")?.map(|ms| ms as f64 / 1000.0).or(quality);
+                self.render.set_viewport(budget, get_bool(args, "adaptive"));
+                Ok(self.status(st))
+            }
             "render.devices" => {
                 let list: Vec<Value> = device::devices(st.threads, &self.render.failed()).iter().map(device::DeviceInfo::json).collect();
                 let active = self.render.engine().map(|(d, _)| d).unwrap_or_else(|| st.device.clone());

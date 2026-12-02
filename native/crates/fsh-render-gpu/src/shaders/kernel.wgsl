@@ -17,11 +17,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     traced_rays = 0u;
-    if acc.count == 0u && frame.samples > 0u {
-        acc.spare0 = centre_instance(x, y);
-    }
-    for (var s = 0u; s < frame.samples; s += 1u) {
-        let o = path_sample(x, y, pixel, acc.count);
+    let centre = acc.count == 0u && frame.samples > 0u;
+    let total = frame.samples + select(0u, 1u, centre);
+    for (var s = 0u; s < total; s += 1u) {
+        let first = centre && s == 0u;
+        let o = path_sample(x, y, pixel, acc.count, first);
+        if first {
+            acc.spare0 = o.instance;
+            continue;
+        }
         acc.radiance += o.radiance;
         acc.alpha += o.alpha;
         let lum = luminance(o.radiance);

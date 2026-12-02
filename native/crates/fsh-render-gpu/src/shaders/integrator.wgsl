@@ -17,6 +17,7 @@ struct SampleOut {
     depth: f32,
     normal: vec3<f32>,
     hit: bool,
+    instance: u32,
 }
 
 fn background(d: vec3<f32>, from_camera: bool) -> vec3<f32> {
@@ -57,18 +58,6 @@ fn ground_distance(ray: TraceRay, t_geo: f32) -> f32 {
     return f32_inf();
 }
 
-fn centre_instance(x: u32, y: u32) -> u32 {
-    let ray = camera_ray(f32(x) + 0.5, f32(y) + 0.5, vec2<f32>(0.5, 0.5));
-    let h = trace_closest_counted(ray, M_CAMERA);
-    if h.instance == NONE {
-        return NONE;
-    }
-    if ground_distance(ray, h.t) != f32_inf() {
-        return NONE;
-    }
-    return h.instance;
-}
-
 fn lamp_visible(flags: u32, vertex: u32, camera_chain: bool) -> bool {
     if vertex == 0u {
         return (flags & LF_CAMERA) != 0u;
@@ -79,11 +68,19 @@ fn lamp_visible(flags: u32, vertex: u32, camera_chain: bool) -> bool {
     return (flags & LF_LIGHTS_SURFACES) != 0u;
 }
 
-fn path_sample(x: u32, y: u32, pixel: u32, sample: u32) -> SampleOut {
+fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleOut {
     let sp = sampler_new(pixel, sample, frame.seed);
-    let jit = filter_offset(sampler_2d(sp, DIM_PIXEL));
-    var ray = camera_ray(f32(x) + 0.5 + jit.x, f32(y) + 0.5 + jit.y, sampler_2d(sp, DIM_LENS));
-    var out = SampleOut(vec3<f32>(0.0), 0.0, vec3<f32>(0.0), 0.0, vec3<f32>(0.0), false);
+    var fx = f32(x) + 0.5;
+    var fy = f32(y) + 0.5;
+    var lens = vec2<f32>(0.5, 0.5);
+    if !centre {
+        let jit = filter_offset(sampler_2d(sp, DIM_PIXEL));
+        fx += jit.x;
+        fy += jit.y;
+        lens = sampler_2d(sp, DIM_LENS);
+    }
+    var ray = camera_ray(fx, fy, lens);
+    var out = SampleOut(vec3<f32>(0.0), 0.0, vec3<f32>(0.0), 0.0, vec3<f32>(0.0), false, NONE);
     var l = vec3<f32>(0.0);
     var tp = vec3<f32>(1.0);
     var mask = M_CAMERA;
@@ -100,18 +97,43 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32) -> SampleOut {
     var regularize = false;
     var first = true;
     var passes = 0u;
-    var pending = false;
-    var pending_hit = trace_miss();
+    var mirror = false;
+    var mirror_b = vec3<f32>(0.0);
+    var mirror_f = 0.0;
+    var mirror_w = vec3<f32>(0.0);
 
     loop {
-        var h: TraceHit;
-        if pending {
-            h = pending_hit;
-            pending = false;
-        } else {
-            h = trace_closest_counted(ray, mask);
-        }
+        let h = trace_closest_counted(ray, mask);
         let hit_geo = h.instance != NONE;
+        if centre {
+            if hit_geo && ground_distance(ray, h.t) == f32_inf() {
+                out.instance = h.instance;
+            }
+            return out;
+        }
+        if mirror {
+            mirror = false;
+            let refl = frame.ground_reflection;
+            if !hit_geo {
+                add_light(&l, tp * mirror_b * mirror_f, true, rr_scale);
+                if first {
+                    out.alpha = 1.0 - mirror_f;
+                }
+                break;
+            }
+            add_light(&l, tp * mirror_b * (mirror_f * (1.0 - refl)), true, rr_scale);
+            if first {
+                out.alpha = 1.0 - mirror_f * (1.0 - refl);
+                first = false;
+            }
+            tp = tp * mirror_w * refl;
+            camera_chain = false;
+            prev_delta = true;
+            arrive_direct = true;
+            direct = true;
+            bounces += 1u;
+            vertex += 1u;
+        }
         let t_geo = select(f32_inf(), h.t, hit_geo);
         var t_ground = f32_inf();
         if camera_chain {
@@ -136,55 +158,8 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32) -> SampleOut {
             }
         }
 
-        if t_ground != f32_inf() {
-            var p = ray.origin + ray.dir * t_ground;
-            p = vec3<f32>(p.x, frame.ground_height, p.z);
-            let d = normalize_or(ray.dir, vec3<f32>(0.0));
-            let b = background(d, vertex == 0u);
-            let f = catcher_ratio(sp, vertex, p);
-            if first {
-                out.albedo = vec3<f32>(1.0);
-                out.normal = UP;
-                out.depth = t_ground * length3(ray.dir);
-                out.hit = true;
-            }
-            let refl = frame.ground_reflection;
-            if refl > 0.0 {
-                let gm = bsdf_inputs(frame.ground_material);
-                let bs = bsdf_sample(gm, make_shading_frame(UP, UP), 1.5, -d, sampler_1d(sp, bounce_dim(vertex, BOUNCE_LOBE)),
-                    sampler_2d(sp, bounce_dim(vertex, BOUNCE_BSDF)));
-                if bs.valid != 0u {
-                    let r2 = ray_spawn(p, UP, bs.wi);
-                    let h2 = trace_closest_counted(r2, M_GLOSSY);
-                    if h2.instance != NONE {
-                        add_light(&l, tp * b * (f * (1.0 - refl)), true, rr_scale);
-                        if first {
-                            out.alpha = 1.0 - f * (1.0 - refl);
-                            first = false;
-                        }
-                        tp = tp * bs.weight * refl;
-                        ray = r2;
-                        pending = true;
-                        pending_hit = h2;
-                        camera_chain = false;
-                        prev_delta = true;
-                        arrive_direct = true;
-                        direct = true;
-                        mask = M_GLOSSY;
-                        bounces += 1u;
-                        vertex += 1u;
-                        continue;
-                    }
-                }
-            }
-            add_light(&l, tp * b * f, true, rr_scale);
-            if first {
-                out.alpha = 1.0 - f;
-            }
-            break;
-        }
-
-        if !hit_geo {
+        let catcher = t_ground != f32_inf();
+        if !catcher && !hit_geo {
             if camera_chain {
                 add_light(&l, tp * background(normalize_or(ray.dir, vec3<f32>(0.0)), vertex == 0u), true, rr_scale);
             } else if !env_is_black() {
@@ -199,87 +174,182 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32) -> SampleOut {
             break;
         }
 
-        let p = hit_point(h.instance, h.slot, h.u, h.v);
-        let ng = h.ng;
-        let sn = shading_normal(h.instance, h.slot, h.u, h.v);
-        let ns = select(ng, sn.v, sn.ok);
-        var m = instance_inputs(h.instance);
-        if regularize {
-            m = bsdf_regularized(m, frame.roughness_floor);
-        }
         let dir = normalize_or(ray.dir, vec3<f32>(0.0));
         let wo = -dir;
-        if first {
-            out.alpha = 1.0;
-            out.hit = true;
-            out.depth = h.t * length3(ray.dir);
-            out.normal = select(ns, -ns, dot3(ns, wo) < 0.0);
-        }
-        if m.opacity < 1.0 {
-            let u = sampler_1d(sp, bounce_dim(vertex, BOUNCE_SPARE));
-            if u >= m.opacity {
-                passes += 1u;
-                if passes > MAX_PASS_THROUGH {
-                    break;
-                }
-                if first {
-                    out.alpha = 0.0;
-                    out.hit = false;
-                }
-                ray = ray_spawn(p, ng, dir);
-                vertex += 1u;
-                continue;
+        var p: vec3<f32>;
+        var ng = UP;
+        var ns = UP;
+        var m: BsdfInputs;
+        var eta = 1.5;
+        var b = vec3<f32>(0.0);
+        if catcher {
+            p = ray.origin + ray.dir * t_ground;
+            p = vec3<f32>(p.x, frame.ground_height, p.z);
+            b = background(dir, vertex == 0u);
+            m = bsdf_inputs(frame.ground_material);
+            if first {
+                out.albedo = vec3<f32>(1.0);
+                out.normal = UP;
+                out.depth = t_ground * length3(ray.dir);
+                out.hit = true;
             }
+        } else {
+            p = hit_point(h.instance, h.slot, h.u, h.v);
+            ng = h.ng;
+            let sn = shading_normal(h.instance, h.slot, h.u, h.v);
+            ns = select(ng, sn.v, sn.ok);
+            m = instance_inputs(h.instance);
+            if regularize {
+                m = bsdf_regularized(m, frame.roughness_floor);
+            }
+            if first {
+                out.alpha = 1.0;
+                out.hit = true;
+                out.depth = h.t * length3(ray.dir);
+                out.normal = select(ns, -ns, dot3(ns, wo) < 0.0);
+            }
+            if m.opacity < 1.0 {
+                let u = sampler_1d(sp, bounce_dim(vertex, BOUNCE_SPARE));
+                if u >= m.opacity {
+                    passes += 1u;
+                    if passes > MAX_PASS_THROUGH {
+                        break;
+                    }
+                    if first {
+                        out.alpha = 0.0;
+                        out.hit = false;
+                    }
+                    ray = ray_spawn(p, ng, dir);
+                    vertex += 1u;
+                    continue;
+                }
+            }
+            eta = instance_eta(h.instance);
         }
-        let bsdf = bsdf_new(m, make_shading_frame(ns, ng), instance_eta(h.instance));
+        let bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
         var ctx = bsdf_prepare(bsdf, wo);
-        if first {
-            out.albedo = bsdf_albedo_ctx(&ctx);
-            first = false;
-        }
-        let e = bsdf_emitted_ctx(bsdf, &ctx);
-        if !is_black3(e) {
-            var w = 1.0;
-            let k = emissive_index(h.instance, h.slot);
-            if k != NONE && !prev_delta {
-                let dist = length3(p - ray.origin);
-                w = power_heuristic(1.0, prev_pdf, 1.0, emissive_pdf(k, emissive_prob(), dist, dir));
+        if !catcher {
+            if first {
+                out.albedo = bsdf_albedo_ctx(&ctx);
+                first = false;
             }
-            add_light(&l, tp * e * w, arrive_direct, rr_scale);
-        }
-        if bounces >= frame.max_bounces {
-            break;
+            let e = bsdf_emitted_ctx(bsdf, &ctx);
+            if !is_black3(e) {
+                var w = 1.0;
+                let k = emissive_index(h.instance, h.slot);
+                if k != NONE && !prev_delta {
+                    let dist = length3(p - ray.origin);
+                    w = power_heuristic(1.0, prev_pdf, 1.0, emissive_pdf(k, emissive_prob(), dist, dir));
+                }
+                add_light(&l, tp * e * w, arrive_direct, rr_scale);
+            }
+            if bounces >= frame.max_bounces {
+                break;
+            }
         }
 
-        if !bsdf_built_delta_only(bsdf) {
-            let choice = light_pick(sampler_1d(sp, bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
-            if choice.kind != CHOICE_NONE {
-                let ls = sample_light(choice, p, sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT)));
-                let pdf_l = ls.pdf * choice.prob;
-                if ls.valid && pdf_l > 0.0 && !is_black3(ls.radiance) {
-                    let ev = bsdf_eval_ctx(bsdf, &ctx, ls.wi);
-                    if !is_black3(ev.value) {
-                        var visible = true;
-                        if ls.shadows {
-                            var sr = ray_spawn(p, ng, ls.wi);
-                            if ls.has_aim {
-                                sr = ray_spawn_to(p, ng, ls.aim);
-                            }
-                            visible = !trace_occluded_counted(sr, M_SHADOW);
-                        }
-                        if visible {
-                            var w = 1.0;
-                            if !ls.delta {
-                                w = power_heuristic(1.0, pdf_l, 1.0, ev.pdf);
-                            }
-                            add_light(&l, tp * ev.value * ls.radiance * (w / pdf_l), direct, rr_scale);
-                        }
+        var choice = LightChoice(CHOICE_NONE, 0u, 0.0);
+        var lu = vec2<f32>(0.0);
+        if catcher {
+            if (USE_LAMPS || has_emissive()) && frame.light_count > 0u {
+                choice = light_pick_lamp(sampler_1d(sp, catcher_dim(vertex, 0u)));
+                lu = sampler_2d(sp, catcher_dim(vertex, 1u));
+            }
+        } else if !bsdf_built_delta_only(bsdf) {
+            choice = light_pick(sampler_1d(sp, bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
+            lu = sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT));
+        }
+        var ls = no_light();
+        if choice.kind != CHOICE_NONE {
+            ls = sample_light(choice, p, lu);
+        }
+
+        var shadow_rays: array<TraceRay, 2>;
+        var shadow_value: array<vec3<f32>, 2>;
+        var shadows = 0u;
+        var total = 0.0;
+        var lit = 0.0;
+        if catcher {
+            if !env_is_black() {
+                let es = env_sample(sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT)));
+                if es.valid && es.wi.y > 0.0 && es.pdf > 0.0 {
+                    let c = luminance(es.radiance) * es.wi.y / es.pdf;
+                    if finite_f32(c) && c > 0.0 {
+                        total += c;
+                        shadow_rays[shadows] = ray_spawn(p, UP, es.wi);
+                        shadow_value[shadows] = vec3<f32>(c);
+                        shadows += 1u;
+                    }
+                }
+            }
+            if ls.valid && ls.wi.y > 0.0 && ls.pdf > 0.0 {
+                let c = luminance(ls.radiance) * ls.wi.y / (ls.pdf * choice.prob);
+                if finite_f32(c) && c > 0.0 {
+                    total += c;
+                    if ls.shadows {
+                        shadow_rays[shadows] = shadow_ray(p, UP, ls.wi, ls.aim, ls.has_aim);
+                        shadow_value[shadows] = vec3<f32>(c);
+                        shadows += 1u;
+                    } else {
+                        lit += c;
+                    }
+                }
+            }
+        } else if choice.kind != CHOICE_NONE {
+            let pdf_l = ls.pdf * choice.prob;
+            if ls.valid && pdf_l > 0.0 && !is_black3(ls.radiance) {
+                let ev = bsdf_eval_ctx(bsdf, &ctx, ls.wi);
+                if !is_black3(ev.value) {
+                    var w = 1.0;
+                    if !ls.delta {
+                        w = power_heuristic(1.0, pdf_l, 1.0, ev.pdf);
+                    }
+                    let c = tp * ev.value * ls.radiance * (w / pdf_l);
+                    if ls.shadows {
+                        shadow_rays[0] = shadow_ray(p, ng, ls.wi, ls.aim, ls.has_aim);
+                        shadow_value[0] = c;
+                        shadows = 1u;
+                    } else {
+                        add_light(&l, c, direct, rr_scale);
                     }
                 }
             }
         }
+        for (var k = 0u; k < shadows; k += 1u) {
+            if !trace_occluded_counted(shadow_rays[k], M_SHADOW) {
+                if catcher {
+                    lit += shadow_value[k].x;
+                } else {
+                    add_light(&l, shadow_value[k], direct, rr_scale);
+                }
+            }
+        }
 
-        let bs = bsdf_sample_ctx(bsdf, &ctx, sampler_1d(sp, bounce_dim(vertex, BOUNCE_LOBE)), sampler_2d(sp, bounce_dim(vertex, BOUNCE_BSDF)));
+        let refl = frame.ground_reflection;
+        var bs = bsdf_no_sample();
+        if !catcher || refl > 0.0 {
+            bs = bsdf_sample_ctx(bsdf, &ctx, sampler_1d(sp, bounce_dim(vertex, BOUNCE_LOBE)), sampler_2d(sp, bounce_dim(vertex, BOUNCE_BSDF)));
+        }
+        if catcher {
+            var f = 1.0;
+            if total > 0.0 {
+                f = clamp(lit / total, 0.0, 1.0);
+            }
+            if bs.valid != 0u {
+                mirror = true;
+                mirror_b = b;
+                mirror_f = f;
+                mirror_w = bs.weight;
+                ray = ray_spawn(p, UP, bs.wi);
+                mask = M_GLOSSY;
+                continue;
+            }
+            add_light(&l, tp * b * f, true, rr_scale);
+            if first {
+                out.alpha = 1.0 - f;
+            }
+            break;
+        }
         if bs.valid == 0u {
             break;
         }

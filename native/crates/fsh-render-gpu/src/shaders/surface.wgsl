@@ -31,6 +31,13 @@ fn ray_spawn_to(p: vec3<f32>, ng: vec3<f32>, q: vec3<f32>) -> TraceRay {
     return TraceRay(o, 0.0, vec3<f32>(0.0, 1.0, 0.0), 0.0);
 }
 
+fn shadow_ray(p: vec3<f32>, ng: vec3<f32>, wi: vec3<f32>, aim: vec3<f32>, has_aim: bool) -> TraceRay {
+    if has_aim {
+        return ray_spawn_to(p, ng, aim);
+    }
+    return ray_spawn(p, ng, wi);
+}
+
 fn hit_point(inst: u32, slot: u32, u: f32, v: f32) -> vec3<f32> {
     let rec = instances[inst];
     let t = tris[slot];

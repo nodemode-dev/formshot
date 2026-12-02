@@ -16,7 +16,7 @@ mod native {
     use super::FEATURES_ENV;
     use crate::device::{fallback_note, DeviceInfo, Failed, PreviewRenderer, RegionReset, REFUSED};
     use crate::error::{EngineError, Result};
-    use fsh_render_cpu::{EnvImage, Image, PassReport, Stats};
+    use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Stats};
     use fsh_render_gpu::{AdapterReport, ContextOptions, GpuContext, GpuError, GpuRenderer, LimitsReport, Refusal, Refusals, RendererOptions};
     use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -212,11 +212,21 @@ mod native {
             self.r.set_environment_image(image);
         }
 
-        fn set_resolution_scale(&mut self, _scale: f32) -> f32 {
-            1.0
+        fn set_resolution_scale(&mut self, scale: f32) -> f32 {
+            if self.stop.is_none() {
+                let _ = self.guarded(|r| r.set_resolution_scale(scale));
+            }
+            self.r.resolution_scale()
         }
 
-        fn set_adaptive(&mut self, _on: bool) {}
+        fn set_adaptive(&mut self, on: bool) {
+            let on = on && self.r.accumulator().bands().len() == 1;
+            if self.stop.is_some() || self.r.adaptive().enabled == on {
+                return;
+            }
+            let settings = AdaptiveSettings { enabled: on, ..AdaptiveSettings::default() };
+            let _ = self.guarded(|r| r.set_adaptive(settings));
+        }
 
         fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
             self.guarded(|r| r.render_pass(samples, cancel))

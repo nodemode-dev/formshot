@@ -23,7 +23,7 @@ backend/
   app/projects.py             routes over the library
   app/engine.py               engine bridge: Binding (fsh_py) and Process (formshot-engine dispatch --journal) transports,
                               frame_bytes, mesh_bytes (FSHM v1), snapshot_bytes, journal_dir, apply_preferences
-  app/engine_routes.py        /api/engine/* (catalogue, dispatch, status, mesh/{key}, snapshot) and /api/render/*
+  app/engine_routes.py        /api/engine/* (catalogue, dispatch, status, mesh/{key}, snapshot, texture) and /api/render/*
   app/routers/mcp.py          HTTP MCP endpoint /mcp over the engine catalogue
   app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
   app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its checked download; CLI main()
@@ -172,6 +172,12 @@ Anything another program can send is held for the person's consent first, as the
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
 `GET /thumbnail/{id}?size=128&h=<sha256>` serves `image/png` straight from the engine's cache when `h` matches a cached file (`Cache-Control: public, max-age=31536000, immutable`), without asking the engine; otherwise it asks `library.thumbnail` (no wait) and polls every 150 ms for up to 60 s, so the service's engine lock is never held for a render, then answers 200, 503 with `Retry-After: 2` while rendering, 500 with the reason on failure, 404 for an unknown id, 422 for a bad size. `ETag: "<sha256>-<size>"` and `If-None-Match` give 304; without `h` it answers `no-cache`. `GET /index` passes `category`, `query` and `shelf` to `library.list`. `POST /thumbnails {ids, size}` queues a batch (window key by the guard). When frozen and `FORMSHOT_LIBRARY` is unset, `bundled_library()` finds the bundled library from `sys.executable` by the same places the engine checks and sets `FORMSHOT_LIBRARY` for the engine it starts, because the engine unpacked by PyInstaller sits in a temporary folder where "beside the program" finds nothing.
+
+### app/engine_routes.py · the document's outside texture files for the window
+- refers-to: app/engine_routes.py :: GET /api/engine/texture, TEXTURE_PATH_CHARS, TEXTURE_EMBEDDED
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The window's own engine needs the bytes of textures that live outside the project (embedded ones come in the snapshot). `GET /api/engine/texture?path=` requires the window key (no ticket); `fshot:` paths answer 400; it answers only paths in the union of the `material.program {key}` texture lists over the `scene.summary` materials (cached by `content_revision`), so it can never be used to read an arbitrary file, else 404 ("The current document samples no texture at that path"); not a regular file 404 (the reply says plainly that the file is not there, lead commit 3e69008); above 512 MiB 413. It sends `ETag: "size-mtime_ns"`, `X-Formshot-Texture-Size`, `X-Formshot-Texture-Mtime`, `Cache-Control: no-cache`, and 304 on `If-None-Match`. The imports `stat` and `pathlib.Path` sit inside this region. An engine command listing the snapshot's textures would save one `material.program` call per material per content change. Run: an allowed path 200 with its ETag, revalidation 304, `/etc/passwd` 404, `fshot:` 400, a `..` path 404, no window key 403.
 
 ### app/engine_routes.py · optional uv0 and tangent sections in the mesh block
 - refers-to: app/engine_routes.py :: mesh_block, GET /api/engine/mesh/{key}

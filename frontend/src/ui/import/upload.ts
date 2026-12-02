@@ -1,7 +1,7 @@
 import { api } from '../../shell/api';
 import { keyMessage, WINDOW_KEY_HEADER, windowKeyReady } from '../../shell/window-key';
 import { t } from '../../i18n';
-import { isModel, isSibling } from './formats';
+import { extOf, isModel, isSibling } from './formats';
 
 export interface Uploaded { id: string; path: string; name: string; files: string[]; bytes: number }
 
@@ -10,6 +10,7 @@ export interface LocalFile { file: File; rel: string }
 export interface BrowserJob { main: File; siblings: Array<{ file: File; name: string }> }
 
 const ROUTE = '/api/imports';
+const REFERS: readonly string[] = ['gltf', 'obj'];
 
 const dirOf = (rel: string): string => { const i = rel.lastIndexOf('/'); return i > 0 ? rel.slice(0, i) : ''; };
 
@@ -17,6 +18,7 @@ export function groupFiles(items: readonly LocalFile[]): BrowserJob[] {
   const models = items.filter((x) => isModel(x.file.name));
   const extras = items.filter((x) => !isModel(x.file.name) && isSibling(x.file.name));
   return models.map((m) => {
+    if (!REFERS.includes(extOf(m.file.name))) return { main: m.file, siblings: [] };
     const dir = dirOf(m.rel);
     const siblings = extras
       .filter((x) => !dir || x.rel.startsWith(`${dir}/`))

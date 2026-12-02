@@ -182,7 +182,8 @@ export class ImportSheet {
     this.job = null;
     setText(q(this.root, '.fsh-imp-name'), src.name);
     const size = src.kind === 'browser' ? bytesText(src.job.main.size + src.job.siblings.reduce((s, x) => s + x.file.size, 0)) : '';
-    const extra = src.kind === 'browser' && src.job.siblings.length ? t('{n} files beside it', { n: src.job.siblings.length }) : '';
+    const beside = src.kind === 'browser' ? src.job.siblings.length : 0;
+    const extra = beside === 1 ? t('One file beside it') : beside > 1 ? t('{n} files beside it', { n: beside }) : '';
     setText(q(this.root, '.fsh-imp-meta'), [formatName(src.name), size, extra].filter(Boolean).join(' · '));
     setText(q(this.root, '.fsh-imp-count'), this.sources.length > 1 ? t('{i} of {n}', { i: i + 1, n: this.sources.length }) : '');
     q(this.root, '.fsh-imp-cad').classList.toggle('is-off', !isCad(src.name));

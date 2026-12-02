@@ -328,8 +328,12 @@ impl Engine {
             return Err(EngineError::UnknownCommand(name));
         }
         let camera_only = matches!(name.as_str(), "camera.set" | "camera.set_active");
+        let embedded = crate::textures::embed_command_path(&mut st, &name, &mut args);
         let out = st.editor.dispatch(&name, args)?;
         st.note(&out);
+        if embedded {
+            crate::ext::import::textures::journal_textures(&mut st);
+        }
         Ok(self.changed(&mut st, &out, camera_only))
     }
 

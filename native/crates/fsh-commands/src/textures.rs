@@ -184,6 +184,46 @@ fn base(st: &State) -> Option<PathBuf> {
     st.path.as_deref().and_then(Path::parent).map(Path::to_path_buf)
 }
 
+/// The image path a scene command brings in: `path` of `material.set_slot`, `material.label_add` and
+/// `material.label_set`, `texture.path` of `texture.add`.
+fn command_path<'a>(name: &str, args: &'a mut Value) -> Option<&'a mut Value> {
+    match name {
+        "material.set_slot" | "material.label_add" | "material.label_set" => args.get_mut("path"),
+        "texture.add" => args.get_mut("texture").and_then(|t| t.get_mut("path")),
+        _ => None,
+    }
+}
+
+/// Keeps the image a scene command names by file path inside the project (`fshot:textures/<sha256-32>.<ext>`) and
+/// rewrites the argument to that member before the command runs, so the document, its journal and the saved `.fshot`
+/// never depend on the file staying where it was. Relative paths start at the document's folder. Missing files,
+/// files above 256 MiB and formats the engine does not decode keep their path (the render reports them). True when a
+/// member new to the project was kept.
+pub(crate) fn embed_command_path(st: &mut State, name: &str, args: &mut Value) -> bool {
+    let b = base(st);
+    let Some(slot) = command_path(name, args) else { return false };
+    let Some(path) = slot.as_str().filter(|p| !p.is_empty() && !p.starts_with(fsh_format::EMBED_SCHEME)) else { return false };
+    let at = texture_location(path, b.as_deref());
+    let fits = std::fs::metadata(&at).is_ok_and(|m| m.is_file() && m.len() <= fsh_format::MAX_EMBED_TEXTURE_BYTES as u64);
+    let Some(bytes) = fits.then(|| std::fs::read(&at).ok()).flatten() else { return false };
+    let ext = match fsh_io::detect_image("", &bytes) {
+        Some(fsh_io::ImageFormat::Png) => "png",
+        Some(fsh_io::ImageFormat::Jpeg) => "jpg",
+        Some(fsh_io::ImageFormat::Hdr) => "hdr",
+        Some(fsh_io::ImageFormat::Exr) => "exr",
+        None => return false,
+    };
+    let Some(member) = fsh_format::texture_member(&bytes, ext) else { return false };
+    *slot = Value::String(format!("{}{member}", fsh_format::EMBED_SCHEME));
+    match st.kept.textures.entry(member) {
+        std::collections::btree_map::Entry::Vacant(v) => {
+            v.insert(bytes);
+            true
+        }
+        std::collections::btree_map::Entry::Occupied(_) => false,
+    }
+}
+
 /// The set for a new renderer or a still of `snap` (remembered as what the renderer has); `None` without textures.
 pub(crate) fn for_snapshot(st: &mut State, snap: &RenderSnapshot, warnings: &mut Vec<String>) -> Option<TextureSet> {
     let b = base(st);

@@ -15,7 +15,7 @@ mod probe;
 mod reimport;
 mod run;
 mod source;
-mod textures;
+pub(crate) mod textures;
 
 use options::ImportArgs;
 

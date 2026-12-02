@@ -123,6 +123,63 @@ async def snapshot(request: Request) -> Response:
     return Response(content=data, media_type="application/octet-stream", headers=headers)
 
 
+import stat
+from pathlib import Path
+
+TEXTURE_EMBEDDED = "fshot:"
+TEXTURE_LIMIT = 512 << 20
+TEXTURE_PATH_CHARS = 4096
+TEXTURE_LISTS: dict[str, Any] = {"revision": None, "paths": frozenset()}
+
+
+async def texture_paths() -> frozenset:
+    summary = await run("scene.summary", {})
+    revision = summary.get("content_revision") if isinstance(summary, dict) else None
+    if revision is not None and TEXTURE_LISTS["revision"] == revision:
+        return TEXTURE_LISTS["paths"]
+    found: set[str] = set()
+    for m in summary.get("materials") or [] if isinstance(summary, dict) else []:
+        key = m.get("key") if isinstance(m, dict) else None
+        if key is None:
+            continue
+        program = await run("material.program", {"key": key})
+        for t in program.get("textures") or [] if isinstance(program, dict) else []:
+            path = t.get("path") if isinstance(t, dict) else None
+            if isinstance(path, str) and path and not path.startswith(TEXTURE_EMBEDDED):
+                found.add(path)
+    paths = frozenset(found)
+    if revision is not None:
+        TEXTURE_LISTS.update(revision=revision, paths=paths)
+    return paths
+
+
+@router.get("/api/engine/texture")
+async def texture(request: Request, path: str = "") -> Response:
+    window_key.require(request)
+    if not path or len(path) > TEXTURE_PATH_CHARS or path.startswith(TEXTURE_EMBEDDED):
+        raise HTTPException(400, "Name a texture file path the current document uses (embedded textures travel in the snapshot)")
+    if path not in await texture_paths():
+        raise HTTPException(404, "The current document samples no texture at that path")
+    file = Path(path)
+    try:
+        info = await run_in_threadpool(file.stat)
+    except OSError:
+        raise HTTPException(404, "The texture file is not there any more") from None
+    if not stat.S_ISREG(info.st_mode):
+        raise HTTPException(404, "The texture path is not a file")
+    if info.st_size > TEXTURE_LIMIT:
+        raise HTTPException(413, "The texture file is larger than 512 MiB")
+    tag = f'"{info.st_size}-{info.st_mtime_ns}"'
+    headers = {"Cache-Control": "no-cache", "ETag": tag, "X-Formshot-Texture-Size": str(info.st_size), "X-Formshot-Texture-Mtime": str(info.st_mtime_ns)}
+    if request.headers.get("if-none-match") == tag:
+        return Response(status_code=304, headers=headers)
+    try:
+        data = await run_in_threadpool(file.read_bytes)
+    except OSError:
+        raise HTTPException(404, "The texture file could not be read") from None
+    return Response(content=data, media_type="application/octet-stream", headers=headers)
+
+
 @router.post("/api/render/start")
 async def render_start(request: Request):
     return await run("render.start", await body_object(request))

@@ -1,15 +1,17 @@
 use crate::error::{malformed, IoError, Result};
-use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture, UpAxis};
+use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawSlot, RawTexture, UpAxis};
 use crate::watch::{Stage, Watch};
 use crate::zip::{is_zip, Zip};
 use fsh_core::{srgb_decode, srgb_encode, LengthUnit, Mat4, Vec2, Vec3, Vec4};
-use fsh_scene::TextureRole;
+use fsh_scene::fsh_materials::{Filter, Wrap};
+use fsh_scene::{MaterialInput, TextureRole, TextureSlot};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::collections::HashMap;
 
 const MAX_MODEL_XML: u64 = 1 << 31;
 const MAX_NODES: usize = 1 << 20;
 const MAX_DEPTH: usize = 64;
+const MAX_IMAGE: u64 = 256 << 20;
 
 /// True for a ZIP package that holds a 3MF model part.
 pub fn is_3mf(bytes: &[u8]) -> bool {
@@ -96,7 +98,21 @@ struct Model {
     build: Vec<Item>,
     groups: HashMap<u32, Group>,
     displays: HashMap<u32, Vec<Display>>,
-    textures: HashMap<u32, String>,
+    textures: HashMap<u32, Tex2d>,
+}
+
+struct Tex2d {
+    path: String,
+    wrap: Wrap,
+    filter: Filter,
+}
+
+fn tile(s: Option<&str>) -> Wrap {
+    match s.map(str::trim) {
+        Some("mirror") => Wrap::Mirror,
+        Some("clamp") | Some("none") => Wrap::Clamp,
+        _ => Wrap::Repeat,
+    }
 }
 
 fn colour(s: &str) -> Option<[f32; 4]> {
@@ -142,7 +158,16 @@ fn read_group(r: Node, part: &str, model: &mut Model, scene: &mut RawScene) -> R
         }
         "texture2d" => {
             let p = attr(&r, "path").ok_or_else(|| bad("no path"))?;
-            model.textures.insert(id, p.trim().to_string());
+            let (u, v) = (tile(attr(&r, "tilestyleu")), tile(attr(&r, "tilestylev")));
+            if u != v {
+                scene.warnings.push(format!("{part}: texture {id} tiles differently along u and v; its u tiling is used for both"));
+            }
+            let filter = match attr(&r, "filter").map(str::trim) {
+                Some("nearest") => Filter::Nearest,
+                Some("linear") => Filter::Bilinear,
+                _ => Filter::Trilinear,
+            };
+            model.textures.insert(id, Tex2d { path: p.trim().to_string(), wrap: u, filter });
             return Ok(());
         }
         "texture2dgroup" => {
@@ -506,6 +531,7 @@ struct Reader<'z, 'w> {
     parts: Vec<(String, Model)>,
     meshes: HashMap<(usize, u32), Vec<usize>>,
     mats: HashMap<MatKey, usize>,
+    images: HashMap<String, String>,
     scale: f32,
 }
 
@@ -554,6 +580,7 @@ impl Reader<'_, '_> {
                     let slot = match self.mats.get(&k) {
                         Some(&s) => s,
                         None => {
+                            let mut pending: Vec<(usize, TextureSlot)> = Vec::new();
                             let mat = match &k {
                                 MatKey::Base(_, g, i) => match model.groups.get(g) {
                                     Some(Group::Base(v)) => {
@@ -577,15 +604,33 @@ impl Reader<'_, '_> {
                                 MatKey::Tex(_, t) => {
                                     let mut mat = flat_material("Textured".into(), [1.0; 4]);
                                     match model.textures.get(t) {
-                                        Some(path) => {
+                                        Some(tex) => {
+                                            let path = tex.path.trim_start_matches('/');
                                             mat.name = path.rsplit('/').next().unwrap_or(path).to_string();
-                                            scene.textures.push(RawTexture {
-                                                uri: format!("#3mf:{}", path.trim_start_matches('/')),
-                                                role: TextureRole::BaseColour,
-                                                uv_set: 0,
-                                                colour_space: "srgb",
-                                            });
-                                            mat.textures.push(scene.textures.len() - 1);
+                                            let uri = match self.images.get(path) {
+                                                Some(u) => Some(u.clone()),
+                                                None => {
+                                                    let read = self.zip.find(path).ok_or_else(|| IoError::Malformed(format!("the package has no part {path}"))).and_then(|e| self.zip.read(e, MAX_IMAGE));
+                                                    match read {
+                                                        Ok(bytes) => {
+                                                            let u = scene.add_image(path, bytes);
+                                                            self.images.insert(path.to_string(), u.clone());
+                                                            Some(u)
+                                                        }
+                                                        Err(e) => {
+                                                            scene.warnings.push(format!("texture {path}: {e}; the texture was skipped"));
+                                                            None
+                                                        }
+                                                    }
+                                                }
+                                            };
+                                            if let Some(uri) = uri {
+                                                scene.textures.push(RawTexture { uri, role: TextureRole::BaseColour, uv_set: 0, colour_space: "srgb" });
+                                                let ti = scene.textures.len() - 1;
+                                                mat.textures.push(ti);
+                                                let slot = TextureSlot { wrap: tex.wrap, filter: tex.filter, ..TextureSlot::default() };
+                                                pending.push((ti, slot));
+                                            }
                                         }
                                         None => scene.warnings.push(format!("texture {t} is not defined")),
                                     }
@@ -593,8 +638,12 @@ impl Reader<'_, '_> {
                                 }
                             };
                             scene.materials.push(mat);
-                            self.mats.insert(k, scene.materials.len() - 1);
-                            scene.materials.len() - 1
+                            let mi = scene.materials.len() - 1;
+                            for (texture, slot) in pending {
+                                scene.extra_mut(mi).slots.push(RawSlot { input: MaterialInput::BaseColor, texture, slot });
+                            }
+                            self.mats.insert(k, mi);
+                            mi
                         }
                     };
                     m.material = Some(slot);
@@ -654,7 +703,7 @@ pub fn read_3mf(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
     let root = root_part(&zip);
     let mut scene = RawScene::named(name);
     scene.up_axis = Some(UpAxis::Z);
-    let mut r = Reader { zip, watch, parts: Vec::new(), meshes: HashMap::new(), mats: HashMap::new(), scale: 1.0 };
+    let mut r = Reader { zip, watch, parts: Vec::new(), meshes: HashMap::new(), mats: HashMap::new(), images: HashMap::new(), scale: 1.0 };
     let main = r.part(Some(&root), 0, &mut scene)?;
     let (unit, scale) = r.parts[main].1.unit.unwrap_or((LengthUnit::Millimetre, 1.0));
     scene.unit = Some(unit);
@@ -666,9 +715,6 @@ pub fn read_3mf(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
     for (path, id, t) in items {
         let p = r.part(path.as_deref(), main, &mut scene)?;
         r.emit(p, id, None, t, &mut Vec::new(), &mut scene)?;
-    }
-    if scene.textures.iter().any(|t| t.uri.starts_with("#3mf:")) {
-        scene.warnings.push("textures inside the package are referenced as #3mf:<part path> and not unpacked".into());
     }
     watch.step(Stage::Reading, 1.0)?;
     Ok(scene)

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use fsh_commands::{Engine, EngineOptions};
@@ -6,6 +7,7 @@ use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
 use crate::mirror::Mirror;
+use crate::textures::{self, Ident, SceneTextures, TextureStore, EMBED_SCHEME};
 
 fn err(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
@@ -23,6 +25,7 @@ fn parse(text: &str) -> Result<Value, JsError> {
 pub struct Scene {
     pub(crate) snapshot: Arc<RenderSnapshot>,
     pub(crate) revision: u64,
+    pub(crate) textures: SceneTextures,
 }
 
 #[wasm_bindgen]
@@ -37,9 +40,24 @@ impl Scene {
         vec![self.snapshot.render.width, self.snapshot.render.height]
     }
 
-    /// Instance and triangle counts as JSON.
+    /// Instance, triangle, material program and texture counts as JSON.
     pub fn counts(&self) -> String {
-        json!({"instances": self.snapshot.instances.len(), "meshes": self.snapshot.meshes.len(), "triangles": self.snapshot.triangle_count(), "lights": self.snapshot.lights.len()}).to_string()
+        let s = &self.snapshot;
+        let programs: Vec<&fsh_scene::RenderMaterial> = s.materials.iter().filter(|m| !m.program.is_constant()).collect();
+        let words: usize = programs.iter().map(|m| m.program.encode().len()).sum();
+        json!({
+            "instances": s.instances.len(),
+            "meshes": s.meshes.len(),
+            "triangles": s.triangle_count(),
+            "lights": s.lights.len(),
+            "materials": s.materials.len(),
+            "programs": programs.len(),
+            "program_words": words,
+            "program_textures": programs.iter().map(|m| m.program.textures.len()).sum::<usize>(),
+            "textures": s.textures.len(),
+            "textures_ready": self.textures.set.images.iter().filter(|i| i.is_some()).count(),
+        })
+        .to_string()
     }
 }
 
@@ -49,6 +67,25 @@ pub struct Session {
     engine: Engine,
     mirror: Mirror,
     revision: u64,
+    embedded: BTreeMap<String, Vec<u8>>,
+    store: TextureStore,
+}
+
+impl Session {
+    fn snapshot(&self) -> Arc<RenderSnapshot> {
+        Editor::new(self.engine.document()).snapshot()
+    }
+
+    fn keep_pending_members(&mut self) {
+        let snap = self.snapshot();
+        let pending: Vec<String> = snap
+            .textures
+            .iter()
+            .filter(|t| !self.store.settled(&Ident::of(t)))
+            .filter_map(|t| t.path.strip_prefix(EMBED_SCHEME).map(str::to_owned))
+            .collect();
+        self.embedded.retain(|m, _| pending.contains(m));
+    }
 }
 
 #[wasm_bindgen]
@@ -57,7 +94,13 @@ impl Session {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Session {
         crate::install_clock();
-        Session { engine: Engine::with_options(EngineOptions { threaded: false, threads: 1 }), mirror: Mirror::default(), revision: 1 }
+        Session {
+            engine: Engine::with_options(EngineOptions { threaded: false, threads: 1 }),
+            mirror: Mirror::default(),
+            revision: 1,
+            embedded: BTreeMap::new(),
+            store: TextureStore::default(),
+        }
     }
 
     /// Runs a catalogue command; returns the JSON reply or throws the engine's message.
@@ -79,6 +122,8 @@ impl Session {
         let (project, report) = fsh_format::load_bytes(bytes).map_err(err)?;
         let title = project.document.info().name.clone();
         self.engine.set_document(project.document, None);
+        self.embedded = project.textures;
+        self.keep_pending_members();
         self.revision += 1;
         Ok(json!({"ok": true, "title": title, "format_version": report.version.to_string(), "warnings": report.warnings, "migrations": report.migrations}).to_string())
     }
@@ -96,6 +141,7 @@ impl Session {
         let mut ed = Editor::new(doc);
         ed.execute(cmd).map_err(err)?;
         self.engine.set_document(ed.into_document(), None);
+        self.embedded.clear();
         let framed = self.engine.dispatch("view.frame", "{}").is_ok();
         self.revision += 1;
         Ok(json!({"ok": true, "title": stem, "format": format.extension(), "framed": framed, "warnings": report.warnings}).to_string())
@@ -125,14 +171,76 @@ impl Session {
         self.mirror.forget_except(&keep);
         let (doc, notes) = self.mirror.build(&listing, &summary).map_err(err)?;
         self.engine.set_document(doc, None);
+        self.embedded.clear();
         self.revision += 1;
         Ok(json!({"ok": true, "notes": notes}).to_string())
     }
 
-    /// The current render view of the document.
+    /// The current render view of the document, with every texture decoded so far (missing ones sample their
+    /// fallback).
     pub fn scene(&self) -> Scene {
-        Scene { snapshot: Editor::new(self.engine.document()).snapshot(), revision: self.revision }
+        let snapshot = self.snapshot();
+        let textures = self.store.scene_textures(&snapshot);
+        Scene { snapshot, revision: self.revision, textures }
     }
+
+    /// The textures the current document samples, each `{index, key, path, colour_space, mipmaps, embedded, held,
+    /// state: ready|failed|pending, reason, size}`, plus `bytes` of decoded texels held; releases decoded images the
+    /// document no longer names (`released`).
+    pub fn textures(&mut self) -> String {
+        let snap = self.snapshot();
+        let released = self.store.retain_for(&snap);
+        let mut v = self.store.listing(&snap, &self.embedded);
+        v["released"] = json!(released);
+        v.to_string()
+    }
+
+    /// Takes the bytes of an embedded texture (`fshot:textures/...`) out of the loaded project, for decoding; the
+    /// session keeps no copy.
+    pub fn take_embedded(&mut self, path: &str) -> Result<Vec<u8>, JsError> {
+        let member = path.strip_prefix(EMBED_SCHEME).ok_or_else(|| err(format!("{path} is not an embedded texture")))?;
+        self.embedded.remove(member).ok_or_else(|| err(format!("the project holds no texture member {member}")))
+    }
+
+    /// Stores an image decoded elsewhere (the form `decode_texture` returns) for `(path, colour_space, mipmaps)`.
+    pub fn put_texture(&mut self, path: &str, colour_space: &str, mipmaps: bool, packed: &[u8]) -> Result<(), JsError> {
+        let id = Ident::new(path, colour_space, mipmaps).map_err(err)?;
+        let image = textures::unpack(packed, id.colour_space).map_err(err)?;
+        self.store.put(id, image);
+        Ok(())
+    }
+
+    /// Records that a texture could not be read or decoded; it samples its fallback until it is put again.
+    pub fn fail_texture(&mut self, path: &str, colour_space: &str, mipmaps: bool, reason: &str) -> Result<(), JsError> {
+        let id = Ident::new(path, colour_space, mipmaps).map_err(err)?;
+        self.store.fail(id, reason.to_string());
+        Ok(())
+    }
+
+    /// Decodes an image file in this session (when no decoding worker is available); a failure is recorded like
+    /// `fail_texture` and returned as the reason, success returns null.
+    pub fn decode_texture(&mut self, path: &str, colour_space: &str, mipmaps: bool, bytes: &[u8]) -> Result<Option<String>, JsError> {
+        let id = Ident::new(path, colour_space, mipmaps).map_err(err)?;
+        match textures::decode(bytes, path, id.colour_space, mipmaps) {
+            Ok(image) => {
+                self.store.put(id, image);
+                Ok(None)
+            }
+            Err(reason) => {
+                self.store.fail(id, reason.clone());
+                Ok(Some(reason))
+            }
+        }
+    }
+}
+
+/// Decodes an image file (PNG, Radiance HDR; JPEG and OpenEXR once the engine reads them) into the flat form
+/// `Session.put_texture` takes, with the mip pyramid when `mipmaps`. Used by the decoding worker.
+#[wasm_bindgen]
+pub fn decode_texture(bytes: &[u8], path: &str, colour_space: &str, mipmaps: bool) -> Result<Vec<u8>, JsError> {
+    let id = Ident::new(path, colour_space, mipmaps).map_err(err)?;
+    let image = textures::decode(bytes, path, id.colour_space, mipmaps).map_err(err)?;
+    Ok(textures::pack(&image))
 }
 
 impl Default for Session {

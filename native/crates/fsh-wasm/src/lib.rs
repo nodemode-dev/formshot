@@ -5,12 +5,13 @@ mod mirror;
 #[cfg(target_arch = "wasm32")]
 mod present;
 mod session;
+mod textures;
 #[cfg(target_arch = "wasm32")]
 mod tracer;
 #[cfg(target_arch = "wasm32")]
 mod viewport;
 
-pub use session::{Scene, Session};
+pub use session::{decode_texture, Scene, Session};
 #[cfg(target_arch = "wasm32")]
 pub use viewport::{create_viewport, scene_refusals, GpuViewport};
 use wasm_bindgen::prelude::*;

@@ -1,10 +1,11 @@
 use crate::error::{IoError, Result};
 use crate::obj::roughness_from_phong;
 use crate::paths::Siblings;
-use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture, UpAxis};
+use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawSlot, RawTexture, UpAxis};
 use crate::watch::{Stage, Watch};
 use fsh_core::{srgb_decode, LengthUnit, Mat4, Vec2, Vec3, Vec4};
-use fsh_scene::TextureRole;
+use fsh_scene::fsh_materials::Wrap;
+use fsh_scene::{Channel, MapProjection, MaterialInput, TextureRole, TextureSlot, UvTransform};
 use std::collections::HashMap;
 
 const MEMORY_LIMIT: usize = 3 << 30;
@@ -73,7 +74,54 @@ fn texture_uri(t: &ufbx::Texture, siblings: &Siblings) -> Option<String> {
     [rel, abs].into_iter().find(|s| !s.is_empty()).map(str::to_string)
 }
 
-fn material(m: &ufbx::Material, scene: &mut RawScene, siblings: &Siblings) -> RawMaterial {
+fn file_texture(t: &ufbx::Texture) -> &ufbx::Texture {
+    if t.has_file || t.content.size > 0 {
+        return t;
+    }
+    t.file_textures.iter().next().map(|f| &**f).unwrap_or(t)
+}
+
+fn slot_of(t: &ufbx::Texture, sets: &[String], name: &str, warnings: &mut Vec<String>) -> TextureSlot {
+    let set = if t.uv_set.is_empty() {
+        0
+    } else {
+        match sets.iter().position(|s| *s == *t.uv_set) {
+            Some(i) => i as u32,
+            None => {
+                warnings.push(format!("{name}: uv set {:?} is not on the mesh; the first set is used", &*t.uv_set));
+                0
+            }
+        }
+    };
+    let mut slot = TextureSlot { projection: MapProjection::Uv { set: set.min(3) }, ..TextureSlot::default() };
+    if t.wrap_u != t.wrap_v {
+        warnings.push(format!("{name}: a texture wraps differently along u and v; its u wrapping is used for both"));
+    }
+    if t.wrap_u == ufbx::WrapMode::Clamp {
+        slot.wrap = Wrap::Clamp;
+    }
+    if t.has_uv_transform {
+        let m = &t.uv_to_texture;
+        let (a, b, c, d) = (m.m00 as f32, m.m01 as f32, m.m10 as f32, m.m11 as f32);
+        let rotation = c.atan2(a);
+        let (s, co) = rotation.sin_cos();
+        let tr = UvTransform {
+            offset: [m.m03 as f32, m.m13 as f32],
+            scale: [(a * a + c * c).sqrt(), -s * b + co * d],
+            rotation,
+            ..UvTransform::default()
+        };
+        if tr.validate("transform").is_ok() {
+            slot.transform = tr;
+        }
+        if (a * b + c * d).abs() > 1e-4 * ((a * a + c * c) * (b * b + d * d)).sqrt() {
+            warnings.push(format!("{name}: a texture transform rotates a non-uniform scale; its shear was dropped"));
+        }
+    }
+    slot
+}
+
+fn material(m: &ufbx::Material, scene: &mut RawScene, siblings: &Siblings, sets: &[String], images: &mut HashMap<u32, String>) -> (RawMaterial, Vec<RawSlot>) {
     let mut r = RawMaterial { name: m.element.name.to_string(), ..Default::default() };
     if r.name.trim().is_empty() {
         r.name = "Material".into();
@@ -113,31 +161,70 @@ fn material(m: &ufbx::Material, scene: &mut RawScene, siblings: &Siblings) -> Ra
     }
     r.opacity = map_value(&p.opacity, 1.0).clamp(0.0, 1.0);
     r.double_sided = m.features.double_sided.enabled;
-    let slots: [(&ufbx::MaterialMap, &ufbx::MaterialMap, TextureRole, &'static str); 6] = [
-        (&p.base_color, &m.fbx.diffuse_color, TextureRole::BaseColour, "srgb"),
-        (&p.roughness, &p.glossiness, TextureRole::Roughness, "linear"),
-        (&p.metalness, &p.metalness, TextureRole::Metalness, "linear"),
-        (&p.normal_map, &m.fbx.normal_map, TextureRole::Normal, "linear"),
-        (&p.emission_color, &m.fbx.emission_color, TextureRole::Emission, "srgb"),
-        (&p.opacity, &m.fbx.transparency_factor, TextureRole::Opacity, "linear"),
+    let glossy = m.features.roughness_as_glossiness.enabled;
+    let specular = p.specular_color.texture.as_ref().or(p.specular_factor.texture.as_ref()).or(m.fbx.specular_color.texture.as_ref()).or(m.fbx.specular_factor.texture.as_ref());
+    let bump = m.fbx.bump.texture.as_ref().filter(|_| p.normal_map.texture.is_none() && m.fbx.normal_map.texture.is_none());
+    let maps: [(Option<&ufbx::Ref<ufbx::Texture>>, bool, TextureRole, &'static str, MaterialInput); 8] = [
+        (p.base_color.texture.as_ref().or(m.fbx.diffuse_color.texture.as_ref()), false, TextureRole::BaseColour, "srgb", MaterialInput::BaseColor),
+        (p.roughness.texture.as_ref(), glossy, TextureRole::Roughness, "linear", MaterialInput::SpecularRoughness),
+        (p.glossiness.texture.as_ref().filter(|_| p.roughness.texture.is_none()), true, TextureRole::Roughness, "linear", MaterialInput::SpecularRoughness),
+        (p.metalness.texture.as_ref(), false, TextureRole::Metalness, "linear", MaterialInput::BaseMetalness),
+        (p.normal_map.texture.as_ref().or(m.fbx.normal_map.texture.as_ref()), false, TextureRole::Normal, "linear", MaterialInput::Normal),
+        (p.emission_color.texture.as_ref().or(m.fbx.emission_color.texture.as_ref()), false, TextureRole::Emission, "srgb", MaterialInput::EmissionColor),
+        (specular, false, TextureRole::Other, "srgb", MaterialInput::SpecularWeight),
+        (bump, false, TextureRole::Bump, "linear", MaterialInput::Bump),
     ];
-    for (a, b, role, space) in slots {
-        let Some(t) = a.texture.as_ref().or(b.texture.as_ref()) else { continue };
-        match texture_uri(t, siblings) {
-            Some(uri) => {
-                scene.textures.push(RawTexture { uri, role, uv_set: 0, colour_space: space });
-                r.textures.push(scene.textures.len() - 1);
+    let mut out = Vec::new();
+    let opacity = match (p.opacity.texture.as_ref(), m.fbx.transparency_factor.texture.as_ref().or(m.fbx.transparency_color.texture.as_ref())) {
+        (Some(t), _) => Some((t, false)),
+        (None, Some(t)) => Some((t, true)),
+        _ => None,
+    };
+    let all = maps.into_iter().chain(opacity.map(|(t, inv)| (Some(t), inv, TextureRole::Opacity, "linear", MaterialInput::GeometryOpacity)));
+    for (t, invert, role, space, input) in all {
+        let Some(t) = t else { continue };
+        let t = file_texture(t);
+        let uri = if let Some(u) = images.get(&t.element.element_id) {
+            Some(u.clone())
+        } else if t.content.size > 0 {
+            let name = [&*t.relative_filename, &*t.filename, &*t.element.name].into_iter().find(|s| !s.is_empty()).unwrap_or("embedded image").to_string();
+            let u = scene.add_image(name, t.content.to_vec());
+            images.insert(t.element.element_id, u.clone());
+            Some(u)
+        } else {
+            texture_uri(t, siblings)
+        };
+        let Some(uri) = uri else {
+            scene.warnings.push(format!("{}: a texture without a file name was skipped", r.name));
+            continue;
+        };
+        let mut slot = slot_of(t, sets, &r.name, &mut scene.warnings);
+        slot.invert = invert;
+        match input {
+            MaterialInput::Bump => slot.strength = 0.001 * map_value(&m.fbx.bump_factor, 1.0).clamp(0.0, 1000.0),
+            MaterialInput::GeometryOpacity => {
+                let alpha = scene.image_of(&uri).map(|i| crate::obj::png_has_alpha(&i.bytes)).unwrap_or_else(|| crate::obj::has_alpha(&uri));
+                slot.channel = if alpha { Channel::A } else { Channel::Luminance };
+                if invert && alpha {
+                    slot.invert = false;
+                }
             }
-            None => scene.warnings.push(format!("{}: a texture without a file name was skipped", r.name)),
+            MaterialInput::EmissionColor if r.emissive.iter().all(|v| *v <= 0.0) => r.emissive = [1.0; 3],
+            _ => {}
         }
+        scene.textures.push(RawTexture { uri, role, uv_set: slot_uv(&slot), colour_space: space });
+        let ti = scene.textures.len() - 1;
+        r.textures.push(ti);
+        out.push(RawSlot { input, texture: ti, slot });
     }
-    if let Some(t) = m.fbx.bump.texture.as_ref().filter(|_| p.normal_map.texture.is_none() && m.fbx.normal_map.texture.is_none()) {
-        if let Some(uri) = texture_uri(t, siblings) {
-            scene.textures.push(RawTexture { uri, role: TextureRole::Bump, uv_set: 0, colour_space: "linear" });
-            r.textures.push(scene.textures.len() - 1);
-        }
+    (r, out)
+}
+
+fn slot_uv(s: &TextureSlot) -> u32 {
+    match s.projection {
+        MapProjection::Uv { set } => set,
+        _ => 0,
     }
-    r
 }
 
 struct Builder<'a> {
@@ -146,20 +233,23 @@ struct Builder<'a> {
     watch: &'a Watch,
     scale: f32,
     materials: HashMap<u32, usize>,
+    images: HashMap<u32, String>,
     meshes: HashMap<(u32, u32, Option<usize>), usize>,
     tris: usize,
     total_tris: usize,
 }
 
 impl Builder<'_> {
-    fn material_slot(&mut self, m: &ufbx::Material) -> usize {
+    fn material_slot(&mut self, m: &ufbx::Material, mesh: &ufbx::Mesh) -> usize {
         let id = m.element.element_id;
         if let Some(&s) = self.materials.get(&id) {
             return s;
         }
-        let r = material(m, &mut self.scene, self.siblings);
+        let sets: Vec<String> = mesh.uv_sets.iter().filter(|s| s.vertex_uv.exists).map(|s| s.name.to_string()).collect();
+        let (r, slots) = material(m, &mut self.scene, self.siblings, &sets, &mut self.images);
         self.scene.materials.push(r);
         let s = self.scene.materials.len() - 1;
+        self.scene.extra_mut(s).slots = slots;
         self.materials.insert(id, s);
         s
     }
@@ -250,7 +340,7 @@ impl Builder<'_> {
         if let Some(mesh) = n.mesh.as_ref() {
             for part in mesh.material_parts.iter() {
                 let m = n.materials.get(part.index as usize).or_else(|| mesh.materials.get(part.index as usize));
-                let mat = m.map(|m| self.material_slot(m));
+                let mat = m.map(|m| self.material_slot(m, mesh));
                 if let Some(i) = self.part(mesh, part, mat)? {
                     meshes.push(i);
                 }
@@ -299,7 +389,7 @@ pub fn read_fbx(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
     let mut refuse = |_: &str, _: &ufbx::OpenFileInfo| -> Option<ufbx::Stream> { None };
     let mut opts = ufbx::LoadOpts {
         ignore_animation: true,
-        ignore_embedded: true,
+        ignore_embedded: false,
         load_external_files: false,
         target_axes: ufbx::CoordinateAxes::right_handed_y_up(),
         space_conversion: ufbx::SpaceConversion::ModifyGeometry,
@@ -320,6 +410,7 @@ pub fn read_fbx(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
         watch,
         scale,
         materials: HashMap::new(),
+        images: HashMap::new(),
         meshes: HashMap::new(),
         tris: 0,
         total_tris: fbx.meshes.iter().map(|m| m.num_triangles).sum(),
@@ -344,9 +435,6 @@ pub fn read_fbx(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
         if n > 0 {
             b.scene.warnings.push(format!("{n} {what} ignored"));
         }
-    }
-    if fbx.textures.iter().any(|t| t.content.size > 0) {
-        b.scene.warnings.push("textures embedded in the FBX file are not unpacked; their file names are used".into());
     }
     watch.step(Stage::Reading, 1.0)?;
     Ok(b.scene)

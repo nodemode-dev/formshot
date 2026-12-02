@@ -17,7 +17,7 @@ mod sky;
 pub use camera::PixelFilter;
 pub use clock::{default_clock, Clock};
 pub use denoise::{denoise, denoise_with};
-pub use develop::{aces_fitted, agx, develop, display, pbr_neutral, Image};
+pub use develop::{aces_fitted, agx, develop, display, pbr_neutral, upscale, Image, Upscale};
 pub use emissive::EmissiveTriangle;
 pub use env::EnvImage;
 pub use error::{RenderError, Result};
@@ -26,4 +26,4 @@ pub use film::{
 };
 pub use geometry::surface_inputs;
 pub use integrator::IntegratorSettings;
-pub use renderer::{Execution, PassReport, Renderer, Stats, STUDIO_PATH};
+pub use renderer::{scaled_size, Execution, PassReport, Renderer, Stats, MIN_RESOLUTION_SCALE, STUDIO_PATH};

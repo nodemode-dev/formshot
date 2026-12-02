@@ -9,7 +9,7 @@ use rayon::prelude::*;
 use crate::camera::CameraModel;
 use crate::clock::{default_clock, Clock};
 use crate::denoise::denoise_with;
-use crate::develop::{develop, Image};
+use crate::develop::{develop, upscale, Image, Upscale};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
 use crate::film::{instance_rect, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, TILE};
@@ -122,6 +122,8 @@ pub struct Renderer {
     style: ImageStyle,
     settings: IntegratorSettings,
     adaptive: AdaptiveSettings,
+    scale: f32,
+    upscale: Upscale,
     width: u32,
     height: u32,
     film: Framebuffer,
@@ -133,6 +135,20 @@ pub struct Renderer {
 
 fn make_pool(threads: usize) -> Result<rayon::ThreadPool> {
     rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| RenderError::ThreadPool(e.to_string()))
+}
+
+/// Smallest resolution scale accepted.
+pub const MIN_RESOLUTION_SCALE: f32 = 1.0 / 16.0;
+
+/// Film size for an output of `width` x `height` at resolution `scale` (clamped to [1/16, 1]): each side
+/// `max(1, round(side * scale))`.
+pub fn scaled_size(width: u32, height: u32, scale: f32) -> (u32, u32) {
+    let s = if scale.is_finite() { scale.clamp(MIN_RESOLUTION_SCALE, 1.0) } else { 1.0 };
+    if s >= 1.0 {
+        return (width, height);
+    }
+    let f = |v: u32| ((v as f32 * s).round() as u32).clamp(1, v.max(1));
+    (f(width), f(height))
 }
 
 fn check_size(width: u32, height: u32) -> Result<()> {
@@ -227,6 +243,8 @@ impl Renderer {
             sun,
             settings,
             adaptive: AdaptiveSettings::default(),
+            scale: 1.0,
+            upscale: Upscale::Bilinear,
             width,
             height,
             exec,
@@ -251,9 +269,9 @@ impl Renderer {
             check_size(snapshot.render.width, snapshot.render.height)?;
             self.width = snapshot.render.width;
             self.height = snapshot.render.height;
-            self.film = Framebuffer::new(self.width, self.height);
         }
-        self.camera = CameraModel::new(&snapshot.camera, self.width, self.height);
+        self.camera = self.camera_for(&snapshot.camera);
+        self.refit_film();
         self.snapshot = snapshot;
         self.reset();
         Ok(())
@@ -275,7 +293,7 @@ impl Renderer {
 
     /// Moves the camera without rebuilding anything; resets accumulation.
     pub fn update_camera(&mut self, camera: &RenderCamera) {
-        self.camera = CameraModel::new(camera, self.width, self.height);
+        self.camera = self.camera_for(camera);
         self.reset();
     }
 
@@ -307,7 +325,7 @@ impl Renderer {
 
     fn refresh_progress(&mut self) {
         let retired = self.film.update_adaptive(&self.adaptive);
-        let total = (self.width as usize * self.height as usize).max(1);
+        let total = (self.film.width() as usize * self.film.height() as usize).max(1);
         self.stats.converged = retired as f32 / total as f32;
         self.stats.min_samples = self.film.min_samples();
         self.stats.max_samples = self.film.max_samples();
@@ -319,10 +337,60 @@ impl Renderer {
         check_size(width, height)?;
         self.width = width;
         self.height = height;
-        self.film = Framebuffer::new(width, height);
-        self.camera = CameraModel::new(self.camera.camera(), width, height);
+        let cam = *self.camera.camera();
+        self.camera = self.camera_for(&cam);
+        self.refit_film();
         self.reset();
         Ok(())
+    }
+
+    /// Renders later passes at `scale` (clamped to [1/16, 1]) of the output size, upscaled by `develop`; a change of
+    /// film size resets accumulation, the acceleration structures and lights are kept.
+    pub fn set_resolution_scale(&mut self, scale: f32) {
+        let s = if scale.is_finite() { scale.clamp(MIN_RESOLUTION_SCALE, 1.0) } else { 1.0 };
+        if s == self.scale {
+            return;
+        }
+        self.scale = s;
+        let cam = *self.camera.camera();
+        self.camera = self.camera_for(&cam);
+        if self.refit_film() {
+            self.reset();
+        }
+    }
+
+    /// Resolution scale in force.
+    pub fn resolution_scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// How `develop` enlarges a scaled film to the output size.
+    pub fn set_upscale(&mut self, upscale: Upscale) {
+        self.upscale = upscale;
+    }
+
+    /// Upscale filter in force.
+    pub fn upscale(&self) -> Upscale {
+        self.upscale
+    }
+
+    /// Film size in pixels (the output size scaled by the resolution scale).
+    pub fn film_size(&self) -> (u32, u32) {
+        (self.film.width(), self.film.height())
+    }
+
+    fn camera_for(&self, cam: &RenderCamera) -> CameraModel {
+        let (fw, fh) = scaled_size(self.width, self.height, self.scale);
+        CameraModel::with_aspect(cam, fw, fh, self.width.max(1) as f32 / self.height.max(1) as f32)
+    }
+
+    fn refit_film(&mut self) -> bool {
+        let (fw, fh) = scaled_size(self.width, self.height, self.scale);
+        if self.film.width() == fw && self.film.height() == fh {
+            return false;
+        }
+        self.film = Framebuffer::new(fw, fh);
+        true
     }
 
     /// Rebuilds the local pool with `threads` workers (0 picks the core count); output does not depend on it.
@@ -462,7 +530,7 @@ impl Renderer {
     /// Adds `samples` samples to every pixel over 16 x 16 tiles; tiles not started when `cancel` is set are skipped.
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
         let start = (self.clock)();
-        let (w, h) = (self.width as usize, self.height as usize);
+        let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
         let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings);
         let film = &mut self.film;
@@ -531,27 +599,40 @@ impl Renderer {
         PassReport { samples, complete: skipped == 0, rays, seconds }
     }
 
-    /// Row-major means of every pixel.
+    /// `set_resolution_scale(scale)` then `render_pass(samples)`: the interaction regime calls this with 1 sample
+    /// and a reduced scale while the camera moves, and with scale 1 once it settles.
+    pub fn render_pass_scaled(&mut self, samples: u32, scale: f32, cancel: &AtomicBool) -> PassReport {
+        self.set_resolution_scale(scale);
+        self.render_pass(samples, cancel)
+    }
+
+    /// Row-major means of every film pixel (film size, see `film_size`).
     pub fn means(&self) -> Vec<PixelMean> {
         self.film.means()
     }
 
-    /// Denoised copy of the mean radiance (ACEScg); the framebuffer is not touched.
+    /// Denoised copy of the mean radiance (ACEScg) at film size; the framebuffer is not touched.
     pub fn denoised(&self, strength: f32) -> Vec<Rgb> {
         let means = self.film.means();
-        let (w, h) = (self.width, self.height);
+        let (w, h) = self.film_size();
         self.exec.run(|par| denoise_with(&means, w, h, strength, par))
     }
 
-    /// Develops the current accumulation with the display style, optionally denoised at `denoise` strength.
+    /// Develops the current accumulation at the output size with the display style, optionally denoised at
+    /// `denoise` strength; a scaled film is denoised at film size, then enlarged with the upscale filter.
     pub fn develop(&self, denoise_strength: Option<f32>) -> Image {
         let means = self.film.means();
+        let (fw, fh) = self.film_size();
         let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
         let radiance: Vec<Rgb> = match denoise_strength {
-            Some(s) if s > 0.0 => self.exec.run(|par| denoise_with(&means, self.width, self.height, s, par)),
+            Some(s) if s > 0.0 => self.exec.run(|par| denoise_with(&means, fw, fh, s, par)),
             _ => means.iter().map(|m| m.radiance).collect(),
         };
         let transparent = self.snapshot.environment.background == BackgroundMode::Transparent;
+        if (fw, fh) == (self.width, self.height) {
+            return develop(&radiance, &alpha, self.width, self.height, &self.style, transparent);
+        }
+        let (radiance, alpha) = upscale(&radiance, &alpha, fw, fh, self.width, self.height, self.upscale);
         develop(&radiance, &alpha, self.width, self.height, &self.style, transparent)
     }
 }

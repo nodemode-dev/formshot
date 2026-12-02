@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
-use crate::shaders::{assemble, shader_hash};
+use crate::shaders::{assemble, assemble_with, shader_hash, source};
 
 /// What happened with the driver pipeline cache for one kernel.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,8 +49,18 @@ impl Kernel {
     /// Assembles `entry`, compiles it against bind group `layouts` (0, 1, ...) and checks for validation errors.
     /// With `cache_dir` on a device that has a driver pipeline cache, loads and saves the cache keyed by adapter,
     /// driver and shader hash.
-    pub async fn build(ctx: &GpuContext, entry: &str, layouts: &[&wgpu::BindGroupLayout], cache_dir: Option<&Path>) -> Result<Self> {
-        let text = assemble(entry)?;
+    /// With `shader_dir`, files are read from that folder first and fall back to the embedded copies.
+    pub async fn build(
+        ctx: &GpuContext,
+        entry: &str,
+        layouts: &[&wgpu::BindGroupLayout],
+        cache_dir: Option<&Path>,
+        shader_dir: Option<&Path>,
+    ) -> Result<Self> {
+        let text = match shader_dir {
+            Some(dir) => assemble_with(entry, &|n| std::fs::read_to_string(dir.join(n)).ok().or_else(|| source(n).map(str::to_owned)))?,
+            None => assemble(entry)?,
+        };
         let hash = shader_hash(&text);
         let device = ctx.device();
         let mut status = CacheStatus::Off("no cache folder given".into());

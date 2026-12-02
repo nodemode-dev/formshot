@@ -23,6 +23,8 @@ pub struct RendererOptions {
     pub cache_dir: Option<PathBuf>,
     /// Kernel entry file; `None` uses `KERNEL_ENTRY`.
     pub kernel: Option<String>,
+    /// Folder of WGSL files read before the embedded copies (native development); `None` uses the embedded files.
+    pub shader_dir: Option<PathBuf>,
 }
 
 /// The GPU path tracer for one snapshot, with the CPU renderer's shape: snapshot in, passes of samples, sums out.
@@ -73,7 +75,8 @@ impl GpuRenderer {
         }
         let accum = Accumulator::new(&ctx, width, height)?;
         let entry = opts.kernel.as_deref().unwrap_or(KERNEL_ENTRY);
-        let kernel = Kernel::build(&ctx, entry, &[scene.layout(), accum.layout()], opts.cache_dir.as_deref()).await?;
+        let kernel =
+            Kernel::build(&ctx, entry, &[scene.layout(), accum.layout()], opts.cache_dir.as_deref(), opts.shader_dir.as_deref()).await?;
         ctx.check()?;
         Ok(Self { ctx, scene, accum, kernel, refusals, style, settings, width, height, stats: Stats::default(), passes_total: 0, film: None })
     }

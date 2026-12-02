@@ -37,6 +37,7 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
   const save = stateSaver(state);
   const restoreView = state.view;
   let restored = false;
+  let settled = false;
 
   const shelves = SHELVES.map(([id, label]) => `<button class="fsh-ws-shelf" type="button" role="tab" data-shelf="${id}" aria-selected="false">${escapeHtml(t(label))}</button>`).join('');
   const cats = CATEGORIES.map((c) => `<li><button class="fsh-ws-cat" type="button" data-cat="${c}" aria-pressed="false"><span class="fsh-ws-cat-name">${escapeHtml(t(c))}</span><span class="fsh-ws-cat-count fsh-tabular" data-no-i18n>0</span></button></li>`).join('');
@@ -84,8 +85,8 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
     activate: (item) => { void actions.apply(item, 'part'); },
     menu: (item, x, y) => actions.menu(item, x, y),
     press: (item, e) => drag.press(item, e),
-    activeChanged: (item) => { state.active = item?.id ?? ''; save(); },
-    scrolled: (top) => { state.scroll = Math.round(top); state.view = viewKey(state); save(); },
+    activeChanged: (item) => { if (!restored) return; state.active = item?.id ?? ''; save(); },
+    scrolled: (top) => { if (!restored) return; state.scroll = Math.round(top); save(); },
   }, escapeHtml(t('Materials')));
   pane.insertBefore(grid.root, note);
   const drag = new PresetDrag(ws.ctx.slots.overlayRoot, grid.root, {
@@ -115,8 +116,10 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
     byId = new Map(all.map((p) => [p.id, p]));
     const items = state.category ? all.filter((p) => p.category === state.category) : all;
     grid.setItems(items, restored ? '' : state.active);
-    if (!restored && viewKey(state) === restoreView && items.length) grid.scrollTo(state.scroll);
-    if (items.length || problem) restored = true;
+    if (!restored && settled) {
+      if (viewKey(state) === restoreView && items.length) grid.scrollTo(state.scroll);
+      restored = true;
+    }
     let text = problem;
     if (!text && !items.length && state.query.trim()) text = t('No materials match {query}', { query: state.query.trim() });
     if (!text && !items.length) text = state.category && all.length ? t('Nothing in {category} here', { category: t(state.category) }) : t(EMPTY_NOTE[state.shelf]);
@@ -143,6 +146,7 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
         const hay = `${p.name} ${p.category} ${p.type}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       });
+      if (ws.client.summary) settled = true;
       show();
       return;
     }
@@ -165,6 +169,7 @@ export function mountLibraryPanel(ws: Workspace, host: HTMLElement): LibraryPane
     } finally {
       stop();
     }
+    settled = true;
     show();
   };
 

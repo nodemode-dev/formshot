@@ -28,6 +28,9 @@ Usage:
                                                   probe result and the options the import used
   formshot-engine probe <file> [--json]           read a model without importing it: format, declared and guessed
                                                   units, up axis, bounds in file units, counts and warnings
+  formshot-engine reimport <project.fshot> [output.fshot] [--json]
+                                                  read every imported model of a project again (file.reimport)
+                                                  and save the result over the project or to output
   formshot-engine convert <input> <output.fshot|.glb> [import options]
   import options (render, convert and info, for model files):
       --units U        unit the model is in: auto (default: declared, else guessed from its size), mm, cm, m, in, ft
@@ -88,6 +91,7 @@ fn main() -> ExitCode {
         Some("render") => render(&args[1..]),
         Some("info") => info(&args[1..]),
         Some("probe") => probe(&args[1..]),
+        Some("reimport") => reimport(&args[1..]),
         Some("convert") => convert(&args[1..]),
         Some("dispatch") => dispatch(&args[1..]),
         Some(other) => Err(Failure::Usage(format!("unknown command \"{other}\""))),
@@ -497,6 +501,46 @@ fn probe(args: &[String]) -> Outcome {
     }
     println!("file:        {} ({} bytes)", input, r["bytes"]);
     print_probe(&r);
+    Ok(())
+}
+
+fn reimport(args: &[String]) -> Outcome {
+    let p = parse(args, &["json"])?;
+    let (input, output) = match p.positional.as_slice() {
+        [i] => (i, i),
+        [i, o] => (i, o),
+        _ => return Err(Failure::Usage("reimport needs <project.fshot> [output.fshot]".into())),
+    };
+    if !is_project(input) || !is_project(output) {
+        return Err(Failure::Usage("reimport reads and writes .fshot projects".into()));
+    }
+    let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
+    load(&engine, input, &json!({}))?;
+    let r = run(&engine, "file.reimport", json!({}))?;
+    if r["change"] != "none" || output != input {
+        run(&engine, "file.save", json!({"path": output}))?;
+    }
+    if p.flag("json") {
+        println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
+        return Ok(());
+    }
+    for f in r["files"].as_array().into_iter().flatten() {
+        match f["error"]["message"].as_str() {
+            Some(e) => println!("{}: not read: {e}", f["path"].as_str().unwrap_or("")),
+            None => println!(
+                "{}: {} matched, {} added, {} hidden, {} reshaped",
+                f["path"].as_str().unwrap_or(""),
+                f["matched"],
+                f["added"],
+                f["hidden"],
+                f["updated"]
+            ),
+        }
+        for w in f["warnings"].as_array().into_iter().flatten() {
+            println!("  warning: {}", w.as_str().unwrap_or(""));
+        }
+    }
+    println!("{}", if r["change"] == "none" { format!("{input}: nothing changed") } else { format!("{output}: saved") });
     Ok(())
 }
 

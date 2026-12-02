@@ -50,6 +50,23 @@ pub struct GpuViewport {
     revision: u64,
 }
 
+fn refusal_list(r: &fsh_render_gpu::Refusals) -> String {
+    Value::Array(
+        r.list
+            .iter()
+            .map(|r| json!({"kind": if r.kind == RefusalKind::Limit { "limit" } else { "feature" }, "code": r.code, "message": r.message}))
+            .collect(),
+    )
+    .to_string()
+}
+
+/// What the GPU path refuses for `scene` before any device is opened (features only; limits need the device), as a
+/// JSON array of {kind, code, message}.
+#[wasm_bindgen]
+pub fn scene_refusals(scene: &Scene) -> String {
+    refusal_list(&fsh_render_gpu::Refusals::check(&scene.snapshot, None))
+}
+
 fn render_size(w: u32, h: u32, max_side: u32, scale: f32) -> (u32, u32) {
     let (w, h) = (w.max(1) as f32, h.max(1) as f32);
     let fit = (max_side as f32 / w.max(h)).min(1.0) * scale;
@@ -271,15 +288,7 @@ impl GpuViewport {
 
     /// What the feature or limit checks refuse for the current scene, as a JSON array of {kind, code, message}.
     pub fn refusals(&self) -> String {
-        Value::Array(
-            self.tracer
-                .refusals()
-                .list
-                .iter()
-                .map(|r| json!({"kind": if r.kind == RefusalKind::Limit { "limit" } else { "feature" }, "code": r.code, "message": r.message}))
-                .collect(),
-        )
-        .to_string()
+        refusal_list(self.tracer.refusals())
     }
 
     /// Samples, regime, backend, adapter and frame counters as JSON.

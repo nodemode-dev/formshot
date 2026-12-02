@@ -12,7 +12,7 @@ mod viewport;
 
 pub use session::{Scene, Session};
 #[cfg(target_arch = "wasm32")]
-pub use viewport::{create_viewport, GpuViewport};
+pub use viewport::{create_viewport, scene_refusals, GpuViewport};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

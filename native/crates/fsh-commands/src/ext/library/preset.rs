@@ -2,7 +2,7 @@
 
 use super::sha256;
 use fsh_core::Rgb;
-use fsh_scene::{material_type, GraphOp, Material, MaterialGraph, MaterialInput, MathOp, SocketValue, SurfaceParams};
+use fsh_scene::{material_type, GraphNode, GraphOp, Material, MaterialGraph, MaterialInput, MathOp, SocketValue, SurfaceParams};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
@@ -251,6 +251,26 @@ fn tune(graph: &mut MaterialGraph, p: &SurfaceParams) {
     }
 }
 
+/// The graph of a stone without veins (granite, concrete, limestone, sandstone, travertine, slate), which the stone
+/// type's marble graph would draw with marble veins: granite as 4 mm grains (cell colours from 0.35x to 1.5x the
+/// preset's tone), the others as a fine mottle (fractal noise from 0.8x to 1.2x, 15 features per metre).
+fn granular_stone(id: &str, p: &SurfaceParams) -> MaterialGraph {
+    let mut g = MaterialGraph::new();
+    let granite = id.contains("granite");
+    let (pattern, out, lo, hi) = if granite {
+        let n = GraphNode::new(GraphOp::Voronoi { seed: 0, metric: Default::default(), feature: Default::default() }).with("scale", SocketValue::Float(250.0));
+        (g.add(n), "colour", 0.35, 1.5)
+    } else {
+        let n = GraphNode::new(GraphOp::Fbm { seed: 0 }).with("scale", SocketValue::Float(15.0)).with("octaves", SocketValue::Float(6.0));
+        (g.add(n), "value", 0.8, 1.2)
+    };
+    let mix = g.add(GraphNode::new(GraphOp::Mix {}).with("a", SocketValue::Colour(scaled(p.base_color, lo))).with("b", SocketValue::Colour(scaled(p.base_color, hi))));
+    g.link(pattern, out, mix, "factor");
+    g.output(MaterialInput::BaseColor, mix, "result");
+    g.nodes.entry(mix).and_modify(|n| n.position = [240.0, 0.0]);
+    g
+}
+
 impl Preset {
     /// True when the look depends on the type's graph (`needs-graph` tag or a type with a preset graph).
     pub(crate) fn needs_graph(&self) -> bool {
@@ -269,6 +289,9 @@ impl Preset {
         if mode == GraphMode::Type {
             if let Some(mut g) = material_type(&self.type_id).and_then(|t| t.graph.clone()) {
                 tune(&mut g, &params);
+                if self.type_id == "stone" && !self.id.contains("marble") {
+                    g = granular_stone(&self.id, &params);
+                }
                 m.graph = Some(Box::new(g));
             }
         }

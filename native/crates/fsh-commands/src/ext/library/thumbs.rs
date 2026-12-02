@@ -66,9 +66,9 @@ fn queue() -> &'static (Mutex<Queue>, Condvar) {
 /// What the cached pictures were made with; when it changes (the procedurals arrive) the old pictures are dropped.
 fn look() -> &'static str {
     if procedurals_live() {
-        "ball-3 graph"
+        "ball-4 graph"
     } else {
-        "ball-3 flat"
+        "ball-4 flat"
     }
 }
 

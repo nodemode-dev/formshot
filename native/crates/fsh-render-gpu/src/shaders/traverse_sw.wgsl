@@ -1,7 +1,7 @@
 #include "bindings.wgsl"
 
 const SLAB_ROBUST: f32 = 1.00000036;
-const SIGN_BIT: u32 = 0x80000000u;
+const F32_SIGN_BIT: u32 = 0x80000000u;
 
 struct RayPre {
     org: vec3<f32>,
@@ -29,7 +29,7 @@ fn is_finite_v3(v: vec3<f32>) -> bool {
 
 fn recip_cpu(x: f32) -> f32 {
     if x == 0.0 {
-        return bitcast<f32>((bitcast<u32>(x) & SIGN_BIT) | F32_INF_BITS | (frame.flags & 0u));
+        return bitcast<f32>((bitcast<u32>(x) & F32_SIGN_BIT) | F32_INF_BITS | (frame.flags & 0u));
     }
     return 1.0 / x;
 }

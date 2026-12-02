@@ -197,8 +197,9 @@ fn ggx_sample_visible(g: Ggx, wo: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
     let t2 = cross3(vh, t1);
     let r = sqrt(clamp(u.x, 0.0, 1.0));
     let phi = TWO_PI * u.y;
-    let p1 = r * cos(phi);
-    var p2 = r * sin(phi);
+    let sc = sin_cos(phi);
+    let p1 = r * sc.y;
+    var p2 = r * sc.x;
     let s = 0.5 * (1.0 + vh.z);
     p2 = (1.0 - s) * sqrt(maxf(1.0 - p1 * p1, 0.0)) + s * p2;
     let nh = t1 * p1 + t2 * p2 + vh * sqrt(maxf(1.0 - p1 * p1 - p2 * p2, 0.0));

@@ -10,6 +10,10 @@ const RAY_OFFSET_ABS: f32 = 1.0e-6;
 const RAY_OFFSET_REL: f32 = 1.52587890625e-5;
 const SIGN_BIT: u32 = 0x80000000u;
 const EXP_BITS: u32 = 0x7f800000u;
+const SC_FOUR_OVER_PI: f32 = 1.27323954473516;
+const SC_DP1: f32 = 0.78515625;
+const SC_DP2: f32 = 2.4187564849853515625e-4;
+const SC_DP3: f32 = 3.77489497744594108e-8;
 
 struct LocalFrame {
     t: vec3<f32>,
@@ -87,6 +91,34 @@ fn safe_acos(v: f32) -> f32 {
 
 fn safe_asin(v: f32) -> f32 {
     return asin(clampf(v, -1.0, 1.0));
+}
+
+fn sin_cos(x: f32) -> vec2<f32> {
+    let ax = abs(x);
+    var j = u32(ax * SC_FOUR_OVER_PI);
+    var y = f32(j);
+    if ((j & 1u) == 1u) {
+        j += 1u;
+        y += 1.0;
+    }
+    j = j & 7u;
+    let z = ((ax - y * SC_DP1) - y * SC_DP2) - y * SC_DP3;
+    let zz = z * z;
+    let ps = ((-1.9515295891e-4 * zz + 8.3321608736e-3) * zz - 1.6666654611e-1) * zz * z + z;
+    let pc = ((2.443315711809948e-5 * zz - 1.388731625493765e-3) * zz + 4.166664568298827e-2) * zz * zz - 0.5 * zz + 1.0;
+    let swap = j == 2u || j == 6u;
+    var s = select(ps, pc, swap);
+    var c = select(pc, ps, swap);
+    if (j > 3u) {
+        s = -s;
+    }
+    if (x < 0.0) {
+        s = -s;
+    }
+    if (j == 2u || j == 4u) {
+        c = -c;
+    }
+    return vec2<f32>(s, c);
 }
 
 fn smooth_step(e0: f32, e1: f32, x: f32) -> f32 {
@@ -174,7 +206,8 @@ fn reflect_about(wo: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
 
 fn spherical_direction(sin_theta: f32, cos_theta: f32, phi: f32) -> vec3<f32> {
     let st = clampf(sin_theta, -1.0, 1.0);
-    return vec3<f32>(st * cos(phi), st * sin(phi), clampf(cos_theta, -1.0, 1.0));
+    let sc = sin_cos(phi);
+    return vec3<f32>(st * sc.y, st * sc.x, clampf(cos_theta, -1.0, 1.0));
 }
 
 fn spherical_theta(v: vec3<f32>) -> f32 {
@@ -195,8 +228,9 @@ fn equirect_uv_from_dir(d: vec3<f32>) -> vec2<f32> {
 fn dir_from_equirect_uv(uv: vec2<f32>) -> vec3<f32> {
     let phi = (uv.x - 0.5) * TWO_PI;
     let theta = uv.y * PI;
-    let st = sin(theta);
-    return vec3<f32>(st * sin(phi), cos(theta), -st * cos(phi));
+    let t = sin_cos(theta);
+    let p = sin_cos(phi);
+    return vec3<f32>(t.x * p.x, t.y, -t.x * p.y);
 }
 
 fn concentric_disk(u: vec2<f32>) -> vec2<f32> {
@@ -213,7 +247,8 @@ fn concentric_disk(u: vec2<f32>) -> vec2<f32> {
         r = o.y;
         theta = HALF_PI - QUARTER_PI * (o.x / o.y);
     }
-    return vec2<f32>(r * cos(theta), r * sin(theta));
+    let sc = sin_cos(theta);
+    return vec2<f32>(r * sc.y, r * sc.x);
 }
 
 fn cosine_hemisphere(u: vec2<f32>) -> vec3<f32> {
@@ -228,8 +263,8 @@ fn cosine_hemisphere_pdf(cos_theta: f32) -> f32 {
 fn uniform_hemisphere(u: vec2<f32>) -> vec3<f32> {
     let z = u.x;
     let r = safe_sqrt(1.0 - z * z);
-    let phi = TWO_PI * u.y;
-    return vec3<f32>(r * cos(phi), r * sin(phi), z);
+    let sc = sin_cos(TWO_PI * u.y);
+    return vec3<f32>(r * sc.y, r * sc.x, z);
 }
 
 fn uniform_hemisphere_pdf() -> f32 {
@@ -239,8 +274,8 @@ fn uniform_hemisphere_pdf() -> f32 {
 fn uniform_sphere(u: vec2<f32>) -> vec3<f32> {
     let z = 1.0 - 2.0 * u.x;
     let r = safe_sqrt(1.0 - z * z);
-    let phi = TWO_PI * u.y;
-    return vec3<f32>(r * cos(phi), r * sin(phi), z);
+    let sc = sin_cos(TWO_PI * u.y);
+    return vec3<f32>(r * sc.y, r * sc.x, z);
 }
 
 fn uniform_sphere_pdf() -> f32 {
@@ -250,8 +285,8 @@ fn uniform_sphere_pdf() -> f32 {
 fn uniform_cone(u: vec2<f32>, cos_max: f32) -> vec3<f32> {
     let z = 1.0 - u.x * (1.0 - cos_max);
     let r = safe_sqrt(1.0 - z * z);
-    let phi = TWO_PI * u.y;
-    return vec3<f32>(r * cos(phi), r * sin(phi), z);
+    let sc = sin_cos(TWO_PI * u.y);
+    return vec3<f32>(r * sc.y, r * sc.x, z);
 }
 
 fn uniform_cone_pdf(cos_max: f32) -> f32 {

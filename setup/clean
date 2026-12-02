@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+cd "$FSH_ROOT"
+for p in frontend/dist frontend/src/engine/pkg backend/build backend/dist-engine src-tauri/target src-tauri/gen native/target; do rm -rf "$p"; done
+[ -d backend ] && find backend -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+for f in src-tauri/binaries/"$FSH_SIDECAR"-*; do [ -e "$f" ] && rm -f "$f"; done
+if [ "${1:-}" = "--all" ]; then for p in frontend/node_modules backend/venv; do rm -rf "$p"; done; fi
+fsh_say "clean"

@@ -1,0 +1,425 @@
+use crate::command::{ChangeLevel, TABLE};
+use crate::material::{SurfaceParams, TextureRef};
+use crate::node::{Light, RayVisibility};
+use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+
+/// One catalogue entry: everything a UI, CLI or MCP surface needs to expose a command.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CommandInfo {
+    /// Stable dotted name.
+    pub name: &'static str,
+    /// One-line description.
+    pub description: &'static str,
+    /// JSON Schema of the arguments object.
+    pub schema: Value,
+    /// Highest change level the command can produce.
+    pub level: ChangeLevel,
+    /// True when continuous edits of one target merge into one history entry.
+    pub mergeable: bool,
+}
+
+const MERGEABLE: &[&str] = &[
+    "scene.set_transform",
+    "scene.set_light",
+    "scene.set_cutaway",
+    "scene.set_pivot",
+    "material.set_params",
+    "camera.set",
+    "environment.set",
+    "ground.set",
+    "image.set_style",
+    "render.set_settings",
+];
+
+/// Every command with its name, description, argument schema and change level.
+pub fn catalogue() -> Vec<CommandInfo> {
+    TABLE
+        .iter()
+        .map(|(name, level, description)| CommandInfo {
+            name,
+            description,
+            schema: schema(name),
+            level: *level,
+            mergeable: MERGEABLE.contains(name),
+        })
+        .collect()
+}
+
+/// The catalogue as a JSON array.
+pub fn catalogue_json() -> Value {
+    serde_json::to_value(catalogue()).unwrap_or(Value::Null)
+}
+
+fn obj(props: Vec<(&str, Value)>, required: &[&str]) -> Value {
+    let mut p = Map::new();
+    for (k, v) in props {
+        p.insert(k.to_string(), v);
+    }
+    json!({"type": "object", "properties": p, "required": required, "additionalProperties": false})
+}
+
+fn key(desc: &str) -> Value {
+    json!({"type": "integer", "minimum": 1, "description": desc})
+}
+
+fn keys(desc: &str) -> Value {
+    json!({"type": "array", "items": {"type": "integer", "minimum": 1}, "description": desc})
+}
+
+fn opt(mut s: Value) -> Value {
+    let desc = s.as_object_mut().and_then(|o| o.remove("description"));
+    let mut out = json!({"anyOf": [s, {"type": "null"}]});
+    if let Some(d) = desc {
+        out["description"] = d;
+    }
+    out
+}
+
+fn string(desc: &str) -> Value {
+    json!({"type": "string", "description": desc})
+}
+
+fn boolean(desc: &str) -> Value {
+    json!({"type": "boolean", "description": desc})
+}
+
+fn index(desc: &str) -> Value {
+    json!({"type": "integer", "minimum": 0, "description": desc})
+}
+
+fn triple(desc: &str) -> Value {
+    json!({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": desc})
+}
+
+fn str_enum(values: &[&str], desc: &str) -> Value {
+    json!({"type": "string", "enum": values, "description": desc})
+}
+
+fn infer(v: &Value) -> Value {
+    match v {
+        Value::Null => json!({}),
+        Value::Bool(b) => json!({"type": "boolean", "default": b}),
+        Value::Number(n) if n.is_f64() => json!({"type": "number", "default": n}),
+        Value::Number(n) => json!({"type": "integer", "default": n}),
+        Value::String(s) => json!({"type": "string", "default": s}),
+        Value::Array(a) => {
+            let item = match a.first() {
+                Some(Value::Number(n)) if n.is_f64() => json!({"type": "number"}),
+                Some(Value::Number(_)) => json!({"type": "number"}),
+                Some(first) => infer(first),
+                None => json!({}),
+            };
+            json!({"type": "array", "items": item, "default": a})
+        }
+        Value::Object(o) => {
+            let mut p = Map::new();
+            for (k, v) in o {
+                p.insert(k.clone(), infer(v));
+            }
+            json!({"type": "object", "properties": p})
+        }
+    }
+}
+
+fn block<T: Serialize + Default>() -> Value {
+    infer(&serde_json::to_value(T::default()).unwrap_or(Value::Null))
+}
+
+fn set_prop(schema: &mut Value, name: &str, v: Value) {
+    if let Some(p) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        p.insert(name.to_string(), v);
+    }
+}
+
+fn describe(mut s: Value, desc: &str) -> Value {
+    s["description"] = Value::String(desc.to_string());
+    s
+}
+
+fn rgb(desc: &str) -> Value {
+    triple(&format!("{desc} (ACEScg linear [r, g, b])"))
+}
+
+fn trs() -> Value {
+    obj(
+        vec![
+            ("translation", triple("Translation in metres [x, y, z]")),
+            (
+                "rotation",
+                json!({"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
+                    "description": "Rotation quaternion [x, y, z, w]", "default": [0.0, 0.0, 0.0, 1.0]}),
+            ),
+            ("scale", triple("Scale per axis, no zero component")),
+        ],
+        &[],
+    )
+}
+
+fn light_schema() -> Value {
+    let mut s = infer(&serde_json::to_value(Light::default()).unwrap_or(Value::Null));
+    set_prop(
+        &mut s,
+        "shape",
+        json!({"oneOf": [
+            {"type": "object", "properties": {"kind": {"const": "area_rect"}, "width": {"type": "number"}, "height": {"type": "number"}}, "required": ["kind", "width", "height"]},
+            {"type": "object", "properties": {"kind": {"const": "area_disc"}, "radius": {"type": "number"}}, "required": ["kind", "radius"]},
+            {"type": "object", "properties": {"kind": {"const": "point"}, "radius": {"type": "number"}}, "required": ["kind", "radius"]},
+            {"type": "object", "properties": {"kind": {"const": "spot"}, "radius": {"type": "number"}, "cone_angle": {"type": "number", "description": "Full cone angle, radians"}, "blend": {"type": "number"}}, "required": ["kind", "radius", "cone_angle", "blend"]},
+            {"type": "object", "properties": {"kind": {"const": "sun"}, "angular_diameter": {"type": "number", "description": "Radians"}}, "required": ["kind", "angular_diameter"]}
+        ], "description": "Shape and size in metres; the light emits along its local -Z"}),
+    );
+    set_prop(&mut s, "unit", str_enum(&["lumen", "candela", "nit", "lux"], "Unit of power"));
+    set_prop(
+        &mut s,
+        "colour",
+        json!({"oneOf": [
+            {"type": "object", "properties": {"mode": {"const": "rgb"}, "rgb": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["mode", "rgb"]},
+            {"type": "object", "properties": {"mode": {"const": "kelvin"}, "kelvin": {"type": "number", "minimum": 1000, "maximum": 40000}}, "required": ["mode", "kelvin"]}
+        ], "description": "Colour as ACEScg rgb or a black-body temperature"}),
+    );
+    s
+}
+
+fn cutaway_schema() -> Value {
+    obj(
+        vec![
+            (
+                "shape",
+                json!({"oneOf": [
+                    {"type": "object", "properties": {"kind": {"const": "plane"}}, "required": ["kind"]},
+                    {"type": "object", "properties": {"kind": {"const": "box"}, "size": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["kind", "size"]},
+                    {"type": "object", "properties": {"kind": {"const": "sphere"}, "radius": {"type": "number"}}, "required": ["kind", "radius"]},
+                    {"type": "object", "properties": {"kind": {"const": "cylinder"}, "radius": {"type": "number"}, "height": {"type": "number"}}, "required": ["kind", "radius", "height"]}
+                ], "description": "Clipping volume in node space"}),
+            ),
+            (
+                "cap",
+                json!({"oneOf": [
+                    {"type": "object", "properties": {"mode": {"const": "none"}}, "required": ["mode"]},
+                    {"type": "object", "properties": {"mode": {"const": "part_material"}}, "required": ["mode"]},
+                    {"type": "object", "properties": {"mode": {"const": "colour"}, "colour": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["mode", "colour"]}
+                ], "description": "How the cut is closed"}),
+            ),
+            ("enabled", boolean("Cut is active")),
+            ("targets", keys("Nodes it cuts (with descendants); empty cuts every part")),
+        ],
+        &[],
+    )
+}
+
+fn camera_schema() -> Value {
+    let mut s = block::<Camera>();
+    set_prop(&mut s, "projection", str_enum(&["perspective", "orthographic"], "Projection"));
+    s
+}
+
+fn environment_schema() -> Value {
+    let mut s = block::<Environment>();
+    set_prop(
+        &mut s,
+        "source",
+        json!({"oneOf": [
+            {"type": "object", "properties": {"kind": {"const": "sky"}, "sky": block::<crate::settings::Sky>()}, "required": ["kind"]},
+            {"type": "object", "properties": {"kind": {"const": "hdri"}, "path": {"type": "string"}}, "required": ["kind", "path"]},
+            {"type": "object", "properties": {"kind": {"const": "uniform"}, "colour": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["kind", "colour"]}
+        ], "description": "Procedural sky, equirectangular HDR image or uniform colour"}),
+    );
+    set_prop(&mut s, "background", str_enum(&["environment", "colour", "transparent"], "What the camera sees behind the scene"));
+    s
+}
+
+fn image_schema() -> Value {
+    let mut s = block::<ImageStyle>();
+    set_prop(&mut s, "tone_map", str_enum(&["neutral", "agx", "aces", "srgb", "raw"], "Tone map"));
+    s
+}
+
+fn texture_schema() -> Value {
+    let mut s = block::<TextureRef>();
+    set_prop(
+        &mut s,
+        "role",
+        str_enum(
+            &["base_colour", "roughness", "metalness", "normal", "bump", "opacity", "emission", "occlusion_roughness_metalness", "other"],
+            "Map role",
+        ),
+    );
+    set_prop(&mut s, "colour_space", opt(string("Colour-space override")));
+    s
+}
+
+fn mesh_schema() -> Value {
+    let flat = |d: &str| json!({"type": "array", "items": {"type": "number"}, "description": d});
+    obj(
+        vec![
+            ("name", string("Mesh name")),
+            ("positions", flat("Flat [x, y, z, ...] in metres")),
+            ("normals", flat("Flat normals, empty for none")),
+            ("uvs", json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}}, "description": "UV sets, each flat [u, v, ...]"})),
+            ("colours", flat("Flat linear RGBA, empty for none")),
+            ("tangents", flat("Flat [x, y, z, sign, ...], empty for none")),
+            ("indices", json!({"type": "array", "items": {"type": "integer", "minimum": 0}, "description": "Triangle list"})),
+        ],
+        &["positions", "indices"],
+    )
+}
+
+fn material_schema() -> Value {
+    obj(
+        vec![
+            ("name", string("Display name")),
+            ("type_id", string("Catalogue type: generic, plastic, metal, glass, paint, ...")),
+            ("params", describe(block::<SurfaceParams>(), "Surface parameters")),
+            ("textures", keys("Texture keys")),
+        ],
+        &[],
+    )
+}
+
+fn primitive_schema() -> Value {
+    json!({"oneOf": [
+        {"type": "object", "properties": {"kind": {"const": "plane"}, "width": {"type": "number", "default": 1.0}, "depth": {"type": "number", "default": 1.0}, "subdivisions": {"type": "integer", "default": 1}}, "required": ["kind"]},
+        {"type": "object", "properties": {"kind": {"const": "cube"}, "size": {"type": "number", "default": 1.0}}, "required": ["kind"]},
+        {"type": "object", "properties": {"kind": {"const": "sphere"}, "radius": {"type": "number", "default": 0.5}, "segments": {"type": "integer", "default": 48}, "rings": {"type": "integer", "default": 24}}, "required": ["kind"]},
+        {"type": "object", "properties": {"kind": {"const": "cylinder"}, "radius": {"type": "number", "default": 0.5}, "height": {"type": "number", "default": 1.0}, "segments": {"type": "integer", "default": 48}, "capped": {"type": "boolean", "default": true}}, "required": ["kind"]}
+    ], "description": "Primitive shape; sizes in metres"})
+}
+
+fn placement(mut extra: Vec<(&'static str, Value)>, required: &[&str]) -> Value {
+    let mut props = vec![
+        ("id", key("Id for the new node; allocated when absent")),
+        ("name", string("Name")),
+        ("parent", key("Parent node; root level when absent")),
+        ("index", index("Position among the siblings; last when absent")),
+        ("transform", trs()),
+    ];
+    props.append(&mut extra);
+    obj(props, required)
+}
+
+fn patch_node(what: Value) -> Value {
+    obj(vec![("id", key("Node")), ("values", describe(what, "Only the fields to change"))], &["id", "values"])
+}
+
+fn patch(what: Value) -> Value {
+    obj(vec![("values", describe(what, "Only the fields to change"))], &["values"])
+}
+
+fn schema(name: &str) -> Value {
+    match name {
+        "scene.add_group" => placement(vec![], &[]),
+        "scene.add_part" => placement(
+            vec![("mesh", key("Shared mesh key")), ("material", opt(key("Material key")))],
+            &["mesh"],
+        ),
+        "scene.add_primitive" => placement(
+            vec![
+                ("primitive", primitive_schema()),
+                ("mesh_key", key("Key for the new mesh; allocated when absent")),
+                ("material", opt(key("Material key"))),
+            ],
+            &["primitive"],
+        ),
+        "scene.add_light" => placement(vec![("light", describe(light_schema(), "Light settings"))], &[]),
+        "scene.add_cutaway" => placement(vec![("cutaway", cutaway_schema())], &[]),
+        "scene.remove" => obj(vec![("ids", keys("Nodes to remove with their descendants"))], &["ids"]),
+        "scene.rename" => obj(vec![("id", key("Node")), ("name", string("New name"))], &["id", "name"]),
+        "scene.set_transform" => obj(vec![("id", key("Node")), ("transform", trs())], &["id", "transform"]),
+        "scene.set_visible" => obj(vec![("ids", keys("Nodes")), ("visible", boolean("Visibility"))], &["ids", "visible"]),
+        "scene.set_locked" => obj(vec![("ids", keys("Nodes")), ("locked", boolean("Lock"))], &["ids", "locked"]),
+        "scene.set_ray_visibility" => obj(
+            vec![("ids", keys("Nodes")), ("rays", describe(block::<RayVisibility>(), "Ray types that see the nodes"))],
+            &["ids", "rays"],
+        ),
+        "scene.set_part_colour" => obj(
+            vec![("ids", keys("Nodes")), ("colour", opt(rgb("Per-part colour, null clears")))],
+            &["ids"],
+        ),
+        "scene.set_metadata" => obj(
+            vec![("id", key("Node")), ("key", string("Field name")), ("value", opt(string("Value, null deletes")))],
+            &["id", "key"],
+        ),
+        "scene.set_pivot" => obj(vec![("id", key("Node")), ("pivot", opt(triple("Local pivot, null clears")))], &["id"]),
+        "scene.set_light" => patch_node(light_schema()),
+        "scene.set_cutaway" => patch_node(cutaway_schema()),
+        "scene.reparent" => obj(
+            vec![
+                ("ids", keys("Nodes to move")),
+                ("parent", opt(key("New parent; null for root level"))),
+                ("index", index("Position among the new siblings")),
+                ("keep_world", json!({"type": "boolean", "default": true, "description": "Keep the world placement"})),
+            ],
+            &["ids"],
+        ),
+        "scene.duplicate" => obj(
+            vec![("ids", keys("Nodes to copy")), ("new_ids", keys("Ids for the copies in pre-order; allocated when empty"))],
+            &["ids"],
+        ),
+        "scene.import" => obj(
+            vec![
+                ("parent", opt(key("Where imported roots go"))),
+                (
+                    "payload",
+                    obj(
+                        vec![
+                            ("meshes", json!({"type": "array", "items": obj(vec![("key", key("Payload mesh key")), ("mesh", mesh_schema())], &["key", "mesh"])})),
+                            ("materials", json!({"type": "array", "items": obj(vec![("key", key("Payload material key")), ("material", material_schema())], &["key", "material"])})),
+                            ("textures", json!({"type": "array", "items": obj(vec![("key", key("Payload texture key")), ("texture", texture_schema())], &["key", "texture"])})),
+                            ("nodes", json!({"type": "array", "description": "Parent-first; node.parent names an earlier payload node or is null", "items": {"type": "object", "properties": {"id": {"type": "integer"}, "node": {"type": "object"}}, "required": ["id", "node"]}})),
+                        ],
+                        &[],
+                    ),
+                ),
+            ],
+            &["payload"],
+        ),
+        "mesh.add" => obj(vec![("key", key("Key; allocated when absent")), ("mesh", mesh_schema())], &["mesh"]),
+        "mesh.remove" => obj(vec![("key", key("Mesh"))], &["key"]),
+        "material.create" => obj(vec![("key", key("Key; allocated when absent")), ("material", material_schema())], &[]),
+        "material.set_params" => obj(
+            vec![("key", key("Material")), ("values", describe(block::<SurfaceParams>(), "Only the parameters to change"))],
+            &["key", "values"],
+        ),
+        "material.set_type" => obj(vec![("key", key("Material")), ("type_id", string("Catalogue type id"))], &["key", "type_id"]),
+        "material.assign" => obj(
+            vec![("ids", keys("Nodes; every part beneath is assigned")), ("material", opt(key("Material; null for default")))],
+            &["ids"],
+        ),
+        "material.rename" => obj(vec![("key", key("Material")), ("name", string("New name"))], &["key", "name"]),
+        "material.remove" => obj(vec![("key", key("Material"))], &["key"]),
+        "texture.add" => obj(
+            vec![
+                ("key", key("Key; allocated when absent")),
+                ("texture", texture_schema()),
+                ("material", opt(key("Material that should use it"))),
+            ],
+            &["texture"],
+        ),
+        "texture.remove" => obj(vec![("key", key("Texture"))], &["key"]),
+        "camera.add" => obj(
+            vec![
+                ("camera", camera_schema()),
+                ("index", index("Position in the list")),
+                ("activate", boolean("Make it the active camera")),
+            ],
+            &[],
+        ),
+        "camera.set" => obj(
+            vec![("index", index("Camera index")), ("values", describe(camera_schema(), "Only the fields to change"))],
+            &["index", "values"],
+        ),
+        "camera.set_active" | "camera.remove" => obj(vec![("index", index("Camera index"))], &["index"]),
+        "environment.set" => patch(environment_schema()),
+        "ground.set" => patch(block::<Ground>()),
+        "image.set_style" => patch(image_schema()),
+        "render.set_settings" => patch(block::<RenderSettings>()),
+        "units.set_display" => obj(
+            vec![("unit", str_enum(&["unspecified", "mm", "cm", "m", "in", "ft"], "Display unit"))],
+            &["unit"],
+        ),
+        "document.set_info" => patch(block::<DocumentInfo>()),
+        _ => obj(vec![], &[]),
+    }
+}

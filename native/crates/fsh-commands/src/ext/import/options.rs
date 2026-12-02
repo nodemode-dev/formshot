@@ -48,7 +48,10 @@ pub(crate) struct ImportArgs {
     pub cad_quality: Option<CadQuality>,
     pub frame: Option<bool>,
     pub name: Option<String>,
+    pub geometry: Map<String, Value>,
 }
+
+const GEOMETRY_KEYS: &[&str] = &["options", "units", "up_axis", "stand_on_floor", "center", "merge", "cad_quality"];
 
 fn unit(s: &str) -> Result<Option<LengthUnit>> {
     if s == "auto" {
@@ -106,7 +109,16 @@ impl ImportArgs {
             cad_quality,
             frame,
             name: get_str(args, "name").filter(|n| !n.is_empty()).map(str::to_string),
+            geometry: GEOMETRY_KEYS
+                .iter()
+                .filter_map(|k| args.get(*k).filter(|v| !v.is_null()).map(|v| ((*k).to_string(), v.clone())))
+                .collect(),
         })
+    }
+
+    /// The options that shape the geometry, as kept in `source.options`; `None` when every one is the default.
+    pub(crate) fn geometry_json(&self) -> Option<String> {
+        (!self.geometry.is_empty()).then(|| Value::Object(self.geometry.clone()).to_string())
     }
 
     /// The options as the reply reports them.

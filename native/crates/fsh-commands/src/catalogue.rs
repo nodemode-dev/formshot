@@ -34,7 +34,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("file.new", Full, true, false, "Start a new document, empty or from a template (empty-studio, product-white, studio-light, studio-dark, spheres, turntable, daylight, sample)."),
     cmd("file.open", Full, true, false, "Open a .fshot project, or a model file as a new document."),
     cmd("file.save", Nothing, false, false, "Save the document as .fshot to path, or to its own path."),
-    cmd("file.import", Full, true, false, "Import a model (glb, gltf, obj, stl, ply) with clean-up as one undoable step; units, up_axis, stand_on_floor, center, merge and cad_quality are optional."),
+    cmd("file.import", Full, true, false, "Import a model (glb, gltf, obj, stl, ply) with clean-up as one undoable step; units, up_axis, stand_on_floor, center, merge and cad_quality are optional, and every node made carries source.path and source.node metadata."),
     cmd("file.close", Full, true, false, "Close the document, leaving an empty one, and stop rendering."),
     cmd("file.export_image", Nothing, false, false, "Write the latest progressive frame to png, hdr or exr."),
     cmd("file.export_model", Nothing, false, false, "Write the visible document as a binary glTF (.glb)."),

@@ -13,6 +13,7 @@ mod jobs;
 mod options;
 mod probe;
 mod run;
+mod source;
 
 use options::ImportArgs;
 

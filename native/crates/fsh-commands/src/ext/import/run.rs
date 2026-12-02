@@ -1,4 +1,5 @@
 use super::options::ImportArgs;
+use super::source;
 use crate::engine::{frame_values, has_parts, title_from, Engine, State};
 use crate::error::Result;
 use fsh_core::{DocKey, NodeId};
@@ -19,10 +20,18 @@ pub(crate) fn prepare(path: &Path, a: &ImportArgs, doc: &Document, watch: &Watch
     watch.set(Stage::Reading, 0.0);
     let mut raw = fsh_io::read_model(path, watch)?;
     let report = fsh_io::clean(&mut raw, &a.clean, watch)?;
+    let roots = raw.nodes.iter().filter(|n| n.parent.is_none()).count();
     let mut cmd = fsh_io::to_import_command(&raw, doc, &a.place, watch)?;
-    if a.merge {
-        merge_under_group(&mut cmd, &raw.name);
+    let mut whole = Vec::new();
+    if let Command::Import(imp) = &cmd {
+        if a.place.wrap_in_group && roots > 1 {
+            whole.extend(imp.payload.nodes.first().map(|n| n.id));
+        }
     }
+    if a.merge {
+        whole.extend(merge_under_group(&mut cmd, &raw.name));
+    }
+    source::annotate(&mut cmd, path, &whole, a.geometry_json().as_deref());
     Ok(Prepared { path: path.to_path_buf(), cmd, report })
 }
 
@@ -36,18 +45,19 @@ fn payload_max_key(p: &ImportPayload) -> u64 {
 
 /// Makes one group hold everything the import adds (a group named after the file when the file has no single
 /// top group).
-fn merge_under_group(cmd: &mut Command, name: &str) {
-    let Command::Import(imp) = cmd else { return };
+fn merge_under_group(cmd: &mut Command, name: &str) -> Option<NodeId> {
+    let Command::Import(imp) = cmd else { return None };
     let p = &mut imp.payload;
     let tops: Vec<usize> = p.nodes.iter().enumerate().filter(|(_, n)| n.node.parent.is_none()).map(|(i, _)| i).collect();
     if tops.is_empty() || (tops.len() == 1 && matches!(p.nodes[tops[0]].node.kind, NodeKind::Group)) {
-        return;
+        return None;
     }
     let id = NodeId::from_raw(payload_max_key(p) + 1);
     for &t in &tops {
         p.nodes[t].node.parent = Some(id);
     }
     p.nodes.insert(0, ImportNode { id, node: Node::new(name, NodeKind::Group) });
+    Some(id)
 }
 
 pub(crate) fn report_json(report: &CleanReport) -> Value {

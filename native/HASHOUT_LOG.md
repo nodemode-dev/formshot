@@ -28,7 +28,7 @@ native/
   crates/fsh-materials/src/lobes.rs       EON diffuse, fuzz
   crates/fsh-materials/src/tables.rs      directional-albedo tables built at first use, warm_up
   crates/fsh-materials/src/bsdf.rs        Bsdf, BsdfSample, LobeFlags, ShadingFrame
-  crates/fsh-materials/src/program.rs     Program, Instr, Op (24 opcodes), Field (22), NEED_* bits, encode, encode_f32, decode, check, disassemble
+  crates/fsh-materials/src/program.rs     Program, Instr, Op (25 opcodes with 24 Label), Field (22), NEED_* bits, encode, encode_f32, decode, check, disassemble
   crates/fsh-materials/src/interp.rs      HitContext, Shaded, Program::evaluate, fold (the pure-op evaluator the compiler shares)
   crates/fsh-materials/src/texture.rs     ColourSpace, srgb8_table, TextureSet, TextureImage, TextureLevel, Texels, TextureSampler, NoTextures
   crates/fsh-materials/src/sample.rs      mip builder, impl TextureSampler for TextureSet, wrap_index

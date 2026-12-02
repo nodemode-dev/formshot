@@ -2,7 +2,7 @@
 
 This page describes how a FormShot material is stored, how texture slots and node graphs become a small program, and how that program is meant to run in both path tracers. It is the reference for anyone changing a material type, adding a node kind or an opcode, or porting the interpreter. Everything is in scene-linear ACEScg, metres and radians unless a field says otherwise. The code is in `native/crates/fsh-scene` (types, slots, graphs, the compiler, the preview bake) and `native/crates/fsh-materials` (the program, the interpreter, texture pixels, procedurals); the rationale is in [`native/HASHOUT_LOG.md`](../native/HASHOUT_LOG.md) under fsh-materials and fsh-scene.
 
-**State in this tree.** Types, slots, graphs, the compiler, the interpreter, the ten procedurals (in Rust and in WGSL), the preview bake and every command below exist and ran. Neither path tracer evaluates material programs yet: both still shade every material from its constant parameters, so slots and graphs show in the window's Material preview mode (through baked maps) but not in rendered pictures. The texture loader that hands decoded images to the samplers is not in the tree either, so the preview bake samples every image as its fallback. `procedural.wgsl` exists but the GPU kernel does not include it yet.
+**State in this tree.** Types, slots, graphs, labels, the compiler, the interpreter, the ten procedurals, thin film and dispersion, the texture loader and every command below exist and ran. Both path tracers run material programs at every hit: the CPU through `Program::evaluate` with the engine's loaded textures, the GPU through `program.wgsl` with the same textures packed into its `tables` buffer, agreeing with the CPU within the parity tolerance on software drivers ([`GPU-ENGINE.md`](GPU-ENGINE.md)). The window's own WebGPU engine receives the same textures but has not drawn a picture anywhere yet. One gap remains: `material.preview_maps` still bakes with no images, so the window's Material preview mode shows image slots and labels as their fallbacks.
 
 ## One surface model, eighteen types
 
@@ -124,6 +124,7 @@ Evaluation: registers start at zero; each instruction writes `dst`; then each ou
 | 21 | NormalMap | world normal from the tangent-space colour a.xyz: n = 2c - 1, xy times b.x, y negated when flags bit 0, in the frame (T, B, N) |
 | 22 | Bump | normal a bent by the heights b = (h, h_u, h_v) in metres (Mikkelsen 2010 surface gradient) |
 | 23 | Proc | dst = procedural(kind = flags, output = b, args); consts[a] = n, then n argument register numbers |
+| 24 | Label | a = object position (w footprint), consts[b..b+12] = origin, right / width, up / height, normal / half depth, c = object normal; d = a.xyz - origin, `u = dot(d, right) + 0.5`, `v = dot(d, up) + 0.5`, `w = dot(d, normal)`, footprint `a.w max(abs(right), abs(up))`; mask 1 when u and v are in 0..1, w in -1..1 and (flags bit 0 clear, or the object normal faces the label's normal), else 0; dst = (u, v, footprint, mask) |
 
 Fields: 0 base_weight, 1 base_color, 2 base_metalness, 3 base_diffuse_roughness, 4 specular_weight, 5 specular_color, 6 specular_roughness, 7 specular_ior, 8 specular_anisotropy, 9 transmission_weight, 10 transmission_color, 11 coat_weight, 12 coat_color, 13 coat_roughness, 14 coat_ior, 15 fuzz_weight, 16 fuzz_color, 17 fuzz_roughness, 18 emission (scene units), 19 opacity, 20 normal, 21 displacement (metres along the normal, stored, not applied per hit).
 
@@ -156,7 +157,15 @@ The snapshot lists the textures programs sample as `RenderTexture {key, path, co
 - **Trilinear.** `lod = log2(max(footprint_uv w0, footprint_uv h0, 1e-8))` clamped to the levels, a linear blend of the two bilinear lookups.
 - **Colour spaces.** After filtering, srgb and linear multiply rgb by the linear-sRGB-to-ACEScg matrix; acescg and data stay as they are.
 
-Images the engine is to decode: PNG (8 and 16 bit), JPEG, Radiance HDR and OpenEXR. Imports embed such files in the project (see [`FILE-FORMAT.md`](FILE-FORMAT.md)); the window uploads chosen images through `POST /api/textures`.
+Details the definition fixes: mips of 8-bit sRGB rgb are `round(srgb_encode(mean of the decoded values) 255)`; other 8-bit channels take the exact integer mean `(a + b + c + d + 2) / 4`; float levels the plain mean; trilinear blends only when the fraction is above 0; a non-finite uv returns the fallback. Float storage is always linear: 16-bit PNGs become floats, decoded through the sRGB curve when the colour space is srgb; HDR and EXR values are stored as read with NaN and infinities set to 0.
+
+**Decoding.** Every image goes through fsh-io's `decode_image`: PNG (8 and 16 bit, every colour type), JPEG (baseline and progressive, through zune-jpeg; greyscale, YCbCr, RGB, CMYK and YCCK; at most 16384 pixels a side; EXIF orientation ignored), Radiance HDR, and OpenEXR (single-part scanline files with NONE, RLE, ZIPS, ZIP, PIZ or PXR24 compression and HALF, FLOAT or UINT channels; tiled, deep, multi-part, B44 and DWA files are refused). The engine, the window's engine and the checks share this one decoder.
+
+**Loading.** The engine (`fsh_commands::textures`) loads each `RenderTexture` once per path, colour space, file length and modification time; `fshot:` members come from the project, other paths from disk (relative to the document's folder). A missing or undecodable image becomes `None` and its slots sample their fallbacks; the reason is in the command reply's warnings and in `render.status.textures {count, loaded, missing, warnings}`, and the render goes on. The set is handed to the renderer when the list, the folder or a file's size or time changed, at the next refresh or `render.start`; that restarts the picture. Imports embed their images in the project (see [`FILE-FORMAT.md`](FILE-FORMAT.md)); the window uploads chosen images through `POST /api/textures`, and a texture chosen that way stays referenced by its path.
+
+**Footprints.** Both tracers carry a ray cone (Ray Tracing Gems, chapter 20) from the camera: the footprint at a hit is the cone's width over `max(abs(cos), 0.05)`, and after a bounce the spread grows by 2 for a diffuse lobe, `2 r^2` for a glossy one of roughness r, and nothing for a delta lobe. Light samples on textured emitters use footprint 0.
+
+**The hit context.** Object position and normal through the instance's inverse; uv sets with one entry per vertex, as stored, up to four; dP/du and dP/dv from uv set 0 (an orthonormal frame around the shading normal when the mapping is missing or degenerate); the mesh tangent made orthogonal to the shading normal, its sign flipped on mirrored instances. The GPU builds the same context; its `atan2` and `acos` are polynomials so projections do not depend on the driver.
 
 ## Procedural patterns
 
@@ -177,6 +186,35 @@ Images the engine is to decode: PNG (8 and 16 bit), JPEG, Radiance HDR and OpenE
 
 **Anti-aliasing.** Each kind fades detail finer than the pixel footprint to its mean, by `aa(r) = 1 - smoothstep(0.5, 1, r)` with r the footprint over the feature length: noise octaves fade to 0 (value 0.5), checker and wave to 0.5, voronoi distances to their measured means (euclidean F1 0.4801 at randomness 0 and 0.5205 at 1, for example), flakes to density and an unbent normal, wood rings to 1/4, marble veins to 0.1309. Averaged over a plane, the preset colours are the same near and far (wood 0.400 near, 0.399 at 4 m).
 
+## Labels
+
+A label is an image projected onto the part wearing the material, like a printed decal: `material.labels` lists them, in order, in the part's object space.
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `name` | an id unique in the material (ids are max + 1), a display name |
+| `texture`, `colour_space` | the image (a document texture) and its colour space (else the texture's hint, else srgb) |
+| `origin`, `normal`, `up` | the label's centre, the direction it faces and its up direction, in metres in object space |
+| `size` | width and height in metres |
+| `rotation` | radians about the normal, counter-clockwise seen from the front |
+| `depth` | how far through the part the projection reaches, in metres |
+| `opacity` | 0 to 1 |
+| `two_sided` | also print where the surface faces away from the label (a one-sided label prints only on faces turned towards it) |
+| `visible` | hidden labels cost nothing |
+| `roughness`, `metalness` | optional: what the printed area's roughness and metalness become |
+
+The frame is right = up x normal (so the image reads unmirrored from the front), rotated about the normal. Labels compile after slots and graph, in list order: each visible label with an image is a `Label` op on the object position and object normal, a `Tex` with clamp wrap, trilinear filter and a transparent fallback (a missing image prints nothing), then `a = alpha * mask * opacity`, `base_color = lerp(base_color, label colour, a)` and, when set, `specular_roughness` and `base_metalness` lerped the same way. Later labels print over earlier ones. A material whose labels are all hidden or without images stays a constant program.
+
+Commands (undoable, merged while a value is dragged): `material.label_add {key, label, index?, path?, colour_space?}` (with `path` the texture is added in the same step; answers the new id), `material.label_set {key, id, label, path?}`, `material.label_remove {key, id}`, `material.label_move {key, id, index}`. Partial labels with unknown fields are refused. `texture.remove` leaves a label without its image. In the window the Labels section of the Material page lists them, edits sizes in millimetres and rotation in degrees, and places a label with Place on Surface (click a point on the part).
+
+## Thin film and dispersion
+
+These two OpenPBR features are per material and constant (programs, textures and labels never change them); both tracers apply them identically.
+
+**Thin film** (`thin_film_weight`, `thin_film_thickness` in micrometres 0 to 10, `thin_film_ior`): a film on the base, below the coat, following Belcour and Barla's Airy reflectance (ACM TOG 36(4), 2017) with three interference orders and their spectral sensitivity fits, unpolarised, converted to ACEScg so that a flat reflectance stays grey, clamped to 0..1. Below 0.03 um the film fades out. Over a dielectric base the reflectance is `lerp(F, Airy, weight)` per channel and transmission is 1 - F, so a thin wall with specular_ior 1 and a film is a soap bubble; over a metal F82 blends with the conductor Airy, the metal's n and k approximated from base and specular colour (Gulbrandsen, JCGT 3(4), 2014). The anodised titanium and pearl paint presets of the library use it.
+
+**Dispersion** (`transmission_dispersion_scale`, `transmission_dispersion_abbe_number`): Abbe number V_d = abbe / scale and a Cauchy law through `specular_ior` at the d line. The tracers are RGB, so each path picks one hero channel c from sampler dimension 5 at its first dispersive, transmissive, not thin-walled hit, uses that channel's ior (`n_c = n_d + (n_d - 1) k D_c` with D = (-0.0062823046, 0.5049531, 1.9850688) um^-2 for ACEScg R, G, B, whose representative wavelengths are 588.2, 542.2 and 452.6 nm), and weights its first transmission by 3 on that channel and 0 on the others. A program-driven ior is shifted the same way. A prism therefore shows three images, blue far from red and green. Not done: dispersion within a channel, on thin walls, in shadows (shadows through glass stay opaque).
+
 ## Preview maps for the window
 
 `material.preview_maps {key, size}` (16 to 512, default 128) evaluates a material's program over a 1 m square in the object XY plane facing +Z (pixel (x, y) at uv `((x + 0.5) / size, 1 - (y + 0.5) / size)`, footprint 1 / size) and returns four base64 PNGs: base colour (sRGB-encoded from ACEScg), roughness and metalness (linear grey) and the normal (tangent space, `0.5 + 0.5 n`, OpenGL convention), plus flat `values` and a `constant` flag. The window's Material preview mode samples these by mesh uv0 (see [`VIEWPORT.md`](VIEWPORT.md)), so uv-mapped materials agree in placement with the tracers; projected and procedural materials are approximated by the square.
@@ -196,4 +234,4 @@ Images the engine is to decode: PNG (8 and 16 bit), JPEG, Radiance HDR and OpenE
 | `material.program {key}` | read-only | the compiled program with a disassembly |
 | `material.preview_maps {key, size}` | read-only | the baked preview maps |
 
-There is no command that returns one material's full JSON yet; the window's Material page and graph editor read it from the project snapshot (`GET /api/engine/snapshot`).
+Labels add `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move` (document, undoable) and `material.labels {key}` (read-only: each label with its image path and size in pixels). There is no command that returns one material's full JSON yet; the window's Material page and graph editor read it from the project snapshot (`GET /api/engine/snapshot`).

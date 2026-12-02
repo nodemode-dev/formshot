@@ -26,7 +26,57 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         read_only: false,
         schema: retessellate_schema,
     },
+    ExtCommand {
+        name: "cad.parts",
+        description: "Parts imported from STEP or IGES files, with their kept source, original path, quality, unit and up axis; nodes limits the answer to the parts under those nodes.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: parts_schema,
+    },
 ];
+
+fn parts_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {"nodes": {"type": "array", "items": {"type": ["string", "integer"]}, "description": "Parts or groups to look under; every part when absent"}},
+        "required": []
+    })
+}
+
+fn parts(st: &State, args: &Value) -> Result<Value> {
+    use crate::error::EngineError;
+    use fsh_core::NodeId;
+    use fsh_scene::NodeKind;
+    let doc = st.editor.document();
+    let scope: Option<std::collections::BTreeSet<NodeId>> = match args.get("nodes") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(a)) => {
+            let mut set = std::collections::BTreeSet::new();
+            for v in a {
+                let id = crate::util::key_of(v).map(NodeId::new).ok_or_else(|| EngineError::args(format!("nodes holds {v}, which is not a node id")))?;
+                doc.get_node(id)?;
+                set.extend(doc.subtree(id));
+            }
+            Some(set)
+        }
+        Some(_) => return Err(EngineError::args("nodes must be a list of node ids")),
+    };
+    let list: Vec<Value> = doc
+        .nodes()
+        .iter()
+        .filter(|(id, n)| matches!(n.kind, NodeKind::Part { .. }) && scope.as_ref().is_none_or(|s| s.contains(id)))
+        .filter_map(|(id, n)| {
+            let source = n.metadata.get("source.cad")?;
+            let meta = |k: &str| n.metadata.get(k).cloned();
+            Some(json!({
+                "id": id.raw().to_string(), "name": n.name, "source": source, "path": meta("source.path"),
+                "quality": meta("cad.quality"), "unit": meta("cad.unit"), "up": meta("cad.up"),
+            }))
+        })
+        .collect();
+    Ok(json!({"parts": list}))
+}
 
 fn quality_schema() -> Value {
     json!({
@@ -61,6 +111,7 @@ pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     match name {
         "cad.status" => Some(Ok(native::status(get_bool(args, "probe").unwrap_or(false)))),
         "scene.retessellate" => Some(native::retessellate(engine, st, args)),
+        "cad.parts" => Some(parts(st, args)),
         _ => None,
     }
 }

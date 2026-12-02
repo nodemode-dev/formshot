@@ -1,6 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
 
 use fsh_core::{Rgb, Vec3};
 use fsh_materials::SurfaceInputs;
@@ -8,6 +7,7 @@ use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, RenderCamera, Ren
 use rayon::prelude::*;
 
 use crate::camera::CameraModel;
+use crate::clock::{default_clock, Clock};
 use crate::denoise::denoise_with;
 use crate::develop::{develop, Image};
 use crate::env::{EnvImage, EnvMap};
@@ -115,6 +115,7 @@ pub struct Renderer {
     film: Framebuffer,
     exec: Exec,
     execution: Execution,
+    clock: Clock,
     stats: Stats,
 }
 
@@ -215,6 +216,7 @@ impl Renderer {
             height,
             exec,
             execution,
+            clock: default_clock(),
             stats: Stats::default(),
         })
     }
@@ -294,6 +296,11 @@ impl Renderer {
     /// Execution in force.
     pub fn execution(&self) -> Execution {
         self.execution
+    }
+
+    /// Replaces the clock used for timings (a wasm32 host passes one backed by `performance.now()`).
+    pub fn set_clock(&mut self, clock: Clock) {
+        self.clock = clock;
     }
 
     /// Worker count asked for (0 means the core count, 1 when inline).
@@ -380,7 +387,7 @@ impl Renderer {
 
     /// Adds `samples` samples to every pixel over 16 x 16 tiles; tiles not started when `cancel` is set are skipped.
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
-        let start = Instant::now();
+        let start = (self.clock)();
         let (w, h) = (self.width as usize, self.height as usize);
         let tiles_x = self.film.tiles_x();
         let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings);
@@ -433,7 +440,7 @@ impl Renderer {
                 pixels.chunks_mut(TILE * TILE).enumerate().map(|(ti, tile)| kernel(ti, tile)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
             }
         });
-        let seconds = start.elapsed().as_secs_f64();
+        let seconds = ((self.clock)() - start).max(0.0);
         self.stats.rays += rays;
         self.stats.seconds += seconds;
         self.stats.passes += 1;

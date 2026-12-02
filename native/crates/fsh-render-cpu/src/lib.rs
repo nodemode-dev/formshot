@@ -1,6 +1,7 @@
 //! FormShot CPU path tracer, the specification engine: tiles on rayon, next-event estimation with MIS, environment importance sampling, procedural sky and studio, analytic lamps, shadow-catcher ground, thin lens, progressive framebuffer, develop and an a-trous denoiser.
 
 mod camera;
+mod clock;
 mod denoise;
 mod develop;
 mod env;
@@ -13,6 +14,7 @@ mod renderer;
 mod sky;
 
 pub use camera::PixelFilter;
+pub use clock::{default_clock, Clock};
 pub use denoise::{denoise, denoise_with};
 pub use develop::{aces_fitted, agx, develop, display, pbr_neutral, Image};
 pub use env::EnvImage;

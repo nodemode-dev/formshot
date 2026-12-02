@@ -1,0 +1,36 @@
+---
+name: gpu-tracer
+description: "Changes formshot's GPU path tracer, fsh-render-gpu on wgpu 30: the WGSL megakernel and its 21 modules, the bind groups and struct layouts shared with layout.rs, the software BVH and hardware ray-query traversals, refusals, the driver (bands, time budget, scale, adaptive, readback), and the device choice and CPU fallback ladder in fsh-commands. Load for any change to how the GPU makes a picture, to its buffers or shaders, or to which device renders."
+---
+
+# GPU Tracer
+
+## Purpose
+
+Own `native/crates/fsh-render-gpu` and the GPU side of `fsh-commands` (`gpu.rs`, `device.rs`). The GPU picture must match the CPU picture: same sampler, draw order, BSDF and tables, so the paths are the same sample for sample. Hands back a change with a measured parity number against the CPU.
+
+## Preconditions
+
+State now: the megakernel renders everything the CPU path renders, with parity within 0.00006 mean absolute difference on four scenes; ray queries are refined to give the software path's hits. It has run only on software drivers: lavapipe Vulkan (with ray queries), SwiftShader Vulkan, llvmpipe OpenGL and SwiftShader WebGPU in headless Chromium. Metal, Direct3D 12 and real GPUs are untested; the full kernel does not compile in software WebGPU (out of memory). Read `docs/GPU-ENGINE.md` and `native/HASHOUT_LOG.md` § fsh-render-gpu first.
+
+## Procedure
+
+1. A change to sampling, lights, materials or the integrator lands on the CPU first (`sub-skills/cpu-tracer/SUB-SKILL.md`), then is ported in the same order of operations, using `fsh_render_cpu::spec` (draw order, tables) as the authority.
+2. Layouts: change a struct in `src/layout.rs` and `src/shaders/bindings.wgsl` together; the `validate` feature compares them member by member. Never add a storage binding (8 per stage is the WebGPU default): pack data into `tables` or a uniform. Never use `arrayLength()` for counts.
+3. WGSL: add every new file to `shaders::SOURCES`; include through `trace.wgsl`, not a traversal file, so the hardware variant still assembles. Keep one call site per heavy routine (trace, occlusion, BSDF build, BSDF sample) per loop iteration. Never write infinity, NaN or the largest float as a constant expression; use `f32_inf()` and the NaN-safe helpers in `math.wgsl`.
+4. Materials stay data: a material edit must never change an override constant or compile a kernel.
+5. Refusals: a scene the GPU cannot hold or would draw differently gets a `Refusals` entry (Limit or Feature) with a plain message, so the engine sends it to the CPU with that note.
+6. Develop on software drivers: `VK_ICD_FILENAMES=<lvp_icd json> formshot-engine devices`, then `render sample out.png --device gpu` and `bench`. `RendererOptions::shader_dir` loads WGSL from a folder without rebuilding.
+7. Rationale, measurements and what did not run go to `native/HASHOUT_LOG.md` § fsh-render-gpu.
+
+## Gate
+
+Done when `cargo check -p fsh-render-gpu` passes natively and for `wasm32-unknown-unknown`, naga validation (feature `validate`) passes for the software and hardware kernels, and `formshot-engine bench` (or a parity program outside the repo) shows the GPU within 0.005 mean absolute difference of the CPU on lavapipe and on llvmpipe GL. New WGSL is also compiled once in headless Chromium when the change touches the window's engine.
+
+## Hands back
+
+The parity numbers per scene and device, timings, and which drivers did not run.
+
+## Owned resources
+
+None bundled. Related: `sub-skills/cpu-tracer/SUB-SKILL.md`, `sub-skills/materials/SUB-SKILL.md`, `sub-skills/viewport/SUB-SKILL.md`, `sub-skills/verification/SUB-SKILL.md`.

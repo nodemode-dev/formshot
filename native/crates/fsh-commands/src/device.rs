@@ -58,6 +58,10 @@ pub(crate) trait PreviewRenderer: Send {
     fn inputs(&self) -> Option<(Arc<RenderSnapshot>, Option<EnvImage>)> {
         None
     }
+    /// The texture pixels this renderer was last given, for the same CPU fallback.
+    fn fallback_textures(&self) -> Option<fsh_scene::fsh_materials::TextureSet> {
+        None
+    }
 }
 
 /// What a region-level update cleared.

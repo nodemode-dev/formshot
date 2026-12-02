@@ -152,7 +152,7 @@ mod native {
             return Err(refused_note(id, &why));
         }
         let backend = r.context().report().backend.clone();
-        Ok(Box::new(GpuPreview { r, id: id.to_string(), backend, snapshot, camera: None, style: None, env, stop: None, region: None }))
+        Ok(Box::new(GpuPreview { r, id: id.to_string(), backend, snapshot, camera: None, style: None, env, stop: None, region: None, textures: None }))
     }
 
     struct GpuPreview {
@@ -165,6 +165,7 @@ mod native {
         env: Option<EnvImage>,
         stop: Option<(&'static str, String)>,
         region: Option<[f32; 4]>,
+        textures: Option<TextureSet>,
     }
 
     fn render_error(e: GpuError) -> EngineError {
@@ -255,6 +256,7 @@ mod native {
         }
 
         fn set_textures(&mut self, textures: Option<TextureSet>) {
+            self.textures = textures.clone();
             if self.stop.as_ref().is_some_and(|(code, _)| *code == FAILED) {
                 return;
             }
@@ -322,6 +324,10 @@ mod native {
                 s.image = st;
             }
             Some((Arc::new(s), self.env.clone()))
+        }
+
+        fn fallback_textures(&self) -> Option<TextureSet> {
+            self.textures.clone()
         }
     }
 }

@@ -276,8 +276,12 @@ fn fall_back(shared: &Shared, g: &mut Slot, e: EngineError) -> bool {
     let Some(r) = g.as_deref() else { return false };
     let id = r.device().to_string();
     let inputs = r.inputs();
+    let textures = r.fallback_textures();
     let note = device::failure_note(&id, &e, &mut lock(&shared.failed));
-    let cpu = inputs.and_then(|(snap, env)| device::cpu(snap, env, shared.threads).ok());
+    let mut cpu = inputs.and_then(|(snap, env)| device::cpu(snap, env, shared.threads).ok());
+    if let Some(c) = cpu.as_mut().filter(|_| textures.is_some()) {
+        c.set_textures(textures);
+    }
     let ok = cpu.is_some();
     *lock(&shared.note) = Some(note);
     if ok {

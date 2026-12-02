@@ -7,6 +7,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("sampler.wgsl", include_str!("shaders/sampler.wgsl")),
     ("plumbing.wgsl", include_str!("shaders/plumbing.wgsl")),
     ("traverse_sw.wgsl", include_str!("shaders/traverse_sw.wgsl")),
+    ("math.wgsl", include_str!("shaders/math.wgsl")),
+    ("bsdf_tables.wgsl", include_str!("shaders/bsdf_tables.wgsl")),
+    ("bsdf.wgsl", include_str!("shaders/bsdf.wgsl")),
+    ("camera.wgsl", include_str!("shaders/camera.wgsl")),
 ];
 
 /// Entry modules: each assembles into one compute shader with entry point `main`.

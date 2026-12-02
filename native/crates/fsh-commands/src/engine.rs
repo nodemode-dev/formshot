@@ -92,6 +92,7 @@ struct State {
     path: Option<PathBuf>,
     kept: Project,
     revision: u64,
+    content: u64,
     view: View,
     threads: usize,
     env_cache: Option<(String, EnvImage)>,
@@ -272,6 +273,7 @@ impl Engine {
                 path: None,
                 kept: Project::default(),
                 revision: 1,
+                content: 1,
                 view: View::default(),
                 threads: opts.threads,
                 env_cache: None,
@@ -347,6 +349,9 @@ impl Engine {
 
     fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
         st.revision += 1;
+        if !camera_only {
+            st.content += 1;
+        }
         st.last_reset = "none";
         st.last_region = None;
         let warnings = self.refresh_render(st, out.level, camera_only);
@@ -546,6 +551,7 @@ impl Engine {
             j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
         }
         st.revision += 1;
+        st.content += 1;
         st.png_cache = None;
         st.renderer_env = None;
         let mut w = Vec::new();
@@ -579,7 +585,9 @@ impl Engine {
             "app.catalogue" => Ok(catalogue_value()),
             "scene.summary" => {
                 let path = st.path.as_ref().map(|p| p.to_string_lossy().into_owned());
-                Ok(summary(&st.editor, &DocInfo { path: path.as_deref(), revision: st.revision }))
+                let mut v = summary(&st.editor, &DocInfo { path: path.as_deref(), revision: st.revision });
+                v["content_revision"] = json!(st.content);
+                Ok(v)
             }
             "selection.set" => {
                 let ids: Vec<NodeId> = match args.get("ids") {
@@ -739,6 +747,16 @@ impl Engine {
                 let bytes = fsh_io::write_glb(&raw)?;
                 write_file(&path, &bytes)?;
                 Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "meshes": raw.meshes.len(), "nodes": raw.nodes.len(), "bytes": bytes.len()}))
+            }
+            "file.snapshot" => {
+                let project = Project {
+                    document: st.editor.document().clone(),
+                    textures: st.kept.textures.clone(),
+                    preview_png: None,
+                    preserved: st.kept.preserved.clone(),
+                };
+                let bytes = fsh_format::save_bytes(&project, &SaveOptions::default())?;
+                Ok(json!({"ok": true, "change": "none", "fshot_b64": base64(&bytes), "bytes": bytes.len(), "revision": st.revision, "content_revision": st.content}))
             }
             "render.start" => self.render_start(st, args),
             "render.status" => {

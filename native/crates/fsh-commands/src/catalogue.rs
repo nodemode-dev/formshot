@@ -21,7 +21,7 @@ use ChangeLevel::{Display, Full, None as Nothing};
 pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("app.version", Nothing, false, true, "Engine, format and catalogue versions."),
     cmd("app.catalogue", Nothing, false, true, "This catalogue, as JSON."),
-    cmd("scene.summary", Nothing, false, true, "The document tree with ids as decimal strings, cameras, environment, ground, image style, render settings, selection, history and the dirty flag."),
+    cmd("scene.summary", Nothing, false, true, "The document tree with ids as decimal strings, cameras, environment, ground, image style, render settings, selection, history and the dirty flag; content_revision moves on every document change except camera moves."),
     cmd("selection.set", Nothing, false, false, "Select nodes (replace, add, toggle or remove); ids as numbers or decimal strings."),
     cmd("selection.clear", Nothing, false, false, "Clear the selection."),
     cmd("history.undo", Full, true, false, "Undo the last step."),
@@ -38,6 +38,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("file.close", Full, true, false, "Close the document, leaving an empty one, and stop rendering."),
     cmd("file.export_image", Nothing, false, false, "Write the latest progressive frame to png, hdr or exr."),
     cmd("file.export_model", Nothing, false, false, "Write the visible document as a binary glTF (.glb)."),
+    cmd("file.snapshot", Nothing, false, true, "The whole current document as .fshot bytes in fshot_b64 (embedded textures included, no preview picture); the path, history and dirty flag are untouched. The window's engine loads it to mirror the service exactly."),
     cmd("render.start", Nothing, false, false, "Start progressive rendering in the background (preview size and sample target optional)."),
     cmd("render.status", Nothing, false, true, "State, samples done, target and size of the background render."),
     cmd("render.frame", Nothing, false, true, "The latest developed frame as png_base64, optionally denoised."),

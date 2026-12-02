@@ -7,7 +7,7 @@ use fsh_core::{DocKey, MaterialKey, MeshKey, NodeId};
 use fsh_io::Watch;
 use fsh_scene::{
     ChangeLevel, Command, Document, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture, Mesh,
-    Node, NodeKind, Outcome,
+    Node, NodeKind, Outcome, SelectMode,
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -209,7 +209,27 @@ fn replace_mesh(st: &mut State, d: NodeId, mesh: &ImportMesh, outs: &mut Vec<Out
     exec(st, Command::Import(Import { parent: old.parent, payload }), outs)?;
     let new_id = outs.last().and_then(|o| o.created.first().copied()).map(NodeId::from_raw).unwrap_or(nid);
     dispatch(st, "scene.reparent", json!({"ids": [new_id.raw()], "parent": old.parent.map(|p| p.raw()), "index": index, "keep_world": false}), outs)?;
+    let cutaways: Vec<(NodeId, Vec<u64>)> = st
+        .editor
+        .document()
+        .nodes()
+        .iter()
+        .filter_map(|(id, n)| match &n.kind {
+            NodeKind::Cutaway { cutaway } if cutaway.targets.contains(&d) => {
+                Some((*id, cutaway.targets.iter().map(|t| if *t == d { new_id.raw() } else { t.raw() }).collect()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (c, targets) in cutaways {
+        dispatch(st, "scene.set_cutaway", json!({"id": c.raw(), "values": {"targets": targets}}), outs)?;
+    }
+    let selected = st.editor.selection().nodes().contains(&d);
     dispatch(st, "scene.remove", json!({"ids": [d.raw()]}), outs)?;
+    if selected {
+        let (sel, doc) = st.editor.selection_mut();
+        sel.select(doc, &[new_id], SelectMode::Add);
+    }
     if st.editor.document().parts_using_mesh(old_mesh).is_empty() {
         dispatch(st, "mesh.remove", json!({"key": old_mesh.raw()}), outs)?;
     }

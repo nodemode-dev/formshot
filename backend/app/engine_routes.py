@@ -67,6 +67,37 @@ async def dispatch(call: Call, response: Response):
     return result
 
 
+import base64  # noqa: E402
+import binascii  # noqa: E402
+import struct  # noqa: E402
+
+MESH_FLAG_UV0 = 1
+MESH_FLAG_TANGENTS = 2
+MESH_SECTIONS = (("uv0_b64", MESH_FLAG_UV0, 8), ("tangents_b64", MESH_FLAG_TANGENTS, 16))
+
+
+def mesh_block(reply) -> bytes:
+    data = mesh_bytes(reply)
+    vertices = struct.unpack_from("<I", data, 8)[0]
+    flags, extra = 0, []
+    for field, flag, stride in MESH_SECTIONS:
+        raw = reply.get(field)
+        if not raw:
+            continue
+        try:
+            section = base64.b64decode(raw, validate=True)
+        except (binascii.Error, ValueError, TypeError):
+            raise EngineError(f"The engine answered scene.mesh_data with {field} that is not base64", 502) from None
+        if len(section) != vertices * stride:
+            raise EngineError(f"The engine answered scene.mesh_data with {field} of the wrong size", 502)
+        flags |= flag
+        extra.append(section)
+    if not flags:
+        return data
+    version = struct.unpack_from("<I", data, 4)[0] | (flags << 16)
+    return data[:4] + struct.pack("<I", version) + data[8:] + b"".join(extra)
+
+
 @router.get("/api/engine/mesh/{key}")
 async def mesh(key: str, request: Request) -> Response:
     window_key.held_or_ticket(request)
@@ -74,7 +105,7 @@ async def mesh(key: str, request: Request) -> Response:
         raise HTTPException(400, "A mesh key is a decimal number from scene.meshes")
     reply = await run("scene.mesh_data", {"key": key})
     try:
-        data = mesh_bytes(reply)
+        data = mesh_block(reply)
     except EngineError as error:
         raise HTTPException(error.status, str(error)) from None
     return Response(content=data, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})

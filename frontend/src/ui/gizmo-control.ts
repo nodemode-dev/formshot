@@ -19,6 +19,7 @@ export class GizmoControl {
   private pending: { id: string; transform: unknown }[] | null = null;
   private pumpQueued = false;
   private grouped = false;
+  private started = false;
   private baseWorlds = new Map<string, Mat4>();
   private readonly fns = new Set<() => void>();
 
@@ -86,15 +87,19 @@ export class GizmoControl {
     if (!f || !h || !this.gizmo.begin(f, h, p.x, p.y)) return;
     this.raster.hold(true);
     this.baseWorlds = new Map(this.raster.instances.map((i) => [i.node, i.world]));
-    this.grouped = this.gizmo.targets().length > 1 && this.ws.canRun(BEGIN_GROUP) && this.ws.canRun(END_GROUP);
-    if (this.grouped) this.enqueue(() => this.quiet(BEGIN_GROUP, {}));
-    if (this.ws.canRun(INTERACTION)) this.enqueue(() => this.quiet(INTERACTION, { active: true }));
+    this.started = false;
     this.overlay.invalidate();
   }
 
   move(p: Point, m: Mods): void {
     const f = this.frame();
     if (!f || !this.gizmo.move(f, p.x, p.y, m)) return;
+    if (!this.started) {
+      this.started = true;
+      this.grouped = this.gizmo.targets().length > 1 && this.ws.canRun(BEGIN_GROUP) && this.ws.canRun(END_GROUP);
+      if (this.grouped) this.enqueue(() => this.quiet(BEGIN_GROUP, {}));
+      if (this.ws.canRun(INTERACTION)) this.enqueue(() => this.quiet(INTERACTION, { active: true }));
+    }
     for (const tg of this.gizmo.targets()) {
       const delta = this.gizmo.deltaFor(tg.id);
       if (!delta) continue;
@@ -110,6 +115,12 @@ export class GizmoControl {
 
   end(): void {
     if (!this.gizmo.dragging) return;
+    if (!this.started) {
+      this.gizmo.end();
+      this.raster.hold(false);
+      this.overlay.invalidate();
+      return;
+    }
     this.pending = this.gizmo.commands();
     this.gizmo.end();
     this.flush(true);

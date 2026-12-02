@@ -19,6 +19,7 @@ PNG = b"\x89PNG\r\n\x1a\n"
 FRAME_KEYS = ("png_base64", "png", "image")
 MESH_MAGIC = b"FSHM"
 MESH_VERSION = 1
+JOURNAL_FOLDER = "sessions"
 TAIL = 20
 
 
@@ -38,6 +39,10 @@ def timeout() -> float:
         return max(1.0, float(raw)) if raw else 120.0
     except ValueError:
         return 120.0
+
+
+def journal_dir() -> Path:
+    return config.data_dir() / JOURNAL_FOLDER
 
 
 def candidates() -> list[Path]:
@@ -116,7 +121,7 @@ class Process:
         self.lines = queue.Queue()
         self.tail = []
         try:
-            proc = subprocess.Popen([self.path, "dispatch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            proc = subprocess.Popen([self.path, "dispatch", "--journal", str(journal_dir())], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     text=True, encoding="utf-8", errors="replace", bufsize=1, cwd=str(config.data_dir()))
         except OSError as error:
             raise EngineUnavailable(f"The engine program {self.path} could not start: {error.strerror or error}") from None

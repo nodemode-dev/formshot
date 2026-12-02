@@ -1,0 +1,286 @@
+# frontend HASHOUT_LOG
+
+Living log for the window side, _v0.1.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+
+## Org-navi-map
+
+```text
+frontend/
+  index.html                    the frame: every slot with a fixed id, pre-paint theme, accent, layout, dock and motion script
+  public/splash.html            the desktop splash window's page, copied into dist/ by vite build
+  vite.config.ts                host false, dev 5300 and preview 5301 strictPort, /api proxied to 127.0.0.1:8300 with ws
+  package.json, package-lock.json  version 0.2.0, the family's pinned set, no icon libraries, no three.js
+  public/formshot-logo.svg      hand-drawn mark (hexagon with lens), the favicon
+  src/main.ts                   boot order: window key, language, shell, modules, translator, reveal, events
+  src/version.ts                VERSION, a version site
+  src/modules.ts                the fixed list of entry modules
+  src/styles/tokens.css         tokens, spacing, radii, type, motion, layout tokens, the single z-index scale
+  src/styles/base.css           fonts, reset, boot visibility, the app grid, shared controls, dialog and toast
+  src/shell/dom.ts              patchList, setText, swapMedia, delayedIndicator, reveal, byId, setAttr, setPressed
+  src/shell/window-key.ts       window key fetch patch (X-Formshot-Window-Key)
+  src/shell/api.ts              fetch helpers, cmd bus, health, catalogue, dispatch, ApiError
+  src/shell/events.ts           SSE client with tickets
+  src/shell/icons.ts            52 hand-authored currentColor icons, IconName
+  src/shell/themes.ts           themes, accent, intensity, motion
+  src/shell/toast.ts, dialog.ts toast and dialog, confirmDialog
+  src/shell/brand.ts            names and the inline mark
+  src/shell/registry.ts         commands, menus, panels, inspector pages, settings pages, topbar buttons
+  src/shell/app-shell.ts        slots, ModuleContext, mounting, panel hosts, layout, data-cmd, the shortcut listener
+  src/i18n/                     translator, langs, strings.json, locales/<code>.json, modules/<namespace>/
+  src/dock/                     the shared agent dock 2.2.1, byte for byte from FormVis, never edited
+  src/shell/dock-adapter.ts     the dock's entry and FormShot's DockAdapter
+  src/shell/chat-pane.ts        the Chat pane with its small Markdown streamer
+  src/styles/dock-tokens.css    FormShot tokens onto --dock-*, Chat and Outside agents page styles
+  src/shell/home.ts             the Home overlay and its commands
+  src/shell/project-library.ts  client of /api/projects*, /api/project-templates, /api/project-library*
+  src/styles/home.css           Home styles
+  src/shell/menu.ts             PopupMenu, MenuBar, ContextMenus, menuCap
+  src/shell/native-menu.ts      the macOS system menu through @tauri-apps/api/menu
+  src/shell/menus.ts            FormShot's menus and the not-yet-built items
+  src/shell/topbar.ts           top bar entry: buttons, document name, native menus
+  src/styles/menu.css, topbar.css
+  src/shell/settings.ts         the Preferences window entry
+  src/shell/settings-pages.ts   the settings table, storage, row renderers, custom blocks
+  src/styles/settings.css
+  src/ui/workspace.ts           the workspace entry
+  src/ui/context.ts             Workspace object, frameLater, coalesce
+  src/ui/viewport.ts            centre panel: frame box, engine frames, islands, navigation
+  src/ui/library.ts             left panel: search, shelves, categories, empty state
+  src/ui/inspector.ts           inspector rail and pages
+  src/ui/pages/*.ts             page helpers, Scene tree, Camera, Environment and Image tables
+  src/ui/params.ts, number-field.ts  table-driven parameter rows and the scrub field
+  src/ui/statusbar.ts, glyphs.ts
+  src/engine/types.ts, client.ts, render.ts, camera-nav.ts  engine client, render loop, orbit maths (no DOM)
+  src/shell/commands.ts, command-palette.ts  app-level commands and the palette
+  src/styles/workspace.css
+```
+
+## Contents
+
+- [The frame and the shell](#the-frame-and-the-shell)
+- [The agent dock](#the-agent-dock)
+- [Home](#home)
+- [Menus and the top bar](#menus-and-the-top-bar)
+- [Preferences](#preferences)
+- [The workspace](#the-workspace)
+- [Engine commands the window sends](#engine-commands-the-window-sends)
+- [The splash](#the-splash)
+- [Translations](#translations)
+- [Seams pass](#seams-pass)
+
+## The frame and the shell
+
+### index.html, src/shell/app-shell.ts · static slots, one owner each
+- refers-to: index.html :: slots, pre-paint script; src/shell/app-shell.ts :: mount, registerPanel, layout
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Slots are static markup in `index.html`, not created by script, so first paint already has the final frame; the app stays hidden (`shell-pending`) until the modules mount, then is revealed once. Library, viewport and status accept only shell-created panel hosts (`registerPanel`); top bar zones, rail, inspector page, dock and Home have one owner each, so two modules never write into one container. Widths and the dock size are CSS variables on `<html>` read by the grid; collapsing a region swaps a variable. The inspector rail stays visible when the page is closed. The pre-paint script duplicates the theme table from `themes.ts` (family pattern): keep both in step.
+
+### src/shell/app-shell.ts, src/styles/tokens.css · shortcuts and stacking
+- refers-to: src/shell/app-shell.ts :: shortcut listener; src/styles/tokens.css :: --z-*
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The single shortcut listener runs in the bubble phase, so the shared dock (which stops keys at its roots) needs no `keeps()` hook. The z-index scale was reordered from the family's so `#overlay-root` (menus, dialogs) sits above the Home overlay without extra Home layers.
+
+### src/i18n/ · module tables
+- refers-to: src/i18n/index.ts :: t; src/i18n/langs.ts; src/i18n/modules/<namespace>/
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The family's English-keyed translator, extended with `t(english, vars)` and module tables under `src/i18n/modules/<namespace>/<code>.json` found by `import.meta.glob`, so no two modules edit one file. 25 language files beside English were first written as English placeholders, then 23 of them were translated (see Translations); `es-MX` and `fr-CA` are `{}` (variants hold only differences). The module tables of dock, home, menu, settings and workspace were generated from each module's `strings.json` by short scripts kept outside the repository, since they are identical placeholder data. A string already in another namespace's table is not repeated.
+
+### (shell) · verification
+- refers-to: src/main.ts :: (boot)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+With an empty module list: `npx tsc --noEmit` passed, `vite build` succeeded, the dev server served on 5300, headless Chrome loaded and revealed the page (`body.app-ready`) and the screenshot showed the empty frame with brand and version.
+
+## The agent dock
+
+### src/dock/ · the shared dock 2.2.1 from FormVis
+- refers-to: src/dock/** :: (module); src/dock/MANIFEST.json
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+All five family docks (formsurface, formvis, formsculpt, formdeck, formfabric) carry MANIFEST.json 2.2.1 with identical hashes. Taken from FormVis (the app that writes the manifest, per CONTRACT.md) with `cp -p`; `diff -r` against FormVis was empty at copy time and again at the end, and every SHA-256 in MANIFEST.json matched. Nothing in `src/dock/` is edited: fix type errors in the adapter, never in the dock.
+
+### src/shell/dock-adapter.ts · FormShot's adapter
+- refers-to: src/shell/dock-adapter.ts :: mount, DockAdapter, keys, errors, consent; src/styles/dock-tokens.css
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Placement `own` with storage key `formshot.agentDock` (the key `index.html` pre-reads), sizes min 140, default 280, 70% high and min 320, default 440, 60% wide, matching the clamps in `index.html` and `tokens.css`. `isDockChord` is the combo the registry binds to `view.dock`, so rebinding it moves the dock's chord; `passKey` lets `edit.palette`, `app.settings`, `app.shortcuts`, `agent.claude`, `agent.chat` and `view.terminal` out to the shell. The adapter's `t` fills `{app}`, `{noun}`, `{example}` and `{start}` before lookup, so translators get whole FormShot sentences. Errors: status 0 or 502 to 504 is `unreachable`, 403 `refused`, 424 `notInstalled`, 404 "Unknown command", 404 "Not Found" or 405 `oldEngine`, 409 `busy`. A contract below 2.2.0 shrinks the tabs to chat, shell and claude. Consent requests come from `consent.asked`, are withdrawn on `consent.withdrawn` and `consent.answered`, and are recovered from `GET /api/agent/consent` on subscribe, `hello` and `resync`. On `terminal.opened` the adapter calls `dock.sync()`. Commands: `view.dock` (Mod+J), `view.terminal`, `view.newTerminal`, `agent.claude` (Shift+Mod+J, robot head button), `agent.chat` (Alt+Mod+J, speech bubble button), `agent.codex`, `agent.cursor`, `agent.antigravity`, `agent.guide`, `agent.outside`; settings page `dock.agents` ("Outside agents", order 70) chooses ask, allowed or blocked.
+
+### src/shell/chat-pane.ts · the Chat pane
+- refers-to: src/shell/chat-pane.ts :: ChatPane
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+FormSurface's pane over `chat.*` commands and events, with its small Markdown streamer inlined because FormShot has no shared markdown module. On the Chat tab a line goes to `chat.send`; on other tabs it goes to Claude Code as a prompt. The window context sent with each request is `workspace.state` turned into "FormShot window: open project <title>".
+
+### src/shell/dock-adapter.ts · contract gaps
+- refers-to: src/shell/dock-adapter.ts :: tabs, firstRun, storedChoice
+- kind: stub
+- logged: v0.2.0 · 2026-12-02
+Clause 14: `tabs()` is static, shrunk only for an old engine; the service gives no cheap "PTY available here" answer, and `firstRun()` is not given, so the guide may show on first open. Clause 15: the stored choice is not sealed, so `changedOutside` is always false. `keyHeaders` is not given (febase's patched `fetch` adds the key). FormSurface's window relay on `/api/live` for `target: "window"` is not opened by anyone yet. Type check with the strict flags passed over dock.ts, dock-adapter.ts and chat-pane.ts; nothing has run in a browser with a real terminal, Claude Code tab, Chat turn or consent prompt.
+
+## Home
+
+### src/shell/home.ts · the Home overlay
+- refers-to: src/shell/home.ts :: mount, templates, card menu; src/shell/project-library.ts :: registerLibraryCommands
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Mirrors FormDeck's and FormSurface's Home: resizable side nav (Start, Recent, Templates, Trash with counts, Open project, Agents, Back to Workspace, Local only, Preferences), greeting with Open and New project, the drop hero, one row of recents, template grid with category chips and search, Recent and Templates pages, Trash with Restore, Delete permanently and Empty Trash, and a card menu (Open, Rename, Duplicate, Pin, Hide or Show on Start, Move to Trash) with multi-select and Undo in the toast. FormShot's four templates (Empty studio, Product on white, Dark studio, Turntable) are defined in home.ts with a hand-drawn preview each, so the grid is complete at first paint; each maps to the first service id listed (`empty-studio|empty`, `product-white|studio-light`, `studio-dark|dark-studio`, `turntable`), else the project is created without one and the FormShot id travels in `workspace.load`. A dropped `.fshot` becomes a new library project (create, PUT file) and a model becomes a project with the model stored; both then go through `workspace.load`, because the browser cannot give a path. Layout stays still: a skeleton card holds the recent row, previews are 16:9 boxes, names have fixed heights, thumbnails change with `swapMedia`. The card menu is Home's own glass menu in `#overlay-root` because its rows depend on the selection. Escape is handled on the Home root. Commands: `app.home`, `file.new` (Mod+N), `file.open` (Mod+O), `file.recent`, `home.templates`, `home.trash`, `home.importModel`, and the palette-hidden library seam `library.projects`, `library.create`, `library.saveInfo`, `library.saveThumb`, `library.saveFile`, `library.storeMesh`, `library.urls`. Events emitted: `ui.home.shown`, `hidden`, `opened`, `created`, `trashed`; listened: `ui.workspace.loaded`, `closed`, `saved`, `resync`. Hand-authored icons `cloudOff` and `pin` live in home.ts for febase to adopt. Type-checked; not run in a browser or against the service.
+
+## Menus and the top bar
+
+### src/shell/topbar.ts · the top-right buttons
+- refers-to: src/shell/topbar.ts :: mount; src/shell/registry.ts :: registerTopbarButton
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Follows FormSurface, the closest sibling in shell structure. In `#fsh-topbar-end`, by order: palette (10, `edit.palette`), terminal (20, `view.terminal`, pressed while the dock is open), Claude Code (30, robot head), Chat (40, speech bubble), settings (50, sliders), a separator, then Render (100, primary, becoming Stop with `render.stop` while that is enabled), then the version label. A button whose command is missing or disabled is drawn disabled. No caption buttons: the main window keeps native decorations on Linux and Windows and macOS uses the overlay title bar. The document name sits in `#fsh-topbar-start` with an accent dot while dirty, re-read 120 ms after registry changes, and sets the window title.
+
+### src/shell/menu.ts · menu placement and the more-below hint
+- refers-to: src/shell/menu.ts :: PopupMenu, MenuBar, ContextMenus, menuCap, openUnder, openAt, openBeside
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Bar menus open under their button and never above the bar; height is capped at 75% of the window and never past its bottom less 4 px. Point menus floor at the bar, keep the pointer-corner flip and the same cap; submenus use the root's floor and cap. RTL mirrors alignment, chevrons and arrow keys. The hint fades the bottom rows (`min(88px, 40%)` to `min(22px, 10%)`) with a 56 by 12 pill 6 px above the bottom, 160 ms out and 490 ms back, `--fsh-menu-more` registered with `@property`, both switched off under reduced motion. Rows are rebuilt only while the menu is closed; while open, labels, keys, checks and enabled states are patched in place. Entries whose command is not registered are disabled rows with a fallback label and the tooltip "Not built yet: this arrives in a later FormShot version"; the moment a module registers the id the row becomes the real command.
+
+### src/shell/native-menu.ts · the macOS system menu
+- refers-to: src/shell/native-menu.ts :: wantsNativeMenus, MENUS_IN_WINDOW_KEY, accelerator
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+FormSurface's system menu through `@tauri-apps/api/menu`, ported to the registry. Used on macOS desktop unless `formshot.menusInWindow` is `'1'` (the same test as the pre-paint script). Rebuilt only when the menu signature changes; enabled and checked states refresh 150 ms after input or registry changes. App menu: About (Copyright 2026 NodeAgentc, Inc. Apache-2.0), Settings, Services, Hide, Hide Others, Show All, Quit. Undo, redo, cut, copy, paste and select all route to the `text_edit` Tauri command while a text field has focus. If building fails, the in-window bar shows.
+
+### src/shell/menus.ts · command ids reserved for later
+- refers-to: src/shell/menus.ts :: menus, notYet
+- kind: stub
+- logged: v0.2.0 · 2026-12-02
+Shown disabled until registered: `file.saveAs`, `file.importCad`, `file.exportScene`, `edit.duplicate`, `edit.delete`, `view.resetCamera`, `view.mode.render`, `view.mode.material`, `view.mode.solid`, `view.mode.wireframe`, `scene.addLight.area`, `.point`, `.spot`, `.sun`, `scene.addCamera`, `scene.environment`, `scene.studioPresets`, `scene.group`, `scene.snapshot`, `render.region`, `render.saveImage`, `render.turntable`, `render.queue`, `agent.connect`. femenu registers `menu.context`, `view.menusInWindow`, `file.exit`, `window.theme.<id>` for the 29 themes, `help.about`, `help.checkUpdates`, and the text-field `edit.cut`, `edit.copy`, `edit.paste`, `edit.selectAll` only when nobody else did.
+
+### (menus) · verification
+- refers-to: src/shell/menu.ts :: (module)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+`npx tsc --noEmit` clean at the time of the run. A harness outside the repo (/home/claude/scratch-femenu/harness, the repo's Vite, febase's shell plus this module and stub commands) in headless Chrome at four window sizes: every bar menu under the bar, capped, hint exactly when cut off; the Theme submenu capped with the hint behaving on End and Home; arrowing 28 rows never left the focused row inside the fade; a 40-row context menu flipped at the edges; RTL aligned and opened to the left; the top bar tooltips, Terminal pressed state, Render turning into Stop, and the document name and dot. Not run: the macOS system menu, `text_edit`, `check_for_update`, `file.exit` in Tauri, the 4x throttled first-frame check.
+
+## Preferences
+
+### src/shell/settings.ts, settings-pages.ts · one window, one table
+- refers-to: src/shell/settings.ts :: mount; src/shell/settings-pages.ts :: PAGES, SETTINGS
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+FormDeck, FormFabric and FormCAD share one Preferences dialog, and FormShot follows it with `fsh-settings-*` names: title, close, a floating rail of page tabs left of the window (fold state in `formshot.prefsRailCollapsed`), the wire from the active tab to the window edge, all pages stacked as cards with scroll-spy, rows label left and control right, not-ready items disabled with a reason, and "Reset All Preferences..." at the end of General. No search (none of the family dialogs has one). Pages: General (10), Interface (20), Workspace (30), Keyboard Shortcuts (40), Rendering (50), registered pages (default 100; Outside agents is 70), Agent Programs (75), About (990). Built once at mount and hidden; opening flips `hidden`, so nothing moves. Commands: `app.settings` (Mod+,), `app.shortcuts`, `settings.get`, `settings.set`; every change emits `ui.settings.changed`.
+
+### src/shell/settings-pages.ts · where each setting is stored
+- refers-to: src/shell/settings-pages.ts :: SETTINGS, read, write, remote load
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+`formshot.prefs` (localStorage JSON) holds homeAtLaunch, homeOnLastClose and updateAtStart (disabled), and caches the service keys so reads are synchronous. Service keys through `POST /api/settings`: autosave, author, render.device (cpu; gpu disabled "Coming in a later version"), render.samples (1 to 65536, default 128), render.viewportDenoise, codexBin, cursorBin, antigravityBin; the render object is always sent whole because the service replaces it. Shared family keys: theme, accent and intensity in `nodemode_ui_settings`. Others: `formshot.language`, `formshot.motion`, `formshot.shortcuts` (mirrored to the service key `keys`), `formshot.layout`, `formshot.agentDock`, `formshot.menusInWindow`; claudeBin, claudeFolder, claudeFirstMessage and externalEditor through `prefs.set`/`prefs.get`. A value written after a remote load began is not overwritten by it; a failed save toasts "Could not save the preference: ..." and keeps the local value. Nothing applies renderDevice, renderSamples or viewportDenoise yet. Four hand-authored icons (`interface`, `workspace`, `keyboard`, `fold`) live in `LOCAL_ICONS` for febase to adopt. Type-checked; not run in a browser.
+
+## The workspace
+
+### src/ui/workspace.ts, src/ui/viewport.ts · the window draws no scene pixels
+- refers-to: src/ui/viewport.ts :: frame box, swapMedia, islands, navigation; src/ui/context.ts :: frameLater, coalesce; src/engine/camera-nav.ts
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The viewport shows the engine's frames in an `<img>` swapped with `swapMedia`, in a frame box sized to the output aspect by a ResizeObserver (CSS variables, no shift). Solid, Wireframe and Material preview are listed disabled ("Arrives with the GPU viewport"). Navigation keeps a local pose and sends `camera.set` through `coalesce` (at most one request per animation frame, the newest pose wins), re-reading the pose from the summary only when not dragging. Focal length to field of view assumes a 24 mm sensor height. The screenshot downloads the last frame as a PNG; inside Tauri this may need the save dialog later.
+
+### src/engine/client.ts, render.ts · engine state and the render loop
+- refers-to: src/engine/client.ts :: state, dispatch, summary; src/engine/render.ts :: start, poll, frame, stop
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Engine states connecting, ready, unavailable and offline, with back-off from 2 s doubling to 30 s. Disabled is honest: a control whose command is missing from the catalogue, or whose engine is down, is disabled with the reason as its tooltip, and the viewport shows the service's 503 sentence verbatim. `render.start`, `render.stop` and pause are enabled from the loop's real state, so the top bar never reads Stop while the engine is missing. The preview starts with `{preview: true, width, height}` in device pixels of the frame box, never larger than the output; pause is `render.stop` and resume restarts accumulation. The engine is expected to restart accumulation itself after an edit of level region or full; the window only polls.
+
+### src/ui/library.ts, inspector.ts, pages · panels
+- refers-to: src/ui/library.ts :: shelves, categories; src/ui/inspector.ts :: pages; src/ui/pages/scene.ts; src/ui/params.ts
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Library: search, shelves (All, Favorites, Recent, In project, persisted in `formshot.library.shelf`), 12 categories at count 0 and the empty state "Materials arrive in 0.5.0", with a splitter calling `ctx.shell.setWidth('library')`. Inspector: seven pages mounted lazily once each and toggled by `hidden`, active page in `formshot.inspectorPage`; empty pages name their version (Material 0.5.0, Lighting 0.7.0, Snapshots 0.9.0). Scene page: a keyed tree with select, visibility, lock and rename. Camera, Environment and Image pages are parameter tables only, built by `params.ts` from `{label, command, field, kind, ...}`. Hand-authored icons in `src/ui/glyphs.ts` (`part`, `group`, `cutaway`, `shading`, `frame`, `screenshot`, `star`) for febase to adopt.
+
+### (workspace) · verification
+- refers-to: src/ui/workspace.ts :: (module)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+`npx tsc --noEmit` no errors with all five entry modules present; `vite build` built. Against the real service with no engine: chip, status bar and Scene note read "Engine not available" and the viewport showed the service sentence. Against a stand-in JSON-lines engine outside the repo, in headless Chrome: catalogue loaded, scene tree showed 4 nodes, the preview converged ("Settled · 128 samples") with frames shown, a drag changed the engine camera, a row click selected, the eye toggle hid the node and the render re-converged, ArrowUp on Focal length gave 51 mm and Mod+Z returned 50 mm, Mod+K opened the palette with engine commands. Not verified: the real engine, `workspace.load` from Home end to end, pan and wheel zoom by hand, the screenshot inside Tauri, light themes.
+
+## Engine commands the window sends
+
+### src/ui/*, src/shell/commands.ts · names and fields the engine must match
+- refers-to: src/shell/commands.ts :: run, undo, redo; src/ui/pages/*.ts :: CAMERA_TABLE, ENVIRONMENT_TABLE, IMAGE_TABLE, RENDER_TABLE
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+All through `POST /api/engine/dispatch {name, args}`: `scene.summary {}` (after load, after every mutating dispatch with an 80 ms debounce, on events); `camera.set` with `{position, target, up}` from navigation or one of `{focal_length_mm}`, `{f_number}`, `{focus_distance_m}`; `camera.frame {}` when present; `environment.set` with one of `{mode: "sky"|"color"}`, `{color: "#rrggbb"}` (display sRGB), `{rotation_deg}`, `{intensity}`; `image.set_style` with `{exposure_ev}` or `{tone_map: "agx"|"aces"|"neutral"|"standard"}`; `render.set_settings` with `{width}`, `{height}` or `{samples}`; `selection.set {ids}`; `node.set_visible`, `node.set_locked`, `node.rename`; `history.undo`, `history.redo` (falling back to `undo`/`redo` or `edit.undo`/`edit.redo`); `document.open {path}`, `document.new {path, title, template}`, `document.import {path, name}`, `document.save {}`, `document.close {}`. The summary is read tolerantly (`revision`, `document`, `nodes`, `selection`, `camera`, `environment`, `image`, `render`, `bounds`, `can_undo`, `can_redo`); ids are best sent as decimal strings, since u64 keys do not survive JSON numbers past 2^53. Replies may carry `change: none|display|region|full`, else the catalogue entry's level decides. Seam note: fsh-scene's own commands take `{index, values}` for `camera.set` and `{values}` for `environment.set` and `image.set_style`, with other field names (`focus_distance`, `exposure`), and use `scene.set_visible`, `scene.set_locked`, `scene.rename`; fsh-commands must map the window's shapes, or one side changes.
+
+## The splash
+
+### public/splash.html · the desktop splash page
+- refers-to: public/splash.html :: formshotSplashDone; ../src-tauri/src/reveal.rs :: show_main; ../src-tauri/tauri.conf.json :: windows[splash].url
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The family's splash (FormSculpt, FormSurface and FormFabric are the same file with their names): a 360 by 200 rounded dark card, the mark, "Starting FormShot" and the family gradient bar that eases to 92% over 2.6 s, then completes when the shell calls `window.formshotSplashDone()`. The mark is the FormShot logo inlined as SVG (the family points at `favicon.png`, which FormShot does not have), so the page needs no other file. Literal colours are the family's splash values: the page loads before the app's tokens exist. As in the family, the page lives in `frontend/public/splash.html`, so Vite serves it at `/splash.html` in development and copies it into `dist/` for `"url": "splash.html"` (moved there from `frontend/splash.html` by the seams pass, since `vite build` did not copy it from the root).
+
+## Translations
+
+### src/i18n/ · cs, hu, uk, tr
+- refers-to: src/i18n/locales/{cs,hu,uk,tr}.json; src/i18n/modules/{dock,home,menu,settings,workspace}/{cs,hu,uk,tr}.json
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+All six tables translated (locales 44, dock 131, home 115, menu 78, settings 111, workspace 132 keys). Menu, settings, dock and Home wording reused from formsurface and formdeck where the same English key exists (about 165 keys per language). "Chat" stays untranslated as a product name. Plural-bearing strings ("Move {n} projects...", "{n} parts") are written count-neutral, because a table has one value per key. 3D terms: cs render, vzorky, clonové číslo; hu renderelés, minták, tónusleképezés; uk рендер, семпли, тональне відображення; tr render, örnekler, ton eşleme. Unsure: cs "Cutaway", cs, uk and tr "Turntable", uk "Gem" and "Shelves", the theme names "Mono Ink" and "Rose Noir"; a native review of the long dock help texts is advisable. Checked by a throwaway script outside the repo: valid JSON, keys and order equal to English, placeholders and ellipses kept, no em dash.
+
+### src/i18n/ · es, pt-BR, fr, de
+- refers-to: src/i18n/locales/{es,pt-BR,fr,de}.json; src/i18n/modules/*/{es,pt-BR,fr,de}.json
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+24 files, 611 keys per language. Register: es tu, pt-BR você, fr vous, de du (the sibling de Home used Sie; changed to du to match dock and settings). "Agent Dock" is Panel de agentes, Painel de agentes, Panneau des agents, Agentenleiste. Viewport: es and fr "Vista 3D", pt-BR and de keep "Viewport". de writes "..." with a leading space as the sibling de tables do. Unsure: "Paint" (material category, as a noun), "Shelves", "Cutaway", "Settled", "It asked to {what}." (word order depends on how {what} is built), pt-BR "Accent" as Destaque. Checked by a read-only script: keys, order, placeholders, no em dash, indentation identical to the English table.
+
+### src/i18n/ · id, th, vi
+- refers-to: src/i18n/locales/{id,th,vi}.json; src/i18n/modules/*/{id,th,vi}.json
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+18 files, all six tables. Terms follow formsurface and formdeck where they exist (id Anda, Agen, Templat, Tempat Sampah; th เอเจนต์, เทมเพลต; vi Tác nhân, Mẫu, Thùng rác). Values left in English are product names, a few neutral words (OK, Menu, Status, ACES, AgX, PBR Neutral) and loanwords. Unsure: th "Samples" (แซมเปิล, Blender style, where siblings used ตัวอย่าง), vi Viewport (Khung nhìn), "It asked to {what}." (needs {what} to be a verb phrase), id "Tone map" and "f-number".
+
+### src/i18n/ · it, nl, da, fi
+- refers-to: src/i18n/locales/{it,nl,da,fi}.json; src/i18n/modules/*/{it,nl,da,fi}.json
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+24 files, all six tables, original indentation kept (1 space in locales, dock and settings; 2 in home, menu and workspace). Terms reused from formsurface, formdeck and formsculpt where they exist. it: Light object is Luce (theme Light is Chiaro), Turntable Piatto rotante. nl: Home (shell) and the Start page are both Start, as the family. da: Viewport kept. fi: Viewport Katseluikkuna, kept apart from View (Näkymä). Unsure: nl "Settled" (Uitgekristalliseerd, could be Voltooid), fi "Agent Dock" (Agenttitela).
+
+### src/i18n/ · nb, sv, ru, pl
+- refers-to: src/i18n/locales/{nb,sv,ru,pl}.json; src/i18n/modules/*/{nb,sv,ru,pl}.json
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+24 files, all six tables, validated for JSON, key set and order, placeholders, no em dash, ellipses and spaces. Terms reused from formsurface, formsculpt and formdeck. Values left in English on purpose: names, ACES, AgX, PBR Neutral, the Apache copyright line, and words that are the same in the target language. Unsure: nb and sv "Turntable", ru "Tone map" (Тональная компрессия) and "Look" (Стиль), pl "Viewport" (Widok 3D), "Settled", "Shelves", "sweep" in the template description.
+
+### src/i18n/ · zh-CN, zh-TW, ja, ko
+- refers-to: src/i18n/locales/{zh-CN,zh-TW,ja,ko}.json; src/i18n/modules/*/{zh-CN,zh-TW,ja,ko}.json
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+24 files, 611 keys per language; 197 strings reused from formsurface and formdeck. zh-CN 渲染, 材质, 采样, 色调映射, 视口; zh-TW 算繪 (Blender's zh-TW term), 取樣, 視埠; ja レンダリング, マテリアル, F値; ko 렌더, 머티리얼, F값. Unsure: "It asked to {what}." word order in ja, ko and zh; ko "Focus distance" (초점 거리(대상), kept apart from Focal length); zh-TW "Data folder" (資料目錄); "Shelves" and "Paint" translated literally; the sibling "Open project" meant "opened project" and is translated here as the action.
+
+## Seams pass
+
+### src/shell/commands.ts, src/ui/workspace.ts, src/engine/render.ts · Home and Preferences wiring
+- refers-to: src/shell/commands.ts :: preference, thumbnail, file.save, workspace.load, workspace.close; src/ui/workspace.ts :: render.options; src/engine/render.ts :: RenderLoop.options, begin
+- kind: decision
+- logged: v0.2.0 · 2026-12-02
+The workspace already emitted `ui.workspace.loaded`, `saved` and `closed`. Added: `workspace.load` keeps Home's `project` id (cleared by `workspace.close`); after `document.save`, Save scales the last preview frame to 480 px wide (WebP, PNG where the webview cannot encode WebP) and sends it to `library.saveThumb`, then emits `ui.workspace.saved {title, project}`. `library.saveFile` is not called: `document.save {}` writes `project.fshot` at the path Home gave (`<projects folder>/<id>/project.fshot`), which is the library's own file, and the window never holds the bytes. Home's `file` and `meshUrl` arguments stay unused for the same reason (the engine reads paths). Preferences are read through `settings.get` (`preference(key)`): a new document gets `render.set_settings {samples}` from `renderSamples` when it differs from the summary, and the preview's `render.start` carries `denoise` from `viewportDenoise` (`RenderLoop.options`); changing that preference restarts the preview. The engine side of `render.start {denoise}` is not defined in RUST_SEAMS yet: fsh-commands must accept or ignore it.
+
+### src/shell/home.ts · Home's two preferences
+- refers-to: src/shell/home.ts :: PREF_LAUNCH, PREF_CLOSE, pref, setPref
+- kind: decision
+- logged: v0.2.0 · 2026-12-02
+Home read and wrote its own localStorage keys (`formshot.autoShowHome`, `formshot.homeOnLastClose`), so its toggles and the Preferences window's `homeAtLaunch` and `homeOnLastClose` disagreed. `pref` now reads `settings.get` and `setPref` writes `settings.set` with those two ids (missing values count as on). Removed code:
+```ts
+const PREF_LAUNCH = 'formshot.autoShowHome';
+const PREF_CLOSE = 'formshot.homeOnLastClose';
+function pref(key: string): boolean {
+  try { return localStorage.getItem(key) !== 'false'; } catch { return true; }
+}
+function setPref(key: string, on: boolean): void {
+  try { localStorage.setItem(key, JSON.stringify(on)); } catch { return; }
+}
+```
+Home's template fallback (`service` ids on each template) stays: removing it touches the type, four entries and the lookup. The service now lists exactly Home's four ids, so the first id of each list matches.
+
+### src/ui/glyphs.ts, src/shell/settings-pages.ts, src/shell/home.ts · icons for the shared registry
+- refers-to: src/ui/glyphs.ts :: part, group, cutaway, shading, frame, screenshot, star; src/shell/settings-pages.ts :: LOCAL_ICONS; src/shell/home.ts :: cloudOff, pinIcon
+- kind: stub
+- logged: v0.2.0 · 2026-12-02
+Hand-drawn icons outside `src/shell/icons.ts`, left where they are and candidates for the shared icon module: the workspace's `part`, `group`, `cutaway`, `shading`, `frame`, `screenshot`, `star` (unused so far), the Preferences window's `interface`, `workspace`, `keyboard`, `fold`, and Home's `cloudOff` and `pin`.

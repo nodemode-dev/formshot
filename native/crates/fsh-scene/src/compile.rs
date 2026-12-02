@@ -93,6 +93,7 @@ fn reg_operands(op: Op) -> [bool; 3] {
             [true, false, false]
         }
         Op::Combine | Op::Lerp | Op::Clamp => [true; 3],
+        Op::Label => [true, false, true],
         Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Min | Op::Max | Op::Pow | Op::NormalMap | Op::Bump => {
             [true, true, false]
         }

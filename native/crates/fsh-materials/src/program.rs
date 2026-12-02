@@ -77,11 +77,17 @@ pub enum Op {
     Bump = 22,
     /// Procedural `flags`, output `b`, argument registers listed at `consts[a]`.
     Proc = 23,
+    /// Label projection of position `a` with object normal `c`, frame at `consts[b..b+12]`; `(u, v, footprint, mask)`;
+    /// flags bit 0: one-sided.
+    Label = 24,
 }
+
+/// `Label` flag: print only where the object normal faces the label's normal.
+pub const LABEL_ONE_SIDED: u8 = 1;
 
 impl Op {
     /// Every opcode in encoding order.
-    pub const ALL: [Op; 24] = [
+    pub const ALL: [Op; 25] = [
         Op::Nop,
         Op::Const,
         Op::Input,
@@ -106,6 +112,7 @@ impl Op {
         Op::NormalMap,
         Op::Bump,
         Op::Proc,
+        Op::Label,
     ];
 
     /// Opcode from its number.
@@ -140,6 +147,7 @@ impl Op {
             Op::NormalMap => "normalmap",
             Op::Bump => "bump",
             Op::Proc => "proc",
+            Op::Label => "label",
         }
     }
 }
@@ -520,6 +528,7 @@ impl Program {
                 Op::Ramp => reg(i.a) && i.b < k && i.b + 1 + 5 * self.consts[i.b as usize].max(0.0) as u32 <= k,
                 Op::Xform2 => reg(i.a) && i.b + 6 <= k,
                 Op::Tex => reg(i.a) && i.c + 4 <= k,
+                Op::Label => reg(i.a) && reg(i.c) && i.b + 12 <= k,
                 Op::TexBox => reg(i.a) && i.c + 11 <= k,
                 Op::Proc => {
                     i.a < k && {

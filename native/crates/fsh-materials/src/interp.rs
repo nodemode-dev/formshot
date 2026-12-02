@@ -1,6 +1,6 @@
 use crate::inputs::SurfaceInputs;
 use crate::procedural::{procedural, ProcKind};
-use crate::program::{input, Field, Filter, Instr, Op, Program, Wrap, MAX_UV_SETS, REGISTERS};
+use crate::program::{input, Field, Filter, Instr, Op, Program, Wrap, LABEL_ONE_SIDED, MAX_UV_SETS, REGISTERS};
 use crate::texture::TextureSampler;
 use fsh_core::color::ACESCG_LUMINANCE;
 use fsh_core::math::{smoothstep, INV_PI, TWO_PI};
@@ -149,6 +149,21 @@ fn project(a: V4, kind: u8) -> V4 {
     }
 }
 
+fn label(a: V4, c: V4, k: &[f32], flags: u8) -> V4 {
+    if k.len() < 12 {
+        return [0.0; 4];
+    }
+    let d = Vec3::new(a[0] - k[0], a[1] - k[1], a[2] - k[2]);
+    let (right, up, normal) = (Vec3::new(k[3], k[4], k[5]), Vec3::new(k[6], k[7], k[8]), Vec3::new(k[9], k[10], k[11]));
+    let u = d.dot(right) + 0.5;
+    let v = d.dot(up) + 0.5;
+    let w = d.dot(normal);
+    let fu = a[3] * right.length().max(up.length());
+    let inside = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) && (-1.0..=1.0).contains(&w);
+    let facing = flags & LABEL_ONE_SIDED == 0 || v3(c).dot(normal.try_normalize().unwrap_or(Vec3::ZERO)) > 0.0;
+    [u, v, fu, if inside && facing { 1.0 } else { 0.0 }]
+}
+
 /// Result of a pure instruction on known operand values, or `None` when the instruction depends on the hit.
 pub fn fold(i: &Instr, a: V4, b: V4, c: V4, consts: &[f32]) -> Option<V4> {
     Some(match i.op {
@@ -186,6 +201,7 @@ pub fn fold(i: &Instr, a: V4, b: V4, c: V4, consts: &[f32]) -> Option<V4> {
         Op::Ramp => ramp(a[0], consts, i.b, i.flags),
         Op::Xform2 => xform2(a, konst(consts, i.b, 6)),
         Op::Project => project(a, i.flags),
+        Op::Label => label(a, c, konst(consts, i.b, 12), i.flags),
         Op::Input | Op::Tex | Op::TexBox | Op::NormalMap | Op::Bump | Op::Proc => return None,
     })
 }

@@ -1,10 +1,8 @@
-import { api } from '../../shell/api';
 import type { Workspace } from '../context';
 import {
   deepMerge, parseMaterial, parseTextures, parseTypes, signature, uses,
   type MaterialDoc, type MaterialRow, type MaterialType, type Metal, type TextureInfo,
 } from './model';
-import { readStoredZip } from './zip';
 
 export const CMD = {
   types: 'material.types',
@@ -44,7 +42,6 @@ export class MaterialStore {
   private again = false;
   private timer: number | undefined;
   private typesFor: unknown = null;
-  private contentRevision = '';
   private rowsKey = '';
 
   constructor(private readonly ws: Workspace) {
@@ -171,9 +168,10 @@ export class MaterialStore {
     this.stale = false;
     const epoch = this.epoch;
     try {
-      const got = client.has(CMD.get) ? await this.readByCommand() : await this.readSnapshot();
-      if (got && epoch === this.epoch && this.holds === 0) this.apply(got.docs, got.textures);
-      else if (got) this.stale = true;
+      if (!client.has(CMD.get)) throw new Error(`The engine has no command ${CMD.get}`);
+      const got = await this.readByCommand();
+      if (epoch === this.epoch && this.holds === 0) this.apply(got.docs, got.textures);
+      else this.stale = true;
       if (this.error) { this.error = ''; this.emit(); }
     } catch (err) {
       this.error = err instanceof Error ? err.message : String(err);
@@ -191,32 +189,8 @@ export class MaterialStore {
       const raw = await this.ws.client.dispatch<Record<string, unknown>>(CMD.get, { key: Number(r.key) });
       const d = parseMaterial(r.key, raw);
       if (d) docs.set(r.key, d);
-      const tex = raw && typeof raw === 'object' ? (raw.textures_info ?? raw.texture_refs) : undefined;
-      for (const [k, v] of parseTextures(tex)) textures.set(k, v);
+      if (textures.size === 0) for (const [k, v] of parseTextures(raw?.textures)) textures.set(k, v);
     }
-    return { docs, textures };
-  }
-
-  private async readSnapshot(): Promise<{ docs: Map<string, MaterialDoc>; textures: Map<string, TextureInfo> } | null> {
-    const res = await fetch(api.url('/api/engine/snapshot'), { cache: 'no-store' });
-    if (!res.ok) throw new Error(`The material settings could not be read (${res.status})`);
-    const revision = res.headers.get('X-Formshot-Content-Revision') ?? '';
-    if (revision && revision === this.contentRevision && this.docs.size) return null;
-    const members = readStoredZip(await res.arrayBuffer(), (n) => n === 'scene.json' || /^materials\/\d+\.json$/.test(n));
-    const text = new TextDecoder();
-    const docs = new Map<string, MaterialDoc>();
-    let textures = new Map<string, TextureInfo>();
-    for (const m of members) {
-      const value: unknown = JSON.parse(text.decode(m.bytes));
-      if (m.name === 'scene.json') {
-        textures = parseTextures((value as Record<string, unknown> | null)?.textures);
-        continue;
-      }
-      const key = m.name.slice('materials/'.length, -'.json'.length);
-      const d = parseMaterial(key, value);
-      if (d) docs.set(key, d);
-    }
-    this.contentRevision = revision;
     return { docs, textures };
   }
 

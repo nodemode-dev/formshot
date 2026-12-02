@@ -25,7 +25,7 @@ interface Session { view: View; out: Point }
 
 const PREVIEW_SIZE = 96;
 const FOLLOW_DELAY_MS = 120;
-const QUIET = /^(scene\.(summary|meshes|mesh_data)|material\.(preview_maps|node_kinds|types|program)|render\.|view\.|camera\.|selection\.|app\.|file\.snapshot|history\.(barrier|begin_group|end_group))/;
+const QUIET = /^(scene\.(summary|meshes|mesh_data)|material\.(preview_maps|node_kinds|types|program|get|labels)|render\.|view\.|camera\.|selection\.|app\.|file\.snapshot|history\.(barrier|begin_group|end_group))/;
 const OUTSIDE_EVENTS = ['agent.activity', 'scene.changed', 'document.changed', 'history.changed', 'resync', 'hello'];
 
 export class GraphEditor implements NodeHost {

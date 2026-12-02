@@ -1,23 +1,12 @@
-import { api } from '../../shell/api';
 import type { Workspace } from '../context';
 import { emptyGraph, parseCatalogue, parseGraph, type Catalogue, type Graph } from './model';
-import { memberJson, zipMembers } from './zip';
 
 export interface TextureInfo { key: string; path: string; name: string }
 export interface MaterialData { graph: Graph; textures: TextureInfo[]; name: string }
 
 const READ_COMMAND = 'material.get';
-const SNAPSHOT_ROUTE = '/api/engine/snapshot';
-const SNAPSHOT_COMMAND = 'file.snapshot';
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
-
-function base64Bytes(s: string): Uint8Array {
-  const bin = atob(s);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
 
 export function baseName(path: string): string {
   const clean = path.replace(/^fshot:/, '');
@@ -40,7 +29,6 @@ function texturesOf(raw: unknown): TextureInfo[] {
 
 export class GraphSource {
   private kinds: Promise<Catalogue> | null = null;
-  private snapshotRoute = true;
 
   constructor(private readonly ws: Workspace) {}
 
@@ -53,16 +41,11 @@ export class GraphSource {
   }
 
   async read(material: string): Promise<MaterialData> {
-    if (this.ws.client.has(READ_COMMAND)) {
-      const o = obj(await this.ws.client.dispatch(READ_COMMAND, { key: material })) ?? {};
-      const m = obj(o.material) ?? o;
-      return { graph: m.graph ? parseGraph(m.graph) : emptyGraph(), textures: texturesOf(o.textures), name: typeof m.name === 'string' ? m.name : '' };
-    }
-    const members = zipMembers(await this.snapshot(), (n) => n === 'scene.json' || n === `materials/${material}.json`);
-    const scene = obj(memberJson(members, 'scene.json')) ?? {};
-    const m = obj(memberJson(members, `materials/${material}.json`));
+    if (!this.ws.client.has(READ_COMMAND)) throw new Error(`The engine has no command ${READ_COMMAND}`);
+    const o = obj(await this.ws.client.dispatch(READ_COMMAND, { key: material })) ?? {};
+    const m = obj(o.material);
     if (!m) throw new Error('missing material');
-    return { graph: m.graph ? parseGraph(m.graph) : emptyGraph(), textures: texturesOf(scene.textures), name: typeof m.name === 'string' ? m.name : '' };
+    return { graph: m.graph ? parseGraph(m.graph) : emptyGraph(), textures: texturesOf(o.textures), name: typeof m.name === 'string' ? m.name : '' };
   }
 
   async preview(material: string, size: number): Promise<string | null> {
@@ -70,17 +53,5 @@ export class GraphSource {
     const o = obj(await this.ws.client.dispatch('material.preview_maps', { key: material, size }));
     const png = obj(o?.maps)?.base_color;
     return typeof png === 'string' ? `data:image/png;base64,${png}` : null;
-  }
-
-  private async snapshot(): Promise<Uint8Array> {
-    if (this.snapshotRoute) {
-      const res = await fetch(api.url(SNAPSHOT_ROUTE), { cache: 'no-store' });
-      if (res.ok) return new Uint8Array(await res.arrayBuffer());
-      if (res.status === 404 || res.status === 405) this.snapshotRoute = false;
-      else throw new Error(res.statusText || String(res.status));
-    }
-    const o = obj(await this.ws.client.dispatch(SNAPSHOT_COMMAND, {})) ?? {};
-    if (typeof o.fshot_b64 !== 'string') throw new Error('no snapshot');
-    return base64Bytes(o.fshot_b64);
   }
 }

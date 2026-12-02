@@ -1,6 +1,7 @@
 mod cells;
 mod common;
 mod noise;
+mod patterns;
 
 /// Procedural pattern kinds; the numbers are the `Op::Proc` flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -98,6 +99,8 @@ pub fn procedural(kind: ProcKind, output: u32, args: &[[f32; 4]]) -> [f32; 4] {
         ProcKind::Noise => noise::noise(output, at),
         ProcKind::Fbm => noise::fbm(output, at),
         ProcKind::Voronoi => cells::voronoi(output, at),
+        ProcKind::Checker => patterns::checker(output, at),
+        ProcKind::Gradient => patterns::gradient(output, at),
         _ => match kind.outputs().get(output as usize) {
             Some(ProcOutput::Value) | Some(ProcOutput::Colour) => [0.5, 0.5, 0.5, 1.0],
             Some(ProcOutput::Vector) => at(0),

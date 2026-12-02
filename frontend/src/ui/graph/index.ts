@@ -1,3 +1,10 @@
+import './graph.css';
 import type { Workspace } from '../context';
+import { GraphEditor } from './editor';
 
-export function openGraphEditor(_ws: Workspace, _material: string): void {}
+let editor: GraphEditor | null = null;
+
+export function openGraphEditor(ws: Workspace, material: string): void {
+  if (!editor || editor.ws !== ws) editor = new GraphEditor(ws);
+  void editor.open(String(material));
+}

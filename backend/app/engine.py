@@ -123,6 +123,7 @@ class Process:
         self.ids = itertools.count(1)
         self.listed = None
         self.applying = False
+        self.meta = None
 
     def _start(self) -> subprocess.Popen:
         if self.proc is not None and self.proc.poll() is None:
@@ -204,6 +205,7 @@ class Process:
                 continue
             if not isinstance(reply, dict) or reply.get("id") != rid:
                 continue
+            self.meta = reply.get("meta")
             if "error" in reply:
                 error = reply.get("error")
                 message = error.get("message") if isinstance(error, dict) else str(error)
@@ -303,6 +305,12 @@ class Engine:
     def dispatch(self, name: str, args: dict | None = None):
         with self.lock:
             return self._connect().dispatch(name, args or {})
+
+    def dispatch_meta(self, name: str, args: dict | None = None):
+        with self.lock:
+            transport = self._connect()
+            result = transport.dispatch(name, args or {})
+            return result, getattr(transport, "meta", None)
 
     def read_only(self, name: str) -> bool:
         try:

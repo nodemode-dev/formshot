@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -54,8 +55,16 @@ async def catalogue():
 
 
 @router.post("/api/engine/dispatch")
-async def dispatch(call: Call):
-    return await run(call.name, call.args)
+async def dispatch(call: Call, response: Response):
+    try:
+        result, meta = await run_in_threadpool(engine.dispatch_meta, call.name, call.args)
+    except EngineUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+    except EngineError as error:
+        raise HTTPException(error.status, str(error)) from None
+    if isinstance(meta, dict):
+        response.headers["X-Formshot-Meta"] = json.dumps(meta, separators=(",", ":"))
+    return result
 
 
 @router.get("/api/engine/mesh/{key}")

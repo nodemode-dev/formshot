@@ -89,6 +89,12 @@ The window's raster modes need every mesh, and base64 inside JSON costs a third 
 - logged: v0.3.0 · 2026-12-02
 `GET /api/engine/snapshot` answers the engine's `file.snapshot` as the `.fshot` bytes themselves (`application/octet-stream`, `Cache-Control: no-store`, header `X-Formshot-Content-Revision`), so the window's WebAssembly engine can copy the service's document exactly instead of rebuilding it from listings. `snapshot_bytes` decodes the base64 and checks the ZIP magic before answering; the service still never opens the ZIP. Window key or ticket as above. Verified: 200 with 549,663 bytes and content revision 2 for the sample, 403 without the key.
 
+### app/engine_routes.py, app/engine.py · reply meta on the dispatch route
+- refers-to: app/engine_routes.py :: POST /api/engine/dispatch; app/engine.py :: Process.meta, Engine.dispatch_meta
+- kind: rationale
+- logged: v0.3.0 · 2026-12-02
+`formshot-engine dispatch` now puts `meta: {revision, content_revision}` on every reply. `Process` keeps the meta of the reply it last matched, `Engine.dispatch_meta` returns the result with that meta under the engine lock, and `POST /api/engine/dispatch` forwards it unchanged as the compact JSON header `X-Formshot-Meta`; the body is still the bare result, so existing clients are unaffected. The `fsh_py` binding has no meta, so no header is sent on that transport, and failed calls answer as before without it. Verified on 127.0.0.1:8395 with the release engine: `scene.summary` 1/1, `file.new` 2/2, `environment.set` 3/3, `camera.set` revision 4 and content 3, `render.status` 4/3, `render.region` answered with the header; a call without the window key 403.
+
 ### app/engine.py · journal folder and render preferences
 - refers-to: app/engine.py :: journal_dir, JOURNAL_FOLDER, Binding, Process, apply_preferences, render_preferences
 - kind: rationale

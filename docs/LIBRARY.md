@@ -50,7 +50,7 @@ Every preset is our own work under Apache-2.0, written from public data; no pres
 
 **Authored.** Finish roughness, dye and pigment colours (given as 8-bit sRGB in the notes), coat settings, subsurface parameters, some polymer and liquid IORs and a few luminances are our choices, listed in each preset's `source.authored`.
 
-**Known gaps.** Six anodised titanium and two pearl paint presets use thin film, which the BSDF does not have, so they render as plain titanium and paint. Wood, stone and metallic paint presets are tagged `needs-graph`: their look needs their type's procedural graph, and since neither path tracer runs material programs in this tree they render as their average tone.
+**Thin film and graphs.** Six anodised titanium and two pearl paint presets use thin film, which both path tracers now render (the film colours match the preset names: bronze, violet, blue, light blue, gold, magenta). Wood, stone and metallic paint presets are tagged `needs-graph`: their look comes from their type's procedural graph, which applying gives them and both tracers run. Thumbnails made before the procedurals landed show the average tone; the thumbnail cache's look marker should replace them once `procedurals_live()` answers true, which has not been run.
 
 ## Finding the library
 

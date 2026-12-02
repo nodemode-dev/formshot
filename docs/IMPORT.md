@@ -64,7 +64,7 @@ Readers turn each material's maps into texture slots ([`MATERIALS.md`](MATERIALS
 - **3MF.** texture2d parts with their tile style and filter, as a base_color slot.
 - **FBX.** base colour, roughness or glossiness, metalness, normal, emission, specular, bump, displacement and opacity maps, UV sets by name, the texture transform and embedded content.
 
-The import then reads each image it can find (beside the model or inside it: GLB buffers, data URIs, 3MF parts, FBX content) and embeds PNG, JPEG, Radiance HDR and OpenEXR files in the project as `fshot:textures/<sha256-32>.<ext>`, once per distinct content. Other formats (WebP, KTX2, DDS, GIF, BMP, TIFF) are skipped and their slots dropped; files above 256 MiB stay referenced by path; missing files and files outside the model's folder keep their reference and sample the slot's fallback. The reply's `textures` block lists what was embedded, referenced, missing and skipped. The path tracers do not sample textures yet in this tree (see [`MATERIALS.md`](MATERIALS.md)).
+The import then reads each image it can find (beside the model or inside it: GLB buffers, data URIs, 3MF parts, FBX content) and embeds PNG, JPEG, Radiance HDR and OpenEXR files in the project as `fshot:textures/<sha256-32>.<ext>`, once per distinct content. Other formats (WebP, KTX2, DDS, GIF, BMP, TIFF) are skipped and their slots dropped; files above 256 MiB stay referenced by path; missing files and files outside the model's folder keep their reference and sample the slot's fallback. The reply's `textures` block lists what was embedded, referenced, missing and skipped. Both path tracers sample these textures; how they are loaded and filtered is in [`MATERIALS.md`](MATERIALS.md).
 
 ## CAD: STEP and IGES
 

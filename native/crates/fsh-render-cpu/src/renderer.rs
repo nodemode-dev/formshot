@@ -1,0 +1,391 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Instant;
+
+use fsh_core::{Rgb, Vec3};
+use fsh_materials::SurfaceInputs;
+use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, RenderCamera, RenderSnapshot};
+use rayon::prelude::*;
+
+use crate::camera::CameraModel;
+use crate::denoise::denoise;
+use crate::develop::{develop, Image};
+use crate::env::{EnvImage, EnvMap};
+use crate::error::{RenderError, Result};
+use crate::film::{Framebuffer, PixelMean, TILE};
+use crate::geometry::Geometry;
+use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
+use crate::lights::{Lamp, LightSet};
+use crate::sky::{studio_radiance, SkyModel};
+
+/// Environment path that selects the built-in studio sweep.
+pub const STUDIO_PATH: &str = "builtin:studio";
+const ENV_W: usize = 1024;
+const ENV_H: usize = 512;
+const MAX_SIDE: u32 = 16384;
+
+/// Running totals.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stats {
+    /// Smallest per-pixel sample count.
+    pub samples: u32,
+    /// Rays traced since the last reset (camera, bounce and shadow).
+    pub rays: u64,
+    /// Seconds spent in `render_pass` since the last reset.
+    pub seconds: f64,
+    /// Passes run since the last reset.
+    pub passes: u32,
+}
+
+/// What one `render_pass` did.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PassReport {
+    /// Samples asked of every pixel.
+    pub samples: u32,
+    /// False when the cancel flag stopped some tiles.
+    pub complete: bool,
+    /// Rays traced in this pass.
+    pub rays: u64,
+    /// Wall time in seconds.
+    pub seconds: f64,
+}
+
+/// The CPU path tracer: owns acceleration structures, light tables and the framebuffer for one snapshot.
+pub struct Renderer {
+    snapshot: Arc<RenderSnapshot>,
+    geometry: Geometry,
+    lights: LightSet,
+    env: EnvMap,
+    env_image: Option<EnvImage>,
+    camera: CameraModel,
+    style: ImageStyle,
+    settings: IntegratorSettings,
+    width: u32,
+    height: u32,
+    film: Framebuffer,
+    pool: rayon::ThreadPool,
+    threads: usize,
+    stats: Stats,
+}
+
+fn make_pool(threads: usize) -> Result<rayon::ThreadPool> {
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| RenderError::ThreadPool(e.to_string()))
+}
+
+fn check_size(width: u32, height: u32) -> Result<()> {
+    if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+        return Err(RenderError::InvalidResolution { width, height });
+    }
+    Ok(())
+}
+
+fn rotate_to_world(d: Vec3, rotation: f32) -> Vec3 {
+    let (s, c) = if rotation.is_finite() { rotation.sin_cos() } else { (0.0, 1.0) };
+    Vec3::new(c * d.x + s * d.z, d.y, -s * d.x + c * d.z)
+}
+
+fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvMap, Option<Lamp>) {
+    let e = &snap.environment;
+    let scale = e.brightness;
+    let rot = e.rotation;
+    match &e.source {
+        EnvironmentSource::Sky { sky } => {
+            let model = SkyModel::new(sky);
+            let env = EnvMap::from_fn(ENV_W, ENV_H, scale, rot, |d| model.radiance(d));
+            let (dir, irr) = model.sun(sky);
+            let irr = irr * scale.max(0.0);
+            let sun = (irr.luminance() > 0.0 && sky.sun_size > 0.0 && irr.is_finite())
+                .then(|| Lamp::sky_sun(rotate_to_world(dir, rot), sky.sun_size, irr));
+            (env, sun)
+        }
+        EnvironmentSource::Hdri { path } => match image {
+            Some(img) if path != STUDIO_PATH => (EnvMap::from_image(img, scale, rot), None),
+            _ => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, studio_radiance), None),
+        },
+        EnvironmentSource::Studio => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, studio_radiance), None),
+        EnvironmentSource::Uniform { colour } => {
+            let c = *colour;
+            (EnvMap::from_fn(64, 32, scale, rot, move |_| c), None)
+        }
+    }
+}
+
+fn build_lights(snap: &RenderSnapshot, env: &EnvMap, sun: Option<Lamp>) -> LightSet {
+    let mut lamps: Vec<Lamp> = snap.lights.iter().filter_map(Lamp::from_render).collect();
+    if let Some(s) = sun {
+        lamps.push(s);
+    }
+    let (centre, radius) = if snap.bounds.is_empty() || !snap.bounds.min.is_finite() || !snap.bounds.max.is_finite() {
+        (Vec3::ZERO, 1.0)
+    } else {
+        (snap.bounds.centroid(), (snap.bounds.diagonal().length() * 0.5).max(1.0e-3))
+    };
+    let env_power = (!env.is_black()).then(|| env.power());
+    LightSet::new(lamps, env_power, centre, radius)
+}
+
+impl Renderer {
+    /// Builds a renderer on every available core.
+    pub fn new(snapshot: Arc<RenderSnapshot>) -> Result<Self> {
+        Self::with_threads(snapshot, 0)
+    }
+
+    /// Builds a renderer on a local pool of `threads` workers (0 picks the core count).
+    pub fn with_threads(snapshot: Arc<RenderSnapshot>, threads: usize) -> Result<Self> {
+        let pool = make_pool(threads)?;
+        let width = snapshot.render.width;
+        let height = snapshot.render.height;
+        check_size(width, height)?;
+        fsh_core::sampler::warm_up();
+        let (geometry, env, sun) = pool.install(|| -> Result<_> {
+            fsh_materials::warm_up();
+            let g = Geometry::build(&snapshot, None)?;
+            let (env, sun) = build_environment(&snapshot, None);
+            Ok((g, env, sun))
+        })?;
+        let lights = build_lights(&snapshot, &env, sun);
+        let settings = IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() };
+        Ok(Self {
+            camera: CameraModel::new(&snapshot.camera, width, height),
+            style: snapshot.image,
+            film: Framebuffer::new(width, height),
+            snapshot,
+            geometry,
+            lights,
+            env,
+            env_image: None,
+            settings,
+            width,
+            height,
+            pool,
+            threads,
+            stats: Stats::default(),
+        })
+    }
+
+    /// Replaces the snapshot, reusing mesh BVHs whose mesh `Arc` is unchanged; resets accumulation.
+    pub fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
+        let geometry = self.pool.install(|| Geometry::build(&snapshot, Some(&self.geometry)))?;
+        let (env, sun) = self.pool.install(|| build_environment(&snapshot, self.env_image.as_ref()));
+        self.lights = build_lights(&snapshot, &env, sun);
+        self.env = env;
+        self.geometry = geometry;
+        self.style = snapshot.image;
+        self.settings.max_bounces = snapshot.render.max_bounces;
+        self.settings.seed = snapshot.render.seed;
+        if snapshot.render.width != self.width || snapshot.render.height != self.height {
+            check_size(snapshot.render.width, snapshot.render.height)?;
+            self.width = snapshot.render.width;
+            self.height = snapshot.render.height;
+            self.film = Framebuffer::new(self.width, self.height);
+        }
+        self.camera = CameraModel::new(&snapshot.camera, self.width, self.height);
+        self.snapshot = snapshot;
+        self.reset();
+        Ok(())
+    }
+
+    /// Supplies the pixels for an `Hdri` environment (loaded by the caller); rebuilds the sampling table and resets.
+    pub fn set_environment_image(&mut self, image: Option<EnvImage>) {
+        self.env_image = image;
+        let (env, sun) = self.pool.install(|| build_environment(&self.snapshot, self.env_image.as_ref()));
+        self.lights = build_lights(&self.snapshot, &env, sun);
+        self.env = env;
+        self.reset();
+    }
+
+    /// Moves the camera without rebuilding anything; resets accumulation.
+    pub fn update_camera(&mut self, camera: &RenderCamera) {
+        self.camera = CameraModel::new(camera, self.width, self.height);
+        self.reset();
+    }
+
+    /// Changes exposure and tone map; keeps every sample.
+    pub fn update_display(&mut self, style: ImageStyle) {
+        self.style = style;
+    }
+
+    /// Changes integrator settings; resets accumulation.
+    pub fn set_settings(&mut self, settings: IntegratorSettings) {
+        self.settings = settings;
+        self.reset();
+    }
+
+    /// Changes the image size; resets accumulation.
+    pub fn set_resolution(&mut self, width: u32, height: u32) -> Result<()> {
+        check_size(width, height)?;
+        self.width = width;
+        self.height = height;
+        self.film = Framebuffer::new(width, height);
+        self.camera = CameraModel::new(self.camera.camera(), width, height);
+        self.reset();
+        Ok(())
+    }
+
+    /// Rebuilds the local pool with `threads` workers (0 picks the core count); output does not depend on it.
+    pub fn set_threads(&mut self, threads: usize) -> Result<()> {
+        self.pool = make_pool(threads)?;
+        self.threads = threads;
+        Ok(())
+    }
+
+    /// Worker count asked for (0 means the core count).
+    pub fn threads(&self) -> usize {
+        self.threads
+    }
+
+    /// Clears the framebuffer and statistics.
+    pub fn reset(&mut self) {
+        self.film.clear();
+        self.stats = Stats::default();
+    }
+
+    /// Current snapshot.
+    pub fn snapshot(&self) -> &Arc<RenderSnapshot> {
+        &self.snapshot
+    }
+
+    /// Integrator settings.
+    pub fn settings(&self) -> &IntegratorSettings {
+        &self.settings
+    }
+
+    /// Display settings.
+    pub fn display_style(&self) -> &ImageStyle {
+        &self.style
+    }
+
+    /// Accumulated sums.
+    pub fn framebuffer(&self) -> &Framebuffer {
+        &self.film
+    }
+
+    /// Statistics since the last reset.
+    pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    /// Image width.
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Image height.
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    fn ctx<'a>(
+        snapshot: &'a RenderSnapshot,
+        geometry: &'a Geometry,
+        lights: &'a LightSet,
+        env: &'a EnvMap,
+        camera: &'a CameraModel,
+        settings: &'a IntegratorSettings,
+    ) -> Ctx<'a> {
+        let g = &snapshot.ground;
+        let ground = g.shadow_catcher.then(|| GroundCtx {
+            height: g.height,
+            reflection: g.reflection.clamp(0.0, 1.0),
+            inputs: SurfaceInputs {
+                base_color: Rgb::WHITE,
+                base_metalness: 1.0,
+                specular_color: Rgb::WHITE,
+                specular_roughness: g.roughness.clamp(0.0, 1.0),
+                ..SurfaceInputs::default()
+            }
+            .sanitized(),
+        });
+        Ctx {
+            geo: geometry,
+            lights,
+            env,
+            cam: camera,
+            settings,
+            ground,
+            background: snapshot.environment.background,
+            background_colour: snapshot.environment.background_colour,
+        }
+    }
+
+    /// Adds `samples` samples to every pixel over 16 x 16 tiles; tiles not started when `cancel` is set are skipped.
+    pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
+        let start = Instant::now();
+        let (w, h) = (self.width as usize, self.height as usize);
+        let tiles_x = self.film.tiles_x();
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings);
+        let film = &mut self.film;
+        let (rays, skipped) = self.pool.install(|| {
+            film.pixels_mut()
+                .par_chunks_mut(TILE * TILE)
+                .enumerate()
+                .map(|(ti, tile)| {
+                    if cancel.load(Ordering::Relaxed) {
+                        return (0u64, 1u32);
+                    }
+                    let (tx, ty) = (ti % tiles_x, ti / tiles_x);
+                    let mut rays = 0u64;
+                    for ly in 0..TILE {
+                        let y = ty * TILE + ly;
+                        if y >= h {
+                            break;
+                        }
+                        for lx in 0..TILE {
+                            let x = tx * TILE + lx;
+                            if x >= w {
+                                break;
+                            }
+                            let px = &mut tile[ly * TILE + lx];
+                            let pixel = (y * w + x) as u32;
+                            for _ in 0..samples {
+                                let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays);
+                                px.radiance += o.radiance;
+                                px.alpha += o.alpha;
+                                let lum = o.radiance.luminance();
+                                px.lum_sq += lum * lum;
+                                if o.hit {
+                                    px.albedo += o.albedo;
+                                    px.normal += o.normal;
+                                    px.depth += o.depth;
+                                    px.hits += 1;
+                                }
+                                px.count += 1;
+                            }
+                        }
+                    }
+                    (rays, 0u32)
+                })
+                .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+        });
+        let seconds = start.elapsed().as_secs_f64();
+        self.stats.rays += rays;
+        self.stats.seconds += seconds;
+        self.stats.passes += 1;
+        self.stats.samples = self.film.min_samples();
+        PassReport { samples, complete: skipped == 0, rays, seconds }
+    }
+
+    /// Row-major means of every pixel.
+    pub fn means(&self) -> Vec<PixelMean> {
+        self.film.means()
+    }
+
+    /// Denoised copy of the mean radiance (ACEScg); the framebuffer is not touched.
+    pub fn denoised(&self, strength: f32) -> Vec<Rgb> {
+        let means = self.film.means();
+        let (w, h) = (self.width, self.height);
+        self.pool.install(|| denoise(&means, w, h, strength))
+    }
+
+    /// Develops the current accumulation with the display style, optionally denoised at `denoise` strength.
+    pub fn develop(&self, denoise_strength: Option<f32>) -> Image {
+        let means = self.film.means();
+        let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
+        let radiance: Vec<Rgb> = match denoise_strength {
+            Some(s) if s > 0.0 => self.pool.install(|| denoise(&means, self.width, self.height, s)),
+            _ => means.iter().map(|m| m.radiance).collect(),
+        };
+        let transparent = self.snapshot.environment.background == BackgroundMode::Transparent;
+        develop(&radiance, &alpha, self.width, self.height, &self.style, transparent)
+    }
+}

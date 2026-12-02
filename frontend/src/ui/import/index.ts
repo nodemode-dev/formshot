@@ -1,10 +1,129 @@
+import './import.css';
 import type { ModuleContext } from '../../shell/app-shell';
-import { catalogue } from './engine';
+import { api } from '../../shell/api';
+import type { CommandSpec } from '../../shell/registry';
+import { t } from '../../i18n';
+import { catalogue, COMMANDS, errorText, resultCounts, type Outcome } from './engine';
+import { acceptList, baseName, isModel } from './formats';
+import { desktop, expandPaths, pickPaths } from './desktop';
+import { ImportSheet, type Source } from './sheet';
+import { groupFiles, type LocalFile } from './upload';
+
+const REFRESH_EVENTS = ['scene.changed', 'document.changed'];
+
+export interface Importer {
+  files(items: readonly LocalFile[]): void;
+  paths(paths: readonly string[]): Promise<void>;
+  pick(): Promise<void>;
+}
+
+function idsOf(raw: unknown): string[] {
+  const o = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  const sel = Array.isArray(o.selection) ? o.selection : [];
+  return sel.map((v) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')).filter(Boolean);
+}
 
 export function mount(ctx: ModuleContext): void {
+  const { registry, events } = ctx;
   const reload = (): void => { void catalogue.load(); };
-  ctx.events.on('hello', reload);
-  ctx.events.on('resync', reload);
-  catalogue.onChange(() => ctx.registry.refreshState());
+  events.on('hello', reload);
+  events.on('resync', reload);
+  catalogue.onChange(() => registry.refreshState());
   reload();
+
+  const changed = (): void => { for (const type of REFRESH_EVENTS) events.emit({ type }); };
+
+  const finished = (name: string, path: string, outcome: Outcome): void => {
+    if (outcome.state === 'cancelled') { ctx.toast(t('The import of {name} was cancelled.', { name })); return; }
+    if (outcome.state === 'failed') { ctx.toast(t('Could not import {name}: {reason}', { name, reason: outcome.error }), 'error'); return; }
+    const c = resultCounts(outcome.result);
+    let text = t('Imported {name}.', { name });
+    if (c.parts !== null && c.triangles !== null) text = t('Imported {name}: {parts} parts, {triangles} triangles.', { name, parts: c.parts, triangles: new Intl.NumberFormat().format(c.triangles) });
+    else if (c.parts !== null) text = t('Imported {name}: {parts} parts.', { name, parts: c.parts });
+    if (c.warnings.length) text = `${text} ${t('{n} warnings; the Scene page lists the parts.', { n: c.warnings.length })}`;
+    ctx.toast(text);
+    changed();
+    events.emit({ type: 'ui.import.done', name, path });
+  };
+
+  const open = (sources: Source[]): void => {
+    if (!sources.length) {
+      ctx.toast(t('Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.'), 'error');
+      return;
+    }
+    if (catalogue.state !== 'ready') reload();
+    new ImportSheet(sources, { finished }).open();
+  };
+
+  const picker = document.createElement('input');
+  picker.type = 'file';
+  picker.multiple = true;
+  picker.accept = acceptList();
+  picker.hidden = true;
+  picker.className = 'fsh-imp-picker';
+  ctx.slots.overlayRoot.appendChild(picker);
+  picker.addEventListener('change', () => {
+    const files = Array.from(picker.files ?? []);
+    picker.value = '';
+    importer.files(files.map((file) => ({ file, rel: file.name })));
+  });
+
+  const importer: Importer = {
+    files(items) {
+      open(groupFiles(items).map((job) => ({ kind: 'browser', job, name: job.main.name })));
+    },
+    async paths(paths) {
+      const found = paths.every(isModel) ? [...paths] : await expandPaths(paths);
+      open(found.map((path) => ({ kind: 'path', path, name: baseName(path) })));
+    },
+    async pick() {
+      const chosen = await pickPaths();
+      if (chosen === null) { picker.click(); return; }
+      if (chosen.length) await importer.paths(chosen);
+    },
+  };
+
+  const run = (args?: Record<string, unknown>): Promise<void> | void => {
+    const a = args ?? {};
+    if (Array.isArray(a.files)) {
+      const files = a.files.filter((f): f is File => f instanceof File);
+      importer.files(files.map((file) => ({ file, rel: file.webkitRelativePath || file.name })));
+      return;
+    }
+    const list = Array.isArray(a.paths) ? a.paths.filter((p): p is string => typeof p === 'string') : typeof a.path === 'string' && a.path ? [a.path] : [];
+    if (list.length) return importer.paths(list);
+    return importer.pick();
+  };
+
+  const importSpec: CommandSpec = {
+    id: 'file.import', label: 'Import Model...', group: 'File', icon: 'import', keys: ['Mod+I'],
+    description: desktop() ? 'Choose model files and import them into the scene with options.' : 'Send model files to FormShot and import them into the scene with options.',
+    run,
+  };
+  const existing = registry.getCommand('file.import');
+  if (existing) Object.assign(existing, { label: importSpec.label, description: importSpec.description, icon: importSpec.icon, enabled: undefined, run });
+  else registry.registerCommand(importSpec);
+
+  registry.registerCommands([
+    { id: 'import.files', label: 'Import Files', group: 'File', palette: false, run },
+    {
+      id: 'file.reimport', label: 'Reimport', group: 'File', icon: 'refresh',
+      description: 'Read the source files of the selected parts (or of every imported part) again, keeping their materials.',
+      enabled: () => catalogue.has(COMMANDS.reimport),
+      run: async () => {
+        let nodes: string[] = [];
+        try { nodes = idsOf(await api.dispatch(COMMANDS.summary, {})); } catch { nodes = []; }
+        try {
+          const out = await api.dispatch(COMMANDS.reimport, nodes.length ? { nodes } : {}, { timeoutMs: 600000 });
+          const o = out && typeof out === 'object' ? out as Record<string, unknown> : {};
+          const n = (k: string): number => (typeof o[k] === 'number' ? o[k] as number : Array.isArray(o[k]) ? (o[k] as unknown[]).length : 0);
+          ctx.toast(t('Reimported: {matched} parts updated, {added} new, {hidden} hidden.', { matched: n('matched'), added: n('added'), hidden: n('hidden') }));
+          changed();
+        } catch (err) {
+          ctx.toast(t('Could not reimport: {reason}', { reason: errorText(err) }), 'error');
+        }
+      },
+    },
+  ]);
+  registry.registerMenu({ id: 'file', items: [{ command: 'file.reimport', section: 2 }] });
 }

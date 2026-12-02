@@ -92,6 +92,7 @@ struct State {
     picks: view::PickCache,
     mesh_view: MeshView,
     device: String,
+    last_reset: &'static str,
 }
 
 /// One engine session: the document with its history and selection, the project it came from, and a background renderer.
@@ -235,6 +236,7 @@ impl Engine {
                 picks: view::PickCache::default(),
                 mesh_view: MeshView::default(),
                 device: device::CPU.to_string(),
+                last_reset: "none",
             }),
             render: RenderControl::new(opts.threaded),
         }
@@ -281,11 +283,13 @@ impl Engine {
 
     fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
         st.revision += 1;
+        st.last_reset = "none";
         let warnings = self.refresh_render(st, out.level, camera_only);
         let mut reply = json!({
             "ok": true,
             "name": out.name,
             "change": level_str(out.level),
+            "reset": st.last_reset,
             "created": ids_json(&out.created),
             "merged": out.merged,
             "revision": st.revision,
@@ -369,6 +373,7 @@ impl Engine {
         match level {
             ChangeLevel::None => {}
             ChangeLevel::Display => {
+                st.last_reset = "display";
                 let style = *st.editor.document().image_style();
                 let mut held = self.render.hold();
                 if let Some(r) = held.renderer() {
@@ -376,7 +381,22 @@ impl Engine {
                 }
                 held.redevelop();
             }
-            ChangeLevel::Region | ChangeLevel::Full => {
+            ChangeLevel::Region => {
+                let snap = Self::view_snapshot(st);
+                let mut held = self.render.hold();
+                let in_place = held.renderer().is_some_and(|r| r.update_region(&snap));
+                if !in_place {
+                    if let Some(r) = held.renderer() {
+                        if let Err(e) = r.set_snapshot(snap) {
+                            warnings.push(format!("the renderer kept the previous scene: {e}"));
+                        }
+                    }
+                }
+                st.last_reset = if in_place { "region" } else { "full" };
+                held.restarted();
+            }
+            ChangeLevel::Full => {
+                st.last_reset = "full";
                 let snap = Self::view_snapshot(st);
                 let mut held = self.render.hold();
                 if camera_only {

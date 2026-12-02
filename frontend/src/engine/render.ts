@@ -65,7 +65,6 @@ export class RenderLoop implements ViewportEngine {
   private canvas: HTMLCanvasElement | null = null;
   private drawing = 0;
   private suspended = false;
-  private readonly wakeFns = new Set<() => void>();
   private wanted = false;
   private paused = false;
   private preview: PreviewSize | null = null;
@@ -83,7 +82,8 @@ export class RenderLoop implements ViewportEngine {
   onFrame(fn: () => void): () => void { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
 
   onStatus(fn: () => void): () => void { return this.onChange(fn); }
-  onWake(fn: () => void): () => void { this.wakeFns.add(fn); return () => { this.wakeFns.delete(fn); }; }
+
+  attach(canvas: HTMLCanvasElement): void { this.canvas = canvas; }
 
   get running(): boolean { return this.wanted && !this.paused && !this.suspended; }
   get isPaused(): boolean { return this.paused; }
@@ -121,7 +121,7 @@ export class RenderLoop implements ViewportEngine {
     this.wanted = true;
     this.paused = false;
     this.retryMs = RETRY_MIN_MS;
-    if (this.suspended) { for (const fn of this.wakeFns) fn(); return; }
+    if (this.suspended) { this.set({ state: 'suspended' }); return; }
     if (this.preview) { void this.begin(); return; }
     this.halt();
     this.set({ state: 'starting', message: '' });

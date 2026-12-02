@@ -1,3 +1,6 @@
+mod common;
+mod noise;
+
 /// Procedural pattern kinds; the numbers are the `Op::Proc` flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
@@ -89,10 +92,14 @@ impl ProcKind {
 /// Evaluates output `output` of a procedural. `args[0]` is the coordinate (xyz, footprint in w), then the kind's
 /// inputs in catalogue order (floats in x, colours in xyz), then the settings vector (seed, mode 1, mode 2, 0).
 pub fn procedural(kind: ProcKind, output: u32, args: &[[f32; 4]]) -> [f32; 4] {
-    match kind.outputs().get(output as usize) {
-        Some(ProcOutput::Value) => [0.5, 0.5, 0.5, 1.0],
-        Some(ProcOutput::Colour) => [0.5, 0.5, 0.5, 1.0],
-        Some(ProcOutput::Vector) => args.first().copied().unwrap_or([0.0; 4]),
-        Some(ProcOutput::Normal) | None => [0.0; 4],
+    let at = |i: usize| args.get(i).copied().unwrap_or([0.0; 4]);
+    match kind {
+        ProcKind::Noise => noise::noise(output, at),
+        ProcKind::Fbm => noise::fbm(output, at),
+        _ => match kind.outputs().get(output as usize) {
+            Some(ProcOutput::Value) | Some(ProcOutput::Colour) => [0.5, 0.5, 0.5, 1.0],
+            Some(ProcOutput::Vector) => at(0),
+            Some(ProcOutput::Normal) | None => [0.0; 4],
+        },
     }
 }

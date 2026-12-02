@@ -194,14 +194,14 @@ pub struct Sobol {
     pub v: [[u32; 4]; 512],
 }
 
-/// One BVH node (32 bytes); see fsh_accel::GpuNode for the encoding.
+/// One BVH node (32 bytes); fsh_accel::GpuNode with `meta` named `info` (`meta` is reserved in WGSL).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct BvhNode {
     pub min: [f32; 3],
     pub data: u32,
     pub max: [f32; 3],
-    pub meta: u32,
+    pub info: u32,
 }
 
 /// One triangle in leaf order (48 bytes): object-space corners, each with its mesh-relative vertex index.

@@ -1,8 +1,8 @@
 use fsh_accel::{Hit, Intersector};
-use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL};
+use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, DIM_WAVELENGTH};
 use fsh_core::sampling::power_heuristic;
 use fsh_core::{PixelSampler, Ray, Rgb, Vec2, Vec3};
-use fsh_materials::{Bsdf, LobeFlags, ShadingFrame, SurfaceInputs, TextureSet};
+use fsh_materials::{dispersion_channel, Bsdf, LobeFlags, ShadingFrame, SurfaceInputs, TextureSet};
 use fsh_scene::BackgroundMode;
 
 use crate::camera::{CameraModel, PixelFilter};
@@ -249,6 +249,7 @@ impl Ctx<'_> {
         let mut passes = 0u32;
         let mut pending: Option<Option<Hit>> = None;
         let (mut cone_width, mut cone_spread) = self.cam.pixel_cone();
+        let mut hero = false;
 
         loop {
             let hit = match pending.take() {
@@ -397,6 +398,14 @@ impl Ctx<'_> {
                 }
             }
             let frame = ShadingFrame { shading_normal: ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
+            let mut eta = eta;
+            let mut channel = None;
+            if inst.optics.is_dispersive() && inputs.transmission_weight > 0.0 && !inputs.thin_walled {
+                let c = dispersion_channel(sp.get_1d(DIM_WAVELENGTH));
+                inputs.specular_ior = inst.optics.channel_ior(inputs.specular_ior, c).clamp(1.0, 4.0);
+                eta = inputs.specular_ior;
+                channel = Some(c);
+            }
             let bsdf = if inst.optics.has_film() {
                 Bsdf::new_optics(&inputs, &inst.optics, &frame, eta)
             } else {
@@ -466,6 +475,12 @@ impl Ctx<'_> {
                 bounces += 1;
             }
             t *= bs.weight;
+            if let Some(c) = channel.filter(|_| is_trans && !hero) {
+                let mut one = Rgb::BLACK;
+                one[c] = 3.0;
+                t *= one;
+                hero = true;
+            }
             if !t.is_finite() || t.is_black() {
                 break;
             }

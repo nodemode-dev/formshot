@@ -63,10 +63,55 @@ pub struct CleanReport {
     pub unit: LengthUnit,
     /// True when the unit came from the bounding-box guess.
     pub unit_guessed: bool,
+    /// Unit the file declares, if any (applied unless an option overrode it).
+    pub unit_declared: Option<LengthUnit>,
+    /// How sure the unit choice is, 0..1: 1 when given or declared, lower near a guess threshold.
+    pub unit_confidence: f32,
+    /// Units worth offering when asking, most likely first (the applied unit included).
+    pub unit_candidates: Vec<LengthUnit>,
     /// Up axis that was turned to Y.
     pub up_axis: UpAxis,
     /// Reader warnings followed by clean-up warnings.
     pub warnings: Vec<String>,
+}
+
+/// A unit chosen from a model's size when the file does not say.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnitGuess {
+    /// The unit the rule picks: diagonal under 0.5 is metres, under 50 centimetres, else millimetres.
+    pub unit: LengthUnit,
+    /// 0.5 at a threshold, rising to 0.95 one decade or more away from it.
+    pub confidence: f32,
+    /// Units that give a plausible object size (5 mm to 20 m), closest to a 25 cm object first; `unit` is always in.
+    pub candidates: Vec<LengthUnit>,
+}
+
+/// Guesses the unit of a model from its bounding-box diagonal in file units.
+pub fn guess_unit(diagonal: f32) -> UnitGuess {
+    let d = diagonal as f64;
+    if !d.is_finite() || d <= 0.0 {
+        return UnitGuess { unit: LengthUnit::Metre, confidence: 0.0, candidates: vec![LengthUnit::Metre] };
+    }
+    let unit = if d < 0.5 {
+        LengthUnit::Metre
+    } else if d < 50.0 {
+        LengthUnit::Centimetre
+    } else {
+        LengthUnit::Millimetre
+    };
+    let decades = [0.5f64, 50.0].iter().map(|t| (d / t).log10().abs()).fold(f64::INFINITY, f64::min);
+    let confidence = (0.5 + 0.45 * decades.min(1.0)) as f32;
+    let all = [LengthUnit::Millimetre, LengthUnit::Centimetre, LengthUnit::Inch, LengthUnit::Foot, LengthUnit::Metre];
+    let mut scored: Vec<(f64, LengthUnit)> = all
+        .iter()
+        .map(|&u| (d * u.to_metres(), u))
+        .filter(|(m, u)| (0.005..=20.0).contains(m) || *u == unit)
+        .map(|(m, u)| ((m / 0.25).log10().abs(), u))
+        .collect();
+    scored.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut candidates: Vec<LengthUnit> = vec![unit];
+    candidates.extend(scored.into_iter().map(|(_, u)| u).filter(|u| *u != unit));
+    UnitGuess { unit, confidence, candidates }
 }
 
 fn bad(msg: String) -> IoError {
@@ -123,21 +168,21 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
     }
     watch.step(Stage::Placing, 0.0)?;
     let declared = scene.unit.filter(|u| *u != LengthUnit::Unspecified);
+    rep.unit_declared = declared;
     let (unit, guessed) = match (opts.unit, declared) {
         (Some(u), _) => (u, false),
         (None, Some(u)) => (u, false),
         (None, None) => {
-            let d = world_bounds(scene).diagonal().length();
-            let u = if !d.is_finite() || d < 0.5 {
-                LengthUnit::Metre
-            } else if d < 50.0 {
-                LengthUnit::Centimetre
-            } else {
-                LengthUnit::Millimetre
-            };
-            (u, true)
+            let g = guess_unit(world_bounds(scene).diagonal().length());
+            rep.unit_confidence = g.confidence;
+            rep.unit_candidates = g.candidates;
+            (g.unit, true)
         }
     };
+    if !guessed {
+        rep.unit_confidence = 1.0;
+        rep.unit_candidates = vec![unit];
+    }
     rep.unit = unit;
     rep.unit_guessed = guessed;
     if guessed {

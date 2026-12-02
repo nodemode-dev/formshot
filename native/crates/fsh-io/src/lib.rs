@@ -25,7 +25,7 @@ mod triangulate;
 mod watch;
 mod zip;
 
-pub use clean::{clean, world_bounds, CleanOptions, CleanReport};
+pub use clean::{clean, guess_unit, world_bounds, CleanOptions, CleanReport, UnitGuess};
 pub use convert::{surface_params, to_import_command, ImportOptions, EMISSIVE_NITS_PER_UNIT};
 pub use error::{IoError, Result};
 pub use exr::write_exr;

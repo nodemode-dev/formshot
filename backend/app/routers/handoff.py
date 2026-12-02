@@ -343,7 +343,25 @@ def answer(oid: str, reply: str, mode: str) -> dict:
             _offers[oid] = offer
         events.publish("handoff.offered", offer=_public(offer))
         raise
+    if reply == "always" and offer.get("app"):
+        _open_held(offer["app"])
     return {"ok": True, "id": oid, "answer": reply, "as": mode, "result": result, "apps": app_choices()}
+
+
+def _open_held(app: str) -> None:
+    with _lock:
+        held = sorted((o for o in _offers.values() if o.get("app") == app), key=lambda o: o["arrived"])
+        for o in held:
+            _offers.pop(o["id"], None)
+    for o in held:
+        events.publish("handoff.withdrawn", id=o["id"])
+        try:
+            open_offer(o, "add", auto=True)
+        except HTTPException as error:
+            o["error"] = str(error.detail)
+            with _lock:
+                _offers[o["id"]] = o
+            events.publish("handoff.offered", offer=_public(o))
 
 
 @router.post("/offers/{oid}")

@@ -12,6 +12,7 @@ mod history;
 mod material;
 mod mesh;
 mod node;
+mod preview;
 pub mod primitives;
 pub mod ser;
 mod selection;
@@ -45,6 +46,8 @@ pub use mesh::Mesh;
 pub use node::{
     CapMode, Cutaway, CutawayShape, Light, LightColour, LightShape, Node, NodeKind, PowerUnit, RayVisibility, Trs,
 };
+pub use fsh_materials;
+pub use preview::{bake_preview, preview_hit, PreviewMaps, PREVIEW_MAX, PREVIEW_MIN};
 pub use primitives::Primitive;
 pub use selection::{SelectMode, Selection, SelectionLevel};
 pub use settings::{

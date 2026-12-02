@@ -3,7 +3,7 @@ use fsh_core::{Rgb, Vec2, Vec3};
 use rayon::prelude::*;
 
 use crate::error::{RenderError, Result};
-use crate::spec::EnvTable;
+use crate::spec::{invert_cdf, EnvTable};
 
 /// An equirectangular radiance image (ACEScg, scene-linear, row 0 at the zenith, u = 0.5 toward -Z).
 #[derive(Clone, Debug, PartialEq)]
@@ -183,9 +183,9 @@ impl EnvMap {
         if self.is_black() {
             return None;
         }
-        let (j, dv) = invert(&self.marg, u.y * self.total);
+        let (j, dv) = invert_cdf(&self.marg, u.y * self.total);
         let row = &self.cond[j * (self.w + 1)..(j + 1) * (self.w + 1)];
-        let (i, du) = invert(row, u.x * row[self.w]);
+        let (i, du) = invert_cdf(row, u.x * row[self.w]);
         let uv = Vec2::new((i as f32 + du) / self.w as f32, (j as f32 + dv) / self.h as f32);
         let local = dir_from_equirect_uv(uv);
         let st = (1.0 - local.y * local.y).max(0.0).sqrt();
@@ -197,16 +197,4 @@ impl EnvMap {
         let wi = self.to_world(local).normalize();
         Some(EnvSample { wi, radiance: self.eval(wi), pdf })
     }
-}
-
-fn invert(cdf: &[f32], target: f32) -> (usize, f32) {
-    let n = cdf.len() - 1;
-    let k = cdf.partition_point(|&c| c <= target).clamp(1, n) - 1;
-    let mut k = k;
-    while k + 1 < n && (cdf[k + 1].is_nan() || cdf[k].is_nan() || cdf[k + 1] <= cdf[k]) {
-        k += 1;
-    }
-    let span = cdf[k + 1] - cdf[k];
-    let f = if span > 0.0 { ((target - cdf[k]) / span).clamp(0.0, 0.999_999) } else { 0.5 };
-    (k, f)
 }

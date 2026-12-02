@@ -5,6 +5,9 @@ use fsh_core::sampler::{
     BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, SOBOL_DIMENSIONS,
 };
 
+use fsh_core::math::{dir_from_equirect_uv, equirect_uv_from_dir, PI};
+use fsh_core::{Vec2, Vec3};
+
 pub use crate::emissive::EmissiveTriangle;
 
 /// First sampler dimension of the shadow-catcher probe (the PCG range, past the Sobol dimensions).
@@ -97,6 +100,76 @@ pub struct EnvTable {
     pub rotation_sin: f32,
     /// The environment's weight in light selection (irradiance estimate, scale included).
     pub power: f32,
+}
+
+/// Inverts a running-sum table (`cdf[0] = 0`, non-decreasing) at `target`: the first segment `k` whose upper end
+/// exceeds `target` (clamped to the table, skipping empty segments forward) and the fraction within it, clamped to
+/// [0, 0.999999], or 0.5 for an empty segment.
+pub fn invert_cdf(cdf: &[f32], target: f32) -> (usize, f32) {
+    let n = cdf.len().saturating_sub(1);
+    if n == 0 {
+        return (0, 0.5);
+    }
+    let mut k = cdf.partition_point(|&c| c <= target).clamp(1, n) - 1;
+    while k + 1 < n && (cdf[k + 1].is_nan() || cdf[k].is_nan() || cdf[k + 1] <= cdf[k]) {
+        k += 1;
+    }
+    let span = cdf[k + 1] - cdf[k];
+    let f = if span > 0.0 { ((target - cdf[k]) / span).clamp(0.0, 0.999_999) } else { 0.5 };
+    (k, f)
+}
+
+impl EnvTable {
+    fn is_black(&self) -> bool {
+        self.total.is_nan() || self.total <= 0.0 || self.scale <= 0.0
+    }
+
+    fn to_local(&self, d: Vec3) -> Vec3 {
+        let (c, s) = (self.rotation_cos, self.rotation_sin);
+        Vec3::new(c * d.x - s * d.z, d.y, s * d.x + c * d.z)
+    }
+
+    fn to_world(&self, d: Vec3) -> Vec3 {
+        let (c, s) = (self.rotation_cos, self.rotation_sin);
+        Vec3::new(c * d.x + s * d.z, d.y, -s * d.x + c * d.z)
+    }
+
+    /// The renderer's environment sampling on this table: unit world direction and solid-angle pdf (before the
+    /// light-selection probability). Row from `u.y`, column from `u.x`, both by `invert_cdf`; the pdf is
+    /// func / total / (2 pi^2 sin theta) of the chosen texel, refused when sin theta <= 1e-6 or func <= 0.
+    pub fn sample(&self, u: Vec2) -> Option<(Vec3, f32)> {
+        if self.is_black() {
+            return None;
+        }
+        let (w, h) = (self.width as usize, self.height as usize);
+        let (j, dv) = invert_cdf(&self.marginal, u.y * self.total);
+        let row = &self.conditional[j * (w + 1)..(j + 1) * (w + 1)];
+        let (i, du) = invert_cdf(row, u.x * row[w]);
+        let local = dir_from_equirect_uv(Vec2::new((i as f32 + du) / w as f32, (j as f32 + dv) / h as f32));
+        let st = (1.0 - local.y * local.y).max(0.0).sqrt();
+        let f = self.func[j * w + i];
+        if st <= 1.0e-6 || f.is_nan() || f <= 0.0 {
+            return None;
+        }
+        Some((self.to_world(local).normalize(), f / self.total / (2.0 * PI * PI * st)))
+    }
+
+    /// Solid-angle pdf with which `sample` yields world direction `d` (texel of `d`, nearest, no filtering).
+    pub fn pdf(&self, d: Vec3) -> f32 {
+        if self.is_black() {
+            return 0.0;
+        }
+        let l = self.to_local(d);
+        let uv = equirect_uv_from_dir(l);
+        let st = (1.0 - l.y * l.y).max(0.0).sqrt();
+        if st <= 1.0e-6 {
+            return 0.0;
+        }
+        let (w, h) = (self.width as usize, self.height as usize);
+        let i = ((uv.x * w as f32) as usize).min(w - 1);
+        let j = ((uv.y * h as f32) as usize).min(h - 1);
+        self.func[j * w + i] / self.total / (2.0 * PI * PI * st)
+    }
 }
 
 /// Kind codes of `LampRecord`.

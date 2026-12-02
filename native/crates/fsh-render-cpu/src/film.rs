@@ -22,6 +22,48 @@ pub struct PixelSums {
     pub hits: u32,
     /// Samples taken.
     pub count: u32,
+    /// Adaptive sampling has stopped this pixel (always false with adaptive sampling off).
+    pub retired: bool,
+}
+
+/// Adaptive sampling controls; off by default so parity renders sample every pixel equally.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AdaptiveSettings {
+    /// Turns adaptive sampling on.
+    pub enabled: bool,
+    /// Relative error under which a pixel retires.
+    pub threshold: f32,
+    /// Samples every pixel takes before it may retire.
+    pub warmup: u32,
+    /// A retired pixel revives when an 8-neighbour's error exceeds `revive * threshold`.
+    pub revive: f32,
+    /// Luminance floor in the error's denominator (scene-linear), so near-black pixels are not chased.
+    pub lum_floor: f32,
+}
+
+impl Default for AdaptiveSettings {
+    fn default() -> Self {
+        Self { enabled: false, threshold: 0.02, warmup: 16, revive: 4.0, lum_floor: ADAPTIVE_LUM_FLOOR }
+    }
+}
+
+/// Default luminance floor of the relative error.
+pub const ADAPTIVE_LUM_FLOOR: f32 = 1.0e-3;
+
+/// Relative error of a pixel's mean: standard error of the mean luminance over max(mean luminance, `floor`).
+pub fn relative_error(p: &PixelSums, floor: f32) -> f32 {
+    if p.count < 2 {
+        return f32::INFINITY;
+    }
+    let n = p.count as f32;
+    let l = (p.radiance / n).luminance();
+    let var = ((p.lum_sq / n - l * l).max(0.0)) / n;
+    let e = var.sqrt() / l.max(floor.max(1.0e-6));
+    if e.is_finite() {
+        e
+    } else {
+        f32::INFINITY
+    }
 }
 
 /// Per-pixel running sums stored tile by tile, so each tile owns one contiguous slice.
@@ -125,6 +167,79 @@ impl Framebuffer {
         } else {
             m
         }
+    }
+
+    /// Re-decides which pixels retire, from the sums alone, so the result depends on nothing but the buffer:
+    /// a pixel past the warm-up retires when its relative error is under the threshold and no 8-neighbour past the
+    /// warm-up has an error above `revive * threshold`; every other pixel is active. Returns the retired count.
+    pub fn update_adaptive(&mut self, a: &AdaptiveSettings) -> usize {
+        let (w, h) = (self.width, self.height);
+        if !a.enabled {
+            for p in self.pixels.iter_mut() {
+                p.retired = false;
+            }
+            return 0;
+        }
+        let warm = a.warmup.max(2);
+        let mut err = vec![0.0f32; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let p = &self.pixels[self.index(x, y)];
+                err[y * w + x] = if p.count >= warm { relative_error(p, a.lum_floor) } else { f32::NAN };
+            }
+        }
+        let revive = a.threshold * a.revive;
+        let mut retired = 0;
+        for y in 0..h {
+            for x in 0..w {
+                let e = err[y * w + x];
+                let mut keep = e.is_nan() || e >= a.threshold;
+                if !keep {
+                    'n: for dy in -1i64..=1 {
+                        for dx in -1i64..=1 {
+                            let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                            if (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h {
+                                if err[ny as usize * w + nx as usize] > revive {
+                                    keep = true;
+                                    break 'n;
+                                }
+                            }
+                        }
+                    }
+                }
+                let i = self.index(x, y);
+                self.pixels[i].retired = !keep;
+                if !keep {
+                    retired += 1;
+                }
+            }
+        }
+        retired
+    }
+
+    /// Smallest sample count among active pixels, or `None` when every pixel has retired.
+    pub fn active_min_samples(&self) -> Option<u32> {
+        let mut m: Option<u32> = None;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let p = &self.pixels[self.index(x, y)];
+                if !p.retired {
+                    m = Some(m.map_or(p.count, |v| v.min(p.count)));
+                }
+            }
+        }
+        m
+    }
+
+    /// Largest per-pixel sample count.
+    pub fn max_samples(&self) -> u32 {
+        let mut m = 0;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                m = m.max(self.pixels[self.index(x, y)].count);
+            }
+        }
+        m
     }
 
     /// Row-major means of every pixel.

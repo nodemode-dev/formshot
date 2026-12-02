@@ -37,7 +37,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "import.status",
-        description: "An import job's progress: {job, state (running, done, failed, cancelled), stage, fraction (0 to 1 over the whole import), path, seconds, result (the file.import reply) when done, error {message, code} when failed}; without job, {jobs: [...]} for every job of this session.",
+        description: "An import job's progress: {job, state (running, done, failed, cancelled), stage (reading, validating, welding, normals, instancing, placing, converting, then waiting while a history group is open, done), fraction (0 to 1 over the whole import), path, seconds, result (the file.import reply) when done, error {message, code} when failed}; without job, {jobs: [...]} for every job of this session.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,

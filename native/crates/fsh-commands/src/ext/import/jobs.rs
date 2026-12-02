@@ -145,6 +145,7 @@ fn prune() {
 
 fn status_json(id: u64, j: &Job) -> Value {
     let (state, stage, fraction) = match &j.state {
+        JobState::Running(_) if j.watch.stage() == Stage::Done => ("running", "waiting", overall(&j.watch)),
         JobState::Running(_) => ("running", j.watch.stage().as_str(), overall(&j.watch)),
         JobState::Done(_) => ("done", "done", 1.0),
         JobState::Failed(_) => ("failed", j.watch.stage().as_str(), overall(&j.watch)),

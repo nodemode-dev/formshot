@@ -1,17 +1,71 @@
 """Model files sent by the window for import (0.5.0)."""
 
+import asyncio
 import re
 import secrets
 import shutil
+import time
 import unicodedata
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from app import project_library as library
 from app import window_key
 
-router = APIRouter()
+KEEP_SECONDS = 24 * 3600
+SWEEP_EVERY = 3600
+
+
+def newest(folder: Path) -> float:
+    stamp = folder.stat().st_mtime
+    try:
+        for child in folder.rglob("*"):
+            stamp = max(stamp, child.lstat().st_mtime)
+    except OSError:
+        pass
+    return stamp
+
+
+def sweep(now: float | None = None) -> int:
+    base = library.PROJECTS / FOLDER
+    if base.is_symlink() or not base.is_dir():
+        return 0
+    cutoff = (time.time() if now is None else now) - KEEP_SECONDS
+    removed = 0
+    for entry in base.iterdir():
+        try:
+            if entry.is_symlink() or not entry.is_dir() or not ID.match(entry.name):
+                continue
+            if newest(entry) < cutoff:
+                shutil.rmtree(entry, ignore_errors=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+async def sweep_forever() -> None:
+    while True:
+        try:
+            await run_in_threadpool(sweep)
+        except Exception:
+            pass
+        await asyncio.sleep(SWEEP_EVERY)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(sweep_forever())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+router = APIRouter(lifespan=lifespan)
 
 FOLDER = ".imports"
 ID = re.compile(r"^[a-f0-9]{16}\Z")

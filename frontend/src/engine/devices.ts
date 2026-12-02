@@ -2,6 +2,15 @@ export const DEVICES_COMMAND = 'render.devices';
 export const SET_DEVICE_COMMAND = 'render.set_device';
 export const VIEWPORT_COMMAND = 'render.viewport';
 export const STATUS_COMMAND = 'render.status';
+export const REGION_COMMAND = 'render.region';
+
+export interface Region { x: number; y: number; width: number; height: number }
+
+export function regionArgs(r: Region | null): Record<string, unknown> {
+  if (!r) return { clear: true };
+  const c = (v: number): number => +Math.min(1, Math.max(0, v)).toFixed(5);
+  return { x: c(r.x), y: c(r.y), width: c(r.width), height: c(r.height) };
+}
 
 export type Quality = 'smooth' | 'balanced' | 'sharp';
 export const QUALITIES: readonly Quality[] = ['smooth', 'balanced', 'sharp'];

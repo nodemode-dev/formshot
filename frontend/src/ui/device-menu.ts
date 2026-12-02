@@ -9,6 +9,8 @@ import type { Workspace } from './context';
 
 export interface Drawing { device: string; backend: string; label: string; note: string }
 
+export interface RegionHooks { state(): { checked: boolean; enabled: boolean; note: string }; toggle(): void }
+
 const QUALITY_LABEL: Record<Quality, string> = { smooth: 'Smooth', balanced: 'Balanced', sharp: 'Sharp' };
 const QUALITY_NOTE: Record<Quality, string> = { smooth: 'Fluid while moving', balanced: 'Between the two', sharp: 'More detail while moving' };
 
@@ -25,7 +27,7 @@ export class DeviceMenu {
   private readonly devicesEl: HTMLElement;
   private readonly fns = new Set<() => void>();
 
-  constructor(private readonly ws: Workspace, overlayRoot: HTMLElement, private readonly button: HTMLButtonElement, private readonly drawing: () => Drawing, extra = '') {
+  constructor(private readonly ws: Workspace, overlayRoot: HTMLElement, private readonly button: HTMLButtonElement, private readonly drawing: () => Drawing, private readonly region: RegionHooks) {
     this.menu = el(`<div class="fsh-ws-menu fsh-ws-devmenu" role="menu" aria-label="${escapeHtml(t('Device and Quality'))}" hidden>
 <div class="fsh-ws-devmenu-head" role="presentation"><span class="fsh-ws-devmenu-now" data-no-i18n></span><span class="fsh-ws-devmenu-note fsh-selectable" data-no-i18n></span></div>
 <div class="fsh-ws-menu-heading" role="presentation">${escapeHtml(t('Render device'))}</div>
@@ -34,7 +36,8 @@ export class DeviceMenu {
 <div class="fsh-ws-menu-heading" role="presentation">${escapeHtml(t('Viewport quality'))}</div>
 ${QUALITIES.map((qn) => row('menuitemradio', `data-quality="${qn}"`, t(QUALITY_LABEL[qn]), t(QUALITY_NOTE[qn]))).join('')}
 ${row('menuitemcheckbox', 'data-item="adaptive"', t('Adaptive sampling'), t('Stops where the picture is clean'))}
-${extra}
+<div class="fsh-ws-menu-sep" role="separator"></div>
+${row('menuitemcheckbox', 'data-item="region"', t('Render Region'))}
 <div class="fsh-ws-menu-sep" role="separator"></div>
 <button class="fsh-ws-menu-item" type="button" role="menuitem" data-item="prefs" data-cmd="app.settings" data-cmd-args='{"page":"rendering"}'><span class="fsh-ws-menu-check"></span><span class="fsh-ws-menu-text"><span>${escapeHtml(t('Rendering Preferences...'))}</span><span class="fsh-ws-menu-note">${escapeHtml(t('Saved choices for this computer'))}</span></span></button>
 </div>`);
@@ -47,6 +50,7 @@ ${extra}
       if (item.dataset.device) void this.choose(item.dataset.device);
       else if (item.dataset.quality) void this.viewport({ quality: item.dataset.quality });
       else if (item.dataset.item === 'adaptive') void this.viewport({ adaptive: !(this.view?.adaptive ?? true) });
+      else if (item.dataset.item === 'region') { this.close(); this.region.toggle(); return; }
       else if (item.dataset.item === 'prefs') { this.close(); return; }
       for (const fn of this.fns) fn();
     });
@@ -144,6 +148,12 @@ ${extra}
     setAttr(ad, 'aria-checked', this.view?.adaptive === true ? 'true' : 'false');
     setDisabled(ad, !canView);
     setTitle(ad, why);
+    const rg = q<HTMLButtonElement>(this.menu, '[data-item="region"]');
+    const rs = this.region.state();
+    setAttr(rg, 'aria-checked', rs.checked ? 'true' : 'false');
+    setDisabled(rg, !rs.enabled);
+    setText(q(rg, '.fsh-ws-menu-note'), rs.note);
+    setTitle(rg, rs.enabled ? '' : rs.note);
   }
 
   private async choose(id: string): Promise<void> {

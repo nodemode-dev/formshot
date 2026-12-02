@@ -20,12 +20,14 @@ export interface InputHooks {
   box(a: Point, b: Point, m: Mods): void;
   boxPreview(a: Point | null, b: Point | null): void;
   navigating(on: boolean): void;
+  regionArmed?(): boolean;
+  region?(a: Point, b: Point): void;
 }
 
 type Drag =
   | { kind: 'nav'; action: NavAction; last: Point; start: Point; moved: boolean; button: number; mods: Mods; dollyPoint: [number, number, number] | null }
   | { kind: 'gizmo' }
-  | { kind: 'select'; start: Point; last: Point; moved: boolean; mods: Mods; box: boolean };
+  | { kind: 'select'; start: Point; last: Point; moved: boolean; mods: Mods; box: boolean; region?: boolean };
 
 export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewState, hooks: InputHooks): void {
   let drag: Drag | null = null;
@@ -72,6 +74,13 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
       target.setPointerCapture(e.pointerId);
       drag = { kind: 'gizmo' };
       hooks.gizmoStart(p, m);
+      return;
+    }
+    if (e.button === 0 && hooks.regionArmed?.()) {
+      e.preventDefault();
+      pointer = e.pointerId;
+      target.setPointerCapture(e.pointerId);
+      drag = { kind: 'select', start: p, last: p, moved: false, mods: m, box: true, region: true };
       return;
     }
     const action = camera.editable ? navAction(nav, e.button, m) : null;
@@ -139,6 +148,7 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
       return;
     }
     if (cancelled) { hooks.boxPreview(null, null); return; }
+    if (d.region) { hooks.boxPreview(null, null); if (d.moved) hooks.region?.(d.start, d.last); return; }
     if (d.moved && d.box) { hooks.boxPreview(null, null); hooks.box(d.start, d.last, d.mods); return; }
     if (!d.moved) hooks.click(d.start, d.mods, false);
   };

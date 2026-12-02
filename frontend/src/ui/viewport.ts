@@ -9,6 +9,7 @@ import { frameLater, type Workspace } from './context';
 import { glyph } from './glyphs';
 import { IslandMenu } from './island-menu';
 import { DeviceMenu } from './device-menu';
+import { REGION_COMMAND, regionArgs, type Region } from '../engine/devices';
 import { rayAt } from '../engine/raster/renderer';
 import { DEFAULT_POSE } from '../engine/camera-nav';
 
@@ -44,7 +45,13 @@ export interface ViewportControls extends ViewportApi {
   frame(selection: boolean): void;
   look(view: StandardView): void;
   canTransform(): boolean;
+  regionMode(): RegionMode;
+  regionNote(): string;
+  canRegion(): boolean;
+  toggleRegion(): void;
 }
+
+export type RegionMode = 'off' | 'armed' | 'on';
 
 export type StandardView = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom' | 'home';
 const LOOKS: Record<StandardView, [number, number]> = {
@@ -78,6 +85,29 @@ export function mountViewport(ws: Workspace): ViewportControls {
   let applied: ViewMode | null = null;
   const sizeFns: ((w: number, h: number, dpr: number) => void)[] = [];
   const streaming = (): boolean => drawingKind(engine, STREAMED_KIND) === STREAMED_KIND;
+  let region: RegionMode = 'off';
+  let regionBox: HTMLElement | null = null;
+  const setRegion = (next: RegionMode, rect: Region | null = null): void => {
+    region = next;
+    if (regionBox) {
+      if (rect) {
+        setStyleVar(regionBox, '--fsh-ws-region-x', `${rect.x * 100}%`);
+        setStyleVar(regionBox, '--fsh-ws-region-y', `${rect.y * 100}%`);
+        setStyleVar(regionBox, '--fsh-ws-region-w', `${rect.width * 100}%`);
+        setStyleVar(regionBox, '--fsh-ws-region-h', `${rect.height * 100}%`);
+      }
+      setHidden(regionBox, next !== 'on');
+      setClass(regionBox.closest('.fsh-ws-vp') as HTMLElement, 'is-region-armed', next === 'armed');
+    }
+    refreshState();
+    paintDevices();
+  };
+  const sendRegion = (rect: Region | null): void => {
+    ws.client.dispatch(REGION_COMMAND, regionArgs(rect)).then(() => setRegion(rect ? 'on' : 'off', rect), (err: unknown) => {
+      ws.client.message(err instanceof Error ? err.message : String(err), 'error');
+      setRegion('off');
+    });
+  };
   registerViewportEngine(streamedProvider(render));
 
   const modeReady = (mode: ViewMode): boolean => mode === 'rendered' || (raster !== null && raster.state !== 'unsupported' && raster.state !== 'missing');
@@ -99,6 +129,17 @@ export function mountViewport(ws: Workspace): ViewportControls {
       view.setMode(mode);
     },
     canTransform: () => ws.canRun(SET_TRANSFORM),
+    regionMode: () => region,
+    canRegion: () => ws.canRun(REGION_COMMAND),
+    regionNote(): string {
+      if (!ws.canRun(REGION_COMMAND)) return ws.why(REGION_COMMAND);
+      return region === 'on' ? t('Choose again to render the whole frame') : t('Drag a rectangle in the viewport');
+    },
+    toggleRegion(): void {
+      if (!ws.canRun(REGION_COMMAND)) { client.message(ws.why(REGION_COMMAND), 'error'); return; }
+      if (region === 'on') sendRegion(null);
+      else setRegion(region === 'armed' ? 'off' : 'armed');
+    },
     frameAll(): void { api.frame(true); },
     frame(selection: boolean): void {
       const picked = selection ? (client.summary?.selection ?? []).map(String) : [];
@@ -159,6 +200,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
     <canvas class="fsh-ws-vp-canvas is-raster" aria-hidden="true"></canvas>
     <canvas class="fsh-ws-vp-canvas is-overlay" aria-hidden="true"></canvas>
     <div class="fsh-ws-vp-box" hidden></div>
+    <div class="fsh-ws-vp-region" hidden></div>
   </div>
   <div class="fsh-ws-vp-note" role="status"><p class="fsh-ws-vp-note-title"></p><p class="fsh-ws-vp-note-text fsh-selectable"></p></div>
 </div>
@@ -228,7 +270,11 @@ export function mountViewport(ws: Workspace): ViewportControls {
       const devices = new DeviceMenu(ws, ctx.slots.overlayRoot, deviceBtn, () => {
         const s = engine.status();
         return { device: s.device, backend: s.backend, label: engine.label ?? providerLabel, note: s.note ?? '' };
+      }, {
+        state: () => ({ checked: region !== 'off', enabled: api.canRegion(), note: api.regionNote() }),
+        toggle: () => api.toggleRegion(),
       });
+      regionBox = q(root, '.fsh-ws-vp-region');
       paintDevices = (): void => {
         if (devices.isOpen) devices.paint();
         setTitle(deviceBtn, t('Device and Quality: {device}', { device: devices.summary() }));
@@ -414,6 +460,14 @@ export function mountViewport(ws: Workspace): ViewportControls {
         setHidden(box, false);
       },
       navigating: (on) => setClass(root, 'is-navigating', on),
+      regionArmed: () => region === 'armed',
+      region: (a, b) => {
+        const w = fitted.width, h = fitted.height;
+        const x0 = Math.max(0, Math.min(a.x, b.x)), y0 = Math.max(0, Math.min(a.y, b.y));
+        const x1 = Math.min(w, Math.max(a.x, b.x)), y1 = Math.min(h, Math.max(a.y, b.y));
+        if (w <= 0 || h <= 0 || x1 - x0 < 4 || y1 - y0 < 4) return;
+        sendRegion({ x: x0 / w, y: y0 / h, width: (x1 - x0) / w, height: (y1 - y0) / h });
+      },
     });
   }
 

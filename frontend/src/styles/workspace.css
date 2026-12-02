@@ -10,6 +10,9 @@
 .fsh-ws-vp-frame[data-engine="webgpu"] .fsh-ws-vp-canvas.is-engine, .fsh-ws-vp-frame:not([data-engine="webgpu"]) .fsh-ws-vp-canvas.is-gpu { visibility: hidden; }
 .fsh-ws-vp-box { position: absolute; left: var(--fsh-ws-box-x, 0px); top: var(--fsh-ws-box-y, 0px); width: var(--fsh-ws-box-w, 0px); height: var(--fsh-ws-box-h, 0px); border: 1px solid var(--accent-color); background: var(--accent-wash); pointer-events: none; }
 .fsh-ws-vp-box[hidden] { display: none; }
+.fsh-ws-vp-region { position: absolute; left: var(--fsh-ws-region-x, 0%); top: var(--fsh-ws-region-y, 0%); width: var(--fsh-ws-region-w, 0%); height: var(--fsh-ws-region-h, 0%); border: 1px dashed var(--accent-color); pointer-events: none; }
+.fsh-ws-vp-region[hidden] { display: none; }
+.fsh-ws-vp.is-region-armed .fsh-ws-vp-stage { cursor: crosshair; }
 .fsh-ws-vp-note { position: absolute; left: 50%; top: 50%; width: min(360px, calc(100% - var(--space-8))); transform: translate(-50%, -50%); padding: var(--space-3) var(--space-4); text-align: center; border-radius: var(--radius-lg); background: var(--glass-bg); border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); pointer-events: auto; cursor: default; }
 .fsh-ws-vp-note[hidden] { display: none; }
 .fsh-ws-vp-note-title { margin: 0; color: var(--text-primary); font-size: var(--fs-13); font-weight: var(--fw-medium); }

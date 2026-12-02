@@ -205,5 +205,9 @@
   "Adaptive sampling": "Adaptive sampling",
   "Stops where the picture is clean": "Stops where the picture is clean",
   "Rendering Preferences...": "Rendering Preferences...",
-  "Saved choices for this computer": "Saved choices for this computer"
+  "Saved choices for this computer": "Saved choices for this computer",
+  "Render Region": "Render Region",
+  "Drag a rectangle in the viewport": "Drag a rectangle in the viewport",
+  "Choose again to render the whole frame": "Choose again to render the whole frame",
+  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region."
 }

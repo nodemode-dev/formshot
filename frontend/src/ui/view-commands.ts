@@ -55,6 +55,11 @@ export function registerViewCommands(vp: ViewportControls): Disposer {
       id: 'gizmo.space', label: () => (vp.view.space === 'local' ? 'Use World Axes' : 'Use Local Axes'), group: 'Transform',
       enabled: canMove, run: () => vp.view.setSpace(vp.view.space === 'local' ? 'world' : 'local'),
     },
+    {
+      id: 'render.region', label: 'Render Region', group: 'Render', enabled: () => vp.canRegion(), checked: () => vp.regionMode() !== 'off',
+      description: 'Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.',
+      run: () => vp.toggleRegion(),
+    },
     ...GUIDE_SPECS.map(([g, key]): CommandSpec => ({
       id: `view.guides.${g}`, label: GUIDE_LABEL[g], group: 'View', keys: key ? [key] : undefined,
       checked: () => vp.view.guide(g), run: () => vp.view.toggleGuide(g),

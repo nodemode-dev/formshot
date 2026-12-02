@@ -3,6 +3,7 @@
 
 mod catalogue;
 mod command;
+mod compile;
 mod document;
 mod editor;
 mod error;
@@ -28,6 +29,7 @@ pub use command::{
     NodeList, PatchBlock, PatchNode, Rename, Reparent, SetLocked, SetMetadata, SetPartColour, SetPivot, SetRays,
     SetTransform, SetVisible, TextureAdd, TextureRefArgs, UnitsSetDisplay,
 };
+pub use compile::{base_inputs, compile_material, TextureTable};
 pub use document::{Document, DocumentData, FORMAT_VERSION};
 pub use editor::{Editor, Outcome};
 pub use error::{Result, SceneError};
@@ -51,7 +53,7 @@ pub use settings::{
 };
 pub use snapshot::{
     flatten, Instance, RenderCamera, RenderCutaway, RenderLight, RenderLightShape, RenderMaterial, RenderSnapshot,
-    SCENE_UNITS_PER_NIT,
+    RenderTexture, SCENE_UNITS_PER_NIT,
 };
 pub use tx::UndoRecord;
 pub use types::{material_type, material_types, metal_colour, types_json, MaterialType, ParamKind, ParamSpec, METALS};

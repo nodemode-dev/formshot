@@ -147,8 +147,8 @@ impl Instance {
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
     instances: Vec<Instance>,
-    nodes: Vec<Node>,
-    masks: Vec<u32>,
+    pub(crate) nodes: Vec<Node>,
+    pub(crate) masks: Vec<u32>,
 }
 
 impl Scene {

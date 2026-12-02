@@ -85,7 +85,12 @@ fn hit_ctx(inst: u32, slot: u32, b1: f32, b2: f32, p: vec3<f32>, ng: vec3<f32>, 
     c.p_object = t.c0 * b0 + t.c1 * b1 + t.c2 * b2;
     c.ng = ng;
     c.ns = ns;
-    c.n_object = normalize_or(instance_normal(rec.world, ns), ns);
+    var n_object = unit_or(cross3(t.c1 - t.c0, t.c2 - t.c0), vec3<f32>(0.0, 0.0, 1.0));
+    if (rec.flags & INST_NORMALS) != 0u {
+        let n = vertex_slot(rec, t.i0, 0u).xyz * b0 + vertex_slot(rec, t.i1, 0u).xyz * b1 + vertex_slot(rec, t.i2, 0u).xyz * b2;
+        n_object = unit_or(n, n_object);
+    }
+    c.n_object = n_object;
     c.tangent_sign = 1.0;
     let sets = vertex_uv_sets(rec.flags);
     let first = select(0u, 1u, (rec.flags & INST_NORMALS) != 0u);
@@ -99,16 +104,16 @@ fn hit_ctx(inst: u32, slot: u32, b1: f32, b2: f32, p: vec3<f32>, ng: vec3<f32>, 
         if sets > 2u {
             c.uv23 = vertex_slot(rec, t.i0, first + 1u) * b0 + vertex_slot(rec, t.i1, first + 1u) * b1 + vertex_slot(rec, t.i2, first + 1u) * b2;
         }
-        let d02 = a0.xy - a2.xy;
-        let d12 = a1.xy - a2.xy;
-        let det = d02.x * d12.y - d02.y * d12.x;
-        let p02 = t.c0 - t.c2;
-        let p12 = t.c1 - t.c2;
-        if det != 0.0 {
+        let d1 = a1.xy - a0.xy;
+        let d2 = a2.xy - a0.xy;
+        let det = d1.x * d2.y - d1.y * d2.x;
+        let p1 = t.c1 - t.c0;
+        let p2 = t.c2 - t.c0;
+        if finite_f32(det) && abs(det) >= 1e-12 {
             let inv = 1.0 / det;
-            let du = (p02 * d12.y - p12 * d02.y) * inv;
-            let dv = (p12 * d02.x - p02 * d12.x) * inv;
-            if finite_v3(du) && finite_v3(dv) && dot3(cross3(du, dv), cross3(du, dv)) > 0.0 {
+            let du = (p1 * d2.y - p2 * d1.y) * inv;
+            let dv = (p2 * d1.x - p1 * d2.x) * inv;
+            if finite_v3(du) && finite_v3(dv) {
                 c.dpdu_object = du;
                 c.dpdv_object = dv;
                 c.dpdu = instance_vector(rec.world, du);
@@ -128,11 +133,12 @@ fn hit_ctx(inst: u32, slot: u32, b1: f32, b2: f32, p: vec3<f32>, ng: vec3<f32>, 
     if (rec.flags & INST_TANGENTS) != 0u {
         let last = vertex_stride(rec.flags) - 1u;
         let tg = vertex_slot(rec, t.i0, last) * b0 + vertex_slot(rec, t.i1, last) * b1 + vertex_slot(rec, t.i2, last) * b2;
-        let tw = try_normalize(instance_vector(rec.world, tg.xyz));
-        if tw.ok && finite_v3(tw.v) {
-            c.tangent = tw.v;
+        let tw = instance_vector(rec.world, tg.xyz);
+        let tu = try_normalize(tw - ns * dot3(ns, tw));
+        if tu.ok && finite_v3(tu.v) {
+            c.tangent = tu.v;
             let flip = select(1.0, -1.0, (rec.flags & INST_FLIP) != 0u);
-            c.tangent_sign = select(1.0, -1.0, tg.w < 0.0) * flip;
+            c.tangent_sign = select(flip, -flip, tg.w < 0.0);
         }
     }
     return c;

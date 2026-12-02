@@ -243,7 +243,9 @@ pub fn mesh_attributes(snap: &RenderSnapshot, meshes: usize, geo: &[GpuInstanceG
     out
 }
 
-/// Packs one mesh's vertex attribute slots; returns the instance flag bits that describe them (0: none packed).
+/// Packs one mesh's vertex attribute slots; returns the instance flag bits that describe them (0: none packed). Uv
+/// sets are stored as `(u, 1 - v)`: mesh uvs are glTF style (v = 0 at the top row) and programs read v pointing up,
+/// exactly as the CPU's hit context flips them.
 fn pack_vertices(m: &Mesh, attributes: bool, out: &mut Vec<Vertex>) -> u32 {
     let n = m.positions.len();
     let normals = m.has_normals() && m.normals.len() == n;
@@ -260,8 +262,8 @@ fn pack_vertices(m: &Mesh, attributes: bool, out: &mut Vec<Vertex>) -> u32 {
         }
         for pair in (0..uv_sets).step_by(2) {
             let a = m.uvs[pair][i];
-            let b = if pair + 1 < uv_sets { m.uvs[pair + 1][i] } else { fsh_core::Vec2::ZERO };
-            out.push(Vertex { v: [a.x, a.y, b.x, b.y] });
+            let b = if pair + 1 < uv_sets { m.uvs[pair + 1][i] } else { fsh_core::Vec2::new(0.0, 1.0) };
+            out.push(Vertex { v: [a.x, 1.0 - a.y, b.x, 1.0 - b.y] });
         }
         if tangents {
             let t = m.tangents[i];

@@ -264,7 +264,8 @@ pub struct Triangle {
 
 /// One 16-byte vertex attribute slot. A mesh's vertices are `stride` slots each (`vertex_stride`), in this order and
 /// only for what the mesh carries: authored normal (xyz, w 0), uv sets 0 and 1 (u0, v0, u1, v1), uv sets 2 and 3,
-/// tangent (xyz, handedness sign in w). The instance flags say which are present.
+/// tangent (xyz, handedness sign in w). Uvs are stored with v pointing up (`1 - v` of the mesh's glTF-style uvs). The
+/// instance flags say which are present.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Vertex {

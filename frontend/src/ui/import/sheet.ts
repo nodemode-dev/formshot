@@ -357,6 +357,8 @@ export class ImportSheet {
     if (this.uploadId && this.phase !== 'running') removeUpload(this.uploadId);
     const after = this.sources.length - this.index - 1;
     if (wasClosed || after <= 0) return;
-    toast(this.phase === 'running' ? t('The import goes on; {n} files after it were not imported.', { n: after }) : t('{n} files were not imported.', { n: after + (this.phase === 'finished' ? 0 : 1) }));
+    const left = after + (this.phase === 'finished' ? 0 : 1);
+    if (this.phase === 'running') toast(t('The import goes on; the files after it were not imported.'));
+    else if (left > 1) toast(t('{n} files were not imported.', { n: left }));
   }
 }

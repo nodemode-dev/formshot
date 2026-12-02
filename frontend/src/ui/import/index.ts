@@ -40,9 +40,10 @@ export function mount(ctx: ModuleContext): void {
     if (outcome.state === 'failed') { ctx.toast(t('Could not import {name}: {reason}', { name, reason: outcome.error }), 'error'); return; }
     const c = resultCounts(outcome.result);
     let text = t('Imported {name}.', { name });
-    if (c.parts !== null && c.triangles !== null) text = t('Imported {name}: {parts} parts, {triangles} triangles.', { name, parts: c.parts, triangles: new Intl.NumberFormat().format(c.triangles) });
-    else if (c.parts !== null) text = t('Imported {name}: {parts} parts.', { name, parts: c.parts });
-    if (c.warnings.length) text = `${text} ${t('{n} warnings; the Scene page lists the parts.', { n: c.warnings.length })}`;
+    if (c.parts !== null && c.parts > 1 && c.triangles !== null) text = t('Imported {name}: {parts} parts, {triangles} triangles.', { name, parts: c.parts, triangles: new Intl.NumberFormat().format(c.triangles) });
+    else if (c.parts !== null && c.parts > 1) text = t('Imported {name}: {parts} parts.', { name, parts: c.parts });
+    if (c.warnings.length > 1) text = `${text} ${t('{n} warnings; the Scene page lists the parts.', { n: c.warnings.length })}`;
+    else if (c.warnings.length === 1) text = `${text} ${c.warnings[0]}`;
     ctx.toast(text);
     changed();
     events.emit({ type: 'ui.import.done', name, path });
@@ -119,7 +120,7 @@ export function mount(ctx: ModuleContext): void {
           const out = await api.dispatch(COMMANDS.reimport, nodes.length ? { nodes } : {}, { timeoutMs: 600000 });
           const o = out && typeof out === 'object' ? out as Record<string, unknown> : {};
           const n = (k: string): number => (typeof o[k] === 'number' ? o[k] as number : Array.isArray(o[k]) ? (o[k] as unknown[]).length : 0);
-          ctx.toast(t('Reimported: {matched} parts updated, {added} new, {hidden} hidden.', { matched: n('matched'), added: n('added'), hidden: n('hidden') }));
+          ctx.toast(t('Reimported: updated {matched}, new {added}, hidden {hidden}.', { matched: n('matched'), added: n('added'), hidden: n('hidden') }));
           changed();
         } catch (err) {
           ctx.toast(t('Could not reimport: {reason}', { reason: errorText(err) }), 'error');

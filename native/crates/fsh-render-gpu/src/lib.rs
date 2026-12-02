@@ -8,6 +8,7 @@ mod error;
 mod host;
 pub mod layout;
 mod lights;
+mod pipeline;
 mod refusals;
 mod scene;
 pub mod shaders;
@@ -21,6 +22,7 @@ pub use env::{build_environment, EnvTables};
 pub use error::{GpuError, Result};
 pub use host::{build_materials, material_record, set_camera, set_settings, sobol_table, HostScene};
 pub use lights::{LampSpec, LightTable};
+pub use pipeline::{cache_file, CacheStatus, Kernel};
 pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
 pub use scene::{scene_layout_entries, Changes, GpuScene};
 

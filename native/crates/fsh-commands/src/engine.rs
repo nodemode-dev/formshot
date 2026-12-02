@@ -87,6 +87,7 @@ struct State {
     env_cache: Option<(String, EnvImage)>,
     renderer_env: Option<String>,
     png_cache: Option<(u64, Arc<String>)>,
+    picks: view::PickCache,
 }
 
 /// One engine session: the document with its history and selection, the project it came from, and a background renderer.
@@ -227,6 +228,7 @@ impl Engine {
                 env_cache: None,
                 renderer_env: None,
                 png_cache: None,
+                picks: view::PickCache::default(),
             }),
             render: RenderControl::new(opts.threaded),
         }
@@ -606,6 +608,13 @@ impl Engine {
                 let snap = st.editor.snapshot();
                 let b = view::bounds(st.editor.document(), &snap, nodes.as_deref())?;
                 Ok(view::bounds_json(&b))
+            }
+            "view.pick" => {
+                let need = |k: &str| get_f32(args, k)?.ok_or_else(|| EngineError::args(format!("view.pick needs {k}")));
+                let (x, y, w, h) = (need("x")?, need("y")?, need("width")?, need("height")?);
+                let snap = st.editor.snapshot();
+                let State { editor, picks, .. } = st;
+                view::pick(editor.document(), &snap, picks, x, y, w, h)
             }
             other => Err(EngineError::UnknownCommand(other.to_string())),
         }

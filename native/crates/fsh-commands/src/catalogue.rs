@@ -45,6 +45,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("render.still", Nothing, false, false, "Render the document to a file at full settings and wait for it (png, hdr or exr)."),
     cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
     cmd("view.bounds", Nothing, false, true, "World-space bounds {min, max, center, radius} of the visible parts under the given nodes, or of every visible part."),
+    cmd("view.pick", Nothing, false, true, "The visible part under a viewport pixel through the active camera: {node, distance, point, normal, locked}; node is null on a miss. Locked parts are picked and report locked true."),
 ];
 
 fn s(desc: &str) -> Value {
@@ -151,6 +152,15 @@ pub(crate) fn engine_schema(name: &str) -> Value {
             &["path"],
         ),
         "view.bounds" => obj(vec![("nodes", id_list())], &[]),
+        "view.pick" => obj(
+            vec![
+                ("x", json!({"type": "number", "description": "Viewport x in pixels from the left edge"})),
+                ("y", json!({"type": "number", "description": "Viewport y in pixels from the top edge"})),
+                ("width", json!({"type": "number", "minimum": 1, "description": "Viewport width in pixels"})),
+                ("height", json!({"type": "number", "minimum": 1, "description": "Viewport height in pixels"})),
+            ],
+            &["x", "y", "width", "height"],
+        ),
         _ => obj(vec![], &[]),
     }
 }

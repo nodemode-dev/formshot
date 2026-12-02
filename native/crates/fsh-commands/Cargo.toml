@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 fsh-core = { path = "../fsh-core" }
 fsh-scene = { path = "../fsh-scene" }
+fsh-accel = { path = "../fsh-accel" }
 fsh-io = { path = "../fsh-io" }
 fsh-format = { path = "../fsh-format" }
 fsh-render-cpu = { path = "../fsh-render-cpu" }

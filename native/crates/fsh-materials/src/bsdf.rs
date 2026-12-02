@@ -84,6 +84,8 @@ const SPEC_R: usize = 3;
 const SPEC_T: usize = 4;
 const DIFFUSE: usize = 5;
 const BEND: f32 = 0.01;
+const FILM_QUAD: [Vec2; 4] =
+    [Vec2::new(0.25, 0.25), Vec2::new(0.75, 0.25), Vec2::new(0.25, 0.75), Vec2::new(0.75, 0.75)];
 const ETA_PASS: f32 = 1e-3;
 
 /// The layered surface BSDF at one shading point. Directions point away from the surface.
@@ -313,8 +315,16 @@ impl Bsdf {
     }
 
     fn film_delta(&self, c: &Ctx, mu: f32, eta: f32) -> Rgb {
-        let e1 = if self.spec_delta { 1.0 } else { tables().cond(mu, self.spec.alpha_eff()).clamp(0.0, 1.0) };
-        (self.diel_film(c, mu, eta) - Rgb::gray(dielectric(mu, eta))) * e1
+        let delta = |cos: f32| self.diel_film(c, cos, eta) - Rgb::gray(dielectric(cos, eta));
+        if self.spec_delta {
+            return delta(mu);
+        }
+        let e1 = tables().cond(mu, self.spec.alpha_eff()).clamp(0.0, 1.0);
+        let mut sum = Rgb::BLACK;
+        for u in FILM_QUAD {
+            sum += delta(c.wo.dot(self.spec.sample_visible(c.wo, u)).clamp(0.0, 1.0));
+        }
+        sum * (0.25 * e1)
     }
 
     /// Geometric opacity for stochastic pass-through.

@@ -1,5 +1,8 @@
 use fsh_core::Vec3;
 
+/// Polygons with more corners than this are fanned: ear clipping costs up to the cube of the corner count.
+pub(crate) const MAX_CLIPPED: usize = 512;
+
 fn newell(p: &[Vec3]) -> [f64; 3] {
     let mut n = [0.0f64; 3];
     for i in 0..p.len() {
@@ -24,7 +27,8 @@ fn fan(n: usize, out: &mut Vec<[usize; 3]>) {
 }
 
 /// Triangles of a simple polygon (concave or slightly non-planar) by ear clipping in its best-fit plane; corners
-/// keep the polygon's winding. Falls back to a fan when the polygon has no area or clipping gets stuck.
+/// keep the polygon's winding. Falls back to a fan when the polygon has no area, clipping gets stuck, or it has
+/// more than [`MAX_CLIPPED`] corners.
 pub(crate) fn triangulate(p: &[Vec3]) -> Vec<[usize; 3]> {
     let n = p.len();
     let mut out = Vec::with_capacity(n.saturating_sub(2));
@@ -33,6 +37,10 @@ pub(crate) fn triangulate(p: &[Vec3]) -> Vec<[usize; 3]> {
     }
     if n == 3 {
         out.push([0, 1, 2]);
+        return out;
+    }
+    if n > MAX_CLIPPED {
+        fan(n, &mut out);
         return out;
     }
     let nn = newell(p);

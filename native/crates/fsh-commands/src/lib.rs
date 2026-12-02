@@ -15,6 +15,7 @@ mod meshes;
 mod render;
 mod sample;
 mod summary;
+pub mod textures;
 mod util;
 mod view;
 

@@ -97,6 +97,7 @@ pub(crate) struct State {
     threads: usize,
     env_cache: Option<(String, EnvImage)>,
     renderer_env: Option<String>,
+    pub(crate) textures: crate::textures::Textures,
     png_cache: Option<(u64, Arc<String>)>,
     picks: view::PickCache,
     mesh_view: MeshView,
@@ -288,6 +289,7 @@ impl Engine {
                 threads: opts.threads,
                 env_cache: None,
                 renderer_env: None,
+                textures: Default::default(),
                 png_cache: None,
                 picks: view::PickCache::default(),
                 mesh_view: MeshView::default(),
@@ -477,13 +479,19 @@ impl Engine {
     fn request_renderer(&self, st: &mut State, warnings: &mut Vec<String>) {
         let snap = Self::view_snapshot(st);
         let (key, env) = Self::build_env(st, warnings);
-        self.render.request(Build::new(&st.device, snap, env, key));
+        let textures = crate::textures::for_snapshot(st, &snap, warnings);
+        self.render.request(Build::new(&st.device, snap, env, key).with_textures(textures));
     }
 
     fn update_request(&self, st: &mut State, warnings: &mut Vec<String>) -> bool {
         let snap = Self::view_snapshot(st);
         let env = Self::env_image(st, warnings);
-        self.render.update_request(snap, env)
+        let pending = self.render.update_request(Arc::clone(&snap), env);
+        if pending {
+            let textures = crate::textures::for_snapshot(st, &snap, warnings);
+            self.render.update_request_textures(textures);
+        }
+        pending
     }
 
     pub(crate) fn refresh_render(&self, st: &mut State, level: ChangeLevel, camera_only: bool) -> Vec<String> {
@@ -511,7 +519,9 @@ impl Engine {
             ChangeLevel::Region => {
                 let snap = Self::view_snapshot(st);
                 let mut held = self.render.hold();
+                let new_textures = crate::textures::sync(st, &mut held, &snap, &mut warnings);
                 let reset = match held.renderer().map(|r| r.update_region(&snap)) {
+                    Some(Ok(_)) if new_textures => RegionReset::Full,
                     Some(Ok(r)) => r,
                     Some(Err(e)) => {
                         warnings.push(format!("the renderer kept the previous scene: {e}"));
@@ -533,6 +543,7 @@ impl Engine {
                     }
                 } else {
                     Self::sync_env(st, &mut held, &mut warnings);
+                    crate::textures::sync(st, &mut held, &snap, &mut warnings);
                     if let Some(r) = held.renderer() {
                         if let Err(e) = r.set_snapshot(snap) {
                             warnings.push(format!("the renderer kept the previous scene: {e}"));
@@ -1070,6 +1081,7 @@ impl Engine {
         v["resolution_scale"] = crate::util::num(s.scale);
         v["budget_ms"] = json!((s.budget * 1000.0).round());
         v["adaptive"] = json!(s.adaptive);
+        v["textures"] = st.textures.status();
         if let Some(l) = s.live {
             v["rays"] = json!(l.rays);
             v["seconds"] = json!(l.seconds);
@@ -1159,7 +1171,8 @@ impl Engine {
         let threads = opts.threads.unwrap_or(st.threads);
         let mut warnings = Vec::new();
         let env = Self::hdri_path(doc).and_then(|p| Self::cached_env(st, &p, &mut warnings));
-        let job = StillJob { device: st.device.clone(), snapshot: Arc::new(snap), env, threads, target, denoise };
+        let textures = crate::textures::for_snapshot(st, &snap, &mut warnings);
+        let job = StillJob { device: st.device.clone(), snapshot: Arc::new(snap), env, textures, threads, target, denoise };
         let out = if self.render.threaded() {
             let (tx, rx) = mpsc::channel::<StillMessage>();
             self.render.on_render_thread(move |failed| {
@@ -1221,6 +1234,7 @@ struct StillJob {
     device: String,
     snapshot: Arc<RenderSnapshot>,
     env: Option<EnvImage>,
+    textures: Option<fsh_scene::fsh_materials::TextureSet>,
     threads: usize,
     target: u32,
     denoise: bool,
@@ -1247,6 +1261,9 @@ impl StillJob {
         let opened = device::open(&self.device, Arc::clone(&self.snapshot), self.env.clone(), self.threads, failed)?;
         let mut note = opened.note;
         let mut r = opened.renderer;
+        if self.textures.is_some() {
+            r.set_textures(self.textures.clone());
+        }
         let mut build_seconds = t0.elapsed().as_secs_f64();
         let (image, samples, rays, seconds) = match self.passes(r.as_mut(), progress) {
             Ok(done) => done,
@@ -1254,6 +1271,9 @@ impl StillJob {
                 note = Some(device::failure_note(r.device(), &e, failed));
                 let t0 = Moment::now();
                 r = device::cpu(Arc::clone(&self.snapshot), self.env.clone(), self.threads)?;
+                if self.textures.is_some() {
+                    r.set_textures(self.textures.clone());
+                }
                 build_seconds += t0.elapsed().as_secs_f64();
                 self.passes(r.as_mut(), progress)?
             }

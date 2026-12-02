@@ -2,6 +2,7 @@ use crate::clock::Moment;
 use crate::device::{self, Failed, PreviewRenderer};
 use crate::error::{EngineError, Result};
 use fsh_render_cpu::{EnvImage, Image};
+use fsh_scene::fsh_materials::TextureSet;
 use fsh_scene::RenderSnapshot;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -19,13 +20,20 @@ pub struct Build {
     pub snapshot: Arc<RenderSnapshot>,
     pub env: Option<EnvImage>,
     pub env_key: String,
+    pub textures: Option<TextureSet>,
     gen: u64,
 }
 
 impl Build {
     /// A request for `device` with this scene.
     pub fn new(device: &str, snapshot: Arc<RenderSnapshot>, env: Option<EnvImage>, env_key: String) -> Self {
-        Self { device: device.to_string(), snapshot, env, env_key, gen: 0 }
+        Self { device: device.to_string(), snapshot, env, env_key, textures: None, gen: 0 }
+    }
+
+    /// The same request with the pixels of the snapshot's textures.
+    pub fn with_textures(mut self, textures: Option<TextureSet>) -> Self {
+        self.textures = textures;
+        self
     }
 }
 
@@ -357,6 +365,13 @@ fn build_step(shared: &Shared) {
         }
     };
     let mut r = opened.renderer;
+    let textures = match b.as_ref() {
+        Some(n) if n.device == req.device => n.textures.clone(),
+        _ => req.textures.clone(),
+    };
+    if textures.is_some() {
+        r.set_textures(textures);
+    }
     match b.as_ref() {
         Some(n) if n.gen == req.gen => *b = None,
         Some(n) if n.device == req.device => {
@@ -629,6 +644,13 @@ impl RenderControl {
         }
         req.gen += 1;
         true
+    }
+
+    /// Replaces the texture pixels of a request still waiting for the render thread.
+    pub fn update_request_textures(&self, textures: Option<TextureSet>) {
+        if let Some(req) = lock(&self.shared.build).as_mut() {
+            req.textures = textures;
+        }
     }
 
     /// The device of the request waiting for the render thread, if any.

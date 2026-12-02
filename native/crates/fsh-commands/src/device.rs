@@ -35,6 +35,11 @@ pub(crate) trait PreviewRenderer: Send {
     fn update_display(&mut self, style: ImageStyle);
     /// Supplies HDRI pixels; resets accumulation.
     fn set_environment_image(&mut self, image: Option<EnvImage>);
+    /// Supplies the decoded pixels of the textures the snapshot's material programs sample, in
+    /// `RenderSnapshot::textures` order (`None` or a missing image samples the fallbacks); resets accumulation.
+    fn set_textures(&mut self, textures: Option<fsh_scene::fsh_materials::TextureSet>) {
+        let _ = textures;
+    }
     /// Asks for passes at a fraction of the full resolution (1 is full); returns the scale the engine uses.
     fn set_resolution_scale(&mut self, scale: f32) -> f32;
     /// Adds `samples` to every pixel unless `cancel` is raised between tiles. An error from a GPU engine means the
@@ -299,6 +304,11 @@ impl PreviewRenderer for CpuPreview {
     fn set_environment_image(&mut self, image: Option<EnvImage>) {
         self.base = 0;
         self.r.set_environment_image(image);
+    }
+
+    fn set_textures(&mut self, textures: Option<fsh_scene::fsh_materials::TextureSet>) {
+        self.base = 0;
+        self.r.set_textures(textures);
     }
 
     fn set_resolution_scale(&mut self, scale: f32) -> f32 {

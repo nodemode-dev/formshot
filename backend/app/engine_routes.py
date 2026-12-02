@@ -164,7 +164,7 @@ async def texture(request: Request, path: str = "") -> Response:
     try:
         info = await run_in_threadpool(file.stat)
     except OSError:
-        raise HTTPException(404, "The texture file is not there any more") from None
+        raise HTTPException(404, "The texture file was not found") from None
     if not stat.S_ISREG(info.st_mode):
         raise HTTPException(404, "The texture path is not a file")
     if info.st_size > TEXTURE_LIMIT:

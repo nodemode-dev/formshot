@@ -5,7 +5,10 @@
 mod client;
 mod error;
 mod locate;
+pub mod mesh;
+mod quality;
 
 pub use client::{Hello, Worker, MAX_LINE, PROTOCOL};
 pub use error::{CadError, Result};
+pub use quality::{Quality, MIN_LINEAR_MM};
 pub use locate::{cache_dir, installed, locate, workers_dir, Located, Origin, CACHE_ENV, PROGRAM, WORKER_ENV};

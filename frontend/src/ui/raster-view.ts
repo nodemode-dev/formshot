@@ -64,7 +64,7 @@ export class RasterView {
   previewSize = PREVIEW_DEFAULT;
   private mode: RasterMode = 'solid';
   private materialList: MaterialInfo[] = [];
-  private readonly wantedMaterial = new Map<string, number>();
+  private readonly busyMaterials = new Set<string>();
   private qualityAt = 0;
   private readonly fns = new Set<() => void>();
 
@@ -118,26 +118,26 @@ export class RasterView {
     await this.refreshQuality();
     const used = new Set(this.instances.map((i) => i.material).filter((k): k is string => k !== null));
     const size = this.previewSize;
-    const wanted = this.materialList.filter((m) => used.has(m.key) && !this.renderer.hasMaterial(m.key, m.revision, size)
-      && this.wantedMaterial.get(m.key) !== m.revision * 1024 + size && !this.materials.failure(m.key, m.revision, size));
+    const wanted = this.materialList.filter((m) => used.has(m.key) && !this.busyMaterials.has(m.key)
+      && !this.renderer.hasMaterial(m.key, m.revision, size) && !this.materials.failure(m.key, m.revision, size));
     if (!wanted.length) return;
+    for (const m of wanted) this.busyMaterials.add(m.key);
     this.pendingMaterials += wanted.length;
     this.emit();
     await Promise.all(wanted.map(async (m) => {
-      const ticket = m.revision * 1024 + size;
-      this.wantedMaterial.set(m.key, ticket);
       try {
         const maps = await this.materials.maps(m.key, m.revision, size);
-        if (this.wantedMaterial.get(m.key) === ticket) this.renderer.setMaterial(maps);
+        if (this.materialList.some((x) => x.key === m.key)) this.renderer.setMaterial(maps);
         else closePreview(maps);
       } catch {
         this.renderer.invalidate();
       } finally {
-        if (this.wantedMaterial.get(m.key) === ticket) this.wantedMaterial.delete(m.key);
+        this.busyMaterials.delete(m.key);
         this.pendingMaterials--;
         this.emit();
       }
     }));
+    void this.syncMaterials();
   }
 
   setSize(width: number, height: number, dpr: number): void {

@@ -2,12 +2,17 @@
 //! buffers, accumulation, WGSL modules and the engine API shaped like fsh-render-cpu's.
 
 mod context;
+mod env;
 mod error;
 pub mod layout;
+mod lights;
 mod refusals;
+mod sky;
 
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
+pub use env::{build_environment, EnvTables};
 pub use error::{GpuError, Result};
+pub use lights::{LampSpec, LightTable};
 pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
 
 /// Plan phases still ahead of the GPU engine.

@@ -63,6 +63,14 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         schema: preview_args,
     },
     ExtCommand {
+        name: "material.get",
+        description: "One material's full JSON (name, type, params, texture keys, slots, graph, labels), the document's texture references by key, and a summary of its compiled program.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: material_arg,
+    },
+    ExtCommand {
         name: "material.labels",
         description: "A material's labels in print order, each with its image path and pixel size (null when unknown), for the window's label list.",
         level: ChangeLevel::None,
@@ -162,6 +170,37 @@ fn program_json(p: &Program) -> Value {
     })
 }
 
+fn get(st: &State, args: &Value) -> Result<Value> {
+    let (key, m) = material(st, args)?;
+    let doc = st.editor.document();
+    let textures: serde_json::Map<String, Value> = doc
+        .textures()
+        .iter()
+        .map(|(k, t)| (k.raw().to_string(), serde_json::to_value(t).unwrap_or(Value::Null)))
+        .collect();
+    let mut table = TextureTable::new(doc.textures());
+    let program = match compile_material(m, &mut table) {
+        Ok(p) => json!({
+            "ok": true,
+            "constant": p.is_constant(),
+            "instructions": p.code.len(),
+            "registers": p.registers,
+            "needs": p.needs,
+            "outputs": p.outputs.iter().map(|o| o.field.name()).collect::<Vec<_>>(),
+            "textures": table.list.iter().map(|t| t.key.raw()).collect::<Vec<_>>(),
+            "encoded_words": if p.is_constant() { 0 } else { p.encode().len() },
+        }),
+        Err(e) => json!({"ok": false, "error": e.to_string()}),
+    };
+    Ok(json!({
+        "key": key.raw(),
+        "material": serde_json::to_value(m).map_err(|e| EngineError::state(e.to_string()))?,
+        "used_textures": m.texture_keys().iter().map(|k| k.raw()).collect::<Vec<_>>(),
+        "textures": textures,
+        "program": program,
+    }))
+}
+
 fn png(size: u32, rgba: &[u8]) -> Result<String> {
     Ok(base64(&fsh_io::write_png_rgba8(size, size, rgba)?))
 }
@@ -204,6 +243,7 @@ pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Valu
         }),
         "material.preview_maps" => preview(st, args),
         "material.labels" => labels(st, args),
+        "material.get" => get(st, args),
         _ => return None,
     })
 }

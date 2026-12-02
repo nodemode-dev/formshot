@@ -2,7 +2,7 @@ use fsh_accel::{Hit, Intersector};
 use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL};
 use fsh_core::sampling::power_heuristic;
 use fsh_core::{PixelSampler, Ray, Rgb, Vec2, Vec3};
-use fsh_materials::{Bsdf, LobeFlags, ShadingFrame, SurfaceInputs};
+use fsh_materials::{Bsdf, LobeFlags, ShadingFrame, SurfaceInputs, TextureSet};
 use fsh_scene::BackgroundMode;
 
 use crate::camera::{CameraModel, PixelFilter};
@@ -74,6 +74,23 @@ pub(crate) struct Ctx<'a> {
     pub ground: Option<GroundCtx>,
     pub background: BackgroundMode,
     pub background_colour: Rgb,
+    pub textures: &'a TextureSet,
+}
+
+/// Smallest |cos| between the ray and the geometric normal used to stretch the footprint at grazing hits.
+const CONE_MIN_COS: f32 = 0.05;
+
+/// Spread added to the ray cone by a bounce: `2 alpha` with `alpha = r^2`, r = 1 for diffuse lobes, the specular
+/// roughness for glossy ones, 0 for delta lobes.
+fn cone_widening(flags: LobeFlags, inputs: &SurfaceInputs) -> f32 {
+    if flags.is_specular() {
+        0.0
+    } else if flags.contains(LobeFlags::DIFFUSE) {
+        2.0
+    } else {
+        let r = inputs.specular_roughness.clamp(0.0, 1.0);
+        2.0 * r * r
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -133,7 +150,7 @@ impl Ctx<'_> {
                     shadows: lamp.shadows,
                 })
             }
-            LightChoice::Emissive(k) => self.lights.emissive.sample(self.geo, k, 1.0, p, u).map(|es| LightSample {
+            LightChoice::Emissive(k) => self.lights.emissive.sample(self.geo, self.textures, k, 1.0, p, u).map(|es| LightSample {
                 wi: es.wi,
                 radiance: es.radiance,
                 pdf: es.pdf,
@@ -231,6 +248,7 @@ impl Ctx<'_> {
         let mut first = true;
         let mut passes = 0u32;
         let mut pending: Option<Option<Hit>> = None;
+        let (mut cone_width, mut cone_spread) = self.cam.pixel_cone();
 
         loop {
             let hit = match pending.take() {
@@ -299,6 +317,8 @@ impl Ctx<'_> {
                                 first = false;
                             }
                             t = t * bs.weight * g.reflection;
+                            cone_width += cone_spread * t_ground * ray.direction.length();
+                            cone_spread += cone_widening(bs.flags, &g.inputs);
                             ray = r2;
                             pending = Some(h2);
                             camera_chain = false;
@@ -337,18 +357,28 @@ impl Ctx<'_> {
 
             let Some(surf) = self.geo.surface(&h) else { break };
             let Some(inst) = self.geo.instances.get(h.instance_id as usize) else { break };
-            let mut inputs = inst.inputs;
+            let dir = ray.direction.normalize();
+            let wo = -dir;
+            let dist = h.t * ray.direction.length();
+            let shaded = inst.program.as_ref().and_then(|_| {
+                let cos = surf.ng.dot(dir).abs().max(CONE_MIN_COS);
+                let footprint = (cone_width + cone_spread * dist).abs() / cos;
+                self.geo.shade(h.instance_id, h.prim, h.u, h.v, surf.p, surf.ng, surf.ns, footprint, self.textures)
+            });
+            let (mut inputs, eta, ns) = match shaded {
+                Some(sh) => (sh.inputs, sh.eta, sh.ns),
+                None => (inst.inputs, inst.eta, surf.ns),
+            };
+            cone_width += cone_spread * dist;
             if regularize && s.roughness_floor > 0.0 {
                 inputs.specular_roughness = inputs.specular_roughness.max(s.roughness_floor);
                 inputs.coat_roughness = inputs.coat_roughness.max(s.roughness_floor);
             }
-            let dir = ray.direction.normalize();
-            let wo = -dir;
             if first {
                 out.alpha = 1.0;
                 out.hit = true;
-                out.depth = h.t * ray.direction.length();
-                out.normal = if surf.ns.dot(wo) < 0.0 { -surf.ns } else { surf.ns };
+                out.depth = dist;
+                out.normal = if ns.dot(wo) < 0.0 { -ns } else { ns };
             }
             if inputs.opacity < 1.0 {
                 let u = sp.get_1d(bounce_dim(vertex, BOUNCE_SPARE));
@@ -366,8 +396,8 @@ impl Ctx<'_> {
                     continue;
                 }
             }
-            let frame = ShadingFrame { shading_normal: surf.ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
-            let bsdf = Bsdf::new(&inputs, &frame, inst.eta);
+            let frame = ShadingFrame { shading_normal: ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
+            let bsdf = Bsdf::new(&inputs, &frame, eta);
             if first {
                 out.albedo = bsdf.albedo(wo);
                 first = false;
@@ -440,6 +470,7 @@ impl Ctx<'_> {
             camera_chain = camera_chain && spec;
             prev_delta = spec;
             prev_pdf = bs.pdf;
+            cone_spread += cone_widening(bs.flags, &inputs);
             if bs.flags.contains(LobeFlags::DIFFUSE) {
                 regularize = true;
             }

@@ -1,5 +1,6 @@
 {
   "Streamed frames (WebGPU off)": "Потоковые кадры (WebGPU выключен)",
+  "Texture {name} could not be used ({reason}); its material shows the fallback": "Не удалось использовать текстуру {name} ({reason}); её материал показывает запасной вариант",
   "The GPU engine refuses this work: {reason}": "GPU-движок отказывается от этой задачи: {reason}",
   "The GPU path tracer could not start: {reason}": "Не удалось запустить GPU-трассировку путей: {reason}",
   "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "GPU-трассировка путей не запустилась за {seconds} с; окно показывает потоковые кадры",
@@ -15,5 +16,6 @@
   "WebGPU found no usable adapter": "WebGPU не нашёл подходящего адаптера",
   "WebGPU in the window": "WebGPU в окне",
   "WebGPU in the window is not available": "WebGPU в окне недоступен",
-  "WebGPU in the window is turned off": "WebGPU в окне выключен"
+  "WebGPU in the window is turned off": "WebGPU в окне выключен",
+  "{count} textures could not be used; their materials show the fallback": "Не удалось использовать текстуры ({count}); их материалы показывают запасной вариант"
 }

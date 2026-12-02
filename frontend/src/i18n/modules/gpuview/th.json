@@ -1,5 +1,6 @@
 {
   "Streamed frames (WebGPU off)": "เฟรมแบบสตรีม (WebGPU ปิดอยู่)",
+  "Texture {name} could not be used ({reason}); its material shows the fallback": "ไม่สามารถใช้เท็กซ์เจอร์ {name} ได้ ({reason}) แมทีเรียลของเท็กซ์เจอร์นี้จึงแสดงแบบสำรอง",
   "The GPU engine refuses this work: {reason}": "เอนจิน GPU ปฏิเสธงานนี้: {reason}",
   "The GPU path tracer could not start: {reason}": "พาธเทรเซอร์ GPU เริ่มทำงานไม่ได้: {reason}",
   "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "พาธเทรเซอร์ GPU ไม่เริ่มทำงานภายใน {seconds} วินาที หน้าต่างจึงแสดงเฟรมแบบสตรีม",
@@ -15,5 +16,6 @@
   "WebGPU found no usable adapter": "WebGPU ไม่พบอะแดปเตอร์ที่ใช้งานได้",
   "WebGPU in the window": "WebGPU ในหน้าต่าง",
   "WebGPU in the window is not available": "WebGPU ในหน้าต่างไม่พร้อมใช้งาน",
-  "WebGPU in the window is turned off": "WebGPU ในหน้าต่างถูกปิดอยู่"
+  "WebGPU in the window is turned off": "WebGPU ในหน้าต่างถูกปิดอยู่",
+  "{count} textures could not be used; their materials show the fallback": "ไม่สามารถใช้เท็กซ์เจอร์ {count} รายการได้ แมทีเรียลของเท็กซ์เจอร์เหล่านั้นจึงแสดงแบบสำรอง"
 }

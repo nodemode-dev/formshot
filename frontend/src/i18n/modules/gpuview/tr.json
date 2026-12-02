@@ -1,5 +1,6 @@
 {
   "Streamed frames (WebGPU off)": "Akıtılan kareler (WebGPU kapalı)",
+  "Texture {name} could not be used ({reason}); its material shows the fallback": "{name} dokusu kullanılamadı ({reason}); malzemesi yedek görünümü gösteriyor",
   "The GPU engine refuses this work: {reason}": "GPU motoru bu işi reddediyor: {reason}",
   "The GPU path tracer could not start: {reason}": "GPU path tracer başlatılamadı: {reason}",
   "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "GPU path tracer {seconds} sn içinde başlamadı; pencere akıtılan kareleri gösteriyor",
@@ -15,5 +16,6 @@
   "WebGPU found no usable adapter": "WebGPU kullanılabilir bir bağdaştırıcı bulamadı",
   "WebGPU in the window": "Penceredeki WebGPU",
   "WebGPU in the window is not available": "Penceredeki WebGPU kullanılamıyor",
-  "WebGPU in the window is turned off": "Penceredeki WebGPU kapalı"
+  "WebGPU in the window is turned off": "Penceredeki WebGPU kapalı",
+  "{count} textures could not be used; their materials show the fallback": "{count} doku kullanılamadı; malzemeleri yedek görünümü gösteriyor"
 }

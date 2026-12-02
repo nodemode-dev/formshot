@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "stone/slate",
+  "name": "Slate, riven",
+  "category": "Stone",
+  "type": "stone",
+  "params": {
+    "base_color": [0.0728, 0.0777, 0.089],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.55,
+    "specular_ior": 1.5443,
+    "coat_weight": 0.0
+  },
+  "tags": ["stone", "matte", "grey", "needs-graph", "architectural"],
+  "source": {
+    "kind": "published",
+    "reference": "G. Ghosh. Dispersion-equation coefficients for the refractive index and birefringence of calcite and quartz crystals. Opt. Commun. 163, 95-102 (1999); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/SiO2/nk/Ghosh-o.yml"],
+    "notes": "Base settings only: veins, grains and speckle come from the type's stone graph, which this preset does not carry yet. base_color sRGB #4a4f55 authored as the stone's average tone; roughness 0.55 authored for the finish. specular_ior 1.5443 is the measured n of quartz (ordinary ray), slate's main mineral with micas at 587.6 nm.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

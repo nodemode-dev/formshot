@@ -6,6 +6,7 @@ use fsh_materials::SurfaceInputs;
 use fsh_render_cpu::{surface_inputs, EnvImage, IntegratorSettings, PixelFilter};
 use fsh_scene::{BackgroundMode, Mesh, Projection, RayVisibility, RenderCamera, RenderSnapshot, SurfaceParams};
 
+use crate::emissive::EmissiveTable;
 use crate::env::{build_environment, EnvTables};
 use crate::error::Result;
 use crate::layout::{
@@ -44,8 +45,16 @@ pub struct HostScene {
     pub sun: Option<LampSpec>,
     /// Environment tables.
     pub env: EnvTables,
-    /// The `tables` buffer: environment, then BSDF tables when present.
+    /// Emissive triangles sampled as lights.
+    pub emissive: EmissiveTable,
+    /// Samples emissive triangles as lights (the integrator setting of the same name).
+    pub emissive_lights: bool,
+    /// The `tables` buffer: environment, then BSDF tables when present, then the emissive block.
     pub tables: Vec<f32>,
+    /// Floats of `tables` before the emissive block (the part a light-only update keeps).
+    pub tables_fixed: usize,
+    /// Float offset of the emissive block, `NONE` without one.
+    pub emissive_offset: u32,
     /// Sobol direction numbers.
     pub sobol: Sobol,
     /// The frame uniform.
@@ -230,7 +239,8 @@ impl HostScene {
             .collect();
         let instances = instance_records(snap, &bvh, &instance_ids, &vertex_bases);
         let materials = build_materials(snap);
-        let (env, sun, lights, tables) = Self::lighting(snap, image);
+        let (env, sun, tables) = Self::environment(snap, image);
+        let tables_fixed = tables.len();
         let mut s = Self {
             bvh,
             accel,
@@ -242,15 +252,31 @@ impl HostScene {
             vertex_bases,
             instances,
             materials,
-            lights,
+            lights: LightTable::default(),
             sun,
             env,
+            emissive: EmissiveTable::default(),
+            emissive_lights: settings.emissive_lights,
             tables,
+            tables_fixed,
+            emissive_offset: NONE,
             sobol: sobol_table(),
             frame: Frame::default(),
         };
+        s.relight(snap);
         s.frame = s.make_frame(snap, settings);
         Ok(s)
+    }
+
+    /// Rebuilds the emissive table and the light table from the current geometry and environment, and rewrites the
+    /// emissive tail of `tables`.
+    pub fn relight(&mut self, snap: &RenderSnapshot) {
+        let (centre, radius) = LightTable::bounds_sphere(snap);
+        self.emissive = EmissiveTable::build(snap, &self.accel, &self.bvh, centre, radius, self.emissive_lights);
+        let group = (!self.emissive.is_empty()).then_some(self.emissive.importance);
+        self.lights = LightTable::build(snap, &self.env, self.sun, group);
+        self.tables.truncate(self.tables_fixed);
+        self.emissive_offset = if self.emissive.is_empty() { NONE } else { self.emissive.append(&mut self.tables, &self.bvh) };
     }
 
     fn accel_scene(snap: &RenderSnapshot, meshes: &[Option<(Arc<Mesh>, Arc<MeshBvh>)>]) -> Result<(Scene, Vec<u32>)> {
@@ -265,12 +291,11 @@ impl HostScene {
         Ok((Scene::new(accel)?, ids))
     }
 
-    fn lighting(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvTables, Option<LampSpec>, LightTable, Vec<f32>) {
+    fn environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (EnvTables, Option<LampSpec>, Vec<f32>) {
         let (env, sun) = build_environment(snap, image);
-        let lights = LightTable::build(snap, &env, sun);
         let mut tables = Vec::with_capacity(env.float_len());
         env.append(&mut tables);
-        (env, sun, lights, tables)
+        (env, sun, tables)
     }
 
     /// Light records, never empty (a zeroed record stands in when there is no lamp).
@@ -304,23 +329,34 @@ impl HostScene {
         Ok(true)
     }
 
-    /// Redoes material records.
+    /// Redoes material records (the caller relights: emission may have changed).
     pub fn update_materials(&mut self, snap: &RenderSnapshot) {
         self.materials = build_materials(snap);
     }
 
-    /// Redoes the environment tables and the light table.
+    /// Redoes the environment tables, the emissive table and the light table.
     pub fn update_lighting(&mut self, snap: &RenderSnapshot, image: Option<&EnvImage>) {
-        let (env, sun, lights, tables) = Self::lighting(snap, image);
+        let (env, sun, tables) = Self::environment(snap, image);
         self.env = env;
         self.sun = sun;
-        self.lights = lights;
+        self.tables_fixed = tables.len();
         self.tables = tables;
+        self.relight(snap);
     }
 
-    /// Redoes the light table only (lights or scene bounds moved, environment unchanged).
+    /// Redoes the emissive and light tables (lights, bounds, instances or materials changed; environment unchanged).
     pub fn update_lights(&mut self, snap: &RenderSnapshot) {
-        self.lights = LightTable::build(snap, &self.env, self.sun);
+        self.relight(snap);
+    }
+
+    /// Turns emissive light sampling on or off; returns true when the tables changed.
+    pub fn set_emissive_lights(&mut self, snap: &RenderSnapshot, on: bool) -> bool {
+        if self.emissive_lights == on {
+            return false;
+        }
+        self.emissive_lights = on;
+        self.relight(snap);
+        true
     }
 
     /// The frame uniform for this scene.
@@ -330,6 +366,13 @@ impl HostScene {
         set_settings(&mut f, settings);
         f.width = snap.render.width;
         f.height = snap.render.height;
+        self.scene_fields(&mut f, snap);
+        f
+    }
+
+    /// Writes every frame field that comes from the scene (background, ground, environment, lights, counts, table
+    /// offsets), leaving camera, film size and settings as they are.
+    pub fn scene_fields(&self, f: &mut Frame, snap: &RenderSnapshot) {
         f.background = match snap.environment.background {
             BackgroundMode::Environment => BG_ENVIRONMENT,
             BackgroundMode::Colour => BG_COLOUR,
@@ -356,6 +399,7 @@ impl HostScene {
         f.env_func = func;
         f.env_cond = cond;
         f.env_marg = cond + e.cond.len() as u32;
+        f.emissive = self.emissive_offset;
         f.light_count = self.lights.records.len() as u32;
         f.env_prob = self.lights.env_prob;
         f.lamp_total = self.lights.lamp_total;
@@ -369,7 +413,6 @@ impl HostScene {
         f.bsdf_cond_avg = NONE;
         f.bsdf_diel = NONE;
         f.bsdf_sheen = NONE;
-        f
     }
 }
 

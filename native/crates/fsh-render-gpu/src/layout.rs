@@ -100,6 +100,13 @@ pub const LIGHT_SPOT: u32 = 4;
 pub const LIGHT_DIRECTIONAL: u32 = 5;
 /// Sun disc.
 pub const LIGHT_SUN: u32 = 6;
+/// The emissive-triangle group: the last record when `Frame::emissive` is set; never hit or sampled as a lamp.
+pub const LIGHT_EMISSIVE: u32 = 7;
+/// Floats per emissive triangle record in `tables`: corners 0..9, normal 9..12, area 12, emission 13..16, pmf 16,
+/// instance 17, slot 18, two-sided 19 (u32 words stored by bit pattern).
+pub const EMISSIVE_STRIDE: u32 = 20;
+/// Floats of the emissive block header: triangle count, cdf offset, record offset, instance map offset.
+pub const EMISSIVE_HEADER: u32 = 4;
 /// `Light::flags`: visible to camera rays.
 pub const LF_CAMERA: u32 = 1 << 0;
 /// `Light::flags`: visible in specular chains.
@@ -135,7 +142,7 @@ pub struct Frame {
     pub cam_focus: f32,
     pub cam_half_w: f32,
     pub cam_half_h: f32,
-    pub cam_pad: f32,
+    pub emissive: u32,
     pub width: u32,
     pub height: u32,
     pub film_w: f32,

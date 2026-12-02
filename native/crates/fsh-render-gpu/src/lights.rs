@@ -5,7 +5,7 @@ use fsh_scene::{RenderLight, RenderLightShape, RenderSnapshot};
 use crate::env::EnvTables;
 use crate::layout::{
     Light, LF_CAMERA, LF_LIGHTS_SURFACES, LF_SHADOWS, LF_SPECULAR, LF_TWO_SIDED, LIGHT_DIRECTIONAL, LIGHT_DISC,
-    LIGHT_POINT, LIGHT_RECT, LIGHT_SPHERE, LIGHT_SPOT, LIGHT_SUN,
+    LIGHT_EMISSIVE, LIGHT_POINT, LIGHT_RECT, LIGHT_SPHERE, LIGHT_SPOT, LIGHT_SUN,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -189,23 +189,30 @@ pub struct LightTable {
 }
 
 impl LightTable {
-    /// Builds the table from the snapshot's lights, the sky's sun and the environment, as fsh-render-cpu does.
-    pub fn build(snap: &RenderSnapshot, env: &EnvTables, sun: Option<LampSpec>) -> Self {
+    /// Centre and radius of the scene bounds the CPU engine weighs lights with.
+    pub fn bounds_sphere(snap: &RenderSnapshot) -> (Vec3, f32) {
+        if snap.bounds.is_empty() || !snap.bounds.min.is_finite() || !snap.bounds.max.is_finite() {
+            (Vec3::ZERO, 1.0)
+        } else {
+            (snap.bounds.centroid(), (snap.bounds.diagonal().length() * 0.5).max(1.0e-3))
+        }
+    }
+
+    /// Builds the table from the snapshot's lights, the sky's sun, the environment and the emissive group's weight
+    /// (`None` when no triangle emits), as fsh-render-cpu does; the group, when present, is the last record.
+    pub fn build(snap: &RenderSnapshot, env: &EnvTables, sun: Option<LampSpec>, emissive: Option<f32>) -> Self {
         let mut lamps: Vec<LampSpec> = snap.lights.iter().filter_map(LampSpec::from_render).collect();
         if let Some(s) = sun {
             lamps.push(s);
         }
-        let (centre, radius) = if snap.bounds.is_empty() || !snap.bounds.min.is_finite() || !snap.bounds.max.is_finite() {
-            (Vec3::ZERO, 1.0)
-        } else {
-            (snap.bounds.centroid(), (snap.bounds.diagonal().length() * 0.5).max(1.0e-3))
-        };
+        let (centre, radius) = Self::bounds_sphere(snap);
         let env_power = (!env.is_black()).then_some(env.irradiance);
-        let raw: Vec<f32> = lamps
+        let mut raw: Vec<f32> = lamps
             .iter()
             .map(|l| if l.lights_surfaces { l.importance(centre, radius).max(0.0) } else { 0.0 })
             .map(|x| if x.is_finite() { x } else { 0.0 })
             .collect();
+        raw.push(emissive.map_or(0.0, |e| e.max(0.0)));
         let mut w = raw.clone();
         let lamp_sum: f32 = w.iter().sum();
         let env_prob = match env_power {
@@ -224,6 +231,11 @@ impl LightTable {
             records.push(l.record(w[k], acc, raw[k]));
             acc += w[k];
         }
+        let n = lamps.len();
+        if emissive.is_some() {
+            records.push(Light { kind: LIGHT_EMISSIVE, prob: w[n], cdf: acc, importance: raw[n], ..Light::default() });
+        }
+        acc += w[n];
         Self { records, env_prob, lamp_total: acc }
     }
 }

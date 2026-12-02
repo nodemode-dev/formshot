@@ -51,7 +51,7 @@ type HostLayout = (&'static str, usize, Vec<(&'static str, usize)>);
 fn host_layouts() -> Vec<HostLayout> {
     vec![
         fields!(Frame, cam_position, cam_projection, cam_right, cam_tan_x, cam_up, cam_tan_y, cam_forward, cam_aperture,
-            cam_focus, cam_half_w, cam_half_h, cam_pad, width, height, film_w, film_h, seed, max_bounces, max_transmission,
+            cam_focus, cam_half_w, cam_half_h, emissive, width, height, film_w, film_h, seed, max_bounces, max_transmission,
             roulette_start, indirect_clamp, roughness_floor, filter_kind, filter_param, background, ground_on, ground_height,
             ground_reflection, background_colour, ground_material, env_w, env_h, env_total, env_scale, env_cos_r, env_sin_r,
             env_black, env_pixels, env_func, env_cond, env_marg, light_count, env_prob, lamp_total, instance_count,

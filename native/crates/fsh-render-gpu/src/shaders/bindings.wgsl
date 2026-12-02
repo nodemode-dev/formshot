@@ -24,6 +24,8 @@ const LIGHT_SPHERE: u32 = 3u;
 const LIGHT_SPOT: u32 = 4u;
 const LIGHT_DIRECTIONAL: u32 = 5u;
 const LIGHT_SUN: u32 = 6u;
+const LIGHT_EMISSIVE: u32 = 7u;
+const EMISSIVE_STRIDE: u32 = 20u;
 const LF_CAMERA: u32 = 1u;
 const LF_SPECULAR: u32 = 2u;
 const LF_LIGHTS_SURFACES: u32 = 4u;
@@ -60,7 +62,7 @@ struct Frame {
     cam_focus: f32,
     cam_half_w: f32,
     cam_half_h: f32,
-    cam_pad: f32,
+    emissive: u32,
     width: u32,
     height: u32,
     film_w: f32,

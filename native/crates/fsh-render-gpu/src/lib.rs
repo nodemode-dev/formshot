@@ -3,6 +3,7 @@
 
 mod accum;
 mod context;
+mod emissive;
 mod env;
 mod error;
 mod host;
@@ -19,6 +20,7 @@ pub mod validate;
 
 pub use accum::{film_layout_entries, rows_per_band, Accumulator, GpuFramebuffer};
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
+pub use emissive::{instance_inputs, EmissiveTable};
 pub use env::{build_environment, EnvTables};
 pub use error::{GpuError, Result};
 pub use host::{build_materials, material_record, set_camera, set_settings, sobol_table, HostScene};

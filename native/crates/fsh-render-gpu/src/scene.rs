@@ -196,6 +196,19 @@ impl GpuScene {
         }
     }
 
+    fn write_tables_tail(&mut self, changes: &mut Changes) {
+        let fixed = self.host.tables_fixed;
+        let total = (self.host.tables.len().max(1) * 4) as u64;
+        if total <= self.slots[S_TABLES].size && fixed < self.host.tables.len() {
+            let tail = bytemuck::cast_slice(&self.host.tables[fixed..]).to_vec();
+            self.ctx.queue().write_buffer(&self.slots[S_TABLES].buffer, (fixed * 4) as u64, &tail);
+            changes.bytes += tail.len() as u64;
+        } else if total > self.slots[S_TABLES].size {
+            let t = padded(&self.host.tables);
+            self.write_slot(S_TABLES, &t, changes);
+        }
+    }
+
     fn upload_all(&mut self, changes: &mut Changes) -> Result<()> {
         let bytes = slot_bytes(&self.host);
         Self::check_sizes(&self.ctx, &bytes)?;
@@ -247,15 +260,17 @@ impl GpuScene {
                 self.write_slot(S_MATERIALS, &m, &mut c);
                 c.materials = true;
             }
+            let relight = !lights_same || !materials_same || !instances_same;
             if !env_same {
                 self.host.update_lighting(&snapshot, self.image.as_ref());
                 let t = padded(&self.host.tables);
                 self.write_slot(S_TABLES, &t, &mut c);
                 c.environment = true;
-            } else if !lights_same {
+            } else if relight {
                 self.host.update_lights(&snapshot);
+                self.write_tables_tail(&mut c);
             }
-            if !env_same || !lights_same {
+            if !env_same || relight {
                 let l = padded(&self.host.light_records());
                 self.write_slot(S_LIGHTS, &l, &mut c);
                 c.lights = true;
@@ -299,6 +314,16 @@ impl GpuScene {
     pub fn set_settings(&mut self, settings: IntegratorSettings) -> Changes {
         let mut c = Changes::default();
         self.settings = settings;
+        if self.host.set_emissive_lights(&self.snapshot, settings.emissive_lights) {
+            self.write_tables_tail(&mut c);
+            let l = padded(&self.host.light_records());
+            self.write_slot(S_LIGHTS, &l, &mut c);
+            c.lights = true;
+            let mut f = self.host.frame;
+            self.host.scene_fields(&mut f, &self.snapshot);
+            self.host.frame = f;
+            self.finish(&mut c);
+        }
         set_settings(&mut self.host.frame, &settings);
         self.write_frame(&mut c);
         c

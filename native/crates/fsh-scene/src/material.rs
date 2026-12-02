@@ -240,11 +240,17 @@ pub struct Material {
     /// Textures this material uses.
     #[serde(with = "ser::key_vec")]
     pub textures: Vec<TextureKey>,
-    /// Image textures driving inputs, by input.
+    /// Image textures driving inputs, by input (left out of the JSON when empty).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub slots: BTreeMap<MaterialInput, TextureSlot>,
-    /// Node graph whose outputs drive inputs (over slots and constants).
+    /// Node graph whose outputs drive inputs over slots and constants (left out of the JSON when absent).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub graph: Option<Box<MaterialGraph>>,
 }
+
+/// Every field a material's JSON may hold, including those left out when empty (for readers that keep unknown
+/// fields apart).
+pub const MATERIAL_FIELDS: [&str; 6] = ["name", "type_id", "params", "textures", "slots", "graph"];
 
 impl Default for Material {
     fn default() -> Self {

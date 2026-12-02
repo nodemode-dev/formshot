@@ -40,7 +40,7 @@ pub use graph::{
     VoronoiMetric, WaveKind, WaveProfile, MAX_GRAPH_NODES, MAX_RAMP_STOPS,
 };
 pub use history::History;
-pub use material::{Material, SurfaceParams, TextureRef, TextureRole};
+pub use material::{Material, SurfaceParams, TextureRef, TextureRole, MATERIAL_FIELDS};
 pub use slots::{validate_projection, Channel, CoordSpace, MapProjection, MaterialInput, TextureSlot, UvTransform};
 pub use mesh::Mesh;
 pub use node::{

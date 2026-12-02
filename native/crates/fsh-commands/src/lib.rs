@@ -7,6 +7,7 @@ mod device;
 mod engine;
 mod error;
 mod export;
+mod gpu;
 mod journal;
 mod meshes;
 mod render;

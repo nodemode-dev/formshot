@@ -1,8 +1,16 @@
 use crate::error::Result;
+use crate::gpu;
 use fsh_render_cpu::{EnvImage, Image, PassReport, Renderer, Stats};
 use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+
+/// Devices that failed or were lost in this engine session, with why; they are not retried.
+pub(crate) type Failed = BTreeMap<String, String>;
+
+/// Error code of a GPU renderer that refuses its current scene (the scene, not the device, is the reason).
+pub(crate) const REFUSED: &str = "gpu_refused";
 
 /// A progressive preview renderer the background worker drives. The CPU path tracer implements it now; the GPU
 /// tracer from fsh-render-gpu implements it next, and `create` and `devices` are the only places that list engines.
@@ -13,9 +21,11 @@ pub(crate) trait PreviewRenderer: Send {
     fn backend(&self) -> &str;
     /// Replaces the scene; resets accumulation.
     fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()>;
-    /// Applies a region-level change (materials, lights, part colours) without a full reset when the engine can;
-    /// false means nothing was done and the caller must use `set_snapshot`.
-    fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> bool;
+    /// Applies a region-level change (materials, part colours): clears only the pixels it can show when the engine
+    /// can, otherwise takes the snapshot with a full reset.
+    fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset>;
+    /// Turns adaptive sampling on or off (the worker turns it on for refining at full resolution only).
+    fn set_adaptive(&mut self, on: bool);
     /// Moves the camera; resets accumulation.
     fn update_camera(&mut self, camera: &RenderCamera);
     /// Changes exposure and tone map; keeps samples.
@@ -24,16 +34,31 @@ pub(crate) trait PreviewRenderer: Send {
     fn set_environment_image(&mut self, image: Option<EnvImage>);
     /// Asks for passes at a fraction of the full resolution (1 is full); returns the scale the engine uses.
     fn set_resolution_scale(&mut self, scale: f32) -> f32;
-    /// Adds `samples` to every pixel unless `cancel` is raised between tiles.
-    fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport;
+    /// Adds `samples` to every pixel unless `cancel` is raised between tiles. An error from a GPU engine means the
+    /// worker must fall back to the CPU with `inputs()`.
+    fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport>;
     /// Develops the accumulated samples, optionally denoised.
-    fn develop(&self, denoise: Option<f32>) -> Image;
+    fn develop(&mut self, denoise: Option<f32>) -> Result<Image>;
     /// Running totals since the last reset.
     fn stats(&self) -> Stats;
     /// Full image width.
     fn width(&self) -> u32;
     /// Full image height.
     fn height(&self) -> u32;
+    /// The scene this renderer was last given (snapshot with the current camera and display, environment pixels),
+    /// for a CPU fallback; engines that never fall back give `None`.
+    fn inputs(&self) -> Option<(Arc<RenderSnapshot>, Option<EnvImage>)> {
+        None
+    }
+}
+
+/// What a region-level update cleared.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum RegionReset {
+    /// Only these film pixels (none when the changed parts show nowhere), out of `total`.
+    Region { rect: Option<fsh_render_cpu::PixelRect>, cleared: u64, total: u64 },
+    /// Everything.
+    Full,
 }
 
 /// One entry of `render.devices`.
@@ -62,7 +87,7 @@ impl DeviceInfo {
 }
 
 pub(crate) const CPU: &str = "cpu";
-pub(crate) const GPU_NOT_YET: &str = "the GPU path tracer arrives in the next step of this version; the CPU path tracer renders until then";
+pub(crate) const NO_GPU: &str = "this build or machine has no usable GPU adapter; the CPU path tracer renders";
 
 pub(crate) fn cpu_device(threads: usize) -> DeviceInfo {
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
@@ -78,32 +103,74 @@ pub(crate) fn cpu_device(threads: usize) -> DeviceInfo {
     }
 }
 
-fn gpu_devices() -> Vec<DeviceInfo> {
-    Vec::new()
-}
-
-/// Every engine this build can offer, the CPU first.
-pub(crate) fn devices(threads: usize) -> Vec<DeviceInfo> {
+/// Every engine this build can offer, the CPU first; devices in `failed` are listed unavailable with the reason.
+pub(crate) fn devices(threads: usize, failed: &Failed) -> Vec<DeviceInfo> {
     let mut all = vec![cpu_device(threads)];
-    all.extend(gpu_devices());
+    all.extend(gpu::devices(failed));
     all
 }
 
-/// A preview renderer for a device id; `None` when this build cannot make one for it.
-pub(crate) fn create(id: &str, snapshot: Arc<RenderSnapshot>, threads: usize) -> Option<Result<Box<dyn PreviewRenderer>>> {
-    match id {
-        CPU => Some(Renderer::with_threads(snapshot, threads).map(|r| Box::new(CpuPreview { r }) as Box<dyn PreviewRenderer>).map_err(Into::into)),
-        _ => None,
+/// The device id `gpu` stands for: the best available adapter, if any.
+pub(crate) fn preferred_gpu(failed: &Failed) -> Option<String> {
+    gpu::preferred(failed)
+}
+
+/// What the GPU engine would refuse in `snapshot` on device `id`, as one sentence; `None` when it would render.
+pub(crate) fn refusal(id: &str, snapshot: &RenderSnapshot) -> Option<String> {
+    gpu::refusal(id, snapshot)
+}
+
+/// A renderer opened for a device, and why it is not the device asked for when it fell back.
+pub(crate) struct Opened {
+    pub renderer: Box<dyn PreviewRenderer>,
+    pub note: Option<String>,
+}
+
+/// Opens a renderer for `id` (call this on the render thread only: a GPU device is created here). A GPU that refuses
+/// the scene, cannot open or fails falls back to the CPU with a note; device failures are added to `failed`.
+pub(crate) fn open(id: &str, snapshot: Arc<RenderSnapshot>, env: Option<EnvImage>, threads: usize, failed: &mut Failed) -> Result<Opened> {
+    if id != CPU {
+        match gpu::open(id, Arc::clone(&snapshot), env.clone(), failed) {
+            Ok(renderer) => return Ok(Opened { renderer, note: None }),
+            Err(note) => {
+                let renderer = cpu(snapshot, env, threads)?;
+                return Ok(Opened { renderer, note: Some(note) });
+            }
+        }
     }
+    Ok(Opened { renderer: cpu(snapshot, env, threads)?, note: None })
+}
+
+/// The CPU path tracer as a preview renderer.
+pub(crate) fn cpu(snapshot: Arc<RenderSnapshot>, env: Option<EnvImage>, threads: usize) -> Result<Box<dyn PreviewRenderer>> {
+    let mut r = Renderer::with_threads(snapshot, threads)?;
+    if env.is_some() {
+        r.set_environment_image(env);
+    }
+    Ok(Box::new(CpuPreview { r }))
+}
+
+/// The note a fallback carries: what was asked, why it could not render, and that the CPU renders instead.
+pub(crate) fn fallback_note(id: &str, why: &str) -> String {
+    format!("{id} could not render ({why}); the CPU path tracer renders instead")
+}
+
+/// The note for a renderer that failed while rendering; device failures (not scene refusals) go into `failed`.
+pub(crate) fn failure_note(id: &str, e: &crate::error::EngineError, failed: &mut Failed) -> String {
+    if e.code() == REFUSED {
+        return fallback_note(id, &format!("the GPU engine refuses this scene: {e}"));
+    }
+    failed.insert(id.to_string(), e.to_string());
+    fallback_note(id, &e.to_string())
 }
 
 struct CpuPreview {
     r: Renderer,
 }
 
-fn cpu_region_update(r: &mut Renderer, snapshot: &Arc<RenderSnapshot>) -> bool {
-    let _ = (r, snapshot);
-    false
+fn cpu_region_update(r: &mut Renderer, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset> {
+    r.set_snapshot(Arc::clone(snapshot))?;
+    Ok(RegionReset::Full)
 }
 
 fn cpu_resolution_scale(r: &mut Renderer, scale: f32) -> f32 {
@@ -124,8 +191,12 @@ impl PreviewRenderer for CpuPreview {
         self.r.set_snapshot(snapshot).map_err(Into::into)
     }
 
-    fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> bool {
+    fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset> {
         cpu_region_update(&mut self.r, snapshot)
+    }
+
+    fn set_adaptive(&mut self, on: bool) {
+        let _ = on;
     }
 
     fn update_camera(&mut self, camera: &RenderCamera) {
@@ -144,12 +215,12 @@ impl PreviewRenderer for CpuPreview {
         cpu_resolution_scale(&mut self.r, scale)
     }
 
-    fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
-        self.r.render_pass(samples, cancel)
+    fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
+        Ok(self.r.render_pass(samples, cancel))
     }
 
-    fn develop(&self, denoise: Option<f32>) -> Image {
-        self.r.develop(denoise)
+    fn develop(&mut self, denoise: Option<f32>) -> Result<Image> {
+        Ok(self.r.develop(denoise))
     }
 
     fn stats(&self) -> Stats {

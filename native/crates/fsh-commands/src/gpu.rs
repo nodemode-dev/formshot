@@ -1,0 +1,278 @@
+#[cfg(target_arch = "wasm32")]
+use crate::device::{fallback_note, DeviceInfo, Failed, PreviewRenderer};
+#[cfg(target_arch = "wasm32")]
+use fsh_render_cpu::EnvImage;
+#[cfg(target_arch = "wasm32")]
+use fsh_scene::RenderSnapshot;
+#[cfg(target_arch = "wasm32")]
+use std::sync::Arc;
+
+/// Set to `allow` to let the GPU engine render scenes it lists only feature refusals for (development: the kernel
+/// in progress draws whatever it draws). Limit refusals always fall back.
+pub(crate) const FEATURES_ENV: &str = "FORMSHOT_GPU_FEATURES";
+
+#[cfg(not(target_arch = "wasm32"))]
+mod native {
+    use super::FEATURES_ENV;
+    use crate::device::{fallback_note, DeviceInfo, Failed, PreviewRenderer, RegionReset, REFUSED};
+    use crate::error::{EngineError, Result};
+    use fsh_render_cpu::{EnvImage, Image, PassReport, Stats};
+    use fsh_render_gpu::{AdapterReport, ContextOptions, GpuContext, GpuError, GpuRenderer, LimitsReport, Refusal, Refusals, RendererOptions};
+    use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, OnceLock};
+
+    const FAILED: &str = "gpu_failed";
+
+    fn features_allowed() -> bool {
+        std::env::var(FEATURES_ENV).is_ok_and(|v| v.eq_ignore_ascii_case("allow"))
+    }
+
+    fn adapters() -> &'static [AdapterReport] {
+        static LIST: OnceLock<Vec<AdapterReport>> = OnceLock::new();
+        LIST.get_or_init(|| catch_unwind(|| GpuContext::adapters(&ContextOptions::default())).unwrap_or_default())
+    }
+
+    fn id_of(a: &AdapterReport) -> String {
+        format!("gpu:{}", a.index)
+    }
+
+    fn report(id: &str) -> Option<&'static AdapterReport> {
+        let i: usize = id.strip_prefix("gpu:")?.parse().ok()?;
+        adapters().iter().find(|a| a.index == i)
+    }
+
+    fn rank(a: &AdapterReport) -> (u32, u32, u32, usize) {
+        let kind = match a.device_type.as_str() {
+            "DiscreteGpu" => 0,
+            "IntegratedGpu" => 1,
+            "VirtualGpu" => 2,
+            "Other" => 3,
+            _ => 4,
+        };
+        (kind, u32::from(a.backend == "Gl"), u32::from(!a.ray_query), a.index)
+    }
+
+    pub(crate) fn devices(failed: &Failed) -> Vec<DeviceInfo> {
+        adapters()
+            .iter()
+            .map(|a| {
+                let (id, name, kind, backend, ray_query, available, reason) = a.device_entry();
+                let lost = failed.get(&id).map(|why| format!("failed earlier in this session: {why}"));
+                DeviceInfo { available: available && lost.is_none(), reason: lost.or(reason), id, name, kind, backend, ray_query }
+            })
+            .collect()
+    }
+
+    pub(crate) fn preferred(failed: &Failed) -> Option<String> {
+        adapters().iter().filter(|a| a.usable && !failed.contains_key(&id_of(a))).min_by_key(|a| rank(a)).map(id_of)
+    }
+
+    fn effective(list: Vec<Refusal>) -> Vec<Refusal> {
+        if features_allowed() {
+            list.into_iter().filter(|r| r.kind == fsh_render_gpu::RefusalKind::Limit).collect()
+        } else {
+            list
+        }
+    }
+
+    fn describe(list: &[Refusal]) -> Option<String> {
+        (!list.is_empty()).then(|| list.iter().map(|r| r.message.clone()).collect::<Vec<_>>().join("; "))
+    }
+
+    fn refusals(snapshot: &RenderSnapshot, limits: Option<&LimitsReport>) -> Vec<Refusal> {
+        effective(Refusals::check(snapshot, limits).list)
+    }
+
+    pub(crate) fn refusal(id: &str, snapshot: &RenderSnapshot) -> Option<String> {
+        describe(&refusals(snapshot, report(id).map(|r| &r.limits)))
+    }
+
+    fn refused_note(id: &str, why: &str) -> String {
+        fallback_note(id, &format!("the GPU engine refuses this scene: {why}"))
+    }
+
+    pub(crate) fn open(id: &str, snapshot: Arc<RenderSnapshot>, env: Option<EnvImage>, failed: &mut Failed) -> std::result::Result<Box<dyn PreviewRenderer>, String> {
+        if let Some(why) = failed.get(id) {
+            return Err(fallback_note(id, &format!("it failed earlier in this session: {why}")));
+        }
+        let Some(rep) = report(id) else {
+            return Err(fallback_note(id, "there is no such adapter"));
+        };
+        if !rep.usable {
+            return Err(fallback_note(id, rep.reason.as_deref().unwrap_or("the adapter is not usable")));
+        }
+        if let Some(why) = describe(&refusals(&snapshot, Some(&rep.limits))) {
+            return Err(refused_note(id, &why));
+        }
+        let index = rep.index;
+        let made = catch_unwind(AssertUnwindSafe(|| -> std::result::Result<GpuRenderer, GpuError> {
+            let ctx = Arc::new(GpuContext::open_index(&ContextOptions::default(), Some(index))?);
+            let mut r = pollster::block_on(GpuRenderer::with_context(ctx, Arc::clone(&snapshot), RendererOptions::default()))?;
+            if env.is_some() {
+                r.set_environment_image(env.clone());
+            }
+            r.context().check()?;
+            Ok(r)
+        }));
+        let r = match made {
+            Ok(Ok(r)) => r,
+            Ok(Err(GpuError::Refused(list))) => return Err(refused_note(id, &describe(&list).unwrap_or_default())),
+            Ok(Err(e)) => {
+                failed.insert(id.to_string(), e.to_string());
+                return Err(fallback_note(id, &e.to_string()));
+            }
+            Err(_) => {
+                let why = "the GPU driver stopped with an internal error".to_string();
+                failed.insert(id.to_string(), why.clone());
+                return Err(fallback_note(id, &why));
+            }
+        };
+        if let Some(why) = describe(&effective(r.refusals().list.clone())) {
+            return Err(refused_note(id, &why));
+        }
+        let backend = r.context().report().backend.clone();
+        Ok(Box::new(GpuPreview { r, id: id.to_string(), backend, snapshot, camera: None, style: None, env, stop: None }))
+    }
+
+    struct GpuPreview {
+        r: GpuRenderer,
+        id: String,
+        backend: String,
+        snapshot: Arc<RenderSnapshot>,
+        camera: Option<RenderCamera>,
+        style: Option<ImageStyle>,
+        env: Option<EnvImage>,
+        stop: Option<(&'static str, String)>,
+    }
+
+    fn render_error(e: GpuError) -> EngineError {
+        EngineError::Render { code: FAILED, message: e.to_string() }
+    }
+
+    impl GpuPreview {
+        fn guarded<T>(&mut self, f: impl FnOnce(&mut GpuRenderer) -> std::result::Result<T, GpuError>) -> Result<T> {
+            if let Some((code, message)) = &self.stop {
+                return Err(EngineError::Render { code, message: message.clone() });
+            }
+            let out = match catch_unwind(AssertUnwindSafe(|| f(&mut self.r))) {
+                Ok(r) => r.map_err(render_error),
+                Err(_) => Err(EngineError::Render { code: FAILED, message: "the GPU driver stopped with an internal error".into() }),
+            };
+            let errors = self.r.context().take_errors();
+            match out {
+                Ok(_) if !errors.is_empty() => Err(EngineError::Render { code: FAILED, message: errors.join("; ") }),
+                other => other,
+            }
+        }
+    }
+
+    impl PreviewRenderer for GpuPreview {
+        fn device(&self) -> &str {
+            &self.id
+        }
+
+        fn backend(&self) -> &str {
+            &self.backend
+        }
+
+        fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
+            self.snapshot = Arc::clone(&snapshot);
+            self.camera = None;
+            self.style = None;
+            match catch_unwind(AssertUnwindSafe(|| self.r.set_snapshot(snapshot))) {
+                Ok(Ok(_)) => {
+                    self.stop = describe(&effective(self.r.refusals().list.clone())).map(|why| (REFUSED, why));
+                }
+                Ok(Err(GpuError::Refused(list))) => self.stop = Some((REFUSED, describe(&list).unwrap_or_default())),
+                Ok(Err(e)) => self.stop = Some((FAILED, e.to_string())),
+                Err(_) => self.stop = Some((FAILED, "the GPU driver stopped with an internal error".into())),
+            }
+            Ok(())
+        }
+
+        fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset> {
+            self.set_snapshot(Arc::clone(snapshot))?;
+            Ok(RegionReset::Full)
+        }
+
+        fn update_camera(&mut self, camera: &RenderCamera) {
+            self.camera = Some(*camera);
+            self.r.update_camera(camera);
+        }
+
+        fn update_display(&mut self, style: ImageStyle) {
+            self.style = Some(style);
+            self.r.update_display(style);
+        }
+
+        fn set_environment_image(&mut self, image: Option<EnvImage>) {
+            self.env = image.clone();
+            self.r.set_environment_image(image);
+        }
+
+        fn set_resolution_scale(&mut self, _scale: f32) -> f32 {
+            1.0
+        }
+
+        fn set_adaptive(&mut self, _on: bool) {}
+
+        fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
+            self.guarded(|r| r.render_pass(samples, cancel))
+        }
+
+        fn develop(&mut self, denoise: Option<f32>) -> Result<Image> {
+            self.guarded(|r| r.develop(denoise))
+        }
+
+        fn stats(&self) -> Stats {
+            self.r.stats()
+        }
+
+        fn width(&self) -> u32 {
+            self.r.width()
+        }
+
+        fn height(&self) -> u32 {
+            self.r.height()
+        }
+
+        fn inputs(&self) -> Option<(Arc<RenderSnapshot>, Option<EnvImage>)> {
+            if self.camera.is_none() && self.style.is_none() {
+                return Some((Arc::clone(&self.snapshot), self.env.clone()));
+            }
+            let mut s = (*self.snapshot).clone();
+            if let Some(c) = self.camera {
+                s.camera = c;
+            }
+            if let Some(st) = self.style {
+                s.image = st;
+            }
+            Some((Arc::new(s), self.env.clone()))
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use native::{devices, open, preferred, refusal};
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn devices(_failed: &Failed) -> Vec<DeviceInfo> {
+    Vec::new()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn preferred(_failed: &Failed) -> Option<String> {
+    None
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn refusal(_id: &str, _snapshot: &RenderSnapshot) -> Option<String> {
+    None
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn open(id: &str, _snapshot: Arc<RenderSnapshot>, _env: Option<EnvImage>, _failed: &mut Failed) -> std::result::Result<Box<dyn PreviewRenderer>, String> {
+    Err(fallback_note(id, "this build has no native GPU engine"))
+}

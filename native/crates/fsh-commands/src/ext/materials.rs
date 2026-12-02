@@ -62,7 +62,60 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         read_only: true,
         schema: preview_args,
     },
+    ExtCommand {
+        name: "material.labels",
+        description: "A material's labels in print order, each with its image path and pixel size (null when unknown), for the window's label list.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: material_arg,
+    },
 ];
+
+fn image_size(path: &std::path::Path) -> Option<[u32; 2]> {
+    use std::io::Read;
+    let mut head = Vec::new();
+    std::fs::File::open(path).ok()?.take(512 * 1024).read_to_end(&mut head).ok()?;
+    let be16 = |i: usize| head.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]) as u32);
+    let be32 = |i: usize| head.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    if head.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return Some([be32(16)?, be32(20)?]);
+    }
+    if !head.starts_with(&[0xff, 0xd8]) {
+        return None;
+    }
+    let mut i = 2;
+    while i + 9 < head.len() && head[i] == 0xff {
+        let marker = head[i + 1];
+        if (0xc0..=0xcf).contains(&marker) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+            return Some([be16(i + 7)?, be16(i + 5)?]);
+        }
+        i += 2 + be16(i + 2)? as usize;
+    }
+    None
+}
+
+fn labels(st: &State, args: &Value) -> Result<Value> {
+    let (key, m) = material(st, args)?;
+    let doc = st.editor.document();
+    let dir = st.path.as_deref().and_then(std::path::Path::parent);
+    let list: Vec<Value> = m
+        .labels
+        .iter()
+        .map(|l| {
+            let mut v = serde_json::to_value(l).unwrap_or(Value::Null);
+            let path = l.texture.and_then(|t| doc.textures().get(&t)).map(|t| t.path.clone());
+            let size = path.as_deref().and_then(|p| {
+                let p = std::path::Path::new(p);
+                image_size(p).or_else(|| dir.and_then(|d| image_size(&d.join(p))))
+            });
+            v["path"] = json!(path);
+            v["image_size"] = json!(size);
+            v
+        })
+        .collect();
+    Ok(json!({"key": key.raw(), "labels": list}))
+}
 
 fn material<'a>(st: &'a State, args: &Value) -> Result<(MaterialKey, &'a Material)> {
     let raw = args
@@ -150,6 +203,7 @@ pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Valu
             Ok(v)
         }),
         "material.preview_maps" => preview(st, args),
+        "material.labels" => labels(st, args),
         _ => return None,
     })
 }

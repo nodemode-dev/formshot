@@ -115,6 +115,12 @@ impl AdapterReport {
         }
     }
 
+    /// The `render.devices` entry: (`id` = "gpu:<index>", name, kind "gpu", backend, ray_query, available, reason).
+    pub fn device_entry(&self) -> (String, String, &'static str, String, bool, bool, Option<String>) {
+        let name = if self.is_software() { format!("{} (software)", self.name) } else { self.name.clone() };
+        (format!("gpu:{}", self.index), name, "gpu", self.backend.clone(), self.ray_query, self.usable, self.reason.clone())
+    }
+
     /// True for a CPU (software) adapter.
     pub fn is_software(&self) -> bool {
         self.device_type == "Cpu"
@@ -242,10 +248,24 @@ impl GpuContext {
     /// Chooses an adapter (discrete, then integrated, then software) and opens it; blocks.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new(opts: &ContextOptions) -> Result<Self> {
+        Self::open_index(opts, None)
+    }
+
+    /// Opens the adapter `index` of `adapters()` (the `gpu:<n>` device id), or the preferred one when `None`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_index(opts: &ContextOptions, index: Option<usize>) -> Result<Self> {
         let inst = instance(opts);
         let list = pollster::block_on(inst.enumerate_adapters(opts.backends.unwrap_or(wgpu::Backends::all())));
         let reports: Vec<AdapterReport> = list.iter().enumerate().map(|(i, a)| AdapterReport::new(i, a)).collect();
-        let Some(k) = choose(&reports, opts) else {
+        let pick = match index {
+            Some(i) => match reports.get(i) {
+                Some(r) if r.usable => Some(i),
+                Some(r) => return Err(GpuError::NoAdapter(vec![format!("{} ({}): {}", r.name, r.backend, r.reason.clone().unwrap_or_default())])),
+                None => return Err(GpuError::NoAdapter(vec![format!("there is no adapter gpu:{i}")])),
+            },
+            None => choose(&reports, opts),
+        };
+        let Some(k) = pick else {
             return Err(GpuError::NoAdapter(refused(&reports, opts)));
         };
         let adapter = list.into_iter().nth(k).ok_or_else(|| GpuError::NoAdapter(Vec::new()))?;

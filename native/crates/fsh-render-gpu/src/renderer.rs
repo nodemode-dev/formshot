@@ -55,6 +55,13 @@ impl GpuRenderer {
         pollster::block_on(Self::with_context(ctx, snapshot, RendererOptions::default()))
     }
 
+    /// Asks the platform for its preferred adapter and builds a renderer without blocking (WebAssembly).
+    #[allow(clippy::arc_with_non_send_sync)]
+    pub async fn request(snapshot: Arc<RenderSnapshot>, opts: RendererOptions) -> Result<Self> {
+        let ctx = Arc::new(GpuContext::request(&crate::context::ContextOptions::default()).await?);
+        Self::with_context(ctx, snapshot, opts).await
+    }
+
     /// Builds a renderer on an opened context. Refusals of kind `Limit` stop it before anything is uploaded; feature
     /// refusals are kept in `refusals()` for the caller to act on.
     pub async fn with_context(ctx: Arc<GpuContext>, snapshot: Arc<RenderSnapshot>, opts: RendererOptions) -> Result<Self> {

@@ -189,7 +189,7 @@ export class ImportSheet {
     for (const f of ['format', 'triangles', 'parts', 'materials', 'size', 'up']) this.field(f, '');
     this.field('format', formatName(src.name));
     this.notes(t('Reading the file...'), []);
-    if (!this.unitsTouched) setValue(this.units, 'auto');
+    if (!this.unitsTouched && this.units.value !== 'auto') this.units.value = 'auto';
     this.unitNote();
     this.progress(null);
     this.setPhase('preparing');
@@ -247,7 +247,7 @@ export class ImportSheet {
     this.field('up', p.upAxis ? p.upAxis.toUpperCase() : '');
     this.notes(p.warnings.length ? '' : t('No warnings.'), p.warnings);
     const unit = p.unitsDeclared || p.unitsGuess;
-    if (!this.unitsTouched && isUnit(unit)) setValue(this.units, unit);
+    if (!this.unitsTouched && isUnit(unit) && this.units.value !== unit) this.units.value = unit;
     this.unitNote();
   }
 

@@ -403,6 +403,12 @@ mat-core's check against a program built from the 0.4.0 tree: sample, spheres an
 - logged: v0.6.0 · 2026-12-02
 A label is an image projected onto the part wearing the material, in that part's object space: `Label {id, name, texture, colour_space, origin, normal, up, size [w, h] m, rotation (radians about the normal), depth m, opacity, two_sided, visible, roughness?, metalness?}`. `Material.labels` is an ordered list left out of the JSON when empty (`MATERIAL_FIELDS` now has 7 entries), so older files encode to the same bytes; `texture_keys` and `map_textures` include label images, so `texture.remove` and `scene.import` follow labels with no further code; a type reset keeps labels like slots. Commands (undoable, Region level when parts wear the material): `material.label_add {key, label, index?, path?, colour_space?}` (ids are max + 1 within the material; `path` adds a texture reference), `material.label_set {key, id, label, path?}` (merges while dragging without `path`, merge key `key << 24 | id`), `material.label_remove`, `material.label_move {key, id, index}` (clamped); command partials refuse unknown fields, files stay lenient. Compiling: after slots and graph, each visible label with an image becomes opcode 24 `Label` on `Input 1` (object position) and `Input 4` (object normal), a `Tex` with clamp, trilinear and fallback (0, 0, 0, 0), and lerps: `a = tex.w * mask * opacity`, `base_color = lerp(base_color, tex, a)`, and roughness and metalness when the label sets them; later labels print over earlier ones; a material with no active label stays constant. The frame: right = up x normal so the image reads unmirrored from the front, rotation counter-clockwise seen from the front; consts are origin, right / width, up / height, normal / half depth. `MaterialCreate.material` became `Box<Material>` to keep the command enum within clippy's large-variant limit (JSON unchanged), and the library's apply boxes it too. Verification (labels): 86 checks, 0 failures: byte-identical files without labels, reload of labels, refusals, merge of four drags into one undo step, `texture.remove` and undo, `scene.import` remapping, opcode hand values (centre, edges, depth, one-sided facing, rotation, footprint), fold and evaluate agreeing; a labelled cube evaluated per face read upright on the front, nothing on the one-sided back, mirrored through on a two-sided back. The scene table now has 47 commands.
 
+### crates/fsh-scene/src/compile.rs, command.rs, catalogue.rs, primitives.rs · procedural normals, merging graphs, the cylinder cap
+- refers-to: src/compile.rs (procedural arm); src/command.rs :: MaterialSetGraph::merge; src/catalogue.rs :: MERGEABLE; src/primitives.rs :: cylinder
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Procedural normal outputs: a procedural sees no frame, so linking flakes `normal` straight to a material normal gave a wrong normal. Any procedural output typed Normal is now encoded as `0.5 n + 0.5` and passed through `NormalMap` at strength 1 (two extra instructions, opcodes the GPU already runs), so it is right in every frame; checked on 64 by 64 grids in three tangent frames against the colour-through-normal_map route, maximum difference 0. Merging graphs: `material.set_graph {key, graph, merge?}` (`merge` defaults to false and is left out of the JSON when false): consecutive merging calls on one material are one undo step until `history.barrier` or any other command; undo restores the first graph, redo replays the last. It is opt-in because always merging would fold separate structural edits (add, link, delete) into one step; the graph editor now uses it for value drags instead of a history group. Primitives: measuring the uv frames showed plane and sphere (which write `1 - v`) right-handed like the box and the cylinder's sides, and only the cylinder's top cap mirrored (24 of 96 triangles), so that cap's v now runs the other way; flipping plane and sphere, as suggested earlier, would have mirrored them. The seven templates rendered byte-identically before and after; only the cylinder's uv0 changed.
+
 ## fsh-io
 
 ### crates/fsh-io/src/gltf.rs, obj.rs, stl.rs, ply.rs · readers into the raw scene
@@ -513,6 +519,12 @@ Real exports in /home/claude/t3/targets/handoff/corpus (outside the repo): FormS
 - logged: v0.6.0 · 2026-12-02
 Textures arrive as PNG (8 and 16 bit), JPEG, Radiance HDR and OpenEXR, and every decode goes through `decode_image(name, bytes) -> DecodedImage {width, height, format, channels, pixels: Rgba8 | Rgba16 | RgbaF32}`: the engine's loader, the window's texture worker (fsh-wasm) and the checks all call it. JPEG uses zune-jpeg 0.5 (resolved 0.5.15 with zune-core 0.5.4, `MIT OR Apache-2.0 OR Zlib`; builds for wasm32), the one dependency the texture work added, because a baseline and progressive decoder of our own would be large; greyscale stays one channel, YCbCr, RGB, CMYK and YCCK come out RGB, EXIF orientation is ignored, sides above 16384 are refused (`JPEG_MAX_SIDE`). OpenEXR is read in-house: single-part scanline files, compression NONE, RLE, ZIPS, ZIP, PIZ and PXR24, HALF, FLOAT and UINT channels, R G B A or Y, also `layer.R` names; tiled, deep, multi-part, B44 and DWA files answer `unsupported`. Verification (tex-cpu): JPEG against libjpeg through PIL, baseline, progressive, 4:2:0, grey and CMYK within 4 levels (mean under 0.45); EXR against the OpenEXR 3.5.5 library for every supported compression in half and float, and three of the library's sample images, bit-identical; B44 reports unsupported; 2000 damaged JPEGs and 1500 damaged files per EXR compression gave 0 panics. The environment loader in engine.rs read Radiance only at first; it now goes through `textures::environment_image` and reads EXR too (QA pass).
 
+### crates/fsh-io/src/convert.rs · a hard alpha cutoff for glTF MASK materials
+- refers-to: src/convert.rs :: cutoff_graph, ALPHA_CUTOFF_KEY
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+glTF MASK materials whose alpha comes from a texture rendered as soft coverage. `convert` now gives such a material a graph that drives `geometry_opacity` with `clamp((alpha * factor - cutoff + 1e-4) * 1e4, 0, 1)` from a texture node built from the slot (same texture, projection, transform and wrap), so coverage is 0 or 1 at the cutoff in both tracers without a new opcode; `material.alpha_cutoff` stays on the parts. On AlphaBlendModeTest the cutoff panels now cut exactly at their arrows in CPU and GPU pictures (QA pass).
+
 ## fsh-format
 
 ### crates/fsh-format/src/project.rs, zip.rs · the .fshot file 1.0.0
@@ -563,6 +575,12 @@ A session folder holds kept CAD sources as files `sources/<hash>.<ext>`, written
 - logged: v0.6.0 · 2026-12-02
 Against the 0.4.0 writer copied out of git: saves without sources were byte-identical; base files resaved identically; the 0.4.0 reader kept a source member through its own resave; a 65 MiB source and a damaged member were refused. A gearbox STEP import saved, reopened and resaved byte-identically with the source member equal to the STEP. Texture names: projects with glTF (11 models), OBJ, 3MF and FBX textures saved, were copied to a fresh folder, reopened by a new engine with every `fshot:` texture present, and resaved identically; an old-style project with a `<fnv>-<len>` member and a slot loaded and resaved byte-identically. Crash journal: an engine killed after a CAD import and a rename recovered by journal (5 entries, undo depth 2) with the STEP deleted, and retessellation worked from the recovered source; an engine killed after importing a textured GLB and an OBJ recovered with every member. `cargo check --target wasm32-unknown-unknown -p fsh-format` passes.
 
+### crates/fsh-format/src/project.rs · a save writes only referenced sources and keeps the environment's member
+- refers-to: src/project.rs :: referenced_sources, encode, prune_sources
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`referenced_sources(&Document)` collects the `fshot:sources/...` names that some node's `source.cad` metadata holds, and `encode` writes only those `sources/` members (and lists only those in the manifest). Pruning happens in the writer rather than on the kept project, so the session can still bring a source back when an undo restores its parts (imp-cad's reason for never pruning); `prune_sources` uses the same helper and is still unused. Run (polish): saves after an import, its removal, undo and redo held 1, 0, 1 and 0 source members, and the reopened undo save re-tessellated. `encode` also keeps the `textures/` member that an embedded environment image names (`environment.source.path = "fshot:textures/..."`), which is not a material texture and would otherwise be dropped (QA pass).
+
 ## fsh-cad
 
 ### crates/fsh-cad · a client of FormCAD's kernel worker
@@ -600,6 +618,12 @@ The worker (formcad_kernel.py and kernel_xde.py in FormCAD) reports no progress,
 - kind: verification
 - logged: v0.6.0 · 2026-12-02
 With the real worker occt-8.0.1 for x86_64 Linux (7061 files, 1002 MB unpacked, fetched and verified by `setup/cad_worker fetch`; hello in 1.9 s): a gearbox STEP written by the worker's own `xde_write` gave 11 nodes, 4 colours and 4 bolts on 1 mesh, at 1802, 5388, 16192 and 53090 triangles for draft, medium, high and ultra (2 to 3 s each, mostly worker start); its IGES twin gave 8 flat bodies with no colour before scan.rs existed; afterwards a second sample, gearbox_a.iges, imported as Housing, Shaft, Bolt 1 to 4 and Knob with materials #7C95CB, #DADADD, #595959 and #E75959, 3 parts shared. MIT samples from mikedh/trimesh at 28802bd: featuretype.STEP 2276 to 17158 triangles; box_sides.STEP 10 bodies, 4 shared; two_color_cube.STEP read as two meshes, red and blue, after scan.rs; two_color_lines.STEP refused ("its one body is curves or points only"). A fine read (68,348 triangles, 5.4 s) cancelled at 1.8 s ended in 2.2 s with no worker process left; `FORMSHOT_CAD_TIMEOUT=1` gave `cad_worker_timeout` and killed the worker. A stand-in worker produced garbage lines, wrong ids, a damaged mesh, a crash, a missing result, a non-list of bodies, protocol 3, a slow answer and a cancel, each refused by name. `cargo clippy -p fsh-cad --all-targets -- -D warnings` clean. Not run: macOS and Windows (the `.exe` and `%LOCALAPPDATA%` paths are untested); progress inside one body's tessellation does not exist.
+
+### crates/fsh-cad/src/read.rs, lib.rs · FORMSHOT_CAD_HELLO_TIMEOUT
+- refers-to: src/read.rs :: HELLO_TIMEOUT_ENV, HELLO_TIMEOUT_SECS, hello_timeout, ReadOptions::default
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Cold worker starts on a loaded machine passed the fixed 90 s hello wait several times (cad-ui's runs). `hello_timeout()` reads `FORMSHOT_CAD_HELLO_TIMEOUT` (positive integer seconds) and defaults to 120 (`HELLO_TIMEOUT_SECS`); every worker start uses it: reads, probes and the `cad.status` probe. Run with a silent fake worker: with 3 and 7 the import and `cad.status` stopped after 3 s and 7 s, and the real worker still answered. The 120 s default itself was not timed.
 
 ## fsh-render-cpu
 
@@ -662,6 +686,12 @@ Constant materials take their inputs from `program.base` and then the part tint 
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
 Each instance carries `optics: Optics` from its material's `params` (`surface_optics`) beside its program; optics are never driven by programs. The integration of the texture and optics work fixed the order at a hit: first the shaded inputs (the program's when the instance has one, with the cone footprint, else the constant inputs) and its eta; then roughness regularisation and the opacity pass-through; then, for a dispersive, transmissive, not thin-walled instance, the hero channel from `DIM_WAVELENGTH` shifts the evaluated `specular_ior` to `n_c` (so a textured ior still disperses) and sets eta; then the BSDF is built with `Bsdf::new_optics` when the instance has a film, else `Bsdf::new`. `spec::DRAW_ORDER` lists the dispersion channel draw. Verification (optics): every template and a scene of four library glass, water and acrylic presets render byte-identically to the 0.4.0 engine at each step (12 of 12 files); pictures of soap bubbles, the six anodised titanium and two pearl presets, an SF11 prism (three slit images) and a diamond (coloured fire) looked at.
+
+### crates/fsh-render-cpu/src/integrator.rs · clamping bent normals
+- refers-to: src/integrator.rs :: clamp_bent_normal
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Steep normal or bump maps sent mirror directions below the geometric surface, which the BSDF rejects, so polished metals showed black rims (NormalTangentMirrorTest's gold columns). A normal that a material program changed is now bent towards the geometric normal (facing the viewer) just enough that the mirror reflection of the view direction stays 0.01 above the horizon, after Keller et al. 2017 (the technique used in Iray). Normals no program touched are left alone, so the templates stay byte-identical. The GPU integrator has the same function.
 
 ## fsh-commands
 
@@ -918,6 +948,36 @@ The engine loads every `RenderTexture` of the snapshot into a `TextureSet` and h
 - logged: v0.6.0 · 2026-12-02
 `material.labels {key}` (read-only) answers `{key, labels: [Label JSON plus path and image_size [w, h] or null]}`, the image size read from PNG and JPEG headers (relative paths also tried beside the open project), for the Labels section. The library's apply builds its `material.create` payload with a boxed material since labels made `MaterialCreate.material` a `Box<Material>` (lead commit a665f28; JSON unchanged). The catalogue now counts 119 entries from the tables: 47 document, 38 engine, 23 ext and 11 aliases.
 
+### crates/fsh-commands/src/ext/materials.rs, ext/cad.rs · material.get and cad.parts
+- refers-to: src/ext/materials.rs :: material.get; src/ext/cad.rs :: cad.parts
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Both window views that read the project snapshot (moving every mesh on each read) now ask the engine. `material.get {key | material}` (read-only) answers `{key, material: <Material JSON as stored>, used_textures: [keys], textures: {"<key>": TextureRef} for every document texture (the graph editor's chooser lists them all), program: {ok, constant, instructions, registers, needs, outputs, textures, encoded_words} or {ok: false, error}}`; a missing or unknown key is `invalid_arguments`. `cad.parts {nodes?}` (read-only, also in wasm builds) answers `{parts: [{id, name, source, path, quality, unit, up}]}` for parts carrying `source.cad`, nodes expanding to their subtrees. The catalogue now counts 121 entries by the tables: 47 document, 38 engine, 25 ext, 11 aliases.
+
+### crates/fsh-commands/src/textures.rs, engine.rs · images named by path in commands are embedded
+- refers-to: src/textures.rs :: embed_command_path, lookup, environment_image, EnvImage; src/engine.rs :: load_env_image, hdri_path, journal_embedded, textures_unjournaled; src/ext/import.rs :: textures
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+An image chosen in the window stayed an absolute path, so a moved project lost it. Before a scene command runs, `embed_command_path` rewrites the image path of `material.set_slot {path}`, `material.label_add` and `label_set {path}`, `texture.add {texture.path}` and `environment.set` with an HDRI to `fshot:textures/<sha256-32>.<ext>` and keeps the bytes in `State.kept.textures`, when the content sniffs as PNG, JPEG, HDR or EXR and holds at most 256 MiB; missing files, other formats and larger files keep their path. Relative paths start at the document's folder (the working folder for an unsaved document). The resolved command (journal and redo) therefore names the member. New members reach the crash journal at once, or at `history.end_group` when a group is open (an embed inside a group used to reach no journal, and a recovered session could not even be saved); the import path shares `journal_textures`. Environments: `load_env_image` reads `fshot:` members and EXR as well as Radiance HDR through `environment_image` (shared with fsh-wasm). Run (QA): save, move the `.fshot`, delete the sources, reopen and render with every texture loaded; identical resave; crash recovery; HDR and EXR of the same Poly Haven environment within 0.0015 at 64 spp; an embedded HDRI rendered after the move.
+
+### crates/fsh-commands/src/ext/materials.rs, textures.rs · preview maps from the texture cache
+- refers-to: src/ext/materials.rs :: preview; src/textures.rs :: lookup, TextureCache::lookup
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`material.preview_maps` compiles the preview's own texture table and samples it through the session's cache (`textures::lookup`, which keeps every image cached), so the window's Material preview shows image slots and labels instead of fallbacks. Checked: the base colour map shows a test image upright (red at the top left) and a label.
+
+### crates/fsh-commands/src/device.rs, gpu.rs, render.rs · region resets on both tracers, textures kept on fallback
+- refers-to: src/device.rs :: changed_instances, REGION_PAD, PreviewRenderer::fallback_textures; src/gpu.rs :: GpuPreview::update_region; src/render.rs :: fall_back
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+A material edit should restart only the screen rectangle of the parts that wear it. `changed_instances` refused any change in the material count and compared the default material by index (which is `materials.len()`), so `library.apply` or assigning a new material always reset the whole film; it now allows the count to change and compares the default material by content. `GpuPreview::update_region` always reset fully; it now applies the snapshot without a reset and clears only the changed parts' first-hit rectangle (padded by `REGION_PAD`, 6 pixels), like the CPU. Run on the product template (`library.apply metal/gold-polished` on Band at 24 to 28 samples): CPU and lavapipe both answered `reset: region` with rectangle [110, 126, 210, 182] and 5,600 of 76,800 pixels cleared, the job unchanged, every changed pixel inside the rectangle. The GPU preview also remembers its texture set (`fallback_textures`), and `fall_back` hands it to the CPU renderer that takes over after a device failure, which before drew plain constants (checked with `FORMSHOT_GPU_FAULT=pass`).
+
+### crates/fsh-commands/src/ext/library/preset.rs, thumbs.rs · preset graphs that match the presets
+- refers-to: src/ext/library/preset.rs :: Preset::material, granular_stone; src/ext/library/thumbs.rs
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Looking at thumbnails showed every metallic paint blue (the paint_metallic graph's flake mix was never tuned to the preset; it now mixes around 1.5 times the preset's base colour) and every stone with marble veins; non-marble stones (concrete, limestone, sandstone, slate, travertine, granite) now get a fractal mottling graph (`granular_stone`; granite uses 4 mm Voronoi grains). The look marker is `ball-4`, so older pictures are dropped. Wood presets still read as flat tones at 128 px: their rings (250 per metre) are finer than a pixel on a 1 m ball, so the anti-aliasing correctly shows the mean.
+
 ## fsh-cli
 
 ### crates/fsh-cli/src/main.rs · the formshot-engine command line
@@ -1001,6 +1061,12 @@ Build: `./formshot engine wasm` with `FSH_WASM_TARGET_DIR`, wasm-bindgen 0.2.130
 - kind: decision
 - logged: v0.6.0 · 2026-12-02
 The window session's snapshot already compiles programs (`Editor::new(doc).snapshot()`); only the old meshes-mode mirror, used when the engine has no `file.snapshot`, rebuilds materials from presets and so carries no slots, graphs or textures. Images are decoded once per (path, colour space, mipmaps) into a `TextureStore` whose decoded images are `Arc`s shared with the renderer's set; `retain_for(snapshot)` releases what the document no longer names; failures are kept with their reason. Embedded `fshot:textures/...` members come out of the snapshot the mirror already loads (`take_embedded` hands them out once and drops the bytes); outside files come from the service's texture route. `decode` (also exported as `decode_texture` for the window's worker, with a flat little-endian `pack`/`unpack`) now calls fsh-io's `decode_image` and fsh-materials' `TextureImage::from_*` builders (lead commit de35daf replaced tex-wasm's interim PNG and HDR decoder, about 140 lines), so the window decodes PNG, JPEG, HDR and EXR exactly as the engine does. `Tracer::set_textures` is the one call site of `GpuRenderer::set_textures`; `create_viewport` and `set_scene` hand a set over before the snapshot update when the scene's texture tag changed, so the film restarts once; status gains `textures`, `textures_ready`, `textures_wired`. Verified in Node: textures listed, PNG (8 and 16 bit), CC0 brick maps and a damaged PNG decoded or refused with the reason; an integration copy's packed images were byte-identical between the interim decoder and fsh-io's (level 0 and all mips). No textured picture was drawn by the window's GPU viewport: SwiftShader cannot compile the kernel and no real GPU was available.
+
+### crates/fsh-wasm/src/session.rs, viewport.rs, tracer.rs · the embedded environment in the window
+- refers-to: src/session.rs; src/viewport.rs; src/tracer.rs; Scene::counts (environment_image)
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The window session never handed environment pixels to its tracer, so the in-window path tracer showed the studio for an HDRI scene. It now decodes an environment image embedded in the project (through fsh-commands' `environment_image`) and the viewport hands it to the tracer when the path changes; `Scene.counts()` reports `environment_image`. Environments still referenced by an outside path show the studio in the window, but new ones are embedded by `environment.set`. Checked natively (a throwaway program loading a project reported a 1024 by 512 environment) and by wasm32 clippy; no browser frame was drawn.
 
 ## fsh-render-gpu
 
@@ -1138,6 +1204,18 @@ The 8 storage bindings are taken, so programs and texels go into `tables`, whose
 - kind: verification
 - logged: v0.6.0 · 2026-12-02
 On lavapipe: constant scenes against the CPU at 320 by 240, 16 spp, unchanged (sample and spheres 0.000010, product-white 0.000004, daylight 0.000001). 77 programs at 64 random hit contexts each, every SurfaceInputs field, eta and the normal compared with `Program::evaluate`: largest difference 1.4e-5, apart from bump through cylindrical and spherical projections (up to 3.7e-3 on 31 of 2560 values, where the CPU itself moves by 1.9e-2 for a one-ulp nudge of the hit) and procedural outputs compared while procedural.wgsl was still a stub. A textured sample scene (uv checker, a normal map with roughness from alpha, box-projected colour and bump, a spherical checker; 128 px textures with mips) against tex-cpu's CPU tracer: mean absolute difference 0.000083, 0.079 % of pixels over 0.02, with ray queries and with software traversal. Optics scenes against the CPU on lavapipe: soap bubbles 0.00001, the anodised and pearl presets 0.00001, an SF11 prism and a diamond 0.00000, a rough prism 0.00007; on llvmpipe GL bubbles 0.00001 and the prism 0.00000. Not run: a real GPU, Metal, Direct3D 12, SwiftShader or browser WebGPU with programs, the `texture_memory` refusal, a texture block past 2^24 floats.
+
+### crates/fsh-render-gpu/src/texpack.rs, shaders/texture.wgsl · storage 2, opaque 8-bit texels in one float
+- refers-to: src/texpack.rs :: STORAGE_RGBA8, STORAGE_RGBAF32, STORAGE_RGB8, storage; src/shaders/texture.wgsl :: TEX_STORAGE_RGB8
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Three Khronos samples (NormalTangentMirrorTest 145 MB of tables, WaterBottle 190 MB, AlphaBlendModeTest 156 MB) were refused by lavapipe's 128 MiB binding (`texture_memory`) and drawn by the CPU. An 8-bit image whose every level has alpha 255 now packs as storage 2 (`STORAGE_RGB8`): one float per texel, `r + 256 g + 65536 b` (an exact integer below 2^24), instead of two; storage 0 (rgba8, two floats) and 1 (rgbaf32, four) are unchanged. All three now render on the GPU within 0.0008 of the CPU. MATERIALS_SEAMS.md section 6 lists storage 0 and 1 only; docs/GPU-ENGINE.md now lists all three.
+
+### crates/fsh-render-gpu/src/renderer.rs, shaders/integrator.wgsl · region updates and the bent-normal clamp
+- refers-to: src/renderer.rs :: GpuRenderer::update_region, apply_snapshot, set_snapshot; src/shaders/integrator.wgsl :: clamp_bent_normal
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`set_snapshot` is split into `apply_snapshot` and the reset, and `update_region(snapshot, instances, pad)` applies a snapshot without resetting and clears only the first-hit rectangle of the given instances (answering the rectangle, or none when a full reset is needed), so a material edit on the GPU restarts only the edited parts as on the CPU. `clamp_bent_normal` ports the CPU's clamp of program-changed normals. QA table at 320 by 240 and 16 spp against the CPU on lavapipe, ray queries and software traversal: 30 scenes (textures, labels, procedurals, thin film, dispersion, normal maps, alpha blend and mask, the library, under the sky and under an HDRI), every mean absolute difference at most 0.0009 and no NaN. First renders of a programs scene after a new build compile that kernel variant (15 to 35 s on lavapipe, then cached).
 
 ### (workspace) · clippy clean under the pinned toolchain
 - refers-to: crates/fsh-core/src/color.rs :: planckian_xy; crates/fsh-materials/src/bsdf.rs :: Bsdf::sample, Bsdf::prepare; crates/fsh-materials/src/tables.rs :: DielGroup, fill_diel; crates/fsh-scene/src/mesh.rs :: compute_normals; crates/fsh-io/src/clean.rs; crates/fsh-io/src/gltf.rs; crates/fsh-io/src/png.rs

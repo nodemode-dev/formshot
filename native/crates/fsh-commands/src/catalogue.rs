@@ -1,0 +1,241 @@
+use crate::alias::ALIASES;
+use fsh_scene::ChangeLevel;
+use serde_json::{json, Map, Value};
+
+/// One engine-level command (not a document command): name, change level, whether it changes the document,
+/// whether it is free of side effects, and its description.
+pub(crate) struct EngineCommand {
+    pub name: &'static str,
+    pub level: ChangeLevel,
+    pub mutates: bool,
+    pub read_only: bool,
+    pub description: &'static str,
+}
+
+const fn cmd(name: &'static str, level: ChangeLevel, mutates: bool, read_only: bool, description: &'static str) -> EngineCommand {
+    EngineCommand { name, level, mutates, read_only, description }
+}
+
+use ChangeLevel::{Display, Full, None as Nothing};
+
+pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
+    cmd("app.version", Nothing, false, true, "Engine, format and catalogue versions."),
+    cmd("app.catalogue", Nothing, false, true, "This catalogue, as JSON."),
+    cmd("scene.summary", Nothing, false, true, "The document tree with ids as decimal strings, cameras, environment, ground, image style, render settings, selection, history and the dirty flag."),
+    cmd("selection.set", Nothing, false, false, "Select nodes (replace, add, toggle or remove); ids as numbers or decimal strings."),
+    cmd("selection.clear", Nothing, false, false, "Clear the selection."),
+    cmd("history.undo", Full, true, false, "Undo the last step."),
+    cmd("history.redo", Full, true, false, "Redo the next step."),
+    cmd("history.begin_group", Nothing, false, false, "Start a group: everything until history.end_group undoes as one step."),
+    cmd("history.end_group", Nothing, false, false, "Close the innermost group."),
+    cmd("history.abandon_group", Full, true, false, "Revert everything since the innermost group began and close it."),
+    cmd("history.barrier", Nothing, false, false, "End merging of continuous edits (call when a drag ends)."),
+    cmd("camera.frame", Full, true, false, "Move the active camera so every visible part fits the view, keeping its direction."),
+    cmd("file.new", Full, true, false, "Start a new document, empty or from a template (empty-studio, product-white, studio-light, studio-dark, spheres, turntable, daylight, sample)."),
+    cmd("file.open", Full, true, false, "Open a .fshot project, or a model file as a new document."),
+    cmd("file.save", Nothing, false, false, "Save the document as .fshot to path, or to its own path."),
+    cmd("file.import", Full, true, false, "Import a model (glb, gltf, obj, stl, ply) with clean-up as one undoable step."),
+    cmd("file.close", Full, true, false, "Close the document, leaving an empty one, and stop rendering."),
+    cmd("file.export_image", Nothing, false, false, "Write the latest progressive frame to png, hdr or exr."),
+    cmd("file.export_model", Nothing, false, false, "Write the visible document as a binary glTF (.glb)."),
+    cmd("render.start", Nothing, false, false, "Start progressive rendering in the background (preview size and sample target optional)."),
+    cmd("render.status", Nothing, false, true, "State, samples done, target and size of the background render."),
+    cmd("render.frame", Nothing, false, true, "The latest developed frame as png_base64, optionally denoised."),
+    cmd("render.stop", Nothing, false, false, "Stop the background render, keeping its samples."),
+    cmd("render.still", Nothing, false, false, "Render the document to a file at full settings and wait for it (png, hdr or exr)."),
+    cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
+];
+
+fn s(desc: &str) -> Value {
+    json!({"type": "string", "description": desc})
+}
+
+fn int(desc: &str, min: u32) -> Value {
+    json!({"type": "integer", "minimum": min, "description": desc})
+}
+
+fn b(desc: &str) -> Value {
+    json!({"type": "boolean", "description": desc})
+}
+
+fn id_list() -> Value {
+    json!({"type": "array", "items": {"type": ["string", "integer"]}, "description": "Node ids (decimal strings or numbers)"})
+}
+
+fn obj(props: Vec<(&str, Value)>, required: &[&str]) -> Value {
+    let mut p = Map::new();
+    for (k, v) in props {
+        p.insert(k.to_string(), v);
+    }
+    json!({"type": "object", "properties": p, "required": required})
+}
+
+fn picture_format() -> Value {
+    json!({"type": "string", "enum": ["png", "hdr", "exr"], "description": "File format; from the extension when absent"})
+}
+
+pub(crate) fn engine_schema(name: &str) -> Value {
+    match name {
+        "selection.set" => obj(
+            vec![
+                ("ids", id_list()),
+                ("mode", json!({"type": "string", "enum": ["replace", "add", "toggle", "remove"], "default": "replace"})),
+                ("level", json!({"type": "string", "enum": ["part", "group", "material"], "description": "Selection level"})),
+            ],
+            &["ids"],
+        ),
+        "history.begin_group" => obj(vec![("label", s("Label shown in the history"))], &[]),
+        "camera.frame" => obj(vec![("margin", json!({"type": "number", "default": 1.1, "description": "Extra room around the parts"}))], &[]),
+        "file.new" => obj(
+            vec![
+                ("path", s("Where the project will be saved (not written now)")),
+                ("title", s("Document name")),
+                ("template", s("empty-studio, product-white, studio-light, studio-dark, dark-studio, spheres, turntable, daylight or sample")),
+            ],
+            &[],
+        ),
+        "file.open" => obj(vec![("path", s("A .fshot project or a model file"))], &["path"]),
+        "file.save" => obj(vec![("path", s("Target .fshot; the document's own path when absent"))], &[]),
+        "file.import" => obj(
+            vec![
+                ("path", s("Model file: glb, gltf, obj, stl or ply")),
+                ("name", s("Name for the imported group (the original file name)")),
+                ("frame", b("Frame the camera on the result (default: only when the document was empty)")),
+                (
+                    "options",
+                    obj(
+                        vec![
+                            ("unit", json!({"type": "string", "enum": ["m", "cm", "mm", "in", "ft"], "description": "Unit the file is in"})),
+                            ("up_axis", json!({"type": "string", "enum": ["y", "z", "x", "-y", "-z", "-x"]})),
+                            ("smoothing_angle_deg", json!({"type": "number", "default": 30})),
+                            ("weld", json!({"type": "boolean", "default": true})),
+                            ("generate_normals", json!({"type": "boolean", "default": true})),
+                            ("detect_instances", json!({"type": "boolean", "default": true})),
+                            ("stand_on_floor", json!({"type": "boolean", "default": true})),
+                            ("centre", json!({"type": "boolean", "default": false})),
+                            ("wrap_in_group", json!({"type": "boolean", "default": true})),
+                        ],
+                        &[],
+                    ),
+                ),
+            ],
+            &["path"],
+        ),
+        "file.export_image" => obj(vec![("path", s("Target file")), ("format", picture_format()), ("denoise", b("Denoise first"))], &["path"]),
+        "file.export_model" => obj(vec![("path", s("Target .glb"))], &["path"]),
+        "render.start" => obj(
+            vec![
+                ("width", int("Preview width in pixels; the document width when absent", 1)),
+                ("height", int("Preview height in pixels", 1)),
+                ("samples", int("Sample target; the document's when absent", 1)),
+                ("preview", b("Preview render (size from the window)")),
+            ],
+            &[],
+        ),
+        "render.frame" => obj(vec![("denoise", b("Denoise the frame (does not touch accumulation)"))], &[]),
+        "render.still" => obj(
+            vec![
+                ("path", s("Target file: .png, .hdr or .exr")),
+                ("format", picture_format()),
+                ("width", int("Width; the document's when absent", 1)),
+                ("height", int("Height", 1)),
+                ("samples", int("Samples per pixel", 1)),
+                ("seed", int("Sampler seed", 0)),
+                ("threads", int("Worker threads (0 = all cores)", 0)),
+                ("denoise", b("Denoise; the document's setting when absent")),
+                ("exposure", json!({"type": "number", "description": "Exposure in stops"})),
+                ("tone_map", json!({"type": "string", "enum": ["neutral", "agx", "aces", "srgb", "raw"]})),
+                ("transparent", b("Transparent background")),
+            ],
+            &["path"],
+        ),
+        _ => obj(vec![], &[]),
+    }
+}
+
+fn level_str(l: ChangeLevel) -> &'static str {
+    match l {
+        ChangeLevel::None => "none",
+        ChangeLevel::Display => "display",
+        ChangeLevel::Region => "region",
+        ChangeLevel::Full => "full",
+    }
+}
+
+fn group_of(name: &str) -> &str {
+    name.split('.').next().unwrap_or(name)
+}
+
+fn entry(name: &str, description: &str, schema: Value, level: ChangeLevel, mutates: bool, read_only: bool, mergeable: bool) -> Value {
+    json!({
+        "name": name,
+        "group": group_of(name),
+        "description": description,
+        "args": schema,
+        "inputSchema": schema,
+        "change": level_str(level),
+        "mutates": mutates,
+        "mergeable": mergeable,
+        "annotations": {"readOnlyHint": read_only, "destructiveHint": false},
+    })
+}
+
+fn studio_in_environment_schema(schema: &mut Value) {
+    let studio = json!({"type": "object", "properties": {"kind": {"const": "studio"}}, "required": ["kind"]});
+    if let Some(one_of) = schema
+        .pointer_mut("/properties/values/properties/source/oneOf")
+        .and_then(Value::as_array_mut)
+    {
+        one_of.push(studio);
+    }
+}
+
+/// The full catalogue: document commands, engine commands and aliases, as one JSON object.
+pub fn catalogue_value() -> Value {
+    let mut commands = Vec::new();
+    for c in fsh_scene::catalogue() {
+        let mut schema = c.schema.clone();
+        if c.name == "environment.set" {
+            studio_in_environment_schema(&mut schema);
+        }
+        commands.push(entry(c.name, c.description, schema, c.level, true, false, c.mergeable));
+    }
+    for e in ENGINE_COMMANDS {
+        commands.push(entry(e.name, e.description, engine_schema(e.name), e.level, e.mutates, e.read_only, false));
+    }
+    let mut aliases = Vec::new();
+    for a in ALIASES {
+        aliases.push(json!({"name": a.name, "target": a.target, "fields": a.fields}));
+        if a.name == a.target {
+            continue;
+        }
+        let Some(target) = commands.iter().find(|c| c["name"] == a.target).cloned() else { continue };
+        let mut alias = target;
+        alias["name"] = json!(a.name);
+        alias["group"] = json!(group_of(a.name));
+        alias["alias_of"] = json!(a.target);
+        alias["description"] = json!(format!("Same as {} ({}).", a.target, a.fields));
+        let schema = alias_schema(a.name).unwrap_or_else(|| alias["args"].clone());
+        alias["args"] = schema.clone();
+        alias["inputSchema"] = schema;
+        commands.push(alias);
+    }
+    json!({
+        "engine": "formshot-engine",
+        "version": fsh_core::ENGINE_VERSION,
+        "format_version": fsh_format::FORMAT_VERSION.to_string(),
+        "commands": commands,
+        "aliases": aliases,
+    })
+}
+
+fn alias_schema(name: &str) -> Option<Value> {
+    let id = json!({"type": ["string", "integer"], "description": "Node id"});
+    Some(match name {
+        "node.set_visible" => obj(vec![("id", id), ("visible", b("Visibility"))], &["id", "visible"]),
+        "node.set_locked" => obj(vec![("id", id), ("locked", b("Lock"))], &["id", "locked"]),
+        "node.rename" => obj(vec![("id", id), ("name", s("New name"))], &["id", "name"]),
+        "node.remove" => obj(vec![("id", id), ("ids", id_list())], &[]),
+        _ => return None,
+    })
+}

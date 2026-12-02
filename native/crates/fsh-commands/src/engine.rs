@@ -308,6 +308,7 @@ impl Engine {
             _ => return Err(EngineError::args("arguments must be a JSON object")),
         };
         let mut st = lock(&self.state);
+        crate::ext::import::pump(self, &mut st);
         let (name, mut args) = alias::translate(name, args, st.editor.document())?;
         numeric_keys(&mut args);
         if ENGINE_COMMANDS.iter().any(|c| c.name == name) || crate::ext::commands().any(|c| c.name == name) {

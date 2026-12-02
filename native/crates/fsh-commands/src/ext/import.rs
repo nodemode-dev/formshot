@@ -3,31 +3,76 @@
 use super::ExtCommand;
 use crate::engine::{Engine, State};
 use crate::error::{EngineError, Result};
-use crate::util::get_str;
+use crate::util::{get_bool, get_str};
 use fsh_io::Watch;
 use fsh_scene::ChangeLevel;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
+mod jobs;
 mod options;
 mod probe;
 mod run;
 
 use options::ImportArgs;
 
-pub(super) static COMMANDS: &[ExtCommand] = &[ExtCommand {
-    name: "import.probe",
-    description: "Read a model file without changing the document: {format, units_declared, units_guess, unit_guessed, up_axis, bounds: {min, max, size} in file units, triangles, meshes, nodes, materials, warnings}.",
-    level: ChangeLevel::None,
-    mutates: false,
-    read_only: true,
-    schema: probe_schema,
-}];
+pub(super) static COMMANDS: &[ExtCommand] = &[
+    ExtCommand {
+        name: "import.probe",
+        description: "Read a model file without changing the document: {format, units_declared, units_guess, unit_guessed, up_axis, bounds: {min, max, size} in file units, triangles, meshes, nodes, materials, warnings}.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: probe_schema,
+    },
+    ExtCommand {
+        name: "import.start",
+        description: "Start importing a model in the background with the file.import options and return {job}; the read and clean-up run on a worker, and the document changes (one undo step) on the first engine call after the worker finishes. Follow it with import.status.",
+        level: ChangeLevel::Full,
+        mutates: true,
+        read_only: false,
+        schema: file_import_schema,
+    },
+    ExtCommand {
+        name: "import.status",
+        description: "An import job's progress: {job, state (running, done, failed, cancelled), stage, fraction (0 to 1 over the whole import), path, seconds, result (the file.import reply) when done, error {message, code} when failed}; without job, {jobs: [...]} for every job of this session.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: job_schema_optional,
+    },
+    ExtCommand {
+        name: "import.cancel",
+        description: "Cancel a running import job; the document stays exactly as it was. Answers the job's status with cancelled true when it was still running.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: false,
+        schema: job_schema,
+    },
+];
 
 fn probe_schema() -> Value {
     let mut p = serde_json::Map::new();
     p.insert("path".into(), json!({"type": "string", "description": "Model file to read"}));
     object(p, &["path"])
+}
+
+fn job_props() -> serde_json::Map<String, Value> {
+    let mut p = serde_json::Map::new();
+    p.insert("job".into(), json!({"type": ["integer", "string"], "description": "Job id from import.start"}));
+    p
+}
+
+fn job_schema() -> Value {
+    object(job_props(), &["job"])
+}
+
+fn job_schema_optional() -> Value {
+    object(job_props(), &[])
+}
+
+fn job_of(args: &Value) -> Option<u64> {
+    args.get("job").and_then(crate::util::key_of)
 }
 
 fn need_path(args: &Value, command: &str) -> Result<PathBuf> {
@@ -50,9 +95,28 @@ pub(crate) fn import_now(engine: &Engine, st: &mut State, path: &Path, args: &Va
     run::apply(engine, st, prepared, &a)
 }
 
-pub(super) fn dispatch(_engine: &Engine, _st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
+/// Applies finished background imports; the engine calls it before every command.
+pub(crate) fn pump(engine: &Engine, st: &mut State) {
+    jobs::pump(engine, st);
+}
+
+fn start(engine: &Engine, args: &Value) -> Result<Value> {
+    let path = need_path(args, "import.start")?;
+    let a = ImportArgs::parse(args, get_bool(args, "frame"))?;
+    let job = jobs::start(engine, path, a)?;
+    Ok(json!({"ok": true, "change": "none", "job": job, "state": "running"}))
+}
+
+pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
+    if !name.starts_with("import.") {
+        return None;
+    }
+    jobs::pump(engine, st);
     Some(match name {
         "import.probe" => need_path(args, name).and_then(|p| probe::probe(&p)),
+        "import.start" => start(engine, args),
+        "import.status" => jobs::status(engine, job_of(args)),
+        "import.cancel" => job_of(args).ok_or_else(|| EngineError::args("import.cancel needs job")).and_then(|j| jobs::cancel(engine, j)),
         _ => return None,
     })
 }

@@ -310,7 +310,7 @@ impl Engine {
         let mut st = lock(&self.state);
         let (name, mut args) = alias::translate(name, args, st.editor.document())?;
         numeric_keys(&mut args);
-        if ENGINE_COMMANDS.iter().any(|c| c.name == name) {
+        if ENGINE_COMMANDS.iter().any(|c| c.name == name) || crate::ext::commands().any(|c| c.name == name) {
             return self.engine_command(&mut st, &name, &args);
         }
         if !Command::NAMES.contains(&name.as_str()) {

@@ -70,6 +70,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Some("devices") => devices(&args[1..]),
+        Some("bench") => bench(&args[1..]),
         Some("render") => render(&args[1..]),
         Some("info") => info(&args[1..]),
         Some("convert") => convert(&args[1..]),
@@ -259,6 +260,82 @@ fn devices(args: &[String]) -> Outcome {
     }
     if !reply["devices"].as_array().into_iter().flatten().any(|d| d["kind"] == "gpu") {
         println!("  no GPU adapter found: the CPU path tracer renders");
+    }
+    Ok(())
+}
+
+fn bench(args: &[String]) -> Outcome {
+    let p = parse(args, &["samples", "width", "height", "threads", "json"])?;
+    if let Some(extra) = p.positional.first() {
+        return Err(Failure::Usage(format!("bench takes no argument \"{extra}\"")));
+    }
+    let samples: u32 = p.number("samples")?.unwrap_or(16).max(1);
+    let width: u32 = p.number("width")?.unwrap_or(320).max(1);
+    let height: u32 = p.number("height")?.unwrap_or(240).max(1);
+    let threads: usize = p.number("threads")?.unwrap_or(0);
+    let probe = Engine::with_options(EngineOptions { threaded: false, threads });
+    let listed = run(&probe, "render.devices", json!({}))?;
+    let tmp = std::env::temp_dir().join(format!("formshot-bench-{}.png", std::process::id()));
+    let mut rows = Vec::new();
+    for d in listed["devices"].as_array().into_iter().flatten() {
+        let id = d["id"].as_str().unwrap_or("").to_string();
+        let mut row = json!({"device": id, "backend": d["backend"], "name": d["name"]});
+        if d["available"] != true {
+            row["note"] = json!(format!("unavailable: {}", d["reason"].as_str().unwrap_or("refused")));
+            rows.push(row);
+            continue;
+        }
+        let engine = Engine::with_options(EngineOptions { threaded: false, threads });
+        load(&engine, "sample")?;
+        let selected = select_device(&engine, &id)?;
+        let opts = StillOptions {
+            path: tmp.clone(),
+            width: Some(width),
+            height: Some(height),
+            samples: Some(samples),
+            seed: Some(1),
+            threads: Some(threads),
+            denoise: Some(false),
+            ..StillOptions::default()
+        };
+        match engine.render_still(&opts, &mut |_, _| {}) {
+            Ok(r) => {
+                row["drew"] = json!(r.device);
+                row["samples"] = json!(r.samples);
+                row["build_seconds"] = json!(r.build_seconds);
+                row["seconds"] = json!(r.seconds);
+                row["msamples_per_second"] = json!(r.width as f64 * r.height as f64 * r.samples as f64 / r.seconds.max(1e-9) / 1.0e6);
+                if let Some(n) = r.note.or(selected) {
+                    row["note"] = json!(n);
+                }
+            }
+            Err(e) => row["note"] = json!(format!("failed: {e}")),
+        }
+        rows.push(row);
+    }
+    let _ = std::fs::remove_file(&tmp);
+    if p.flag("json") {
+        let out = json!({"scene": "sample", "width": width, "height": height, "samples": samples, "rows": rows});
+        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+        return Ok(());
+    }
+    println!("sample scene, {width}x{height}, {samples} samples per pixel, no denoise");
+    println!("{:<7} {:<8} {:<7} {:>8} {:>9} {:>11}  name", "device", "backend", "drew", "build s", "render s", "Msamples/s");
+    for r in &rows {
+        let f = |k: &str, prec: usize| r[k].as_f64().map(|v| format!("{v:.prec$}")).unwrap_or_else(|| "-".into());
+        println!(
+            "{:<7} {:<8} {:<7} {:>8} {:>9} {:>11}  {}",
+            r["device"].as_str().unwrap_or(""),
+            r["backend"].as_str().unwrap_or(""),
+            r["drew"].as_str().unwrap_or("-"),
+            f("build_seconds", 2),
+            f("seconds", 3),
+            f("msamples_per_second", 2),
+            r["name"].as_str().unwrap_or(""),
+        );
+    }
+    for r in rows.iter().filter(|r| r["note"].is_string()) {
+        println!("{}: {}", r["device"].as_str().unwrap_or(""), r["note"].as_str().unwrap_or(""));
     }
     Ok(())
 }

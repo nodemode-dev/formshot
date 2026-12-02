@@ -1,0 +1,327 @@
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::Arc;
+
+use fsh_render_gpu::{ContextOptions, GpuContext, RefusalKind};
+use fsh_scene::BackgroundMode;
+use serde_json::{json, Value};
+use wasm_bindgen::prelude::*;
+use web_sys::HtmlCanvasElement;
+
+use crate::present::Present;
+use crate::session::Scene;
+use crate::tracer::Tracer;
+
+const MOVING_SCALE: f32 = 0.5;
+const PASS_BUDGET_MS: f64 = 40.0;
+const MAX_SPP_PER_PASS: u32 = 16;
+
+fn err(e: impl std::fmt::Display) -> JsError {
+    JsError::new(&e.to_string())
+}
+
+fn now_ms() -> f64 {
+    js_sys::Date::now()
+}
+
+/// The path tracer drawing into a canvas through WebGPU: progressive passes scheduled by `frame()` (call it from
+/// `requestAnimationFrame`), presented with the display transform on the device.
+#[wasm_bindgen]
+pub struct GpuViewport {
+    ctx: Arc<GpuContext>,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    tracer: Tracer,
+    present: Present,
+    max_side: u32,
+    canvas_size: (u32, u32),
+    moving: bool,
+    stopped: bool,
+    needs_present: bool,
+    in_flight: Arc<AtomicU32>,
+    done_at: Arc<AtomicU64>,
+    submitted_at: f64,
+    timed: bool,
+    pass_ms: f64,
+    spp: u32,
+    target: u32,
+    frames: u64,
+    passes: u64,
+    error: Option<String>,
+    revision: u64,
+}
+
+fn render_size(w: u32, h: u32, max_side: u32, scale: f32) -> (u32, u32) {
+    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
+    let fit = (max_side as f32 / w.max(h)).min(1.0) * scale;
+    (((w * fit).round() as u32).max(1), ((h * fit).round() as u32).max(1))
+}
+
+/// Opens WebGPU on `canvas`, uploads `scene` and returns a viewport. `max_side` caps the rendered size in pixels
+/// (the canvas is filled by the blit).
+#[allow(clippy::arc_with_non_send_sync)]
+#[wasm_bindgen]
+pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: u32) -> Result<GpuViewport, JsError> {
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = wgpu::Backends::BROWSER_WEBGPU;
+    let instance = wgpu::Instance::new(desc);
+    let (cw, ch) = (canvas.width().max(1), canvas.height().max(1));
+    let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas)).map_err(err)?;
+    let ctx = Arc::new(GpuContext::request(&ContextOptions { allow_software: true, ray_query: false, prefer: None, backends: None }).await.map_err(err)?);
+    let caps = surface.get_capabilities(ctx.adapter());
+    let format = caps
+        .formats
+        .iter()
+        .copied()
+        .find(|f| !f.is_srgb() && matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
+        .or_else(|| caps.formats.first().map(|f| f.remove_srgb_suffix()))
+        .ok_or_else(|| err("the canvas offers no texture format"))?;
+    let premultiply = caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied);
+    let mut config = surface.get_default_config(ctx.adapter(), cw, ch).ok_or_else(|| err("the canvas cannot be configured for this adapter"))?;
+    config.format = format;
+    config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+    config.alpha_mode = if premultiply { wgpu::CompositeAlphaMode::PreMultiplied } else { wgpu::CompositeAlphaMode::Opaque };
+    config.view_formats = vec![];
+    surface.configure(ctx.device(), &config);
+    let max_side = max_side.clamp(64, 8192);
+    let (w, h) = render_size(cw, ch, max_side, 1.0);
+    let tracer = Tracer::new(ctx.clone(), &scene.snapshot, w, h).await.map_err(err)?;
+    let present = Present::new(&ctx, tracer.accum(), format, premultiply);
+    let target = scene.snapshot.render.samples.max(1);
+    Ok(GpuViewport {
+        ctx,
+        surface,
+        config,
+        tracer,
+        present,
+        max_side,
+        canvas_size: (cw, ch),
+        moving: false,
+        stopped: false,
+        needs_present: true,
+        in_flight: Arc::new(AtomicU32::new(0)),
+        done_at: Arc::new(AtomicU64::new(0)),
+        submitted_at: 0.0,
+        timed: true,
+        pass_ms: 0.0,
+        spp: 1,
+        target,
+        frames: 0,
+        passes: 0,
+        error: None,
+        revision: scene.revision,
+    })
+}
+
+impl GpuViewport {
+    fn scale(&self) -> f32 {
+        if self.moving {
+            MOVING_SCALE
+        } else {
+            1.0
+        }
+    }
+
+    fn fit(&mut self) -> Result<(), JsError> {
+        let (w, h) = render_size(self.canvas_size.0, self.canvas_size.1, self.max_side, self.scale());
+        self.tracer.resize(w, h).map_err(err)?;
+        self.needs_present = true;
+        Ok(())
+    }
+
+    fn fail(&mut self, message: String) -> JsError {
+        self.error = Some(message.clone());
+        JsError::new(&message)
+    }
+
+    fn health(&mut self) -> Result<(), JsError> {
+        if let Some(lost) = self.ctx.lost() {
+            return Err(self.fail(format!("the GPU device was lost: {lost}")));
+        }
+        if let Some(e) = self.ctx.take_errors().into_iter().next() {
+            return Err(self.fail(format!("the GPU reported an error: {e}")));
+        }
+        Ok(())
+    }
+
+    fn settle_timing(&mut self) {
+        if self.timed {
+            return;
+        }
+        let done = f64::from_bits(self.done_at.load(Ordering::Acquire));
+        if done <= 0.0 {
+            return;
+        }
+        self.timed = true;
+        let ms = (done - self.submitted_at).max(0.1);
+        self.pass_ms = ms;
+        if !self.moving {
+            let per = ms / self.spp as f64;
+            self.spp = ((PASS_BUDGET_MS / per).floor() as u32).clamp(1, MAX_SPP_PER_PASS);
+        }
+    }
+}
+
+#[wasm_bindgen]
+impl GpuViewport {
+    /// One animation frame: when the device is idle, adds a pass of samples and presents the accumulation. Returns true
+    /// when it submitted work. Throws when the device was lost or reported an error.
+    pub fn frame(&mut self) -> Result<bool, JsError> {
+        if self.stopped {
+            return Ok(false);
+        }
+        self.health()?;
+        if self.in_flight.load(Ordering::Acquire) > 0 {
+            return Ok(false);
+        }
+        self.settle_timing();
+        let more = self.moving || self.tracer.samples < self.target;
+        if !more && !self.needs_present {
+            return Ok(false);
+        }
+        let texture = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.surface.configure(self.ctx.device(), &self.config);
+                return Ok(false);
+            }
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => return Ok(false),
+            other => return Err(self.fail(format!("the canvas gave no texture: {other:?}"))),
+        };
+        let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport frame") });
+        if more {
+            let n = if self.moving { 1 } else { self.spp.min(self.target.saturating_sub(self.tracer.samples)).max(1) };
+            self.spp = n.max(1);
+            self.tracer.encode_pass(&mut enc, n);
+            self.passes += 1;
+        }
+        let snap = self.tracer.snapshot().clone();
+        let transparent = snap.environment.background == BackgroundMode::Transparent;
+        self.present.encode(&self.ctx, &mut enc, self.tracer.accum(), &snap.image, transparent, &view);
+        self.in_flight.fetch_add(1, Ordering::AcqRel);
+        self.ctx.queue().submit([enc.finish()]);
+        self.submitted_at = now_ms();
+        self.timed = !more;
+        self.done_at.store(0, Ordering::Release);
+        let flight = self.in_flight.clone();
+        let done = self.done_at.clone();
+        self.ctx.queue().on_submitted_work_done(move || {
+            done.store(now_ms().to_bits(), Ordering::Release);
+            flight.fetch_sub(1, Ordering::AcqRel);
+        });
+        self.ctx.queue().present(texture);
+        self.frames += 1;
+        self.needs_present = false;
+        Ok(true)
+    }
+
+    /// Moves to a new render view of the document (partial uploads; accumulation restarts).
+    pub fn set_scene(&mut self, scene: Scene) -> Result<String, JsError> {
+        let c = self.tracer.set_scene(&scene.snapshot).map_err(|e| self.fail(e.to_string()))?;
+        self.target = scene.snapshot.render.samples.max(1);
+        self.revision = scene.revision;
+        self.needs_present = true;
+        Ok(json!({"frame": c.frame, "geometry": c.geometry, "instances": c.instances, "materials": c.materials, "lights": c.lights, "environment": c.environment, "bytes": c.bytes}).to_string())
+    }
+
+    /// Takes only the camera of a render view (one uniform write; accumulation restarts).
+    pub fn set_camera(&mut self, scene: Scene) {
+        self.tracer.set_camera(&scene.snapshot.camera);
+        self.needs_present = true;
+    }
+
+    /// Camera moving (1 sample per pass at half resolution) or still.
+    pub fn interaction(&mut self, active: bool) -> Result<(), JsError> {
+        if active == self.moving {
+            return Ok(());
+        }
+        self.moving = active;
+        self.spp = 1;
+        self.fit()
+    }
+
+    /// The canvas changed size (device pixels): reconfigures the surface and the film.
+    pub fn resize(&mut self, width: u32, height: u32) -> Result<(), JsError> {
+        let (w, h) = (width.max(1), height.max(1));
+        if (w, h) == self.canvas_size {
+            return Ok(());
+        }
+        self.canvas_size = (w, h);
+        self.config.width = w;
+        self.config.height = h;
+        self.surface.configure(self.ctx.device(), &self.config);
+        self.fit()
+    }
+
+    /// Samples per pixel to stop at (the document's sample count by default).
+    pub fn set_target(&mut self, samples: u32) {
+        self.target = samples.max(1);
+    }
+
+    /// Stops scheduling passes; the last picture stays on the canvas.
+    pub fn stop(&mut self) {
+        self.stopped = true;
+    }
+
+    /// Starts scheduling passes again.
+    pub fn resume(&mut self) {
+        self.stopped = false;
+        self.needs_present = true;
+    }
+
+    /// What the feature or limit checks refuse for the current scene, as a JSON array of {kind, code, message}.
+    pub fn refusals(&self) -> String {
+        Value::Array(
+            self.tracer
+                .refusals()
+                .list
+                .iter()
+                .map(|r| json!({"kind": if r.kind == RefusalKind::Limit { "limit" } else { "feature" }, "code": r.code, "message": r.message}))
+                .collect(),
+        )
+        .to_string()
+    }
+
+    /// Samples, regime, backend, adapter and frame counters as JSON.
+    pub fn status(&self) -> String {
+        let a = self.ctx.report();
+        let (w, h) = self.tracer.size();
+        let (entry, hash) = self.tracer.kernel();
+        let regime = if self.moving {
+            "moving"
+        } else if self.tracer.samples >= self.target {
+            "settled"
+        } else {
+            "refining"
+        };
+        json!({
+            "samples": self.tracer.samples,
+            "target": self.target,
+            "regime": regime,
+            "backend": "WebGPU",
+            "adapter": a.name,
+            "adapter_backend": a.backend,
+            "device_type": a.device_type,
+            "driver": a.driver,
+            "driver_info": a.driver_info,
+            "width": w,
+            "height": h,
+            "canvas": [self.canvas_size.0, self.canvas_size.1],
+            "resolution_scale": self.scale(),
+            "frames": self.frames,
+            "passes": self.passes,
+            "spp_per_pass": self.spp,
+            "last_pass_ms": self.pass_ms,
+            "in_flight": self.in_flight.load(Ordering::Acquire),
+            "kernel": entry,
+            "kernel_hash": format!("{hash:016x}"),
+            "device_bytes": self.tracer.device_bytes(),
+            "format": format!("{:?}", self.config.format),
+            "alpha_mode": format!("{:?}", self.config.alpha_mode),
+            "stopped": self.stopped,
+            "revision": self.revision,
+            "error": self.error,
+        })
+        .to_string()
+    }
+}

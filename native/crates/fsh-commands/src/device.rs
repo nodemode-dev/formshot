@@ -204,16 +204,17 @@ fn emits(m: Option<&fsh_scene::RenderMaterial>) -> bool {
 }
 
 /// Snapshot instance indices whose material or part colour changed, when nothing else did; `None` when the change
-/// reaches further (lights, environment, ground, geometry, an emitting material) and the whole film must reset.
-fn changed_instances(old: &RenderSnapshot, new: &RenderSnapshot) -> Option<Vec<u32>> {
+/// reaches further (lights, environment, ground, geometry, an emitting material) and the whole film must reset. A
+/// material added or removed (applying a preset makes one) is not by itself a reason: parts whose material index
+/// moved count as changed.
+pub(crate) fn changed_instances(old: &RenderSnapshot, new: &RenderSnapshot) -> Option<Vec<u32>> {
     if old.lights != new.lights
         || old.environment != new.environment
         || old.ground != new.ground
         || old.render != new.render
         || old.cutaways != new.cutaways
-        || old.default_material != new.default_material
+        || old.materials.get(old.default_material.index()) != new.materials.get(new.default_material.index())
         || old.instances.len() != new.instances.len()
-        || old.materials.len() != new.materials.len()
     {
         return None;
     }

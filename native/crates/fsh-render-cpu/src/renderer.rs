@@ -12,7 +12,7 @@ use crate::denoise::denoise_with;
 use crate::develop::{develop, Image};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
-use crate::film::{Framebuffer, PixelMean, PixelSums, TILE};
+use crate::film::{AdaptiveSettings, Framebuffer, PixelMean, PixelSums, TILE};
 use crate::geometry::Geometry;
 use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
 use crate::lights::{Lamp, LightSet};
@@ -27,8 +27,17 @@ const MAX_SIDE: u32 = 16384;
 /// Running totals.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stats {
-    /// Smallest per-pixel sample count.
+    /// Progress in samples per pixel: the smallest count with adaptive sampling off; with it on, `requested`
+    /// (retired pixels stop below it, revived ones may lag).
     pub samples: u32,
+    /// Smallest per-pixel sample count over all pixels.
+    pub min_samples: u32,
+    /// Largest per-pixel sample count.
+    pub max_samples: u32,
+    /// Fraction of pixels retired by adaptive sampling (0 with it off).
+    pub converged: f32,
+    /// Samples asked of every active pixel by the complete passes since the reset.
+    pub requested: u32,
     /// Rays traced since the last reset (camera, bounce and shadow).
     pub rays: u64,
     /// Seconds spent in `render_pass` since the last reset.
@@ -110,6 +119,7 @@ pub struct Renderer {
     camera: CameraModel,
     style: ImageStyle,
     settings: IntegratorSettings,
+    adaptive: AdaptiveSettings,
     width: u32,
     height: u32,
     film: Framebuffer,
@@ -212,6 +222,7 @@ impl Renderer {
             env,
             env_image: None,
             settings,
+            adaptive: AdaptiveSettings::default(),
             width,
             height,
             exec,
@@ -267,6 +278,26 @@ impl Renderer {
     pub fn set_settings(&mut self, settings: IntegratorSettings) {
         self.settings = settings;
         self.reset();
+    }
+
+    /// Changes adaptive sampling; keeps the samples and re-decides which pixels are retired.
+    pub fn set_adaptive(&mut self, adaptive: AdaptiveSettings) {
+        self.adaptive = adaptive;
+        self.refresh_progress();
+    }
+
+    /// Adaptive sampling settings.
+    pub fn adaptive(&self) -> &AdaptiveSettings {
+        &self.adaptive
+    }
+
+    fn refresh_progress(&mut self) {
+        let retired = self.film.update_adaptive(&self.adaptive);
+        let total = (self.width as usize * self.height as usize).max(1);
+        self.stats.converged = retired as f32 / total as f32;
+        self.stats.min_samples = self.film.min_samples();
+        self.stats.max_samples = self.film.max_samples();
+        self.stats.samples = if self.adaptive.enabled { self.stats.requested } else { self.stats.min_samples };
     }
 
     /// Changes the image size; resets accumulation.
@@ -409,6 +440,9 @@ impl Renderer {
                         break;
                     }
                     let px = &mut tile[ly * TILE + lx];
+                    if px.retired {
+                        continue;
+                    }
                     let pixel = (y * w + x) as u32;
                     for _ in 0..samples {
                         let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays);
@@ -444,7 +478,10 @@ impl Renderer {
         self.stats.rays += rays;
         self.stats.seconds += seconds;
         self.stats.passes += 1;
-        self.stats.samples = self.film.min_samples();
+        if skipped == 0 {
+            self.stats.requested = self.stats.requested.saturating_add(samples);
+        }
+        self.refresh_progress();
         PassReport { samples, complete: skipped == 0, rays, seconds }
     }
 

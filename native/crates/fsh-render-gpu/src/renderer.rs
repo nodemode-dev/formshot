@@ -45,16 +45,26 @@ impl Features {
     /// Every feature on: the kernel that runs any scene.
     pub const ALL: Self = Self { lamps: true, catcher: true, normals: true };
 
+    /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
+    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false };
+
     /// The features a host scene uses.
     pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
-        if cfg!(target_arch = "wasm32") {
-            return Self::ALL;
-        }
         Self {
             lamps: host.lights.records.iter().any(|r| r.kind != LIGHT_EMISSIVE),
             catcher: snapshot.ground.shadow_catcher,
             normals: !host.vertices.is_empty(),
         }
+    }
+
+    /// True when a kernel built for `self` renders a scene that uses `need` (every feature `need` has is on).
+    pub fn covers(&self, need: &Features) -> bool {
+        (self.lamps || !need.lamps) && (self.catcher || !need.catcher) && (self.normals || !need.normals)
+    }
+
+    /// The features on in either.
+    pub fn union(&self, other: &Features) -> Self {
+        Self { lamps: self.lamps || other.lamps, catcher: self.catcher || other.catcher, normals: self.normals || other.normals }
     }
 
     /// The override constants of this specialisation.
@@ -75,6 +85,10 @@ pub struct RendererOptions {
     pub shader_dir: Option<PathBuf>,
     /// Traversal to use; the environment variable `FORMSHOT_GPU_TRAVERSAL` wins over it when set.
     pub traversal: TraversalMode,
+    /// Kernel variant compiled when the renderer is built, widened to cover the scene: `None` compiles the scene's
+    /// own variant natively and every feature on WebAssembly (where later scene changes cannot compile without
+    /// `specialise_async`); `Some(Features::NONE)` asks for the scene's own variant everywhere.
+    pub features: Option<Features>,
 }
 
 /// The GPU path tracer for one snapshot, with the CPU renderer's shape: snapshot in, passes of samples, sums out.
@@ -108,7 +122,6 @@ pub struct GpuRenderer {
 }
 
 /// Kernels kept compiled per renderer, most recent first.
-#[cfg(not(target_arch = "wasm32"))]
 const KERNEL_SLOTS: usize = 4;
 
 fn settings_for(snapshot: &RenderSnapshot) -> IntegratorSettings {
@@ -224,26 +237,77 @@ impl GpuRenderer {
             budget: DEFAULT_TIME_BUDGET,
         };
         r.settle_traversal(None);
-        let kernel = match r.compile(features, r.traversal.active).await {
+        let variant = match r.opts.features {
+            Some(f) => f.union(&features),
+            None if cfg!(target_arch = "wasm32") => Features::ALL,
+            None => features,
+        };
+        let kernel = match r.compile(variant, r.traversal.active).await {
             Ok(k) => k,
             Err(e) if r.traversal.active == Traversal::Hardware => {
                 r.fall_back(format!("the hardware kernel did not compile ({e})"));
-                r.compile(features, Traversal::Software).await?
+                r.compile(variant, Traversal::Software).await?
             }
             Err(e) => return Err(e),
         };
-        r.kernels.push((features, r.traversal.active, kernel));
+        r.kernels.push((variant, r.traversal.active, kernel));
         r.ctx.check()?;
         Ok(r)
     }
 
-    fn kernel(&self) -> &Kernel {
-        self.kernels
-            .iter()
-            .find(|(f, t, _)| *f == self.features && *t == self.traversal.active)
-            .or(self.kernels.first())
-            .map(|(_, _, k)| k)
-            .expect("a compiled kernel")
+    /// The compiled kernel for the current scene: its own variant, else one whose features cover it.
+    fn kernel_entry(&self) -> Option<&(Features, Traversal, Kernel)> {
+        let t = self.traversal.active;
+        let same = |f: &Features, tt: &Traversal| *tt == t && *f == self.features;
+        let covering = |f: &Features, tt: &Traversal| *tt == t && f.covers(&self.features);
+        self.kernels.iter().find(|(f, tt, _)| same(f, tt)).or_else(|| self.kernels.iter().find(|(f, tt, _)| covering(f, tt)))
+    }
+
+    fn kernel(&self) -> Option<&Kernel> {
+        self.kernel_entry().map(|(_, _, k)| k)
+    }
+
+    fn ready(&self) -> Result<()> {
+        match self.kernel() {
+            Some(_) => Ok(()),
+            None => Err(GpuError::Shader(format!(
+                "no compiled kernel covers this scene ({:?}); call specialise_async before rendering",
+                self.features
+            ))),
+        }
+    }
+
+    /// True when the kernel for the current scene's own features is not compiled yet (WebAssembly compiles it only
+    /// through `specialise_async`; until then a kernel with more features on renders, or rendering fails with a
+    /// `Shader` error when none covers the scene).
+    pub fn needs_specialise(&self) -> bool {
+        let t = self.traversal.active;
+        !self.kernels.iter().any(|(f, tt, _)| *tt == t && *f == self.features)
+    }
+
+    /// Compiles the kernel for the current scene's own features without blocking the thread (any target) and makes
+    /// it current; returns whether a compile happened. A hardware kernel that does not compile falls back to the
+    /// software traversal as `specialise` does.
+    pub async fn specialise_async(&mut self) -> Result<bool> {
+        let want = Features::of(self.scene.host(), self.scene.snapshot());
+        self.features = want;
+        let active = self.traversal.active;
+        if let Some(i) = self.kernels.iter().position(|(f, t, _)| *f == want && *t == active) {
+            let k = self.kernels.remove(i);
+            self.kernels.insert(0, k);
+            return Ok(false);
+        }
+        let k = match self.compile(want, active).await {
+            Ok(k) => k,
+            Err(e) if active == Traversal::Hardware => {
+                self.fall_back(format!("the hardware kernel did not compile ({e})"));
+                self.compile(want, Traversal::Software).await?
+            }
+            Err(e) => return Err(e),
+        };
+        self.kernels.insert(0, (want, self.traversal.active, k));
+        self.kernels.truncate(KERNEL_SLOTS);
+        Ok(true)
     }
 
     /// Compiles the megakernel for `features` in the `traversal` variant against the current bind group layouts.
@@ -263,8 +327,8 @@ impl GpuRenderer {
     }
 
     /// Makes sure the kernel for the current scene features and traversal is compiled (native: compiles now when
-    /// needed, falling back to the software traversal when the hardware kernel does not compile; WebAssembly always
-    /// runs the software kernel with every feature on).
+    /// needed, falling back to the software traversal when the hardware kernel does not compile; WebAssembly cannot
+    /// block, so it keeps rendering with a covering kernel until `specialise_async` runs).
     fn specialise(&mut self) -> Result<()> {
         let want = Features::of(self.scene.host(), self.scene.snapshot());
         self.features = want;
@@ -585,8 +649,9 @@ impl GpuRenderer {
     /// band. Returns the pixel samples asked for. The band words must have been written for this submission.
     fn encode_dispatch(&self, enc: &mut wgpu::CommandEncoder, samples: u32, step: u32, phase: u32) -> u64 {
         let mut work = 0u64;
+        let Some(kernel) = self.kernel() else { return 0 };
         let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("pass"), timestamp_writes: None });
-        pass.set_pipeline(&self.kernel().pipeline);
+        pass.set_pipeline(&kernel.pipeline);
         pass.set_bind_group(0, self.scene.group(), &[]);
         #[cfg(not(target_arch = "wasm32"))]
         if let (Traversal::Hardware, Some(hw)) = (self.traversal.active, self.hw.as_ref()) {
@@ -664,6 +729,7 @@ impl GpuRenderer {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
         self.ctx.check()?;
+        self.ready()?;
         let start = std::time::Instant::now();
         let (fw, fh) = self.film_size();
         let pixels = fw as f64 * fh as f64;
@@ -709,6 +775,7 @@ impl GpuRenderer {
     /// reads back later); keep `samples` small enough for the platform's dispatch time limit.
     pub fn submit(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport> {
         self.ctx.check()?;
+        self.ready()?;
         if cancel.load(Ordering::Relaxed) {
             return Ok(self.account(samples, false, 0.0));
         }
@@ -864,13 +931,18 @@ impl GpuRenderer {
 
     /// The kernel's entry file, WGSL hash, assembled line count and cache outcome.
     pub fn kernel_info(&self) -> (&str, u64, usize, &CacheStatus) {
-        let k = self.kernel();
+        let k = self.kernel().unwrap_or_else(|| &self.kernels[0].2);
         (&k.entry, k.hash, k.lines, &k.cache)
     }
 
-    /// The scene features the running kernel is specialised for.
+    /// The features the current scene uses.
     pub fn features(&self) -> Features {
         self.features
+    }
+
+    /// The features of the kernel that renders the current scene (`None` when no compiled kernel covers it).
+    pub fn kernel_features(&self) -> Option<Features> {
+        self.kernel_entry().map(|(f, _, _)| *f)
     }
 
     /// Bytes held on the device by the scene and the film.

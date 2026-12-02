@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+source setup/lib.sh
+
+usage() {
+  cat <<'EOT'
+./build_app            build the FormShot desktop app from this folder, start to finish
+  --no-install         macOS: leave the built app where it is instead of copying it to Applications
+  --install            Linux: install the built .deb with apt (asks for your password)
+  --open               open the app when the build is done
+  --clean              rebuild the engine, the Rust shell and the frozen service from nothing
+  --config FILE        merge a Tauri config file or JSON string into tauri build (repeatable;
+                       --config=FILE also works)
+Linux bundles default to deb; set FSH_BUNDLES=deb,rpm,appimage for more.
+Every step's output goes to build_app.log beside this file. On Windows run build_app.bat.
+EOT
+}
+
+install_app=auto open_app=0 clean=0
+configs=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-install) install_app=no ;;
+    --install) install_app=yes ;;
+    --open) open_app=1 ;;
+    --clean) clean=1 ;;
+    --config)
+      [ $# -ge 2 ] && [ -n "$2" ] || { printf '[formshot] error: --config needs a file or JSON string\n' >&2; exit 2; }
+      configs+=("$2"); shift ;;
+    --config=*)
+      [ -n "${1#--config=}" ] || { printf '[formshot] error: --config needs a file or JSON string\n' >&2; exit 2; }
+      configs+=("${1#--config=}") ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+log="$FSH_ROOT/build_app.log"
+: > "$log"
+exec > >(tee -a "$log") 2>&1
+trap 'status=$?; [ $status -eq 0 ] || printf "\n[formshot] the build stopped (exit %s). The full log is %s\n" "$status" "$log"' EXIT
+
+os="$(fsh_os)"
+step() { printf '\n[formshot] == %s\n' "$*"; }
+
+step "checking the tools"
+[ "$os" = macos ] || [ "$os" = linux ] || fsh_die "build_app runs on macOS and Linux; on Windows run build_app.bat"
+if [ "$os" = macos ]; then
+  xcode-select -p >/dev/null 2>&1 || fsh_die "the Xcode command line tools are missing: run xcode-select --install, then ./build_app again"
+fi
+[ -f src-tauri/tauri.conf.json ] || fsh_die "src-tauri/tauri.conf.json is missing; the desktop shell is not there yet"
+py="$(fsh_python)" || fsh_die "Python 3.12 or newer is required (on macOS: brew install python)"
+command -v node >/dev/null 2>&1 || fsh_die "Node 20.19 or 22.12 or newer is required (on macOS: brew install node)"
+node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=12)||(a===20&&b>=19)?0:1)' \
+  || fsh_die "Node $(node -v) is too old; Vite needs 20.19 or 22.12 or newer"
+fsh_rust_env
+if ! command -v rustup >/dev/null 2>&1 && ! command -v cargo >/dev/null 2>&1; then
+  fsh_say "installing Rust with rustup (https://rustup.rs) into ~/.cargo; your shell profile is not changed"
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
+  fsh_rust_env
+fi
+[ "$(dirname "$(command -v rustc)")" = "$(dirname "$(command -v cargo)")" ] \
+  || fsh_die "rustc ($(command -v rustc)) and cargo ($(command -v cargo)) come from different installs; remove one (brew uninstall rust) and run ./build_app again"
+if [ "$os" = linux ] && ! pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
+  fsh_die "Tauri needs system libraries; on Debian or Ubuntu: sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf"
+fi
+if command -v claude >/dev/null 2>&1; then
+  fsh_say "Claude Code $(claude --version 2>/dev/null | awk '{print $1}') found; the app's terminal dock and Chat can start it"
+else
+  fsh_say "Claude Code is not installed; the app builds without it, and its Claude Code button asks for it (https://claude.com/claude-code)"
+fi
+fsh_say "python $("$py" -c 'import platform; print(platform.python_version())'), node $(node -v), $(rustc -V)"
+
+step "installing the service, the engine and the window"
+setup/install_all
+step "installing the desktop packages (PyInstaller) and checking the Tauri toolchain"
+setup/install_desktop
+
+if [ "$clean" = 1 ]; then
+  step "cleaning earlier builds"
+  ( cd src-tauri && cargo clean )
+  ( cd native && cargo clean )
+  rm -rf backend/build/pyinstaller backend/dist-engine frontend/src/engine/pkg
+  for f in src-tauri/binaries/"$FSH_SIDECAR"-*; do [ -e "$f" ] && rm -f "$f"; done
+fi
+fsh_rust_fresh
+
+step "building the Rust engine and its Python module"
+setup/engine_build
+step "building the browser engine (Rust to WebAssembly)"
+setup/engine_wasm || fsh_say "the browser engine was not built; the desktop app runs on the bundled service engine"
+step "building the window"
+setup/build_frontend
+step "freezing the service into the app's sidecar"
+setup/freeze_backend
+if [ ! -f src-tauri/icons/icon.icns ]; then
+  if [ -f assets/app-icon/formshot-256.png ]; then
+    frontend/node_modules/.bin/tauri icon assets/app-icon/formshot-256.png -o src-tauri/icons
+  else
+    fsh_say "assets/app-icon/formshot-256.png is not there yet; tauri uses what src-tauri/icons holds"
+  fi
+fi
+
+tauri_args=(build)
+case "$os" in
+  macos)
+    tauri_args+=(--bundles app)
+    [ -n "${APPLE_SIGNING_IDENTITY:-}" ] || tauri_args+=(--config '{"bundle":{"macOS":{"signingIdentity":"-"}}}')
+    ;;
+  linux) tauri_args+=(--bundles "${FSH_BUNDLES:-deb}") ;;
+esac
+for config in ${configs[@]+"${configs[@]}"}; do
+  tauri_args+=(--config "$config")
+done
+
+step "building the desktop app (the first build compiles several hundred Rust crates)"
+tlog="$(mktemp)"
+if ! frontend/node_modules/.bin/tauri "${tauri_args[@]}" 2>&1 | tee "$tlog"; then
+  grep -Eq 'error\[E|could not compile' "$tlog" || fsh_die "tauri build failed outside the Rust compile; see the lines above"
+  fsh_say "the Rust compile failed; cleaning src-tauri/target and trying once more"
+  ( cd src-tauri && cargo clean )
+  fsh_rust_fresh
+  frontend/node_modules/.bin/tauri "${tauri_args[@]}" || fsh_die "tauri build failed twice; send build_app.log"
+fi
+rm -f "$tlog"
+
+bundle="$FSH_ROOT/src-tauri/target/release/bundle"
+version="$(cat VERSION)"
+
+if [ "$os" = macos ]; then
+  app="$bundle/macos/FormShot.app"
+  [ -d "$app" ] || fsh_die "the build finished but $app is missing"
+  codesign --verify --deep --strict "$app" 2>/dev/null || fsh_say "codesign could not verify the app; it is ad-hoc signed, so macOS may ask once before it opens"
+  step "packing the disk image"
+  mkdir -p "$bundle/dmg"
+  dmg="$bundle/dmg/FormShot_${version}_$(uname -m).dmg"
+  stage="$(mktemp -d)"
+  ditto "$app" "$stage/FormShot.app"
+  ln -s /Applications "$stage/Applications"
+  rm -f "$dmg"
+  hdiutil create -quiet -volname FormShot -srcfolder "$stage" -ov -format UDZO "$dmg"
+  rm -rf "$stage"
+  fsh_say "app: $app"
+  fsh_say "disk image: $dmg"
+  target_app=""
+  if [ "$install_app" != no ]; then
+    dest=/Applications
+    [ -w "$dest" ] || { dest="$HOME/Applications"; mkdir -p "$dest"; }
+    if pgrep -x FormShot >/dev/null 2>&1; then
+      osascript -e 'tell application "FormShot" to quit' >/dev/null 2>&1 || true
+      sleep 2
+    fi
+    rm -rf "$dest/FormShot.app"
+    ditto "$app" "$dest/FormShot.app"
+    xattr -dr com.apple.quarantine "$dest/FormShot.app" 2>/dev/null || true
+    target_app="$dest/FormShot.app"
+    fsh_say "installed: $target_app"
+  fi
+  if [ "$open_app" = 1 ]; then open "${target_app:-$app}"; fi
+else
+  for kind in deb rpm appimage; do
+    for f in "$bundle/$kind"/*; do
+      [ -f "$f" ] && fsh_say "$kind: $f"
+    done
+  done
+  deb="$(ls -t "$bundle"/deb/*.deb 2>/dev/null | head -1 || true)"
+  if [ "$install_app" = yes ] && [ -n "$deb" ]; then
+    sudo apt install -y "$deb"
+  elif [ -n "$deb" ]; then
+    fsh_say "install it with: sudo apt install $deb   (or run ./build_app --install)"
+  fi
+  if [ "$open_app" = 1 ]; then "$FSH_ROOT/src-tauri/target/release/formshot" >/dev/null 2>&1 & fi
+fi
+fsh_say "FormShot $version built in ${SECONDS}s"

@@ -1,0 +1,39 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/fsh-core",
+    "crates/fsh-scene",
+    "crates/fsh-accel",
+    "crates/fsh-materials",
+    "crates/fsh-io",
+    "crates/fsh-format",
+    "crates/fsh-render-cpu",
+    "crates/fsh-render-gpu",
+    "crates/fsh-commands",
+    "crates/fsh-cli",
+    "crates/fsh-py",
+    "crates/fsh-wasm",
+]
+default-members = [
+    "crates/fsh-core",
+    "crates/fsh-scene",
+    "crates/fsh-accel",
+    "crates/fsh-materials",
+    "crates/fsh-io",
+    "crates/fsh-format",
+    "crates/fsh-render-cpu",
+    "crates/fsh-render-gpu",
+    "crates/fsh-commands",
+    "crates/fsh-cli",
+]
+
+[profile.dev]
+opt-level = 1
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

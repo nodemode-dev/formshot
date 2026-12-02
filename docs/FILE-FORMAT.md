@@ -63,7 +63,7 @@ The scene member is the document's stored form without its meshes and materials,
 
 Each node carries its name, kind (group, part, light or cutaway), parent, children, local transform, visibility, lock, ray visibility, optional part colour, metadata and optional pivot. Transforms are translation, rotation as a quaternion in x, y, z, w order, and scale, applied as translation times rotation times scale.
 
-The environment source is one of `sky` (procedural sky parameters), `hdri` (a path to an equirectangular image), `uniform` (one colour) or `studio` (the renderer's built-in studio sweep). Files from before the studio source existed simply never contain it.
+The environment source is one of `sky` (procedural sky parameters), `hdri` (an equirectangular Radiance HDR or OpenEXR image: a `fshot:textures/...` member when the engine embedded it, else a path), `uniform` (one colour) or `studio` (the renderer's built-in studio sweep). Files from before the studio source existed simply never contain it.
 
 ### materials/&lt;key&gt;.json
 
@@ -117,7 +117,7 @@ For layout 1.0 the member length must be exactly 64 + N rounded up to 4 + 4 byte
 
 A texture file can travel inside the project. It is stored as `textures/<first 32 lowercase hexadecimal digits of its SHA-256>.<ext>`, where the extension is one to eight lowercase letters or digits, and the texture reference's path becomes `fshot:textures/...`. Members written by earlier engines are named `textures/<16 lowercase hexadecimal digits of the FNV-1a 64 hash>-<byte length>.<ext>`; a load accepts both and checks each against its name (SHA-256 for the new form, hash and length for the old). An embedded texture may hold at most 256 MiB. A save writes only the textures the scene references and fails if a referenced texture has no bytes. A load refuses an `fshot:` reference whose member is missing. Any other path is an external reference and is left untouched.
 
-Model imports embed the textures they find: PNG, JPEG, Radiance HDR and OpenEXR files beside the model or inside it (GLB buffers, data URIs, 3MF package parts, FBX embedded content), deduplicated by content. Other image formats are skipped; files above the cap stay referenced by their absolute path; missing files keep their reference, made absolute inside the model's folder, and their slots sample the fallback. A texture chosen for a slot through `material.set_slot {path}` stays an external reference: nothing embeds it on save yet.
+Model imports embed the textures they find: PNG, JPEG, Radiance HDR and OpenEXR files beside the model or inside it (GLB buffers, data URIs, 3MF package parts, FBX embedded content), deduplicated by content. Other image formats are skipped; files above the cap stay referenced by their absolute path; missing files keep their reference, made absolute inside the model's folder, and their slots sample the fallback. Images named by path in a command are embedded when the command runs, not at save time: `material.set_slot {path}`, `material.label_add` and `material.label_set {path}`, `texture.add {texture: {path}}`, and `environment.set` with an HDRI source rewrite the path to `fshot:textures/<sha256-32>.<ext>` and keep the bytes, so the resolved command in the journal and the saved file both name the member. The same rules apply: PNG, JPEG, Radiance HDR or OpenEXR content of at most 256 MiB; a missing file, another format or a larger file keeps its path as given (relative paths start at the document's folder). A save writes every member a texture reference names, plus the member an embedded environment names, which is not a material texture.
 
 ## Kept CAD sources
 
@@ -148,6 +148,7 @@ The format version stays 1.0.0: every addition is optional and older files load 
 | `sources/` members and the manifest's `sources` | keeps them as unknown members and fields and writes them back; cannot tessellate again |
 | texture members named by SHA-256 | refuses the file: its loader reports that the member "is not named <hash>-<length>". Files without embedded textures are not affected |
 | import metadata keys | keeps them; they are plain node metadata |
+| an environment naming a `fshot:textures/...` member | refuses the file for the SHA-256 member name above; an engine that accepts the name but predates embedded environments looks for the path on disk and falls back to the studio |
 
 
 ## What a load checks

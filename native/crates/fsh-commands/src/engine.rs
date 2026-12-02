@@ -182,6 +182,9 @@ pub fn encode_image(image: &Image, format: &str) -> Result<Vec<u8>> {
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    if cfg!(target_arch = "wasm32") {
+        return Err(EngineError::File(format!("{} cannot be written: this build has no file system", path.display())));
+    }
     fsh_format::atomic_write(path, bytes).map_err(EngineError::from)
 }
 

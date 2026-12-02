@@ -1,14 +1,24 @@
-//! FormShot GPU path tracer: not written yet. Every image comes from fsh-render-cpu until P3; this crate only states what is missing.
+//! FormShot GPU path tracer on wgpu (Vulkan, Metal, Direct3D 12, GL and WebGPU): adapter choice, flat scene
+//! buffers, accumulation, WGSL modules and the engine API shaped like fsh-render-cpu's.
 
-/// Plan phase in which the GPU engine starts to exist at all.
+mod context;
+mod error;
+pub mod layout;
+mod refusals;
+
+pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
+pub use error::{GpuError, Result};
+pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
+
+/// Plan phases still ahead of the GPU engine.
 pub const ARRIVES_IN: &str = "P3 GPU tracer";
 
-/// What the GPU engine does not do yet, each with the plan phase it arrives in. Today that is everything.
+/// What the GPU engine does not do yet, each with the plan phase it arrives in.
 pub fn refusals() -> Vec<&'static str> {
     vec![
-        "no GPU tracing at all: compute megakernel over the shared BVH (P3 GPU tracer)",
-        "no bytecode material interpreter or pipeline cache (P3 GPU tracer)",
-        "no hardware ray-query path (P3 GPU tracer)",
+        "no GPU integrator yet: the plumbing kernel runs in its place (P3 GPU tracer)",
+        "no bytecode material interpreter (P3 GPU tracer)",
+        "no hardware ray-query traversal or acceleration-structure build (P3 GPU tracer)",
         "no agreement check against the CPU specification engine (P3 GPU tracer)",
         "no WebAssembly and WebGPU viewport, no solid, wireframe or material-preview modes (P4 Live viewport)",
         "no GPU node-graph materials (P7 Materials)",
@@ -17,7 +27,8 @@ pub fn refusals() -> Vec<&'static str> {
     ]
 }
 
-/// Always false: there is no GPU renderer in this build.
+/// True when some adapter here can run the engine (enumerates adapters; native only).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn available() -> bool {
-    false
+    GpuContext::adapters(&ContextOptions::default()).iter().any(|r| r.usable)
 }

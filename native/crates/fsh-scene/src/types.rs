@@ -196,11 +196,38 @@ fn flakes_graph() -> MaterialGraph {
     g
 }
 
-fn pattern_graph(op: GraphOp) -> MaterialGraph {
+fn col(c: [f32; 3]) -> SocketValue {
+    let r = lin(c);
+    SocketValue::Colour([r.r, r.g, r.b])
+}
+
+fn pattern_graph(node: GraphNode) -> MaterialGraph {
     let mut g = MaterialGraph::new();
-    let n = g.add(GraphNode::new(op));
+    let n = g.add(node);
     g.output(MaterialInput::BaseColor, n, "colour");
     g
+}
+
+fn wood_graph() -> MaterialGraph {
+    pattern_graph(
+        GraphNode::new(GraphOp::Wood { seed: 0 })
+            .with("scale", SocketValue::Float(1.0))
+            .with("rings", SocketValue::Float(250.0))
+            .with("distortion", SocketValue::Float(1.5))
+            .with("colour1", col([0.48, 0.30, 0.15]))
+            .with("colour2", col([0.20, 0.10, 0.04])),
+    )
+}
+
+fn marble_graph() -> MaterialGraph {
+    pattern_graph(
+        GraphNode::new(GraphOp::Marble { seed: 0 })
+            .with("scale", SocketValue::Float(1.0))
+            .with("veins", SocketValue::Float(8.0))
+            .with("distortion", SocketValue::Float(1.0))
+            .with("colour1", col([0.80, 0.79, 0.76]))
+            .with("colour2", col([0.22, 0.22, 0.24])),
+    )
 }
 
 fn build() -> Vec<MaterialType> {
@@ -361,7 +388,7 @@ fn build() -> Vec<MaterialType> {
             "Wood",
             SurfaceParams { specular_roughness: 0.45, base_diffuse_roughness: 0.3, ..d() },
             TEXTURED,
-            Some(pattern_graph(GraphOp::Wood { seed: 0 })),
+            Some(wood_graph()),
         ),
         t(
             "stone",
@@ -369,7 +396,7 @@ fn build() -> Vec<MaterialType> {
             "Stone",
             SurfaceParams { specular_roughness: 0.5, base_diffuse_roughness: 0.5, ..d() },
             TEXTURED,
-            Some(pattern_graph(GraphOp::Marble { seed: 0 })),
+            Some(marble_graph()),
         ),
     ]
 }

@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from app import window_key
 from app.agent import config, events
@@ -34,6 +35,7 @@ STABLE_SECONDS = 1.5
 LIVE_SECONDS = 8.0
 MAP_EXTENSIONS = ("png", "tif", "tiff", "exr", "hdr", "jpg", "jpeg", "psd")
 MODES = ("new", "add")
+ANSWERS = ("deny", "once", "always")
 _lock = threading.RLock()
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _health = {"at": -HEALTH_SECONDS, "data": None}
@@ -298,11 +300,86 @@ def get_apps(request: Request) -> dict:
     return {"apps": app_choices(), "names": APPS, "choices": list(CHOICES)}
 
 
-@router.post("/apps")
-async def post_apps(request: Request) -> dict:
+async def _body(request: Request) -> dict:
     try:
         body = await request.json()
     except ValueError:
         body = {}
-    body = body if isinstance(body, dict) else {}
+    return body if isinstance(body, dict) else {}
+
+
+@router.post("/apps")
+async def post_apps(request: Request) -> dict:
+    body = await _body(request)
     return {"apps": set_choice(str(body.get("app") or ""), str(body.get("choice") or "")), "names": APPS}
+
+
+@router.get("/offers")
+async def get_offers(request: Request) -> dict:
+    window_key.require(request)
+    ensure_watcher()
+    await run_in_threadpool(scan)
+    return {"offers": pending(), "apps": app_choices(), "names": APPS, "sources": await run_in_threadpool(sources)}
+
+
+def answer(oid: str, reply: str, mode: str) -> dict:
+    if reply not in ANSWERS:
+        raise HTTPException(400, f"answer is one of {', '.join(ANSWERS)}")
+    if mode not in MODES:
+        raise HTTPException(400, f"as is one of {', '.join(MODES)}")
+    with _lock:
+        offer = _offers.pop(oid, None)
+    if offer is None:
+        raise HTTPException(404, "That hand-off is no longer waiting")
+    events.publish("handoff.withdrawn", id=oid)
+    if reply == "deny":
+        return {"ok": True, "id": oid, "answer": reply}
+    if reply == "always" and offer.get("app"):
+        set_choice(offer["app"], "allowed")
+    try:
+        result = open_offer(offer, mode)
+    except HTTPException:
+        with _lock:
+            _offers[oid] = offer
+        events.publish("handoff.offered", offer=_public(offer))
+        raise
+    return {"ok": True, "id": oid, "answer": reply, "as": mode, "result": result, "apps": app_choices()}
+
+
+@router.post("/offers/{oid}")
+async def post_answer(oid: str, request: Request) -> dict:
+    body = await _body(request)
+    return await run_in_threadpool(answer, oid, str(body.get("answer") or ""), str(body.get("as") or "add"))
+
+
+@router.get("/available")
+async def get_available(request: Request) -> dict:
+    window_key.require(request)
+    return {"items": await run_in_threadpool(available), "sources": await run_in_threadpool(sources)}
+
+
+def _target(body: dict) -> dict:
+    path = str(body.get("path") or "").strip()
+    if not path:
+        raise HTTPException(400, "Give path: the file or folder another Form app wrote")
+    args = {"path": path}
+    item = body.get("item")
+    if isinstance(item, (str, int)) and str(item).strip():
+        args["item"] = item
+    return args
+
+
+@router.post("/inspect")
+async def post_inspect(request: Request) -> dict:
+    args = _target(await _body(request))
+    return await run_in_threadpool(run_engine, "handoff.inspect", args)
+
+
+@router.post("/open")
+async def post_open(request: Request) -> dict:
+    body = await _body(request)
+    mode = str(body.get("as") or "add")
+    if mode not in MODES:
+        raise HTTPException(400, f"as is one of {', '.join(MODES)}")
+    args = _target(body)
+    return await run_in_threadpool(open_offer, {**args, "title": Path(args["path"]).name}, mode)

@@ -1,0 +1,369 @@
+# native HASHOUT_LOG
+
+Living log for the Rust engine side, _v0.2.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries for fsh-io, fsh-format, fsh-render-cpu, fsh-render-gpu, fsh-commands, fsh-cli, fsh-py and fsh-wasm are appended when their parts land.
+
+## Org-navi-map
+
+```text
+native/
+  Cargo.toml                              workspace members; fsh-py and fsh-wasm left out of default-members
+  Cargo.lock                              shared lock (rayon, serde, serde_json and their dependencies so far)
+  crates/fsh-core/src/lib.rs              modules, flat re-exports, ENGINE_VERSION
+  crates/fsh-core/src/macros.rs           componentwise!, indexable!, vector_ops! for Vec2/3/4 and Rgb
+  crates/fsh-core/src/math.rs             constants, Vec2/3/4, Frame, Quat, Mat4, Transform, ray offset, Ray, Aabb
+  crates/fsh-core/src/color.rs            Rgb (ACEScg), matrices, sRGB transfer, hex, blackbody
+  crates/fsh-core/src/ids.rs              render_id!, doc_key!, RenderId, DocKey, KeyGen
+  crates/fsh-core/src/units.rs            LengthUnit
+  crates/fsh-core/src/sampler.rs          hashes, Pcg32, Owen scramble, generated Sobol, dimension layout, PixelSampler
+  crates/fsh-core/src/sampling.rs         warps, pdfs, MIS heuristics
+  crates/fsh-core/src/error.rs            CoreError, Result
+  crates/fsh-accel/src/build.rs           binned SAH builder shared by mesh and top trees, flatten
+  crates/fsh-accel/src/tri.rs             RayPre, slab test, watertight triangle test, triangle_area
+  crates/fsh-accel/src/mesh.rs            MeshBvh: build, helpers, traversal, Intersector
+  crates/fsh-accel/src/scene.rs           masks, Hit, Intersector, Instance, Scene (two levels, refit, rebuild)
+  crates/fsh-accel/src/error.rs           AccelError, Result
+  crates/fsh-materials/src/inputs.rs      SurfaceInputs and sanitized()
+  crates/fsh-materials/src/fresnel.rs     dielectric Fresnel, refract, specular weight to ior, F82-tint conductor
+  crates/fsh-materials/src/ggx.rs         anisotropic GGX, Smith, VNDF sampling, reflection and transmission cores
+  crates/fsh-materials/src/lobes.rs       EON diffuse, fuzz
+  crates/fsh-materials/src/tables.rs      directional-albedo tables built at first use, warm_up
+  crates/fsh-materials/src/bsdf.rs        Bsdf, BsdfSample, LobeFlags, ShadingFrame
+  crates/fsh-scene/src/error.rs           SceneError with code()
+  crates/fsh-scene/src/ser.rs             serde with-helpers for fsh-core types
+  crates/fsh-scene/src/mesh.rs            Mesh, validation, compute_normals
+  crates/fsh-scene/src/primitives.rs      Primitive: plane, cube, uv_sphere, cylinder
+  crates/fsh-scene/src/material.rs        SurfaceParams, Material, TextureRef, TextureRole
+  crates/fsh-scene/src/node.rs            Trs, RayVisibility, Light, Cutaway, NodeKind, Node
+  crates/fsh-scene/src/settings.rs        Camera, Sky, Environment, Ground, ToneMap, ImageStyle, RenderSettings, DocumentInfo
+  crates/fsh-scene/src/document.rs        DocumentData, Document
+  crates/fsh-scene/src/tx.rs              Tx, UndoOp, UndoRecord, Document::restore
+  crates/fsh-scene/src/command.rs         ChangeLevel, MergeKey, argument structs, commands! table, resolve, apply
+  crates/fsh-scene/src/catalogue.rs       catalogue(), catalogue_json(), CommandInfo, schemas
+  crates/fsh-scene/src/history.rs         History
+  crates/fsh-scene/src/editor.rs          Editor: execute, dispatch, undo, redo, groups, barrier
+  crates/fsh-scene/src/selection.rs       Selection, SelectionLevel, SelectMode
+  crates/fsh-scene/src/snapshot.rs        RenderSnapshot, flatten, SCENE_UNITS_PER_NIT
+  crates/fsh-io/src/                      raw scene, glTF/GLB, OBJ+MTL, STL, PLY readers, clean-up, convert, GLB writer, deflate, PNG, HDR, EXR
+  crates/fsh-format/src/                  zip, canonical json, meshbin, version, project save/load, journal, session and recovery
+  crates/fsh-render-cpu/src/              geometry, env, sky, lights, camera, film, integrator, denoise, develop, renderer
+  crates/fsh-commands/src/                engine session, dispatch, catalogue, alias table, background render, summary, samples, GLB export
+  crates/fsh-cli/src/main.rs              formshot-engine: render, info, convert, catalogue, dispatch, version, help
+  crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature), pyproject.toml for maturin
+  crates/fsh-wasm/src/lib.rs              wasm-bindgen binding: catalogue, Session.dispatch, no worker thread
+  crates/fsh-render-gpu/src/lib.rs        placeholder: ARRIVES_IN, refusals, available() false
+```
+
+## Contents
+
+- [fsh-core](#fsh-core)
+- [fsh-accel](#fsh-accel)
+- [fsh-materials](#fsh-materials)
+- [fsh-scene](#fsh-scene)
+- [fsh-io](#fsh-io)
+- [fsh-format](#fsh-format)
+- [fsh-render-cpu](#fsh-render-cpu)
+- [fsh-commands](#fsh-commands)
+- [fsh-cli](#fsh-cli)
+- [fsh-py](#fsh-py)
+- [fsh-wasm](#fsh-wasm)
+- [fsh-render-gpu](#fsh-render-gpu)
+
+## fsh-core
+
+### crates/fsh-core/src/math.rs · conventions, Mat4, Transform
+- refers-to: crates/fsh-core/src/math.rs :: Mat4, Mat4::inverse, Transform, Transform::look_at, Transform::normal, Transform::aabb
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Right-handed, Y up, metres, radians. `Mat4` is row-major `m[row][col]`, acts on column vectors (`p' = M p`) with translation in column 3; glTF's column-major arrays go through `from_cols_array` and `to_cols_array`. `Mat4::inverse` is the general cofactor inverse computed in f64 and returns `None` when singular or non-finite. `Transform` keeps `m` (local to world) and `inv`; translate, rotate, look_at and from_trs build the inverse analytically. `scale`, `from_trs`, `from_matrix` and `look_at` return `Result` (zero scale, singular matrix, eye equal to target) instead of panicking. `normal` uses the inverse transpose and does not normalise; `ray` keeps the direction unnormalised so `tmin` and `tmax` stay valid; `aabb` uses the per-element min/max method, tight and keeping an empty box empty. `look_at` returns camera to world, looking down local -Z with +Y up, falling back to world Y (or Z) when `up` is parallel to the view. Quaternions are (x, y, z, w), glTF order; `from_euler_xyz` applies X, then Y, then Z about the fixed axes. `Index` on vectors panics out of range (a programmer error, as with arrays); no other public function panics on bad input.
+
+### crates/fsh-core/src/math.rs · ray origin offset, slab test, shading frame
+- refers-to: crates/fsh-core/src/math.rs :: offset_ray_origin, Ray::spawn, Ray::spawn_to, Aabb::intersect_slab, Frame::from_normal, equirect_uv_from_dir
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Secondary rays move their origin along the geometric normal, flipped to the side the new direction leaves on, by `1e-6 + max|p_i| / 65536` metres; `spawn_to` gives a unit direction and shortens tmax by the same amount at the target end. If self-intersection shows at large coordinates, raise `RAY_OFFSET_REL`. The slab test widens tmax by `1 + 2*gamma(3)` for conservative hits; a ray lying exactly in a face plane can miss (NaN from 0 * inf), a measure-zero case. The local shading frame has the normal on +Z, built by the branchless method of Duff et al. 2017 (JCGT); checked right-handed, max error 1.9e-7. Lat-long: `u = 0.5 + atan2(x, -z)/2pi`, `v = acos(y)/pi`, so u = 0.5 is world -Z and v = 0 is +Y.
+
+### crates/fsh-core/src/color.rs · Rgb in ACEScg
+- refers-to: crates/fsh-core/src/color.rs :: Rgb, LINEAR_SRGB_TO_ACESCG, ACESCG_TO_LINEAR_SRGB, ACESCG_LUMINANCE, Rgb::from_kelvin, planckian_xy
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+`Rgb` is scene-linear ACEScg, a type apart from `Vec3`. The matrices were derived in-house from the primaries and white points: sRGB and Rec.709 (IEC 61966-2-1, ITU-R BT.709, D65 0.3127, 0.3290), AP1 (SMPTE ST 2065-1, Academy S-2014-004, ACES white 0.32168, 0.33767), Bradford adaptation from D65 to the ACES white. The forward matrix matches the widely published values; the reverse is its exact inverse, so the round trip is exact to f32 and sRGB white maps to (1, 1, 1). Luminance weights are the Y row of AP1 to XYZ: (0.27223, 0.67408, 0.05369). `from_kelvin` takes xy from the Kim et al. 2002 cubic-spline Planckian locus (clamped to 1667 to 25000 K), goes to XYZ, to linear sRGB without adaptation, then to ACEScg with Bradford, normalised to luminance 1. Because the locus passes slightly off D65, 6504 K gives (1.022, 0.989, 1.030) rather than exact white. Clippy's three "excessive precision" warnings are the published Kim coefficients, kept verbatim.
+
+### crates/fsh-core/src/ids.rs · render ids and document keys
+- refers-to: crates/fsh-core/src/ids.rs :: render_id!, doc_key!, RenderId, DocKey, KeyGen
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Render ids (`InstanceId`, `MeshId`, `MaterialId`, `LightId`, `TextureId`) are `#[repr(transparent)] u32` with `INVALID = u32::MAX` as the default. Document keys (`NodeId`, `MeshKey`, `MaterialKey`, `TextureKey`) are u64 with `NONE` as the default, `From<u64>`, Display and FromStr in decimal. The crate is std only, so there is no serde here: fsh-scene serialises keys through `ser::key` and friends. An optional `serde` feature on fsh-core is a possible later change for the lead.
+
+### crates/fsh-core/src/sampler.rs · the deterministic sampler
+- refers-to: crates/fsh-core/src/sampler.rs :: PixelSampler, sample_1d, sample_2d, owen_scramble, sobol_raw, warm_up, bounce_dim, Pcg32, hash_u32, hash_u64, hash_bytes
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+A pure function of (pixel, sample, dimension, seed). Dimensions 0 to 63 take the Sobol value Owen-scrambled with seed `hash_combine(pixel_seed, dim)`; dimensions 64 and up take a PCG32 seeded from `hash_u64(pixel_seed << 32 | sample)`, advanced by `dim - 64` in O(log) and read once. The Owen scramble reverses bits, applies our own hash (each step lets lower bits affect only higher bits), then reverses again. Sobol direction numbers are generated at first use (`OnceLock`, or `warm_up()`): dimension 0 is van der Corput; the rest use primitive polynomials over GF(2) in Joe and Kuo order, tested for primitivity by the multiplicative order of x; the initial odd `m_k` values are not copied from any table but chosen by a deterministic search (64 PCG-derived candidates per dimension, fewest empty elementary intervals against the 2D partner, then against dimensions 0, 1 and the previous four, over the first 128 unscrambled points). It costs 22 ms in release, about 0.5 s at opt-level 0, once per process. Every dimension is 1D-stratified (all 16-point bins exact across 64 dimensions); 14 of 32 partner pairs are perfect (0,6,2)-nets at 64 points, a limit of low-degree polynomials that more candidates did not improve. Layout: 0-1 pixel jitter, 2-3 lens, 4 time, 5 wavelength; each bounce uses 8 dimensions from `6 + 8*bounce` (0-1 BSDF direction, 2-3 light position, 4 light select, 5 lobe select, 6 roulette, 7 spare); 2D draws start on an even dimension; bounces 0 to 6 stay inside Sobol and bounce 7 crosses into PCG. Hashes: `hash_u32` is the public-domain lowbias32 finaliser, `hash_u64` the splitmix64 finaliser, `hash_bytes` FNV-1a 64; `Pcg32` is O'Neill's XSH RR with jump-ahead (first output for (42, 54) is 2707161783, matching the reference).
+
+### crates/fsh-core · verification
+- refers-to: crates/fsh-core :: (crate)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+`cargo check -p fsh-core` clean. A throwaway program in /home/claude/targets/core/scratch (outside the repo) printed the sampler values, the stratification counts, identical output across 4 threads, PCG advance equal to stepping, the M times M inverse maximum error (1.2e-7) and the colour round trip. No unit tests, by rule.
+
+## fsh-accel
+
+### crates/fsh-accel/src/tri.rs · watertight triangle test and box test
+- refers-to: crates/fsh-accel/src/tri.rs :: RayPre, intersect_triangle, slab test, triangle_area
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Woop, Benthin and Wald, "Watertight Ray/Triangle Intersection", JCGT 2(1), 2013, without backface culling. Per ray: the dominant axis kz, kx and ky (swapped when dir[kz] < 0) and the shear. The shear is stored as three row vectors and each vertex's sheared coordinate is `dot(v - org, row)`; the rows hold only 1, 0 and the shear factor, so this rounds exactly like the paper's `A[kx] - Sx*A[kz]`, and a vertex shared between triangles is evaluated identically, which is what makes the test watertight. Edge functions that come out exactly zero are recomputed in f64, as the paper does. The result is t plus barycentrics `u` (corner 1) and `v` (corner 2). The box test follows Ize 2013, scaling the far value by `1 + 2*gamma(3)`; min and max are compare-and-select (half the instructions of `f32::min`), and NaN from `0 * inf` only widens the interval, so it never causes a false miss.
+
+### crates/fsh-accel/src/build.rs · binned SAH build
+- refers-to: crates/fsh-accel/src/build.rs :: Node, PrimRef, build, flatten
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+16 bins on all three axes, C_trav = C_isect = 1, costs compared without dividing by the parent area (flat boxes are fine). Leaves only when n <= 4 triangles (or 1 instance) and SAH prefers it. With no SAH split (all centroids equal) or at depth 48, an object-median split ordered by (centroid, id), which bounds depth below 96, the fixed traversal stack. Ranges of 4096 or more split with `rayon::join`; binning and bounds use `par_chunks` above 64k prims. All reductions are integer counts or exact min/max and the partition is a deterministic two-pointer pass, so the tree does not depend on the thread count (checked: a 1-thread build equals a 2-thread build, `MeshBvh: PartialEq`). A temporary boxed tree is flattened depth-first into 32-byte nodes: the left child at i+1, `data` holds the right child (interior, `meta == 0`) or the first slot (leaf, `meta` = count).
+
+### crates/fsh-accel/src/mesh.rs · MeshBvh storage and traversal
+- refers-to: crates/fsh-accel/src/mesh.rs :: MeshBvh, MeshBvh::build, skipped_count, closest_hit, occluded
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Valid triangles are copied into leaf order (`[Vec3; 3]`, 36 bytes each) for cache-friendly leaves with no index indirection, plus two maps (slot to source prim and back), so hits speak source triangle indices; about 76 bytes per triangle (15.1 MB for 200k). Out-of-range indices, non-finite corners and zero-area triangles are skipped and counted in `skipped_count()`; an index count not divisible by 3 is an error; empty meshes build to zero nodes. Invalid rays (non-finite, zero direction, NaN or crossed range) never hit. Traversal is iterative with a 96-entry on-stack array of (node, entry t), nearer child first, culling popped entries beyond the closest hit; `occluded` is the same code with a const generic that returns at the first hit. No allocation during queries, no unsafe (bounds checks remain, a small cost).
+
+### crates/fsh-accel/src/scene.rs · two-level scene, refit, normals
+- refers-to: crates/fsh-accel/src/scene.rs :: Scene, Instance, Hit, Intersector, refit_instances, rebuild_top, set_instance_mask, hit_point, MASK_CAMERA, MASK_SHADOW
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Instances hold `Arc<MeshBvh>`, a `Transform`, a u32 id and a u32 mask; the top tree has 1-instance leaves and a per-node OR of masks culls subtrees. Rays go to object space by `inv` without renormalising, so t is the same in both spaces. Instances with empty or non-finite world bounds stay in the list but out of the tree. `refit_instances` validates everything first, then walks nodes in reverse (7.6 us for 100 instances), and rebuilds the top tree instead when an instance enters or leaves it (`rebuild_top()` about 125 us for 100). `Hit::ng` is the world geometric normal, normalised, from the object normal by the inverse transpose and negated for handedness-swapping transforms: it always equals normalise((c1 - c0) x (c2 - c0)) and is not flipped toward the ray. Callers rebuild the hit point from the corners (`Scene::hit_point`), not `ray.at(t)`.
+
+### crates/fsh-accel · limits and seams
+- refers-to: crates/fsh-accel :: (crate); Cargo.lock
+- kind: stub
+- logged: v0.2.0 · 2026-12-02
+Not done: SIMD or wide (BVH4/8) nodes (the profile shows about 21 interior visits per ray, time split between slab tests and node-fetch latency, so a BVH4 with SIMD box tests is next), spatial splits, motion blur, per-ray stack reuse. Refit keeps the top topology; call `rebuild_top()` after large motions. Adding rayon changed `Cargo.lock` (rayon 1.12, rayon-core, crossbeam-*, either).
+
+### crates/fsh-accel · verification
+- refers-to: crates/fsh-accel :: (crate)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+`cargo check -p fsh-accel` and clippy clean for the crate. A throwaway release program in /home/claude/targets/accel/scratch on 2 cores, a UV sphere of 200,704 triangles (896 degenerate pole triangles skipped) and 100 randomly rotated and scaled instances, some mirrored, some camera-only: mesh build 132 to 151 ms on 2 threads, 243 to 271 ms on 1, identical outputs, 197,759 nodes, depth 21; top build 0.13 ms; closest_hit 1.63 to 1.68 Mrays/s on 2 threads, 0.84 to 0.89 on one (53% hit); single mesh single thread 1.10 to 1.19 Mrays/s; occluded 1.64 to 1.75 Mrays/s with the same hit count. Against an independent f64 Moller-Trumbore loop over 1000 rays: 0 mismatches in t, instance, prim, id, hit point and normal orientation. 200,000 rays from inside the closed sphere aimed exactly at vertices: 0 leaks. NaN rays, zero directions, empty meshes, bad indices, NaN vertices, empty scenes and NaN transforms behaved as specified with no panics.
+
+## fsh-materials
+
+### crates/fsh-materials/src/bsdf.rs · lobes and their sources
+- refers-to: crates/fsh-materials/src/bsdf.rs :: Bsdf, Bsdf::new, eval, sample, pdf, albedo, emission; src/lobes.rs; src/ggx.rs; src/fresnel.rs
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Field meanings follow OpenPBR Surface. Diffuse: EON energy-preserving Oren-Nayar (Portsmouth, Kutz, Hill 2024/2025), Fujii single scatter plus the multiple-scatter term from the closed-form FON albedo, sampled by cosine (the paper's LTC sampler is not implemented). Specular: anisotropic GGX (Walter et al. 2007) with height-correlated Smith G2 = 1/(1+Lo+Li) (Heitz 2014) and visible-normal sampling (Heitz 2018, hemisphere projection). Dielectric Fresnel exact unpolarised. Metal: F82-tint as OpenPBR specifies (after Kutz et al. 2021, Hoffman 2019), F0 = base_weight*base_color, tint = specular_color, scaled by specular_weight, with F_avg = F0 + (1-F0)/21 - b/126 in closed form. Rough transmission: Walter's BTDF with the generalised half vector, laid out as PBRT v4; radiance mode divides by eta^2 and the sample reports `eta`; microfacet TIR during transmission sampling falls back to the mirror direction and the pdf includes that path. Coat: GGX dielectric at coat_ior over the exterior, attenuating below by `1 - w + w*coat_color*(1 - E_coat(mu_o))`, base roughness widened by `(r^4 + 2 rc^4)^(1/4)` mixed by coat weight. Fuzz: Charlie sheen (Estevez and Kulla 2017) with the visibility 1/(4(mu_i+mu_o-mu_i mu_o)) of Neubelt and Pettineo 2013, sampled uniformly; below attenuated by `1 - w*E_sheen(mu_o)`.
+
+### crates/fsh-materials/src/bsdf.rs · layering, lobe selection, delta lobes
+- refers-to: crates/fsh-materials/src/bsdf.rs :: Bsdf::sample, LobeFlags, BsdfSample
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Layering, albedo scaling, view only: `fuzz + (1 - fw E_fuzz) * [coat + coatA * (metal*metalness*spec_weight + (1-metalness) * dielectric)]`, with `dielectric = (1-T) * (specR(eta_r) + (1 - E_R(eta_r)) * diffuse) + T * (specR(eta_t) + specT(eta_t)) / (E_R+E_T)`. Attenuations depend only on wo: the white furnace stays exact and reciprocity is approximate. Lobe selection is proportional to luminance(weight times directional albedo at the actual wo) over six lobes, recomputed per call; sampling draws one lobe, then evaluates every non-delta lobe (one-sample MIS over lobes). A lobe is delta when its max alpha < 1e-3; otherwise alpha is floored at 1e-4. Transmission is delta when |eta-1| < 1e-3. For a delta sample `pdf` is the discrete lobe probability, `weight` the throughput, `value = weight * pdf`; never MIS-weight it. specular_weight converts to an effective ior (clamped 1 to 4) driving both Fresnel and refraction. Under a coat the base reflection ior is `specular_ior / mix(exterior, coat_ior, coat_weight)`, inverted when below 1 to avoid a spurious TIR edge; refraction keeps the uncoated ratio. From inside a transmissive solid only the interface lobes are active; volume absorption is the renderer's job. Opaque or thin surfaces seen from behind flip both normals; emission is front only unless thin-walled.
+
+### crates/fsh-materials/src/bsdf.rs · shading-normal safety
+- refers-to: crates/fsh-materials/src/bsdf.rs :: ShadingFrame, Bsdf::new, sample
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The shading normal is aligned with the geometric normal, then bent toward wo so `wo·ns >= 0.01`. A lobe contributes only where the geometric side (ng·wi) and the shading side (wi.z) agree with the lobe type, so reflection never reaches below the geometric surface (measured leak 0). Samples landing on the wrong shading side are rejected so the generating density equals the reported pdf; before this fix thin glass was biased by 11%.
+
+### crates/fsh-materials/src/tables.rs · energy compensation tables
+- refers-to: crates/fsh-materials/src/tables.rs :: warm_up, conductor E, dielectric E_R and E_T, sheen E
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+All computed by our own integration at first use and cached in a `OnceLock`. Metal (Kulla and Conty 2017): E(mu, alpha) and E_avg for GGX with F = 1, 32 roughness by 32 mu at 32x32 VNDF stratified samples, E_avg integrated from the interpolated table so compensation integrates exactly; the added lobe is `F_ms (1-E(mu_o))(1-E(mu_i)) / (pi (1-E_avg))` with `F_ms = F_avg^2 E_avg / (1 - F_avg(1-E_avg))`, sampled by cosine with probability 1 - E(mu_o). Rough dielectric: single-scatter E_R and E_T over 2 sides by 16 eta (x = (eta-1)/(eta+1) in 0 to 0.6) by 32 by 32 at 16x16 samples, lobes divided by E_R + E_T (Turquin 2019 albedo scaling on Kulla-Conty style tables; conserves energy, not reciprocal); built on std scoped threads, identical for any thread count. A 12-step eta grid was faster but put interior glass at 3% error, so 16 stays. Thin walls normalise by the F = 1 albedo. Sheen 16 by 32 at 32x32. Build time 0.32 to 0.8 s in release on the shared 2-core box: call `warm_up()` at engine start. `eval`, `sample`, `pdf`, `albedo` and `emission` never allocate.
+
+### crates/fsh-materials · limits
+- refers-to: crates/fsh-materials :: (crate)
+- kind: stub
+- logged: v0.2.0 · 2026-12-02
+Not done: thin film, subsurface, dispersion, coat darkening, measured n,k metals; opacity is only stored (the renderer does stochastic pass-through). Anisotropic metal compensation uses isotropic tables (furnace 0.981 to 1.065 at roughness 1, anisotropy 0.7). Interior furnace 0.983 to 1.018. Thin-walled transmission is one interface mirrored through the surface, not a two-interface slab. Clippy: 4 deliberate `neg_cmp_op_on_partial_ord` (NaN-rejecting comparisons) and 1 `type_complexity`.
+
+### crates/fsh-materials · verification
+- refers-to: crates/fsh-materials :: (crate)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+Scratch program in /home/claude/targets/materials/scratch (release). White furnace by sampling, 65536 samples over roughness {0, .05, .1, .2, .35, .5, .7, .85, 1} by incidence {0, 20, 40, 60, 70, 80, 85} degrees: plastic 0.9963 to 1.0019, metal 0.9965 to 1.0093, glass 0.9949 to 1.0001, coated plastic 0.9975 to 1.0025, coated metal 0.9919 to 1.0006, thin glass 0.9954 to 1.0096, glass from inside 0.9834 to 1.0178, fuzz over plastic 0.9872 to 1.0049, anisotropic metal 0.9807 to 1.0654. Sample against pdf at 45 degrees, roughness 0.3 and 0.6, 262144 samples against a 1024x2048 sphere grid of eval: mean(value/pdf) within 0.0003 of the eval integral (0.003 for interior glass); eval at each sampled direction reproduced value and pdf with 0 mismatches; the pdf integral was 0.89 to 0.9996, the shortfall being VNDF samples below the horizon, expected for rough GGX. A NaN-laden material gave 0 NaN outputs.
+
+## fsh-scene
+
+### crates/fsh-scene/src/command.rs · ids and resolve
+- refers-to: crates/fsh-scene/src/command.rs :: Command::resolve, commands!; src/document.rs :: DocumentData::next_key
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+One monotonic counter (`next_key`, saved in the JSON) serves nodes, meshes, materials and textures, as fsh-core's `KeyGen` intends, and is never rewound. `resolve` runs once inside `Editor::execute`, filling absent ids; history stores the resolved command, so redo recreates the same ids. A caller-supplied id must be fresh (non-zero, at least `next_key`, unused) or the result is `KeyNotFresh`. `scene.import` always remaps payload keys to fresh document keys, so importers can number 1..n and may also name existing document meshes or materials. `scene.duplicate` stores `new_ids` in pre-order. Commands come from one `commands!` table of name, highest level and description.
+
+### crates/fsh-scene/src/command.rs · partial updates
+- refers-to: crates/fsh-scene/src/command.rs :: PatchNode, PatchBlock, MaterialSetParams, CameraSet, merge
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+`scene.set_light`, `scene.set_cutaway`, `material.set_params`, `camera.set`, `environment.set`, `ground.set`, `image.set_style`, `render.set_settings` and `document.set_info` take `values`, a partial JSON object deep-merged onto the current block. When a tagged sub-object (`kind`, `mode` or `type`) changes variant it is replaced, not merged. Resolve stores the full merged block, so redo, merge and journal replay are exact; Rust callers may pass a whole serialised block.
+
+### crates/fsh-scene/src/tx.rs, src/history.rs · undo, merge, groups
+- refers-to: crates/fsh-scene/src/tx.rs :: Tx, UndoOp, UndoRecord, Document::restore; src/history.rs :: History; src/editor.rs :: Editor::undo, redo, begin_group, end_group, abandon_group, barrier
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Undo data sits beside the command (`Step { command, undo, level }`): the old value of each touched node, mesh, material or texture on first touch, plus whole small blocks (roots, cameras, environment). Undo restores them; redo re-applies the resolved command and records afresh. A command failing halfway is rolled back from its partial record. A command with a merge key (transform, light, cutaway and pivot by node; material params by key; camera by index; environment, ground, image, render) merges into the previous entry while the chain is open, keeping the earliest undo record and the latest command; `barrier()`, undo, redo, groups and any non-merging command close the chain. `begin_group` nests by counting and commits one entry when the outermost ends (truncating redo then); `abandon_group` reverts the steps since the innermost begin; undo and redo are refused while a group is open (`GroupOpen`). History limit 1000.
+
+### crates/fsh-scene/src/command.rs · change levels and locks
+- refers-to: crates/fsh-scene/src/command.rs :: ChangeLevel, apply; src/editor.rs :: Outcome
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The catalogue lists the highest level a command can produce; `Outcome.level` is the actual one (for example `camera.set` on an inactive camera, `render.set_settings` changing only samples or denoise, `material.set_params` on an unused material and `scene.set_light` on a hidden light are all None). A locked node or any descendant refuses transform, remove, reparent at either end, ray flags, part colour, pivot, light, cutaway, material assign and new children; rename, metadata, visibility and lock still work so it can be renamed and unlocked.
+
+### crates/fsh-scene/src/node.rs · transforms and photometry
+- refers-to: crates/fsh-scene/src/node.rs :: Trs, Trs::from_matrix, Light, LightShape, PowerUnit; src/snapshot.rs :: SCENE_UNITS_PER_NIT
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The local transform is an editable `Trs` (translation times rotation times scale). The pivot is gizmo data only. `scene.reparent` keeps the world placement by default by decomposing the matrix: shear is dropped and a negative determinant goes into scale z. Lights and cutaways point along local -Z, as the camera. Snapshot emission is colour normalised to luminance 1, times the photometric amount, times `SCENE_UNITS_PER_NIT` (0.01, so 1 scene unit = 100 nits). The amount is radiance in nits for rect and disc, intensity in cd for sphere and spot, illuminance in lux for the sun. Conversions: area lm to nits = phi/(pi A) (A doubled when two-sided); area cd to nits = I/A; point lm to cd = phi/4pi; spot lm to cd = phi/(2pi(1 - cos outer)); point or spot in nits = L pi r^2 (radius 0 reads the value as cd); sun in nits = L times the disc's solid angle, any other unit on a sun reads as lux. Material `emission_luminance` (nits) and the sky are to be scaled by the same constant in the renderer.
+
+### crates/fsh-scene/src/snapshot.rs · flatten
+- refers-to: crates/fsh-scene/src/snapshot.rs :: flatten, RenderSnapshot, Instance, RenderLight, RenderCamera, RenderCutaway
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Meshes are the document's own `Arc`s, so identity holds across flattens while a mesh is unchanged (a redo of `scene.add_primitive` rebuilds its mesh as a new Arc). Only meshes used by visible instances, with triangles, are emitted, in key order. Materials are every document material in key order, then the default at `default_material`. Hidden subtrees are skipped (hidden lights are off); ray masks AND down the tree. A cutaway's `instances` lists the cut instance indices (empty means all), and a cutaway whose targets have no visible instances is dropped. The camera resolves with look_at (falling back to a translation if eye equals target), sensor height = width / aspect.
+
+### crates/fsh-scene/src/document.rs · serde and validation
+- refers-to: crates/fsh-scene/src/document.rs :: Document::from_data, from_json, to_json; src/ser.rs
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+BTreeMap everywhere (serde_json is used without `preserve_order`, so `Value` maps are BTreeMaps too); no HashMap, so output order is stable. Mesh arrays are flat number lists; `Mesh` equality ignores cached bounds. Deserialising validates the tree (every root and child exists, parent links match, no node listed twice or unreachable, part references resolve, every block validates), recomputes mesh bounds, adds a default camera if the list is empty, clamps the active index and moves `next_key` past every stored key. The default display unit is metres; `units.set_display` changes only how lengths are shown.
+
+### crates/fsh-scene · stubs and limits
+- refers-to: crates/fsh-scene :: (crate); Cargo.lock
+- kind: stub
+- logged: v0.2.0 · 2026-12-02
+Not implemented: unit rescale, model sets, multi-materials, studios, measurements, texture slots inside `SurfaceParams` (a material lists texture keys and each texture has a role). Cutaway targets are not cleaned when a target node is removed; flatten ignores unknown targets. `Mesh::triangle(t)` out of range is a programmer error. `cargo fetch` for serde and serde_json wrote `native/Cargo.lock`.
+
+### crates/fsh-scene · verification
+- refers-to: crates/fsh-scene :: (crate)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+`cargo check -p fsh-scene` clean; clippy reports nothing in this crate. The scratch program /home/claude/targets/scene/scratch built a document through `Editor::dispatch` only, undid everything, redid everything, round-tripped the JSON and every journalled command, and flattened: `commands=39 journal=24 depth=19 undos=19 nodes_after_undo=0 redos=19 redo_identical=true json_roundtrip=true cmd_roundtrip=true | snapshot: meshes=4 instances=8 materials=4 lights=1 cutaways=1 tris=9049 | catalogue=39 schema_bytes=38980 | mesh_arc_shared=true | changes=63 dirty=true`, with the expected refusals (locked node, specular_ior 0.5 out of 1..4, unknown command `scene.fly`). Three `material.set_params` calls merged as false, true, true. After reparenting under a part at y=0.25 the local translation was y=-0.25 and the world origin unchanged.
+
+## fsh-io
+
+### crates/fsh-io/src/gltf.rs, obj.rs, stl.rs, ply.rs · readers into the raw scene
+- refers-to: crates/fsh-io/src/lib.rs :: detect_model, read_model, read_model_bytes; src/raw.rs :: RawScene; src/paths.rs :: Siblings
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Nodes are parent-first; one glTF primitive is one `RawMesh`, cached so shared glTF meshes stay shared. Raw colours are linear sRGB and UVs follow glTF (OBJ and PLY v flipped). Readers never panic: every declared size is checked against the bytes present before allocating (glTF accessors against their bufferView, PLY rows, STL 84 + 50n, PNG raw at most 1032 times IDAT, HDR at most 64 times the body). Required glTF extensions outside the list give `Unsupported`; cameras, lights, skins, animations and morph targets are ignored with a warning. Sibling files resolve only inside the model's canonical folder (`OutsideFolder` otherwise). OBJ n-gons are fans (a concave one can come out wrong). MTL Ns maps to roughness by alpha = sqrt(2 / (Ns + 2)), roughness = sqrt(alpha). Detection goes by content, then extension, then OBJ keywords.
+
+### crates/fsh-io/src/clean.rs, convert.rs · clean-up and the import command
+- refers-to: crates/fsh-io/src/clean.rs :: clean, CleanOptions, CleanReport, world_bounds; src/convert.rs :: to_import_command, surface_params, EMISSIVE_NITS_PER_UNIT
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Order: validate, weld (exact bit keys), normals (area weighted, 30 degrees), instances (translation offsets only), units (option, declared, else a guess from the bounds diagonal, flagged `unit_guessed`: the UI should ask then, since a 1.2 m model is guessed as cm), up axis (one linear map C, local transforms conjugated C M C^-1), floor and centre (root transforms only). Conversion pre-reserves keys from `doc.next_key()` in fsh-scene's `resolve_import` order, so payload keys equal final keys. Materials: linear sRGB to ACEScg, emission peak times 100 nits per unit; type_id glass, metal or generic.
+
+### crates/fsh-io/src/png.rs, hdr.rs, exr.rs, deflate.rs · pictures without dependencies
+- refers-to: crates/fsh-io/src/png.rs :: write_png, read_png; src/hdr.rs :: read_hdr, write_hdr; src/exr.rs :: write_exr; src/deflate.rs
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+PNG, zlib/deflate, CRC-32, Adler-32 and base64 are written in-house (no png or flate2). PNG 8 or 16 bit, 1 to 4 channels, read in every colour type with palette, tRNS and Adam7. Radiance HDR read (new and old RLE, flat) and written (new RLE). OpenEXR written only: single part, scanline, no compression, FLOAT channels.
+
+### crates/fsh-io · stubs and verification
+- refers-to: crates/fsh-io :: (crate)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+Not done: EXR reader, tangents, glTF texture transform, KHR_materials_volume values, variants; `write_glb` writes no textures and keeps scene units. `cargo check -p fsh-io` and clippy clean. The scratch program (/home/claude/targets/io/scratch) round-tripped a 3-mesh, 4-node scene through GLB, .gltf, OBJ+MTL, STL (binary and ASCII) and PLY (binary and ASCII) into `Editor::execute` and undo; escape.gltf gave `outside_folder`; about 2100 damage cases per model file and 1800 per picture format gave 0 panics. PNG decoded identically by PIL and libpng; HDR agreed with an independent decoder; EXR checked only by an independent parser.
+
+## fsh-format
+
+### crates/fsh-format/src/project.rs, zip.rs · the .fshot file 1.0.0
+- refers-to: crates/fsh-format/src/project.rs :: save_bytes, save_file, load_bytes, load_file, Preserved; src/zip.rs :: ZipWriter, ZipArchive; src/meshbin.rs; src/version.rs :: FORMAT_VERSION, MIGRATIONS
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+A stored ZIP (no compression, no ZIP64, fixed 1980-01-01 times, 4-byte aligned data) with a fixed member order: manifest.json, scene.json, materials/<key>.json, meshes/<key>.fshmesh, textures/<fnv64>-<len>.<ext>, preview.png, then unknown members kept from a newer writer. JSON is canonical (sorted keys, shortest numbers). Saving is byte-identical and atomic (temp file, sync, rename, directory sync). Loading is all or nothing and checks the container, names, CRCs, versions (different major refused, newer minor loads with a warning), the tree and every mesh member's counts before allocating. Deflate is refused rather than adding an inflate dependency. Unknown members and fields are preserved on the next save (unknown fields inside nodes are not). The full layout is in docs/FILE-FORMAT.md.
+
+### crates/fsh-format/src/journal.rs, session.rs · crash journal and recovery
+- refers-to: crates/fsh-format/src/session.rs :: Session, recover, RecoverableSession, RecoveryStrategy; src/journal.rs :: Journal, replay, replay_editor
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+One directory per session with a held lock, the origin document, journal.jsonl and four rotating snapshots. The session rebases (new origin) when a line would pass 8 MiB or when undo, redo, merge or a group end reaches past the origin, so undo older than the last rebase is lost after a crash while the visible state stays exact. Recovery tries origin plus journal, then the newest matching snapshot plus later entries, then the newest snapshot. `replay` returns `(Document, History)` but `Editor` cannot take a history, so use `replay_editor`; seam: `Editor::from_parts(doc, history)` in fsh-scene. Selection is not journalled. fsh-commands must call the matching `Session::record*` after every successful `Editor` call.
+
+### crates/fsh-format · verification
+- refers-to: crates/fsh-format :: (crate)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+`cargo check -p fsh-format` and clippy clean. Scratch (/home/claude/targets/format/scratch): saves identical twice and after reload; a newer minor kept unknown fields; a newer major refused with both versions named; 13 malformed files each refused with a named error; 33205 damage trials, 0 panics; journal recovery equal in document and history at every undo step. `unzip -t` and Python `zipfile.testzip()` accept the files.
+
+## fsh-render-cpu
+
+### crates/fsh-render-cpu/src/integrator.rs, lights.rs · the path tracer
+- refers-to: crates/fsh-render-cpu/src/integrator.rs :: IntegratorSettings, Ctx::sample; src/lights.rs :: Lamp, LightSet; src/geometry.rs :: surface_inputs
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Deterministic: every number comes from `PixelSampler::new(y*width+x, sample, seed)` with fsh-core's dimension layout, and the tiles are ordered, so 1 and 2 threads give bit-identical buffers. One light sample per vertex, with the environment as one entry of the light selection (share clamped to 0.2..0.8 when lamps exist), power-heuristic MIS. Lamps have no geometry and never block. Emissive surfaces are found by BSDF sampling only. Bounces: 8 reflections, 12 transmissions, roulette from vertex 3. Indirect clamp 10 and a roughness floor of 0.3 after the first diffuse bounce. Opacity is stochastic pass-through, and transparent shadows are off.
+
+### crates/fsh-render-cpu/src/sky.rs, env.rs, develop.rs, denoise.rs · environment, develop, denoiser
+- refers-to: crates/fsh-render-cpu/src/sky.rs; src/env.rs :: EnvImage, EnvMap; src/develop.rs :: Image; src/denoise.rs; src/renderer.rs :: build_environment
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Sources: procedural sky and sun (own single-scattering model, E0 = 5 scene units so a white card reads about 0.8 at exposure 0), the studio sweep (`EnvironmentSource::Studio`, or the older `Hdri { path: "builtin:studio" }`), an HDR image passed in by the caller through `set_environment_image`, or a uniform colour. Shadow catcher: an analytic plane at `ground.height`, seen from camera and pure-specular chains, never lighting the product, with an optional GGX mirror reflection of the product. Develop: ACEScg mean times 2^exposure to linear sRGB, then PBR Neutral, AgX (minimal AgX fit), ACES (Hill fit), sRGB clip or Raw. The denoiser is five a-trous levels with SVGF edge-stopping on albedo-demodulated radiance, on a copy, alpha not denoised.
+
+### crates/fsh-render-cpu · stubs and verification
+- refers-to: crates/fsh-render-cpu :: (crate)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+Not done: adaptive sampling, emissive-triangle sampling, light tree, IES, caustics, media, volume absorption, cutaways, textures, region reset (every update but `update_display` resets). fsh-commands should load HDRIs and route `ChangeLevel::Display` to `update_display`. Clippy: 19 deliberate `neg_cmp_op_on_partial_ord`. Scratch (/home/claude/targets/rendercpu/scratch): four spheres, a rect light, the catcher and the studio at 640x480, 64 spp, 1 thread 70.1 s and 2 threads 78.3 s on a shared box; float buffers bit-identical; the picture was looked at (light, shadows, reflections, glass and coat as expected, no firefly at 64 spp).
+
+## fsh-commands
+
+### crates/fsh-commands/src/catalogue.rs, alias.rs · one catalogue, one alias table
+- refers-to: crates/fsh-commands/src/catalogue.rs :: ENGINE_COMMANDS, catalogue_value; src/alias.rs :: ALIASES, translate; src/lib.rs :: catalogue, VERSION
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The catalogue has 75 entries: 39 document commands from fsh-scene, 25 engine commands (app, selection, history, camera.frame, file, render) and 11 alias entries (node.set_visible, node.set_locked, node.rename, node.remove, document.new, open, import, save, close, undo, redo) listed with `alias_of`. Its shape is `{engine, version, format_version, commands, aliases}`; each command carries `name`, `group`, `description`, `args` and `inputSchema` (the same JSON Schema), `change` (none, display, region or full), `mutates`, `mergeable` and `annotations.readOnlyHint`, true only for app.version, app.catalogue, scene.summary, render.status and render.frame. Every rename and the window's short argument forms (camera.set, environment.set, image.set_style, render.set_settings, used when `values` is absent) live in `ALIASES` alone and are published in the catalogue, so the window, the command line and MCP all see the same mapping.
+
+### crates/fsh-commands/src/engine.rs, summary.rs · the session, ids and replies
+- refers-to: crates/fsh-commands/src/engine.rs :: Engine, dispatch, render_still, StillOptions, StillReport, encode_image, parse_tone_map; src/summary.rs; src/util.rs :: numeric_keys; src/error.rs :: EngineError
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+The summary sends every id and key as a decimal string; before a document command runs, string ids in `id`, `ids`, `parent`, `key`, `mesh`, `material`, `mesh_key`, `new_ids` and `targets` become numbers, and replies list created ids as strings. `scene.summary` is exactly the window's shape plus extras (inherited visibility, depth, children, part mesh and material, cameras, ground, materials, counts, history labels). Mutating commands answer `{ok, name, change, created, merged, revision, dirty}` with the actual change level. Errors carry the engine's message and a stable `code()`; in dispatch mode they are `{"id", "error": {"message", "code"}}`, which the service maps to 422. Change levels: none refreshes only the sample target, display calls `update_display` and keeps samples, full and region re-flatten and `set_snapshot` (mesh BVHs reused by Arc identity); camera edits use `update_camera`; undo and redo use their outcome level. file.new builds templates and the `sample` demo (src/sample.rs, through `Editor::dispatch` only); file.import is one history group (import, root rename, framing when the document had no parts); GLB export (src/export.rs) writes visible parts and groups only. HDRIs: Radiance .hdr only, cached by path; a failure becomes a warning and the studio is used.
+
+### crates/fsh-commands/src/render.rs · background render
+- refers-to: crates/fsh-commands/src/render.rs :: RenderControl, Held, Status, Live, RenderState
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+One worker thread waits until running, not converged and no hold pending, locks the renderer, adds one pass and develops it into the kept frame. Passes are 1 sample for the first two, then sized to about 0.35 s from the measured time per sample, at most 16. A dispatch that must touch the renderer raises a hold count and the shared interrupt flag (fsh-render-cpu skips tiles not yet started), takes the lock, applies the change and releases. `has_renderer` is an atomic flag: an earlier version took the renderer mutex directly and starved behind the worker (dispatches waited 15 to 45 s); after the fix every dispatch in the script returned in under 31 ms while rendering. render.start `{width, height, samples}` sets a view override (clamped to 4096) without touching the document's size; render.stop keeps samples. render.frame caches its PNG by frame serial; with no frame `png_base64` is null, which the service turns into 204.
+
+### crates/fsh-commands · stubs and verification
+- refers-to: crates/fsh-commands :: (crate); crates/fsh-scene/src/editor.rs :: Editor::from_parts; crates/fsh-scene/src/settings.rs :: EnvironmentSource::Studio; crates/fsh-render-cpu/src/renderer.rs :: build_environment
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+Not done: a region-specific reset (treated as full), journal wiring (fsh-format's `Session` is not driven by the engine yet; where the session root lives is still to decide), progress events (the window polls), loading `fshot:` embedded environment images. `selection.set` accepts ids that do not exist, and `render.still` holds the session lock for its whole run. Hand edits outside the crate: `Editor::from_parts(doc, history)` in fsh-scene, `EnvironmentSource::Studio` (serialised `{"kind": "studio"}`) with its arm in `Environment::validate`, and the `Studio` arm in fsh-render-cpu's `build_environment`. Through a real service on 127.0.0.1:8392 with the release binary as `FORMSHOT_ENGINE`: `/api/engine/catalogue` gave 75 commands, dispatch was 403 without the window key and 200 with it, `/api/render/frame` gave a 320x240 PNG, an unknown node gave 422, MCP tools/list gave 75 tools with 5 read-only. A dispatch script outside the repo drove every window command name and three refusals (nothing_to_undo, unknown_command, unknown_node). Clippy over the default members: fsh-core 3, fsh-materials 5, fsh-render-cpu 19, every other crate 0.
+
+## fsh-cli
+
+### crates/fsh-cli/src/main.rs · the formshot-engine command line
+- refers-to: crates/fsh-cli/src/main.rs :: main; crates/fsh-commands/src/engine.rs :: render_still, StillOptions
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+Binary `formshot-engine` with the subcommands render, info, convert, catalogue, dispatch, version and help, and hand-written argument parsing. render, convert and info use a session without a worker thread; `--denoise` is opt-in (the document's default is ignored here). Stills build their own renderer from the document with overrides (size, samples, seed, exposure, tone map, transparent), pass in chunks of up to 8 samples and write PNG, HDR (RGB) or EXR (RGBA) by extension. info prints counts, bounds, materials, environment, render settings and the import report for models, or the raw object with `--json`. dispatch reads JSON lines, flushes every reply, answers a non-JSON line with `{"id": null, "error": ...}`, parses string `args` as JSON and exits 0 when stdin closes. Exit codes: 0 success, 1 failure (message on stderr), 2 usage.
+
+### crates/fsh-cli · verification
+- refers-to: crates/fsh-cli :: (crate)
+- kind: verification
+- logged: v0.2.0 · 2026-12-02
+`cargo build --release -p fsh-cli`: 1 min 00 s the first time on 2 cores, 23 s to rebuild. `render sample` at 640x480, 64 spp: 76.3 s on 1 thread (0.95 Mrays/s) and 37.7 s on 2 threads (1.93 Mrays/s), and the two PNGs are byte-identical (`cmp`). The picture was looked at: studio sweep, red plastic cube, gold sphere, clear glass sphere, blue coated cylinder, soft shadows, slight noise in the shadows at 64 spp. A 256 spp denoised hero took 153.6 s. `convert sample out.glb`, `info out.glb` (5 nodes, 4 parts, 18,444 triangles, 4 materials), `convert out.glb out.fshot` (10 stored members), `info out.fshot` (same counts, format 1.0.0); `render out.glb` and `render out.fshot` at 32 spp gave byte-identical PNGs.
+
+## fsh-py
+
+### crates/fsh-py/src/lib.rs, pyproject.toml · the Python binding
+- refers-to: crates/fsh-py/src/lib.rs :: Session; crates/fsh-py/pyproject.toml
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+pyo3 0.22 binding `fsh_py` (abi3-py39) behind the `python` feature; maturin is set with `module-name = "fsh_py"` and `features = ["python"]`. `Session` is a frozen pyclass holding an `Engine` (Send and Sync through its mutexes); `dispatch` runs inside `py.allow_threads`, so polling `render.status` from other threads works. Refusals raise RuntimeError with the engine's message, which the service maps to 422. pyo3 and its dependencies are in Cargo.lock but reachable only through fsh-py, which is outside the default members. Verification: `cargo check -p fsh-py --features python` passes (Python 3.13 headers). No wheel was built (maturin is not installed), so the service's `fsh_py` transport has not run.
+
+## fsh-wasm
+
+### crates/fsh-wasm/src/lib.rs · the WebAssembly binding
+- refers-to: crates/fsh-wasm/src/lib.rs :: catalogue, Session::dispatch
+- kind: rationale
+- logged: v0.2.0 · 2026-12-02
+wasm-bindgen 0.2 binding with `catalogue()` and `Session.dispatch`. The session uses `EngineOptions { threaded: false, threads: 1 }`, so passes run inside render.status and render.frame calls. fsh-render-cpu still builds a rayon pool, which cannot spawn on wasm32 without threads, so `render.start` will answer the renderer's thread-pool error there until fsh-render-cpu gains a current-thread path (seam). Verification: `cargo check -p fsh-wasm` passes natively and `cargo metadata` parses. Not built for wasm32: the stable toolchain here has no wasm32 standard library and there is no wasm-pack.
+
+## fsh-render-gpu
+
+### crates/fsh-render-gpu/src/lib.rs · placeholder for the GPU tracer
+- refers-to: crates/fsh-render-gpu/src/lib.rs :: ARRIVES_IN, refusals, available
+- kind: stub
+- logged: v0.2.0 · 2026-12-02
+No rendering. `ARRIVES_IN` names the version the GPU tracer is planned for, `refusals()` lists what the GPU engine does not do by plan phase, and `available()` returns false. Clippy reports nothing in this crate. The GPU tracer must match `fsh-render-cpu`'s pictures within a stated tolerance when it lands.

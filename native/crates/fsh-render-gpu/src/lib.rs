@@ -8,6 +8,7 @@ mod host;
 pub mod layout;
 mod lights;
 mod refusals;
+mod scene;
 pub mod shaders;
 mod sky;
 #[cfg(feature = "validate")]
@@ -19,6 +20,7 @@ pub use error::{GpuError, Result};
 pub use host::{build_materials, material_record, set_camera, set_settings, sobol_table, HostScene};
 pub use lights::{LampSpec, LightTable};
 pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
+pub use scene::{scene_layout_entries, Changes, GpuScene};
 
 /// Plan phases still ahead of the GPU engine.
 pub const ARRIVES_IN: &str = "P3 GPU tracer";

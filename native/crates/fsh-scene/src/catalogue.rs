@@ -28,6 +28,7 @@ const MERGEABLE: &[&str] = &[
     "scene.set_pivot",
     "material.set_params",
     "material.set_slot",
+    "material.label_set",
     "camera.set",
     "environment.set",
     "ground.set",
@@ -349,6 +350,30 @@ fn graph_schema() -> Value {
     )
 }
 
+fn label_schema() -> Value {
+    let unit = |d: &str| json!({"anyOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}], "description": d});
+    obj(
+        vec![
+            ("id", json!({"type": "integer", "minimum": 0, "description": "Id unique within the material; allocated when 0 or absent"})),
+            ("name", string("Display name")),
+            ("texture", opt(key("Image texture; the label draws nothing without one"))),
+            ("colour_space", colour_space_schema()),
+            ("origin", triple("Centre on the surface, object space of the part (metres)")),
+            ("normal", triple("Direction the label faces, object space")),
+            ("up", triple("Direction of the image's top before rotation, object space; not parallel to normal")),
+            ("size", json!({"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2, "description": "Width and height in metres"})),
+            ("rotation", json!({"type": "number", "description": "Radians about the normal, counter-clockwise seen from the front"})),
+            ("depth", json!({"type": "number", "exclusiveMinimum": 0, "description": "Thickness of the projection volume in metres, centred on the origin"})),
+            ("opacity", json!({"type": "number", "minimum": 0, "maximum": 1})),
+            ("two_sided", boolean("Also print on surfaces facing away from the normal")),
+            ("visible", boolean("Draw the label")),
+            ("roughness", unit("Specular roughness under the label; null keeps the surface's")),
+            ("metalness", unit("Metalness under the label; null keeps the surface's")),
+        ],
+        &[],
+    )
+}
+
 fn material_schema() -> Value {
     obj(
         vec![
@@ -358,6 +383,7 @@ fn material_schema() -> Value {
             ("textures", keys("Texture keys")),
             ("slots", json!({"type": "object", "description": "Texture slots by input", "propertyNames": {"enum": input_names(true)}, "additionalProperties": slot_schema()})),
             ("graph", opt(describe(graph_schema(), "Node graph"))),
+            ("labels", json!({"type": "array", "items": label_schema(), "description": "Images projected onto the parts, printed in order"})),
         ],
         &[],
     )
@@ -496,6 +522,35 @@ fn schema(name: &str) -> Value {
         "material.set_graph" => obj(
             vec![("key", key("Material (alias: material)")), ("graph", opt(describe(graph_schema(), "The whole graph; null removes it")))],
             &["key", "graph"],
+        ),
+        "material.label_add" => obj(
+            vec![
+                ("key", key("Material (alias: material)")),
+                ("label", describe(label_schema(), "Label fields over the defaults (0.1 m square facing +Z, 10 mm deep)")),
+                ("index", index("Position in the list; last when absent")),
+                ("path", string("Image file to add as the label's texture in the same step")),
+                ("colour_space", string("Colour-space hint for the new texture")),
+            ],
+            &["key"],
+        ),
+        "material.label_set" => obj(
+            vec![
+                ("key", key("Material (alias: material)")),
+                ("id", key("Label id")),
+                ("label", describe(label_schema(), "Only the label fields to change")),
+                ("path", string("Image file to add as the label's new texture in the same step")),
+                ("colour_space", string("Colour-space hint for the new texture")),
+            ],
+            &["key", "id"],
+        ),
+        "material.label_remove" => obj(vec![("key", key("Material (alias: material)")), ("id", key("Label id"))], &["key", "id"]),
+        "material.label_move" => obj(
+            vec![
+                ("key", key("Material (alias: material)")),
+                ("id", key("Label id")),
+                ("index", index("New position; later labels print over earlier ones")),
+            ],
+            &["key", "id", "index"],
         ),
         "material.set_params" => obj(
             vec![("key", key("Material")), ("values", describe(block::<SurfaceParams>(), "Only the parameters to change"))],

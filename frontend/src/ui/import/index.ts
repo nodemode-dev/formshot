@@ -4,8 +4,9 @@ import { api } from '../../shell/api';
 import type { CommandSpec } from '../../shell/registry';
 import { t } from '../../i18n';
 import { catalogue, COMMANDS, errorText, resultCounts, type Outcome } from './engine';
-import { acceptList, baseName, isModel } from './formats';
+import { acceptList, baseName, isModel, stemOf } from './formats';
 import { desktop, expandPaths, pickPaths } from './desktop';
+import { mountDropZone } from './drop';
 import { ImportSheet, type Source } from './sheet';
 import { groupFiles, type LocalFile } from './upload';
 
@@ -126,4 +127,12 @@ export function mount(ctx: ModuleContext): void {
     },
   ]);
   registry.registerMenu({ id: 'file', items: [{ command: 'file.reimport', section: 2 }] });
+
+  mountDropZone(ctx.slots.overlayRoot, ctx.slots.viewport, {
+    files: (items) => importer.files(items),
+    paths: (paths) => { void importer.paths(paths); },
+    onHome: (paths) => {
+      void registry.callCommand('file.new', { title: stemOf(paths[0]) }).then(() => importer.paths(paths)).catch((err: unknown) => ctx.toast(errorText(err), 'error'));
+    },
+  });
 }

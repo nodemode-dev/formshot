@@ -117,6 +117,10 @@ fn settings_for(snapshot: &RenderSnapshot) -> IntegratorSettings {
     IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() }
 }
 
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn check_side(width: u32, height: u32) -> Result<()> {
     if width == 0 || height == 0 || width > crate::refusals::MAX_SIDE || height > crate::refusals::MAX_SIDE {
         return Err(GpuError::InvalidResolution { width, height });
@@ -245,6 +249,7 @@ impl GpuRenderer {
     }
 
     /// Compiles the megakernel for `features` in the `traversal` variant against the current bind group layouts.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     async fn compile(&self, features: Features, traversal: Traversal) -> Result<Kernel> {
         let entry = self.opts.kernel.as_deref().unwrap_or(KERNEL_ENTRY);
         let (cache, dir) = (self.opts.cache_dir.as_deref(), self.opts.shader_dir.as_deref());
@@ -335,7 +340,7 @@ impl GpuRenderer {
                 Err(e) => {
                     self.hw = None;
                     report.fallback = true;
-                    report.reason = format!("hardware traversal unavailable: {e}; the software traversal runs");
+                    report.reason = format!("hardware traversal unavailable: {}; the software traversal runs", one_line(&e));
                 }
             }
         }
@@ -365,6 +370,7 @@ impl GpuRenderer {
         {
             self.hw = None;
         }
+        let why = one_line(&why);
         self.hw_refused = Some(why.clone());
         self.scene.set_hw_tlas(false);
         let t = &mut self.traversal;

@@ -379,8 +379,16 @@ impl<'t, 'd> Emitter<'t, 'd> {
                 }
                 let settings = self.reg(Val::K(op.procedural_settings()));
                 args.push(settings);
-                let output = kind.outputs.iter().position(|o| o.name == socket).unwrap_or(0) as u32;
-                self.push(Op::Proc, proc_kind as u8, 0, output, 0, args)
+                let output = kind.outputs.iter().position(|o| o.name == socket).unwrap_or(0);
+                let v = self.push(Op::Proc, proc_kind as u8, 0, output as u32, 0, args);
+                if kind.outputs.get(output).is_some_and(|o| o.ty == SocketType::Normal) {
+                    let half = Val::K(splat(0.5));
+                    let scaled = self.bin(Op::Mul, v, half);
+                    let colour = self.bin(Op::Add, scaled, half);
+                    self.normal_map(colour, Val::K(splat(1.0)), false)
+                } else {
+                    v
+                }
             }
         })
     }

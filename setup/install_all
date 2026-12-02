@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fsh_rust_env
+[ -d "$FSH_ROOT/backend" ] || fsh_die "backend/ is missing; the backend is not there yet"
+[ -d "$FSH_ROOT/frontend" ] || fsh_die "frontend/ is missing; the frontend is not there yet"
+command -v cargo >/dev/null 2>&1 || fsh_say "Rust is not installed; the engine needs it. Install from https://rustup.rs"
+fsh_say "installing backend"
+if [ -x "$FSH_ROOT/backend/oc_install" ]; then
+  ( cd "$FSH_ROOT/backend" && ./oc_install )
+else
+  py="$(fsh_python)" || fsh_die "Python 3.12 or newer is required"
+  ( cd "$FSH_ROOT/backend" && { [ -d venv ] || "$py" -m venv venv; } )
+  fsh_venv
+  python -m pip install --upgrade pip
+  req=requirements.txt
+  [ "$(fsh_os)" = macos ] && [ -f "$FSH_ROOT/backend/requirements_macos.txt" ] && req=requirements_macos.txt
+  pip install -r "$FSH_ROOT/backend/$req"
+fi
+if command -v cargo >/dev/null 2>&1; then
+  fsh_say "installing the engine toolchain"
+  "$FSH_ROOT/setup/install_engine"
+  fsh_say "building the engine"
+  "$FSH_ROOT/setup/engine_build"
+fi
+fsh_say "installing frontend"
+if [ -x "$FSH_ROOT/frontend/oc_install" ]; then
+  ( cd "$FSH_ROOT/frontend" && ./oc_install )
+else
+  command -v npm >/dev/null 2>&1 || fsh_die "npm is required (Node 20.19 or newer)"
+  ( cd "$FSH_ROOT/frontend" && npm install )
+fi
+if command -v cargo >/dev/null 2>&1; then
+  "$FSH_ROOT/setup/engine_wasm" || fsh_say "the browser engine was not built; ./formshot engine wasm says why"
+fi
+fsh_say "done. Boot with ./formshot"

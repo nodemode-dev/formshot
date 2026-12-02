@@ -51,7 +51,7 @@ abstract class BaseView {
   private readonly head: HTMLElement;
 
   constructor(readonly id: number, title: string, extra: string) {
-    this.el = el(`<div class="fsh-graph-node ${extra}" role="group" tabindex="-1" data-node="${id}"><header class="fsh-graph-node-head"><span class="fsh-graph-node-title"></span><span class="fsh-graph-node-badge" hidden>!</span></header><div class="fsh-graph-node-body"></div></div>`);
+    this.el = el(`<div class="fsh-graph-node ${extra}" role="group" tabindex="-1" aria-selected="false" data-node="${id}"><header class="fsh-graph-node-head"><span class="fsh-graph-node-title"></span><span class="fsh-graph-node-badge" hidden>!</span></header><div class="fsh-graph-node-body"></div></div>`);
     this.head = q(this.el, '.fsh-graph-node-head');
     this.body = q(this.el, '.fsh-graph-node-body');
     setText(q(this.el, '.fsh-graph-node-title'), title);
@@ -73,7 +73,7 @@ abstract class BaseView {
 
   socketAt(dir: Dir, name: string): [number, number] | null {
     const s = this.sockets.get(`${dir}:${name}`);
-    return s ? [this.x + (dir === 'out' ? this.w : 0), this.y + s.dy] : null;
+    return s && Number.isFinite(this.x) ? [this.x + (dir === 'out' ? this.w : 0), this.y + s.dy] : null;
   }
 
   setSelected(on: boolean): void {

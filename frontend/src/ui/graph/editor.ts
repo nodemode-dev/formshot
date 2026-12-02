@@ -75,7 +75,11 @@ export class GraphEditor implements NodeHost {
       if (this.committer.open) this.finish();
       this.remember();
     };
-    ws.client.onDispatch((n) => { if (!this.committer.own.has(n.args) && !QUIET.test(n.name)) this.dirty(); });
+    ws.client.onDispatch((n) => {
+      if (this.committer.own.has(n.args) || QUIET.test(n.name)) return;
+      if (n.change === 'none' && /^history\.(undo|redo)$/.test(n.name)) ws.client.scheduleRefresh();
+      this.dirty();
+    });
     for (const type of OUTSIDE_EVENTS) ws.ctx.events.on(type, () => this.dirty());
   }
 
@@ -225,8 +229,9 @@ export class GraphEditor implements NodeHost {
     const key = outputKey(input, r);
     const a = this.socketPos(r[0], 'out', r[1]);
     const b = this.socketPos(OUTPUT_NODE, 'in', input);
-    if (!a || !b) { this.links?.remove(key); return; }
-    this.links?.set(key, a, b, materialInputType(this.cat, input));
+    const from = this.graph.nodes.get(r[0]);
+    if (!a || !b || !from) { this.links?.remove(key); return; }
+    this.links?.set(key, a, b, outputType(this.cat, from, r[1]) ?? materialInputType(this.cat, input));
   }
 
   relinkAll(): void {
@@ -235,6 +240,7 @@ export class GraphEditor implements NodeHost {
     for (const [input, r] of this.graph.outputs) { want.add(outputKey(input, r)); this.drawOutput(input, r); }
     for (const k of this.links?.keys() ?? []) if (!want.has(k)) this.links?.remove(k);
     this.markLinked();
+    this.status.setCount(this.graph.nodes.size, want.size);
   }
 
   relinkNodes(ids: ReadonlySet<number>): void {
@@ -444,6 +450,7 @@ export class GraphEditor implements NodeHost {
       this.goodSig = graphSig(parseGraph(JSON.parse(r.graph)));
       this.showError(null);
       this.refreshPreview();
+      this.ws.client.scheduleRefresh();
       return;
     }
     this.showError(r.error);
@@ -452,6 +459,8 @@ export class GraphEditor implements NodeHost {
   private showError(message: string | null): void {
     const place = message ? placeError(message) : { nodes: new Set<number>(), links: [], inputs: [] };
     this.failed = message !== null;
+    for (const [a, , b] of place.links) { place.nodes.add(a); place.nodes.add(b); }
+    for (const [b] of place.inputs) place.nodes.add(b);
     for (const [id, v] of this.views) v.setError(place.nodes.has(id) ? message : null);
     for (const k of this.links?.keys() ?? []) this.links?.setClass(k, 'is-error', false);
     for (const [a, as, b, bs] of place.links) this.links?.setClass(linkKey({ from: [a, as], to: [b, bs] }), 'is-error', true);

@@ -42,6 +42,7 @@ export const OUTPUT_NODE = 0;
 export const MAX_NODES = 256;
 export const MAX_STOPS = 16;
 
+const ENUM_DEFAULTS: Readonly<Record<string, string>> = { filter: 'trilinear' };
 const TYPES: readonly SocketType[] = ['float', 'colour', 'vector', 'normal'];
 const RESERVED = new Set(['kind', 'inputs', 'position', 'label']);
 
@@ -204,7 +205,7 @@ export function reaches(g: Graph, from: number, target: number): boolean {
 
 export function defaultSetting(s: SettingSpec): unknown {
   switch (s.kind) {
-    case 'enum': return s.values[0] ?? '';
+    case 'enum': return ENUM_DEFAULTS[s.name] && s.values.includes(ENUM_DEFAULTS[s.name]) ? ENUM_DEFAULTS[s.name] : s.values[0] ?? '';
     case 'u32': return 0;
     case 'bool': return false;
     case 'texture': return null;

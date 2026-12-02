@@ -103,11 +103,11 @@
 .fsh-graph-preview { height: 88px; margin: 0 var(--space-3) var(--space-1); overflow: hidden; border: 1px solid var(--line-1); border-radius: var(--radius); background: var(--bg-input); }
 .fsh-graph-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .fsh-graph-preview.is-empty img { visibility: hidden; }
-.fsh-graph-ramp { display: grid; grid-template-rows: 16px 10px 24px; gap: var(--space-0); flex: 1 1 auto; min-width: 0; }
+.fsh-graph-ramp { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 16px 10px 24px; gap: var(--space-0); flex: 1 1 0; min-width: 0; }
 .fsh-graph-ramp-bar { border: 1px solid var(--line-2); border-radius: var(--radius-sm); cursor: copy; }
 .fsh-graph-ramp-track { position: relative; margin: 0 1px; cursor: copy; }
 .fsh-graph-ramp-stop { position: absolute; top: 0; left: var(--fsh-graph-at, 0%); width: 10px; height: 10px; margin-left: -5px; padding: 0; border: 1px solid var(--text-muted); border-radius: var(--radius-xs); background: var(--fsh-graph-stop, var(--text)); cursor: ew-resize; }
 .fsh-graph-ramp-stop.is-active { border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color); }
 .fsh-graph-ramp-row { display: flex; align-items: center; gap: var(--space-1); }
-.fsh-graph-ramp-pos { flex: 1 1 auto; min-width: 0; height: 22px; padding: 0 var(--space-1); font: var(--fs-11) var(--mono); }
+.fsh-graph-ramp-pos { flex: 1 1 0; width: 0; min-width: 0; height: 22px; padding: 0 var(--space-1); font: var(--fs-11) var(--mono); }
 .fsh-graph-ramp-del { width: 22px; height: 22px; }

@@ -102,7 +102,7 @@ export class RampControl implements Control {
     while (handles.length > this.stops.length) (this.track.lastElementChild as Element).remove();
     this.stops.forEach((s, i) => {
       const h = handles[i] as HTMLElement;
-      h.dataset.index = String(i);
+      if (h.dataset.index !== String(i)) h.dataset.index = String(i);
       setStyleVar(h, '--fsh-graph-at', `${s.position * 100}%`);
       setStyleVar(h, '--fsh-graph-stop', cssOf(rgb(s.colour)));
       setClass(h, 'is-active', i === this.active);
@@ -155,10 +155,10 @@ export class RampControl implements Control {
       this.active = Number(h.dataset.index);
       pointer = e.pointerId;
       moved = false;
-      this.dragging = true;
-      h.setPointerCapture(e.pointerId);
       h.focus();
       this.paint();
+      try { this.track.setPointerCapture(e.pointerId); } catch { pointer = -1; return; }
+      this.dragging = true;
     });
     this.track.addEventListener('pointermove', (e) => {
       if (e.pointerId !== pointer) return;

@@ -20,6 +20,13 @@ export function words(name: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+export function groupOf(k: { id: string; procedural: boolean }): string {
+  if (k.procedural) return 'Patterns';
+  if (k.id === 'constant' || k.id === 'texture' || k.id === 'mapping') return 'Inputs';
+  if (k.id === 'normal_map' || k.id === 'bump') return 'Surface';
+  return 'Colour and maths';
+}
+
 export const TYPE_WORDS: Readonly<Record<string, string>> = {
   float: 'number',
   colour: 'colour',

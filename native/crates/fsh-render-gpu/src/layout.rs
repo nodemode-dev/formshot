@@ -193,6 +193,8 @@ pub struct Frame {
 
 /// Byte offset of `Frame::samples`, written alone before each pass.
 pub const FRAME_SAMPLES_OFFSET: u64 = 264;
+/// Bytes at the start of `Frame` that hold the camera (position through `cam_half_h`), written alone on a camera move.
+pub const FRAME_CAMERA_BYTES: u64 = 76;
 
 /// Sobol direction numbers, dimension `d` bit `b` at flat index `d * 32 + b`; uniform at group 0 binding 1.
 #[repr(C)]
@@ -296,7 +298,8 @@ pub struct Light {
 }
 
 /// Which rows of the film one dispatch covers; one 256-byte slot per band in the band uniform buffer. With
-/// `row_step` > 1 a dispatch covers band rows `row_phase, row_phase + row_step, ...` only.
+/// `row_step` > 1 a dispatch covers band rows `row_phase, row_phase + row_step, ...` only. The `adapt_*` words carry
+/// the adaptive sampling rule for the retire kernel (`adapt_on` 0 clears every retired flag).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Band {
@@ -306,8 +309,12 @@ pub struct Band {
     pub first_pixel: u32,
     pub row_step: u32,
     pub row_phase: u32,
-    pub pad0: u32,
-    pub pad1: u32,
+    pub adapt_warmup: u32,
+    pub adapt_on: u32,
+    pub adapt_threshold: f32,
+    pub adapt_revive: f32,
+    pub adapt_floor: f32,
+    pub pad: u32,
 }
 
 /// Running sums of one pixel (64 bytes), the fields of fsh_render_cpu::PixelSums.
@@ -335,7 +342,8 @@ const _: () = {
     assert!(std::mem::size_of::<Instance>() == 128);
     assert!(std::mem::size_of::<Material>() == 144);
     assert!(std::mem::size_of::<Light>() == 96);
-    assert!(std::mem::size_of::<Band>() == 32);
+    assert!(std::mem::size_of::<Band>() == 48);
     assert!(std::mem::size_of::<AccumPixel>() == 64);
     assert!(std::mem::offset_of!(Frame, samples) as u64 == FRAME_SAMPLES_OFFSET);
+    assert!(std::mem::offset_of!(Frame, emissive) as u64 == FRAME_CAMERA_BYTES);
 };

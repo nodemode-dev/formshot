@@ -14,21 +14,30 @@ vec3 toLinear(vec3 c) {
 export const MESH_VS = `${HEAD}
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec4 aTangent;
 uniform mat4 uViewProj;
 uniform mat4 uModel;
 uniform mat3 uNormalMat;
 out vec3 vWorld;
 out vec3 vNormal;
+out vec2 vUv;
+out vec4 vTangent;
 void main() {
   vec4 w = uModel * vec4(aPos, 1.0);
   vWorld = w.xyz;
   vNormal = uNormalMat * aNormal;
+  mat3 m = mat3(uModel);
+  vUv = aUv;
+  vTangent = vec4(m * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(m) < 0.0 ? -1.0 : 1.0));
   gl_Position = uViewProj * w;
 }`;
 
 export const SURFACE_FS = `${HEAD}
 in vec3 vWorld;
 in vec3 vNormal;
+in vec2 vUv;
+in vec4 vTangent;
 uniform vec3 uEye;
 uniform vec3 uColor;
 uniform float uMetal;
@@ -37,6 +46,14 @@ uniform int uMode;
 uniform vec3 uCamRight;
 uniform vec3 uCamUp;
 uniform vec3 uCamBack;
+uniform int uMaps;
+uniform int uHasTangent;
+uniform int uTint;
+uniform vec3 uEnvTint;
+uniform sampler2D uBaseMap;
+uniform sampler2D uRoughMap;
+uniform sampler2D uMetalMap;
+uniform sampler2D uNormalMap;
 out vec4 outColor;
 ${TONE}
 const vec3 KEY_DIR = vec3(-0.55, 0.75, 0.45);
@@ -51,20 +68,8 @@ vec3 gradient(vec3 d, float soft) {
   vec3 c = mix(vec3(0.035, 0.035, 0.04), vec3(0.2, 0.205, 0.215), smoothstep(-0.3 - soft * 0.4, 0.05 + soft * 0.3, d.y));
   return mix(c, vec3(0.34, 0.345, 0.36), smoothstep(0.15, 0.9 + soft * 0.3, d.y));
 }
-vec3 lobe(vec3 d, vec3 l, vec3 e, float w0, float rough) {
-  float w = w0 + rough * rough * 1.2;
-  return e / (6.2832 * w0) * exp((dot(d, normalize(l)) - 1.0) / w) * (w0 / w);
-}
-vec3 studioSpecular(vec3 r, float rough) {
-  vec3 c = gradient(r, rough);
-  c += lobe(r, KEY_DIR, KEY_E, 0.02, rough);
-  c += lobe(r, FILL_DIR, FILL_E, 0.035, rough);
-  c += lobe(r, BACK_DIR, BACK_E, 0.025, rough);
-  c += lobe(r, TOP_DIR, TOP_E, 0.1, rough);
-  return c;
-}
 vec3 studioIrradiance(vec3 n) {
-  vec3 c = gradient(n, 1.0) * 0.9;
+  vec3 c = gradient(n, 1.0) * 0.9 * uEnvTint;
   c += KEY_E * max(dot(n, normalize(KEY_DIR)), 0.0) * 0.32;
   c += FILL_E * max(dot(n, normalize(FILL_DIR)), 0.0) * 0.32;
   c += BACK_E * max(dot(n, normalize(BACK_DIR)), 0.0) * 0.32;
@@ -78,11 +83,66 @@ vec2 envBrdf(float nv, float rough) {
   float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
   return vec2(-1.04, 1.04) * a004 + r.zw;
 }
+float ggx(float nh, float a) {
+  float a2 = a * a;
+  float d = nh * nh * (a2 - 1.0) + 1.0;
+  return a2 / (3.14159265 * d * d);
+}
+float smithVis(float nl, float nv, float a) {
+  float a2 = a * a;
+  float gv = nl * sqrt(nv * nv * (1.0 - a2) + a2);
+  float gl = nv * sqrt(nl * nl * (1.0 - a2) + a2);
+  return 0.5 / max(gv + gl, 1e-5);
+}
+vec3 lightGgx(vec3 n, vec3 v, vec3 dir, vec3 e, float w0, float rough, vec3 f0) {
+  vec3 l = normalize(dir);
+  float nl = dot(n, l);
+  if (nl <= 0.0) return vec3(0.0);
+  vec3 h = normalize(v + l);
+  float nh = max(dot(n, h), 0.0), nv = clamp(dot(n, v), 1e-3, 1.0), vh = max(dot(v, h), 0.0);
+  float a = sqrt(rough * rough * rough * rough + 0.5 * w0);
+  vec3 f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+  return e * ggx(nh, a) * smithVis(nl, nv, a) * f * nl;
+}
+vec3 studioGgx(vec3 n, vec3 v, float rough, vec3 f0) {
+  vec3 c = lightGgx(n, v, KEY_DIR, KEY_E, 0.02, rough, f0);
+  c += lightGgx(n, v, FILL_DIR, FILL_E, 0.035, rough, f0);
+  c += lightGgx(n, v, BACK_DIR, BACK_E, 0.025, rough, f0);
+  c += lightGgx(n, v, TOP_DIR, TOP_E, 0.1, rough, f0);
+  return c;
+}
+mat3 tangentFrame(vec3 n) {
+  if (uHasTangent == 1) {
+    vec3 t = vTangent.xyz - n * dot(n, vTangent.xyz);
+    float l = length(t);
+    if (l > 1e-8) { t /= l; return mat3(t, vTangent.w * cross(n, t), n); }
+  }
+  vec3 dp1 = dFdx(vWorld), dp2 = dFdy(vWorld);
+  vec2 duv1 = dFdx(vUv), duv2 = dFdy(vUv);
+  vec3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);
+  vec3 t = dp2perp * duv1.x + dp1perp * duv2.x;
+  vec3 b = dp2perp * duv1.y + dp1perp * duv2.y;
+  float m = max(dot(t, t), dot(b, b));
+  if (!(m > 1e-30)) return mat3(vec3(0.0), vec3(0.0), n);
+  float s = inversesqrt(m);
+  return mat3(t * s, b * s, n);
+}
 void main() {
   vec3 n = normalize(vNormal);
   vec3 v = normalize(uEye - vWorld);
   if (!gl_FrontFacing) n = -n;
   vec3 base = toLinear(uColor);
+  float metal = uMetal;
+  float roughIn = uRough;
+  if (uMode != 0 && uMaps == 1) {
+    vec2 st = vec2(vUv.x, 1.0 - vUv.y);
+    if (uTint == 0) base = texture(uBaseMap, st).rgb;
+    roughIn = texture(uRoughMap, st).r;
+    metal = texture(uMetalMap, st).r;
+    vec3 tn = texture(uNormalMap, st).xyz * 2.0 - 1.0;
+    vec3 bent = tangentFrame(n) * tn;
+    if (dot(bent, bent) > 1e-12) n = normalize(bent);
+  }
   vec3 col;
   if (uMode == 0) {
     vec3 key = normalize(-0.45 * uCamRight + 0.75 * uCamUp + 0.55 * uCamBack);
@@ -93,13 +153,13 @@ void main() {
     float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     col = base * (0.95 * k + 0.28 * f + mix(0.12, 0.3, hemi)) + vec3(0.05) * rim;
   } else {
-    float rough = clamp(uRough, 0.03, 1.0);
+    float rough = clamp(roughIn, 0.03, 1.0);
     float nv = clamp(dot(n, v), 1e-3, 1.0);
-    vec3 f0 = mix(vec3(0.04), base, uMetal);
+    vec3 f0 = mix(vec3(0.04), base, metal);
     vec2 ab = envBrdf(nv, rough);
     vec3 fresnel = f0 * ab.x + ab.y;
-    vec3 spec = studioSpecular(reflect(-v, n), rough) * fresnel;
-    vec3 diff = studioIrradiance(n) * base * (1.0 - uMetal) * (1.0 - fresnel);
+    vec3 spec = gradient(reflect(-v, n), rough) * uEnvTint * fresnel + studioGgx(n, v, rough, f0);
+    vec3 diff = studioIrradiance(n) * base * (1.0 - metal) * (1.0 - fresnel);
     col = diff + spec;
   }
   outColor = vec4(toDisplay(col), 1.0);

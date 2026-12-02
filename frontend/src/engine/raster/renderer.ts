@@ -3,6 +3,7 @@ import { maxSamples, Program, Target } from './gl';
 import {
   add, identity, invert, length, lookAt, multiply, normalize, normalMatrix, orthographic, perspective, scale, sub, transformPoint, type Mat4,
 } from './math';
+import { closePreview, MAP_NAMES, type MapName, type PreviewMaps, type PreviewValues } from './materials';
 import type { MeshData, RasterInstance } from './scene-data';
 import {
   BLUR_FS, FULLSCREEN_VS, GROUND_FS, GROUND_VS, ID_FS, LINE_FS, LINE_VS, MESH_VS, OUTLINE_FS, SHADOW_FS, SHADOW_VS, SURFACE_FS,
@@ -48,7 +49,24 @@ interface GpuMesh {
   vao: WebGLVertexArrayObject;
   buffers: WebGLBuffer[];
   count: number;
+  hasUv: boolean;
+  hasTangent: boolean;
   edges: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number } | null;
+}
+
+interface GpuMaterial {
+  revision: number;
+  size: number;
+  constant: boolean;
+  values: PreviewValues;
+  textures: Record<MapName, WebGLTexture> | null;
+}
+
+const MAP_UNIT: Record<MapName, number> = { base_color: 1, roughness: 2, metalness: 3, normal: 4 };
+const MAP_UNIFORM: Record<MapName, string> = { base_color: 'uBaseMap', roughness: 'uRoughMap', metalness: 'uMetalMap', normal: 'uNormalMap' };
+
+function srgbEncode(c: Vec3): Vec3 {
+  return c.map((x) => (x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055)) as Vec3;
 }
 
 interface LineSet { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number; color: [number, number, number, number] }
@@ -120,6 +138,9 @@ export class RasterRenderer {
   private selected = new Set<string>();
   private readonly meshes = new Map<string, GpuMesh>();
   private readonly meshData = new Map<string, MeshData>();
+  private readonly materials = new Map<string, GpuMaterial>();
+  private envTint: Vec3 = [1, 1, 1];
+  private anisotropy: { ext: EXT_texture_filter_anisotropic; max: number } | null = null;
   private lines: LineSet[] = [];
   private lineSource: { segments: Float32Array; color: [number, number, number, number] }[] = [];
   private programs: Record<'surface' | 'id' | 'line' | 'shadow' | 'blur' | 'ground' | 'outline', Program> | null = null;
@@ -135,6 +156,7 @@ export class RasterRenderer {
   private frame = 0;
   private lost = false;
   private readonly drawFns = new Set<() => void>();
+  private readonly restoreFns = new Set<() => void>();
 
   constructor(readonly canvas: HTMLCanvasElement) {
     let gl: WebGL2RenderingContext | null = null;
@@ -146,7 +168,7 @@ export class RasterRenderer {
     this.gl = gl;
     if (!gl) { this.error ||= 'WebGL2 is not available in this window'; return; }
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.programs = null; });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.init(); this.invalidate(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.init(); this.invalidate(); for (const fn of this.restoreFns) fn(); });
     this.init();
   }
 
@@ -158,6 +180,8 @@ export class RasterRenderer {
   }
 
   onDraw(fn: () => void): () => void { this.drawFns.add(fn); return () => { this.drawFns.delete(fn); }; }
+
+  onRestore(fn: () => void): () => void { this.restoreFns.add(fn); return () => { this.restoreFns.delete(fn); }; }
 
   private init(): void {
     const gl = this.gl;
@@ -193,6 +217,11 @@ export class RasterRenderer {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.emptyVao = gl.createVertexArray();
     gl.bindVertexArray(null);
+    const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    this.anisotropy = aniso ? { ext: aniso, max: Math.min(4, Number(gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1) } : null;
+    const sp = this.programs.surface.use();
+    for (const n of MAP_NAMES) sp.int(MAP_UNIFORM[n], MAP_UNIT[n]);
+    this.materials.clear();
     this.meshes.clear();
     for (const m of this.meshData.values()) this.upload(m);
     this.setLines(this.lineSource);
@@ -274,6 +303,51 @@ export class RasterRenderer {
       this.freeMesh(k);
       this.meshData.delete(k);
     }
+  }
+
+  hasMaterial(key: string, revision: number, size: number): boolean {
+    const m = this.materials.get(key);
+    return !!m && m.revision === revision && (m.constant || m.size === size);
+  }
+
+  setMaterial(maps: PreviewMaps): void {
+    const gl = this.gl;
+    if (!gl || !this.ready) { closePreview(maps); return; }
+    let textures: GpuMaterial['textures'] = null;
+    if (!maps.constant && maps.images) {
+      const made: Partial<Record<MapName, WebGLTexture>> = {};
+      for (const n of MAP_NAMES) {
+        const t = this.mapTexture(maps.images[n], n === 'base_color');
+        if (t) made[n] = t;
+      }
+      if (MAP_NAMES.every((n) => made[n])) textures = made as Record<MapName, WebGLTexture>;
+      else for (const t of Object.values(made)) gl.deleteTexture(t);
+    }
+    closePreview(maps);
+    const old = this.materials.get(maps.key);
+    this.materials.set(maps.key, { revision: maps.revision, size: maps.size, constant: maps.constant || !textures, values: maps.values, textures });
+    if (old) this.freeTextures(old);
+    if (this.mode === 'material') this.invalidate();
+  }
+
+  keepMaterials(keys: ReadonlySet<string>): void {
+    for (const [k, m] of [...this.materials]) {
+      if (keys.has(k)) continue;
+      this.freeTextures(m);
+      this.materials.delete(k);
+    }
+  }
+
+  get materialBytes(): number {
+    let n = 0;
+    for (const m of this.materials.values()) if (m.textures) n += Math.round(m.size * m.size * 4 * 4 * 4 / 3);
+    return n;
+  }
+
+  setEnvironmentTint(tint: Vec3): void {
+    if (tint.every((v, i) => v === this.envTint[i])) return;
+    this.envTint = [...tint];
+    if (this.mode === 'material') this.invalidate();
   }
 
   setLines(sets: { segments: Float32Array; color: [number, number, number, number] }[]): void {
@@ -406,6 +480,7 @@ export class RasterRenderer {
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
     for (const k of [...this.meshes.keys()]) this.freeMesh(k);
+    this.keepMaterials(new Set());
     this.setLines([]);
     this.scene?.release();
     this.ids?.release();
@@ -437,8 +512,46 @@ export class RasterRenderer {
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.indices, gl.STATIC_DRAW);
+    const buffers = [pos, nor, idx];
+    const extra = (location: number, values: Float32Array | null, width: number): boolean => {
+      const b = values ? gl.createBuffer() : null;
+      if (!values || !b) { gl.disableVertexAttribArray(location); return false; }
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, values, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(location);
+      gl.vertexAttribPointer(location, width, gl.FLOAT, false, 0, 0);
+      buffers.push(b);
+      return true;
+    };
+    const hasUv = extra(2, data.uv0, 2);
+    const hasTangent = hasUv && extra(3, data.tangents, 4);
     gl.bindVertexArray(null);
-    this.meshes.set(data.key, { data, vao, buffers: [pos, nor, idx], count: data.indices.length, edges: null });
+    this.meshes.set(data.key, { data, vao, buffers, count: data.indices.length, hasUv, hasTangent, edges: null });
+  }
+
+  private mapTexture(image: ImageBitmap, srgb: boolean): WebGLTexture | null {
+    const gl = this.gl as WebGL2RenderingContext;
+    const t = gl.createTexture();
+    if (!t) return null;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (this.anisotropy) gl.texParameterf(gl.TEXTURE_2D, this.anisotropy.ext.TEXTURE_MAX_ANISOTROPY_EXT, this.anisotropy.max);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return t;
+  }
+
+  private freeTextures(m: GpuMaterial): void {
+    const gl = this.gl;
+    if (!gl || !m.textures) return;
+    for (const n of MAP_NAMES) gl.deleteTexture(m.textures[n]);
+    m.textures = null;
   }
 
   private edgesOf(mesh: GpuMesh): GpuMesh['edges'] {
@@ -487,11 +600,28 @@ export class RasterRenderer {
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
     p.mat4('uViewProj', m.viewProj).vec3('uEye', m.eye).vec3('uCamRight', m.right).vec3('uCamUp', m.up).vec3('uCamBack', m.back);
-    p.int('uMode', this.mode === 'material' ? 1 : 0);
+    const material = this.mode === 'material';
+    p.int('uMode', material ? 1 : 0).vec3('uEnvTint', this.envTint);
+    let bound: GpuMaterial | null = null;
     for (const { inst, mesh, world } of this.visible()) {
-      const look = this.mode === 'material' ? inst.shade : null;
+      let look = material ? inst.shade : null;
+      const mat = material && inst.material ? this.materials.get(inst.material) ?? null : null;
+      if (mat && (mat.constant || !mesh.hasUv)) {
+        const v = mat.values;
+        look = { base: inst.tinted ? inst.color : srgbEncode(v.base), metalness: v.metalness, roughness: Math.max(0.02, v.roughness) };
+      }
+      const maps = mat && !mat.constant && mat.textures && mesh.hasUv ? mat : null;
       p.mat4('uModel', world).mat3('uNormalMat', normalMatrix(world));
       p.vec3('uColor', look ? look.base : inst.color).float('uMetal', look ? look.metalness : 0).float('uRough', look ? look.roughness : 0.5);
+      p.int('uMaps', maps ? 1 : 0).int('uHasTangent', maps && mesh.hasTangent ? 1 : 0).int('uTint', inst.tinted ? 1 : 0);
+      if (maps && maps !== bound && maps.textures) {
+        for (const n of MAP_NAMES) {
+          gl.activeTexture(gl.TEXTURE0 + MAP_UNIT[n]);
+          gl.bindTexture(gl.TEXTURE_2D, maps.textures[n]);
+        }
+        gl.activeTexture(gl.TEXTURE0);
+        bound = maps;
+      }
       gl.bindVertexArray(mesh.vao);
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
     }

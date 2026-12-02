@@ -206,13 +206,13 @@ def run_engine(name: str, args: dict):
         raise HTTPException(error.status, str(error)) from None
 
 
-def open_offer(offer: dict, mode: str) -> dict:
+def open_offer(offer: dict, mode: str, auto: bool = False) -> dict:
     args = {"path": offer["path"], "as": mode}
     if offer.get("item"):
         args["item"] = offer["item"]
     result = run_engine("handoff.open", args)
     events.publish("document.changed", source="handoff")
-    events.publish("handoff.opened", id=offer.get("id"), app=offer.get("app"), title=offer.get("title"), mode=mode)
+    events.publish("handoff.opened", id=offer.get("id"), app=offer.get("app"), app_name=offer.get("app_name"), title=offer.get("title"), mode=mode, auto=auto)
     return result
 
 
@@ -235,7 +235,7 @@ def _arrive(item: dict) -> None:
     offer = {**item, "id": secrets.token_urlsafe(9), "arrived": int(time.time() * 1000)}
     if choice == "allowed":
         try:
-            open_offer(offer, "add")
+            open_offer(offer, "add", auto=True)
         except HTTPException as error:
             offer["error"] = str(error.detail)
         else:

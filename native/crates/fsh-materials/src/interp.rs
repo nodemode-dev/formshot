@@ -223,6 +223,7 @@ fn read_input(ctx: &HitContext, which: u8, offset: u8, set: u32) -> V4 {
         input::GEOMETRIC_NORMAL => v4(ctx.ng, 0.0),
         input::NORMAL_OBJECT => v4(ctx.n_object, 0.0),
         input::UV => {
+            let set = if set >= ctx.uv_count { 0 } else { set };
             let uv = ctx.uv.get(set as usize).copied().unwrap_or(Vec2::ZERO);
             [uv.x + su, uv.y + sv, uv_footprint(ctx), 0.0]
         }

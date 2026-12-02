@@ -343,6 +343,28 @@ fn proc_wave(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32)
     return proc_grey(output, proc_lerp(0.5, y, proc_aa(fw * (1.0 + abs(distortion)))), 1u);
 }
 
+const PROC_FINE_ACROSS: f32 = 3.1;
+const PROC_FINE_ALONG: f32 = 0.6;
+
+fn proc_brushed(args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
+    let v = proc_arg(args, count, 0u);
+    let lines = abs(proc_num(proc_arg(args, count, 1u).x));
+    let length = max(abs(proc_num(proc_arg(args, count, 2u).x)), 1.0e-6);
+    let strength = proc_num(proc_arg(args, count, 3u).x);
+    let seed = proc_seed(proc_arg(args, count, 4u).x);
+    let w = proc_footprint(v);
+    let x = proc_coord(v.x);
+    let y = proc_coord(v.y);
+    let z = proc_coord(v.z);
+    let qa = vec3<f32>(proc_coord(x / length), proc_coord(y * lines), proc_coord(z * lines));
+    let a = proc_perlin(qa, seed) * proc_aa(max(w * lines, w / length));
+    let fine = lines * PROC_FINE_ACROSS;
+    let short = length * PROC_FINE_ALONG;
+    let qb = vec3<f32>(proc_coord(x / short), proc_coord(y * fine), proc_coord(z * fine));
+    let b = proc_perlin(qb, proc_octave_seed(seed, 1u)) * proc_aa(max(w * fine, w / short));
+    return vec4<f32>(clamp(0.5 + strength * (0.6 * a + 0.4 * b), 0.0, 1.0));
+}
+
 fn proc_gradient(output: u32, args: ptr<function, array<vec4<f32>, 12>>, count: u32) -> vec4<f32> {
     let v = proc_arg(args, count, 0u);
     let p = proc_position(v, 1.0);
@@ -391,6 +413,9 @@ fn procedural(kind: u32, output: u32, args: ptr<function, array<vec4<f32>, 12>>,
         }
         case 5u: {
             return proc_wave(output, args, count);
+        }
+        case 6u: {
+            return proc_brushed(args, count);
         }
         default: {
             return proc_neutral(kind, output, args, count);

@@ -14,6 +14,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("camera.wgsl", include_str!("shaders/camera.wgsl")),
     ("env.wgsl", include_str!("shaders/env.wgsl")),
     ("trace.wgsl", include_str!("shaders/trace.wgsl")),
+    ("traverse_hw.wgsl", include_str!("shaders/traverse_hw.wgsl")),
+    ("trace_hw.wgsl", include_str!("shaders/trace_hw.wgsl")),
     ("surface.wgsl", include_str!("shaders/surface.wgsl")),
     ("lights.wgsl", include_str!("shaders/lights.wgsl")),
     ("catcher.wgsl", include_str!("shaders/catcher.wgsl")),
@@ -34,6 +36,25 @@ pub fn source(name: &str) -> Option<&'static str> {
 /// Assembles `entry` from the embedded files.
 pub fn assemble(entry: &str) -> Result<String> {
     assemble_with(entry, &|n| source(n).map(str::to_owned))
+}
+
+/// The module every kernel includes for `trace_closest` and `trace_occluded` (software BVH traversal).
+pub const TRACE_MODULE: &str = "trace.wgsl";
+/// The module that replaces `TRACE_MODULE` in the hardware variant (ray queries, bind group 2).
+pub const TRACE_HW_MODULE: &str = "trace_hw.wgsl";
+
+/// The file name a lookup reads for `name` in the software (`hardware` false) or hardware kernel variant.
+pub fn variant_name(name: &str, hardware: bool) -> &str {
+    if hardware && name == TRACE_MODULE {
+        TRACE_HW_MODULE
+    } else {
+        name
+    }
+}
+
+/// Assembles `entry` from the embedded files as the software or the hardware traversal variant.
+pub fn assemble_variant(entry: &str, hardware: bool) -> Result<String> {
+    assemble_with(entry, &|n| source(variant_name(n, hardware)).map(str::to_owned))
 }
 
 /// Assembles `entry` with a caller's file lookup: `#include "name"` lines are replaced by that file once per module

@@ -55,7 +55,7 @@ pub fn source_member(bytes: &[u8], ext: &str) -> Option<String> {
     Some(format!("{SOURCES_PREFIX}{:016x}.{ext}", hash_bytes(bytes)))
 }
 
-fn check_source_member(name: &str, data: &[u8]) -> core::result::Result<(), String> {
+pub(crate) fn check_source_member(name: &str, data: &[u8]) -> core::result::Result<(), String> {
     let rest = name.strip_prefix(SOURCES_PREFIX).ok_or("is not under sources/")?;
     let (hash, ext) = rest.split_once('.').ok_or("has no extension")?;
     if sanitize_ext(ext).as_deref() != Some(ext) {

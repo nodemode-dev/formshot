@@ -223,7 +223,29 @@ fn load(engine: &Engine, input: &str, import: &Value) -> Result<Value, Failure> 
     }
     let mut args = import.clone();
     args["path"] = json!(input);
-    run(engine, "file.open", args)
+    if is_project(input) {
+        return run(engine, "file.open", args);
+    }
+    let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Untitled");
+    run(engine, "file.new", json!({"title": title}))?;
+    args["frame"] = json!(true);
+    let job = run(engine, "import.start", args)?["job"].clone();
+    let start = Instant::now();
+    let mut shown = String::new();
+    loop {
+        let s = run(engine, "import.status", json!({"job": job}))?;
+        match s["state"].as_str() {
+            Some("done") => return Ok(json!({"import": s["result"]})),
+            Some("running") => {}
+            _ => return Err(Failure::Run(format!("{input}: {}", s["error"]["message"].as_str().unwrap_or("the import stopped")))),
+        }
+        let stage = s["stage"].as_str().unwrap_or("").to_string();
+        if start.elapsed().as_secs_f64() > 1.0 && stage != shown {
+            eprintln!("formshot-engine: importing {input}: {stage}, {:.0}%", s["fraction"].as_f64().unwrap_or(0.0) * 100.0);
+            shown = stage;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 fn render(args: &[String]) -> Outcome {

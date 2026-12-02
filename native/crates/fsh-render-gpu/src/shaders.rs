@@ -6,6 +6,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("bindings_hw.wgsl", include_str!("shaders/bindings_hw.wgsl")),
     ("sampler.wgsl", include_str!("shaders/sampler.wgsl")),
     ("plumbing.wgsl", include_str!("shaders/plumbing.wgsl")),
+    ("traverse_sw.wgsl", include_str!("shaders/traverse_sw.wgsl")),
 ];
 
 /// Entry modules: each assembles into one compute shader with entry point `main`.

@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "paint/satin-grey",
+  "name": "Satin paint, grey",
+  "category": "Paint",
+  "type": "paint",
+  "params": {
+    "base_color": [0.21, 0.2153, 0.2286],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.4,
+    "specular_ior": 1.5,
+    "coat_weight": 1.0,
+    "coat_roughness": 0.25,
+    "coat_ior": 1.5,
+    "coat_color": [1.0, 1.0, 1.0]
+  },
+  "tags": ["paint", "satin", "coat", "grey", "opaque", "architectural"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "base_color authored as sRGB #7d8084. Satin (eggshell) paint: the binder film is micro-rough, coat roughness 0.25; coat_ior 1.5 authored, typical of acrylic and polyurethane clear binders (cured acrylic is about 1.49). specular_ior 1.5 of the pigment layer authored (binder-dominated).",
+    "authored": ["base_color", "specular_roughness", "specular_ior", "coat_roughness", "coat_ior", "coat_color"]
+  },
+  "licence": "Apache-2.0"
+}

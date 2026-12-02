@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "paint/matte-sage",
+  "name": "Matte paint, sage green",
+  "category": "Paint",
+  "type": "paint",
+  "params": {
+    "base_color": [0.3429, 0.3849, 0.2672],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.7,
+    "specular_ior": 1.5,
+    "coat_weight": 0.0
+  },
+  "tags": ["paint", "matte", "green", "opaque", "architectural"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "base_color authored as sRGB #9aa889. Flat (matte) paint: pigment-rich surface with no binder film on top, specular roughness 0.7 and a rough diffuse lobe; coat off. specular_ior 1.5 of the pigment layer authored (binder-dominated).",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -11,7 +11,7 @@ Own `frontend/` outside the viewport. The viewport itself (raster modes, picking
 
 ## Preconditions
 
-State at 0.2.0: the frame, Home, the workspace, menus, Preferences and the dock build and type-check; the workspace ran in headless Chrome against a stand-in engine. Planned: the WebGPU viewport with solid, wireframe and material preview modes (0.4.0), the material library contents (0.5.0 to 0.6.0). Since then the viewport's modes landed (raster in WebGL2, the WebGPU engine optional and falling back to streamed frames), Preferences > Rendering gained the device block, Viewport quality and Adaptive sampling, and the `gpuview` i18n namespace was added beside `workspace`.
+State at 0.2.0: the frame, Home, the workspace, menus, Preferences and the dock build and type-check; the workspace ran in headless Chrome against a stand-in engine. Planned: the WebGPU viewport with solid, wireframe and material preview modes (0.4.0), the material library contents (0.5.0 to 0.6.0). Since then the viewport's modes landed (raster in WebGL2, the WebGPU engine optional and falling back to streamed frames), Preferences > Rendering gained the device block, Viewport quality and Adaptive sampling, and the `gpuview` i18n namespace was added beside `workspace`. Then came the modules `import` (`src/ui/import/`: the import sheet, uploads, drops, launch opens), `handoff` and `cad` (entries in `src/modules.ts`), the Material inspector page (`src/ui/pages/material.ts` over `src/ui/material/`), the graph editor window (`src/ui/graph/`), the virtual-grid library panel (`src/ui/library/`), and the namespaces `import`, `handoff`, `cad`, `material`, `graph` and `library` (with English placeholders until translated; `labels` is reserved by the stub `src/ui/labels/index.ts`).
 
 ## Procedure
 
@@ -23,6 +23,9 @@ State at 0.2.0: the frame, Home, the workspace, menus, Preferences and the dock 
 6. Icons are inline currentColor SVG in `src/shell/icons.ts`; no icon library.
 7. A new string goes into the module's `src/i18n/modules/<namespace>/strings.json` and every language table, then `./formshot i18n check`.
 8. Engine calls go through `src/engine/client.ts`; it never touches the DOM. Controls whose command is missing are disabled with the reason as tooltip.
+9. A command id another module already registered (the workspace's `file.import`) is taken over in place through `getCommand(id)`, never registered twice (the registry throws). Home owns the `library.*` window ids, so the material library's are `preset.*`.
+10. Edits that drag send live commands at most once per frame and close with `history.barrier` or a `history.begin_group`/`end_group` pair, so a drag is one undo step. Overlays (sheets, prompts, the graph window, drag hints) live in `#overlay-root` with a `--z-*` token and reserve their full size before the first paint; long lists are virtual (a fixed node pool rebound in place).
+11. No engine command returns one material's JSON or node metadata yet: the Material page, the graph editor and the CAD module read the project snapshot (`GET /api/engine/snapshot`, stored ZIP members) and prefer `material.get` when the catalogue lists it.
 
 ## Gate
 

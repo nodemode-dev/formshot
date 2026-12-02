@@ -11,7 +11,7 @@ Own `backend/`. The service never opens a `.fshot` itself and never fakes an eng
 
 ## Preconditions
 
-State at 0.2.0: the service ran here with its health, window key, projects, terminals, consent and MCP routes, and against a stand-in engine for the bridge. Not run: the `fsh_py` binding transport, Windows, macOS and the frozen build. Since then: `GET /api/engine/mesh/{key}` (FSHM v1 binary) and `GET /api/engine/snapshot` (`.fshot` bytes with `X-Formshot-Content-Revision`) serve the viewport, the engine keeps its crash journal in `<data>/sessions`, and stored Rendering preferences are re-sent at each engine session start; all ran against the release engine.
+State at 0.2.0: the service ran here with its health, window key, projects, terminals, consent and MCP routes, and against a stand-in engine for the bridge. Not run: the `fsh_py` binding transport, Windows, macOS and the frozen build. Since then: `GET /api/engine/mesh/{key}` (FSHM v1 binary) and `GET /api/engine/snapshot` (`.fshot` bytes with `X-Formshot-Content-Revision`) serve the viewport, the engine keeps its crash journal in `<data>/sessions`, and stored Rendering preferences are re-sent at each engine session start; all ran against the release engine. Then came `app/routers/imports.py` (model uploads to `<projects>/.imports/<id>/` with its own streaming multipart parser, folder scan, the 24-hour sweep in the router's lifespan), `cad.py` (the CAD worker's status and its download checked against a record pinned by SHA-256, with a CLI `main()` behind `./formshot cad`), `handoff.py` (the watcher of the GoF and FormSurface folders, held offers, per-app choices in `<data>/handoff.json`), `textures.py` (slot image uploads, reusing the import parser) and `library.py` (thumbnails served from the engine's cache, polling the engine instead of holding its lock), and optional uv0 and tangent sections in the mesh block (flags in the version word's high half).
 
 ## Procedure
 
@@ -21,6 +21,8 @@ State at 0.2.0: the service ran here with its health, window key, projects, term
 4. Engine errors map as the bridge does: refused 422, crashed 502, not built 503, timeout 504, each with a sentence. Never answer with made-up data.
 5. Settings and environment names: `FORMSHOT_<KEY>` first, then `FSH_<KEY>`.
 6. Requirements are pinned; a new package gets a row in `NOTICE.md` and is checked by `./formshot notices --check`.
+6a. Uploads go through the shared streaming parser in `routers/imports.py` (`receive`, `clean_name`); python-multipart is not a dependency. Anything another program can send (hand-offs) is held for the person's answer in the window, as outside agents are. The engine never touches the network: downloads (the CAD worker) happen here, hash-checked, and reach the engine as files.
+6b. Never hold the engine lock for a long engine job: queue it and poll, as the thumbnail route does.
 7. Byte routes (meshes, snapshots, frames) answer `application/octet-stream` or the image type with `Cache-Control: no-store`, take the window key or a one-use ticket, and check what the engine sent (magic numbers, base64) before answering.
 
 ## Gate

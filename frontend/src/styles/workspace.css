@@ -3,8 +3,12 @@
 .fsh-ws-vp.can-navigate .fsh-ws-vp-stage { cursor: grab; }
 .fsh-ws-vp.is-navigating .fsh-ws-vp-stage { cursor: grabbing; }
 .fsh-ws-vp-frame { position: relative; width: var(--fsh-ws-frame-w, 0px); height: var(--fsh-ws-frame-h, 0px); background: var(--surface-0); box-shadow: 0 0 0 1px var(--line-0); }
-.fsh-ws-vp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; pointer-events: none; image-rendering: auto; }
-.fsh-ws-vp-frame.has-frame .fsh-ws-vp-img { visibility: visible; }
+.fsh-ws-vp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fsh-ws-vp-canvas.is-engine { visibility: hidden; }
+.fsh-ws-vp-frame.has-frame .fsh-ws-vp-canvas.is-engine { visibility: visible; }
+.fsh-ws-vp:not([data-mode="rendered"]) .fsh-ws-vp-canvas.is-engine, .fsh-ws-vp:not([data-mode="rendered"]) .fsh-ws-vp-canvas.is-gpu { visibility: hidden; }
+.fsh-ws-vp-box { position: absolute; left: var(--fsh-ws-box-x, 0px); top: var(--fsh-ws-box-y, 0px); width: var(--fsh-ws-box-w, 0px); height: var(--fsh-ws-box-h, 0px); border: 1px solid var(--accent-color); background: var(--accent-wash); pointer-events: none; }
+.fsh-ws-vp-box[hidden] { display: none; }
 .fsh-ws-vp-note { position: absolute; left: 50%; top: 50%; width: min(360px, calc(100% - var(--space-8))); transform: translate(-50%, -50%); padding: var(--space-3) var(--space-4); text-align: center; border-radius: var(--radius-lg); background: var(--glass-bg); border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); pointer-events: auto; cursor: default; }
 .fsh-ws-vp-note[hidden] { display: none; }
 .fsh-ws-vp-note-title { margin: 0; color: var(--text-primary); font-size: var(--fs-13); font-weight: var(--fw-medium); }
@@ -37,6 +41,8 @@
 .fsh-ws-menu-item:hover:not(:disabled), .fsh-ws-menu-item:focus-visible { background: var(--bg-hover); outline: none; }
 .fsh-ws-menu-item:disabled { color: var(--text-faint); cursor: default; }
 .fsh-ws-menu-check { display: inline-grid; place-items: center; color: var(--accent-color); }
+.fsh-ws-menu-item[aria-checked="false"] .fsh-ws-menu-check { visibility: hidden; }
+.fsh-ws-menu-note:empty { display: none; }
 .fsh-ws-menu-text { display: flex; flex-direction: column; min-width: 0; }
 .fsh-ws-menu-note { color: var(--text-faint); font-size: var(--fs-10); }
 

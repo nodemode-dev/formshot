@@ -41,14 +41,15 @@ pub use traversal::{AccelReport, GpuStats, Traversal, TraversalMode, TraversalRe
 /// Plan phases still ahead of the GPU engine.
 pub const ARRIVES_IN: &str = "P3 GPU tracer";
 
-/// What the GPU engine does not do yet, each with the plan phase it arrives in.
+/// What the GPU engine does not do yet or has not been shown to do, each with the plan phase it belongs to.
 pub fn refusals() -> Vec<&'static str> {
     vec![
-        "no GPU integrator yet: the plumbing kernel runs in its place (P3 GPU tracer)",
-        "no bytecode material interpreter (P3 GPU tracer)",
-        "no hardware ray-query traversal or acceleration-structure build (P3 GPU tracer)",
-        "no agreement check against the CPU specification engine (P3 GPU tracer)",
-        "no WebAssembly and WebGPU viewport, no solid, wireframe or material-preview modes (P4 Live viewport)",
+        "no bytecode material interpreter: materials are parameter records (P3 GPU tracer)",
+        "hardware ray-query traversal has run only on a software Vulkan implementation, never on ray-tracing hardware; \
+         the software BVH traversal is the fallback everywhere (P3 GPU tracer)",
+        "no ray queries in WebAssembly: WebGPU offers none, so the browser engine always uses the software traversal \
+         (P4 Live viewport)",
+        "the megakernel has not run in a browser here: software WebGPU runs out of memory compiling it (P4 Live viewport)",
         "no GPU node-graph materials (P7 Materials)",
         "no GPU denoiser (P12 Denoise)",
         "no GPU nested media, subsurface, volumes or spectral mode (P15 Advanced transport)",

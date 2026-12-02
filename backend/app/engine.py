@@ -4,6 +4,7 @@ import itertools
 import json
 import os
 import queue
+import struct
 import subprocess
 import sys
 import threading
@@ -16,6 +17,8 @@ NOT_BUILT = ("The FormShot engine is not built: neither the fsh_py module nor th
              "Build it with cargo build -p fsh-cli in native/, or set FORMSHOT_ENGINE to the program's path.")
 PNG = b"\x89PNG\r\n\x1a\n"
 FRAME_KEYS = ("png_base64", "png", "image")
+MESH_MAGIC = b"FSHM"
+MESH_VERSION = 1
 TAIL = 20
 
 
@@ -288,6 +291,21 @@ def frame_bytes(value) -> bytes | None:
                 if found is not None:
                     return found
     return None
+
+
+def mesh_bytes(value) -> bytes:
+    if not isinstance(value, dict):
+        raise EngineError("The engine answered scene.mesh_data without a mesh", 502)
+    try:
+        positions = base64.b64decode(value.get("positions_b64") or "", validate=True)
+        normals = base64.b64decode(value.get("normals_b64") or "", validate=True)
+        indices = base64.b64decode(value.get("indices_b64") or "", validate=True)
+    except (binascii.Error, ValueError, TypeError):
+        raise EngineError("The engine answered scene.mesh_data with arrays that are not base64", 502) from None
+    vertices, count = len(positions) // 12, len(indices) // 4
+    if len(positions) % 12 or len(normals) != len(positions) or len(indices) % 4:
+        raise EngineError("The engine answered scene.mesh_data with arrays of mismatched sizes", 502)
+    return MESH_MAGIC + struct.pack("<III", MESH_VERSION, vertices, count) + positions + normals + indices
 
 
 engine = Engine()

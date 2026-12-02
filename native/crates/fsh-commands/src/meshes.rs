@@ -24,7 +24,8 @@ fn material_print(doc: &Document, m: &fsh_scene::Material) -> u64 {
         if let Some(t) = doc.textures().get(&k) {
             text.push('\n');
             text.push_str(&t.path);
-            if let Ok(meta) = std::fs::metadata(&t.path) {
+            let path = std::path::Path::new(&t.path);
+            if let Some(meta) = path.is_absolute().then(|| std::fs::metadata(path).ok()).flatten() {
                 let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
                 text.push_str(&format!(" {} {modified}", meta.len()));
             }

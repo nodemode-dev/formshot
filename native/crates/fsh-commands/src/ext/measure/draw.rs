@@ -80,7 +80,7 @@ impl Canvas<'_> {
         let pad = 2.0 * k as f32;
         let left = (cx - tw * 0.5).round();
         let top = (cy - th * 0.5).round();
-        self.fill(left - pad, top - pad, left + tw + pad, top + th + pad + (2 * k) as f32, plate, 0.62);
+        self.fill(left - pad, top - pad, left + tw + pad, top + th + pad + (2 * k) as f32, plate, 0.88);
         for (i, ch) in text.chars().enumerate() {
             let rows = font::rows(ch);
             let gx = left as i64 + (i * font::ADVANCE * k) as i64;

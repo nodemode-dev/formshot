@@ -278,10 +278,8 @@ pub(crate) fn draw_into(token: Option<&str>, snapshot: &RenderSnapshot, radiance
     let ink = Rgb { r: white_level, g: white_level, b: white_level };
     let dark = Rgb { r: 0.0, g: 0.0, b: 0.0 };
     let mut canvas = draw::Canvas { width: width as usize, height: height as usize, radiance, alpha };
-    let stroke = |c: &mut draw::Canvas, a: (f32, f32), b: (f32, f32)| {
-        c.line(a.0, a.1, b.0, b.1, 3.6 * s, dark);
-        c.line(a.0, a.1, b.0, b.1, 1.6 * s, ink);
-    };
+    let (heavy, light) = (1.6 * s, 1.0 * s);
+    let mut segs: Vec<((f32, f32), (f32, f32), f32)> = Vec::new();
     let mut labels: Vec<(String, f32, f32)> = Vec::new();
     for it in shapes["items"].as_array().into_iter().flatten() {
         let pts: Vec<Vec3> = it["points"].as_array().into_iter().flatten().filter_map(point).collect();
@@ -293,9 +291,9 @@ pub(crate) fn draw_into(token: Option<&str>, snapshot: &RenderSnapshot, radiance
                 let (dx, dy) = (b.0 - a.0, b.1 - a.1);
                 let len = (dx * dx + dy * dy).sqrt().max(1.0e-3);
                 let (nx, ny) = (-dy / len * 7.0 * s, dx / len * 7.0 * s);
-                stroke(&mut canvas, (a.0, a.1), (b.0, b.1));
+                segs.push(((a.0, a.1), (b.0, b.1), heavy));
                 for e in [a, b] {
-                    stroke(&mut canvas, (e.0 - nx, e.1 - ny), (e.0 + nx, e.1 + ny));
+                    segs.push(((e.0 - nx, e.1 - ny), (e.0 + nx, e.1 + ny), heavy));
                 }
                 if let Some(t) = texts.first() {
                     labels.push((t.clone(), (a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5));
@@ -303,8 +301,8 @@ pub(crate) fn draw_into(token: Option<&str>, snapshot: &RenderSnapshot, radiance
             }
             Some("angle") => {
                 let (Some(Some(v)), Some(Some(a)), Some(Some(b))) = (proj.first(), proj.get(1), proj.get(2)) else { continue };
-                stroke(&mut canvas, (v.0, v.1), (a.0, a.1));
-                stroke(&mut canvas, (v.0, v.1), (b.0, b.1));
+                segs.push(((v.0, v.1), (a.0, a.1), heavy));
+                segs.push(((v.0, v.1), (b.0, b.1), heavy));
                 let la = ((a.0 - v.0).hypot(a.1 - v.1)).max(1.0e-3);
                 let lb = ((b.0 - v.0).hypot(b.1 - v.1)).max(1.0e-3);
                 let r = (0.3 * la.min(lb)).clamp(10.0 * s, 64.0 * s);
@@ -320,7 +318,7 @@ pub(crate) fn draw_into(token: Option<&str>, snapshot: &RenderSnapshot, radiance
                 let at = |t: f32| (v.0 + r * t.cos(), v.1 + r * t.sin());
                 for i in 0..steps {
                     let (p0, p1) = (t0 + (t1 - t0) * i as f32 / steps as f32, t0 + (t1 - t0) * (i + 1) as f32 / steps as f32);
-                    stroke(&mut canvas, at(p0), at(p1));
+                    segs.push((at(p0), at(p1), heavy));
                 }
                 if let Some(t) = texts.first() {
                     let mid = 0.5 * (t0 + t1);
@@ -333,7 +331,7 @@ pub(crate) fn draw_into(token: Option<&str>, snapshot: &RenderSnapshot, radiance
                     let mut best: Option<(f32, (f32, f32))> = None;
                     for c in (0..8).filter(|c| c & (1 << axis) == 0) {
                         let (Some(p), Some(q)) = (proj[c], proj[c | (1 << axis)]) else { continue };
-                        c_line(&mut canvas, p, q, s, ink, dark);
+                        segs.push(((p.0, p.1), (q.0, q.1), light));
                         let depth = p.2 + q.2;
                         if best.is_none_or(|(d, _)| depth < d) {
                             best = Some((depth, ((p.0 + q.0) * 0.5, (p.1 + q.1) * 0.5)));
@@ -347,14 +345,25 @@ pub(crate) fn draw_into(token: Option<&str>, snapshot: &RenderSnapshot, radiance
             _ => {}
         }
     }
-    for (t, x, y) in labels {
+    for (a, b, wd) in &segs {
+        canvas.line(a.0, a.1, b.0, b.1, wd + 2.8 * s, dark);
+    }
+    for (a, b, wd) in &segs {
+        canvas.line(a.0, a.1, b.0, b.1, *wd, ink);
+    }
+    let mut placed: Vec<(f32, f32, f32, f32)> = Vec::new();
+    for (t, x, mut y) in labels {
+        let (hw, hh) = (0.5 * (font::text_width(&t) * k) as f32 + 3.0 * k as f32, 6.5 * k as f32);
+        for _ in 0..6 {
+            let hit = placed.iter().find(|r| (x - r.0).abs() < hw + r.2 && (y - r.1).abs() < hh + r.3);
+            match hit {
+                Some(r) => y = r.1 + r.3 + hh + k as f32,
+                None => break,
+            }
+        }
+        placed.push((x, y, hw, hh));
         canvas.label(&t, x, y, k, ink, dark);
     }
-}
-
-fn c_line(c: &mut draw::Canvas, p: (f32, f32, f32), q: (f32, f32, f32), s: f32, ink: Rgb, dark: Rgb) {
-    c.line(p.0, p.1, q.0, q.1, 2.6 * s, dark);
-    c.line(p.0, p.1, q.0, q.1, 1.0 * s, ink);
 }
 
 pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {

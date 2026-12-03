@@ -357,11 +357,11 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             }
         }
         var ls = no_light();
-        if choice.kind != CHOICE_NONE {
+        if choice.kind == CHOICE_ENV && env_extras_on() {
+            let es = env_sample_from(p, lu);
+            ls = LightSample(es.wi, es.pdf, es.radiance, false, vec3<f32>(0.0), false, true, es.valid);
+        } else if choice.kind != CHOICE_NONE {
             ls = sample_light(choice, p, lu);
-            if choice.kind == CHOICE_ENV && ls.valid && env_extras_on() {
-                ls.radiance = env_radiance(p, ls.wi);
-            }
         }
 
         var shadow_rays: array<TraceRay, 2>;
@@ -379,13 +379,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var lit = 0.0;
         if catcher {
             if !env_is_black() {
-                let es = env_sample(sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT)));
+                let es = env_sample_from(p, sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT)));
                 if es.valid && es.wi.y > 0.0 && es.pdf > 0.0 {
-                    var er = es.radiance;
-                    if env_extras_on() {
-                        er = env_radiance(p, es.wi);
-                    }
-                    let c = luminance(er) * es.wi.y / es.pdf;
+                    let c = luminance(es.radiance) * es.wi.y / es.pdf;
                     if finite_f32(c) && c > 0.0 {
                         total += c;
                         shadow_rays[shadows] = ray_spawn(p, UP, es.wi);

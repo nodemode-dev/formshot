@@ -117,6 +117,14 @@ fn env_pdf(d: vec3<f32>) -> f32 {
 }
 
 fn env_sample(u: vec2<f32>) -> EnvSample {
+    var out = env_sample_direction(u);
+    if out.valid {
+        out.radiance = env_eval(out.wi);
+    }
+    return out;
+}
+
+fn env_sample_direction(u: vec2<f32>) -> EnvSample {
     var out = EnvSample(vec3<f32>(0.0), 0.0, vec3<f32>(0.0), false);
     if env_is_black() {
         return out;
@@ -137,7 +145,6 @@ fn env_sample(u: vec2<f32>) -> EnvSample {
     }
     out.pdf = f / frame.env_total / (2.0 * PI * PI * st);
     out.wi = normalize_or(env_to_world(local), vec3<f32>(0.0));
-    out.radiance = env_eval(out.wi);
     out.valid = true;
     return out;
 }

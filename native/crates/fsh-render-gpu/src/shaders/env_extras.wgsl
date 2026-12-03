@@ -85,6 +85,17 @@ fn env_radiance(o: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
     return base + pins_radiance(d, false);
 }
 
+fn env_sample_from(p: vec3<f32>, u: vec2<f32>) -> EnvSample {
+    if !env_extras_on() {
+        return env_sample(u);
+    }
+    var es = env_sample_direction(u);
+    if es.valid {
+        es.radiance = env_radiance(p, es.wi);
+    }
+    return es;
+}
+
 fn backplate_position(fit: u32, fx: f32, fy: f32, film_w: f32, film_h: f32, iw: f32, ih: f32) -> vec3<f32> {
     if !(iw > 0.0 && ih > 0.0 && film_w > 0.0 && film_h > 0.0) {
         return vec3<f32>(0.0);

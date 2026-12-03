@@ -1,4 +1,5 @@
 use super::colour::{cat, inverse, matrices, mul, to_f32, M3f, AP1, BRADFORD};
+use super::fastmath as fast;
 use fsh_core::color::{planckian_xy, ACESCG_LUMINANCE};
 use fsh_scene::ImageStyle;
 
@@ -62,18 +63,19 @@ pub fn white_balance_matrix(kelvin: f32, tint: f32) -> M3f {
 }
 
 #[inline]
-fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
-    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+fn smoothstep(e0: f32, inv_width: f32, x: f32) -> f32 {
+    let t = ((x - e0) * inv_width).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
 /// The four tone masks at `ev` stops from mid grey: blacks, shadows, highlights, whites (with the midtones they
-/// sum to one).
+/// sum to one). Smoothsteps over -8..-4, -2.5..0, 0..2.5 and 3..7 stops.
+#[inline]
 pub fn tone_masks(ev: f32) -> [f32; 4] {
-    let bs = smoothstep(-8.0, -4.0, ev);
-    let sm = smoothstep(-2.5, 0.0, ev);
-    let mh = smoothstep(0.0, 2.5, ev);
-    let hw = smoothstep(3.0, 7.0, ev);
+    let bs = smoothstep(-8.0, 0.25, ev);
+    let sm = smoothstep(-2.5, 0.4, ev);
+    let mh = smoothstep(0.0, 0.4, ev);
+    let hw = smoothstep(3.0, 0.25, ev);
     [1.0 - bs, bs - sm, mh - hw, hw]
 }
 
@@ -104,20 +106,25 @@ impl Grade {
         }
         if let Some(a) = &self.tones {
             let y = lum(c);
-            let ev = if y > 0.0 { (y / MID_GREY).log2() } else { f32::NEG_INFINITY };
+            let ev = if y > 1.0e-30 { fast::log2_normal(y * (1.0 / MID_GREY)) } else { -100.0 };
             let m = tone_masks(ev);
             let g = a[0] * m[0] + a[1] * m[1] + a[2] * m[2] + a[3] * m[3];
-            if g != 0.0 {
-                let k = g.exp2();
-                c = c.map(|v| v * k);
-            }
+            let k = fast::exp2_in_range(g);
+            c = c.map(|v| v * k);
         }
         if let Some(s) = self.saturation {
             let y = lum(c);
             c = c.map(|v| y + s * (v - y));
         }
         if let Some(g) = self.contrast {
-            c = c.map(|v| if v > 0.0 { MID_GREY * (v / MID_GREY).powf(g) } else { 0.0 });
+            c = c.map(|v| {
+                let e = (g * fast::log2_normal(v.max(1.0e-30) * (1.0 / MID_GREY))).clamp(-126.0, 127.0);
+                if v > 0.0 {
+                    MID_GREY * fast::exp2_in_range(e)
+                } else {
+                    0.0
+                }
+            });
         }
         c
     }

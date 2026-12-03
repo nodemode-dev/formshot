@@ -3,6 +3,7 @@
 #include "sampler.wgsl"
 #include "camera.wgsl"
 #include "lights.wgsl"
+#include "env_extras.wgsl"
 #include "catcher.wgsl"
 #include "features.wgsl"
 
@@ -45,14 +46,20 @@ fn cone_widening(flags: u32, m: BsdfInputs) -> f32 {
     return 2.0 * r * r;
 }
 
-fn background(d: vec3<f32>, from_camera: bool) -> vec3<f32> {
+fn background(o: vec3<f32>, d: vec3<f32>, from_camera: bool, f: vec2<f32>) -> vec4<f32> {
+    if from_camera && frame.background != BG_TRANSPARENT {
+        let plate = backplate_at(f);
+        if plate.w > 0.0 {
+            return plate;
+        }
+    }
     if frame.background == BG_COLOUR {
-        return frame.background_colour;
+        return vec4<f32>(frame.background_colour, 0.0);
     }
     if frame.background == BG_TRANSPARENT && from_camera {
-        return vec3<f32>(0.0);
+        return vec4<f32>(0.0);
     }
-    return env_eval(d);
+    return vec4<f32>(seen_environment(o, d, from_camera && frame.background != BG_TRANSPARENT), 0.0);
 }
 
 fn add_light(l: ptr<function, vec3<f32>>, c0: vec3<f32>, direct: bool, rr_scale: f32) {
@@ -133,6 +140,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         lens = sampler_2d(sp, DIM_LENS);
     }
     var ray = camera_ray(fx, fy, lens);
+    let film_pos = vec2<f32>(fx / frame.film_w, fy / frame.film_h);
     var out = SampleOut(vec3<f32>(0.0), 0.0, vec3<f32>(0.0), 0.0, vec3<f32>(0.0), false, NONE);
     if ray.tmax < 0.0 {
         return out;
@@ -223,10 +231,17 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         let catcher = !is_inf_pos(t_ground);
         if !catcher && !hit_geo {
             if camera_chain {
-                add_light(&l, tp * background(normalize_or(ray.dir, vec3<f32>(0.0)), vertex == 0u), true, rr_scale);
-            } else if !env_is_black() {
+                let bg = background(ray.origin, normalize_or(ray.dir, vec3<f32>(0.0)), vertex == 0u, film_pos);
+                if bg.w > 0.0 && first {
+                    out.alpha = 1.0;
+                }
+                add_light(&l, tp * bg.xyz, true, rr_scale);
+            } else if !env_is_black() || env_extras_on() {
                 let d = normalize_or(ray.dir, vec3<f32>(0.0));
-                let le = env_eval(d);
+                var le = env_eval(d);
+                if env_extras_on() {
+                    le = env_radiance(ray.origin, d);
+                }
                 var w = 1.0;
                 if !prev_delta {
                     w = power_heuristic(1.0, prev_pdf, 1.0, frame.env_prob * env_pdf(d));
@@ -252,7 +267,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
-            b = background(dir, vertex == 0u);
+            b = background(ray.origin, dir, vertex == 0u, film_pos).xyz;
             m = bsdf_inputs(frame.ground_material);
             if first {
                 out.albedo = vec3<f32>(1.0);
@@ -344,6 +359,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var ls = no_light();
         if choice.kind != CHOICE_NONE {
             ls = sample_light(choice, p, lu);
+            if choice.kind == CHOICE_ENV && ls.valid && env_extras_on() {
+                ls.radiance = env_radiance(p, ls.wi);
+            }
         }
 
         var shadow_rays: array<TraceRay, 2>;
@@ -363,7 +381,11 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             if !env_is_black() {
                 let es = env_sample(sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT)));
                 if es.valid && es.wi.y > 0.0 && es.pdf > 0.0 {
-                    let c = luminance(es.radiance) * es.wi.y / es.pdf;
+                    var er = es.radiance;
+                    if env_extras_on() {
+                        er = env_radiance(p, es.wi);
+                    }
+                    let c = luminance(er) * es.wi.y / es.pdf;
                     if finite_f32(c) && c > 0.0 {
                         total += c;
                         shadow_rays[shadows] = ray_spawn(p, UP, es.wi);

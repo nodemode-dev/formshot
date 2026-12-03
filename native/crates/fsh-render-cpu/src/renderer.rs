@@ -8,7 +8,7 @@ use rayon::prelude::*;
 
 use crate::camera::CameraModel;
 use crate::clock::{default_clock, Clock};
-use crate::denoise::{denoise_alpha, denoise_options, denoise_with};
+use crate::denoise::{denoise_alpha, denoise_options};
 use fsh_denoise::DenoiseOptions;
 use crate::develop::{develop, upscale, Image, Upscale};
 use crate::env::{EnvImage, EnvMap};
@@ -852,11 +852,11 @@ impl Renderer {
         self.film.means()
     }
 
-    /// Denoised copy of the mean radiance (ACEScg) at film size; the framebuffer is not touched.
-    pub fn denoised(&self, strength: f32) -> Vec<Rgb> {
+    /// Denoised copy of the mean radiance (ACEScg) at film size with `options`; the framebuffer is not touched.
+    pub fn denoised(&self, options: &DenoiseOptions) -> Vec<Rgb> {
         let means = self.film.means();
         let (w, h) = self.film_size();
-        self.exec.run(|par| denoise_with(&means, w, h, strength, par))
+        self.exec.run(|par| denoise_options(&means, w, h, options, par))
     }
 
     /// Develops the current accumulation at the output size with the display style, optionally denoised with

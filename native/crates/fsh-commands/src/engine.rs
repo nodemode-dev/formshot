@@ -490,10 +490,20 @@ impl Engine {
         }
         let (tables, w) = crate::ext::lighting::ies_tables(st, snap);
         warnings.extend(w);
-        if let Some(r) = held.renderer() {
-            r.set_ies(tables);
+        if held.set_ies(tables) {
             st.renderer_ies = Some(paths);
         }
+    }
+
+    fn request_ies(st: &mut State, snap: &RenderSnapshot, warnings: &mut Vec<String>) -> Option<Vec<Arc<fsh_scene::lighting::IesTable>>> {
+        let paths: Vec<String> = snap.lighting.ies.iter().map(|p| p.path.clone()).collect();
+        if st.renderer_ies.as_ref() == Some(&paths) {
+            return None;
+        }
+        let (tables, w) = crate::ext::lighting::ies_tables(st, snap);
+        warnings.extend(w);
+        st.renderer_ies = Some(paths);
+        Some(tables)
     }
 
     fn sync_env(st: &mut State, held: &mut Held, warnings: &mut Vec<String>) {
@@ -516,7 +526,8 @@ impl Engine {
         let (key, env) = Self::build_env(st, warnings);
         let textures = crate::textures::for_snapshot(st, &snap, warnings);
         st.renderer_ies = None;
-        self.render.request(Build::new(&st.device, snap, env, key).with_textures(textures));
+        let ies = Self::request_ies(st, &snap, warnings).unwrap_or_default();
+        self.render.request(Build::new(&st.device, snap, env, key).with_textures(textures).with_ies(ies));
     }
 
     fn update_request(&self, st: &mut State, warnings: &mut Vec<String>) -> bool {
@@ -526,6 +537,9 @@ impl Engine {
         if pending {
             let textures = crate::textures::for_snapshot(st, &snap, warnings);
             self.render.update_request_textures(textures);
+            if let Some(ies) = Self::request_ies(st, &snap, warnings) {
+                self.render.update_request_ies(ies);
+            }
         }
         pending
     }
@@ -641,6 +655,7 @@ impl Engine {
             let snap = Self::view_snapshot(st);
             let mut held = self.render.hold();
             Self::sync_env(st, &mut held, &mut w);
+            Self::sync_ies(st, &mut held, &snap, &mut w);
             if let Some(r) = held.renderer() {
                 if r.set_snapshot(snap).is_err() {
                     held.set(None);

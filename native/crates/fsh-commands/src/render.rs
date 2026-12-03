@@ -3,6 +3,7 @@ use crate::device::{self, Failed, PreviewRenderer};
 use crate::error::{EngineError, Result};
 use fsh_render_cpu::{EnvImage, Image};
 use fsh_scene::fsh_materials::TextureSet;
+use fsh_scene::lighting::IesTable;
 use fsh_scene::RenderSnapshot;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -21,18 +22,25 @@ pub struct Build {
     pub env: Option<EnvImage>,
     pub env_key: String,
     pub textures: Option<TextureSet>,
+    pub ies: Vec<Arc<IesTable>>,
     gen: u64,
 }
 
 impl Build {
     /// A request for `device` with this scene.
     pub fn new(device: &str, snapshot: Arc<RenderSnapshot>, env: Option<EnvImage>, env_key: String) -> Self {
-        Self { device: device.to_string(), snapshot, env, env_key, textures: None, gen: 0 }
+        Self { device: device.to_string(), snapshot, env, env_key, textures: None, ies: Vec::new(), gen: 0 }
     }
 
     /// The same request with the pixels of the snapshot's textures.
     pub fn with_textures(mut self, textures: Option<TextureSet>) -> Self {
         self.textures = textures;
+        self
+    }
+
+    /// The same request with the IES tables of the snapshot's lamps (`RenderLighting::ies` order).
+    pub fn with_ies(mut self, tables: Vec<Arc<IesTable>>) -> Self {
+        self.ies = tables;
         self
     }
 }
@@ -175,6 +183,7 @@ struct Shared {
     live: Mutex<Option<Live>>,
     region: Mutex<Option<[f32; 4]>>,
     region_note: Mutex<Option<String>>,
+    ies: Mutex<Vec<Arc<IesTable>>>,
     threads: usize,
 }
 
@@ -206,6 +215,15 @@ impl Held<'_> {
         if let Some(g) = self.guard.as_mut() {
             install(&self.control.shared, g, r);
         }
+    }
+
+    /// Gives the renderer the IES tables of its snapshot's lamps and keeps them for a CPU fallback; false when there
+    /// is no renderer.
+    pub fn set_ies(&mut self, tables: Vec<Arc<IesTable>>) -> bool {
+        let Some(r) = self.renderer() else { return false };
+        r.set_ies(tables.clone());
+        *lock(&self.control.shared.ies) = tables;
+        true
     }
 
     /// Marks the accumulation as restarted so the worker runs again (if started) and re-develops.
@@ -281,6 +299,10 @@ fn fall_back(shared: &Shared, g: &mut Slot, e: EngineError) -> bool {
     let mut cpu = inputs.and_then(|(snap, env)| device::cpu(snap, env, shared.threads).ok());
     if let Some(c) = cpu.as_mut().filter(|_| textures.is_some()) {
         c.set_textures(textures);
+    }
+    let ies = lock(&shared.ies).clone();
+    if let Some(c) = cpu.as_mut().filter(|_| !ies.is_empty()) {
+        c.set_ies(ies);
     }
     let ok = cpu.is_some();
     *lock(&shared.note) = Some(note);
@@ -376,6 +398,14 @@ fn build_step(shared: &Shared) {
     if textures.is_some() {
         r.set_textures(textures);
     }
+    let ies = match b.as_ref() {
+        Some(n) if n.device == req.device => n.ies.clone(),
+        _ => req.ies.clone(),
+    };
+    if !ies.is_empty() {
+        r.set_ies(ies.clone());
+    }
+    *lock(&shared.ies) = ies;
     match b.as_ref() {
         Some(n) if n.gen == req.gen => *b = None,
         Some(n) if n.device == req.device => {
@@ -588,6 +618,7 @@ impl RenderControl {
             live: Mutex::new(None),
             region: Mutex::new(None),
             region_note: Mutex::new(None),
+            ies: Mutex::new(Vec::new()),
             threads,
         });
         let worker = if threaded {
@@ -654,6 +685,13 @@ impl RenderControl {
     pub fn update_request_textures(&self, textures: Option<TextureSet>) {
         if let Some(req) = lock(&self.shared.build).as_mut() {
             req.textures = textures;
+        }
+    }
+
+    /// Replaces the IES tables of a request still waiting for the render thread.
+    pub fn update_request_ies(&self, tables: Vec<Arc<IesTable>>) {
+        if let Some(req) = lock(&self.shared.build).as_mut() {
+            req.ies = tables;
         }
     }
 

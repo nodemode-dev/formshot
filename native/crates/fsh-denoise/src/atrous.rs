@@ -1,7 +1,6 @@
 use crate::exec::rows;
-use crate::params::{exp_neg, Params, EPS_DEPTH, EPS_LUM, MAX_EXPONENT};
+use crate::params::{exp_neg, normal_weight, Params, EPS_DEPTH, EPS_LUM, MAX_EXPONENT};
 use crate::prepare::{luma, Planes};
-use crate::variance::normal_weight;
 
 /// One a-trous level over the working buffer (demodulated rgb in 0..3, variance in 3). Level `level` spaces the taps
 /// 2^level pixels apart. A surface pixel becomes the weighted mean of its same-class taps, the variance the sum of
@@ -82,7 +81,7 @@ fn level_with<const A: bool, const N: bool, const Z: bool>(
                     if e.is_nan() || e >= MAX_EXPONENT {
                         continue;
                     }
-                    let wn = if N { normal_weight(nrm[i], nrm[j], params.normal_squarings) } else { 1.0 };
+                    let wn = if N { normal_weight(nrm[i], nrm[j]) } else { 1.0 };
                     let k = hx * hy * wn * exp_neg(e);
                     if k <= 0.0 {
                         continue;

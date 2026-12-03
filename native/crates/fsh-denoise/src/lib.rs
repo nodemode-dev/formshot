@@ -5,6 +5,7 @@ mod atrous;
 mod exec;
 mod params;
 mod prepare;
+mod refine;
 mod variance;
 
 use params::Params;
@@ -84,6 +85,7 @@ pub fn denoise_with(input: &DenoiseInput, film: &FilmStats, options: &DenoiseOpt
         let g = variance::blur(&v, &p, parallel);
         buf = atrous::level(&p, &buf, &g, k, &params, parallel);
     }
+    refine::residual(&p, &light, &var, &mut buf, &params, parallel);
     raw.iter()
         .enumerate()
         .map(|(i, r)| {

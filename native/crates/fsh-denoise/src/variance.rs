@@ -1,15 +1,6 @@
 use crate::exec::rows;
-use crate::params::{Params, ALBEDO_FLOOR};
+use crate::params::{normal_weight, Params, ALBEDO_FLOOR};
 use crate::prepare::{clean, luma, Planes};
-
-#[inline]
-pub(crate) fn normal_weight(a: [f32; 3], b: [f32; 3], squarings: u32) -> f32 {
-    let mut d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).max(0.0);
-    for _ in 0..squarings {
-        d *= d;
-    }
-    d
-}
 
 /// Variance of each surface pixel's demodulated luminance. From the film when it gives one (divided by the
 /// squared luminance of the albedo divisor); otherwise estimated from the pixel's neighbourhood: the second minus the
@@ -54,7 +45,7 @@ pub(crate) fn initial(light: &[[f32; 3]], film: Option<&[f32]>, p: &Planes, para
                         continue;
                     }
                     let k = match &p.normal {
-                        Some(nm) => normal_weight(nm[i], nm[j], params.normal_squarings),
+                        Some(nm) => normal_weight(nm[i], nm[j]),
                         None => 1.0,
                     };
                     let l = lum[j];

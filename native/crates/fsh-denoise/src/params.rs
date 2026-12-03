@@ -14,6 +14,19 @@ pub(crate) const EPS_DEPTH: f32 = 1.0e-3;
 /// Normal length above which a pixel counts as a surface.
 pub(crate) const SURFACE_NORMAL: f32 = 0.5;
 
+/// max(n_i . n_j, 0) raised to 2^7 = 128 is the normal weight (seven squarings).
+#[inline]
+pub(crate) fn normal_weight(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).max(0.0);
+    let d = d * d;
+    let d = d * d;
+    let d = d * d;
+    let d = d * d;
+    let d = d * d;
+    let d = d * d;
+    d * d
+}
+
 /// Edge-stopping exponents above this give weights under 1e-13 and the tap is skipped.
 pub(crate) const MAX_EXPONENT: f32 = 30.0;
 
@@ -42,8 +55,6 @@ pub(crate) struct Params {
     pub levels: u32,
     /// Luminance edge-stopping: neighbours further than `sigma_l` standard deviations fade out.
     pub sigma_l: f32,
-    /// The normal weight is max(n_i . n_j, 0) raised to 2^normal_squarings.
-    pub normal_squarings: u32,
     /// Albedo edge-stopping scale (sum of absolute channel differences).
     pub sigma_a: f32,
     /// Depth edge-stopping scale, in units of the local depth gradient.
@@ -52,14 +63,19 @@ pub(crate) struct Params {
     pub var_radius: usize,
     /// A pixel brighter than `firefly` times its brightest 8-neighbour is scaled down to that; 0 turns it off.
     pub firefly: f32,
+    /// The final guided pass restores residual whose z-score rises from `refine_lo` (nothing) to `refine_hi` (all);
+    /// equal values turn it off.
+    pub refine_lo: f32,
+    /// See `refine_lo`.
+    pub refine_hi: f32,
 }
 
 impl Params {
     pub(crate) fn of(q: Quality) -> Self {
         match q {
-            Quality::Fast => Params { wide: false, levels: 4, sigma_l: 4.0, normal_squarings: 7, sigma_a: 0.1, sigma_z: 1.0, var_radius: 1, firefly: 0.0 },
-            Quality::Balanced => Params { wide: true, levels: 5, sigma_l: 4.0, normal_squarings: 7, sigma_a: 0.1, sigma_z: 1.0, var_radius: 2, firefly: 2.0 },
-            Quality::High => Params { wide: true, levels: 5, sigma_l: 4.0, normal_squarings: 7, sigma_a: 0.1, sigma_z: 1.0, var_radius: 3, firefly: 2.0 },
+            Quality::Fast => Params { wide: false, levels: 4, sigma_l: 4.0, sigma_a: 0.1, sigma_z: 1.0, var_radius: 1, firefly: 0.0, refine_lo: 0.0, refine_hi: 0.0 },
+            Quality::Balanced => Params { wide: true, levels: 5, sigma_l: 4.0, sigma_a: 0.1, sigma_z: 1.0, var_radius: 2, firefly: 2.0, refine_lo: 1.0, refine_hi: 3.0 },
+            Quality::High => Params { wide: true, levels: 5, sigma_l: 4.0, sigma_a: 0.1, sigma_z: 1.0, var_radius: 3, firefly: 2.0, refine_lo: 1.0, refine_hi: 3.0 },
         }
     }
 

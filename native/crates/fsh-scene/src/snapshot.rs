@@ -6,6 +6,7 @@ use crate::material::SurfaceParams;
 use crate::mesh::Mesh;
 use crate::node::{CapMode, CutawayShape, Light, LightShape, NodeKind, PowerUnit, RayVisibility};
 use crate::settings::{Environment, Ground, ImageStyle, Projection, RenderSettings};
+use crate::settings::{ApertureShape, FisheyeCrop, FisheyeMapping};
 use fsh_core::math::PI;
 use fsh_core::{Aabb, MaterialId, MaterialKey, MeshId, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
 use fsh_materials::{ColourSpace, Program};
@@ -152,6 +153,71 @@ pub struct RenderCamera {
     pub focus_distance: f32,
     /// View height in metres (orthographic).
     pub ortho_height: f32,
+    /// Sensor shift as fractions of its width and height (shifted perspective).
+    pub shift_x: f32,
+    /// See `shift_x`.
+    pub shift_y: f32,
+    /// Fisheye mapping.
+    pub fisheye_mapping: FisheyeMapping,
+    /// Fisheye field of view across the image circle in radians.
+    pub fisheye_fov: f32,
+    /// Fisheye crop.
+    pub fisheye_crop: FisheyeCrop,
+    /// Blade count of the aperture polygon; 0 is a round aperture.
+    pub aperture_blades: u32,
+    /// Aperture polygon rotation in radians.
+    pub aperture_rotation: f32,
+    /// Lens opening height over width.
+    pub anamorphic_squeeze: f32,
+}
+
+impl RenderCamera {
+    /// Camera-space direction (x right, y up, looking down -z), not normalised, through the image point (`sx`, `sy`)
+    /// in -1..1 (right, up) of a picture of width over height `aspect`, as the pinhole of the projection sees it;
+    /// `None` outside a circular fisheye's image. Orthographic answers the view axis.
+    pub fn image_direction(&self, sx: f32, sy: f32, aspect: f32) -> Option<Vec3> {
+        let tan_x = (self.sensor_width.max(1.0e-5) / (2.0 * self.focal_length.max(1.0e-5))).min(1.0e4);
+        let tan_y = tan_x / aspect;
+        match self.projection {
+            Projection::Orthographic => Some(Vec3::new(0.0, 0.0, -1.0)),
+            Projection::Perspective => Some(Vec3::new(sx * tan_x, sy * tan_y, -1.0)),
+            Projection::ShiftedPerspective => {
+                Some(Vec3::new((sx + 2.0 * self.shift_x) * tan_x, (sy + 2.0 * self.shift_y) * tan_y, -1.0))
+            }
+            Projection::Fisheye => {
+                let px = sx * aspect;
+                let py = sy;
+                let r = (px * px + py * py).sqrt();
+                let edge = match self.fisheye_crop {
+                    FisheyeCrop::Circular => 1.0,
+                    FisheyeCrop::FullFrame => (aspect * aspect + 1.0).sqrt(),
+                };
+                let rho = r / edge;
+                if rho > 1.0 {
+                    return None;
+                }
+                let half = 0.5 * self.fisheye_fov;
+                let theta = match self.fisheye_mapping {
+                    FisheyeMapping::Equidistant => rho * half,
+                    FisheyeMapping::Equisolid => 2.0 * (rho * (0.5 * half).sin()).clamp(-1.0, 1.0).asin(),
+                };
+                if r < 1.0e-7 {
+                    return Some(Vec3::new(0.0, 0.0, -1.0));
+                }
+                let s = theta.sin() / r;
+                Some(Vec3::new(px * s, py * s, -theta.cos()))
+            }
+            Projection::Equirectangular => {
+                let lon = sx * std::f32::consts::PI;
+                let lat = sy * std::f32::consts::FRAC_PI_2;
+                Some(Vec3::new(lat.cos() * lon.sin(), lat.sin(), -lat.cos() * lon.cos()))
+            }
+            Projection::Cylindrical => {
+                let lon = sx * std::f32::consts::PI;
+                Some(Vec3::new(lon.sin(), sy * tan_y, -lon.cos()))
+            }
+        }
+    }
 }
 
 /// Immutable render view of a document; everything a path tracer needs, in world space.
@@ -229,6 +295,14 @@ fn camera(doc: &Document) -> RenderCamera {
         aperture_radius: c.aperture_radius(),
         focus_distance: c.focus().max(1.0e-4),
         ortho_height: c.ortho_height,
+        shift_x: c.shift_x,
+        shift_y: c.shift_y,
+        fisheye_mapping: c.fisheye_mapping,
+        fisheye_fov: c.fisheye_fov_deg.to_radians(),
+        fisheye_crop: c.fisheye_crop,
+        aperture_blades: if c.aperture_shape == ApertureShape::Bladed { c.aperture_blades } else { 0 },
+        aperture_rotation: c.aperture_rotation_deg.to_radians(),
+        anamorphic_squeeze: c.anamorphic_squeeze,
     }
 }
 

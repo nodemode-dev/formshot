@@ -72,7 +72,7 @@ let seenVersion = '';
 
 export function checkFailure(version: string, adapter: string): string {
   seenVersion = version;
-  if (forced() === 'reset') return '';
+  if (forced() === 'reset') { save(version, adapter, { passed: [], failed: null }); return ''; }
   return record(version, adapter).failed?.reason ?? '';
 }
 

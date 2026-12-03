@@ -26,6 +26,16 @@ fn index(desc: &str) -> Value {
     json!({"type": "integer", "minimum": 0, "description": desc})
 }
 
+fn materials(desc: &str) -> Value {
+    let key = json!({"type": ["integer", "string", "null"], "description": "Material key; null for the default material"});
+    json!({"description": format!("{desc}: one material key every covered part wears, an object from part or group id to material key (a group stands for its descendant parts), or a list of {{part, material}}"),
+        "anyOf": [
+            {"type": ["integer", "string"]},
+            {"type": "object", "additionalProperties": key},
+            {"type": "array", "items": {"type": "object", "properties": {"part": {"type": ["integer", "string"]}, "material": key}, "required": ["part"]}}
+        ]})
+}
+
 const SET: &str = "Variant set id";
 const PARTS: &str = "Covered nodes (ids as numbers or decimal strings); a group stands for its descendant parts";
 
@@ -50,6 +60,34 @@ pub(crate) fn command_schema(command: &str) -> Option<Value> {
             &["set"],
         ),
         "variant.remove_set" => obj(vec![("set", id(SET))], &["set"]),
+        "variant.add" => obj(
+            vec![
+                ("set", id(SET)),
+                ("id", id("Id of the new variant; variant1, variant2, ... within the set when absent")),
+                ("name", name("Name, such as Graphite")),
+                ("materials", materials("The variant's materials; absent for an empty variant")),
+                ("index", index("Position in the set; last when absent")),
+            ],
+            &["set", "name"],
+        ),
+        "variant.set" => obj(
+            vec![
+                ("set", id(SET)),
+                ("id", id("Variant id")),
+                ("name", name("New name")),
+                ("materials", materials("New materials, replacing the old ones")),
+            ],
+            &["set", "id"],
+        ),
+        "variant.remove" => obj(vec![("set", id(SET)), ("id", id("Variant id"))], &["set", "id"]),
+        "variant.move" => obj(
+            vec![
+                ("set", id(SET)),
+                ("id", id("Variant to move within the set; without it the set moves among the sets")),
+                ("index", index("New position")),
+            ],
+            &["set", "index"],
+        ),
         _ => return None,
     })
 }

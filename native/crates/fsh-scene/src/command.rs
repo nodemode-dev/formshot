@@ -20,7 +20,9 @@ use crate::ser;
 use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
 use crate::shots::commands::{ShotAdd, ShotApply, ShotDuplicate, ShotMove, ShotRef, ShotSet, ShotUpdate};
 use crate::tx::Tx;
-use crate::variants::commands::{VariantAddSet, VariantSetRef, VariantSetSet};
+use crate::variants::commands::{
+    VariantAdd, VariantAddSet, VariantChange, VariantMove, VariantRef, VariantSetRef, VariantSetSet,
+};
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -786,6 +788,10 @@ commands! {
     VariantAddSet(VariantAddSet) = "variant.add_set", None, "Add a material variant set (such as Colourway) covering parts; a group stands for its descendant parts.";
     VariantSetSet(VariantSetSet) = "variant.set_set", None, "Rename a variant set or change the parts it covers; give only the fields to change.";
     VariantRemoveSet(VariantSetRef) = "variant.remove_set", None, "Remove a variant set with its variants; the parts keep the materials they wear.";
+    VariantAdd(VariantAdd) = "variant.add", None, "Add a variant to a set: one material for every covered part, or a material per part or group.";
+    VariantSet(VariantChange) = "variant.set", None, "Rename a variant or replace its materials; give only the fields to change.";
+    VariantRemove(VariantRef) = "variant.remove", None, "Remove a variant from its set; the parts keep the materials they wear.";
+    VariantMove(VariantMove) = "variant.move", None, "Move a variant within its set, or the set among the sets when no variant id is given.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1159,6 +1165,8 @@ impl Command {
             Command::ShotDuplicate(a) => a.resolve(doc)?,
             Command::ShotApply(a) => a.resolve(doc)?,
             Command::VariantAddSet(a) => a.resolve(doc)?,
+            Command::VariantAdd(a) => a.resolve(doc)?,
+            Command::VariantSet(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1646,6 +1654,10 @@ impl Command {
             Command::VariantAddSet(a) => a.apply(tx).map(Applied::at),
             Command::VariantSetSet(a) => a.apply(tx).map(Applied::at),
             Command::VariantRemoveSet(a) => a.apply_remove(tx).map(Applied::at),
+            Command::VariantAdd(a) => a.apply(tx).map(Applied::at),
+            Command::VariantSet(a) => a.apply(tx).map(Applied::at),
+            Command::VariantRemove(a) => a.apply_remove(tx).map(Applied::at),
+            Command::VariantMove(a) => a.apply(tx).map(Applied::at),
         }
     }
 }

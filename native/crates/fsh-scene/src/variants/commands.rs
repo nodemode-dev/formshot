@@ -1,14 +1,15 @@
 //! Arguments, resolve and apply of the variant and model set commands (`variant.*`, `model_set.*`); the command
 //! table in command.rs names them.
 
-use super::{covered_parts, free_id, lenient_id, lenient_id_opt, VariantSet};
+use super::{covered_parts, free_id, lenient_id, lenient_id_opt, PartMaterial, Variant, VariantSet};
 use crate::command::ChangeLevel;
 use crate::document::Document;
 use crate::error::{Result, SceneError};
 use crate::lighting::lenient_keys;
 use crate::tx::Tx;
-use fsh_core::NodeId;
+use fsh_core::{MaterialKey, NodeId};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// An optional list of node ids given as numbers or decimal strings.
@@ -65,6 +66,236 @@ pub struct VariantSetRef {
     /// Set id.
     #[serde(deserialize_with = "lenient_id")]
     pub set: String,
+}
+
+/// `variant.add` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantAdd {
+    /// Set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub set: String,
+    /// Id of the new variant; `variant1`, `variant2`, ... within the set when absent.
+    #[serde(default, deserialize_with = "lenient_id_opt", skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Name.
+    pub name: String,
+    /// One material key for every covered part, an object from part (or group) id to material key (null for the
+    /// default material), or a list of `{part, material}`; stored as the list. Absent: an empty variant.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub materials: Value,
+    /// Position in the set; last when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+}
+
+/// `variant.set` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantChange {
+    /// Set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub set: String,
+    /// Variant id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub id: String,
+    /// New name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// New materials, replacing the old ones (the forms of `variant.add`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub materials: Option<Value>,
+}
+
+/// `variant.remove` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantRef {
+    /// Set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub set: String,
+    /// Variant id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub id: String,
+}
+
+/// `variant.move` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantMove {
+    /// Set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub set: String,
+    /// Variant to move within the set; without it the set itself moves among the sets.
+    #[serde(default, deserialize_with = "lenient_id_opt", skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// New position.
+    pub index: usize,
+}
+
+fn key_value(v: &Value, what: &str) -> Result<Option<MaterialKey>> {
+    let raw = match v {
+        Value::Null => return Ok(None),
+        Value::Number(n) => n.as_u64(),
+        Value::String(s) => s.trim().parse::<u64>().ok(),
+        _ => None,
+    };
+    match raw {
+        Some(k) if k > 0 => Ok(Some(MaterialKey(k))),
+        _ => Err(SceneError::value(what, format!("{v} is not a material key"))),
+    }
+}
+
+fn part_key(s: &str) -> Result<NodeId> {
+    s.trim().parse::<u64>().map(NodeId).map_err(|_| SceneError::value("materials", format!("{s:?} is not a node id")))
+}
+
+/// Turns the `materials` argument into the stored list for a set, checking every part is covered and every
+/// material exists.
+pub(crate) fn parse_materials(doc: &Document, set: &VariantSet, v: &Value) -> Result<Vec<PartMaterial>> {
+    let covered = covered_parts(doc, set);
+    let mut pairs: Vec<PartMaterial> = Vec::new();
+    match v {
+        Value::Null => {}
+        Value::Number(_) | Value::String(_) => {
+            let m = key_value(v, "materials")?;
+            pairs.extend(covered.iter().map(|p| PartMaterial { part: *p, material: m }));
+        }
+        Value::Object(o) => {
+            for (k, mv) in o {
+                let node = part_key(k)?;
+                doc.get_node(node)?;
+                let m = key_value(mv, "materials")?;
+                let parts: Vec<NodeId> = doc.subtree(node).into_iter().filter(|n| doc.node(*n).is_some_and(|x| x.mesh().is_some())).collect();
+                if parts.is_empty() {
+                    return Err(SceneError::value("materials", format!("node {node} holds no parts")));
+                }
+                pairs.extend(parts.into_iter().map(|p| PartMaterial { part: p, material: m }));
+            }
+        }
+        Value::Array(a) => {
+            for item in a {
+                let part = item.get("part").and_then(|p| p.as_u64().or_else(|| p.as_str().and_then(|s| s.trim().parse().ok())));
+                let part = part.ok_or_else(|| SceneError::value("materials", "each item needs a part"))?;
+                let m = key_value(item.get("material").unwrap_or(&Value::Null), "materials")?;
+                pairs.push(PartMaterial { part: NodeId(part), material: m });
+            }
+        }
+        Value::Bool(_) => return Err(SceneError::value("materials", "must be a material key, an object or a list")),
+    }
+    let mut out: Vec<PartMaterial> = Vec::new();
+    for pm in pairs {
+        if !covered.contains(&pm.part) {
+            return Err(SceneError::value("materials", format!("part {} is not covered by set {:?}", pm.part, set.id)));
+        }
+        if let Some(m) = pm.material {
+            if doc.material(m).is_none() {
+                return Err(SceneError::UnknownMaterial(m));
+            }
+        }
+        match out.iter_mut().find(|x| x.part == pm.part) {
+            Some(x) => x.material = pm.material,
+            None => out.push(pm),
+        }
+    }
+    out.sort_by_key(|pm| pm.part);
+    Ok(out)
+}
+
+fn stored(list: &[PartMaterial]) -> Value {
+    serde_json::to_value(list).unwrap_or(Value::Null)
+}
+
+pub(crate) fn variant_index(doc: &Document, set: usize, id: &str) -> Result<usize> {
+    let s = &doc.d.variants.sets[set];
+    s.variants.iter().position(|v| v.id == id).ok_or_else(|| SceneError::value("id", format!("set {:?} has no variant {id:?}", s.id)))
+}
+
+impl VariantAdd {
+    pub(crate) fn resolve(&mut self, doc: &mut Document) -> Result<()> {
+        let Some(set) = doc.d.variants.set(&self.set) else { return Ok(()) };
+        if self.id.is_none() {
+            self.id = Some(free_id("variant", set.variants.iter().map(|v| v.id.as_str())));
+        }
+        if !self.materials.is_null() {
+            self.materials = stored(&parse_materials(doc, set, &self.materials)?);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let si = set_index(tx.doc, &self.set)?;
+        let id = self.id.clone().ok_or_else(crate::command::unresolved)?;
+        clean_id(&id)?;
+        let set = &tx.doc.d.variants.sets[si];
+        if set.variant(&id).is_some() {
+            return Err(SceneError::value("id", format!("set {:?} already has a variant {id:?}", set.id)));
+        }
+        let v = Variant { id, name: clean_name(&self.name, "name")?, materials: parse_materials(tx.doc, set, &self.materials)? };
+        let list = &mut tx.variants_mut().sets[si].variants;
+        let at = self.index.unwrap_or(list.len()).min(list.len());
+        list.insert(at, v);
+        Ok(ChangeLevel::None)
+    }
+}
+
+impl VariantChange {
+    pub(crate) fn resolve(&mut self, doc: &mut Document) -> Result<()> {
+        let Some(set) = doc.d.variants.set(&self.set) else { return Ok(()) };
+        if let Some(m) = self.materials.as_mut() {
+            *m = stored(&parse_materials(doc, set, m)?);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let si = set_index(tx.doc, &self.set)?;
+        let vi = variant_index(tx.doc, si, &self.id)?;
+        let mut v = tx.doc.d.variants.sets[si].variants[vi].clone();
+        if let Some(n) = &self.name {
+            v.name = clean_name(n, "name")?;
+        }
+        if let Some(m) = &self.materials {
+            v.materials = parse_materials(tx.doc, &tx.doc.d.variants.sets[si], m)?;
+        }
+        tx.variants_mut().sets[si].variants[vi] = v;
+        Ok(ChangeLevel::None)
+    }
+}
+
+impl VariantRef {
+    pub(crate) fn apply_remove(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let si = set_index(tx.doc, &self.set)?;
+        let vi = variant_index(tx.doc, si, &self.id)?;
+        let set = &mut tx.variants_mut().sets[si];
+        set.variants.remove(vi);
+        if set.active.as_deref() == Some(self.id.as_str()) {
+            set.active = None;
+        }
+        Ok(ChangeLevel::None)
+    }
+}
+
+impl VariantMove {
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let si = set_index(tx.doc, &self.set)?;
+        match &self.id {
+            Some(id) => {
+                let vi = variant_index(tx.doc, si, id)?;
+                let list = &mut tx.variants_mut().sets[si].variants;
+                let v = list.remove(vi);
+                let at = self.index.min(list.len());
+                list.insert(at, v);
+            }
+            None => {
+                let sets = &mut tx.variants_mut().sets;
+                let s = sets.remove(si);
+                let at = self.index.min(sets.len());
+                sets.insert(at, s);
+            }
+        }
+        Ok(ChangeLevel::None)
+    }
 }
 
 pub(crate) fn clean_name(name: &str, field: &str) -> Result<String> {

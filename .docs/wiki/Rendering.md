@@ -37,4 +37,4 @@ The engine keeps a journal of every change in the data folder's `sessions` folde
 - Region render (`render.region`) works on the GPU engine only; on the processor it answers that regions are not supported on that device yet and the whole picture renders.
 - The Tauri desktop build has not been run.
 
-More detail: [GPU Engine](GPU-Engine), [Viewport](Viewport), and `docs/GPU-ENGINE.md` in the repository.
+More detail: [GPU Engine](GPU-Engine), [Viewport](Viewport), and `docs/GPU-ENGINE.md` in the repository. Final pictures, passes and the render queue are on [Rendering and Output](Rendering-and-Output); denoisers on [Denoising](Denoising).

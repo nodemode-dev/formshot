@@ -2,7 +2,7 @@
 
 mod apply;
 mod ball;
-mod locate;
+pub(super) mod locate;
 mod preset;
 mod search;
 mod sha256;

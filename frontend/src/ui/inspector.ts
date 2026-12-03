@@ -8,6 +8,7 @@ import type { Workspace } from './context';
 import { mountCameraPage } from './pages/camera';
 import { mountEnvironmentPage } from './pages/environment';
 import { mountImagePage } from './pages/image';
+import { mountLightingPage } from './pages/lighting';
 import { mountMaterialPage } from './pages/material';
 import { emptyPage, type PageMount } from './pages/page';
 import { mountScenePage } from './pages/scene';
@@ -20,7 +21,7 @@ const PAGES: readonly OwnPage[] = [
   { id: 'scene', title: 'Scene', command: 'Scene Page', icon: 'scene', order: 10, mount: mountScenePage },
   { id: 'material', title: 'Material', command: 'Material Page', icon: 'material', order: 20, mount: mountMaterialPage },
   { id: 'environment', title: 'Environment', command: 'Environment Page', icon: 'environment', order: 30, mount: mountEnvironmentPage },
-  { id: 'lighting', title: 'Lighting', command: 'Lighting Page', icon: 'light', order: 40, mount: emptyPage('Lighting', 'Lights and studio presets arrive in 0.7.0.') },
+  { id: 'lighting', title: 'Lighting', command: 'Lighting Page', icon: 'light', order: 40, mount: mountLightingPage },
   { id: 'camera', title: 'Camera', command: 'Camera Page', icon: 'camera', order: 50, mount: mountCameraPage },
   { id: 'image', title: 'Image', command: 'Image Page', icon: 'image', order: 60, mount: mountImagePage },
   { id: 'snapshots', title: 'Snapshots', command: 'Snapshots Page', icon: 'snapshot', order: 70, mount: emptyPage('Snapshots', 'Snapshots, variants and turntables arrive in 0.9.0.') },

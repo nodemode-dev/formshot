@@ -16,7 +16,10 @@ use crate::layout::{
     INST_UV_SHIFT, MAT_PROGRAM, MAX_GPU_UV_SETS, MESH_BASE_LIMIT, MESH_BASE_SHIFT, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW,
     M_TRANSMISSION, NONE, PROJ_ORTHOGRAPHIC, PROJ_PERSPECTIVE,
 };
-use crate::lights::{LampSpec, LightTable};
+use crate::layout::{PROJ_CYLINDRICAL, PROJ_EQUIRECTANGULAR, PROJ_FISHEYE_EQUIDISTANT, PROJ_FISHEYE_EQUISOLID, PROJ_SHIFTED};
+use crate::lights::{lamp_sources, LampSpec, LightTable};
+use fsh_scene::lighting::IesTable;
+use fsh_scene::{FisheyeCrop, FisheyeMapping};
 use crate::refusals::program_refusal;
 use crate::texpack;
 
@@ -77,6 +80,10 @@ pub struct HostScene {
     pub bsdf_offsets: [u32; 4],
     /// Float offset of the emissive block, `NONE` without one.
     pub emissive_offset: u32,
+    /// IES tables in `RenderLighting::ies` order (a missing one stands as the uniform table).
+    pub ies: Vec<Arc<IesTable>>,
+    /// Float offset of the lighting block after the emissive block, `NONE` when the lighting is neutral.
+    pub lighting_offset: u32,
     /// Sobol direction numbers.
     pub sobol: Sobol,
     /// The frame uniform.
@@ -392,6 +399,8 @@ impl HostScene {
             textures: textures.cloned(),
             bsdf_offsets,
             emissive_offset: NONE,
+            ies: previous.map(|p| p.ies.clone()).unwrap_or_default(),
+            lighting_offset: NONE,
             sobol: sobol_table(),
             frame: Frame::default(),
         };
@@ -407,9 +416,17 @@ impl HostScene {
         let (centre, radius) = LightTable::bounds_sphere(snap);
         self.emissive = EmissiveTable::build(snap, &self.accel, &self.bvh, centre, radius, self.emissive_lights);
         let group = (!self.emissive.is_empty()).then_some(self.emissive.importance);
-        self.lights = LightTable::build(snap, &self.env, self.sun, group);
+        self.lights = LightTable::build(snap, &self.env, self.sun, group, &self.ies);
         self.tables.truncate(self.tables_fixed);
         self.emissive_offset = if self.emissive.is_empty() { NONE } else { self.emissive.append(&mut self.tables, &self.bvh) };
+        let sources = lamp_sources(snap, self.lights.records.len());
+        self.lighting_offset = crate::lighting::append(snap, &sources, &self.instance_ids, &self.ies, &mut self.tables);
+    }
+
+    /// Replaces the IES tables (`RenderLighting::ies` order) and rebuilds the light table and the lighting block.
+    pub fn set_ies(&mut self, snap: &RenderSnapshot, tables: Vec<Arc<IesTable>>) {
+        self.ies = tables;
+        self.relight(snap);
     }
 
     fn accel_scene(snap: &RenderSnapshot, meshes: &[Option<(Arc<Mesh>, Arc<MeshBvh>)>]) -> Result<(Scene, Vec<u32>)> {
@@ -588,6 +605,7 @@ impl HostScene {
         f.triangle_count = self.triangles.len() as u32;
         f.stack_bound = self.bvh.stack_bound;
         f.textures = self.texture_dir;
+        f.lighting = self.lighting_offset;
         BsdfTables::set_frame(self.bsdf_offsets, f);
     }
 }
@@ -607,7 +625,25 @@ pub fn set_camera_film(f: &mut Frame, cam: &RenderCamera, width: u32, height: u3
     f.cam_projection = match cam.projection {
         Projection::Perspective => PROJ_PERSPECTIVE,
         Projection::Orthographic => PROJ_ORTHOGRAPHIC,
+        Projection::ShiftedPerspective => PROJ_SHIFTED,
+        Projection::Fisheye => match cam.fisheye_mapping {
+            FisheyeMapping::Equidistant => PROJ_FISHEYE_EQUIDISTANT,
+            FisheyeMapping::Equisolid => PROJ_FISHEYE_EQUISOLID,
+        },
+        Projection::Equirectangular => PROJ_EQUIRECTANGULAR,
+        Projection::Cylindrical => PROJ_CYLINDRICAL,
     };
+    f.cam_shift_x = cam.shift_x;
+    f.cam_shift_y = cam.shift_y;
+    f.cam_aspect = aspect;
+    f.cam_fish_fov = cam.fisheye_fov;
+    f.cam_fish_edge = match cam.fisheye_crop {
+        FisheyeCrop::Circular => 1.0,
+        FisheyeCrop::FullFrame => (aspect * aspect + 1.0).sqrt(),
+    };
+    f.cam_blades = cam.aperture_blades;
+    f.cam_blade_rot = cam.aperture_rotation;
+    f.cam_squeeze = cam.anamorphic_squeeze;
     f.cam_right = cam.right.to_array();
     f.cam_up = cam.up.to_array();
     f.cam_forward = cam.forward.to_array();

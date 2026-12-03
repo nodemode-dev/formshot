@@ -23,6 +23,7 @@ Own `assets/library/`, `native/crates/fsh-commands/src/ext/library.rs` and `ext/
 6. Commands are ext commands in `ext/library/`; apply builds defaults, then the type preset, then `params`, then the tuned type graph, reuses an identical material, and runs inside one history group at Region level. Reading stays strict and failures become warnings in `library.list`.
 7. Thumbnails render on the background worker with their own document and renderer; never block dispatch or hold the session lock for a render (the service polls). Change the thumbnail scene only with a new `ball-N` look string in `thumbs.rs`, so old pictures are dropped.
 8. The panel keeps a fixed pool of tile nodes, requests thumbnails only for tiles in view, and uses `preset.*` window command ids (Home owns `library.*`).
+9. Studio presets live in `assets/library/studios/<id>.json` (format `formshot.studio` version 1, docs/LIGHTING.md), named by their permanent id, listed by `studio.list` through the same locator (`ext/library/locate.rs`) together with the user's `<user data>/formshot/library/studios/`. They are our own work, tuned by rendering them on two sample products and undoing each apply; use only light shapes and environments every engine renders, and re-tune by rendering when a preset starts using spread, softness or pins, since those change the exposure. Record a new preset in `assets/library/README.md`.
 
 ## Gate
 

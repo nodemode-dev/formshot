@@ -49,6 +49,17 @@ Zlib, each with all three licence files) to fsh-io for JPEG textures; it is
 compiled into the native engine and the WebAssembly engine.
 The FormCAD kernel worker that opens STEP and IGES files is not shipped: it is
 downloaded into the user cache on request and run as a separate program.
+The lighting, image, output and denoise work added one crate dependency,
+libloading 0.8.9 (ISC, read from the package's LICENSE and Cargo.toml) in
+fsh-oidn, native builds only; it was already in native/Cargo.lock through
+wgpu. It also added published data and constants whose licences ask that a
+notice be kept, reproduced below under "Data and constants": the Hosek-Wilkie
+sky model tables (BSD-3-Clause), the ACES 1.3 CTL transforms (A.M.P.A.S.
+licence) and the AgX constants as published in Filament (Apache-2.0).
+Intel Open Image Denoise 2.5.1 (Apache-2.0, with oneTBB) is not shipped: it is
+downloaded into the user cache on request, checked against SHA-256 pins, and
+loaded at run time; its own LICENSE.txt and third-party-programs files are
+unpacked beside it.
 NOTICE.md also lists the data sources of the material library
 (assets/library): the refractiveindex.info database (CC0 1.0) and the papers
 each preset cites.
@@ -190,7 +201,7 @@ Source: https://www.npmjs.com/package/@fontsource/jetbrains-mono
 Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
 
 ==============================================================================
-npm: @tauri-apps/api 2.12.5
+npm: @tauri-apps/api 2.13.0
 Licence: Apache-2.0 OR MIT
 Source: https://www.npmjs.com/package/@tauri-apps/api
 Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
@@ -254,6 +265,12 @@ crate: js-sys 0.3.107
 Licence: MIT OR Apache-2.0
 Source: https://crates.io/crates/js-sys/0.3.107
 Note: Direct dependency of fsh-wasm on wasm32 (the browser engine). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: libloading 0.8.9
+Licence: ISC
+Source: https://crates.io/crates/libloading/0.8.9
+Note: Direct dependency of fsh-oidn (native builds only), which loads Intel Open Image Denoise at run time; also pulled in by wgpu. Licence read from its Cargo.toml and LICENSE in the local cargo registry on 2026-12-03 (Copyright 2015, Simonas Kazlauskas). The full licence text is added by ./formshot notices.
 
 ==============================================================================
 crate: memchr 2.8.3
@@ -428,6 +445,110 @@ crate: zune-jpeg 0.5.15
 Licence: MIT OR Apache-2.0 OR Zlib
 Source: https://crates.io/crates/zune-jpeg/0.5.15
 Note: Direct dependency of fsh-io (JPEG textures), also in the WebAssembly engine. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02; the package carries LICENSE-MIT, LICENSE-APACHE and LICENSE-ZLIB. The full licence text is added by ./formshot notices.
+
+==============================================================================
+Data and constants
+
+These are not packages: they are published tables and constants compiled into
+the engine (and the browser engine), whose licences ask that their notice be
+kept with binaries.
+
+------------------------------------------------------------------------------
+data: Hosek-Wilkie sky model 1.4a (ArHosekSkyModelData_Spectral.h)
+Licence: BSD-3-Clause
+Source: https://cgg.mff.cuni.cz/projects/SkylightModelling/ (HosekWilkie_SkylightModel_C_Source.1.4a.zip, SHA-256 743e81a7fcbed06408490a303dcf1315083d7988a11fc69608e66f6e5417f9de)
+Note: Coefficient tables converted to f32 in native/crates/fsh-render-cpu/src/hosek_data.rs, which carries this notice at its top. The notice as the source publishes it:
+
+This source is published under the following 3-clause BSD license.
+
+Copyright (c) 2012 - 2013, Lukas Hosek and Alexander Wilkie
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * None of the names of the contributors may be used to endorse or promote
+      products derived from this software without specific prior written
+      permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+------------------------------------------------------------------------------
+data: Academy Color Encoding System (ACES) 1.3 CTL transforms
+Licence: A.M.P.A.S. ACES licence (permissive)
+Source: https://github.com/ampas/aces-dev (tags v1.3 and v1.3.1; LICENSE.md identical in both, SHA-256 cf614fceabe08ebc5618bb79ab056ced3e68967cc32f60245bd64fabd6731833)
+Note: The reference rendering transform, the sRGB 100 nit dim output transform, the ACESlib tone scales and colour utilities and the ACES 1.x output transforms are ported operation for operation, with their constants, in native/crates/fsh-render-cpu/src/develop/aces.rs, native/crates/fsh-ocio/src/aces.rs and native/crates/fsh-wasm/src/develop.wgsl. The licence as published in LICENSE.md:
+
+# License Terms for Academy Color Encoding System Components #
+
+Academy Color Encoding System (ACES) software and tools are provided by the
+Academy under the following terms and conditions: A worldwide, royalty-free,
+non-exclusive right to copy, modify, create derivatives, and use, in source and
+binary forms, is hereby granted, subject to acceptance of this license.
+
+Copyright © 2015 Academy of Motion Picture Arts and Sciences (A.M.P.A.S.).
+Portions contributed by others as indicated. All rights reserved.
+
+Performance of any of the aforementioned acts indicates acceptance to be bound
+by the following terms and conditions:
+
+* Copies of source code, in whole or in part, must retain the above copyright
+notice, this list of conditions and the Disclaimer of Warranty.
+
+* Use in binary form must retain the above copyright notice, this list of
+conditions and the Disclaimer of Warranty in the documentation and/or other
+materials provided with the distribution.
+
+* Nothing in this license shall be deemed to grant any rights to trademarks,
+copyrights, patents, trade secrets or any other intellectual property of
+A.M.P.A.S. or any contributors, except as expressly stated herein.
+
+* Neither the name "A.M.P.A.S." nor the name of any other contributors to this
+software may be used to endorse or promote products derivative of or based on
+this software without express prior written permission of A.M.P.A.S. or the
+contributors, as appropriate.
+
+This license shall be construed pursuant to the laws of the State of
+California, and any disputes related thereto shall be subject to the
+jurisdiction of the courts therein.
+
+Disclaimer of Warranty: THIS SOFTWARE IS PROVIDED BY A.M.P.A.S. AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND
+NON-INFRINGEMENT ARE DISCLAIMED. IN NO EVENT SHALL A.M.P.A.S., OR ANY
+CONTRIBUTORS OR DISTRIBUTORS, BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, RESITUTIONARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+WITHOUT LIMITING THE GENERALITY OF THE FOREGOING, THE ACADEMY SPECIFICALLY
+DISCLAIMS ANY REPRESENTATIONS OR WARRANTIES WHATSOEVER RELATED TO PATENT OR
+OTHER INTELLECTUAL PROPERTY RIGHTS IN THE ACADEMY COLOR ENCODING SYSTEM, OR
+APPLICATIONS THEREOF, HELD BY PARTIES OTHER THAN A.M.P.A.S.,WHETHER DISCLOSED OR
+UNDISCLOSED.
+
+------------------------------------------------------------------------------
+data: AgX display transform constants
+Licence: Apache-2.0 (as published in Filament; the licence of the originating AgX_LUT_Gen repository is to confirm)
+Source: https://github.com/google/filament (ToneMapper.cpp, whose header reads "Copyright (C) 2021 The Android Open Source Project" under the Apache License 2.0); originally https://github.com/EaryChow/AgX_LUT_Gen (AgXBaseRec2020.py, sigmoid.py)
+Note: The Rec.2020 inset and outset matrices and the sigmoid's parameters of T. Sobotka's AgX as built for Blender by E. Chow, used in native/crates/fsh-render-cpu/src/develop/agx.rs and native/crates/fsh-wasm/src/develop.wgsl. The code is our own; the numbers are the published constants. The full Apache-2.0 text is added by ./formshot notices.
 
 ==============================================================================
 Shared licence texts

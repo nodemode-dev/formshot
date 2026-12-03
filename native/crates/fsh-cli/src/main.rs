@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "formshot-engine 0.6.0, the FormShot engine
+const USAGE: &str = "formshot-engine 0.8.0, the FormShot engine
 
 Usage:
-  formshot-engine render <input> <output.png|.hdr|.exr> [options]
+  formshot-engine render <input> <output.png|.hdr|.exr|.jpg|.tif|.psd> [options]
       input: a model (glb, gltf, obj, stl, ply), a .fshot project, or the word sample
       --samples N      samples per pixel (default: the document's)
       --width W        image width in pixels (default: the document's)
@@ -16,12 +16,19 @@ Usage:
       --threads T      worker threads, 0 for every core (default 0)
       --seed S         sampler seed
       --exposure E     exposure in stops
-      --tonemap T      neutral, agx, aces, srgb or raw
+      --tonemap T      neutral, agx, aces, srgb, raw or ocio:<config.ocio>[#<display>[#<view>[#<looks>]]]
       --denoise        run the denoiser on the result
       --environment E  studio or sky
       --transparent    transparent background (straight alpha)
       --device D       cpu (default), gpu (the best adapter) or gpu:<n> from devices; a GPU that cannot
                        render this scene falls back to the CPU and the output says why
+      --passes P       render passes written beside the beauty, comma separated (names or the groups all,
+                       light, data, id, cryptomatte); exr and psd hold them as layers, the other formats
+                       write <output>_<pass> files
+      --format F       exr, psd, png, jpeg or tiff (default: the output's extension); with --passes, --format,
+                       --depth, --float or a jpg, tif or psd output the render goes through the render queue
+      --depth D        8 or 16 bits for png, psd and tiff
+      --float          32-bit float scene-linear tiff
       and the import options below
   formshot-engine info <file> [import options] [--json]
                                                   what a model or .fshot project holds; for a model, also the
@@ -253,7 +260,9 @@ fn load(engine: &Engine, input: &str, import: &Value) -> Result<Value, Failure> 
 }
 
 fn render(args: &[String]) -> Outcome {
-    let known = with_import_options(&["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device"]);
+    let known = with_import_options(&[
+        "samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device", "passes", "format", "depth", "float",
+    ]);
     let p = parse(args, &known)?;
     let [input, output] = p.positional.as_slice() else {
         return Err(Failure::Usage("render needs <input> and <output>".into()));
@@ -270,6 +279,11 @@ fn render(args: &[String]) -> Outcome {
             }
             other => return Err(Failure::Usage(format!("--environment must be studio or sky, got \"{other}\""))),
         }
+    }
+    let ext = Path::new(output).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    let layered = ["passes", "format", "depth"].iter().any(|k| p.value(k).is_some()) || p.flag("float");
+    if layered || matches!(ext.as_str(), "jpg" | "jpeg" | "tif" | "tiff" | "psd") {
+        return render_queued(&engine, &p, output, &ext, selected);
     }
     let opts = StillOptions {
         path: PathBuf::from(output),
@@ -312,6 +326,82 @@ fn render(args: &[String]) -> Outcome {
         if report.denoised { "denoised, " } else { "" },
         report.bytes
     );
+    Ok(())
+}
+
+/// `render` through the render queue: passes, every output format, one file per pass where the format has no layers.
+fn render_queued(engine: &Engine, p: &Parsed, output: &str, ext: &str, selected: Option<String>) -> Outcome {
+    if let Some(e) = p.number::<f32>("exposure")? {
+        run(engine, "image.set", json!({"exposure": e}))?;
+    }
+    if let Some(t) = p.value("tonemap") {
+        let t = parse_tone_map(t).map_err(|e| Failure::Usage(e.to_string()))?;
+        run(engine, "image.set", json!({"tone_map": t}))?;
+    }
+    let format = match p.value("format") {
+        Some(f) => f.to_string(),
+        None => match ext {
+            "jpg" | "jpeg" => "jpeg",
+            "tif" | "tiff" => "tiff",
+            "psd" => "psd",
+            "exr" => "exr",
+            _ => "png",
+        }
+        .to_string(),
+    };
+    let out = std::path::absolute(output).map_err(|e| Failure::Run(format!("{output}: {e}")))?;
+    let folder = out.parent().ok_or_else(|| Failure::Usage(format!("{output} has no folder")))?;
+    let name = out.file_stem().and_then(|s| s.to_str()).ok_or_else(|| Failure::Usage(format!("{output} has no file name")))?;
+    let mut args = json!({"folder": folder, "name": name, "format": format, "overwrite": true, "denoise": p.flag("denoise")});
+    for k in ["width", "height", "samples", "seed", "depth"] {
+        if let Some(v) = p.number::<u32>(k)? {
+            args[k] = json!(v);
+        }
+    }
+    if p.flag("transparent") {
+        args["transparent"] = json!(true);
+    }
+    if p.flag("float") {
+        args["float"] = json!(true);
+    }
+    if let Some(list) = p.value("passes") {
+        args["passes"] = json!(list.split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>());
+    }
+    let added = run(engine, "render.queue_add", args)?;
+    let id = added["ids"][0].as_u64().ok_or_else(|| Failure::Run("render.queue_add answered no job".into()))?;
+    let start = Instant::now();
+    let mut last = 0u64;
+    let job = loop {
+        let list = run(engine, "render.queue_list", json!({}))?;
+        let job = list["jobs"].as_array().and_then(|a| a.iter().find(|j| j["id"].as_u64() == Some(id)).cloned()).unwrap_or(Value::Null);
+        let (done, target) = (job["samples_done"].as_u64().unwrap_or(0), job["samples"].as_u64().unwrap_or(0));
+        if done > last && (done == target || done >= last.saturating_mul(2).max(1)) {
+            eprintln!("formshot-engine: {done}/{target} samples, {:.1} s", start.elapsed().as_secs_f64());
+            last = done;
+        }
+        if matches!(job["state"].as_str(), Some("done" | "failed" | "cancelled") | None) {
+            break job;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    for w in job["warnings"].as_array().into_iter().flatten() {
+        eprintln!("formshot-engine: warning: {}", w.as_str().unwrap_or_default());
+    }
+    println!("device: {} ({})", job["drew"].as_str().unwrap_or("?"), job["backend"].as_str().unwrap_or("?"));
+    if let Some(n) = job["note"].as_str().map(str::to_string).or(selected) {
+        println!("note: {n}");
+    }
+    if job["state"] != "done" {
+        let why = job["error"]["message"].as_str().unwrap_or("the job did not finish");
+        return Err(Failure::Run(why.to_string()));
+    }
+    if let Some(d) = job["denoiser"].as_object() {
+        println!("denoised: {} ({}){}", d["used"].as_str().unwrap_or("?"), d["quality"].as_str().unwrap_or("?"), d["note"].as_str().map(|n| format!(", {n}")).unwrap_or_default());
+    }
+    println!("{}x{} {} samples in {:.2} s", job["width"], job["height"], job["samples_done"], job["seconds"].as_f64().unwrap_or(0.0));
+    for f in job["files"].as_array().into_iter().flatten() {
+        println!("{} {} ({} bytes)", f["pass"].as_str().unwrap_or("?"), f["path"].as_str().unwrap_or("?"), f["bytes"]);
+    }
     Ok(())
 }
 

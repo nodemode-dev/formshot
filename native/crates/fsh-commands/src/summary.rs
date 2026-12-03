@@ -1,5 +1,6 @@
 use crate::util::{num, rgb_json, vec3_json};
-use fsh_core::NodeId;
+use fsh_core::{NodeId, TextureKey};
+use fsh_scene::lighting::{env_to_world, PinDirection};
 use fsh_scene::{BackgroundMode, Camera, Editor, EnvironmentSource, LightShape, NodeKind, ToneMap};
 use serde_json::{json, Map, Value};
 
@@ -21,6 +22,7 @@ pub fn tone_map_name(t: ToneMap) -> &'static str {
         ToneMap::Aces => "aces",
         ToneMap::Srgb => "standard",
         ToneMap::Raw => "raw",
+        ToneMap::Ocio(_) => "ocio",
     }
 }
 
@@ -60,6 +62,19 @@ fn camera_entry(c: &Camera, index: usize, active: bool, aspect: f32) -> Value {
         "focus_distance_m": num(c.focus()),
         "f_number": num(c.f_number),
         "depth_of_field": c.depth_of_field,
+        "lens": c.projection.has_lens(),
+        "aperture_radius_m": num(c.aperture_radius()),
+        "shift_x": num(c.shift_x),
+        "shift_y": num(c.shift_y),
+        "fisheye_mapping": c.fisheye_mapping,
+        "fisheye_fov_deg": num(c.fisheye_fov_deg),
+        "fisheye_crop": c.fisheye_crop,
+        "aperture_shape": c.aperture_shape,
+        "aperture_blades": c.aperture_blades,
+        "aperture_rotation_deg": num(c.aperture_rotation_deg),
+        "anamorphic_squeeze": num(c.anamorphic_squeeze),
+        "keep_focus": c.keep_focus,
+        "coverage_deg": c.coverage(aspect).map_or(Value::Null, |(h, v)| json!([num(h.to_degrees()), num(v.to_degrees())])),
     })
 }
 
@@ -137,6 +152,34 @@ fn environment(ed: &Editor) -> Value {
         EnvironmentSource::Uniform { colour } => e["uniform_colour"] = rgb_json(*colour),
         EnvironmentSource::Studio => {}
     }
+    let doc = ed.document();
+    let pins: Vec<Value> = env
+        .pins
+        .iter()
+        .map(|p| {
+            let mut v = serde_json::to_value(p).unwrap_or(Value::Null);
+            let d = match p.direction {
+                PinDirection::LatLong { .. } => env_to_world(p.unit_direction(), env.rotation),
+                PinDirection::World { .. } => p.unit_direction(),
+            };
+            v["world_direction"] = vec3_json(d);
+            v
+        })
+        .collect();
+    let picture = |v: Value, key: TextureKey| {
+        let mut v = v;
+        v["path"] = doc.textures().get(&key).map(|t| json!(t.path)).unwrap_or(Value::Null);
+        v
+    };
+    e["pins"] = Value::Array(pins);
+    e["dome"] = env.dome.map(|d| serde_json::to_value(d).unwrap_or(Value::Null)).unwrap_or(Value::Null);
+    e["backplate"] =
+        env.backplate.as_ref().map(|b| picture(serde_json::to_value(b).unwrap_or(Value::Null), b.texture)).unwrap_or(Value::Null);
+    e["background_image"] = env
+        .background_image
+        .as_ref()
+        .map(|b| picture(serde_json::to_value(b).unwrap_or(Value::Null), b.texture))
+        .unwrap_or(Value::Null);
     e
 }
 
@@ -194,12 +237,25 @@ pub fn summary(ed: &Editor, info: &DocInfo) -> Value {
             "depth_of_field": cam.depth_of_field,
             "projection": cam.projection,
             "ortho_height": num(cam.ortho_height),
+            "shift_x": num(cam.shift_x),
+            "shift_y": num(cam.shift_y),
+            "fisheye_mapping": cam.fisheye_mapping,
+            "fisheye_fov_deg": num(cam.fisheye_fov_deg),
+            "fisheye_crop": cam.fisheye_crop,
+            "aperture_shape": cam.aperture_shape,
+            "aperture_blades": cam.aperture_blades,
+            "aperture_rotation_deg": num(cam.aperture_rotation_deg),
+            "anamorphic_squeeze": num(cam.anamorphic_squeeze),
+            "keep_focus": cam.keep_focus,
         },
         "cameras": cameras,
         "environment": environment(ed),
         "ground": serde_json::to_value(doc.ground()).unwrap_or(Value::Null),
         "image": {"exposure_ev": num(style.exposure), "tone_map": tone_map_name(style.tone_map)},
-        "render": {"width": rs.width, "height": rs.height, "samples": rs.samples, "max_bounces": rs.max_bounces, "seed": rs.seed, "denoise": rs.denoise},
+        "render": {
+            "width": rs.width, "height": rs.height, "samples": rs.samples, "max_bounces": rs.max_bounces, "seed": rs.seed, "denoise": rs.denoise,
+            "passes": rs.passes.iter().map(|k| k.name()).collect::<Vec<_>>(), "ao_distance": num(rs.ao_distance),
+        },
         "materials": materials,
         "bounds": bounds,
         "counts": {"nodes": doc.nodes().len(), "parts": parts, "meshes": doc.meshes().len(), "materials": doc.materials().len(), "triangles": snap.triangle_count()},

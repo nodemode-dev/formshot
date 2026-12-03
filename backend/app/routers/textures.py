@@ -15,8 +15,8 @@ router = APIRouter()
 
 FOLDER = ".textures"
 ID = re.compile(r"^[a-f0-9]{16}\Z")
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".hdr", ".exr"}
-IMAGE_WORDS = "PNG, JPEG, Radiance HDR and OpenEXR images"
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".hdr", ".exr", ".ies"}
+IMAGE_WORDS = "PNG, JPEG, Radiance HDR and OpenEXR images, and IES light profiles"
 FILE_LIMIT = 512 << 20
 TOO_BIG = "The image is too large: one texture may be at most 512 MB"
 NOT_MULTIPART = "Send the image as multipart/form-data with one file part (named file or image)"
@@ -122,3 +122,8 @@ def delete_texture(entry: str, request: Request):
     window_key.require(request)
     shutil.rmtree(folder_for(entry))
     return {"ok": True}
+
+
+from app.routers import ocio  # noqa: E402
+
+router.include_router(ocio.router)

@@ -2,7 +2,8 @@ use crate::command::{ChangeLevel, TABLE};
 use crate::material::{SurfaceParams, TextureRef};
 use crate::slots::MaterialInput;
 use crate::node::{Light, RayVisibility};
-use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
+use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, PassKind, Passes, RenderSettings, DEFAULT_AO_DISTANCE};
+use crate::DenoiseSettings;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -34,7 +35,11 @@ const MERGEABLE: &[&str] = &[
     "environment.set",
     "ground.set",
     "image.set_style",
+    "image.set",
     "render.set_settings",
+    "light.set_ies",
+    "environment.set_pin",
+    "environment.set_image",
 ];
 
 /// Every command with its name, description, argument schema and change level.
@@ -142,6 +147,39 @@ fn describe(mut s: Value, desc: &str) -> Value {
     s
 }
 
+fn render_settings_schema() -> Value {
+    let mut s = block::<RenderSettings>();
+    let mut names: Vec<&str> = PassKind::ALL.iter().map(|k| k.name()).collect();
+    names.extend(Passes::GROUPS);
+    set_prop(
+        &mut s,
+        "passes",
+        json!({"type": "array", "items": {"type": "string", "enum": names}, "uniqueItems": true, "default": [],
+            "description": "Render passes written beside the beauty: pass names, or the groups all, light, data, id and cryptomatte (render.passes lists them); empty for the beauty alone"}),
+    );
+    set_prop(
+        &mut s,
+        "ao_distance",
+        json!({"type": "number", "exclusiveMinimum": 0, "maximum": 1000, "default": DEFAULT_AO_DISTANCE, "description": "Reach of the ambient_occlusion pass in metres"}),
+    );
+    let q = |desc: &str, def: &str| json!({"type": "string", "enum": ["fast", "balanced", "high"], "default": def, "description": desc});
+    let d = DenoiseSettings::default();
+    set_prop(
+        &mut s,
+        "denoising",
+        obj(
+            vec![
+                ("denoiser", json!({"type": "string", "enum": ["own", "oidn"], "default": "own", "description": "own (FormShot's filter, everywhere) or oidn (Open Image Denoise, where installed; the own filter runs otherwise)"})),
+                ("quality_viewport", q("Denoise quality while the viewport refines", "fast")),
+                ("quality_final", q("Denoise quality of stills and queued renders", "high")),
+                ("strength", json!({"type": "number", "minimum": 0, "maximum": 1, "default": d.strength, "description": "Blend with the raw picture, 0 raw to 1 fully denoised"})),
+            ],
+            &[],
+        ),
+    );
+    s
+}
+
 fn rgb(desc: &str) -> Value {
     triple(&format!("{desc} (ACEScg linear [r, g, b])"))
 }
@@ -183,6 +221,9 @@ fn light_schema() -> Value {
             {"type": "object", "properties": {"mode": {"const": "kelvin"}, "kelvin": {"type": "number", "minimum": 1000, "maximum": 40000}}, "required": ["mode", "kelvin"]}
         ], "description": "Colour as ACEScg rgb or a black-body temperature"}),
     );
+    for (k, v) in crate::lighting::schema::light_props() {
+        set_prop(&mut s, k, v);
+    }
     s
 }
 
@@ -215,7 +256,25 @@ fn cutaway_schema() -> Value {
 
 fn camera_schema() -> Value {
     let mut s = block::<Camera>();
-    set_prop(&mut s, "projection", str_enum(&["perspective", "orthographic"], "Projection"));
+    set_prop(
+        &mut s,
+        "projection",
+        str_enum(
+            &["perspective", "orthographic", "shifted_perspective", "fisheye", "equirectangular", "cylindrical"],
+            "Projection; depth of field applies to perspective and shifted_perspective only",
+        ),
+    );
+    let n = |lo: f32, hi: f32, d: f32, desc: &str| json!({"type": "number", "minimum": lo, "maximum": hi, "default": d, "description": desc});
+    set_prop(&mut s, "shift_x", n(-2.0, 2.0, 0.0, "Shifted perspective: sensor shift to the right as a fraction of its width"));
+    set_prop(&mut s, "shift_y", n(-2.0, 2.0, 0.0, "Shifted perspective: sensor shift upward as a fraction of its height"));
+    set_prop(&mut s, "fisheye_mapping", str_enum(&["equidistant", "equisolid"], "Fisheye mapping (default equidistant)"));
+    set_prop(&mut s, "fisheye_fov_deg", n(1.0, 360.0, 180.0, "Fisheye field of view across the image circle in degrees"));
+    set_prop(&mut s, "fisheye_crop", str_enum(&["circular", "full_frame"], "Circular image or the circle filling the frame (default circular)"));
+    set_prop(&mut s, "aperture_shape", str_enum(&["round", "bladed"], "Aperture outline (default round)"));
+    set_prop(&mut s, "aperture_blades", json!({"type": "integer", "minimum": 3, "maximum": 16, "default": 6, "description": "Blade count of a bladed aperture"}));
+    set_prop(&mut s, "aperture_rotation_deg", n(-360.0, 360.0, 0.0, "Rotation of a bladed aperture in degrees"));
+    set_prop(&mut s, "anamorphic_squeeze", n(0.25, 4.0, 1.0, "Lens opening height over width (oval bokeh); the framing is unchanged"));
+    set_prop(&mut s, "keep_focus", json!({"type": "boolean", "default": false, "description": "Camera moves change an explicit focus distance by as much as the distance to the target"}));
     s
 }
 
@@ -231,12 +290,47 @@ fn environment_schema() -> Value {
         ], "description": "Procedural sky, equirectangular HDR image or uniform colour"}),
     );
     set_prop(&mut s, "background", str_enum(&["environment", "colour", "transparent"], "What the camera sees behind the scene"));
+    for (k, v) in crate::lighting::schema::environment_props() {
+        set_prop(&mut s, k, v);
+    }
     s
 }
 
 fn image_schema() -> Value {
     let mut s = block::<ImageStyle>();
-    set_prop(&mut s, "tone_map", str_enum(&["neutral", "agx", "aces", "srgb", "raw"], "Tone map"));
+    let d = ImageStyle::default();
+    let num = |lo: f32, hi: f32, def: f32, desc: &str| json!({"type": "number", "minimum": lo, "maximum": hi, "default": def, "description": desc});
+    let ocio = json!({"type": "object", "properties": {"ocio": {"type": "object", "properties": {
+        "config": string("Path of the config.ocio file"),
+        "display": string("Display; the config's default when empty"),
+        "view": string("View; the display's default when empty"),
+        "looks": {"type": "array", "items": {"type": "string"}, "description": "Looks applied in order"}
+    }, "required": ["config"], "additionalProperties": false}}, "required": ["ocio"], "additionalProperties": false});
+    set_prop(
+        &mut s,
+        "tone_map",
+        json!({"anyOf": [str_enum(&["neutral", "agx", "aces", "srgb", "raw"], "Built-in display transform"), ocio],
+            "default": "neutral", "description": "Display transform: Khronos PBR Neutral, AgX, ACES 1.3 sRGB, clipped sRGB, raw, or an OpenColorIO display and view"}),
+    );
+    set_prop(&mut s, "exposure", num(-20.0, 20.0, d.exposure, "Exposure in stops"));
+    set_prop(&mut s, "temperature", num(1667.0, 25000.0, d.temperature, "White balance: kelvin of the white that becomes neutral (6000 is the ACES white)"));
+    set_prop(&mut s, "tint", num(-100.0, 100.0, d.tint, "White balance tint; positive turns the picture magenta"));
+    set_prop(&mut s, "highlights", num(-1.0, 1.0, d.highlights, "Highlights, up to 1.25 stops on tones 2.5 to 3 stops over mid grey"));
+    set_prop(&mut s, "shadows", num(-1.0, 1.0, d.shadows, "Shadows, up to 1.25 stops on tones 2.5 to 4 stops under mid grey"));
+    set_prop(&mut s, "whites", num(-1.0, 1.0, d.whites, "Whites, up to 1.25 stops on tones from 3 stops over mid grey"));
+    set_prop(&mut s, "blacks", num(-1.0, 1.0, d.blacks, "Blacks, up to 1.25 stops on tones under 4 stops below mid grey"));
+    set_prop(&mut s, "saturation", num(0.0, 4.0, d.saturation, "Saturation about ACEScg luminance"));
+    set_prop(&mut s, "contrast", num(0.25, 4.0, d.contrast, "Contrast: power about mid grey 0.18"));
+    set_prop(&mut s, "bloom", num(0.0, 1.0, d.bloom, "Bloom: share of the light above the threshold spread by the glow (0 is off)"));
+    set_prop(&mut s, "bloom_threshold", num(-4.0, 16.0, d.bloom_threshold, "Bloom threshold in stops above mid grey"));
+    set_prop(&mut s, "bloom_knee", num(0.0, 1.0, d.bloom_knee, "Bloom soft knee as a fraction of the threshold"));
+    set_prop(&mut s, "bloom_size", num(0.001, 0.25, d.bloom_size, "Bloom size: Gaussian standard deviation as a fraction of the short side"));
+    set_prop(&mut s, "sharpen", num(0.0, 4.0, d.sharpen, "Sharpening amount (0 is off)"));
+    set_prop(&mut s, "sharpen_radius", num(0.3, 10.0, d.sharpen_radius, "Sharpening radius in pixels"));
+    set_prop(&mut s, "chromatic_aberration", num(-0.05, 0.05, d.chromatic_aberration, "Lateral chromatic aberration: red scales out and blue in by this fraction"));
+    set_prop(&mut s, "vignette", num(0.0, 0.95, d.vignette, "Vignette: light lost in the corners (0 is off)"));
+    set_prop(&mut s, "vignette_roundness", num(0.0, 1.0, d.vignette_roundness, "Vignette roundness: 0 follows the frame, 1 is circular"));
+    s["additionalProperties"] = json!(false);
     s
 }
 
@@ -597,15 +691,41 @@ fn schema(name: &str) -> Value {
             &["index", "values"],
         ),
         "camera.set_active" | "camera.remove" => obj(vec![("index", index("Camera index"))], &["index"]),
+        "camera.duplicate" => obj(
+            vec![
+                ("index", index("Camera to copy")),
+                ("name", json!({"type": "string", "description": "Name of the copy; the original's name with \" copy\" when absent"})),
+                ("activate", boolean("Make the copy the active camera")),
+            ],
+            &["index"],
+        ),
+        "camera.rename" => obj(
+            vec![("index", index("Camera index")), ("name", json!({"type": "string", "minLength": 1, "description": "New name"}))],
+            &["index", "name"],
+        ),
         "environment.set" => patch(environment_schema()),
         "ground.set" => patch(block::<Ground>()),
         "image.set_style" => patch(image_schema()),
-        "render.set_settings" => patch(block::<RenderSettings>()),
+        "image.set" => image_schema(),
+        "render.set_settings" => patch(render_settings_schema()),
         "units.set_display" => obj(
             vec![("unit", str_enum(&["unspecified", "mm", "cm", "m", "in", "ft"], "Display unit"))],
             &["unit"],
         ),
         "document.set_info" => patch(block::<DocumentInfo>()),
-        _ => obj(vec![], &[]),
+        _ => crate::lighting::schema::command_schema(name, lighting_block).unwrap_or_else(|| obj(vec![], &[])),
+    }
+}
+
+fn lighting_block(name: &str) -> Value {
+    match name {
+        "light" => light_schema(),
+        "environment" => environment_schema(),
+        "ground" => block::<Ground>(),
+        "camera" => camera_schema(),
+        "image" => image_schema(),
+        "render" => describe(block::<RenderSettings>(), "Only the render settings to change"),
+        "transform" => trs(),
+        _ => json!({}),
     }
 }

@@ -4,6 +4,8 @@ use fsh_core::{Frame, Ray, Rgb, Vec2, Vec3};
 use fsh_scene::{RenderLight, RenderLightShape};
 
 use crate::emissive::EmissiveSet;
+use crate::hosek::sun_limb;
+use crate::lamp_extras::{ies_mean, LampExtras, LampTables};
 use crate::spec::{lamp_flags, LampKind, LampRecord, LightTable, ENV_SHARE_MAX, ENV_SHARE_MIN};
 
 #[derive(Clone, Copy, Debug)]
@@ -14,7 +16,7 @@ pub(crate) enum Shape {
     Sphere { centre: Vec3, radius: f32 },
     Spot { position: Vec3, direction: Vec3, cos_inner: f32, cos_outer: f32 },
     Directional { to_light: Vec3 },
-    Sun { to_light: Vec3, cos_half: f32, frame: Frame },
+    Sun { to_light: Vec3, cos_half: f32, frame: Frame, limb: f32 },
 }
 
 /// A light ready for sampling: `emission` is radiance (area, sphere, sun disc), intensity (point, spot) or irradiance (directional).
@@ -27,6 +29,7 @@ pub(crate) struct Lamp {
     pub lights_surfaces: bool,
     pub shadows: bool,
     pub two_sided: bool,
+    pub extras: LampExtras,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -82,6 +85,7 @@ impl Lamp {
             lights_surfaces: l.diffuse || l.specular,
             shadows: l.shadows,
             two_sided: l.two_sided,
+            extras: LampExtras::of(l),
         })
     }
 
@@ -90,7 +94,7 @@ impl Lamp {
         let shape = if cos_half > 1.0 - 1.0e-7 {
             Shape::Directional { to_light }
         } else {
-            Shape::Sun { to_light, cos_half, frame: Frame::from_normal(to_light) }
+            Shape::Sun { to_light, cos_half, frame: Frame::from_normal(to_light), limb: 0.0 }
         };
         let emission = match shape {
             Shape::Sun { .. } => irradiance / (2.0 * PI * (1.0 - cos_half)),
@@ -104,21 +108,24 @@ impl Lamp {
             lights_surfaces: l.diffuse || l.specular,
             shadows: l.shadows,
             two_sided: false,
+            extras: LampExtras::default(),
         }
     }
 
-    /// Sun disc from the procedural sky.
-    pub(crate) fn sky_sun(to_light: Vec3, size: f32, irradiance: Rgb) -> Self {
+    /// Sun disc from the procedural sky, limb-darkened when `limb_darkened`.
+    pub(crate) fn sky_sun(to_light: Vec3, size: f32, irradiance: Rgb, limb_darkened: bool) -> Self {
         let cos_half = (size.max(1.0e-4) * 0.5).cos();
         let frame = Frame::from_normal(to_light);
+        let limb = if limb_darkened { (size.max(1.0e-4) * 0.5).sin().powi(2) } else { 0.0 };
         Self {
-            shape: Shape::Sun { to_light, cos_half, frame },
+            shape: Shape::Sun { to_light, cos_half, frame, limb },
             emission: irradiance / (2.0 * PI * (1.0 - cos_half)),
             camera: true,
             specular: true,
             lights_surfaces: true,
             shadows: true,
             two_sided: false,
+            extras: LampExtras::default(),
         }
     }
 
@@ -144,13 +151,29 @@ impl Lamp {
                 (LampKind::Spot, a(position), z, z, a(direction), [cos_inner, cos_outer, 0.0, 0.0])
             }
             Shape::Directional { to_light } => (LampKind::Directional, z, z, z, a(to_light), [0.0; 4]),
-            Shape::Sun { to_light, cos_half, frame } => (LampKind::Sun, z, a(frame.t), a(frame.b), a(to_light), [cos_half, 0.0, 0.0, 0.0]),
+            Shape::Sun { to_light, cos_half, frame, limb } => (LampKind::Sun, z, a(frame.t), a(frame.b), a(to_light), [cos_half, limb, 0.0, 0.0]),
         };
         LampRecord { kind, flags, emission: [self.emission.r, self.emission.g, self.emission.b], position, u, v, normal, params }
     }
 
     /// Irradiance this lamp would give a surface at `centre`, `radius` from the scene centre, used for selection.
-    pub(crate) fn importance(&self, centre: Vec3, radius: f32) -> f32 {
+    pub(crate) fn importance(&self, centre: Vec3, radius: f32, tables: &LampTables) -> f32 {
+        self.plain_importance(centre, radius) * self.flux_weight(tables)
+    }
+
+    /// Flux of the shaped lamp over the flux of the plain lamp of the same emission (exactly 1 when unshaped).
+    fn flux_weight(&self, tables: &LampTables) -> f32 {
+        match self.shape {
+            Shape::Rect { .. } => self.extras.area_weight(true),
+            Shape::Disc { .. } => self.extras.area_weight(false),
+            Shape::Point { .. } | Shape::Sphere { .. } | Shape::Spot { .. } => {
+                self.extras.ies.map_or(1.0, |r| ies_mean(&r, tables.table(r.profile)))
+            }
+            _ => 1.0,
+        }
+    }
+
+    fn plain_importance(&self, centre: Vec3, radius: f32) -> f32 {
         let r2 = (radius * radius).max(1.0e-4);
         let lum = self.emission.luminance().max(0.0);
         let d2 = |p: Vec3| (p - centre).length_squared().max(r2);
@@ -182,12 +205,22 @@ impl Lamp {
         match self.shape {
             Shape::Rect { centre, u: eu, v: ev, normal, area } => {
                 let q = centre + eu * (u.x - 0.5) + ev * (u.y - 0.5);
-                self.area_sample(p, q, normal, area)
+                let ls = self.area_sample(p, q, normal, area)?;
+                if !self.extras.shaped() {
+                    return Some(ls);
+                }
+                let f = self.extras.rect_factor((u.x - 0.5) * 2.0, (u.y - 0.5) * 2.0, self.facing(normal, -ls.wi));
+                (f > 0.0).then(|| LampSample { radiance: ls.radiance * f, ..ls })
             }
             Shape::Disc { centre, u: eu, v: ev, normal, area } => {
                 let d = concentric_disk(u);
                 let q = centre + eu * d.x + ev * d.y;
-                self.area_sample(p, q, normal, area)
+                let ls = self.area_sample(p, q, normal, area)?;
+                if !self.extras.shaped() {
+                    return Some(ls);
+                }
+                let f = self.extras.disc_factor((d.x * d.x + d.y * d.y).sqrt(), self.facing(normal, -ls.wi));
+                (f > 0.0).then(|| LampSample { radiance: ls.radiance * f, ..ls })
             }
             Shape::Point { position } => {
                 let d = position - p;
@@ -234,9 +267,10 @@ impl Lamp {
             Shape::Directional { to_light } => {
                 Some(LampSample { wi: to_light, radiance: self.emission, pdf: 1.0, delta: true, target: None })
             }
-            Shape::Sun { cos_half, frame, .. } => {
+            Shape::Sun { to_light, cos_half, frame, limb } => {
                 let wi = frame.to_world(uniform_cone(u, cos_half)).normalize();
-                Some(LampSample { wi, radiance: self.emission, pdf: uniform_cone_pdf(cos_half), delta: false, target: None })
+                let radiance = if limb > 0.0 { self.emission * sun_limb(wi.cross(to_light).length_squared(), limb) } else { self.emission };
+                Some(LampSample { wi, radiance, pdf: uniform_cone_pdf(cos_half), delta: false, target: None })
             }
         }
     }
@@ -290,7 +324,14 @@ impl Lamp {
                     return None;
                 }
                 let dist = t * dl;
-                Some((t, self.emission, dist * dist / (cos * area)))
+                if !self.extras.shaped() {
+                    return Some((t, self.emission, dist * dist / (cos * area)));
+                }
+                let f = match self.shape {
+                    Shape::Rect { .. } => self.extras.rect_factor(a * 2.0, b * 2.0, cos),
+                    _ => self.extras.disc_factor((a * a + b * b).sqrt(), cos),
+                };
+                (f > 0.0).then(|| (t, self.emission * f, dist * dist / (cos * area)))
             }
             Shape::Sphere { centre, radius } => {
                 let wd = d / dl;
@@ -303,12 +344,13 @@ impl Lamp {
                 let cos_max = (1.0 - radius * radius / dist2).max(0.0).sqrt();
                 Some((t, self.emission, uniform_cone_pdf(cos_max)))
             }
-            Shape::Sun { to_light, cos_half, .. } => {
+            Shape::Sun { to_light, cos_half, limb, .. } => {
                 if tmax.is_finite() {
                     return None;
                 }
                 if (d / dl).dot(to_light) >= cos_half {
-                    Some((f32::INFINITY, self.emission, uniform_cone_pdf(cos_half)))
+                    let radiance = if limb > 0.0 { self.emission * sun_limb((d / dl).cross(to_light).length_squared(), limb) } else { self.emission };
+                    Some((f32::INFINITY, radiance, uniform_cone_pdf(cos_half)))
                 } else {
                     None
                 }
@@ -354,6 +396,7 @@ pub(crate) struct LightSet {
     cdf: Vec<f32>,
     probs: Vec<f32>,
     env_prob: f32,
+    tables: LampTables,
 }
 
 fn rescale(u: f32, lo: f32, width: f32) -> f32 {
@@ -367,10 +410,10 @@ fn rescale(u: f32, lo: f32, width: f32) -> f32 {
 const ONE_MINUS_EPSILON: f32 = 1.0 - f32::EPSILON / 2.0;
 
 impl LightSet {
-    pub(crate) fn new(lamps: Vec<Lamp>, emissive: EmissiveSet, env_power: Option<f32>, centre: Vec3, radius: f32) -> Self {
+    pub(crate) fn new(lamps: Vec<Lamp>, emissive: EmissiveSet, env_power: Option<f32>, centre: Vec3, radius: f32, tables: LampTables) -> Self {
         let mut w: Vec<f32> = lamps
             .iter()
-            .map(|l| if l.lights_surfaces { l.importance(centre, radius).max(0.0) } else { 0.0 })
+            .map(|l| if l.lights_surfaces { l.importance(centre, radius, &tables).max(0.0) } else { 0.0 })
             .map(|x| if x.is_finite() { x } else { 0.0 })
             .collect();
         w.push(if emissive.is_empty() { 0.0 } else { emissive.importance.max(0.0) });
@@ -392,11 +435,60 @@ impl LightSet {
             acc += *x;
             cdf.push(acc);
         }
-        Self { lamps, emissive, cdf, probs: w, env_prob }
+        Self { lamps, emissive, cdf, probs: w, env_prob, tables }
     }
 
     pub(crate) fn env_prob(&self) -> f32 {
         self.env_prob
+    }
+
+    /// True when lamp `i` lights snapshot instance `instance` (its link set's lit mask).
+    pub(crate) fn lights_instance(&self, i: usize, instance: u32) -> bool {
+        self.tables.lights(self.lamps[i].extras.links, instance)
+    }
+
+    /// True when lamp `i`'s shadow rays are blocked only by the instances of its link set's cast mask.
+    pub(crate) fn shadow_linked(&self, i: usize) -> bool {
+        self.tables.shadow_linked(self.lamps[i].extras.links)
+    }
+
+    /// True when snapshot instance `instance` may block lamp `i`'s shadow rays.
+    pub(crate) fn casts(&self, i: usize, instance: u32) -> bool {
+        self.tables.casts(self.lamps[i].extras.links, instance)
+    }
+
+    /// `D * scale` of lamp `i`'s IES profile toward the point `p` it lights, 1 without a profile.
+    fn ies_toward(&self, i: usize, p: Vec3) -> f32 {
+        let lamp = &self.lamps[i];
+        let origin = match lamp.shape {
+            Shape::Point { position } | Shape::Spot { position, .. } => position,
+            Shape::Sphere { centre, .. } => centre,
+            _ => return 1.0,
+        };
+        match &lamp.extras.ies {
+            Some(r) => self.tables.ies_factor(r, (p - origin).normalize_or(Vec3::ZERO)),
+            None => 1.0,
+        }
+    }
+
+    /// `Lamp::sample` of lamp `i` with its IES profile applied.
+    pub(crate) fn sample_lamp(&self, i: usize, p: Vec3, u: Vec2) -> Option<LampSample> {
+        let ls = self.lamps[i].sample(p, u)?;
+        if self.lamps[i].extras.ies.is_none() {
+            return Some(ls);
+        }
+        let f = self.ies_toward(i, p);
+        (f > 0.0).then(|| LampSample { radiance: ls.radiance * f, ..ls })
+    }
+
+    /// `Lamp::intersect` of lamp `i` with its IES profile applied toward the ray's origin.
+    pub(crate) fn intersect_lamp(&self, i: usize, ray: &Ray, tmax: f32) -> Option<(f32, Rgb, f32)> {
+        let (t, le, pdf) = self.lamps[i].intersect(ray, tmax)?;
+        if self.lamps[i].extras.ies.is_none() {
+            return Some((t, le, pdf));
+        }
+        let f = self.ies_toward(i, ray.origin);
+        (f > 0.0).then(|| (t, le * f, pdf))
     }
 
     pub(crate) fn lamp_prob(&self, i: usize) -> f32 {

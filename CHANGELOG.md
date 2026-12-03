@@ -2,6 +2,78 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. FormShot has not been released; these versions exist in the repository only.
 
+## 0.8.0 · 2026-12-03
+
+Output and denoising: 23 render passes on both path tracers, FormShot's own writers for PNG, JPEG, TIFF, multi-layer OpenEXR and layered PSD, the Final Render window and a render queue, FormShot's own denoiser on the processor and the graphics card, and Intel Open Image Denoise on request.
+
+### Added
+
+- Render passes on both tracers (`render.passes`, `RenderSettings.passes` and `ao_distance`): nine light passes (diffuse, specular and transmission, direct and indirect, emission, environment, the catcher's reflection) that add up to the beauty, depth, normal, position, albedo, roughness, uv, object and material ids, alpha, sample count, shadow, ambient occlusion, the catcher's shadow, and Cryptomatte object and material mattes with their manifests. Scenes that ask for no passes render and cost exactly as before; the GPU compiles the pass code out of its kernel when none is asked for.
+- `fsh_io::write`: FormShot's own image writers with no image library. PNG 8 and 16 bit, a baseline JPEG encoder, TIFF 8, 16 and 32-bit float with a page per pass, OpenEXR half or float with ZIP, ZIPS or PIZ in one multi-layer file, and PSD 8 or 16 bit with a layer per pass and a composite; display-referred for the integer formats, scene-linear for EXR and float TIFF; every file written through a part file and renamed when complete.
+- The render queue (`render.queue_add`, `queue_list`, `queue_cancel`, `queue_remove`, `queue_move`, `queue_pause`, `queue_clear`, `render.output_formats`, `render.output_thumbnail`): jobs for the current document or a saved project render one at a time on their own renderer while the viewport keeps rendering, with a file name template (project, camera, pass, date, time, frame, job, size, samples), one EXR or PSD for every pass or a file per pass, and thumbnails. `GET /api/output/files` lists a folder's outputs, `GET /api/output/thumbnail` serves their thumbnails and `POST /api/output/open` opens the folder in the file browser. The command line's `render` takes `--passes` and `--format`.
+- The Final Render window and the queue view: output size first with an aspect lock and presets, samples, camera, passes by group or one by one, format options, the file name template with a preview, the folder, the denoiser, Render Now and Add to Queue; the queue with state, progress, time, cancel, remove, reorder, pause, open folder and thumbnails; the running render in the status bar. The viewport's size chip and the status bar's size open it at the size fields.
+- fsh-denoise, FormShot's own denoiser: an edge-aware a-trous filter on albedo-demodulated light, guided by albedo, normal, depth and the film's variance, with Fast, Balanced and High qualities, a firefly clamp, a final pass that restores significant residual detail and a coverage filter for transparent renders. It is deterministic on every platform and replaces the older filter.
+- The denoiser on the graphics card: the same filter ported to WGSL as separate compute pipelines that read the film where it lives, used by the GPU viewport; the viewport uses the document's viewport quality and stills its final quality and strength (`render.denoising`).
+- Intel Open Image Denoise 2.5.1 on request: `./formshot oidn fetch` or the Final Render window downloads it from formai-binaries (then from Intel's release), checks each archive and each library against pinned SHA-256 values and keeps it in the user cache; the engine loads it at run time (`denoise.status`, `denoise.oidn_status`, `denoise.oidn_device`, `denoise.oidn_release`). When it is missing or fails, the own denoiser runs and the reason is shown.
+- `image.ocio_info` and `image.display_transforms` report views an OpenColorIO config's processor refuses (ACES 2.0 views), `render.still` takes an OpenColorIO display transform, `scene.summary` lists every camera lens field, new preview renderers and the window's WebGPU engine get their IES profiles, and display-only edits keep the samples of the window's WebGPU viewport.
+- The render window is translated into every interface language.
+
+### Fixed
+
+- Reading passes back no longer copies the whole film, and a queued job frees its renderer before writing: a 1920x1080 job with every pass peaks at 1.3 GB instead of 2.0 GB, and a 3840x2160 job with every pass now finishes in about 5 GB instead of running out of memory.
+- Choosing the render device that is already checked in the device menu now hands the viewport over from the window's WebGPU engine; a new project no longer logs a missing-file error; the OpenEXR reader takes alpha from the beauty layer only.
+- The window's WebGPU present step steps over the film's pass records.
+
+### Checked
+
+- With no passes, CPU pictures are byte-identical to 0.7.0 and the GPU's sums identical to its base; the nine light passes add up to the beauty within 5e-7; every Cryptomatte id matches MurmurHash3 of its name; CPU against GPU (software Vulkan) within 0.0004 per pass.
+- A queued 3840x2160 OpenEXR with every pass (73 channels in 28 layers, no non-finite value) opens in FormVis's own reader, all 23 of its layer groups; 2560x1440 with every pass matches its PNG within 6 of 65535 codes on average; PSD and per-pass PNGs open in psd-tools and Pillow; OpenEXR, libjpeg, OpenCV, tifffile and psd-tools read every writer's output, OpenEXR bit for bit.
+- A cancelled job, also with three part files on disk, leaves nothing behind; the viewport went from 0 to 89 samples while jobs ran.
+- On a 16-sample frame against a 1,024-sample reference, the own denoiser (Fast 0.00378 mean difference, from 0.01271 raw) and Open Image Denoise (High 0.00389), each from the same guides, give the same result on the processor and on software Vulkan within 1.1e-5; the GPU port matches the CPU filter bit for bit at Fast and within 8.4e-5 at its worst pixel otherwise.
+- Every step of the five CI jobs passes on a fresh clone.
+- Not yet: the GPU denoiser is not in the window's WebAssembly engine; Open Image Denoise has been fetched and run on Linux x86_64 only, and the formai-binaries release it prefers does not exist yet (the download falls back to Intel's); no physical graphics card.
+
+## 0.7.0 · 2026-12-03
+
+Lighting, cameras and the picture: lights take shape, profiles and links, the environment takes pins, a dome and pictures, a physical sky joins the procedural one, seven studio presets apply in one step, cameras get every common lens, and the develop step grades, adds lens effects and shows the picture through AgX, ACES 1.3 or any OpenColorIO config.
+
+### Added
+
+- Lights gain spread (how widely a rect or disc throws its light), edge softness, IES photometric profiles on point, sphere and spot lights (`light.load_ies`, `light.set_ies`, `light.ies_info`; LM-63 files from 1986 to 2019), and light and shadow linking (`light.set_links`) that decides which parts a light lights and which cast its shadows. Lights without these render exactly as before.
+- The environment gains pins (soft or hard-edged patches of light painted into the sky, also painted into its sampling table so they render cleanly), a finite dome with a flat floor, a backplate seen only by the camera and a separate background image (`environment.add_pin`, `set_pin`, `remove_pin`, `environment.set_image`, `environment.load_image`). IES files and pictures are kept inside the project.
+- A physical sky: `Sky.model` may be `hosek_wilkie`, evaluated spectrally from the published Hosek-Wilkie model (BSD-3) with a limb-darkened sun, ozone twilight and true units; the procedural sky stays the default.
+- Seven built-in studio presets of FormShot's own design in the library's `studios` folder (bright catalogue, dark hero, strip reflections, warm afternoon, flat lay, turntable even, single spot). `studio.list` lists them and your own, `studio.apply` places the lights, environment, floor, camera, view, image style and render settings around the product at its size in one undo step, and `studio.capture` saves the current setup as a preset.
+- Both path tracers render all of the above: the processor first, the graphics card matching it through one lighting block in its existing buffers, compiled out of the kernel when a scene does not use it.
+- Cameras: shifted perspective that keeps verticals straight, equidistant and equisolid fisheyes up to 360 degrees (circular or full frame), equirectangular and cylindrical panoramas, bladed apertures with 3 to 16 blades and rotation, an anamorphic squeeze, keep focus on camera moves, and `camera.pick_focus`, `camera.duplicate`, `camera.rename`, `camera.get` and `camera.lens_kinds`, on both tracers.
+- The develop step: exposure, white balance with a Bradford adaptation, highlights, shadows, whites, blacks, contrast and saturation, then chromatic aberration, vignetting, an energy-keeping bloom and sharpening, then the display transform: PBR Neutral, AgX, ACES 1.3 (from the reference transforms), sRGB, raw, or an OpenColorIO config's display, view and looks (`image.set`, `image.display_transforms`, `image.ocio_info`). Display changes keep every sample.
+- fsh-ocio, FormShot's own reader for OpenColorIO 1 and 2 configs: its transforms, LUT files (cube, 3dl, spi1d, spi3d, spimtx, cdl), the ACES 1.x output transforms, looks, viewing rules and context variables, compiled into one processor, in the desktop engine and the window's engine.
+- The Lighting page: lights with add, select, shape, power, colour, spread, softness, IES profiles and links picked from the scene. The Environment page: the sky model, pins, the dome, the backplate and background image, and studio presets with apply options and capture.
+- The Camera page: the document's cameras with add, duplicate, rename and delete, the lens by projection, depth of field with blades and squeeze, and Pick focus with a click in the viewport.
+- The Image page: the grade and effects in sections with resets, the display transform list and OpenColorIO configs chosen from disk, or uploaded as a folder or zip in a browser (`POST /api/ocio`).
+- The window's own WebGPU engine develops the picture on the graphics card the way the processor does, OpenColorIO included through a baked table.
+- A self-check for the window's WebGPU engine: the first time it starts on a machine it renders a small view with its graphics card and with its processor and compares them, and when they disagree it turns itself off for that machine and the viewport uses the engine's streamed frames, with the reason in the device menu. Choosing a render device in the menu now really moves the viewport to it.
+- The lighting, camera and image pages are translated into every interface language, Mexican Spanish and Canadian French included.
+
+### Fixed
+
+- `./build_app` stopped on macOS because the window pinned the 2.12 Tauri npm packages while the desktop shell builds with Tauri 2.13; both npm packages are 2.13.0 now.
+- Returning a setting to its default (exposure 0, saturation 1, a reset section) now sticks: settings commands rebuild their block from the defaults instead of merging over the current one.
+- A settled streamed viewport shows display changes at once.
+- On the graphics card, infinity tests that fast-math compilers may drop now test the bits.
+- A studio capture with both a backplate and a background image no longer fails, and IES files upload in a browser.
+
+### Checked
+
+- Every new field is left out of the file at its default: older projects and journals load and resave byte for byte, and seven templates render byte-identically to 0.6.0 on the processor.
+- The graphics card agrees with the processor on software Vulkan: lamp extras within 0.0002, pins, dome and pictures within 0.00003, the physical sky within 0.0003, lenses within 0.0002 (the 360-degree equisolid fisheye) and 0.00003 otherwise.
+- IES profiles integrate to their rated flux within 0.3 percent; painting pins into the sampling table cut the error of a small bright pin from 0.184 to 0.007 at equal samples; the backplate never changes a pixel that hits a part.
+- Each studio preset applied, rendered and undid in one step on two products (28 checks), and every picture was looked at.
+- The physical sky matches an independent port of the reference model to about six digits; its illuminance is within or slightly below measured values from 10 to 90 degrees and 4 to 5 times too bright at sunset.
+- The develop step's defaults are byte-identical to 0.6.0; display edits kept the job and its samples ten times out of ten; the window's WebGPU develop is within 1 level of the processor's on 99.98 percent or more of the values, OpenColorIO within 2 levels.
+- fsh-ocio read the ACES CG and Studio configs (OCIO 2.1 to 2.5) and SPI configs and matched the OpenColorIO library's results on the transforms checked.
+- The pages ran in headless Chrome against the engine with no layout shift under 4x CPU throttling at load.
+- Not yet: the develop step with every effect on takes about 130 ms at 1080p on two cores (the aim was 100 ms); ACES 2.0 views of OpenColorIO configs fall back to PBR Neutral; the WebGPU self-check has not met a real faulty graphics card, and the Apple GPU fault the owner saw was not reproduced here.
+
 ## 0.6.0 · 2026-12-02
 
 Materials get types, texture maps, a node graph and labels, both path tracers render them, and a library of 249 presets made from measured and published data sits in the left panel.

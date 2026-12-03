@@ -34,7 +34,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let x = gid.x;
     let y = band.y0 + gid.y;
-    let p = gid.y * band.width + x;
+    let p = (gid.y * band.width + x) * max(band.pass_stride, 1u);
     let pixel = y * frame.width + x;
     var acc = accum[p];
     for (var s = 0u; s < frame.samples; s += 1u) {

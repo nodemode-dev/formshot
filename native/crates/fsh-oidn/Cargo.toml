@@ -1,0 +1,10 @@
+[package]
+name = "fsh-oidn"
+version = "0.8.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+fsh-denoise = { path = "../fsh-denoise" }
+libloading = "0.8"

@@ -1,4 +1,5 @@
 use crate::error::{finite, non_negative, positive, range, Result, SceneError};
+use crate::lighting::{validate_spread, IesRef, LightLinks, FULL_SPREAD};
 use crate::ser;
 use fsh_core::{Mat4, MaterialKey, MeshKey, NodeId, Quat, Rgb, Transform, Vec3};
 use serde::{Deserialize, Serialize};
@@ -225,8 +226,9 @@ impl Default for LightShape {
     }
 }
 
-/// Light settings carried by a light node.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// Light settings carried by a light node. The fields after `two_sided` are left out of the JSON at their defaults,
+/// so documents that do not use them keep their bytes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Light {
     /// Shape and size.
@@ -247,6 +249,26 @@ pub struct Light {
     pub shadows: bool,
     /// Area lights emit from both faces.
     pub two_sided: bool,
+    /// Rect and disc lights: spread of the emission in degrees, 0..180; 180 is Lambertian (`lighting::spread_exponent`).
+    #[serde(skip_serializing_if = "is_full_spread")]
+    pub spread: f32,
+    /// Rect and disc lights: share of the half size, 0..1, over which the radiance fades to zero at the rim.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub edge_softness: f32,
+    /// Point and spot lights: an IES profile shaping (and with `intensity: file`, setting) the intensity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ies: Option<IesRef>,
+    /// Light and shadow linking.
+    #[serde(skip_serializing_if = "LightLinks::is_empty")]
+    pub links: LightLinks,
+}
+
+fn is_full_spread(v: &f32) -> bool {
+    *v == FULL_SPREAD
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
 }
 
 impl Default for Light {
@@ -261,6 +283,10 @@ impl Default for Light {
             specular: true,
             shadows: true,
             two_sided: false,
+            spread: FULL_SPREAD,
+            edge_softness: 0.0,
+            ies: None,
+            links: LightLinks::default(),
         }
     }
 }
@@ -291,7 +317,11 @@ impl Light {
             }
             LightColour::Kelvin { kelvin } => range("light.colour.kelvin", kelvin, 1000.0, 40000.0)?,
         }
-        Ok(())
+        validate_spread(self.spread, self.edge_softness)?;
+        if let Some(ies) = &self.ies {
+            ies.validate()?;
+        }
+        self.links.validate()
     }
 }
 

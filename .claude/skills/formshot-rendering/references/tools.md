@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.6.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.8.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -8,11 +8,13 @@ Generated from the engine's command catalogue (formshot 0.6.0) by `./formshot ag
 - Mesh: `mesh.add`, `mesh.remove`
 - Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`
 - Texture: `texture.add`, `texture.remove`
-- Cameras: `camera.add`, `camera.set`, `camera.set_active`, `camera.remove`, `camera.frame`
-- Environment: `environment.set`
+- Cameras: `camera.add`, `camera.set`, `camera.set_active`, `camera.remove`, `camera.duplicate`, `camera.rename`, `camera.frame`, `camera.pick_focus`, `camera.get`, `camera.lens_kinds`
+- Environment: `environment.set`, `environment.add_pin`, `environment.set_pin`, `environment.remove_pin`, `environment.set_image`, `environment.load_image`
 - Ground: `ground.set`
-- Image: `image.set_style`
-- Rendering: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.region`, `render.viewport`
+- Lighting: `light.set_ies`, `light.set_links`, `light.ies_info`, `light.load_ies`
+- Studio: `studio.apply_preset`, `studio.list`, `studio.apply`, `studio.capture`
+- Image: `image.set_style`, `image.set`, `image.display_transforms`, `image.ocio_info`
+- Rendering: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.region`, `render.viewport`, `render.passes`, `render.queue_add`, `render.queue_list`, `render.queue_cancel`, `render.queue_remove`, `render.queue_move`, `render.queue_clear`, `render.queue_pause`, `render.output_formats`, `render.output_thumbnail`
 - Units: `units.set_display`
 - Document: `document.set_info`, `document.new`, `document.open`, `document.import`, `document.save`, `document.close`
 - App: `app.version`, `app.catalogue`
@@ -24,6 +26,7 @@ Generated from the engine's command catalogue (formshot 0.6.0) by `./formshot ag
 - Cad: `cad.status`, `cad.parts`
 - Handoff: `handoff.inspect`, `handoff.open`
 - Library: `library.list`, `library.get`, `library.favorite`, `library.recent`, `library.apply`, `library.save`, `library.remove`, `library.thumbnail`, `library.thumbnails`
+- Denoise: `denoise.status`, `denoise.oidn_status`, `denoise.oidn_device`, `denoise.oidn_release`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
 - Redo: `redo`
@@ -69,7 +72,7 @@ Add a light node (area rectangle, area disc, point, spot or sun).
 
 - `id`: integer; range 1 to inf; Id for the new node; allocated when absent
 - `index`: integer; range 0 to inf; Position among the siblings; last when absent
-- `light`: object; Light settings; fields camera, colour, diffuse, power, shadows, shape, specular, two_sided, unit
+- `light`: object; Light settings; fields camera, colour, diffuse, edge_softness, ies, links, power, shadows, shape, specular, spread, two_sided, unit
 - `name`: string; Name
 - `parent`: integer; range 1 to inf; Parent node; root level when absent
 - `transform`: object; fields rotation, scale, translation
@@ -161,7 +164,7 @@ Make a part show another existing mesh in place, keeping its id, name, material,
 Change a light node's settings; give only the fields to change.
 
 - `id`: integer; required; range 1 to inf; Node
-- `values`: object; required; Only the fields to change; fields camera, colour, diffuse, power, shadows, shape, specular, two_sided, unit
+- `values`: object; required; Only the fields to change; fields camera, colour, diffuse, edge_softness, ies, links, power, shadows, shape, specular, spread, two_sided, unit
 
 ## scene.set_cutaway
 
@@ -329,7 +332,7 @@ Remove a texture reference and detach it from materials.
 Add a saved camera, optionally making it active.
 
 - `activate`: boolean; Make it the active camera
-- `camera`: object; fields depth_of_field, f_number, focal_length_mm, focus_distance, name, ortho_height, position, projection, sensor_width_mm, target, up
+- `camera`: object; fields anamorphic_squeeze, aperture_blades, aperture_rotation_deg, aperture_shape, depth_of_field, f_number, fisheye_crop, fisheye_fov_deg, fisheye_mapping, focal_length_mm, focus_distance, keep_focus, name, ortho_height, position, projection, sensor_width_mm, shift_x, shift_y, target, up
 - `index`: integer; range 0 to inf; Position in the list
 
 ## camera.set
@@ -337,7 +340,7 @@ Add a saved camera, optionally making it active.
 Change a saved camera; give only the fields to change.
 
 - `index`: integer; required; range 0 to inf; Camera index
-- `values`: object; required; Only the fields to change; fields depth_of_field, f_number, focal_length_mm, focus_distance, name, ortho_height, position, projection, sensor_width_mm, target, up
+- `values`: object; required; Only the fields to change; fields anamorphic_squeeze, aperture_blades, aperture_rotation_deg, aperture_shape, depth_of_field, f_number, fisheye_crop, fisheye_fov_deg, fisheye_mapping, focal_length_mm, focus_distance, keep_focus, name, ortho_height, position, projection, sensor_width_mm, shift_x, shift_y, target, up
 
 ## camera.set_active
 
@@ -351,11 +354,26 @@ Remove a saved camera (the last one cannot be removed).
 
 - `index`: integer; required; range 0 to inf; Camera index
 
+## camera.duplicate
+
+Copy a saved camera with all its lens settings; the copy goes right after it, optionally made active.
+
+- `activate`: boolean; Make the copy the active camera
+- `index`: integer; required; range 0 to inf; Camera to copy
+- `name`: string; Name of the copy; the original's name with " copy" when absent
+
+## camera.rename
+
+Rename a saved camera.
+
+- `index`: integer; required; range 0 to inf; Camera index
+- `name`: string; required; New name
+
 ## environment.set
 
 Change the environment (sky or HDRI, rotation, brightness, background); give only the fields to change.
 
-- `values`: object; required; Only the fields to change; fields background, background_colour, brightness, rotation, source
+- `values`: object; required; Only the fields to change; fields background, background_colour, background_image, backplate, brightness, dome, pins, rotation, source
 
 ## ground.set
 
@@ -363,17 +381,105 @@ Change the ground (shadow catcher, reflection, roughness, height).
 
 - `values`: object; required; Only the fields to change; fields height, reflection, roughness, shadow_catcher
 
+## light.set_ies
+
+Give a point or spot light an IES profile (an existing texture or a new file path), change its multiplier, rotation or intensity source, or clear it.
+
+- `clear`: boolean; default false; Remove the profile
+- `id`: ['integer', 'string']; required; Light node
+- `intensity`: string (power | file); Strength from the light's power or from the file
+- `multiplier`: number; range 0.0 to 1000000.0; Intensity multiplier
+- `path`: string; A file to add as a texture in the same step (light.load_ies also embeds it)
+- `rotation`: number; Turn about the light's axis, radians
+- `texture`: ['integer', 'string']; Existing document texture holding the .ies file
+
+## light.set_links
+
+Set, add to, remove from or clear one link list (include, exclude, shadow_include, shadow_exclude) of lights; a group stands for its descendants.
+
+- `ids`: array of ['integer', 'string']; required; Light nodes
+- `list`: string (include | exclude | shadow_include | shadow_exclude); required; The list to change
+- `nodes`: array of ['integer', 'string']; Nodes; a group stands for its descendants
+- `op`: string (set | add | remove | clear); set replaces the list (default)
+
+## environment.add_pin
+
+Paint a studio light (a pin) into the environment; give only the fields that differ from the defaults; answers the new pin id.
+
+- `index`: integer; range 0 to inf; Position in the list
+- `pin`: object; A studio light painted into the environment; fields camera, colour, direction, enabled, id, intensity, name, roll, shape, softness
+
+## environment.set_pin
+
+Change an environment pin; give only the fields to change.
+
+- `id`: integer; required; range 1 to inf; Pin id
+- `values`: object; required; A studio light painted into the environment; fields camera, colour, direction, enabled, id, intensity, name, roll, shape, softness
+
+## environment.remove_pin
+
+Remove an environment pin.
+
+- `id`: integer; required; range 1 to inf; Pin id
+
+## environment.set_image
+
+Set the backplate or the background image (an existing texture or a new file path) and its placement, or clear it; neither lights the scene.
+
+- `clear`: boolean; default false; Remove the picture
+- `colour_space`: string (srgb | linear | acescg | data); Colour space of a new texture; by default linear for .hdr and .exr, else sRGB
+- `path`: string; A picture file to add as a texture in the same step (environment.load_image also embeds it)
+- `role`: string (backplate | background); required; The backplate or the background image
+- `texture`: ['integer', 'string']; Existing document texture
+- `values`: object; Only the fields to change; fields enabled, fit, intensity, reflections, rotation
+
+## studio.apply_preset
+
+Apply a studio preset object as one step: fit it to the product's size, optionally centre and stand the product, replace the previous studio's lights group, set environment, ground, cameras, image style and render settings, and apply its first view.
+
+- `centre`: boolean; default false; Override the preset: centre the product
+- `front`: string (+z | -z | +x | -x); Override the preset's front axis
+- `keep_cameras`: boolean; default false; Add the preset's cameras after the document's
+- `keep_lights`: boolean; default false; Keep earlier studios' light groups
+- `nodes`: array of ['integer', 'string']; The product: these nodes' parts (default every visible part)
+- `preset`: object; required; A studio preset (format formshot.studio, version 1); fields cameras, description, environment, format, framing, ground, id, image_style, lights, name, product, render, version, views
+- `stand`: boolean; default false; Override the preset: stand the product on the ground
+
 ## image.set_style
 
 Change exposure and tone mapping; only re-develops the image.
 
-- `values`: object; required; Only the fields to change; fields exposure, tone_map
+- `values`: object; required; Only the fields to change; fields blacks, bloom, bloom_knee, bloom_size, bloom_threshold, chromatic_aberration, contrast, exposure, highlights, saturation, shadows, sharpen, sharpen_radius, temperature, tint, tone_map, vignette, vignette_roundness, whites
+
+## image.set
+
+Change the image style (exposure, white balance, tones, saturation, contrast, bloom, sharpening, chromatic aberration, vignette, display transform); give only the fields to change at the top level; keeps every sample.
+
+- `blacks`: number; default 0.0; range -1.0 to 1.0; Blacks, up to 1.25 stops on tones under 4 stops below mid grey
+- `bloom`: number; default 0.0; range 0.0 to 1.0; Bloom: share of the light above the threshold spread by the glow (0 is off)
+- `bloom_knee`: number; default 0.5; range 0.0 to 1.0; Bloom soft knee as a fraction of the threshold
+- `bloom_size`: number; default 0.029999999329447746; range 0.0010000000474974513 to 0.25; Bloom size: Gaussian standard deviation as a fraction of the short side
+- `bloom_threshold`: number; default 3.0; range -4.0 to 16.0; Bloom threshold in stops above mid grey
+- `chromatic_aberration`: number; default 0.0; range -0.05000000074505806 to 0.05000000074505806; Lateral chromatic aberration: red scales out and blue in by this fraction
+- `contrast`: number; default 1.0; range 0.25 to 4.0; Contrast: power about mid grey 0.18
+- `exposure`: number; default 0.0; range -20.0 to 20.0; Exposure in stops
+- `highlights`: number; default 0.0; range -1.0 to 1.0; Highlights, up to 1.25 stops on tones 2.5 to 3 stops over mid grey
+- `saturation`: number; default 1.0; range 0.0 to 4.0; Saturation about ACEScg luminance
+- `shadows`: number; default 0.0; range -1.0 to 1.0; Shadows, up to 1.25 stops on tones 2.5 to 4 stops under mid grey
+- `sharpen`: number; default 0.0; range 0.0 to 4.0; Sharpening amount (0 is off)
+- `sharpen_radius`: number; default 1.0; range 0.30000001192092896 to 10.0; Sharpening radius in pixels
+- `temperature`: number; default 6000.0; range 1667.0 to 25000.0; White balance: kelvin of the white that becomes neutral (6000 is the ACES white)
+- `tint`: number; default 0.0; range -100.0 to 100.0; White balance tint; positive turns the picture magenta
+- `tone_map`: value; default "neutral"; Display transform: Khronos PBR Neutral, AgX, ACES 1.3 sRGB, clipped sRGB, raw, or an OpenColorIO display and view
+- `vignette`: number; default 0.0; range 0.0 to 0.949999988079071; Vignette: light lost in the corners (0 is off)
+- `vignette_roundness`: number; default 1.0; range 0.0 to 1.0; Vignette roundness: 0 follows the frame, 1 is circular
+- `whites`: number; default 0.0; range -1.0 to 1.0; Whites, up to 1.25 stops on tones from 3 stops over mid grey
 
 ## render.set_settings
 
 Change resolution, samples, bounces, seed and denoising.
 
-- `values`: object; required; Only the fields to change; fields denoise, height, max_bounces, samples, seed, width
+- `values`: object; required; Only the fields to change; fields ao_distance, denoise, denoising, height, max_bounces, passes, samples, seed, width
 
 ## units.set_display
 
@@ -571,7 +677,7 @@ Stop the background render, keeping its samples.
 
 ## render.still
 
-Render the document to a file at full settings and wait for it (png, hdr or exr).
+Render the document to a file at full settings and wait for it (png, hdr or exr, the beauty only). For passes, psd, tiff or jpeg, or to keep working while it renders, use render.queue_add.
 
 - `denoise`: boolean; Denoise; the document's setting when absent
 - `exposure`: number; Exposure in stops
@@ -581,7 +687,7 @@ Render the document to a file at full settings and wait for it (png, hdr or exr)
 - `samples`: integer; range 1 to inf; Samples per pixel
 - `seed`: integer; range 0 to inf; Sampler seed
 - `threads`: integer; range 0 to inf; Worker threads (0 = all cores)
-- `tone_map`: string (neutral | agx | aces | srgb | raw)
+- `tone_map`: value; Display transform for this render only; the document's when absent
 - `transparent`: boolean; Transparent background
 - `width`: integer; range 1 to inf; Width; the document's when absent
 
@@ -904,6 +1010,222 @@ Queue the thumbnails of several presets on the background worker, in the order g
 - `size`: integer; default 128; range 64 to 512; Width and height in pixels
 
 Note: read-only.
+
+## light.ies_info
+
+Read an IES (LM-63) file and report its edition, keywords, tilt, photometric type, angle ranges, symmetry, peak candela and lumens (optionally the resampled table); without a file, list the document's profiles and whether each loads.
+
+- `path`: string; An .ies file (relative paths start at the document's folder); fshot: members are read from the project. Without path and texture, the document's profiles are listed with their load status
+- `table`: boolean; default false; Include the resampled table's values (361 per row)
+- `texture`: ['integer', 'string']; A document texture holding an .ies file, instead of path
+
+Note: read-only.
+
+## light.load_ies
+
+Check an IES file, keep it inside the project and give a point or spot light that profile, as one undo step.
+
+- `id`: ['integer', 'string']; required; Point or spot light node
+- `intensity`: string (power | file); Strength from the light's power or from the file's candela
+- `multiplier`: number; range 0 to inf; Intensity multiplier (default 1, or the light's current one)
+- `path`: string; required; The .ies file; it is checked, then kept inside the project
+- `rotation`: number; Turn about the light's axis in radians
+
+## environment.load_image
+
+Keep a picture inside the project and make it the backplate or the background image, as one undo step.
+
+- `colour_space`: string (srgb | linear | acescg | data); Colour space; by default linear for .hdr and .exr, else sRGB
+- `path`: string; required; A PNG, JPEG, Radiance HDR or OpenEXR file; it is kept inside the project
+- `role`: string (backplate | background); required; The backplate (placed in the frame) or the background image (equirectangular)
+- `values`: object; Fields of the picture to set as well (fit, intensity, enabled, rotation, reflections)
+
+## studio.list
+
+The studio presets: the built-in ones from the app's library, then the user's own from the user library's studios folder, each with its id, name, description, lights, environment, views, image style, the file path studio.apply takes, and valid plus error (a preset that does not validate is listed with its error).
+
+- no parameters
+
+Note: read-only.
+
+## studio.apply
+
+Apply a studio preset (an object or a preset file) to the document as one undo step; see studio.apply_preset for the options.
+
+- `centre`: boolean; default false; Override the preset: centre the product
+- `front`: string (+z | -z | +x | -x); Override the preset's front axis
+- `keep_cameras`: boolean; default false; Add the preset's cameras after the document's
+- `keep_lights`: boolean; default false; Keep earlier studios' light groups
+- `nodes`: array of ['integer', 'string']; The product: these nodes' parts (default every visible part)
+- `preset`: value; required; A preset object, or the path of a preset file
+- `stand`: boolean; default false; Override the preset: stand the product on the ground
+
+## studio.capture
+
+The current lights, environment, ground, cameras, image style and render settings as a studio preset normalised to the product's radius, with notes on what was left out; with path, also written as a preset file. The document is not changed.
+
+- `name`: string; Name of the captured preset
+- `nodes`: array of ['integer', 'string']; The product: these nodes' parts (default every visible part)
+- `path`: string; Also write the preset as a JSON file here (relative paths start at the document's folder)
+
+## camera.pick_focus
+
+Focus the active camera on the part under an image point (fractions 0..1 of the rendered image): traces the pinhole ray the viewport picks with and sets focus_distance to the hit's depth along the view axis, as one undo step. Answers the distance and the part, or ok false with a reason when nothing is there.
+
+- `x`: number; required; range 0 to 1; Image point across, 0 at the left edge, 1 at the right
+- `y`: number; required; range 0 to 1; Image point down, 0 at the top edge, 1 at the bottom
+
+## camera.get
+
+One saved camera with every lens field (defaults included) and what follows from them at the document's aspect: whether the projection has a lens, whether depth of field is active, the aperture radius, the focus distance in force and the angles the picture covers.
+
+- `index`: integer; range 0 to inf; Camera index; the active camera when absent
+
+Note: read-only.
+
+## camera.lens_kinds
+
+The projections a camera can use with the settings each one reads and whether depth of field applies, the fisheye mappings and crops, the aperture shapes and the ranges of every lens field.
+
+- no parameters
+
+Note: read-only.
+
+## image.display_transforms
+
+The built-in display transforms (name, label, description, source), whether OpenColorIO configs can be read, and the current image style with its display transform; current_error says why an OpenColorIO choice cannot be built (the picture then shows PBR Neutral, named in shown).
+
+- no parameters
+
+Note: read-only.
+
+## image.ocio_info
+
+An OpenColorIO config's displays with their views and defaults, looks, colour spaces and its ACEScg space, for choosing an ocio display transform; each display lists the views this engine can show (shown_views) and why the others are refused (refused_views, view to reason).
+
+- `path`: string; Path of a config.ocio file; the current style's config when absent
+
+Note: read-only.
+
+## render.passes
+
+The render passes the engine can write beside the beauty (name, class, channels, whether it is scene-linear, how it is sampled, description), which of them the document asks for, and the occlusion distance. Ask for passes with render.set_settings values.passes (a list of pass names or the group names all, light, data, id and cryptomatte).
+
+- no parameters
+
+Note: read-only.
+
+## render.queue_add
+
+Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass). Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.
+
+- `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
+- `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
+- `camera`: value; Camera index, camera name, active (the default: the document's camera as it is now) or all (one job per camera)
+- `compression`: string; exr: none, zips, zip (default), piz; tiff: none, deflate (default); psd: raw, rle, zip (default)
+- `denoise`: boolean; Denoise the beauty with the document's render.denoising (denoiser, quality_final, strength); the document's render.denoise when absent
+- `depth`: integer (8 | 16); default 8; Bits per channel of png, psd and integer tiff
+- `device`: string; cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent. A GPU that cannot render the scene falls back to the CPU with a note.
+- `float`: boolean; tiff only: 32-bit float scene-linear instead of display-referred integers
+- `folder`: string; required; Absolute output folder; created when missing. The engine writes nowhere else.
+- `format`: string (exr | psd | png | jpeg | tiff); default "png"; exr: one multi-layer OpenEXR (scene-linear ACEScg); psd: one layered Photoshop file; png, jpeg, tiff: one file per pass
+- `frame`: integer; default 1; range 0 to inf; Value of the {frame} token (4 digits)
+- `height`: integer; range 1 to 16384; Output height; the document's when absent
+- `label`: string; Free text shown in the list
+- `name`: string; File name template without extension; tokens {project} {camera} {pass} {date} {time} {frame} {job} {width} {height} {samples}; default {project}_{camera}_{pass}
+- `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
+- `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
+- `precision`: string (half | float); default "half"; exr colour precision (depth, position, ids and Cryptomatte are always float)
+- `project`: string; Path of a saved .fshot project to render instead of the current document (read when the job starts)
+- `quality`: integer; range 1 to 100; jpeg quality (default 90)
+- `samples`: integer; range 1 to 1048576; Samples per pixel; the document's when absent
+- `seed`: integer; range 0 to inf; Sampler seed; the document's when absent
+- `transparent`: boolean; Transparent background; the document's background when absent
+- `width`: integer; range 1 to 16384; Output width; the document's when absent
+
+## render.queue_list
+
+The render queue in run order: each job's state (queued, running, writing, done, failed, cancelled), progress, samples, device, files written and error, whether the queue is paused, and a revision that moves on every change (poll this for progress).
+
+- no parameters
+
+Note: read-only.
+
+## render.queue_cancel
+
+Cancel a queued job, or stop a running one between tiles; nothing is left under a final file name. Answers the job.
+
+- `id`: integer; required; range 1 to inf; Job id from render.queue_list
+
+## render.queue_remove
+
+Remove a job from the queue (a running job is cancelled first). Answers the queue.
+
+- `id`: integer; required; range 1 to inf; Job id from render.queue_list
+
+## render.queue_move
+
+Move a queued job to another position in the run order. Answers the queue.
+
+- `id`: integer; required; range 1 to inf; Job id from render.queue_list
+- `index`: integer; required; range 0 to inf; New position in the list (clamped)
+
+## render.queue_clear
+
+Remove every done, failed and cancelled job from the queue. Answers the queue.
+
+- no parameters
+
+## render.queue_pause
+
+Hold new jobs back (paused true; the running job finishes) or let the queue run again. Answers the queue.
+
+- `paused`: boolean; required; True holds new jobs back; the running job finishes
+
+## render.output_formats
+
+The output formats of render.queue_add with their options and defaults, the file name tokens, the default name template and the pass names.
+
+- no parameters
+
+Note: read-only.
+
+## render.output_thumbnail
+
+A small PNG (png_base64) of a finished output file (png, jpeg, single-part exr, psd composite, tiff first page), scene-linear files shown with the sRGB curve.
+
+- `path`: string; required; Absolute path of a finished output file (png, jpeg, exr, psd, tiff)
+- `size`: integer; default 256; range 16 to 1024; Longest side of the thumbnail
+
+Note: read-only.
+
+## denoise.status
+
+Which denoiser denoised developments use (own or Open Image Denoise) at which quality and strength, and what the last denoise did: the denoiser asked for, the one that ran, its time, and why the own denoiser ran when Open Image Denoise was asked for.
+
+- no parameters
+
+Note: read-only.
+
+## denoise.oidn_status
+
+Whether Intel Open Image Denoise is installed, where and which release; probe loads it once and reports its version and devices. The library is fetched by the service or ./formshot oidn, never by the engine.
+
+- `probe`: boolean; Load the library and make its device to report the version and devices
+
+Note: read-only.
+
+## denoise.oidn_device
+
+Choose the device Open Image Denoise runs on for this engine session: cpu (the default) or gpu, which is used only when the library reports a GPU and it passes a small test, else the CPU with a note. Answers denoise.oidn_status.
+
+- `device`: string (cpu | gpu); required; cpu or gpu
+
+## denoise.oidn_release
+
+Free Open Image Denoise's device and the filters it keeps per picture size (their memory stays held for the session otherwise); the next denoise makes them again. Answers denoise.oidn_status.
+
+- no parameters
 
 ## node.set_visible
 

@@ -2,6 +2,8 @@ use fsh_core::math::{smoothstep as smoothstep_f, INV_4PI, PI};
 use fsh_core::{Rgb, Vec3};
 use fsh_scene::Sky;
 
+use crate::hosek::PhysicalSky;
+
 const RAYLEIGH_TAU: [f32; 3] = [0.045, 0.098, 0.236];
 const MIE_ALBEDO: f32 = 0.6;
 const MIE_G: f32 = 0.76;
@@ -25,8 +27,45 @@ fn hg(cos: f32, g: f32) -> f32 {
     (1.0 - g * g) * INV_4PI / (d * d.sqrt())
 }
 
+/// The sky a `Sky` asks for: the simple model or the physical one.
+pub(crate) enum SkyModel {
+    Simple(SimpleSky),
+    Physical(Box<PhysicalSky>),
+}
+
+impl SkyModel {
+    pub(crate) fn new(sky: &Sky) -> Self {
+        if sky.is_physical() {
+            Self::Physical(Box::new(PhysicalSky::new(sky)))
+        } else {
+            Self::Simple(SimpleSky::new(sky))
+        }
+    }
+
+    /// Radiance (ACEScg) toward local direction `d`, without the sun disc.
+    pub(crate) fn radiance(&self, d: Vec3) -> Rgb {
+        match self {
+            Self::Simple(m) => m.radiance(d),
+            Self::Physical(m) => m.radiance(d),
+        }
+    }
+
+    /// Direction toward the sun (local frame) and its irradiance in ACEScg.
+    pub(crate) fn sun(&self, sky: &Sky) -> (Vec3, Rgb) {
+        match self {
+            Self::Simple(m) => m.sun(sky),
+            Self::Physical(m) => m.sun(),
+        }
+    }
+
+    /// True when the sun disc is limb-darkened.
+    pub(crate) fn limb_darkened(&self) -> bool {
+        matches!(self, Self::Physical(_))
+    }
+}
+
 /// Single-scattering daylight sky with a multiple-scatter gain, evaluated in the environment's local frame.
-pub(crate) struct SkyModel {
+pub(crate) struct SimpleSky {
     sun: Vec3,
     tau_r: [f32; 3],
     tau_m: f32,
@@ -36,7 +75,7 @@ pub(crate) struct SkyModel {
     sun_up: f32,
 }
 
-impl SkyModel {
+impl SimpleSky {
     pub(crate) fn new(sky: &Sky) -> Self {
         let sun = sun_direction(sky.sun_elevation, sky.sun_azimuth);
         let tau_m = (sky.turbidity.clamp(1.0, 10.0) - 1.0) * RAYLEIGH_TAU[1];

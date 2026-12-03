@@ -6,9 +6,11 @@ use fsh_render_cpu::{
     scaled_size, AdaptiveSettings, EnvImage, IntegratorSettings, PassReport, PixelMean, PixelRect, Stats, Upscale,
     MIN_RESOLUTION_SCALE,
 };
-use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
+use fsh_render_cpu::PassLayout;
+use fsh_denoise::DenoiseOptions;
+use fsh_scene::{ImageStyle, PassKind, Passes, RenderCamera, RenderSnapshot, DEFAULT_AO_DISTANCE};
 
-use crate::accum::{Accumulator, GpuFramebuffer};
+use crate::accum::{accumulation_fits, Accumulator, GpuFramebuffer};
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
 use crate::host::HostScene;
@@ -43,14 +45,20 @@ pub struct Features {
     /// Some material runs a program (textures, procedurals, graphs, labels): `USE_PROGRAMS`. The interpreter is
     /// compiled out otherwise, so a material that starts running a program in a scene without one compiles a kernel.
     pub programs: bool,
+    /// Render passes are asked for: `USE_PASSES`. The pass code is compiled out of beauty-only kernels, so asking
+    /// for passes (or for none again) compiles a kernel once.
+    pub passes: bool,
+    /// The snapshot has a lighting block (lamp spread, softness, IES or links, pins, dome or pictures):
+    /// `USE_LIGHTING`.
+    pub lighting: bool,
 }
 
 impl Features {
     /// Every feature on: the kernel that runs any scene.
-    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true };
+    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true, passes: true, lighting: true };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
-    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false };
+    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false, passes: false, lighting: false };
 
     /// The features a host scene uses.
     pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
@@ -59,6 +67,8 @@ impl Features {
             catcher: snapshot.ground.shadow_catcher,
             normals: host.vertex_flags.iter().any(|f| f & INST_NORMALS != 0),
             programs: host.materials.iter().any(|m| m.flags & MAT_PROGRAM != 0),
+            passes: !snapshot.render.passes.is_empty(),
+            lighting: host.lighting_offset != crate::layout::NONE,
         }
     }
 
@@ -68,6 +78,8 @@ impl Features {
             && (self.catcher || !need.catcher)
             && (self.normals || !need.normals)
             && (self.programs || !need.programs)
+            && (self.passes || !need.passes)
+            && (self.lighting || !need.lighting)
     }
 
     /// The features on in either.
@@ -77,6 +89,8 @@ impl Features {
             catcher: self.catcher || other.catcher,
             normals: self.normals || other.normals,
             programs: self.programs || other.programs,
+            passes: self.passes || other.passes,
+            lighting: self.lighting || other.lighting,
         }
     }
 
@@ -88,6 +102,8 @@ impl Features {
             ("USE_CATCHER", b(self.catcher)),
             ("USE_NORMALS", b(self.normals)),
             ("USE_PROGRAMS", b(self.programs)),
+            ("USE_PASSES", b(self.passes)),
+            ("USE_LIGHTING", b(self.lighting)),
         ]
     }
 }
@@ -139,6 +155,34 @@ pub struct GpuRenderer {
     budget: f64,
     region: Option<PixelRect>,
     rebase: bool,
+    passes: Passes,
+    ao_distance: f32,
+    #[cfg(not(target_arch = "wasm32"))]
+    denoiser: Option<crate::denoise::GpuDenoiser>,
+    denoise_note: Option<String>,
+}
+
+/// Refusal code of a pass set whose accumulation records do not fit the device's buffer or binding limits.
+pub const PASS_MEMORY: &str = "pass_memory";
+
+fn ao_for(passes: Passes, distance: f32) -> f32 {
+    if passes.contains(PassKind::AmbientOcclusion) {
+        distance
+    } else {
+        0.0
+    }
+}
+
+fn pass_refusal(ctx: &GpuContext, width: u32, height: u32, passes: Passes) -> Option<Refusal> {
+    let (bytes, fits) = accumulation_fits(ctx, width, height, &PassLayout::new(passes));
+    (!fits).then(|| Refusal {
+        kind: RefusalKind::Limit,
+        code: PASS_MEMORY,
+        message: format!(
+            "{} passes on a {width} x {height} film need {bytes} bytes of accumulation, more than the device holds or binds",
+            passes.len()
+        ),
+    })
 }
 
 /// Kernels kept compiled per renderer, most recent first.
@@ -159,9 +203,9 @@ fn check_side(width: u32, height: u32) -> Result<()> {
     Ok(())
 }
 
-/// Develops film means (film size `fw` x `fh`) to an output image of `w` x `h`: optional denoise at film size, then the
-/// upscale filter, then the display transform, exactly as fsh-render-cpu's `Renderer::develop` (usable on WebAssembly
-/// after `framebuffer_async`).
+/// Develops film means (film size `fw` x `fh`) to an output image of `w` x `h`: optional denoise at film size on the
+/// CPU (the coverage too when `transparent`), then the upscale filter, then the display transform, exactly as
+/// fsh-render-cpu's `Renderer::develop` (usable on WebAssembly after `framebuffer_async`).
 #[allow(clippy::too_many_arguments)]
 pub fn develop_means(
     means: &[PixelMean],
@@ -171,18 +215,37 @@ pub fn develop_means(
     h: u32,
     style: &ImageStyle,
     transparent: bool,
-    denoise: Option<f32>,
+    denoise: Option<DenoiseOptions>,
     upscale: Upscale,
 ) -> fsh_render_cpu::Image {
-    let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
-    let radiance: Vec<fsh_core::Rgb> = match denoise {
-        Some(s) if s > 0.0 => fsh_render_cpu::denoise(means, fw, fh, s),
-        _ => means.iter().map(|m| m.radiance).collect(),
+    let (radiance, alpha): (Vec<fsh_core::Rgb>, Vec<f32>) = match denoise {
+        Some(o) if o.strength > 0.0 => {
+            let par = !cfg!(target_arch = "wasm32");
+            let radiance = fsh_render_cpu::denoise_options(means, fw, fh, &o, par);
+            let alpha = if transparent { fsh_render_cpu::denoise_alpha(means, fw, fh, &o, par) } else { means.iter().map(|m| m.alpha).collect() };
+            (radiance, alpha)
+        }
+        _ => (means.iter().map(|m| m.radiance).collect(), means.iter().map(|m| m.alpha).collect()),
     };
+    develop_planes(&radiance, &alpha, fw, fh, w, h, style, transparent, upscale)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn develop_planes(
+    radiance: &[fsh_core::Rgb],
+    alpha: &[f32],
+    fw: u32,
+    fh: u32,
+    w: u32,
+    h: u32,
+    style: &ImageStyle,
+    transparent: bool,
+    upscale: Upscale,
+) -> fsh_render_cpu::Image {
     if (fw, fh) == (w, h) {
-        return fsh_render_cpu::develop(&radiance, &alpha, w, h, style, transparent);
+        return fsh_render_cpu::develop(radiance, alpha, w, h, style, transparent);
     }
-    let (radiance, alpha) = fsh_render_cpu::upscale(&radiance, &alpha, fw, fh, w, h, upscale);
+    let (radiance, alpha) = fsh_render_cpu::upscale(radiance, alpha, fw, fh, w, h, upscale);
     fsh_render_cpu::develop(&radiance, &alpha, w, h, style, transparent)
 }
 
@@ -223,7 +286,11 @@ impl GpuRenderer {
         if !blocking.is_empty() {
             return Err(GpuError::Refused(blocking));
         }
-        let accum = Accumulator::new(&ctx, width, height)?;
+        let (passes, ao_distance) = (snapshot.render.passes, snapshot.render.ao_distance);
+        if let Some(r) = pass_refusal(&ctx, width, height, passes) {
+            return Err(GpuError::Refused(vec![r]));
+        }
+        let accum = Accumulator::with_passes(&ctx, width, height, PassLayout::new(passes), ao_for(passes, ao_distance))?;
         let adaptive = AdaptiveSettings::default();
         let features = Features::of(scene.host(), &snapshot);
         let layouts = [scene.layout(), accum.layout()];
@@ -257,6 +324,11 @@ impl GpuRenderer {
             budget: DEFAULT_TIME_BUDGET,
             region: None,
             rebase: false,
+            passes,
+            ao_distance,
+            #[cfg(not(target_arch = "wasm32"))]
+            denoiser: None,
+            denoise_note: None,
         };
         r.settle_traversal(None);
         let variant = match r.opts.features {
@@ -311,7 +383,7 @@ impl GpuRenderer {
     /// it current; returns whether a compile happened. A hardware kernel that does not compile falls back to the
     /// software traversal as `specialise` does.
     pub async fn specialise_async(&mut self) -> Result<bool> {
-        let want = Features::of(self.scene.host(), self.scene.snapshot());
+        let want = Features { passes: !self.passes.is_empty(), ..Features::of(self.scene.host(), self.scene.snapshot()) };
         self.features = want;
         let active = self.traversal.active;
         if let Some(i) = self.kernels.iter().position(|(f, t, _)| *f == want && *t == active) {
@@ -352,7 +424,7 @@ impl GpuRenderer {
     /// needed, falling back to the software traversal when the hardware kernel does not compile; WebAssembly cannot
     /// block, so it keeps rendering with a covering kernel until `specialise_async` runs).
     fn specialise(&mut self) -> Result<()> {
-        let want = Features::of(self.scene.host(), self.scene.snapshot());
+        let want = Features { passes: !self.passes.is_empty(), ..Features::of(self.scene.host(), self.scene.snapshot()) };
         self.features = want;
         let active = self.traversal.active;
         if let Some(i) = self.kernels.iter().position(|(f, t, _)| *f == want && *t == active) {
@@ -542,10 +614,60 @@ impl GpuRenderer {
             self.width = w;
             self.height = h;
         }
+        let (passes, ao) = (self.scene.snapshot().render.passes, self.scene.snapshot().render.ao_distance);
+        if passes != self.passes || ao != self.ao_distance {
+            self.set_passes(passes, ao)?;
+        }
         self.refit_film()?;
         self.specialise()?;
         self.refresh_refusals();
         Ok(changes)
+    }
+
+    /// Asks for `passes` beside the beauty (empty for the beauty alone) with ambient occlusion rays of `ao_distance`
+    /// metres: reallocates the film with the pass records and resets. A set whose records would not fit the device is
+    /// refused with Limit code `pass_memory` (kept in `refusals()`), and the renderer keeps its current passes.
+    pub fn set_passes(&mut self, passes: Passes, ao_distance: f32) -> Result<()> {
+        let ao = if ao_distance.is_finite() && ao_distance > 0.0 { ao_distance } else { DEFAULT_AO_DISTANCE };
+        self.refusals.list.retain(|r| r.code != PASS_MEMORY);
+        let (fw, fh) = scaled_size(self.width, self.height, self.scale);
+        if let Some(r) = pass_refusal(&self.ctx, fw, fh, passes) {
+            self.refusals.list.push(r.clone());
+            return Err(GpuError::Refused(vec![r]));
+        }
+        self.accum = Accumulator::with_passes(&self.ctx, fw, fh, PassLayout::new(passes), ao_for(passes, ao))?;
+        self.passes = passes;
+        self.ao_distance = ao;
+        self.refresh_refusals();
+        self.reset();
+        self.specialise()
+    }
+
+    /// Passes asked for.
+    pub fn passes(&self) -> Passes {
+        self.passes
+    }
+
+    /// Every asked pass at film size in `PassKind::ALL` order, read back from the device (blocks; native); the same
+    /// shapes as the CPU renderer's `pass_buffers`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pass_buffers(&mut self) -> Result<Vec<fsh_render_cpu::PassBuffer>> {
+        let snap = self.scene.snapshot().clone();
+        Ok(self.framebuffer()?.pass_buffers(&snap))
+    }
+
+    /// Every asked pass at film size developed for viewing with the display style (`develop_pass`), in
+    /// `PassKind::ALL` order (blocks; native); the same images as the CPU renderer's `developed_passes`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn developed_passes(&mut self) -> Result<Vec<(PassKind, fsh_render_cpu::Image)>> {
+        let style = self.style;
+        Ok(self.pass_buffers()?.iter().map(|b| (b.kind, fsh_render_cpu::develop_pass(b, &style))).collect())
+    }
+
+    /// One asked pass at film size, `None` when it was not asked for (blocks; native).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pass_buffer(&mut self, kind: PassKind) -> Result<Option<fsh_render_cpu::PassBuffer>> {
+        Ok(self.pass_buffers()?.into_iter().find(|b| b.kind == kind))
     }
 
     /// Supplies the pixels of an image environment; rebuilds its tables and resets. An image whose tables would not fit
@@ -593,7 +715,30 @@ impl GpuRenderer {
         }
     }
 
-    /// Moves the camera: writes only the camera block of the frame uniform (76 bytes); resets accumulation.
+    /// Supplies the IES tables of the snapshot's lamps (`RenderLighting::ies` order, as the engine loads them for the
+    /// CPU renderer; a missing one stands as the uniform table); resets accumulation. Tables that do not fit the
+    /// `tables` binding are refused (Limit code `texture_memory`), keeping the current ones.
+    pub fn set_ies(&mut self, tables: Vec<Arc<fsh_scene::lighting::IesTable>>) -> Changes {
+        self.refusals.list.retain(|r| r.code != TEXTURE_MEMORY);
+        match self.scene.set_ies(tables) {
+            Ok(c) => {
+                let _ = self.specialise();
+                self.reset();
+                c
+            }
+            Err(GpuError::Refused(list)) => {
+                self.refusals.list.extend(list);
+                Changes::default()
+            }
+            Err(e) => {
+                self.refusals.list.push(Refusal { kind: RefusalKind::Limit, code: TEXTURE_MEMORY, message: e.to_string() });
+                Changes::default()
+            }
+        }
+    }
+
+    /// Moves the camera: writes only the camera block of the frame uniform (`FRAME_CAMERA_BYTES`, 108 bytes, lens
+    /// settings included); resets accumulation.
     pub fn update_camera(&mut self, camera: &RenderCamera) -> Changes {
         self.camera = *camera;
         let aspect = self.film_aspect();
@@ -637,7 +782,8 @@ impl GpuRenderer {
         let (fw, fh) = scaled_size(self.width, self.height, self.scale);
         let changed = fw != self.accum.width() || fh != self.accum.height();
         if changed {
-            self.accum = Accumulator::new(&self.ctx, fw, fh)?;
+            let layout = PassLayout::new(self.passes);
+            self.accum = Accumulator::with_passes(&self.ctx, fw, fh, layout, ao_for(self.passes, self.ao_distance))?;
         }
         let cam = self.camera;
         let aspect = self.film_aspect();
@@ -973,23 +1119,70 @@ impl GpuRenderer {
         Ok(fsh_render_cpu::instance_rect(&self.framebuffer()?.instance_ids(), w, instances))
     }
 
-    /// Denoised copy of the mean radiance at film size, guided by the card's albedo and normal sums.
+    /// Denoised copy of the mean radiance at film size with `options`, on the device when the film is one band,
+    /// otherwise on the CPU from the read-back means.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn denoised(&mut self, strength: f32) -> Result<Vec<fsh_core::Rgb>> {
+    pub fn denoised(&mut self, options: &DenoiseOptions) -> Result<Vec<fsh_core::Rgb>> {
+        if let Some(d) = self.denoise_on_device(options, false)? {
+            return Ok(d.pixels.iter().map(|p| fsh_core::Rgb::new(p[0], p[1], p[2])).collect());
+        }
         let (w, h) = self.film_size();
         let means = self.framebuffer()?.means();
-        Ok(fsh_render_cpu::denoise(&means, w, h, strength))
+        Ok(fsh_render_cpu::denoise_options(&means, w, h, options, true))
+    }
+
+    /// Denoises the film where it lives with the WGSL port of fsh-denoise (the coverage too when `alpha`) and reads
+    /// back only the result: radiance and coverage at film size. `None` when the film is split into bands or the
+    /// strength is not above 0; the caller then denoises on the CPU. Pipelines are compiled on the first call.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn denoise_on_device(&mut self, options: &DenoiseOptions, alpha: bool) -> Result<Option<crate::denoise::DeviceDenoise>> {
+        if !crate::denoise::fits(&self.accum) || options.strength.is_nan() || options.strength <= 0.0 {
+            return Ok(None);
+        }
+        if self.denoiser.is_none() {
+            self.denoiser = Some(crate::denoise::GpuDenoiser::new(&self.ctx)?);
+        }
+        let Some(d) = self.denoiser.as_mut() else { return Ok(None) };
+        let out = d.run(&self.ctx, &self.accum, options, alpha)?;
+        if let Some(o) = &out {
+            self.stats.rays = o.rays;
+        }
+        Ok(out)
     }
 
     /// Develops the current accumulation at the output size with the display style, optionally denoised (at film
-    /// size, guided by the card's albedo and normal), then enlarged with the upscale filter, as fsh-render-cpu does.
+    /// size on the device, guided by the card's albedo, normal, variance and depth; the coverage too on a transparent
+    /// background), then enlarged with the upscale filter, as fsh-render-cpu does. A film split into bands is read
+    /// back and denoised on the CPU.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn develop(&mut self, denoise: Option<f32>) -> Result<fsh_render_cpu::Image> {
+    pub fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<fsh_render_cpu::Image> {
         let (w, h, style) = (self.width, self.height, self.style);
         let (fw, fh) = self.film_size();
         let transparent = self.scene.snapshot().environment.background == fsh_scene::BackgroundMode::Transparent;
+        if let Some(o) = denoise.filter(|o| o.strength > 0.0) {
+            match self.denoise_on_device(&o, transparent) {
+                Ok(Some(d)) => {
+                    self.denoise_note = None;
+                    let radiance: Vec<fsh_core::Rgb> = d.pixels.iter().map(|p| fsh_core::Rgb::new(p[0], p[1], p[2])).collect();
+                    let alpha: Vec<f32> = d.pixels.iter().map(|p| p[3]).collect();
+                    return Ok(develop_planes(&radiance, &alpha, fw, fh, w, h, &style, transparent, self.upscale));
+                }
+                Ok(None) => {}
+                Err(e @ GpuError::DeviceLost(_)) => return Err(e),
+                Err(e) => {
+                    self.denoiser = None;
+                    self.denoise_note = Some(format!("the device denoiser failed ({}); the CPU denoiser ran", one_line(&e.to_string())));
+                }
+            }
+        }
         let means = self.framebuffer()?.means();
         Ok(develop_means(&means, fw, fh, w, h, &style, transparent, denoise, self.upscale))
+    }
+
+    /// Why the last denoised develop ran on the CPU instead of the device, when it did because the device denoiser
+    /// failed (a film split into bands is not a failure and leaves no note).
+    pub fn denoise_note(&self) -> Option<&str> {
+        self.denoise_note.as_deref()
     }
 
     /// The film on the device (accumulation buffer, bands and their bind groups), for presenting it without readback.
@@ -1074,8 +1267,12 @@ impl GpuRenderer {
         self.kernel_entry().map(|(f, _, _)| *f)
     }
 
-    /// Bytes held on the device by the scene and the film.
+    /// Bytes held on the device by the scene, the film and the denoiser's planes (none before the first denoise).
     pub fn device_bytes(&self) -> u64 {
-        self.scene.device_bytes() + self.accum.device_bytes()
+        #[cfg(not(target_arch = "wasm32"))]
+        let planes = self.denoiser.as_ref().map_or(0, |d| d.device_bytes());
+        #[cfg(target_arch = "wasm32")]
+        let planes = 0;
+        self.scene.device_bytes() + self.accum.device_bytes() + planes
     }
 }

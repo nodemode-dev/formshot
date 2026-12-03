@@ -104,12 +104,13 @@ type HostLayout = (&'static str, usize, Vec<(&'static str, usize)>);
 fn host_layouts() -> Vec<HostLayout> {
     vec![
         fields!(Frame, cam_position, cam_projection, cam_right, cam_tan_x, cam_up, cam_tan_y, cam_forward, cam_aperture,
-            cam_focus, cam_half_w, cam_half_h, emissive, width, height, film_w, film_h, seed, max_bounces, max_transmission,
+            cam_focus, cam_half_w, cam_half_h, cam_shift_x, cam_shift_y, cam_aspect, cam_fish_fov, cam_fish_edge, cam_blades,
+            cam_blade_rot, cam_squeeze, emissive, width, height, film_w, film_h, seed, max_bounces, max_transmission,
             roulette_start, indirect_clamp, roughness_floor, filter_kind, filter_param, background, ground_on, ground_height,
             ground_reflection, background_colour, ground_material, env_w, env_h, env_total, env_scale, env_cos_r, env_sin_r,
             env_black, env_pixels, env_func, env_cond, env_marg, light_count, env_prob, lamp_total, instance_count,
             material_count, top_count, node_count, triangle_count, stack_bound, bsdf_cond, bsdf_cond_avg, bsdf_diel,
-            bsdf_sheen, flags, revision, samples, pass_index, region_x0, region_y0, region_x1, region_y1, textures, pad0,
+            bsdf_sheen, flags, revision, samples, pass_index, region_x0, region_y0, region_x1, region_y1, textures, lighting,
             pad1, pad2),
         fields!(Sobol, v),
         fields!(BvhNode, min, data, max, info),
@@ -122,7 +123,7 @@ fn host_layouts() -> Vec<HostLayout> {
             opacity, thin_walled, eta, program, flags, film_weight, film_thickness, film_ior, dispersion),
         fields!(Light, kind, flags, prob, cdf, emission, area, p, radius, u, cos_inner, v, cos_outer, n, importance),
         fields!(Band, y0, rows, width, first_pixel, row_step, row_phase, adapt_warmup, adapt_on, adapt_threshold,
-            adapt_revive, adapt_floor, pad),
+            adapt_revive, adapt_floor, pass_mask, pass_stride, ao_distance, pad0, pad1),
         fields!(AccumPixel, radiance, alpha, albedo, lum_sq, normal, depth, hits, count, spare0, spare1),
     ]
 }

@@ -4,12 +4,14 @@
 mod catalogue;
 mod command;
 mod compile;
+mod denoise_settings;
 mod document;
 mod editor;
 mod error;
 mod graph;
 mod history;
 mod labels;
+pub mod lighting;
 mod material;
 mod mesh;
 mod node;
@@ -32,6 +34,7 @@ pub use command::{
     SetTransform, SetVisible, TextureAdd, TextureRefArgs, UnitsSetDisplay,
 };
 pub use compile::{base_inputs, compile_material, TextureTable};
+pub use denoise_settings::{DenoiseSettings, Denoiser, Quality};
 pub use document::{Document, DocumentData, FORMAT_VERSION};
 pub use editor::{Editor, Outcome};
 pub use error::{Result, SceneError};
@@ -56,6 +59,9 @@ pub use settings::{
     BackgroundMode, Camera, DocumentInfo, Environment, EnvironmentSource, Ground, ImageStyle, Projection,
     RenderSettings, Sky, ToneMap,
 };
+pub use settings::{PassClass, PassKind, Passes, DEFAULT_AO_DISTANCE};
+pub use settings::{ApertureShape, FisheyeCrop, FisheyeMapping};
+pub use settings::SkyModelKind;
 pub use snapshot::{
     flatten, Instance, RenderCamera, RenderCutaway, RenderLight, RenderLightShape, RenderMaterial, RenderSnapshot,
     RenderTexture, SCENE_UNITS_PER_NIT,

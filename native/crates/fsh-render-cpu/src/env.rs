@@ -2,6 +2,9 @@ use fsh_core::math::{dir_from_equirect_uv, equirect_uv_from_dir, PI};
 use fsh_core::{Rgb, Vec2, Vec3};
 use rayon::prelude::*;
 
+use fsh_scene::lighting::RenderPin;
+
+use crate::env_extras::paint_pins;
 use crate::error::{RenderError, Result};
 use crate::spec::{invert_cdf, EnvTable};
 
@@ -53,6 +56,7 @@ pub(crate) struct EnvMap {
     cos_r: f32,
     sin_r: f32,
     irradiance: f32,
+    painted: bool,
 }
 
 impl EnvMap {
@@ -103,7 +107,21 @@ impl EnvMap {
         }
         let total = marg[h];
         let (sin_r, cos_r) = if rotation.is_finite() { rotation.sin_cos() } else { (0.0, 1.0) };
-        Self { w, h, pixels, func, cond, marg, total, scale, cos_r, sin_r, irradiance: (irr * 0.25) as f32 * scale }
+        Self { w, h, pixels, func, cond, marg, total, scale, cos_r, sin_r, irradiance: (irr * 0.25) as f32 * scale, painted: false }
+    }
+
+    /// Rebuilds the sampling table with the pins painted in (`paint_pins`); no change without pins.
+    pub(crate) fn paint(&mut self, pins: &[RenderPin]) {
+        if pins.is_empty() {
+            return;
+        }
+        let t = paint_pins(self.w, self.h, &self.pixels, self.scale, self.cos_r, self.sin_r, pins);
+        self.func = t.func;
+        self.cond = t.cond;
+        self.marg = t.marg;
+        self.total = t.total;
+        self.irradiance = t.irradiance;
+        self.painted = true;
     }
 
     pub(crate) fn export(&self) -> EnvTable {
@@ -136,7 +154,7 @@ impl EnvMap {
     }
 
     pub(crate) fn is_black(&self) -> bool {
-        self.total.is_nan() || self.total <= 0.0 || self.scale <= 0.0
+        self.total.is_nan() || self.total <= 0.0 || (self.scale <= 0.0 && !self.painted)
     }
 
     /// Bilinear radiance toward world direction `d`.
@@ -180,6 +198,12 @@ impl EnvMap {
 
     /// Importance-samples a direction from `u`.
     pub(crate) fn sample(&self, u: Vec2) -> Option<EnvSample> {
+        let (wi, pdf) = self.sample_direction(u)?;
+        Some(EnvSample { wi, radiance: self.eval(wi), pdf })
+    }
+
+    /// Importance-samples a direction from `u` without looking up its radiance: (world direction, pdf).
+    pub(crate) fn sample_direction(&self, u: Vec2) -> Option<(Vec3, f32)> {
         if self.is_black() {
             return None;
         }
@@ -194,7 +218,6 @@ impl EnvMap {
             return None;
         }
         let pdf = f / self.total / (2.0 * PI * PI * st);
-        let wi = self.to_world(local).normalize();
-        Some(EnvSample { wi, radiance: self.eval(wi), pdf })
+        Some((self.to_world(local).normalize(), pdf))
     }
 }

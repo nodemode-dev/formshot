@@ -1,0 +1,41 @@
+{
+  "format": "formshot.studio",
+  "version": 1,
+  "id": "turntable-even",
+  "name": "Turntable even",
+  "description": "Lighting that stays the same as the product spins: a round softbox straight overhead, matched side panels left and right and a low front fill, under the soft built-in studio sweep. Square frame at product height and a lower sample count for animation frames.",
+  "framing": {"reference_radius": 0.5, "scale_mode": "everything", "fill": 0.75},
+  "product": {"centre": true, "stand": false, "front": "+z"},
+  "lights": [
+    {
+      "name": "Overhead disc",
+      "transform": {"translation": [0, 2.2, 0], "rotation": [-0.70711, 0.0, 0.0, 0.70711], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_disc", "radius": 0.8}, "power": 1800, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 5600}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+    },
+    {
+      "name": "Side panel left",
+      "transform": {"translation": [-1.7, 0.3, 0], "rotation": [-0.06168, -0.70441, -0.06168, 0.70441], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_rect", "width": 1.0, "height": 1.6}, "power": 900, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 5600}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+    },
+    {
+      "name": "Side panel right",
+      "transform": {"translation": [1.7, 0.3, 0], "rotation": [-0.06168, 0.70441, 0.06168, 0.70441], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_rect", "width": 1.0, "height": 1.6}, "power": 900, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 5600}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+    },
+    {
+      "name": "Front fill",
+      "transform": {"translation": [0, -0.1, 2.2], "rotation": [0.02271, 0.0, 0.0, 0.99974], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_rect", "width": 1.6, "height": 0.6}, "power": 500, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 5600}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+    }
+  ],
+  "environment": {"source": {"kind": "studio"}, "rotation": 0, "brightness": 0.6, "background": "colour", "background_colour": [0.6, 0.6, 0.6]},
+  "ground": {"shadow_catcher": true, "reflection": 0.1, "roughness": 0.25, "height": 0},
+  "cameras": [
+    {"name": "Turntable", "position": [0, 0.35, 3.3], "target": [0, 0, 0], "up": [0, 1, 0], "focal_length_mm": 65, "sensor_width_mm": 36, "depth_of_field": false, "f_number": 8, "focus_distance": 0, "projection": "perspective", "ortho_height": 2}
+  ],
+  "views": [
+    {"name": "Square", "camera": 0, "width": 1600, "height": 1600}
+  ],
+  "image_style": {"exposure": 0, "tone_map": "neutral"},
+  "render": {"samples": 128, "max_bounces": 8, "denoise": true}
+}

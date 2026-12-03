@@ -22,6 +22,8 @@ export interface InputHooks {
   navigating(on: boolean): void;
   regionArmed?(): boolean;
   region?(a: Point, b: Point): void;
+  pickArmed?(): boolean;
+  pick?(p: Point): void;
 }
 
 type Drag =
@@ -68,6 +70,11 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
     const p = local(e);
     const m = modsOf(e);
     const nav = preset(view.nav);
+    if (e.button === 0 && hooks.pickArmed?.()) {
+      e.preventDefault();
+      hooks.pick?.(p);
+      return;
+    }
     if (e.button === 0 && hooks.gizmoHit(p)) {
       e.preventDefault();
       pointer = e.pointerId;

@@ -22,6 +22,8 @@ State now: raster modes, picking, outline, gizmo, presets, framing, guides, chip
 5. Changing text (chip, status, labels) uses stacked labels or reserved widths; check layout shift with a throttled CPU.
 6. Engine-side changes (new view commands, summary fields) go through `sub-skills/command-registry/SUB-SKILL.md`; new strings go into the `workspace` or `gpuview` namespace and every table.
 7. Rationale and what ran go to `frontend/HASHOUT_LOG.md` (window) and `native/HASHOUT_LOG.md` § fsh-wasm (engine).
+8. The window's develop (fsh-wasm `present.rs`, `develop.wgsl`, `effects.wgsl`, `look.rs`) must follow `fsh_render_cpu::develop` step for step: change the CPU develop first, then the WGSL, and compare codes on the same film (worst one level). It takes `Band` and `AccumPixel` from fsh-render-gpu's bindings.wgsl, so a film layout change reaches it automatically. OpenColorIO configs reach the session as text (`ocio_config`, `ocio_file`); the window does not hand them over yet.
+9. The WebGPU self-check (`check.rs`, `engine/gpu/selfcheck.ts`) runs after the first pass and on unchecked scene kinds and stores its verdict per app version and adapter; a kernel change that alters pictures must still pass it on lavapipe, and `?gpuview-check=mismatch|always|reset` exercises it. Choosing a device hands the viewport to streamed frames (`ui.dispatched` from the client).
 
 ## Gate
 

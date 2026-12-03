@@ -1,6 +1,6 @@
 [package]
 name = "fsh-render-cpu"
-version = "0.6.0"
+version = "0.8.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
@@ -10,4 +10,6 @@ fsh-core = { path = "../fsh-core" }
 fsh-scene = { path = "../fsh-scene" }
 fsh-accel = { path = "../fsh-accel" }
 fsh-materials = { path = "../fsh-materials" }
+fsh-ocio = { path = "../fsh-ocio" }
+fsh-denoise = { path = "../fsh-denoise" }
 rayon = "1"

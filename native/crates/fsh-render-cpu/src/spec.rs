@@ -7,6 +7,7 @@ use fsh_core::sampler::{
 
 use fsh_core::math::{dir_from_equirect_uv, equirect_uv_from_dir, PI};
 use fsh_core::{Vec2, Vec3};
+use fsh_scene::{FisheyeCrop, FisheyeMapping, Projection};
 
 pub use crate::emissive::EmissiveTriangle;
 
@@ -189,7 +190,9 @@ pub enum LampKind {
     Spot = 4,
     /// Distant delta light: `normal` toward the light.
     Directional = 5,
-    /// Distant disc: `normal` toward the light, `params[0]` cos of the half angle, `u` and `v` the frame tangents.
+    /// Distant disc: `normal` toward the light, `params[0]` cos of the half angle, `u` and `v` the frame tangents,
+    /// `params[1]` the squared sine of the half angle when the disc is limb-darkened (`sun_limb`, the
+    /// physical sky's sun; the GPU record's `cos_inner`), 0 for a uniform disc.
     Sun = 6,
 }
 
@@ -279,4 +282,24 @@ pub struct CameraTable {
     pub aperture_radius: f32,
     /// Distance of the plane in focus along the view axis.
     pub focus_distance: f32,
+    /// Projection (`orthographic` above is `projection == Orthographic`).
+    pub projection: Projection,
+    /// Sensor shift as fractions of its width (shifted perspective).
+    pub shift_x: f32,
+    /// Sensor shift as fractions of its height.
+    pub shift_y: f32,
+    /// Fisheye mapping.
+    pub fisheye_mapping: FisheyeMapping,
+    /// Fisheye field of view across the image circle in radians.
+    pub fisheye_fov: f32,
+    /// Fisheye crop.
+    pub fisheye_crop: FisheyeCrop,
+    /// Blade count of the aperture polygon; 0 is a round aperture.
+    pub aperture_blades: u32,
+    /// Aperture polygon rotation in radians.
+    pub aperture_rotation: f32,
+    /// Lens opening height over width.
+    pub anamorphic_squeeze: f32,
+    /// Output width over height.
+    pub aspect: f32,
 }

@@ -43,7 +43,7 @@ pub(crate) const ENGINE_COMMANDS: &[EngineCommand] = &[
     cmd("render.status", Nothing, false, true, "State, samples done, target and size of the background render; job moves whenever the film restarts from nothing, and the counters always belong to that job."),
     cmd("render.frame", Nothing, false, true, "The latest developed frame of the current job as png_base64, optionally denoised; png_base64 is null until the job has a frame (job says which job)."),
     cmd("render.stop", Nothing, false, false, "Stop the background render, keeping its samples."),
-    cmd("render.still", Nothing, false, false, "Render the document to a file at full settings and wait for it (png, hdr or exr)."),
+    cmd("render.still", Nothing, false, false, "Render the document to a file at full settings and wait for it (png, hdr or exr, the beauty only). For passes, psd, tiff or jpeg, or to keep working while it renders, use render.queue_add."),
     cmd("render.develop", Display, false, false, "Re-develop the current frame (after an image style change); keeps samples."),
     cmd("file.recover_list", Nothing, false, true, "Sessions that ended without closing (a crash) and can be recovered from their journal: {sessions: [{session, project, app_version, started_ms, modified_ms, commands}], journal}."),
     cmd("file.recover", Full, true, false, "Rebuild a crashed session's document and undo history from its journal (or its newest snapshot), make it the current document, and delete the crashed session's folder."),
@@ -133,7 +133,19 @@ pub(crate) fn engine_schema(name: &str) -> Value {
                 ("threads", int("Worker threads (0 = all cores)", 0)),
                 ("denoise", b("Denoise; the document's setting when absent")),
                 ("exposure", json!({"type": "number", "description": "Exposure in stops"})),
-                ("tone_map", json!({"type": "string", "enum": ["neutral", "agx", "aces", "srgb", "raw"]})),
+                ("tone_map", json!({
+                    "anyOf": [
+                        {"type": "string", "enum": ["neutral", "agx", "aces", "srgb", "raw"], "description": "Built-in display transform"},
+                        {"type": "string", "pattern": "^ocio:", "description": format!("An OpenColorIO display and view as text: {}; empty parts take the config's defaults", crate::engine::OCIO_TONE_MAP_FORM)},
+                        {"type": "object", "properties": {"ocio": {"type": "object", "properties": {
+                            "config": {"type": "string", "description": "Path of the config.ocio file"},
+                            "display": {"type": "string", "description": "Display; the config's default when empty"},
+                            "view": {"type": "string", "description": "View; the display's default when empty"},
+                            "looks": {"type": "array", "items": {"type": "string"}, "description": "Looks applied in order"}
+                        }, "required": ["config"], "additionalProperties": false}}, "required": ["ocio"], "additionalProperties": false, "description": "An OpenColorIO display and view, as image.set takes it"}
+                    ],
+                    "description": "Display transform for this render only; the document's when absent"
+                })),
                 ("transparent", b("Transparent background")),
             ],
             &["path"],

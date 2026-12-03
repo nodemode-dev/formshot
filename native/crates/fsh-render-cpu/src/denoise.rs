@@ -1,149 +1,119 @@
 use fsh_core::Rgb;
-use rayon::prelude::*;
+use fsh_denoise::{DenoiseInput, DenoiseOptions, FilmStats, Quality};
 
 use crate::film::PixelMean;
 
-const KERNEL: [f32; 5] = [1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0];
-const LEVELS: usize = 5;
-const SIGMA_NORMAL: i32 = 64;
-const SIGMA_LUM: f32 = 4.0;
-const SIGMA_DEPTH: f32 = 1.0;
-const ALBEDO_FLOOR: f32 = 0.03;
+/// Below this many samples per pixel the albedo and normal guides are prefiltered before use.
+pub const NOISY_GUIDE_SAMPLES: u32 = 4;
 
-/// Edge-aware a-trous wavelet filter guided by albedo, normal and depth; returns a filtered copy blended by `strength`.
+/// The quality `denoise` and `denoise_with` use (callers that know viewport from final pass their own).
+pub const DEFAULT_QUALITY: Quality = Quality::Balanced;
+
+/// The film's means as the denoiser's planes: colour, albedo and normal scaled by the hit fraction (so background
+/// samples count as no surface), variance and depth, and whether the guides are noisy.
+pub struct FilmGuides {
+    /// Mean radiance.
+    pub colour: Vec<[f32; 3]>,
+    /// Mean first-hit albedo times the hit fraction.
+    pub albedo: Vec<[f32; 3]>,
+    /// Mean first-hit normal times the hit fraction.
+    pub normal: Vec<[f32; 3]>,
+    /// Variance of the mean luminance.
+    pub variance: Vec<f32>,
+    /// Mean first-hit camera distance.
+    pub depth: Vec<f32>,
+    /// Coverage.
+    pub alpha: Vec<f32>,
+    /// Some sampled pixel has fewer than `NOISY_GUIDE_SAMPLES` samples.
+    pub noisy: bool,
+}
+
+impl FilmGuides {
+    /// Splits row-major means into planes.
+    pub fn new(means: &[PixelMean]) -> Self {
+        let n = means.len();
+        let mut g = FilmGuides {
+            colour: Vec::with_capacity(n),
+            albedo: Vec::with_capacity(n),
+            normal: Vec::with_capacity(n),
+            variance: Vec::with_capacity(n),
+            depth: Vec::with_capacity(n),
+            alpha: Vec::with_capacity(n),
+            noisy: false,
+        };
+        let mut least = u32::MAX;
+        for m in means {
+            let f = m.hit_fraction;
+            g.colour.push([m.radiance.r, m.radiance.g, m.radiance.b]);
+            g.albedo.push([m.albedo.r * f, m.albedo.g * f, m.albedo.b * f]);
+            g.normal.push([m.normal.x * f, m.normal.y * f, m.normal.z * f]);
+            g.variance.push(m.variance);
+            g.depth.push(m.depth);
+            g.alpha.push(m.alpha);
+            if m.count > 0 {
+                least = least.min(m.count);
+            }
+        }
+        g.noisy = least < NOISY_GUIDE_SAMPLES;
+        g
+    }
+
+    /// The shared denoiser input over these planes.
+    pub fn input(&self, width: u32, height: u32) -> DenoiseInput<'_> {
+        DenoiseInput {
+            width,
+            height,
+            colour: &self.colour,
+            albedo: Some(&self.albedo),
+            normal: Some(&self.normal),
+            alpha: Some(&self.alpha),
+            guides_noisy: self.noisy,
+        }
+    }
+
+    /// The film statistics fsh-denoise can use beyond the shared input.
+    pub fn stats(&self) -> FilmStats<'_> {
+        FilmStats { variance: Some(&self.variance), depth: Some(&self.depth) }
+    }
+}
+
+/// Edge-aware denoise of the mean radiance at `DEFAULT_QUALITY`, guided by the film's albedo, normal, variance and
+/// depth (fsh-denoise); returns a filtered copy blended by `strength`.
 pub fn denoise(means: &[PixelMean], width: u32, height: u32, strength: f32) -> Vec<Rgb> {
     denoise_with(means, width, height, strength, true)
 }
 
 /// `denoise` on rayon rows when `parallel`, or on the calling thread alone; the result is the same.
 pub fn denoise_with(means: &[PixelMean], width: u32, height: u32, strength: f32, parallel: bool) -> Vec<Rgb> {
-    let (w, h) = (width as usize, height as usize);
-    let n = w * h;
-    let raw: Vec<Rgb> = means.iter().map(|m| m.radiance).collect();
-    let strength = if strength.is_finite() { strength.clamp(0.0, 1.0) } else { 0.0 };
-    if n == 0 || means.len() != n || strength <= 0.0 {
-        return raw;
+    denoise_options(means, width, height, &DenoiseOptions { quality: DEFAULT_QUALITY, strength }, parallel)
+}
+
+/// `denoise_with` at a chosen quality: viewport develops pass the document's `quality_viewport`, stills its
+/// `quality_final`.
+pub fn denoise_options(means: &[PixelMean], width: u32, height: u32, options: &DenoiseOptions, parallel: bool) -> Vec<Rgb> {
+    let n = width as usize * height as usize;
+    if n == 0 || means.len() != n {
+        return means.iter().map(|m| m.radiance).collect();
     }
-    let hit: Vec<bool> = means.iter().map(|m| m.hit_fraction > 0.5).collect();
-    let albedo: Vec<Rgb> = means.iter().map(|m| m.albedo.max(Rgb::splat(ALBEDO_FLOOR))).collect();
-    let mut light: Vec<Rgb> = (0..n).map(|i| if hit[i] { raw[i] / albedo[i] } else { raw[i] }).collect();
-    let mut var: Vec<f32> = (0..n)
-        .map(|i| {
-            let a = albedo[i].luminance().max(ALBEDO_FLOOR);
-            if hit[i] {
-                means[i].variance / (a * a)
-            } else {
-                means[i].variance
-            }
-        })
-        .collect();
-    let grad: Vec<f32> = (0..n)
-        .map(|i| {
-            if !hit[i] {
-                return 0.0;
-            }
-            let (x, y) = (i % w, i / w);
-            let d = means[i].depth;
-            let mut g = 0.0f32;
-            let mut probe = |j: usize| {
-                if hit[j] {
-                    g = g.max((means[j].depth - d).abs());
-                }
-            };
-            if x > 0 {
-                probe(i - 1);
-            }
-            if x + 1 < w {
-                probe(i + 1);
-            }
-            if y > 0 {
-                probe(i - w);
-            }
-            if y + 1 < h {
-                probe(i + w);
-            }
-            g
-        })
-        .collect();
-    let mut next_light = vec![Rgb::BLACK; n];
-    let mut next_var = vec![0.0f32; n];
-    for level in 0..LEVELS {
-        let step = 1isize << level;
-        let src_l = &light;
-        let src_v = &var;
-        let row_fn = |(y, (row_l, row_v)): (usize, (&mut [Rgb], &mut [f32]))| {
-            for x in 0..w {
-                let i = y * w + x;
-                if !hit[i] {
-                    row_l[x] = src_l[i];
-                    row_v[x] = src_v[i];
-                    continue;
-                }
-                let c = src_l[i];
-                let lc = c.luminance();
-                let nc = means[i].normal;
-                let dc = means[i].depth;
-                let sigma_l = SIGMA_LUM * src_v[i].max(0.0).sqrt() + 1.0e-4;
-                let mut sum = Rgb::BLACK;
-                let mut sum_v = 0.0f32;
-                let mut wsum = 0.0f32;
-                for (ky, hy) in KERNEL.iter().enumerate() {
-                    let yy = y as isize + (ky as isize - 2) * step;
-                    if yy < 0 || yy >= h as isize {
-                        continue;
-                    }
-                    for (kx, hx) in KERNEL.iter().enumerate() {
-                        let xx = x as isize + (kx as isize - 2) * step;
-                        if xx < 0 || xx >= w as isize {
-                            continue;
-                        }
-                        let j = yy as usize * w + xx as usize;
-                        if !hit[j] {
-                            continue;
-                        }
-                        let q = src_l[j];
-                        let wn = nc.dot(means[j].normal).max(0.0).powi(SIGMA_NORMAL);
-                        let dist = ((kx as f32 - 2.0).abs() + (ky as f32 - 2.0).abs()) * step as f32;
-                        let wz = (-(means[j].depth - dc).abs() / (SIGMA_DEPTH * grad[i] * dist + 1.0e-3 * dc.max(1.0e-3))).exp();
-                        let wl = (-(q.luminance() - lc).abs() / sigma_l).exp();
-                        let wk = hx * hy * wn * wz * wl;
-                        if wk.is_nan() || wk <= 0.0 || !wk.is_finite() {
-                            continue;
-                        }
-                        sum += q * wk;
-                        sum_v += wk * wk * src_v[j];
-                        wsum += wk;
-                    }
-                }
-                if wsum > 0.0 {
-                    row_l[x] = sum / wsum;
-                    row_v[x] = sum_v / (wsum * wsum);
-                } else {
-                    row_l[x] = c;
-                    row_v[x] = src_v[i];
-                }
-            }
-        };
-        if parallel {
-            next_light.par_chunks_mut(w).zip(next_var.par_chunks_mut(w)).enumerate().for_each(row_fn);
-        } else {
-            next_light.chunks_mut(w).zip(next_var.chunks_mut(w)).enumerate().for_each(row_fn);
-        }
-        core::mem::swap(&mut light, &mut next_light);
-        core::mem::swap(&mut var, &mut next_var);
+    let g = FilmGuides::new(means);
+    let out = fsh_denoise::denoise_with(&g.input(width, height), &g.stats(), options, parallel);
+    out.iter().map(|c| Rgb::new(c[0], c[1], c[2])).collect()
+}
+
+/// The film's coverage denoised on its own (exact 0 and 1 kept), for transparent backgrounds.
+pub fn denoise_alpha(means: &[PixelMean], width: u32, height: u32, options: &DenoiseOptions, parallel: bool) -> Vec<f32> {
+    let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
+    if means.len() != width as usize * height as usize {
+        return alpha;
     }
-    (0..n)
-        .map(|i| {
-            if !hit[i] {
-                return raw[i];
-            }
-            let f = light[i] * albedo[i];
-            let v = raw[i] * (1.0 - strength) + f * strength;
-            if v.is_finite() {
-                v
-            } else {
-                raw[i]
-            }
-        })
-        .collect()
+    fsh_denoise::denoise_alpha_with(&alpha, width, height, options, parallel)
+}
+
+/// Converts the document's denoise quality to the filter's.
+pub fn quality_of(q: fsh_scene::Quality) -> Quality {
+    match q {
+        fsh_scene::Quality::Fast => Quality::Fast,
+        fsh_scene::Quality::Balanced => Quality::Balanced,
+        fsh_scene::Quality::High => Quality::High,
+    }
 }

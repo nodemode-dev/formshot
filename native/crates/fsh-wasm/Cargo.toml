@@ -1,6 +1,6 @@
 [package]
 name = "fsh-wasm"
-version = "0.6.0"
+version = "0.8.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
@@ -14,11 +14,12 @@ fsh-scene = { path = "../fsh-scene" }
 fsh-format = { path = "../fsh-format" }
 fsh-io = { path = "../fsh-io" }
 fsh-commands = { path = "../fsh-commands" }
+fsh-ocio = { path = "../fsh-ocio" }
+fsh-render-cpu = { path = "../fsh-render-cpu" }
 serde_json = "1"
 wasm-bindgen = "0.2"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-fsh-render-cpu = { path = "../fsh-render-cpu" }
 fsh-render-gpu = { path = "../fsh-render-gpu" }
 bytemuck = { version = "1", features = ["derive"] }
 js-sys = "0.3"

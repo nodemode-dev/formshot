@@ -1,22 +1,29 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use fsh_core::{Rgb, Vec3};
+use fsh_core::{Rgb, Vec2, Vec3};
 use fsh_materials::{SurfaceInputs, TextureSet};
-use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, RenderCamera, RenderSnapshot};
+use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, PassKind, Passes, RenderCamera, RenderSnapshot, DEFAULT_AO_DISTANCE};
 use rayon::prelude::*;
 
 use crate::camera::CameraModel;
 use crate::clock::{default_clock, Clock};
-use crate::denoise::denoise_with;
+use crate::denoise::{denoise_alpha, denoise_options};
+use fsh_denoise::DenoiseOptions;
 use crate::develop::{develop, upscale, Image, Upscale};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
-use crate::film::{instance_rect, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, TILE};
+use crate::film::{
+    develop_pass, instance_rect, AdaptiveSettings, Framebuffer, PassBuffer, PassLayout, PixelMean, PixelRect, PixelSums, CRYPTO_SLOTS,
+    PASS_CRYPTO_FLOATS, PASS_GROUP_CRYPTO_MATERIAL, PASS_GROUP_CRYPTO_OBJECT, PASS_GROUP_DATA, PASS_GROUP_LIGHT, PD_AO, PD_BARY, PD_DEPTH,
+    PD_INSTANCE, PD_POSITION, PD_ROUGHNESS, PD_SHADOW, PD_VERTS, TILE,
+};
 use crate::geometry::Geometry;
-use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
+use crate::integrator::{Ctx, GroundCtx, IntegratorSettings, PassSample};
 use crate::emissive::EmissiveSet;
+use crate::lamp_extras::LampTables;
 use crate::lights::{Lamp, LightSet};
+use fsh_scene::lighting::IesTable;
 use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV_TABLE_SIZE};
 use crate::sky::{studio_radiance, SkyModel};
 
@@ -119,6 +126,7 @@ pub struct Renderer {
     env: EnvMap,
     env_image: Option<EnvImage>,
     textures: TextureSet,
+    ies: Vec<Arc<IesTable>>,
     sun: Option<Lamp>,
     camera: CameraModel,
     style: ImageStyle,
@@ -133,6 +141,8 @@ pub struct Renderer {
     execution: Execution,
     clock: Clock,
     stats: Stats,
+    passes: Passes,
+    ao_distance: f32,
 }
 
 fn make_pool(threads: usize) -> Result<rayon::ThreadPool> {
@@ -160,6 +170,54 @@ fn check_size(width: u32, height: u32) -> Result<()> {
     Ok(())
 }
 
+fn crypto_add(slots: &mut [f32], id: f32) {
+    for j in 0..CRYPTO_SLOTS {
+        if slots[2 * j] == id {
+            slots[2 * j + 1] += 1.0;
+            return;
+        }
+        if slots[2 * j] == 0.0 {
+            slots[2 * j] = id;
+            slots[2 * j + 1] = 1.0;
+            return;
+        }
+    }
+}
+
+fn accumulate_passes(l: &PassLayout, e: &mut [f32], a: &PassSample, first: bool, snap: &RenderSnapshot) {
+    if l.has(PASS_GROUP_LIGHT) {
+        for (k, c) in a.light.iter().enumerate() {
+            let o = l.light + 3 * k;
+            e[o] += c.r;
+            e[o + 1] += c.g;
+            e[o + 2] += c.b;
+        }
+    }
+    if l.has(PASS_GROUP_DATA) {
+        let d = l.data;
+        e[d + PD_AO] += a.ao;
+        e[d + PD_SHADOW] += a.shadow;
+        if first {
+            e[d + PD_DEPTH] = a.depth;
+            e[d + PD_ROUGHNESS] = a.roughness;
+            e[d + PD_POSITION..d + PD_POSITION + 3].copy_from_slice(&[a.position.x, a.position.y, a.position.z]);
+            e[d + PD_INSTANCE] = a.instance as f32;
+            e[d + PD_VERTS..d + PD_VERTS + 3].copy_from_slice(&[a.verts[0] as f32, a.verts[1] as f32, a.verts[2] as f32]);
+            e[d + PD_BARY..d + PD_BARY + 2].copy_from_slice(&a.bary);
+        }
+    }
+    if a.instance > 0 {
+        if l.has(PASS_GROUP_CRYPTO_OBJECT) {
+            crypto_add(&mut e[l.crypto_object..l.crypto_object + PASS_CRYPTO_FLOATS], a.instance as f32);
+        }
+        if l.has(PASS_GROUP_CRYPTO_MATERIAL) {
+            if let Some(i) = snap.instances.get(a.instance as usize - 1) {
+                crypto_add(&mut e[l.crypto_material..l.crypto_material + PASS_CRYPTO_FLOATS], (i.material.index() + 1) as f32);
+            }
+        }
+    }
+}
+
 fn rotate_to_world(d: Vec3, rotation: f32) -> Vec3 {
     let (s, c) = if rotation.is_finite() { rotation.sin_cos() } else { (0.0, 1.0) };
     Vec3::new(c * d.x + s * d.z, d.y, -s * d.x + c * d.z)
@@ -169,14 +227,14 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
     let e = &snap.environment;
     let scale = e.brightness;
     let rot = e.rotation;
-    match &e.source {
+    let (mut env, sun) = match &e.source {
         EnvironmentSource::Sky { sky } => {
             let model = SkyModel::new(sky);
             let env = EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, |d| model.radiance(d));
             let (dir, irr) = model.sun(sky);
             let irr = irr * scale.max(0.0);
             let sun = (irr.luminance() > 0.0 && sky.sun_size > 0.0 && irr.is_finite())
-                .then(|| Lamp::sky_sun(rotate_to_world(dir, rot), sky.sun_size, irr));
+                .then(|| Lamp::sky_sun(rotate_to_world(dir, rot), sky.sun_size, irr, model.limb_darkened()));
             (env, sun)
         }
         EnvironmentSource::Hdri { path } => match image {
@@ -186,13 +244,15 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
         EnvironmentSource::Studio => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, studio_radiance), None),
         EnvironmentSource::Uniform { colour } => {
             let c = *colour;
-            let (w, h) = UNIFORM_ENV_TABLE_SIZE;
+            let (w, h) = if snap.lighting.pins.is_empty() { UNIFORM_ENV_TABLE_SIZE } else { ENV_TABLE_SIZE };
             (EnvMap::from_fn(w as usize, h as usize, scale, rot, par, move |_| c), None)
         }
-    }
+    };
+    env.paint(&snap.lighting.pins);
+    (env, sun)
 }
 
-fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>) -> LightSet {
+fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>, ies: &[Arc<IesTable>]) -> LightSet {
     let mut lamps: Vec<Lamp> = snap.lights.iter().filter_map(Lamp::from_render).collect();
     if let Some(s) = sun {
         lamps.push(s);
@@ -204,7 +264,7 @@ fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &Env
     };
     let env_power = (!env.is_black()).then(|| env.power());
     let tris = if emissive { EmissiveSet::build(geo, centre, radius) } else { EmissiveSet::default() };
-    LightSet::new(lamps, tris, env_power, centre, radius)
+    LightSet::new(lamps, tris, env_power, centre, radius, LampTables::new(ies.to_vec(), snap.lighting.links.clone()))
 }
 
 impl Renderer {
@@ -233,17 +293,20 @@ impl Renderer {
             Ok((g, env, sun))
         })?;
         let settings = IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() };
-        let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun);
+        let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun, &[]);
         Ok(Self {
             camera: CameraModel::new(&snapshot.camera, width, height),
             style: snapshot.image,
-            film: Framebuffer::new(width, height),
+            film: Framebuffer::with_passes(width, height, PassLayout::new(snapshot.render.passes)),
+            passes: snapshot.render.passes,
+            ao_distance: snapshot.render.ao_distance,
             snapshot,
             geometry,
             lights,
             env,
             env_image: None,
             textures: TextureSet::default(),
+            ies: Vec::new(),
             sun,
             settings,
             adaptive: AdaptiveSettings::default(),
@@ -262,7 +325,7 @@ impl Renderer {
     pub fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
         let geometry = self.exec.run(|par| Geometry::build(&snapshot, Some(&self.geometry), par))?;
         let (env, sun) = self.exec.run(|par| build_environment(&snapshot, self.env_image.as_ref(), par));
-        self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun);
+        self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun, &self.ies);
         self.env = env;
         self.sun = sun;
         self.geometry = geometry;
@@ -276,6 +339,9 @@ impl Renderer {
         }
         self.camera = self.camera_for(&snapshot.camera);
         self.refit_film();
+        if snapshot.render.passes != self.passes || snapshot.render.ao_distance != self.ao_distance {
+            self.set_passes(snapshot.render.passes, snapshot.render.ao_distance);
+        }
         self.snapshot = snapshot;
         self.reset();
         Ok(())
@@ -285,7 +351,7 @@ impl Renderer {
     pub fn set_environment_image(&mut self, image: Option<EnvImage>) {
         self.env_image = image;
         let (env, sun) = self.exec.run(|par| build_environment(&self.snapshot, self.env_image.as_ref(), par));
-        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &env, sun);
+        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &env, sun, &self.ies);
         self.env = env;
         self.sun = sun;
         self.reset();
@@ -305,7 +371,15 @@ impl Renderer {
     }
 
     fn rebuild_lights(&mut self) {
-        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &self.env, self.sun);
+        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &self.env, self.sun, &self.ies);
+    }
+
+    /// Supplies the IES tables of the snapshot's lamps in `RenderLighting::ies` order (a missing one stands as
+    /// `IesTable::uniform()`); rebuilds the light table and resets accumulation.
+    pub fn set_ies(&mut self, tables: Vec<Arc<IesTable>>) {
+        self.ies = tables;
+        self.rebuild_lights();
+        self.reset();
     }
 
     /// Moves the camera without rebuilding anything; resets accumulation.
@@ -421,7 +495,7 @@ impl Renderer {
         if self.film.width() == fw && self.film.height() == fh {
             return false;
         }
-        self.film = Framebuffer::new(fw, fh);
+        self.film = Framebuffer::with_passes(fw, fh, PassLayout::new(self.passes));
         true
     }
 
@@ -526,6 +600,7 @@ impl Renderer {
         self.height
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn ctx<'a>(
         snapshot: &'a RenderSnapshot,
         geometry: &'a Geometry,
@@ -534,6 +609,7 @@ impl Renderer {
         camera: &'a CameraModel,
         settings: &'a IntegratorSettings,
         textures: &'a TextureSet,
+        output: (u32, u32),
     ) -> Ctx<'a> {
         let g = &snapshot.ground;
         let ground = g.shadow_catcher.then(|| GroundCtx {
@@ -558,15 +634,25 @@ impl Renderer {
             background: snapshot.environment.background,
             background_colour: snapshot.environment.background_colour,
             textures,
+            lighting: &snapshot.lighting,
+            film: {
+                let c = camera.export();
+                Vec2::new(c.film_width, c.film_height)
+            },
+            output: Vec2::new(output.0.max(1) as f32, output.1.max(1) as f32),
         }
     }
 
     /// Adds `samples` samples to every pixel over 16 x 16 tiles; tiles not started when `cancel` is set are skipped.
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
+        if self.film.layout().stride > 0 {
+            return self.render_pass_with_passes(samples, cancel);
+        }
         let start = (self.clock)();
         let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures);
+        let output = (self.width, self.height);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output);
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums]| -> (u64, u32) {
             if cancel.load(Ordering::Relaxed) {
@@ -593,7 +679,7 @@ impl Renderer {
                     }
                     let pixel = (y * w + x) as u32;
                     for _ in 0..samples {
-                        let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays);
+                        let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays, None);
                         px.radiance += o.radiance;
                         px.alpha += o.alpha;
                         let lum = o.radiance.luminance();
@@ -633,6 +719,127 @@ impl Renderer {
         PassReport { samples, complete: skipped == 0, rays, seconds }
     }
 
+    fn render_pass_with_passes(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
+        let start = (self.clock)();
+        let (w, h) = (self.film.width() as usize, self.film.height() as usize);
+        let tiles_x = self.film.tiles_x();
+        let layout = *self.film.layout();
+        let ao = if self.passes.contains(PassKind::AmbientOcclusion) { self.ao_distance } else { 0.0 };
+        let output = (self.width, self.height);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output);
+        let snap: &RenderSnapshot = &self.snapshot;
+        let film = &mut self.film;
+        let kernel = |ti: usize, tile: &mut [PixelSums], extra: &mut [f32]| -> (u64, u32) {
+            if cancel.load(Ordering::Relaxed) {
+                return (0, 1);
+            }
+            let (tx, ty) = (ti % tiles_x, ti / tiles_x);
+            let mut rays = 0u64;
+            for ly in 0..TILE {
+                let y = ty * TILE + ly;
+                if y >= h {
+                    break;
+                }
+                for lx in 0..TILE {
+                    let x = tx * TILE + lx;
+                    if x >= w {
+                        break;
+                    }
+                    let k = ly * TILE + lx;
+                    let px = &mut tile[k];
+                    if px.retired {
+                        continue;
+                    }
+                    if px.count == 0 && samples > 0 {
+                        px.instance = ctx.centre_instance(x as u32, y as u32, &mut rays);
+                    }
+                    let pixel = (y * w + x) as u32;
+                    let ex = &mut extra[k * layout.stride..(k + 1) * layout.stride];
+                    for _ in 0..samples {
+                        let mut a = PassSample::new(ao);
+                        let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays, Some(&mut a));
+                        accumulate_passes(&layout, ex, &a, px.count == 0, snap);
+                        px.radiance += o.radiance;
+                        px.alpha += o.alpha;
+                        let lum = o.radiance.luminance();
+                        px.lum_sq += lum * lum;
+                        if o.hit {
+                            px.albedo += o.albedo;
+                            px.normal += o.normal;
+                            px.depth += o.depth;
+                            px.hits += 1;
+                        }
+                        px.count += 1;
+                    }
+                }
+            }
+            (rays, 0)
+        };
+        let (rays, skipped) = self.exec.run(|parallel| {
+            let (pixels, extra, stride) = film.split_mut();
+            if parallel {
+                pixels
+                    .par_chunks_mut(TILE * TILE)
+                    .zip(extra.par_chunks_mut(TILE * TILE * stride))
+                    .enumerate()
+                    .map(|(ti, (tile, ex))| kernel(ti, tile, ex))
+                    .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            } else {
+                pixels
+                    .chunks_mut(TILE * TILE)
+                    .zip(extra.chunks_mut(TILE * TILE * stride))
+                    .enumerate()
+                    .map(|(ti, (tile, ex))| kernel(ti, tile, ex))
+                    .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            }
+        });
+        let seconds = ((self.clock)() - start).max(0.0);
+        self.stats.rays += rays;
+        self.stats.seconds += seconds;
+        self.stats.passes += 1;
+        if skipped == 0 {
+            self.stats.requested = self.stats.requested.saturating_add(samples);
+        }
+        self.refresh_progress();
+        PassReport { samples, complete: skipped == 0, rays, seconds }
+    }
+
+    /// Asks for `passes` beside the beauty (empty for the beauty alone) with ambient occlusion rays of `ao_distance`
+    /// metres; resets accumulation. `set_snapshot` takes both from the snapshot's render settings.
+    pub fn set_passes(&mut self, passes: Passes, ao_distance: f32) {
+        self.passes = passes;
+        self.ao_distance = if ao_distance.is_finite() && ao_distance > 0.0 { ao_distance } else { DEFAULT_AO_DISTANCE };
+        if *self.film.layout() != PassLayout::new(passes) {
+            self.film.set_layout(PassLayout::new(passes));
+        }
+        self.reset();
+    }
+
+    /// Passes asked for.
+    pub fn passes(&self) -> Passes {
+        self.passes
+    }
+
+    /// Every asked pass at film size, in `PassKind::ALL` order (empty for the beauty alone).
+    pub fn pass_buffers(&self) -> Vec<PassBuffer> {
+        self.film.pass_buffers(&self.snapshot)
+    }
+
+    /// Every asked pass at film size developed for viewing with the display style (`develop_pass`), in
+    /// `PassKind::ALL` order.
+    pub fn developed_passes(&self) -> Vec<(PassKind, Image)> {
+        self.pass_buffers().iter().map(|b| (b.kind, develop_pass(b, &self.style))).collect()
+    }
+
+    /// One asked pass at film size, `None` when it was not asked for.
+    pub fn pass_buffer(&self, kind: PassKind) -> Option<PassBuffer> {
+        if !self.passes.contains(kind) {
+            return None;
+        }
+        let layout = PassLayout { passes: Passes::of(&[kind]), ..*self.film.layout() };
+        self.film.resolve(&layout, &self.snapshot).pop()
+    }
+
     /// `set_resolution_scale(scale)` then `render_pass(samples)`: the interaction regime calls this with 1 sample
     /// and a reduced scale while the camera moves, and with scale 1 once it settles.
     pub fn render_pass_scaled(&mut self, samples: u32, scale: f32, cancel: &AtomicBool) -> PassReport {
@@ -645,24 +852,28 @@ impl Renderer {
         self.film.means()
     }
 
-    /// Denoised copy of the mean radiance (ACEScg) at film size; the framebuffer is not touched.
-    pub fn denoised(&self, strength: f32) -> Vec<Rgb> {
+    /// Denoised copy of the mean radiance (ACEScg) at film size with `options`; the framebuffer is not touched.
+    pub fn denoised(&self, options: &DenoiseOptions) -> Vec<Rgb> {
         let means = self.film.means();
         let (w, h) = self.film_size();
-        self.exec.run(|par| denoise_with(&means, w, h, strength, par))
+        self.exec.run(|par| denoise_options(&means, w, h, options, par))
     }
 
-    /// Develops the current accumulation at the output size with the display style, optionally denoised at
-    /// `denoise` strength; a scaled film is denoised at film size, then enlarged with the upscale filter.
-    pub fn develop(&self, denoise_strength: Option<f32>) -> Image {
+    /// Develops the current accumulation at the output size with the display style, optionally denoised with
+    /// `denoise` (quality and strength; the coverage too on a transparent background); a scaled film is denoised at
+    /// film size, then enlarged with the upscale filter.
+    pub fn develop(&self, denoise: Option<DenoiseOptions>) -> Image {
         let means = self.film.means();
         let (fw, fh) = self.film_size();
-        let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
-        let radiance: Vec<Rgb> = match denoise_strength {
-            Some(s) if s > 0.0 => self.exec.run(|par| denoise_with(&means, fw, fh, s, par)),
-            _ => means.iter().map(|m| m.radiance).collect(),
-        };
         let transparent = self.snapshot.environment.background == BackgroundMode::Transparent;
+        let (radiance, alpha): (Vec<Rgb>, Vec<f32>) = match denoise {
+            Some(o) if o.strength > 0.0 => self.exec.run(|par| {
+                let radiance = denoise_options(&means, fw, fh, &o, par);
+                let alpha = if transparent { denoise_alpha(&means, fw, fh, &o, par) } else { means.iter().map(|m| m.alpha).collect() };
+                (radiance, alpha)
+            }),
+            _ => (means.iter().map(|m| m.radiance).collect(), means.iter().map(|m| m.alpha).collect()),
+        };
         if (fw, fh) == (self.width, self.height) {
             return develop(&radiance, &alpha, self.width, self.height, &self.style, transparent);
         }

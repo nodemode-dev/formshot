@@ -117,6 +117,14 @@ fn env_pdf(d: vec3<f32>) -> f32 {
 }
 
 fn env_sample(u: vec2<f32>) -> EnvSample {
+    var out = env_sample_direction(u);
+    if out.valid {
+        out.radiance = env_eval(out.wi);
+    }
+    return out;
+}
+
+fn env_sample_direction(u: vec2<f32>) -> EnvSample {
     var out = EnvSample(vec3<f32>(0.0), 0.0, vec3<f32>(0.0), false);
     if env_is_black() {
         return out;
@@ -137,7 +145,21 @@ fn env_sample(u: vec2<f32>) -> EnvSample {
     }
     out.pdf = f / frame.env_total / (2.0 * PI * PI * st);
     out.wi = normalize_or(env_to_world(local), vec3<f32>(0.0));
-    out.radiance = env_eval(out.wi);
     out.valid = true;
     return out;
+}
+
+const SUN_LIMB_R: array<f32, 6> = array<f32, 6>(0.36727697, 1.6394106, -2.1133325, 2.7004502, -1.9371694, 0.5669718);
+const SUN_LIMB_G: array<f32, 6> = array<f32, 6>(0.32386595, 1.6598053, -1.8729266, 2.2059467, -1.4804338, 0.4100593);
+const SUN_LIMB_B: array<f32, 6> = array<f32, 6>(0.22978875, 1.6410288, -1.3228279, 1.4324876, -0.91369087, 0.24211106);
+
+fn sun_limb_poly(c: array<f32, 6>, mu: f32) -> f32 {
+    return ((((c[5] * mu + c[4]) * mu + c[3]) * mu + c[2]) * mu + c[1]) * mu + c[0];
+}
+
+fn sun_limb(wi: vec3<f32>, centre: vec3<f32>, sin2_half: f32) -> vec3<f32> {
+    let s = cross3(wi, centre);
+    let x = minf(dot3(s, s) / maxf(sin2_half, 1.0e-20), 1.0);
+    let mu = sqrt(maxf(1.0 - x, 0.0));
+    return vec3<f32>(sun_limb_poly(SUN_LIMB_R, mu), sun_limb_poly(SUN_LIMB_G, mu), sun_limb_poly(SUN_LIMB_B, mu));
 }

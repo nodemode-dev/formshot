@@ -218,7 +218,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "fsh-accel"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-core",
  "rayon",
@@ -226,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-cad"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-core",
  "fsh-io",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-cli"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-commands",
  "fsh-io",
@@ -244,13 +244,15 @@ dependencies = [
 
 [[package]]
 name = "fsh-commands"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-accel",
  "fsh-cad",
  "fsh-core",
+ "fsh-denoise",
  "fsh-format",
  "fsh-io",
+ "fsh-oidn",
  "fsh-render-cpu",
  "fsh-render-gpu",
  "fsh-scene",
@@ -260,11 +262,18 @@ dependencies = [
 
 [[package]]
 name = "fsh-core"
-version = "0.6.0"
+version = "0.8.0"
+
+[[package]]
+name = "fsh-denoise"
+version = "0.8.0"
+dependencies = [
+ "rayon",
+]
 
 [[package]]
 name = "fsh-format"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-core",
  "fsh-scene",
@@ -274,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-io"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "bevy_mikktspace",
  "fsh-core",
@@ -287,15 +296,27 @@ dependencies = [
 
 [[package]]
 name = "fsh-materials"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-core",
  "serde",
 ]
 
 [[package]]
+name = "fsh-ocio"
+version = "0.8.0"
+
+[[package]]
+name = "fsh-oidn"
+version = "0.8.0"
+dependencies = [
+ "fsh-denoise",
+ "libloading",
+]
+
+[[package]]
 name = "fsh-py"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-commands",
  "pyo3",
@@ -303,22 +324,25 @@ dependencies = [
 
 [[package]]
 name = "fsh-render-cpu"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-accel",
  "fsh-core",
+ "fsh-denoise",
  "fsh-materials",
+ "fsh-ocio",
  "fsh-scene",
  "rayon",
 ]
 
 [[package]]
 name = "fsh-render-gpu"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "bytemuck",
  "fsh-accel",
  "fsh-core",
+ "fsh-denoise",
  "fsh-materials",
  "fsh-render-cpu",
  "fsh-scene",
@@ -329,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-scene"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "fsh-core",
  "fsh-materials",
@@ -339,13 +363,14 @@ dependencies = [
 
 [[package]]
 name = "fsh-wasm"
-version = "0.6.0"
+version = "0.8.0"
 dependencies = [
  "bytemuck",
  "fsh-commands",
  "fsh-core",
  "fsh-format",
  "fsh-io",
+ "fsh-ocio",
  "fsh-render-cpu",
  "fsh-render-gpu",
  "fsh-scene",

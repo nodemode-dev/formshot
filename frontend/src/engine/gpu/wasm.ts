@@ -37,10 +37,22 @@ export interface WasmViewport {
   status(): string;
   read_picture(): Promise<Uint8Array>;
   picture_size(): Uint32Array;
+  set_pass_samples?(samples: number): void;
+  self_check?(scene: WasmScene, width: number, height: number, samples: number): Promise<Float32Array>;
+  free(): void;
+}
+
+export interface WasmCpuCheck {
+  step(samples: number): number;
+  finished(): boolean;
+  seconds(): number;
+  compare(gpu: Float32Array): string;
   free(): void;
 }
 
 export interface WasmEngine {
+  CpuCheck?: new (scene: WasmScene, width: number, height: number, samples: number) => WasmCpuCheck;
+  scene_check_class?(scene: WasmScene): string;
   version(): string;
   catalogue(): string;
   Session: new () => WasmSession;

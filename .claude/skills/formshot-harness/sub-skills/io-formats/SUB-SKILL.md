@@ -1,6 +1,6 @@
 ---
 name: io-formats
-description: "Changes formshot's file handling: fsh-io (glTF/GLB, OBJ with MTL, STL, PLY, 3MF and FBX readers to a raw scene with texture slots, the clean-up pass with tangents, probe, a GLB writer, PNG and HDR readers and writers, an EXR writer), import options, jobs, reimport and texture embedding in fsh-commands/src/ext/import and fsh-format (the .fshot stored ZIP with manifest, scene JSON, material JSON and binary meshes, deterministic save, validated load, atomic write, the JSONL command journal and recovery). Load for any import, export or project file change."
+description: "Changes formshot's file handling: fsh-io (glTF/GLB, OBJ with MTL, STL, PLY, 3MF and FBX readers to a raw scene with texture slots, the clean-up pass with tangents, probe, a GLB writer, PNG and HDR readers and writers, an EXR writer, the IES reader, the layered PNG, JPEG, TIFF, OpenEXR and PSD writers of fsh_io::write), the render queue's files and name templates, import options, jobs, reimport and texture embedding in fsh-commands/src/ext/import and fsh-format (the .fshot stored ZIP with manifest, scene JSON, material JSON and binary meshes, deterministic save, validated load, atomic write, the JSONL command journal and recovery). Load for any import, export or project file change."
 ---
 
 # IO Formats
@@ -25,6 +25,7 @@ State at 0.2.0: the `.fshot` layout is described in `docs/FILE-FORMAT.md` when t
 8. Uvs are stored v up (the image's first row at v = 1): a new reader converts on read, `write_glb` converts back. Tangents follow the stored uvs.
 9. An import must stay one undo step and must not touch the document before `apply`: reading, cleaning, converting and embedding happen in `prepare`, which also runs on a job thread. Every reader polls `Watch` so cancel works.
 10. Add a new material field to `fsh_scene::MATERIAL_FIELDS`, or fsh-format reloads it as a preserved unknown field. A new member kind keeps older files byte-identical on resave and says in `docs/FILE-FORMAT.md` what older engines do with it.
+11. Output files go through `fsh_io::write` (`LayeredImage`, `WriteOptions`, `encode`, `write_file` through a `.part` file): integer formats take display-referred values, EXR and float TIFF scene-linear ones, and nothing there colour-manages. The render queue (`fsh-commands/src/ext/output/`) plans files per format, expands name templates (`naming.rs`), writes part files and renames them only when the whole job is written; its final denoise goes through the one helper `ext/output/denoise.rs`. docs/OUTPUT.md is the contract the window and agents code against. IES files are read by `fsh_io::ies` and never panic.
 
 ## Gate
 

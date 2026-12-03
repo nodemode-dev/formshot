@@ -1,0 +1,1 @@
+.fsh-ws-page-head > .fsh-ws-page-note { position: absolute; top: calc(100% + var(--space-2)); right: var(--space-3); left: var(--space-3); margin: 0; border: 1px solid var(--line-1); box-shadow: var(--shadow-sm); pointer-events: none; }

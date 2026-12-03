@@ -415,7 +415,10 @@ fn read_exr_rgba(b: &[u8]) -> Result<(u32, u32, u8, ImagePixels)> {
             channels.iter().position(|c| c.name.ends_with(&suffix))
         })
     };
-    let (r, g, bl, a, y) = (find("R"), find("G"), find("B"), find("A"), find("Y"));
+    let (r, g, bl, y) = (find("R"), find("G"), find("B"), find("Y"));
+    let colour = [r, g, bl].into_iter().flatten().next().or(y).map(|i| channels[i].name.as_str());
+    let layer = colour.and_then(|n| n.rsplit_once('.')).map(|(l, _)| format!("{l}.A"));
+    let a = channels.iter().position(|c| c.name == "A").or_else(|| layer.and_then(|l| channels.iter().position(|c| c.name == l)));
     let source: [Option<usize>; 4] = match (r, g, bl, y) {
         (Some(_), _, _, _) | (_, Some(_), _, _) | (_, _, Some(_), _) => [r, g, bl, a],
         (None, None, None, Some(y)) => [Some(y), Some(y), Some(y), a],

@@ -1,18 +1,6 @@
-import { el, escapeHtml } from '../../shell/dom';
-import { t } from '../../i18n';
+import { mountImage } from '../image';
 import { mountParams, type ParamTable } from '../params';
 import { engineNote, pageHead, section, type PageMount } from './page';
-
-export const IMAGE_TABLE: ParamTable = {
-  source: 'image',
-  rows: [
-    { label: 'Exposure', command: 'image.set_style', field: 'exposure_ev', kind: 'number', min: -10, max: 10, step: 0.1, unit: 'EV', fallback: 0 },
-    {
-      label: 'Tone map', command: 'image.set_style', field: 'tone_map', kind: 'select', fallback: 'agx',
-      options: [['agx', 'AgX'], ['aces', 'ACES'], ['neutral', 'PBR Neutral'], ['standard', 'Standard (clamp)']],
-    },
-  ],
-};
 
 export const RENDER_TABLE: ParamTable = {
   source: 'render',
@@ -26,9 +14,7 @@ export const RENDER_TABLE: ParamTable = {
 export const mountImagePage: PageMount = (host, ws) => {
   pageHead(host, 'Image');
   const offNote = engineNote(host, ws);
-  const look = section(host, 'Look');
-  const offLook = mountParams(look, ws, IMAGE_TABLE);
-  look.appendChild(el(`<p class="fsh-ws-hint">${escapeHtml(t('Exposure and tone map change only the displayed picture. The render keeps its samples.'))}</p>`));
+  const offImage = mountImage(host, host, ws);
   const offRender = mountParams(section(host, 'Render settings'), ws, RENDER_TABLE);
-  return () => { offNote(); offLook(); offRender(); };
+  return () => { offNote(); offImage(); offRender(); };
 };

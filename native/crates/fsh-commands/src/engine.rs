@@ -94,14 +94,15 @@ pub(crate) struct State {
     pub(crate) revision: u64,
     pub(crate) content: u64,
     view: View,
-    threads: usize,
+    pub(crate) threads: usize,
     env_cache: Option<(String, EnvImage)>,
     renderer_env: Option<String>,
+    renderer_ies: Option<Vec<String>>,
     pub(crate) textures: crate::textures::Textures,
     png_cache: Option<(u64, Arc<String>)>,
-    picks: view::PickCache,
+    pub(crate) picks: view::PickCache,
     mesh_view: MeshView,
-    device: String,
+    pub(crate) device: String,
     last_reset: &'static str,
     last_region: Option<RegionReset>,
     pub(crate) journal: Option<CrashJournal>,
@@ -134,7 +135,7 @@ impl State {
         }
     }
 
-    fn note_barrier(&mut self) {
+    pub(crate) fn note_barrier(&mut self) {
         if let Some(j) = self.journal.as_mut() {
             j.barrier(&self.editor);
         }
@@ -142,7 +143,7 @@ impl State {
 
     /// Hands images a command embedded to the crash journal once no history group is open (inside a group the
     /// journal cannot snapshot yet, so the hand-over waits for the group's end).
-    fn journal_embedded(&mut self, embedded: bool) {
+    pub(crate) fn journal_embedded(&mut self, embedded: bool) {
         self.textures_unjournaled |= embedded;
         if self.textures_unjournaled && self.editor.history().group_depth() == 0 {
             crate::ext::import::textures::journal_textures(self);
@@ -156,6 +157,7 @@ impl State {
 pub struct Engine {
     state: Mutex<State>,
     render: RenderControl,
+    queue: crate::ext::output::Queue,
 }
 
 fn lock(m: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -279,6 +281,7 @@ impl Engine {
 
     /// A session with chosen render threading.
     pub fn with_options(opts: EngineOptions) -> Self {
+        fsh_render_cpu::install_ocio();
         let doc = sample::build(None, "Untitled").unwrap_or_default();
         let mut editor = Editor::new(doc);
         editor.history_mut().mark_saved();
@@ -293,6 +296,7 @@ impl Engine {
                 threads: opts.threads,
                 env_cache: None,
                 renderer_env: None,
+                renderer_ies: None,
                 textures: Default::default(),
                 png_cache: None,
                 picks: view::PickCache::default(),
@@ -305,7 +309,18 @@ impl Engine {
                 textures_unjournaled: false,
             }),
             render: RenderControl::new(opts.threaded, opts.threads),
+            queue: crate::ext::output::Queue::new(),
         }
+    }
+
+    /// The session's render queue.
+    pub(crate) fn queue(&self) -> &crate::ext::output::Queue {
+        &self.queue
+    }
+
+    /// Devices that failed in this session (queued jobs do not retry them).
+    pub(crate) fn failed_devices(&self) -> device::Failed {
+        self.render.failed()
     }
 
     /// Runs one command by name with JSON arguments and returns the JSON reply.
@@ -468,6 +483,29 @@ impl Engine {
         Some((key, img))
     }
 
+    fn sync_ies(st: &mut State, held: &mut Held, snap: &RenderSnapshot, warnings: &mut Vec<String>) {
+        let paths: Vec<String> = snap.lighting.ies.iter().map(|p| p.path.clone()).collect();
+        if st.renderer_ies.as_ref() == Some(&paths) {
+            return;
+        }
+        let (tables, w) = crate::ext::lighting::ies_tables(st, snap);
+        warnings.extend(w);
+        if held.set_ies(tables) {
+            st.renderer_ies = Some(paths);
+        }
+    }
+
+    fn request_ies(st: &mut State, snap: &RenderSnapshot, warnings: &mut Vec<String>) -> Option<Vec<Arc<fsh_scene::lighting::IesTable>>> {
+        let paths: Vec<String> = snap.lighting.ies.iter().map(|p| p.path.clone()).collect();
+        if st.renderer_ies.as_ref() == Some(&paths) {
+            return None;
+        }
+        let (tables, w) = crate::ext::lighting::ies_tables(st, snap);
+        warnings.extend(w);
+        st.renderer_ies = Some(paths);
+        Some(tables)
+    }
+
     fn sync_env(st: &mut State, held: &mut Held, warnings: &mut Vec<String>) {
         if let Some((_, img)) = Self::env_image(st, warnings) {
             if let Some(r) = held.renderer() {
@@ -487,7 +525,9 @@ impl Engine {
         let snap = Self::view_snapshot(st);
         let (key, env) = Self::build_env(st, warnings);
         let textures = crate::textures::for_snapshot(st, &snap, warnings);
-        self.render.request(Build::new(&st.device, snap, env, key).with_textures(textures));
+        st.renderer_ies = None;
+        let ies = Self::request_ies(st, &snap, warnings).unwrap_or_default();
+        self.render.request(Build::new(&st.device, snap, env, key).with_textures(textures).with_ies(ies));
     }
 
     fn update_request(&self, st: &mut State, warnings: &mut Vec<String>) -> bool {
@@ -497,6 +537,9 @@ impl Engine {
         if pending {
             let textures = crate::textures::for_snapshot(st, &snap, warnings);
             self.render.update_request_textures(textures);
+            if let Some(ies) = Self::request_ies(st, &snap, warnings) {
+                self.render.update_request_ies(ies);
+            }
         }
         pending
     }
@@ -527,7 +570,8 @@ impl Engine {
                 let snap = Self::view_snapshot(st);
                 let mut held = self.render.hold();
                 let new_textures = crate::textures::sync(st, &mut held, &snap, &mut warnings);
-                let reset = match held.renderer().map(|r| r.update_region(&snap)) {
+                Self::sync_ies(st, &mut held, &snap, &mut warnings);
+                let reset =match held.renderer().map(|r| r.update_region(&snap)) {
                     Some(Ok(_)) if new_textures => RegionReset::Full,
                     Some(Ok(r)) => r,
                     Some(Err(e)) => {
@@ -555,6 +599,7 @@ impl Engine {
                 } else {
                     Self::sync_env(st, &mut held, &mut warnings);
                     crate::textures::sync(st, &mut held, &snap, &mut warnings);
+                    Self::sync_ies(st, &mut held, &snap, &mut warnings);
                     if let Some(r) = held.renderer() {
                         if let Err(e) = r.set_snapshot(snap) {
                             warnings.push(format!("the renderer kept the previous scene: {e}"));
@@ -610,6 +655,7 @@ impl Engine {
             let snap = Self::view_snapshot(st);
             let mut held = self.render.hold();
             Self::sync_env(st, &mut held, &mut w);
+            Self::sync_ies(st, &mut held, &snap, &mut w);
             if let Some(r) = held.renderer() {
                 if r.set_snapshot(snap).is_err() {
                     held.set(None);
@@ -636,6 +682,8 @@ impl Engine {
                 let path = st.path.as_ref().map(|p| p.to_string_lossy().into_owned());
                 let mut v = summary(&st.editor, &DocInfo { path: path.as_deref(), revision: st.revision });
                 v["content_revision"] = json!(st.content);
+                let (queued, running, finished) = self.queue.counts();
+                v["queue"] = json!({"queued": queued, "running": running, "finished": finished});
                 Ok(v)
             }
             "selection.set" => {
@@ -782,7 +830,7 @@ impl Engine {
                 let path = PathBuf::from(get_str(args, "path").ok_or_else(|| EngineError::args("file.export_image needs path"))?);
                 let format = picture_format(&path, get_str(args, "format"))?;
                 let (image, samples) = if get_bool(args, "denoise").unwrap_or(false) {
-                    self.render.denoised()?.ok_or_else(|| EngineError::state("nothing rendered yet: run render.start first"))?
+                    self.render.denoised(crate::render::viewport_denoise(st.editor.document().render_settings()))?.ok_or_else(|| EngineError::state("nothing rendered yet: run render.start first"))?
                 } else {
                     let f = self.render.frame().ok_or_else(|| EngineError::state("nothing rendered yet: run render.start first"))?;
                     ((*f.image).clone(), f.samples)
@@ -1007,7 +1055,11 @@ impl Engine {
         } else if !self.render.building() {
             let snap = Self::view_snapshot(st);
             let mut held = self.render.hold();
-            if crate::textures::sync(st, &mut held, &snap, &mut warnings) {
+            let ies = st.renderer_ies.is_none() && !snap.lighting.ies.is_empty();
+            if ies {
+                Self::sync_ies(st, &mut held, &snap, &mut warnings);
+            }
+            if crate::textures::sync(st, &mut held, &snap, &mut warnings) || ies {
                 held.restarted_full();
             }
         }
@@ -1100,6 +1152,7 @@ impl Engine {
         v["budget_ms"] = json!((s.budget * 1000.0).round());
         v["adaptive"] = json!(s.adaptive);
         v["textures"] = st.textures.status();
+        v["denoiser"] = crate::ext::denoise::status_note();
         if let Some(l) = s.live {
             v["rays"] = json!(l.rays);
             v["seconds"] = json!(l.seconds);
@@ -1136,7 +1189,8 @@ impl Engine {
             return Ok(none);
         };
         if denoise {
-            return match self.render.denoised()? {
+            let options = crate::render::viewport_denoise(st.editor.document().render_settings());
+            return match self.render.denoised(options)? {
                 Some((img, samples)) => {
                     let png = fsh_io::write_png_rgba8(img.width, img.height, &img.rgba8)?;
                     Ok(json!({"png_base64": base64(&png), "width": img.width, "height": img.height, "samples": samples, "denoised": true, "job": job}))
@@ -1190,7 +1244,9 @@ impl Engine {
         let mut warnings = Vec::new();
         let env = Self::hdri_path(doc).and_then(|p| Self::cached_env(st, &p, &mut warnings));
         let textures = crate::textures::for_snapshot(st, &snap, &mut warnings);
-        let job = StillJob { device: st.device.clone(), snapshot: Arc::new(snap), env, textures, threads, target, denoise };
+        let (ies, ies_warnings) = crate::ext::lighting::ies_tables(st, &snap);
+        warnings.extend(ies_warnings);
+        let job = StillJob { device: st.device.clone(), snapshot: Arc::new(snap), env, textures, ies, threads, target, denoise };
         let out = if self.render.threaded() {
             let (tx, rx) = mpsc::channel::<StillMessage>();
             self.render.on_render_thread(move |failed| {
@@ -1253,6 +1309,7 @@ struct StillJob {
     snapshot: Arc<RenderSnapshot>,
     env: Option<EnvImage>,
     textures: Option<fsh_scene::fsh_materials::TextureSet>,
+    ies: Vec<Arc<fsh_scene::lighting::IesTable>>,
     threads: usize,
     target: u32,
     denoise: bool,
@@ -1270,7 +1327,7 @@ impl StillJob {
             progress(r.stats().samples, self.target);
         }
         let seconds = t1.elapsed().as_secs_f64();
-        let image = r.develop(self.denoise.then_some(1.0))?;
+        let image = crate::ext::output::denoise::still_develop(r, &self.snapshot, self.denoise)?;
         Ok((image, r.stats().samples, rays.max(r.stats().rays), seconds))
     }
 
@@ -1282,6 +1339,9 @@ impl StillJob {
         if self.textures.is_some() {
             r.set_textures(self.textures.clone());
         }
+        if !self.ies.is_empty() {
+            r.set_ies(self.ies.clone());
+        }
         let mut build_seconds = t0.elapsed().as_secs_f64();
         let (image, samples, rays, seconds) = match self.passes(r.as_mut(), progress) {
             Ok(done) => done,
@@ -1291,6 +1351,9 @@ impl StillJob {
                 r = device::cpu(Arc::clone(&self.snapshot), self.env.clone(), self.threads)?;
                 if self.textures.is_some() {
                     r.set_textures(self.textures.clone());
+                }
+                if !self.ies.is_empty() {
+                    r.set_ies(self.ies.clone());
                 }
                 build_seconds += t0.elapsed().as_secs_f64();
                 self.passes(r.as_mut(), progress)?
@@ -1323,16 +1386,48 @@ pub fn still_json(r: &StillReport) -> Value {
     })
 }
 
-/// Parses a tone map name as the CLI and `render.still` accept it.
+/// The text form of an OpenColorIO display transform that `parse_tone_map` reads.
+pub const OCIO_TONE_MAP_FORM: &str = "ocio:<config.ocio>[#<display>[#<view>[#<look>,<look>...]]]";
+
+/// Parses a tone map name as the CLI and `render.still` accept it: a built-in name, `ocio:` followed by a config path
+/// and optionally `#display`, `#view` and `#look,look` (empty parts take the config's defaults), or the JSON object
+/// form `{"ocio": {"config", "display", "view", "looks"}}`.
 pub fn parse_tone_map(s: &str) -> Result<ToneMap> {
+    if s.trim_start().starts_with('{') {
+        let v: Value = serde_json::from_str(s).map_err(|e| EngineError::args(format!("tone map: not JSON: {e}")))?;
+        return tone_map_value(&v);
+    }
+    if let Some(rest) = s.strip_prefix("ocio:") {
+        let mut parts = rest.splitn(4, '#');
+        let config = parts.next().unwrap_or_default();
+        let display = parts.next().unwrap_or_default();
+        let view = parts.next().unwrap_or_default();
+        let looks: Vec<&str> = parts.next().map(|l| l.split(',').map(str::trim).filter(|l| !l.is_empty()).collect()).unwrap_or_default();
+        return tone_map_value(&json!({"ocio": {"config": config, "display": display, "view": view, "looks": looks}}));
+    }
     Ok(match s {
         "neutral" | "pbr_neutral" => ToneMap::Neutral,
         "agx" => ToneMap::Agx,
         "aces" => ToneMap::Aces,
         "srgb" | "standard" | "clamp" => ToneMap::Srgb,
         "raw" | "linear" => ToneMap::Raw,
-        other => return Err(EngineError::args(format!("unknown tone map \"{other}\" (neutral, agx, aces, srgb, raw)"))),
+        other => return Err(EngineError::args(format!("unknown tone map \"{other}\" (neutral, agx, aces, srgb, raw or {OCIO_TONE_MAP_FORM})"))),
     })
+}
+
+/// A `tone_map` argument: a string `parse_tone_map` reads or the `{"ocio": {...}}` object `image.set` takes.
+pub fn tone_map_value(v: &Value) -> Result<ToneMap> {
+    let t = match v {
+        Value::String(s) => return parse_tone_map(s),
+        Value::Object(_) => serde_json::from_value::<ToneMap>(v.clone()).map_err(|e| EngineError::args(format!("tone map: {e}")))?,
+        _ => return Err(EngineError::args("tone_map must be a name or an {\"ocio\": {...}} object")),
+    };
+    if let ToneMap::Ocio(o) = t {
+        if o.spec().config.trim().is_empty() {
+            return Err(EngineError::args(format!("an OpenColorIO tone map must name a config file ({OCIO_TONE_MAP_FORM})")));
+        }
+    }
+    Ok(t)
 }
 
 fn still_options(args: &Value) -> Result<StillOptions> {
@@ -1346,7 +1441,7 @@ fn still_options(args: &Value) -> Result<StillOptions> {
         threads: get_u32(args, "threads")?.map(|t| t as usize),
         denoise: get_bool(args, "denoise"),
         exposure: get_f32(args, "exposure")?,
-        tone_map: get_str(args, "tone_map").map(parse_tone_map).transpose()?,
+        tone_map: args.get("tone_map").filter(|v| !v.is_null()).map(tone_map_value).transpose()?,
         transparent: get_bool(args, "transparent").unwrap_or(false),
     })
 }

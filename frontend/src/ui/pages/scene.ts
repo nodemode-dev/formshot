@@ -122,7 +122,7 @@ export const mountScenePage: PageMount = (host, ws) => {
     const current = client.summary?.selection ?? [];
     let ids: NodeId[] = [id];
     if (add) ids = current.some((x) => keyOf(x) === keyOf(id)) ? current.filter((x) => keyOf(x) !== keyOf(id)) : [...current, id];
-    void ws.run(SCENE_COMMANDS.select, { ids });
+    void ws.run(SCENE_COMMANDS.select, { ids }).then(() => client.scheduleRefresh(0));
   };
 
   const beginRename = (row: HTMLElement): void => {

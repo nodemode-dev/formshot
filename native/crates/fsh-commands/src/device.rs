@@ -1,5 +1,6 @@
 use crate::error::Result;
 use crate::gpu;
+use fsh_denoise::DenoiseOptions;
 use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Renderer, Stats};
 use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
 use std::collections::BTreeMap;
@@ -40,13 +41,17 @@ pub(crate) trait PreviewRenderer: Send {
     fn set_textures(&mut self, textures: Option<fsh_scene::fsh_materials::TextureSet>) {
         let _ = textures;
     }
+    /// Supplies the IES tables of the snapshot's lamps in `RenderLighting::ies` order; resets accumulation.
+    fn set_ies(&mut self, tables: Vec<Arc<fsh_scene::lighting::IesTable>>) {
+        let _ = tables;
+    }
     /// Asks for passes at a fraction of the full resolution (1 is full); returns the scale the engine uses.
     fn set_resolution_scale(&mut self, scale: f32) -> f32;
     /// Adds `samples` to every pixel unless `cancel` is raised between tiles. An error from a GPU engine means the
     /// worker must fall back to the CPU with `inputs()`.
     fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport>;
-    /// Develops the accumulated samples, optionally denoised.
-    fn develop(&mut self, denoise: Option<f32>) -> Result<Image>;
+    /// Develops the accumulated samples, optionally denoised with these options (quality and strength).
+    fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<Image>;
     /// Running totals since the last reset.
     fn stats(&self) -> Stats;
     /// Full image width.
@@ -316,6 +321,11 @@ impl PreviewRenderer for CpuPreview {
         self.r.set_textures(textures);
     }
 
+    fn set_ies(&mut self, tables: Vec<Arc<fsh_scene::lighting::IesTable>>) {
+        self.base = 0;
+        self.r.set_ies(tables);
+    }
+
     fn set_resolution_scale(&mut self, scale: f32) -> f32 {
         let before = self.r.film_size();
         let s = cpu_resolution_scale(&mut self.r, scale);
@@ -329,7 +339,24 @@ impl PreviewRenderer for CpuPreview {
         Ok(self.r.render_pass(samples, cancel))
     }
 
-    fn develop(&mut self, denoise: Option<f32>) -> Result<Image> {
+    fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<Image> {
+        if let Some(options) = denoise.filter(|o| o.strength > 0.0) {
+            let r = &self.r;
+            let routed = crate::ext::denoise::develop_routed(r.snapshot(), options, || {
+                Ok(crate::ext::denoise::Film {
+                    means: r.means(),
+                    film: r.film_size(),
+                    output: (r.width(), r.height()),
+                    style: *r.display_style(),
+                    transparent: r.snapshot().environment.background == fsh_scene::BackgroundMode::Transparent,
+                    upscale: r.upscale(),
+                    samples: r.stats().samples,
+                })
+            });
+            if let Some(image) = routed {
+                return Ok(image);
+            }
+        }
         Ok(self.r.develop(denoise))
     }
 

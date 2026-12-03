@@ -3,6 +3,10 @@ use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
 use crate::graph::MaterialGraph;
 use crate::labels::{check_label_fields, Label, MaterialLabelAdd, MaterialLabelMove, MaterialLabelRef, MaterialLabelSet};
+use crate::lighting::commands::{
+    check_light_refs, forget_texture, EnvironmentAddPin, EnvironmentPinRef, EnvironmentSetImage, EnvironmentSetPin, LightSetIes, LightSetLinks,
+};
+use crate::lighting::studio::StudioApply;
 use crate::material::{Material, SurfaceParams, TextureRef, TextureRole};
 use crate::slots::{MapProjection, MaterialInput, TextureSlot};
 use crate::types::material_type;
@@ -607,11 +611,43 @@ pub struct CameraIndex {
     pub index: usize,
 }
 
+/// `camera.duplicate` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraDuplicate {
+    /// Camera to copy.
+    pub index: usize,
+    /// Name of the copy; the original's name with " copy" when absent.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Make the copy the active camera.
+    #[serde(default)]
+    pub activate: bool,
+}
+
+/// `camera.rename` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraRename {
+    /// Camera index.
+    pub index: usize,
+    /// New name.
+    pub name: String,
+}
+
 /// Arguments that patch a document-wide block.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PatchBlock {
     /// Partial object merged onto the current values (stored in history as the full result).
+    pub values: Value,
+}
+
+/// `image.set` arguments: the image style fields to change, at the top level (stored in history as the full style).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ImageSet {
+    /// Partial image style.
     pub values: Value,
 }
 
@@ -701,9 +737,19 @@ commands! {
     CameraSet(CameraSet) = "camera.set", Full, "Change a saved camera; give only the fields to change.";
     CameraSetActive(CameraIndex) = "camera.set_active", Full, "Choose the camera that renders.";
     CameraRemove(CameraIndex) = "camera.remove", Full, "Remove a saved camera (the last one cannot be removed).";
+    CameraDuplicate(CameraDuplicate) = "camera.duplicate", Full, "Copy a saved camera with all its lens settings; the copy goes right after it, optionally made active.";
+    CameraRename(CameraRename) = "camera.rename", None, "Rename a saved camera.";
     EnvironmentSet(PatchBlock) = "environment.set", Full, "Change the environment (sky or HDRI, rotation, brightness, background); give only the fields to change.";
     GroundSet(PatchBlock) = "ground.set", Full, "Change the ground (shadow catcher, reflection, roughness, height).";
+    LightSetIes(LightSetIes) = "light.set_ies", Full, "Give a point or spot light an IES profile (an existing texture or a new file path), change its multiplier, rotation or intensity source, or clear it.";
+    LightSetLinks(LightSetLinks) = "light.set_links", Full, "Set, add to, remove from or clear one link list (include, exclude, shadow_include, shadow_exclude) of lights; a group stands for its descendants.";
+    EnvironmentAddPin(EnvironmentAddPin) = "environment.add_pin", Full, "Paint a studio light (a pin) into the environment; give only the fields that differ from the defaults; answers the new pin id.";
+    EnvironmentSetPin(EnvironmentSetPin) = "environment.set_pin", Full, "Change an environment pin; give only the fields to change.";
+    EnvironmentRemovePin(EnvironmentPinRef) = "environment.remove_pin", Full, "Remove an environment pin.";
+    EnvironmentSetImage(EnvironmentSetImage) = "environment.set_image", Full, "Set the backplate or the background image (an existing texture or a new file path) and its placement, or clear it; neither lights the scene.";
+    StudioApplyPreset(StudioApply) = "studio.apply_preset", Full, "Apply a studio preset object as one step: fit it to the product's size, optionally centre and stand the product, replace the previous studio's lights group, set environment, ground, cameras, image style and render settings, and apply its first view.";
     ImageSetStyle(PatchBlock) = "image.set_style", Display, "Change exposure and tone mapping; only re-develops the image.";
+    ImageSet(ImageSet) = "image.set", Display, "Change the image style (exposure, white balance, tones, saturation, contrast, bloom, sharpening, chromatic aberration, vignette, display transform); give only the fields to change at the top level; keeps every sample.";
     RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
     UnitsSetDisplay(UnitsSetDisplay) = "units.set_display", None, "Change the unit lengths are shown in; nothing moves.";
     DocumentSetInfo(PatchBlock) = "document.set_info", None, "Change document metadata (name, author, description).";
@@ -732,7 +778,7 @@ fn deep_merge(base: &mut Value, patch: &Value) {
     }
 }
 
-fn patched<T: Serialize + DeserializeOwned>(current: &T, patch: &Value) -> Result<T> {
+pub(crate) fn patched<T: Serialize + DeserializeOwned>(current: &T, patch: &Value) -> Result<T> {
     if !patch.is_object() {
         return Err(SceneError::InvalidArguments("values must be an object".into()));
     }
@@ -741,15 +787,22 @@ fn patched<T: Serialize + DeserializeOwned>(current: &T, patch: &Value) -> Resul
     serde_json::from_value(base).map_err(|e| SceneError::InvalidArguments(e.to_string()))
 }
 
-fn full_value<T: Serialize>(v: &T) -> Result<Value> {
+pub(crate) fn full_value<T: Serialize>(v: &T) -> Result<Value> {
     serde_json::to_value(v).map_err(|e| SceneError::InvalidArguments(e.to_string()))
 }
 
-fn unresolved() -> SceneError {
+fn camera_value(c: &Camera) -> Result<Value> {
+    match c.to_full_json() {
+        Value::Null => full_value(c),
+        v => Ok(v),
+    }
+}
+
+pub(crate) fn unresolved() -> SceneError {
     SceneError::InvalidArguments("the command was not resolved before applying".into())
 }
 
-fn fresh<K: fsh_core::DocKey>(doc: &mut Document, k: Option<K>) -> Result<K> {
+pub(crate) fn fresh<K: fsh_core::DocKey>(doc: &mut Document, k: Option<K>) -> Result<K> {
     match k {
         Some(k) => {
             doc.claim(k.raw())?;
@@ -777,7 +830,7 @@ fn top_level(doc: &Document, ids: &[NodeId]) -> Result<Vec<NodeId>> {
     Ok(out)
 }
 
-fn editable(doc: &Document, id: NodeId) -> Result<()> {
+pub(crate) fn editable(doc: &Document, id: NodeId) -> Result<()> {
     doc.get_node(id)?;
     if doc.is_locked(id) {
         Err(SceneError::Locked(id))
@@ -921,6 +974,10 @@ impl Command {
             Command::MaterialSetGraph(a) if a.merge => k(a.key.raw()),
             Command::CameraSet(a) => k(a.index as u64),
             Command::EnvironmentSet(_) | Command::GroundSet(_) | Command::ImageSetStyle(_) | Command::RenderSetSettings(_) => k(0),
+            Command::LightSetIes(a) if a.path.is_none() && !a.clear => k(a.id.raw()),
+            Command::EnvironmentSetPin(a) => k(a.id as u64),
+            Command::EnvironmentSetImage(a) if a.path.is_none() && !a.clear => k(a.role as u64),
+            Command::ImageSet(_) => k(0),
             _ => None,
         }
     }
@@ -1002,7 +1059,7 @@ impl Command {
             Command::Import(a) => resolve_import(doc, &mut a.payload)?,
             Command::SetLight(a) => {
                 let cur = match &doc.get_node(a.id)?.kind {
-                    NodeKind::Light { light } => *light,
+                    NodeKind::Light { light } => light.clone(),
                     _ => return Err(SceneError::WrongKind { node: a.id, expected: "light" }),
                 };
                 a.values = full_value(&patched(&cur, &a.values)?)?;
@@ -1020,13 +1077,38 @@ impl Command {
             }
             Command::CameraSet(a) => {
                 let cur = doc.cameras().get(a.index).ok_or(SceneError::UnknownCamera(a.index))?.clone();
-                a.values = full_value(&patched(&cur, &a.values)?)?;
+                let explicit = a.values.get("focus_distance").is_some();
+                let mut new: Camera = patched(&cur, &a.values)?;
+                if !explicit {
+                    new.focus_distance = new.kept_focus(&cur);
+                }
+                a.values = camera_value(&new)?;
             }
             Command::EnvironmentSet(a) => a.values = full_value(&patched(doc.environment(), &a.values)?)?,
             Command::GroundSet(a) => a.values = full_value(&patched(doc.ground(), &a.values)?)?,
             Command::ImageSetStyle(a) => a.values = full_value(&patched(doc.image_style(), &a.values)?)?,
-            Command::RenderSetSettings(a) => a.values = full_value(&patched(doc.render_settings(), &a.values)?)?,
+            Command::ImageSet(a) => {
+                let patch = match a.values.as_object() {
+                    Some(m) if m.len() == 1 && m.get("values").is_some_and(Value::is_object) => m["values"].clone(),
+                    Some(_) => a.values.clone(),
+                    None => return Err(SceneError::InvalidArguments("image.set takes an object of image style fields".into())),
+                };
+                if let Some(bad) = patch.as_object().and_then(|m| m.keys().find(|k| !ImageStyle::FIELDS.contains(&k.as_str()))) {
+                    return Err(SceneError::InvalidArguments(format!("image.set: unknown field \"{bad}\" (fields: {})", ImageStyle::FIELDS.join(", "))));
+                }
+                a.values = full_value(&patched(doc.image_style(), &patch)?)?;
+            }
+            Command::RenderSetSettings(a) => {
+                let new: RenderSettings = patched(doc.render_settings(), &a.values)?;
+                a.values = full_value(&new)?;
+                a.values["denoising"] = full_value(&new.denoising)?;
+            }
             Command::DocumentSetInfo(a) => a.values = full_value(&patched(doc.info(), &a.values)?)?,
+            Command::LightSetIes(a) => a.resolve(doc)?,
+            Command::EnvironmentAddPin(a) => a.resolve(doc)?,
+            Command::EnvironmentSetPin(a) => a.resolve(doc)?,
+            Command::EnvironmentSetImage(a) => a.resolve(doc)?,
+            Command::StudioApplyPreset(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1057,7 +1139,8 @@ impl Command {
                 Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw(), key.raw()] })
             }
             Command::AddLight(a) => {
-                let kind = NodeKind::Light { light: a.light };
+                check_light_refs(tx.doc, &a.light)?;
+                let kind = NodeKind::Light { light: a.light.clone() };
                 let id = add_node(tx, a.id, default_name(&a.name, "Light"), kind, a.parent, a.index, a.transform)?;
                 Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw()] })
             }
@@ -1168,6 +1251,7 @@ impl Command {
                 };
                 let new: Light = patched(light, &a.values)?;
                 new.validate()?;
+                check_light_refs(tx.doc, &new)?;
                 let level = if tx.doc.is_visible(a.id) { ChangeLevel::Region } else { ChangeLevel::None };
                 tx.node_mut(a.id)?.kind = NodeKind::Light { light: new };
                 Ok(Applied::at(level))
@@ -1357,6 +1441,7 @@ impl Command {
                 for m in users {
                     tx.material_mut(m)?.map_textures(|t| (t != gone).then_some(t));
                 }
+                forget_texture(tx, gone)?;
                 tx.set_texture(a.key, None);
                 Ok(Applied::at(ChangeLevel::Region))
             }
@@ -1405,32 +1490,65 @@ impl Command {
                 }
                 Ok(Applied::at(if was_active { ChangeLevel::Full } else { ChangeLevel::None }))
             }
+            Command::CameraDuplicate(a) => {
+                let src = tx.doc.cameras().get(a.index).ok_or(SceneError::UnknownCamera(a.index))?;
+                let mut copy = src.clone();
+                copy.name = match &a.name {
+                    Some(n) if !n.trim().is_empty() => n.clone(),
+                    _ => format!("{} copy", src.name),
+                };
+                let at = a.index + 1;
+                let (cams, active) = tx.cameras_mut();
+                cams.insert(at, copy);
+                if a.activate {
+                    *active = at;
+                } else if *active >= at {
+                    *active += 1;
+                }
+                Ok(Applied { level: if a.activate { ChangeLevel::Full } else { ChangeLevel::None }, created: vec![at as u64] })
+            }
+            Command::CameraRename(a) => {
+                if a.name.trim().is_empty() {
+                    return Err(SceneError::value("camera.name", "must not be empty"));
+                }
+                if a.index >= tx.doc.cameras().len() {
+                    return Err(SceneError::UnknownCamera(a.index));
+                }
+                let (cams, _) = tx.cameras_mut();
+                cams[a.index].name = a.name.clone();
+                Ok(Applied::at(ChangeLevel::None))
+            }
             Command::EnvironmentSet(a) => {
-                let new: Environment = patched(tx.doc.environment(), &a.values)?;
+                let new: Environment = patched(&Environment::default(), &a.values)?;
                 new.validate()?;
+                if let Some(k) = new.texture_keys().into_iter().find(|k| !tx.doc.textures().contains_key(k)) {
+                    return Err(SceneError::UnknownTexture(k));
+                }
                 tx.set_environment(new);
                 Ok(Applied::at(ChangeLevel::Full))
             }
             Command::GroundSet(a) => {
-                let new: Ground = patched(tx.doc.ground(), &a.values)?;
+                let new: Ground = patched(&Ground::default(), &a.values)?;
                 new.validate()?;
                 tx.set_ground(new);
                 Ok(Applied::at(ChangeLevel::Full))
             }
-            Command::ImageSetStyle(a) => {
-                let new: ImageStyle = patched(tx.doc.image_style(), &a.values)?;
+            Command::ImageSetStyle(PatchBlock { values }) | Command::ImageSet(ImageSet { values }) => {
+                let new: ImageStyle = patched(&ImageStyle::default(), values)?;
                 new.validate()?;
                 tx.set_image_style(new);
                 Ok(Applied::at(ChangeLevel::Display))
             }
             Command::RenderSetSettings(a) => {
                 let cur = *tx.doc.render_settings();
-                let new: RenderSettings = patched(&cur, &a.values)?;
+                let new: RenderSettings = patched(&RenderSettings::default(), &a.values)?;
                 new.validate()?;
                 let restart = new.width != cur.width
                     || new.height != cur.height
                     || new.max_bounces != cur.max_bounces
-                    || new.seed != cur.seed;
+                    || new.seed != cur.seed
+                    || new.passes != cur.passes
+                    || new.ao_distance != cur.ao_distance;
                 tx.set_render(new);
                 Ok(Applied::at(if restart { ChangeLevel::Full } else { ChangeLevel::None }))
             }
@@ -1439,10 +1557,17 @@ impl Command {
                 Ok(Applied::at(ChangeLevel::None))
             }
             Command::DocumentSetInfo(a) => {
-                let new: DocumentInfo = patched(tx.doc.info(), &a.values)?;
+                let new: DocumentInfo = patched(&DocumentInfo::default(), &a.values)?;
                 tx.set_info(new);
                 Ok(Applied::at(ChangeLevel::None))
             }
+            Command::LightSetIes(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
+            Command::LightSetLinks(a) => a.apply(tx).map(Applied::at),
+            Command::EnvironmentAddPin(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
+            Command::EnvironmentSetPin(a) => a.apply(tx).map(Applied::at),
+            Command::EnvironmentRemovePin(a) => a.apply(tx).map(Applied::at),
+            Command::EnvironmentSetImage(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
+            Command::StudioApplyPreset(a) => a.apply(tx).map(|created| Applied { level: ChangeLevel::Full, created }),
         }
     }
 }
@@ -1684,6 +1809,12 @@ fn resolve_import(doc: &mut Document, p: &mut ImportPayload) -> Result<()> {
                     *t = nodes.get(t).copied().unwrap_or(*t);
                 }
             }
+            NodeKind::Light { light } => {
+                if let Some(r) = light.ies.as_mut() {
+                    r.texture = textures.get(&r.texture).copied().unwrap_or(r.texture);
+                }
+                light.links.map_ids(|id| Some(nodes.get(&id).copied().unwrap_or(id)));
+            }
             _ => {}
         }
     }
@@ -1738,6 +1869,9 @@ fn apply_import(tx: &mut Tx, a: &Import) -> Result<Applied> {
         node.children.clear();
         node.validate()?;
         check_part_refs(tx.doc, &node.kind)?;
+        if let NodeKind::Light { light } = &node.kind {
+            check_light_refs(tx.doc, light)?;
+        }
         tx.doc.observe(n.id.raw());
         tx.put_node(n.id, node);
         tx.attach(n.id, parent, None)?;

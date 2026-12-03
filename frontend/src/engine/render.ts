@@ -78,6 +78,8 @@ export class RenderLoop implements ViewportEngine {
   private resizeTimer: number | undefined;
   private retryMs = RETRY_MIN_MS;
   private shownSamples = -1;
+  private revision = -1;
+  private shownRevision = -1;
   private staleMark = '';
   private fetching = false;
   private generation = 0;
@@ -220,7 +222,7 @@ export class RenderLoop implements ViewportEngine {
       const reply = await api.get<unknown>('/api/render/status', { timeoutMs: 8000 });
       if (gen !== this.generation) return;
       this.apply(reply, this.info.state === 'starting' ? 'converging' : this.info.state);
-      if (this.info.samples > 0 && this.info.samples !== this.shownSamples) void this.fetchFrame(gen);
+      if (this.info.samples > 0 && (this.info.samples !== this.shownSamples || this.revision !== this.shownRevision)) void this.fetchFrame(gen);
       this.schedulePoll(this.info.state === 'converging' ? FAST_MS : SLOW_MS);
     } catch (err) {
       if (gen !== this.generation) return;
@@ -230,6 +232,7 @@ export class RenderLoop implements ViewportEngine {
 
   private apply(raw: unknown, fallback: RenderState): void {
     const o = body(raw);
+    if (typeof o.revision === 'number') this.revision = o.revision;
     const stale = this.staleMark !== '' && progressMark(o) === this.staleMark;
     if (!stale) this.staleMark = '';
     const samples = stale ? 0 : num(o.samples, o.samples_done, o.spp, o.pass);
@@ -267,6 +270,7 @@ export class RenderLoop implements ViewportEngine {
     if (this.fetching) return;
     this.fetching = true;
     const want = this.info.samples;
+    const rev = this.revision;
     try {
       const res = await fetch(api.url('/api/render/frame'));
       if (gen !== this.generation) return;
@@ -282,6 +286,7 @@ export class RenderLoop implements ViewportEngine {
       this.frameBlob = blob;
       this.frameUrl = URL.createObjectURL(blob);
       this.shownSamples = want;
+      this.shownRevision = rev;
       if (this.canvas) this.draw(blob);
       else for (const fn of this.frameFns) fn();
     } catch {

@@ -257,7 +257,7 @@ impl GpuScene {
 
     fn upload_all(&mut self, changes: &mut Changes) -> Result<()> {
         let bytes = slot_bytes(&self.host);
-        Self::check_sizes(&self.ctx, &bytes, self.host.texture_dir != NONE)?;
+        Self::check_sizes(&self.ctx, &bytes, self.host.texture_dir != NONE || self.host.lighting_offset != NONE)?;
         for (i, b) in bytes.iter().enumerate() {
             self.write_slot(i, b, changes);
         }
@@ -281,7 +281,7 @@ impl GpuScene {
         let materials_same =
             old.materials == snapshot.materials && old.default_material == snapshot.default_material && old.ground.roughness == snapshot.ground.roughness;
         let env_same = old.environment == snapshot.environment;
-        let lights_same = old.lights == snapshot.lights && old.bounds == snapshot.bounds;
+        let lights_same = old.lights == snapshot.lights && old.bounds == snapshot.bounds && old.lighting == snapshot.lighting;
         let mut full = !geometry_same;
         if !full && !instances_same {
             full = !self.host.update_instances(&snapshot)?;
@@ -369,6 +369,31 @@ impl GpuScene {
         let from = self.host.textures_start;
         self.write_tables_from(from, &mut c);
         self.write_materials(&mut c);
+        let l = padded(&self.host.light_records());
+        self.write_slot(S_LIGHTS, &l, &mut c);
+        c.lights = true;
+        let mut f = self.host.frame;
+        self.host.scene_fields(&mut f, &self.snapshot);
+        self.host.frame = f;
+        self.write_frame(&mut c);
+        self.finish(&mut c);
+        Ok(c)
+    }
+
+    /// Supplies the IES tables of the snapshot's lamps (`RenderLighting::ies` order): rebuilds the light table and the
+    /// lighting block. Refuses with `texture_memory`, keeping the current tables, when `tables` would not fit one
+    /// binding.
+    pub fn set_ies(&mut self, tables: Vec<std::sync::Arc<fsh_scene::lighting::IesTable>>) -> Result<Changes> {
+        let bind = self.ctx.limits().max_storage_buffer_binding_size;
+        let old = std::mem::replace(&mut self.host.ies, tables.clone());
+        self.host.set_ies(&self.snapshot, tables);
+        let bytes = (self.host.tables.len().max(1) * 4) as u64;
+        if bytes > bind {
+            self.host.set_ies(&self.snapshot, old);
+            return Err(GpuError::Refused(vec![texture_refusal(bytes, bind)]));
+        }
+        let mut c = Changes::default();
+        self.write_tables_tail(&mut c);
         let l = padded(&self.host.light_records());
         self.write_slot(S_LIGHTS, &l, &mut c);
         c.lights = true;

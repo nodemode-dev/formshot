@@ -1,6 +1,6 @@
 [package]
 name = "fsh-render-gpu"
-version = "0.6.0"
+version = "0.8.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
@@ -11,6 +11,7 @@ fsh-scene = { path = "../fsh-scene" }
 fsh-accel = { path = "../fsh-accel" }
 fsh-materials = { path = "../fsh-materials" }
 fsh-render-cpu = { path = "../fsh-render-cpu" }
+fsh-denoise = { path = "../fsh-denoise" }
 bytemuck = { version = "1", features = ["derive"] }
 naga = { version = "30", features = ["wgsl-in"], optional = true }
 

@@ -202,5 +202,9 @@
   "Saved choices for this computer": "ตัวเลือกที่บันทึกไว้สำหรับคอมพิวเตอร์เครื่องนี้",
   "Drag a rectangle in the viewport": "ลากสี่เหลี่ยมในวิวพอร์ต",
   "Choose again to render the whole frame": "เลือกอีกครั้งเพื่อเรนเดอร์ทั้งเฟรม",
-  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "ลากสี่เหลี่ยมในวิวพอร์ตเพื่อจำกัดพาธเทรเซอร์ให้ทำงานเฉพาะบริเวณนั้น ต้องใช้คำสั่งเอนจิน render.region"
+  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "ลากสี่เหลี่ยมในวิวพอร์ตเพื่อจำกัดพาธเทรเซอร์ให้ทำงานเฉพาะบริเวณนั้น ต้องใช้คำสั่งเอนจิน render.region",
+  "The GPU path tracer drew a test view {percent}% away from the reference renderer": "The GPU path tracer drew a test view {percent}% away from the reference renderer",
+  "The GPU self-check did not finish: {reason}": "The GPU self-check did not finish: {reason}",
+  "WebGPU in the window is off on this computer: {reason}": "WebGPU in the window is off on this computer: {reason}",
+  "The render device was chosen in the Device and Quality menu; the window shows streamed frames": "The render device was chosen in the Device and Quality menu; the window shows streamed frames"
 }

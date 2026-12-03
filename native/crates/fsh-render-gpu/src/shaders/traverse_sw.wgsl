@@ -17,7 +17,7 @@ fn trace_bvh(ray: TraceRay, mask: u32, any: bool) -> TraceHit {
     let top = ray_pre(ray.origin, ray.dir);
     let tmin = ray.tmin;
     var tmax = ray.tmax;
-    if slab_test(top, nodes[0], tmin, tmax) == f32_inf() {
+    if is_inf_pos(slab_test(top, nodes[0], tmin, tmax)) {
         return best;
     }
     var stack_node: array<u32, TRACE_STACK>;
@@ -41,7 +41,7 @@ fn trace_bvh(ray: TraceRay, mask: u32, any: bool) -> TraceHit {
                     let o = instance_point(rec.inv, ray.origin);
                     let d = instance_vector(rec.inv, ray.dir);
                     local = ray_pre(o, d);
-                    if slab_test(local, nodes[rec.root], tmin, tmax) != f32_inf() {
+                    if !is_inf_pos(slab_test(local, nodes[rec.root], tmin, tmax)) {
                         inst = n.data;
                         inst_sp = sp;
                         descend = rec.root;
@@ -77,8 +77,8 @@ fn trace_bvh(ray: TraceRay, mask: u32, any: bool) -> TraceHit {
         if interior {
             let li = node + 1u;
             let ri = n.data;
-            let hl = tl != f32_inf();
-            let hr = tr != f32_inf();
+            let hl = !is_inf_pos(tl);
+            let hr = !is_inf_pos(tr);
             if hl && hr {
                 let left_first = tl <= tr;
                 if sp < TRACE_STACK {

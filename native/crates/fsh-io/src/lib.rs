@@ -12,6 +12,7 @@ pub mod family;
 mod glb_write;
 mod gltf;
 mod hdr;
+pub mod ies;
 mod jpeg;
 mod obj;
 mod paths;
@@ -24,6 +25,7 @@ mod tangents;
 mod threemf;
 mod triangulate;
 mod watch;
+pub mod write;
 mod zip;
 
 pub use clean::{clean, guess_unit, world_bounds, CleanOptions, CleanReport, UnitGuess};

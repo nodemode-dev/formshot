@@ -10,6 +10,7 @@ pub struct Tracer {
     width: u32,
     height: u32,
     textures: Option<TextureSet>,
+    camera: RenderCamera,
 }
 
 fn sized(snapshot: &RenderSnapshot, width: u32, height: u32) -> Arc<RenderSnapshot> {
@@ -22,7 +23,7 @@ fn sized(snapshot: &RenderSnapshot, width: u32, height: u32) -> Arc<RenderSnapsh
 impl Tracer {
     pub async fn new(ctx: Arc<GpuContext>, snapshot: &RenderSnapshot, width: u32, height: u32) -> Result<Self> {
         let r = GpuRenderer::with_context(ctx, sized(snapshot, width, height), RendererOptions::default()).await?;
-        Ok(Self { r, width, height, textures: None })
+        Ok(Self { r, width, height, textures: None, camera: snapshot.camera })
     }
 
     pub fn set_textures(&mut self, set: TextureSet) -> Result<bool> {
@@ -35,16 +36,35 @@ impl Tracer {
         let _ = self.r.set_environment_image(image);
     }
 
+    pub fn set_ies(&mut self, tables: Vec<Arc<fsh_scene::lighting::IesTable>>) {
+        let _ = self.r.set_ies(tables);
+    }
+
+    pub fn update_display(&mut self, style: fsh_scene::ImageStyle) {
+        self.r.update_display(style);
+    }
+
+    pub fn display_style(&self) -> &fsh_scene::ImageStyle {
+        self.r.display_style()
+    }
+
     pub fn textures(&self) -> Option<&TextureSet> {
         self.textures.as_ref()
     }
 
     pub fn set_scene(&mut self, snapshot: &RenderSnapshot) -> Result<Changes> {
-        self.r.set_snapshot(sized(snapshot, self.width, self.height))
+        let c = self.r.set_snapshot(sized(snapshot, self.width, self.height))?;
+        self.camera = snapshot.camera;
+        Ok(c)
     }
 
     pub fn set_camera(&mut self, camera: &RenderCamera) {
         self.r.update_camera(camera);
+        self.camera = *camera;
+    }
+
+    pub fn camera(&self) -> &RenderCamera {
+        &self.camera
     }
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {

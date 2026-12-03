@@ -1,13 +1,14 @@
 use fsh_accel::{Hit, Intersector};
 use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, DIM_WAVELENGTH};
-use fsh_core::sampling::power_heuristic;
-use fsh_core::{PixelSampler, Ray, Rgb, Vec2, Vec3};
+use fsh_core::sampling::{cosine_hemisphere, power_heuristic};
+use fsh_core::{Frame, PixelSampler, Ray, Rgb, Vec2, Vec3};
 use fsh_materials::{dispersion_channel, Bsdf, LobeFlags, ShadingFrame, SurfaceInputs, TextureSet};
+use fsh_scene::lighting::RenderLighting;
 use fsh_scene::BackgroundMode;
 
 use crate::camera::{CameraModel, PixelFilter};
 use crate::env::EnvMap;
-use crate::film::NO_INSTANCE;
+use crate::film::{AO_DIM, NO_INSTANCE};
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::lights::{LightChoice, LightSet};
 use crate::spec::{catcher_dim, MAX_PASS_THROUGH, ROULETTE_MAX_Q};
@@ -20,7 +21,11 @@ struct LightSample {
     delta: bool,
     target: Option<Vec3>,
     shadows: bool,
+    lamp: Option<usize>,
 }
+
+/// Most surfaces a shadow-linked shadow ray passes through before it counts as blocked.
+const MAX_LINK_LAYERS: u32 = 64;
 
 /// Path tracing controls.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,6 +80,9 @@ pub(crate) struct Ctx<'a> {
     pub background: BackgroundMode,
     pub background_colour: Rgb,
     pub textures: &'a TextureSet,
+    pub lighting: &'a RenderLighting,
+    pub film: Vec2,
+    pub output: Vec2,
 }
 
 /// Smallest |cos| between the ray and the geometric normal used to stretch the footprint at grazing hits.
@@ -125,20 +133,98 @@ pub(crate) struct SampleOut {
     pub hit: bool,
 }
 
+const LP_DIFFUSE: u8 = 1;
+const LP_SPECULAR: u8 = 2;
+const LP_TRANSMISSION: u8 = 3;
+const LP_CATCHER: u8 = 4;
+const LP_EMISSION: usize = 5;
+const LP_ENVIRONMENT: usize = 6;
+const LP_CATCHER_SHADOW: usize = 7;
 
-impl Ctx<'_> {
-    fn background(&self, d: Vec3, from_camera: bool) -> Rgb {
-        match self.background {
-            BackgroundMode::Environment => self.env.eval(d),
-            BackgroundMode::Colour => self.background_colour,
-            BackgroundMode::Transparent if from_camera => Rgb::BLACK,
-            BackgroundMode::Transparent => self.env.eval(d),
+/// Pass values of one sample: light split by path class, and what the first scattering vertex saw.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PassSample {
+    pub light: [Rgb; 9],
+    pub ao: f32,
+    pub shadow: f32,
+    pub depth: f32,
+    pub roughness: f32,
+    pub position: Vec3,
+    pub instance: u32,
+    pub verts: [u32; 3],
+    pub bary: [f32; 2],
+    pub ao_distance: f32,
+    cls: u8,
+    scat: u32,
+    pending: Rgb,
+}
+
+impl PassSample {
+    pub(crate) fn new(ao_distance: f32) -> Self {
+        Self { ao: 1.0, ao_distance, ..Self::default() }
+    }
+
+    fn put(&mut self, pre: usize, extra: u32, c: Rgb) {
+        let s = self.scat + extra;
+        if s == 0 {
+            self.light[pre] += c;
+            return;
+        }
+        let direct = s == 1;
+        match self.cls {
+            LP_DIFFUSE => self.light[if direct { 0 } else { 1 }] += c,
+            LP_SPECULAR => self.light[if direct { 2 } else { 3 }] += c,
+            LP_TRANSMISSION => self.light[4] += c,
+            LP_CATCHER => self.light[8] += c,
+            _ => self.pending += c,
         }
     }
 
-    fn add(&self, l: &mut Rgb, c: Rgb, direct: bool, rr_scale: f32) {
+    fn scatter(&mut self, flags: Option<LobeFlags>) {
+        if self.cls == 0 {
+            self.cls = match flags {
+                Some(f) if f.contains(LobeFlags::DIFFUSE) => LP_DIFFUSE,
+                Some(f) if f.contains(LobeFlags::TRANSMISSION) => LP_TRANSMISSION,
+                Some(_) => LP_SPECULAR,
+                None => LP_DIFFUSE,
+            };
+            let p = std::mem::take(&mut self.pending);
+            self.put(0, 1, p);
+        }
+        self.scat += 1;
+    }
+
+    fn scatter_catcher(&mut self) {
+        if self.cls == 0 {
+            self.cls = LP_CATCHER;
+        }
+        self.scat += 1;
+    }
+}
+
+
+impl Ctx<'_> {
+    /// What the camera chain sees leaving the scene. `from_camera` is vertex 0 (the transparent rule, as before);
+    /// `primary` is the camera ray itself, also after opacity pass-throughs (backplate, background image and the
+    /// camera rule of pins).
+    fn background(&self, o: Vec3, d: Vec3, from_camera: bool, primary: bool, film: Vec2) -> (Rgb, bool) {
+        if primary && self.background != BackgroundMode::Transparent {
+            if let Some(c) = self.backplate(film) {
+                return (c, true);
+            }
+        }
+        let c = match self.background {
+            BackgroundMode::Environment => self.seen_environment(o, d, primary),
+            BackgroundMode::Colour => self.background_colour,
+            BackgroundMode::Transparent if from_camera => Rgb::BLACK,
+            BackgroundMode::Transparent => self.seen_environment(o, d, false),
+        };
+        (c, false)
+    }
+
+    fn add(&self, l: &mut Rgb, c: Rgb, direct: bool, rr_scale: f32) -> Rgb {
         if !c.is_finite() {
-            return;
+            return Rgb::BLACK;
         }
         let mut c = c.non_negative();
         if !direct && self.settings.indirect_clamp > 0.0 {
@@ -149,27 +235,45 @@ impl Ctx<'_> {
             }
         }
         *l += c;
+        c
+    }
+
+    fn ambient_occlusion(&self, sp: &PixelSampler, p: Vec3, n: Vec3, distance: f32, rays: &mut u64) -> f32 {
+        if distance <= 0.0 {
+            return 1.0;
+        }
+        let d =Frame::from_normal(n).to_world(cosine_hemisphere(sp.get_2d(AO_DIM)));
+        let mut r = Ray::spawn(p, n, d);
+        r.tmax = distance;
+        *rays += 1;
+        if self.geo.scene.occluded(&r, M_SHADOW) {
+            0.0
+        } else {
+            1.0
+        }
     }
 
     fn sample_light(&self, choice: LightChoice, p: Vec3, u: Vec2) -> Option<LightSample> {
         match choice {
-            LightChoice::Env => self.env.sample(u).map(|es| LightSample {
+            LightChoice::Env => self.sample_env(p, u).map(|es| LightSample {
                 wi: es.wi,
                 radiance: es.radiance,
                 pdf: es.pdf,
                 delta: false,
                 target: None,
                 shadows: true,
+                lamp: None,
             }),
             LightChoice::Lamp(i) => {
                 let lamp = &self.lights.lamps[i];
-                lamp.sample(p, u).map(|ls| LightSample {
+                self.lights.sample_lamp(i, p, u).map(|ls| LightSample {
                     wi: ls.wi,
                     radiance: ls.radiance,
                     pdf: ls.pdf,
                     delta: ls.delta,
                     target: ls.target,
                     shadows: lamp.shadows,
+                    lamp: Some(i),
                 })
             }
             LightChoice::Emissive(k) => self.lights.emissive.sample(self.geo, self.textures, k, 1.0, p, u).map(|es| LightSample {
@@ -179,15 +283,34 @@ impl Ctx<'_> {
                 delta: false,
                 target: Some(es.target),
                 shadows: true,
+                lamp: None,
             }),
         }
+    }
+
+    /// Shadow test toward a light sample: any shadow-casting geometry blocks it, except for a lamp with a shadow link
+    /// set, whose rays pass every instance outside its cast mask.
+    fn blocked(&self, ray: &Ray, lamp: Option<usize>, rays: &mut u64) -> bool {
+        let Some(i) = lamp.filter(|&i| self.lights.shadow_linked(i)) else {
+            return self.geo.scene.occluded(ray, M_SHADOW);
+        };
+        let mut r = *ray;
+        for _ in 0..MAX_LINK_LAYERS {
+            let Some(h) = self.geo.scene.closest_hit(&r, M_SHADOW) else { return false };
+            if self.lights.casts(i, h.instance_id) {
+                return true;
+            }
+            *rays += 1;
+            r.tmin = h.t;
+        }
+        true
     }
 
     fn catcher_ratio(&self, sp: &PixelSampler, vertex: u32, p: Vec3, rays: &mut u64) -> f32 {
         let up = Vec3::Y;
         let mut lit = 0.0f32;
         let mut total = 0.0f32;
-        if let Some(es) = self.env.sample(sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) {
+        if let Some(es) = self.sample_env(p, sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) {
             let cos = es.wi.y;
             if cos > 0.0 && es.pdf > 0.0 {
                 let c = es.radiance.luminance() * cos / es.pdf;
@@ -213,7 +336,7 @@ impl Ctx<'_> {
                                 Some(q) => Ray::spawn_to(p, up, q),
                                 None => Ray::spawn(p, up, ls.wi),
                             };
-                            !self.geo.scene.occluded(&r, M_SHADOW)
+                            !self.blocked(&r, ls.lamp, rays)
                         } else {
                             true
                         };
@@ -233,7 +356,7 @@ impl Ctx<'_> {
 
     /// Instance index hit first by the pinhole ray through the pixel centre, or `NO_INSTANCE` (nothing, or the catcher nearer).
     pub(crate) fn centre_instance(&self, x: u32, y: u32, rays: &mut u64) -> u32 {
-        let ray = self.cam.ray(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5));
+        let Some(ray) = self.cam.ray(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5)) else { return NO_INSTANCE };
         *rays += 1;
         let Some(h) = self.geo.scene.closest_hit(&ray, M_CAMERA) else { return NO_INSTANCE };
         if let Some(g) = &self.ground {
@@ -247,11 +370,14 @@ impl Ctx<'_> {
         h.instance_id
     }
 
-    pub(crate) fn sample(&self, x: u32, y: u32, pixel: u32, sample: u32, rays: &mut u64) -> SampleOut {
+    pub(crate) fn sample(&self, x: u32, y: u32, pixel: u32, sample: u32, rays: &mut u64, mut aux: Option<&mut PassSample>) -> SampleOut {
         let s = self.settings;
         let sp = PixelSampler::new(pixel, sample, s.seed);
         let j = s.pixel_filter.offset(sp.get_2d(DIM_PIXEL));
-        let mut ray = self.cam.ray(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS));
+        let Some(mut ray) = self.cam.ray(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS)) else {
+            return SampleOut::default();
+        };
+        let film_pos = Vec2::new((x as f32 + 0.5 + j.x) / self.film.x, (y as f32 + 0.5 + j.y) / self.film.y);
         let mut out = SampleOut::default();
         let mut l = Rgb::BLACK;
         let mut t = Rgb::WHITE;
@@ -260,6 +386,7 @@ impl Ctx<'_> {
         let mut bounces = 0u32;
         let mut trans = 0u32;
         let mut camera_chain = true;
+        let mut primary = true;
         let mut direct = true;
         let mut arrive_direct = true;
         let mut prev_delta = true;
@@ -272,6 +399,7 @@ impl Ctx<'_> {
         let mut pending: Option<Option<Hit>> = None;
         let (mut cone_width, mut cone_spread) = self.cam.pixel_cone();
         let mut hero = false;
+        let mut origin: Option<u32> = None;
 
         loop {
             let hit = match pending.take() {
@@ -303,12 +431,15 @@ impl Ctx<'_> {
                 } else {
                     lamp.lights_surfaces
                 };
-                if !visible {
+                if !visible || origin.is_some_and(|o| !self.lights.lights_instance(i, o)) {
                     continue;
                 }
-                if let Some((_, le, pdf_solid)) = lamp.intersect(&ray, t_near) {
+                if let Some((_, le, pdf_solid)) = self.lights.intersect_lamp(i, &ray, t_near) {
                     let w = if prev_delta { 1.0 } else { power_heuristic(1.0, prev_pdf, 1.0, self.lights.lamp_prob(i) * pdf_solid) };
-                    self.add(&mut l, t * le * w, arrive_direct, rr_scale);
+                    let c = self.add(&mut l, t * le * w, arrive_direct, rr_scale);
+                    if let Some(a) = aux.as_deref_mut() {
+                        a.put(LP_EMISSION, 0, c);
+                    }
                 }
             }
 
@@ -317,13 +448,20 @@ impl Ctx<'_> {
                 let p = ray.origin + ray.direction * t_ground;
                 let p = Vec3::new(p.x, g.height, p.z);
                 let d = ray.direction.normalize();
-                let b = self.background(d, vertex == 0);
+                let (b, _) = self.background(ray.origin, d, vertex == 0, primary, film_pos);
                 let f = self.catcher_ratio(&sp, vertex, p, rays);
                 if first {
                     out.albedo = Rgb::WHITE;
                     out.normal = Vec3::Y;
                     out.depth = t_ground * ray.direction.length();
                     out.hit = true;
+                    if let Some(a) = aux.as_deref_mut() {
+                        a.depth = out.depth;
+                        a.position = p;
+                        a.roughness = g.inputs.specular_roughness;
+                        a.shadow = 1.0 - f;
+                        a.ao = self.ambient_occlusion(&sp, p, Vec3::Y, a.ao_distance, rays);
+                    }
                 }
                 if g.reflection > 0.0 {
                     let frame = ShadingFrame { shading_normal: Vec3::Y, geometric_normal: Vec3::Y, tangent: Vec3::ZERO };
@@ -334,7 +472,11 @@ impl Ctx<'_> {
                         *rays += 1;
                         let h2 = self.geo.scene.closest_hit(&r2, M_GLOSSY);
                         if h2.is_some() {
-                            self.add(&mut l, t * b * (f * (1.0 - g.reflection)), true, rr_scale);
+                            let c = self.add(&mut l, t * b * (f * (1.0 - g.reflection)), true, rr_scale);
+                            if let Some(a) = aux.as_deref_mut() {
+                                a.put(LP_CATCHER_SHADOW, 0, c);
+                                a.scatter_catcher();
+                            }
                             if first {
                                 out.alpha = 1.0 - f * (1.0 - g.reflection);
                                 first = false;
@@ -344,6 +486,7 @@ impl Ctx<'_> {
                             cone_spread += cone_widening(bs.flags, &g.inputs);
                             ray = r2;
                             pending = Some(h2);
+                            origin = None;
                             camera_chain = false;
                             prev_delta = true;
                             arrive_direct = true;
@@ -355,7 +498,10 @@ impl Ctx<'_> {
                         }
                     }
                 }
-                self.add(&mut l, t * b * f, true, rr_scale);
+                let c = self.add(&mut l, t * b * f, true, rr_scale);
+                if let Some(a) = aux.as_deref_mut() {
+                    a.put(LP_CATCHER_SHADOW, 0, c);
+                }
                 if first {
                     out.alpha = 1.0 - f;
                 }
@@ -364,16 +510,26 @@ impl Ctx<'_> {
 
             let Some(h) = hit else {
                 if camera_chain {
-                    self.add(&mut l, t * self.background(ray.direction.normalize(), vertex == 0), true, rr_scale);
-                } else if !self.env.is_black() {
+                    let (b, plate) = self.background(ray.origin, ray.direction.normalize(), vertex == 0, primary, film_pos);
+                    if plate && first {
+                        out.alpha = 1.0;
+                    }
+                    let c = self.add(&mut l, t * b, true, rr_scale);
+                    if let Some(a) = aux.as_deref_mut() {
+                        a.put(LP_ENVIRONMENT, 0, c);
+                    }
+                } else if !self.env.is_black() || self.env_extras() {
                     let d = ray.direction.normalize();
-                    let le = self.env.eval(d);
+                    let le = if self.env_extras() { self.env_radiance(ray.origin, d) } else { self.env.eval(d) };
                     let w = if prev_delta {
                         1.0
                     } else {
                         power_heuristic(1.0, prev_pdf, 1.0, self.lights.env_prob() * self.env.pdf(d))
                     };
-                    self.add(&mut l, t * le * w, arrive_direct, rr_scale);
+                    let c = self.add(&mut l, t * le * w, arrive_direct, rr_scale);
+                    if let Some(a) = aux.as_deref_mut() {
+                        a.put(LP_ENVIRONMENT, 0, c);
+                    }
                 }
                 break;
             };
@@ -434,9 +590,25 @@ impl Ctx<'_> {
             } else {
                 Bsdf::new(&inputs, &frame, eta)
             };
+            let at_first = first;
             if first {
                 out.albedo = bsdf.albedo(wo);
                 first = false;
+                if let Some(a) = aux.as_deref_mut() {
+                    a.depth = dist;
+                    a.position = surf.p;
+                    a.roughness = inputs.specular_roughness;
+                    a.instance = h.instance_id + 1;
+                    if let Some(m) = self.geo.meshes.get(inst.mesh) {
+                        let b = h.prim as usize * 3;
+                        if let Some(ix) = m.mesh.indices.get(b..b + 3) {
+                            a.verts = [ix[0], ix[1], ix[2]];
+                        }
+                    }
+                    a.bary = [h.u, h.v];
+                    let n = if surf.ng.dot(wo) < 0.0 { -surf.ng } else { surf.ng };
+                    a.ao = self.ambient_occlusion(&sp, surf.p, n, a.ao_distance, rays);
+                }
             }
             let e = bsdf.emission(wo);
             if !e.is_black() {
@@ -447,17 +619,25 @@ impl Ctx<'_> {
                     }
                     _ => 1.0,
                 };
-                self.add(&mut l, t * e * w, arrive_direct, rr_scale);
+                let c = self.add(&mut l, t * e * w, arrive_direct, rr_scale);
+                if let Some(a) = aux.as_deref_mut() {
+                    a.put(LP_EMISSION, 0, c);
+                }
             }
             if bounces >= s.max_bounces {
                 break;
             }
 
             if !bsdf.is_delta_only() {
-                if let Some((choice, psel)) = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT))) {
+                let picked = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
+                let linked = |c: &(LightChoice, f32)| match c.0 {
+                    LightChoice::Lamp(i) => self.lights.lights_instance(i, h.instance_id),
+                    _ => true,
+                };
+                if let Some((choice, psel)) = picked.filter(linked) {
                     let u = sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT));
-                    let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows));
-                    if let Some((wi, li, pdf_l, delta, target, shadows)) = sampled {
+                    let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows, ls.lamp));
+                    if let Some((wi, li, pdf_l, delta, target, shadows, lamp)) = sampled {
                         if pdf_l > 0.0 && !li.is_black() {
                             let (mut f, pdf_b) = bsdf.eval(wo, wi);
                             if let Some(c) = channel.filter(|_| !hero && wi.dot(surf.ng) * wo.dot(surf.ng) < 0.0) {
@@ -472,13 +652,19 @@ impl Ctx<'_> {
                                         Some(q) => Ray::spawn_to(surf.p, surf.ng, q),
                                         None => Ray::spawn(surf.p, surf.ng, wi),
                                     };
-                                    !self.geo.scene.occluded(&r, M_SHADOW)
+                                    !self.blocked(&r, lamp, rays)
                                 } else {
                                     true
                                 };
+                                if let Some(a) = aux.as_deref_mut().filter(|_| at_first) {
+                                    a.shadow = if visible { 0.0 } else { 1.0 };
+                                }
                                 if visible {
                                     let w = if delta { 1.0 } else { power_heuristic(1.0, pdf_l, 1.0, pdf_b) };
-                                    self.add(&mut l, t * f * li * (w / pdf_l), direct, rr_scale);
+                                    let c = self.add(&mut l, t * f * li * (w / pdf_l), direct, rr_scale);
+                                    if let Some(a) = aux.as_deref_mut() {
+                                        a.put(0, 1, c);
+                                    }
                                 }
                             }
                         }
@@ -486,7 +672,11 @@ impl Ctx<'_> {
                 }
             }
 
-            let Some(bs) = bsdf.sample(wo, sp.get_1d(bounce_dim(vertex, BOUNCE_LOBE)), sp.get_2d(bounce_dim(vertex, BOUNCE_BSDF))) else {
+            let sampled = bsdf.sample(wo, sp.get_1d(bounce_dim(vertex, BOUNCE_LOBE)), sp.get_2d(bounce_dim(vertex, BOUNCE_BSDF)));
+            if let Some(a) = aux.as_deref_mut() {
+                a.scatter(sampled.map(|b| b.flags));
+            }
+            let Some(bs) = sampled else {
                 break;
             };
             let is_trans = bs.flags.contains(LobeFlags::TRANSMISSION);
@@ -537,6 +727,8 @@ impl Ctx<'_> {
                 rr_scale /= q;
             }
             ray = Ray::spawn(surf.p, surf.ng, bs.wi);
+            origin = Some(h.instance_id);
+            primary = false;
             vertex += 1;
         }
 

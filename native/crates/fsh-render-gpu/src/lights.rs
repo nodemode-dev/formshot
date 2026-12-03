@@ -2,6 +2,11 @@ use fsh_core::math::PI;
 use fsh_core::{Frame, Rgb, Vec3};
 use fsh_scene::{RenderLight, RenderLightShape, RenderSnapshot};
 
+use std::sync::Arc;
+
+use fsh_render_cpu::lamp_extras::{ies_mean, LampExtras};
+use fsh_scene::lighting::IesTable;
+
 use crate::env::EnvTables;
 use crate::layout::{
     Light, LF_CAMERA, LF_LIGHTS_SURFACES, LF_SHADOWS, LF_SPECULAR, LF_TWO_SIDED, LIGHT_DIRECTIONAL, LIGHT_DISC,
@@ -16,7 +21,7 @@ enum Shape {
     Sphere { centre: Vec3, radius: f32 },
     Spot { position: Vec3, direction: Vec3, cos_inner: f32, cos_outer: f32 },
     Directional { to_light: Vec3 },
-    Sun { to_light: Vec3, cos_half: f32, frame: Frame },
+    Sun { to_light: Vec3, cos_half: f32, frame: Frame, limb: f32 },
 }
 
 /// One lamp prepared exactly as the CPU engine prepares it.
@@ -83,7 +88,7 @@ impl LampSpec {
         let shape = if cos_half > 1.0 - 1.0e-7 {
             Shape::Directional { to_light }
         } else {
-            Shape::Sun { to_light, cos_half, frame: Frame::from_normal(to_light) }
+            Shape::Sun { to_light, cos_half, frame: Frame::from_normal(to_light), limb: 0.0 }
         };
         let emission = match shape {
             Shape::Sun { .. } => irradiance / (2.0 * PI * (1.0 - cos_half)),
@@ -92,11 +97,12 @@ impl LampSpec {
         Self { shape, emission, camera: l.camera, specular: l.specular, lights_surfaces: l.diffuse || l.specular, shadows: l.shadows, two_sided: false }
     }
 
-    pub(crate) fn sky_sun(to_light: Vec3, size: f32, irradiance: Rgb) -> Self {
+    pub(crate) fn sky_sun(to_light: Vec3, size: f32, irradiance: Rgb, limb_darkened: bool) -> Self {
         let cos_half = (size.max(1.0e-4) * 0.5).cos();
         let frame = Frame::from_normal(to_light);
+        let limb = if limb_darkened { (size.max(1.0e-4) * 0.5).sin().powi(2) } else { 0.0 };
         Self {
-            shape: Shape::Sun { to_light, cos_half, frame },
+            shape: Shape::Sun { to_light, cos_half, frame, limb },
             emission: irradiance / (2.0 * PI * (1.0 - cos_half)),
             camera: true,
             specular: true,
@@ -119,6 +125,18 @@ impl LampSpec {
             Shape::Spot { position, .. } => lum / d2(position),
             Shape::Directional { .. } => lum,
             Shape::Sun { cos_half, .. } => lum * 2.0 * PI * (1.0 - cos_half),
+        }
+    }
+
+    fn flux_weight(&self, extras: &LampExtras, ies: &[Arc<IesTable>]) -> f32 {
+        match self.shape {
+            Shape::Rect { .. } => extras.area_weight(true),
+            Shape::Disc { .. } => extras.area_weight(false),
+            Shape::Point { .. } | Shape::Sphere { .. } | Shape::Spot { .. } => {
+                let uniform = IesTable::uniform();
+                extras.ies.map_or(1.0, |r| ies_mean(&r, crate::lighting::ies_table(ies, r.profile, &uniform)))
+            }
+            _ => 1.0,
         }
     }
 
@@ -165,16 +183,26 @@ impl LampSpec {
                 r.kind = LIGHT_DIRECTIONAL;
                 r.n = to_light.to_array();
             }
-            Shape::Sun { to_light, cos_half, frame } => {
+            Shape::Sun { to_light, cos_half, frame, limb } => {
                 r.kind = LIGHT_SUN;
                 r.n = to_light.to_array();
                 r.u = frame.t.to_array();
                 r.v = frame.b.to_array();
                 r.cos_outer = cos_half;
+                r.cos_inner = limb;
             }
         }
         r
     }
+}
+
+/// The snapshot light behind each of `records` GPU light records, in record order (`None` for the sky's sun and the
+/// emissive group).
+pub(crate) fn lamp_sources(snap: &RenderSnapshot, records: usize) -> Vec<Option<usize>> {
+    let mut s: Vec<Option<usize>> =
+        snap.lights.iter().enumerate().filter(|(_, l)| LampSpec::from_render(l).is_some()).map(|(i, _)| Some(i)).collect();
+    s.resize(records, None);
+    s
 }
 
 /// Lamp records with the selection distribution of the CPU engine's light set.
@@ -200,16 +228,20 @@ impl LightTable {
 
     /// Builds the table from the snapshot's lights, the sky's sun, the environment and the emissive group's weight
     /// (`None` when no triangle emits), as fsh-render-cpu does; the group, when present, is the last record.
-    pub fn build(snap: &RenderSnapshot, env: &EnvTables, sun: Option<LampSpec>, emissive: Option<f32>) -> Self {
+    pub fn build(snap: &RenderSnapshot, env: &EnvTables, sun: Option<LampSpec>, emissive: Option<f32>, ies: &[Arc<IesTable>]) -> Self {
         let mut lamps: Vec<LampSpec> = snap.lights.iter().filter_map(LampSpec::from_render).collect();
+        let mut weights: Vec<f32> =
+            snap.lights.iter().filter_map(|l| LampSpec::from_render(l).map(|s| s.flux_weight(&LampExtras::of(l), ies))).collect();
         if let Some(s) = sun {
             lamps.push(s);
+            weights.push(1.0);
         }
         let (centre, radius) = Self::bounds_sphere(snap);
         let env_power = (!env.is_black()).then_some(env.irradiance);
         let mut raw: Vec<f32> = lamps
             .iter()
-            .map(|l| if l.lights_surfaces { l.importance(centre, radius).max(0.0) } else { 0.0 })
+            .zip(&weights)
+            .map(|(l, w)| if l.lights_surfaces { (l.importance(centre, radius) * w).max(0.0) } else { 0.0 })
             .map(|x| if x.is_finite() { x } else { 0.0 })
             .collect();
         raw.push(emissive.map_or(0.0, |e| e.max(0.0)));

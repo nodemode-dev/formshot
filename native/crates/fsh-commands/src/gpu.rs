@@ -11,6 +11,7 @@ use std::sync::Arc;
 mod native {
     use crate::device::{fallback_note, region_pixels, DeviceInfo, Failed, PreviewRenderer, RegionReset, REFUSED};
     use crate::error::{EngineError, Result};
+    use fsh_denoise::DenoiseOptions;
     use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Stats};
     use fsh_render_gpu::{AdapterReport, ContextOptions, GpuContext, GpuError, GpuRenderer, LimitsReport, Refusal, Refusals, RendererOptions};
     use fsh_scene::fsh_materials::TextureSet;
@@ -266,6 +267,16 @@ mod native {
             }
         }
 
+        fn set_ies(&mut self, tables: Vec<std::sync::Arc<fsh_scene::lighting::IesTable>>) {
+            if self.stop.as_ref().is_some_and(|(code, _)| *code == FAILED) {
+                return;
+            }
+            match catch_unwind(AssertUnwindSafe(|| self.r.set_ies(tables))) {
+                Ok(_) => self.stop = describe(&effective(self.r.refusals().list.clone())).map(|why| (REFUSED, why)),
+                Err(_) => self.stop = Some((FAILED, "the GPU driver stopped with an internal error".into())),
+            }
+        }
+
         fn set_resolution_scale(&mut self, scale: f32) -> f32 {
             if self.stop.is_none() {
                 let _ = self.guarded(|r| r.set_resolution_scale(scale));
@@ -296,7 +307,27 @@ mod native {
             self.guarded(|r| r.render_pass(samples, cancel))
         }
 
-        fn develop(&mut self, denoise: Option<f32>) -> Result<Image> {
+        fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<Image> {
+            if let Some(options) = denoise.filter(|o| o.strength > 0.0) {
+                let routed = self.guarded(|r| {
+                    let snapshot = Arc::clone(r.snapshot());
+                    Ok(crate::ext::denoise::develop_routed(&snapshot, options, || {
+                        let means = r.means().map_err(|e| e.to_string())?;
+                        Ok(crate::ext::denoise::Film {
+                            means,
+                            film: r.film_size(),
+                            output: (r.width(), r.height()),
+                            style: *r.display_style(),
+                            transparent: snapshot.environment.background == fsh_scene::BackgroundMode::Transparent,
+                            upscale: r.upscale(),
+                            samples: r.stats().samples,
+                        })
+                    }))
+                })?;
+                if let Some(image) = routed {
+                    return Ok(image);
+                }
+            }
             self.guarded(|r| r.develop(denoise))
         }
 

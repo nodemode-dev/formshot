@@ -202,5 +202,9 @@
   "Saved choices for this computer": "Сохранённый выбор для этого компьютера",
   "Drag a rectangle in the viewport": "Выделите прямоугольник во вьюпорте",
   "Choose again to render the whole frame": "Выберите снова, чтобы рендерить весь кадр",
-  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Выделите прямоугольник во вьюпорте, чтобы ограничить трассировку путей этой областью. Требуется команда движка render.region."
+  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Выделите прямоугольник во вьюпорте, чтобы ограничить трассировку путей этой областью. Требуется команда движка render.region.",
+  "The GPU path tracer drew a test view {percent}% away from the reference renderer": "The GPU path tracer drew a test view {percent}% away from the reference renderer",
+  "The GPU self-check did not finish: {reason}": "The GPU self-check did not finish: {reason}",
+  "WebGPU in the window is off on this computer: {reason}": "WebGPU in the window is off on this computer: {reason}",
+  "The render device was chosen in the Device and Quality menu; the window shows streamed frames": "The render device was chosen in the Device and Quality menu; the window shows streamed frames"
 }

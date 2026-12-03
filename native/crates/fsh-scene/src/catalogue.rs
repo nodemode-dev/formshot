@@ -7,6 +7,8 @@ use crate::DenoiseSettings;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
+mod fields;
+
 /// One catalogue entry: everything a UI, CLI or MCP surface needs to expose a command.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct CommandInfo {
@@ -152,8 +154,28 @@ fn describe(mut s: Value, desc: &str) -> Value {
     s
 }
 
+fn note(schema: &mut Value, pointer: &str, desc: &str) {
+    if let Some(p) = schema.pointer_mut(pointer).filter(|p| p.is_object()) {
+        p["description"] = Value::String(desc.to_string());
+    }
+}
+
 fn render_settings_schema() -> Value {
-    let mut s = block::<RenderSettings>();
+    let mut s = fields::full::<RenderSettings>();
+    let blur = crate::MotionBlur::default();
+    if let Some(p) = s.pointer_mut("/properties/motion_blur/properties/shutter") {
+        *p = json!({"type": "number", "minimum": 0, "maximum": 1, "default": blur.shutter});
+    }
+    note(&mut s, "/properties/motion_blur", "Motion blur of animation frames: what moves while the shutter is open blurs (CPU; the GPU path refuses moving scenes)");
+    note(&mut s, "/properties/motion_blur/properties/shutter", "How long the shutter stays open, as a fraction of a frame (0.5 is a 180 degree shutter)");
+    note(&mut s, "/properties/motion_blur/properties/position", "Where the open shutter sits around the frame's time");
+    note(&mut s, "/properties/transport", "Light transport options");
+    note(&mut s, "/properties/transport/properties/spectral", "Spectral rendering");
+    note(
+        &mut s,
+        "/properties/transport/properties/spectral/properties/enabled",
+        "Render spectrally on the CPU (three wavelengths per path); the GPU path refuses spectral scenes",
+    );
     let mut names: Vec<&str> = PassKind::ALL.iter().map(|k| k.name()).collect();
     names.extend(Passes::GROUPS);
     set_prop(
@@ -480,7 +502,7 @@ fn material_schema() -> Value {
         vec![
             ("name", string("Display name")),
             ("type_id", string("Material type id (material.types): generic, plastic, metal, glass, paint, ...")),
-            ("params", describe(block::<SurfaceParams>(), "Surface parameters")),
+            ("params", describe(fields::full::<SurfaceParams>(), "Surface parameters")),
             ("textures", keys("Texture keys")),
             ("slots", json!({"type": "object", "description": "Texture slots by input", "propertyNames": {"enum": input_names(true)}, "additionalProperties": slot_schema()})),
             ("graph", opt(describe(graph_schema(), "Node graph"))),
@@ -667,7 +689,7 @@ fn schema(name: &str) -> Value {
             &["key", "id", "index"],
         ),
         "material.set_params" => obj(
-            vec![("key", key("Material")), ("values", describe(block::<SurfaceParams>(), "Only the parameters to change"))],
+            vec![("key", key("Material")), ("values", describe(fields::full::<SurfaceParams>(), "Only the parameters to change"))],
             &["key", "values"],
         ),
         "material.set_type" => obj(
@@ -790,7 +812,7 @@ fn lighting_block(name: &str) -> Value {
         "ground" => block::<Ground>(),
         "camera" => camera_schema(),
         "image" => image_schema(),
-        "render" => describe(block::<RenderSettings>(), "Only the render settings to change"),
+        "render" => describe(render_settings_schema(), "Only the render settings to change"),
         "transform" => trs(),
         _ => json!({}),
     }

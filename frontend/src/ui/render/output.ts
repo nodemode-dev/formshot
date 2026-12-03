@@ -1,4 +1,4 @@
-import { el, q, setDisabled, setHidden, setText, setValue } from '../../shell/dom';
+import { el, q, setAttr, setClass, setDisabled, setHidden, setText, setValue } from '../../shell/dom';
 import { t } from '../../i18n';
 import { Check, NumberField, Segmented, section } from './fields';
 
@@ -12,12 +12,12 @@ export interface OutputSettings {
   jpegQuality: number;
   tiffDepth: TiffDepth;
   tiffCompression: 'none' | 'deflate';
-  tiffPages: boolean;
   exrPrecision: 'half' | 'float';
   exrCompression: 'none' | 'zips' | 'zip' | 'piz';
-  exrMultipart: boolean;
   psdDepth: IntDepth;
   transparent: boolean;
+  overwrite: boolean;
+  camera: string;
   name: string;
   folder: string;
 }
@@ -26,13 +26,13 @@ export const FORMATS: ReadonlyArray<readonly [FormatName, string, string]> = [
   ['png', 'PNG', 'png'], ['jpeg', 'JPEG', 'jpg'], ['tiff', 'TIFF', 'tif'], ['exr', 'OpenEXR', 'exr'], ['psd', 'PSD', 'psd'],
 ];
 
-export const DEFAULT_NAME = '{project}_{camera}_{date}-{time}';
+export const DEFAULT_NAME = '{project}_{camera}_{pass}';
 
 const OUTPUT_KEY = 'formshot.render.output';
 
 const DEFAULT_OUTPUT: OutputSettings = {
-  format: 'png', pngDepth: 8, jpegQuality: 90, tiffDepth: 16, tiffCompression: 'deflate', tiffPages: true,
-  exrPrecision: 'half', exrCompression: 'zip', exrMultipart: false, psdDepth: 16, transparent: false, name: DEFAULT_NAME, folder: '',
+  format: 'png', pngDepth: 8, jpegQuality: 90, tiffDepth: 16, tiffCompression: 'deflate',
+  exrPrecision: 'half', exrCompression: 'zip', psdDepth: 16, transparent: false, overwrite: false, camera: 'active', name: DEFAULT_NAME, folder: '',
 };
 
 function readOutput(): OutputSettings {
@@ -63,20 +63,23 @@ class OutputStore {
 
   extension(): string { return FORMATS.find(([f]) => f === this.value.format)?.[2] ?? 'png'; }
 
-  holdsPasses(): boolean {
-    const v = this.value;
-    return v.format === 'exr' || v.format === 'psd' || (v.format === 'tiff' && v.tiffPages);
-  }
+  holdsPasses(): boolean { return this.value.format === 'exr' || this.value.format === 'psd'; }
 
   options(): Record<string, unknown> {
     const v = this.value;
     switch (v.format) {
       case 'png': return { depth: v.pngDepth };
       case 'jpeg': return { quality: v.jpegQuality };
-      case 'tiff': return { depth: v.tiffDepth === 32 ? 'float' : v.tiffDepth, compression: v.tiffCompression, pages: v.tiffPages };
-      case 'exr': return { precision: v.exrPrecision, compression: v.exrCompression, multipart: v.exrMultipart };
+      case 'tiff': return v.tiffDepth === 32 ? { float: true, compression: v.tiffCompression } : { depth: v.tiffDepth, compression: v.tiffCompression };
+      case 'exr': return { precision: v.exrPrecision, compression: v.exrCompression };
       case 'psd': return { depth: v.psdDepth };
     }
+  }
+
+  job(folder: string): Record<string, unknown> {
+    const v = this.value;
+    const camera = /^\d+$/.test(v.camera) ? Number(v.camera) : v.camera === 'all' ? 'all' : 'active';
+    return { folder, format: v.format, ...this.options(), name: v.name.trim() || DEFAULT_NAME, transparent: v.transparent, overwrite: v.overwrite, camera };
   }
 }
 
@@ -99,22 +102,23 @@ export function mountFormat(host: HTMLElement): () => void {
   const tiff = group('tiff');
   const tiffDepth = new Segmented<'8' | '16' | '32'>('Bit depth', [['8', '8-bit'], ['16', '16-bit'], ['32', '32-bit float']], (v) => output.set({ tiffDepth: Number(v) as TiffDepth }));
   const tiffComp = new Segmented<'none' | 'deflate'>('Compression', [['none', 'Uncompressed'], ['deflate', 'Deflate', true]], (v) => output.set({ tiffCompression: v }));
-  const tiffPages = new Check('Passes as pages in the same file', (on) => output.set({ tiffPages: on }));
-  tiff.append(tiffDepth.el, tiffComp.el, tiffPages.el);
+  tiff.append(tiffDepth.el, tiffComp.el);
 
   const exr = group('exr');
   const exrPrec = new Segmented<'half' | 'float'>('Precision', [['half', 'Half float (16-bit)'], ['float', 'Full float (32-bit)']], (v) => output.set({ exrPrecision: v }));
   const exrComp = new Segmented<'none' | 'zips' | 'zip' | 'piz'>('Compression', [['none', 'Uncompressed'], ['zips', 'ZIPS', true], ['zip', 'ZIP', true], ['piz', 'PIZ', true]], (v) => output.set({ exrCompression: v }));
-  const exrMulti = new Check('One part per layer (multi-part)', (on) => output.set({ exrMultipart: on }));
-  exr.append(exrPrec.el, exrComp.el, exrMulti.el);
+  exr.append(exrPrec.el, exrComp.el);
 
   const psd = group('psd');
   const psdDepth = new Segmented<'8' | '16'>('Bit depth', [['8', '8-bit'], ['16', '16-bit']], (v) => output.set({ psdDepth: Number(v) as IntDepth }));
   psd.append(psdDepth.el);
 
   const transparent = new Check('Transparent background', (on) => output.set({ transparent: on }));
+  const overwrite = new Check('Replace files that have the same name', (on) => output.set({ overwrite: on }));
+  const checks = el('<div class="fsh-render-checks"></div>');
+  checks.append(transparent.el, overwrite.el);
   const note = el('<p class="fsh-render-line fsh-render-format-note"></p>');
-  sec.append(format.el, opts, transparent.el, note);
+  sec.append(format.el, opts, checks, note);
   host.appendChild(sec);
 
   const paint = (): void => {
@@ -125,19 +129,17 @@ export function mountFormat(host: HTMLElement): () => void {
     jpegQuality.set(v.jpegQuality);
     tiffDepth.set(String(v.tiffDepth) as '8' | '16' | '32');
     tiffComp.set(v.tiffCompression);
-    tiffPages.set(v.tiffPages);
     exrPrec.set(v.exrPrecision);
     exrComp.set(v.exrCompression);
-    exrMulti.set(v.exrMultipart);
     psdDepth.set(String(v.psdDepth) as '8' | '16');
     transparent.set(v.transparent);
     transparent.disable(v.format === 'jpeg');
+    overwrite.set(v.overwrite);
     let text: string;
     if (v.format === 'jpeg') text = t('JPEG has no transparency: a transparent background is matted over white. Passes are written as files of their own.');
     else if (v.format === 'exr') text = t('Scene-linear values; the picture and every pass go into one file.');
     else if (v.format === 'psd') text = t('The picture is the visible layer; each pass is a hidden layer above it.');
-    else if (v.format === 'tiff' && v.tiffDepth === 32) text = v.tiffPages ? t('Scene-linear values; each pass is a page of the same file.') : t('Scene-linear values; passes are written as files of their own.');
-    else if (v.format === 'tiff') text = v.tiffPages ? t('Display-referred values; each pass is a page of the same file.') : t('Display-referred values; passes are written as files of their own.');
+    else if (v.format === 'tiff' && v.tiffDepth === 32) text = t('Scene-linear values; passes are written as files of their own.');
     else text = t('Display-referred values; passes are written as files of their own.');
     setText(note, text);
   };
@@ -146,22 +148,33 @@ export function mountFormat(host: HTMLElement): () => void {
 }
 
 const TOKENS: ReadonlyArray<readonly [string, string]> = [
-  ['{project}', 'Project name'], ['{camera}', 'Camera name'], ['{date}', 'Date'], ['{time}', 'Time'],
-  ['{width}', 'Width'], ['{height}', 'Height'], ['{samples}', 'Samples'], ['{counter}', 'Counter'],
+  ['{project}', 'Project name'], ['{camera}', 'Camera name'], ['{pass}', 'Pass name'], ['{date}', 'Date'], ['{time}', 'Time'],
+  ['{frame}', 'Frame number'], ['{width}', 'Width'], ['{height}', 'Height'], ['{samples}', 'Samples'],
 ];
 
+const KNOWN_TOKENS = new Set(['project', 'camera', 'pass', 'date', 'time', 'frame', 'job', 'width', 'height', 'samples']);
 const pad = (n: number): string => String(n).padStart(2, '0');
+const safe = (s: string): string => s.replace(/[^\p{L}\p{N} \-_.()]/gu, '_');
+
+export function nameProblem(template: string): string {
+  const s = template.trim();
+  if (!s) return '';
+  if (/[\\/]/.test(s) || s.includes('..')) return t('A file name cannot hold a slash or two dots in a row.');
+  for (const m of s.matchAll(/\{([^}]*)\}/g)) if (!KNOWN_TOKENS.has(m[1])) return t('{token} is not a name part FormShot knows.', { token: m[0] });
+  return '';
+}
 
 export function previewName(template: string, vars: Record<string, string | number>): string {
   const now = new Date();
   const all: Record<string, string> = {
-    date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
-    time: `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`,
-    counter: '0001',
-    ...Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, String(v)])),
+    date: `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}`,
+    time: `${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`,
+    frame: '0001',
+    job: '1',
+    pass: 'beauty',
+    ...Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, safe(String(v))])),
   };
-  const raw = (template.trim() || DEFAULT_NAME).replace(/\{([a-z]+)\}/g, (m, k: string) => all[k] ?? m);
-  return raw.replace(/[\\/:*?"<>|]+/g, '_');
+  return (template.trim() || DEFAULT_NAME).replace(/\{([a-z]+)\}/g, (m, k: string) => all[k] ?? m);
 }
 
 async function pickFolder(): Promise<string | null> {
@@ -222,7 +235,10 @@ export function mountNaming(host: HTMLElement, hooks: NameHooks): { paint: () =>
     setValue(folder, v.folder);
     const def = hooks.defaultFolder();
     folder.placeholder = def || t('The project folder');
-    setText(preview, `${previewName(v.name, hooks.vars())}.${output.extension()}`);
+    const problem = nameProblem(v.name);
+    setText(preview, problem || `${previewName(v.name, hooks.vars())}.${output.extension()}`);
+    setClass(preview, 'is-error', problem !== '');
+    setAttr(name, 'aria-invalid', problem ? 'true' : null);
     setDisabled(open, !hooks.canOpen());
   };
   paint();

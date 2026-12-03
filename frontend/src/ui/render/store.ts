@@ -25,6 +25,19 @@ export interface RenderValues {
   aoDistance: number;
 }
 
+export interface CameraInfo { index: number; name: string; active: boolean }
+
+export function folderOf(path: string): string {
+  const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return i > 0 ? path.slice(0, i) : '';
+}
+
+export function rendersFolder(path: string): string {
+  const dir = folderOf(path);
+  if (!dir) return '';
+  return dir + (dir.includes('\\') && !dir.includes('/') ? '\\' : '/') + 'renders';
+}
+
 export const DEFAULTS: RenderValues = {
   width: 1920, height: 1080, samples: 256, denoise: true, denoiser: 'own', quality: 'high', strength: 1, passes: [], aoDistance: 1,
 };
@@ -61,6 +74,9 @@ type Listener = () => void;
 class RenderStore {
   values: RenderValues = { ...DEFAULTS };
   passes: PassInfo[] = [];
+  title = '';
+  path = '';
+  cameras: CameraInfo[] = [];
   commands = new Set<string>();
   hasDocument = false;
   loaded = false;
@@ -116,6 +132,13 @@ class RenderStore {
       const d = obj(denoise);
       const p = obj(passes);
       this.hasDocument = s.document !== null && s.document !== undefined ? true : Object.keys(r).length > 0;
+      const doc = obj(s.document);
+      this.title = typeof doc.title === 'string' ? doc.title : '';
+      this.path = typeof doc.path === 'string' ? doc.path : '';
+      this.cameras = (Array.isArray(s.cameras) ? s.cameras : []).map((c, i) => {
+        const o = obj(c);
+        return { index: num(o.index, i), name: typeof o.name === 'string' && o.name ? o.name : `${i + 1}`, active: o.active === true };
+      });
       const next: RenderValues = {
         width: num(r.width, DEFAULTS.width),
         height: num(r.height, DEFAULTS.height),

@@ -32,10 +32,13 @@
 .fsh-render-sec { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--line-1); }
 .fsh-render-sec:last-child { border-bottom: 0; }
 .fsh-render-sec-head { margin: 0; color: var(--text-secondary); font-size: var(--fs-11); font-weight: var(--fw-semibold); letter-spacing: 0.04em; text-transform: uppercase; }
-.fsh-render-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
-.fsh-render-grid > .fsh-render-row:last-child { grid-column: 1 / -1; grid-template-columns: 14ch minmax(0, 18ch) auto; justify-content: start; }
+.fsh-render-sizes { display: grid; grid-template-columns: minmax(0, 1fr) var(--ctl-md) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-2) var(--space-3); }
+.fsh-render-sizes .fsh-render-row { grid-template-columns: auto minmax(0, 1fr); }
+.fsh-render-lock svg { width: 16px; height: 16px; }
+.fsh-render-presets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.fsh-render-preset { min-width: 12ch; }
+.fsh-render-checks { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); }
 .fsh-render-row { display: grid; grid-template-columns: 14ch minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: var(--ctl-md); }
-.fsh-render-grid .fsh-render-row { grid-template-columns: auto minmax(0, 1fr); }
 .fsh-render-row.is-wide { grid-template-columns: 14ch minmax(0, 1fr); }
 .fsh-render-row[aria-disabled="true"] .fsh-render-label { color: var(--text-faint); }
 .fsh-render-label { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
@@ -106,3 +109,5 @@
 .fsh-render-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--accent-color); transform: scaleX(var(--fsh-render-fraction, 0)); transform-origin: left center; transition: transform var(--dur-fast) linear; }
 .fsh-render-pct { color: var(--text-muted); font-size: var(--fs-11); text-align: right; }
 .fsh-render-swap { justify-self: start; }
+.fsh-render-preview.is-error { color: var(--danger-text); font-family: var(--font-ui); }
+.fsh-render-name[aria-invalid="true"] { border-color: var(--danger); }

@@ -296,6 +296,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
       const stateText = q(root, '.fsh-ws-state-text');
       const stateMeta = q(root, '.fsh-ws-state-meta');
       const sizeChip = q(root, '.fsh-ws-size');
+      for (const [k, v] of [['data-cmd', 'render.outputSize'], ['role', 'button'], ['tabindex', '0'], ['title', 'Output Size...']]) sizeChip.setAttribute(k, v);
       const pauseBtn = q<HTMLButtonElement>(root, '.fsh-ws-pause');
       const shotBtn = q<HTMLButtonElement>(root, '[data-cmd="viewport.screenshot"]');
       const shadingBtn = q<HTMLButtonElement>(root, '.fsh-ws-shading-btn');

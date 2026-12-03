@@ -71,6 +71,7 @@ export function mountStatusbar(ws: Workspace): void {
       const engine = q(root, '.fsh-ws-status-engine');
       const engineText = q(root, '.fsh-ws-status-engine-text');
       const size = q(root, '.fsh-ws-status-size');
+      for (const [k, v] of [['data-cmd', 'render.outputSize'], ['role', 'button'], ['tabindex', '0'], ['title', 'Output Size...']]) size.setAttribute(k, v);
       setText(q(root, '.fsh-ws-status-version'), `v${ctx.version}`);
 
       const paint = (): void => {

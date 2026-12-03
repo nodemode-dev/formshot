@@ -1,12 +1,72 @@
 //! Keyed animation: the timeline, tracks of keys on transforms, cameras, materials and lights, and rigs such as
 //! turntables and camera paths, evaluated into the document at a time.
 
+mod curve;
 pub mod rigs;
 mod target;
 
 pub use target::{material_params, CameraField, LightField, Target, TransformField, ValueKind};
 
+use crate::document::{Document, DocumentData};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::borrow::Cow;
+
+/// The document at `time` seconds: every track's value written in, then the rigs applied. Equals `doc` when there is
+/// no animation. Meshes are shared, so this costs a copy of the node, material and camera tables only.
+pub fn evaluate(doc: &Document, time: f32) -> Document {
+    let a = &doc.d.animation;
+    if !a.moves() {
+        return doc.clone();
+    }
+    let mut d: DocumentData = doc.d.clone();
+    apply_tracks(&a.tracks, &mut d, time);
+    rigs::apply(&a.rigs, &mut d, time);
+    Document { d }
+}
+
+/// One time per frame from start to end at the frame rate, both ends included.
+pub fn frame_times(doc: &Document) -> Vec<f32> {
+    let a = &doc.d.animation;
+    (0..a.frame_count()).map(|f| a.frame_time(f as f32)).collect()
+}
+
+/// The value of one track at `time` (keys sorted on the fly when a file stored them out of order).
+pub fn track_value(track: &Track, time: f32) -> Option<KeyValue> {
+    let kind = track.target.kind().ok()?;
+    curve::sample(&sorted_keys(&track.keys), kind, time)
+}
+
+/// The value of `target` at `time`: its track's value when only tracks move it, else read from the evaluated
+/// document (rigs may move it too).
+pub fn sample_target(doc: &Document, target: &Target, time: f32) -> crate::Result<KeyValue> {
+    let a = &doc.d.animation;
+    if a.rigs.is_empty() {
+        if let Some(v) = a.track_for(target).and_then(|t| track_value(t, time)) {
+            target.check(&doc.d)?;
+            return Ok(v);
+        }
+        return target.read(&doc.d);
+    }
+    target.read(&evaluate(doc, time).d)
+}
+
+fn sorted_keys(keys: &[Key]) -> Cow<'_, [Key]> {
+    if keys.is_sorted_by(|a, b| a.time <= b.time) {
+        Cow::Borrowed(keys)
+    } else {
+        let mut v = keys.to_vec();
+        v.sort_by(|a, b| a.time.total_cmp(&b.time));
+        Cow::Owned(v)
+    }
+}
+
+fn apply_tracks(tracks: &[Track], d: &mut DocumentData, time: f32) {
+    for t in tracks {
+        if let Some(v) = track_value(t, time) {
+            t.target.write(d, &v);
+        }
+    }
+}
 
 /// Frames per second of a new timeline.
 pub const DEFAULT_FPS: f32 = 30.0;

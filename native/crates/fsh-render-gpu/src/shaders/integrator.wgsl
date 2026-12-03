@@ -21,6 +21,240 @@ struct SampleOut {
     instance: u32,
 }
 
+const LP_DIFFUSE: u32 = 1u;
+const LP_SPECULAR: u32 = 2u;
+const LP_TRANSMISSION: u32 = 3u;
+const LP_CATCHER: u32 = 4u;
+const LP_EMISSION: u32 = 5u;
+const LP_ENVIRONMENT: u32 = 6u;
+const LP_CATCHER_SHADOW: u32 = 7u;
+const PASS_GROUP_LIGHT: u32 = 1u;
+const PASS_GROUP_DATA: u32 = 2u;
+const PASS_GROUP_CRYPTO_OBJECT: u32 = 4u;
+const PASS_GROUP_CRYPTO_MATERIAL: u32 = 8u;
+const PASS_LIGHT_FLOATS: u32 = 28u;
+const PASS_GROUP_FLOATS: u32 = 16u;
+const PD_AO: u32 = 0u;
+const PD_SHADOW: u32 = 1u;
+const PD_DEPTH: u32 = 2u;
+const PD_ROUGHNESS: u32 = 3u;
+const PD_POSITION: u32 = 4u;
+const PD_INSTANCE: u32 = 7u;
+const PD_VERTS: u32 = 8u;
+const PD_BARY: u32 = 11u;
+const CRYPTO_SLOTS: u32 = 8u;
+const AO_DIM: u32 = 65536u;
+
+var<private> pass_rec: u32;
+var<private> pass_first: bool;
+var<private> pass_cls: u32;
+var<private> pass_scat: u32;
+var<private> pass_pending: vec3<f32>;
+var<private> pass_ao: f32;
+var<private> pass_shadow: f32;
+
+fn pass_on() -> bool {
+    return band.pass_mask != 0u;
+}
+
+fn pass_word(r: u32, w: u32) -> f32 {
+    switch w {
+        case 3u: { return accum[r].alpha; }
+        case 7u: { return accum[r].lum_sq; }
+        case 11u: { return accum[r].depth; }
+        case 12u: { return bitcast<f32>(accum[r].hits); }
+        case 13u: { return bitcast<f32>(accum[r].count); }
+        case 14u: { return bitcast<f32>(accum[r].spare0); }
+        case 15u: { return bitcast<f32>(accum[r].spare1); }
+        default: {
+            if w < 3u {
+                return accum[r].radiance[w];
+            }
+            if w < 7u {
+                return accum[r].albedo[w - 4u];
+            }
+            return accum[r].normal[w - 8u];
+        }
+    }
+}
+
+fn pass_word_set(r: u32, w: u32, v: f32) {
+    switch w {
+        case 3u: { accum[r].alpha = v; }
+        case 7u: { accum[r].lum_sq = v; }
+        case 11u: { accum[r].depth = v; }
+        case 12u: { accum[r].hits = bitcast<u32>(v); }
+        case 13u: { accum[r].count = bitcast<u32>(v); }
+        case 14u: { accum[r].spare0 = bitcast<u32>(v); }
+        case 15u: { accum[r].spare1 = bitcast<u32>(v); }
+        default: {
+            if w < 3u {
+                accum[r].radiance[w] = v;
+            } else if w < 7u {
+                accum[r].albedo[w - 4u] = v;
+            } else {
+                accum[r].normal[w - 8u] = v;
+            }
+        }
+    }
+}
+
+fn pass_get(f: u32) -> f32 {
+    return pass_word(pass_rec + f / 16u, f % 16u);
+}
+
+fn pass_set(f: u32, v: f32) {
+    pass_word_set(pass_rec + f / 16u, f % 16u, v);
+}
+
+fn pass_add(f: u32, v: f32) {
+    pass_set(f, pass_get(f) + v);
+}
+
+fn pass_off_data() -> u32 {
+    return select(0u, PASS_LIGHT_FLOATS, (band.pass_mask & PASS_GROUP_LIGHT) != 0u);
+}
+
+fn pass_off_crypto_object() -> u32 {
+    return pass_off_data() + select(0u, PASS_GROUP_FLOATS, (band.pass_mask & PASS_GROUP_DATA) != 0u);
+}
+
+fn pass_off_crypto_material() -> u32 {
+    return pass_off_crypto_object() + select(0u, PASS_GROUP_FLOATS, (band.pass_mask & PASS_GROUP_CRYPTO_OBJECT) != 0u);
+}
+
+fn pass_begin(rec: u32, first: bool) {
+    pass_rec = rec;
+    pass_first = first;
+    pass_cls = 0u;
+    pass_scat = 0u;
+    pass_pending = vec3<f32>(0.0);
+    pass_ao = 1.0;
+    pass_shadow = 0.0;
+}
+
+fn pass_end() {
+    if (band.pass_mask & PASS_GROUP_DATA) != 0u {
+        let d = pass_off_data();
+        pass_add(d + PD_AO, pass_ao);
+        pass_add(d + PD_SHADOW, pass_shadow);
+    }
+}
+
+fn lp_slot(slot: u32, c: vec3<f32>) {
+    if (band.pass_mask & PASS_GROUP_LIGHT) == 0u {
+        return;
+    }
+    let o = 3u * slot;
+    pass_add(o, c.x);
+    pass_add(o + 1u, c.y);
+    pass_add(o + 2u, c.z);
+}
+
+fn lp_put(pre: u32, extra: u32, c: vec3<f32>) {
+    if !pass_on() {
+        return;
+    }
+    let s = pass_scat + extra;
+    if s == 0u {
+        lp_slot(pre, c);
+        return;
+    }
+    let direct = s == 1u;
+    switch pass_cls {
+        case 1u: { lp_slot(select(1u, 0u, direct), c); }
+        case 2u: { lp_slot(select(3u, 2u, direct), c); }
+        case 3u: { lp_slot(4u, c); }
+        case 4u: { lp_slot(8u, c); }
+        default: { pass_pending += c; }
+    }
+}
+
+fn lp_scatter(valid: bool, flags: u32) {
+    if !pass_on() {
+        return;
+    }
+    if pass_cls == 0u {
+        pass_cls = LP_DIFFUSE;
+        if valid && (flags & LOBE_DIFFUSE) == 0u {
+            pass_cls = select(LP_SPECULAR, LP_TRANSMISSION, (flags & LOBE_TRANSMISSION) != 0u);
+        }
+        let p = pass_pending;
+        pass_pending = vec3<f32>(0.0);
+        lp_put(0u, 1u, p);
+    }
+    pass_scat += 1u;
+}
+
+fn lp_scatter_catcher() {
+    if !pass_on() {
+        return;
+    }
+    if pass_cls == 0u {
+        pass_cls = LP_CATCHER;
+    }
+    pass_scat += 1u;
+}
+
+fn crypto_add(base: u32, id: f32) {
+    for (var j = 0u; j < CRYPTO_SLOTS; j += 1u) {
+        let cur = pass_get(base + 2u * j);
+        if cur == id {
+            pass_add(base + 2u * j + 1u, 1.0);
+            return;
+        }
+        if cur == 0.0 {
+            pass_set(base + 2u * j, id);
+            pass_set(base + 2u * j + 1u, 1.0);
+            return;
+        }
+    }
+}
+
+fn pass_ambient(sp: PixelSampler, p: vec3<f32>, n: vec3<f32>) -> f32 {
+    if band.ao_distance <= 0.0 {
+        return 1.0;
+    }
+    let d = to_world(frame_from_normal(n), cosine_hemisphere(sampler_2d(sp, AO_DIM)));
+    var r = ray_spawn(p, n, d);
+    r.tmax = band.ao_distance;
+    return select(1.0, 0.0, trace_occluded_counted(r, M_SHADOW));
+}
+
+fn pass_capture(sp: PixelSampler, depth: f32, p: vec3<f32>, n: vec3<f32>, rough: f32, h: TraceHit, has_inst: bool) {
+    if !pass_on() {
+        return;
+    }
+    if (band.pass_mask & PASS_GROUP_DATA) != 0u {
+        pass_ao = pass_ambient(sp, p, n);
+        if pass_first {
+            let d = pass_off_data();
+            pass_set(d + PD_DEPTH, depth);
+            pass_set(d + PD_ROUGHNESS, rough);
+            pass_set(d + PD_POSITION, p.x);
+            pass_set(d + PD_POSITION + 1u, p.y);
+            pass_set(d + PD_POSITION + 2u, p.z);
+            if has_inst {
+                let t = tris[h.slot];
+                pass_set(d + PD_INSTANCE, f32(h.instance + 1u));
+                pass_set(d + PD_VERTS, f32(t.i0));
+                pass_set(d + PD_VERTS + 1u, f32(t.i1));
+                pass_set(d + PD_VERTS + 2u, f32(t.i2));
+                pass_set(d + PD_BARY, h.u);
+                pass_set(d + PD_BARY + 1u, h.v);
+            }
+        }
+    }
+    if has_inst {
+        if (band.pass_mask & PASS_GROUP_CRYPTO_OBJECT) != 0u {
+            crypto_add(pass_off_crypto_object(), f32(h.instance + 1u));
+        }
+        if (band.pass_mask & PASS_GROUP_CRYPTO_MATERIAL) != 0u {
+            crypto_add(pass_off_crypto_material(), f32(instances[h.instance].material + 1u));
+        }
+    }
+}
+
 const CONE_MIN_COS: f32 = 0.05;
 const NORMAL_CLAMP_LIFT: f32 = 0.01;
 
@@ -62,9 +296,9 @@ fn background(o: vec3<f32>, d: vec3<f32>, from_camera: bool, primary: bool, f: v
     return vec4<f32>(seen_environment(o, d, primary && frame.background != BG_TRANSPARENT), 0.0);
 }
 
-fn add_light(l: ptr<function, vec3<f32>>, c0: vec3<f32>, direct: bool, rr_scale: f32) {
+fn add_light(l: ptr<function, vec3<f32>>, c0: vec3<f32>, direct: bool, rr_scale: f32) -> vec3<f32> {
     if !finite_v3(c0) {
-        return;
+        return vec3<f32>(0.0);
     }
     var c = non_negative3(c0);
     if !direct && frame.indirect_clamp > 0.0 {
@@ -75,6 +309,7 @@ fn add_light(l: ptr<function, vec3<f32>>, c0: vec3<f32>, direct: bool, rr_scale:
         }
     }
     *l += c;
+    return c;
 }
 
 fn ground_distance(ray: TraceRay, t_geo: f32) -> f32 {
@@ -184,13 +419,16 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             mirror = false;
             let refl = frame.ground_reflection;
             if !hit_geo {
-                add_light(&l, tp * mirror_b * mirror_f, true, rr_scale);
+                let c = add_light(&l, tp * mirror_b * mirror_f, true, rr_scale);
+                lp_put(LP_CATCHER_SHADOW, 0u, c);
                 if first {
                     out.alpha = 1.0 - mirror_f;
                 }
                 break;
             }
-            add_light(&l, tp * mirror_b * (mirror_f * (1.0 - refl)), true, rr_scale);
+            let c = add_light(&l, tp * mirror_b * (mirror_f * (1.0 - refl)), true, rr_scale);
+            lp_put(LP_CATCHER_SHADOW, 0u, c);
+            lp_scatter_catcher();
             if first {
                 out.alpha = 1.0 - mirror_f * (1.0 - refl);
                 first = false;
@@ -225,7 +463,8 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     if !prev_delta {
                         w = power_heuristic(1.0, prev_pdf, 1.0, lights[i].prob * lh.pdf);
                     }
-                    add_light(&l, tp * lh.radiance * w, arrive_direct, rr_scale);
+                    let c = add_light(&l, tp * lh.radiance * w, arrive_direct, rr_scale);
+                    lp_put(LP_EMISSION, 0u, c);
                 }
             }
         }
@@ -237,7 +476,8 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 if bg.w > 0.0 && first {
                     out.alpha = 1.0;
                 }
-                add_light(&l, tp * bg.xyz, true, rr_scale);
+                let c = add_light(&l, tp * bg.xyz, true, rr_scale);
+                lp_put(LP_ENVIRONMENT, 0u, c);
             } else if !env_is_black() || extras {
                 let d = normalize_or(ray.dir, vec3<f32>(0.0));
                 var le = env_eval(d);
@@ -248,11 +488,13 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 if !prev_delta {
                     w = power_heuristic(1.0, prev_pdf, 1.0, frame.env_prob * env_pdf(d));
                 }
-                add_light(&l, tp * le * w, arrive_direct, rr_scale);
+                let c = add_light(&l, tp * le * w, arrive_direct, rr_scale);
+                lp_put(LP_ENVIRONMENT, 0u, c);
             }
             break;
         }
 
+        let at_first = first;
         let dir = normalize_or(ray.dir, vec3<f32>(0.0));
         let wo = -dir;
         let seg = select(h.t, t_ground, catcher) * length3(ray.dir);
@@ -276,6 +518,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 out.normal = UP;
                 out.depth = t_ground * length3(ray.dir);
                 out.hit = true;
+                pass_capture(sp, out.depth, p, UP, m.specular_roughness, h, false);
             }
         } else {
             p = hit_point(h.instance, h.slot, h.u, h.v);
@@ -328,6 +571,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             if first {
                 out.albedo = bsdf_albedo_ctx(&ctx);
                 first = false;
+                pass_capture(sp, h.t * length3(ray.dir), p, select(ng, -ng, dot3(ng, wo) < 0.0), m.specular_roughness, h, true);
             }
             let e = bsdf_emitted_ctx(bsdf, &ctx);
             if !is_black3(e) {
@@ -337,7 +581,8 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     let dist = length3(p - ray.origin);
                     w = power_heuristic(1.0, prev_pdf, 1.0, emissive_pdf(k, emissive_prob(), dist, dir));
                 }
-                add_light(&l, tp * e * w, arrive_direct, rr_scale);
+                let c = add_light(&l, tp * e * w, arrive_direct, rr_scale);
+                lp_put(LP_EMISSION, 0u, c);
             }
             if bounces >= frame.max_bounces {
                 break;
@@ -428,7 +673,8 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                         shadow_link[0] = lamp_link;
                         shadows = 1u;
                     } else {
-                        add_light(&l, c, direct, rr_scale);
+                        let ca = add_light(&l, c, direct, rr_scale);
+                        lp_put(0u, 1u, ca);
                     }
                 }
             }
@@ -444,8 +690,11 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 if catcher {
                     lit += shadow_value[k].x;
                 } else {
-                    add_light(&l, shadow_value[k], direct, rr_scale);
+                    let ca = add_light(&l, shadow_value[k], direct, rr_scale);
+                    lp_put(0u, 1u, ca);
                 }
+            } else if !catcher && at_first {
+                pass_shadow = 1.0;
             }
         }
 
@@ -459,6 +708,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             if total > 0.0 {
                 f = clamp(lit / total, 0.0, 1.0);
             }
+            if at_first {
+                pass_shadow = 1.0 - f;
+            }
             if bs.valid != 0u {
                 cone.y += cone_widening(bs.flags, m);
                 mirror = true;
@@ -470,12 +722,14 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 mask = M_GLOSSY;
                 continue;
             }
-            add_light(&l, tp * b * f, true, rr_scale);
+            let c = add_light(&l, tp * b * f, true, rr_scale);
+            lp_put(LP_CATCHER_SHADOW, 0u, c);
             if first {
                 out.alpha = 1.0 - f;
             }
             break;
         }
+        lp_scatter(bs.valid != 0u, bs.flags);
         if bs.valid == 0u {
             break;
         }

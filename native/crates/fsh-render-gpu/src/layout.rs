@@ -184,8 +184,8 @@ pub const BSDF_NS: u32 = 16;
 
 /// Camera, integrator, environment, counts, the render region, the texture directory offset (`textures`, a float
 /// offset into `tables`, `NONE` without textures), the lighting block offset (`lighting`, `NONE` when the lighting
-/// is neutral) and the most scattering events of one subsurface walk (`walk_steps`, the integrator settings'
-/// `max_subsurface_steps`); uniform at group 0 binding 0 (336 bytes).
+/// is neutral), the most scattering events of one subsurface walk (`walk_steps`, the integrator settings'
+/// `max_subsurface_steps`) and the transport word (motion and spectral); uniform at group 0 binding 0 (336 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Frame {
@@ -262,8 +262,11 @@ pub struct Frame {
     pub textures: u32,
     pub lighting: u32,
     pub walk_steps: u32,
-    pub pad2: u32,
+    pub transport: u32,
 }
+
+/// `Instance::flags`: the instance moves within the shutter; its motion keys are in the transport block.
+pub const INST_MOVING: u32 = 1 << 8;
 
 /// Byte offset of `Frame::samples`, written alone before each pass.
 pub const FRAME_SAMPLES_OFFSET: u64 = 296;

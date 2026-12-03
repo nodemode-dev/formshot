@@ -114,7 +114,7 @@ fn host_layouts() -> Vec<HostLayout> {
             env_black, env_pixels, env_func, env_cond, env_marg, light_count, env_prob, lamp_total, instance_count,
             material_count, top_count, node_count, triangle_count, stack_bound, bsdf_cond, bsdf_cond_avg, bsdf_diel,
             bsdf_sheen, flags, revision, samples, pass_index, region_x0, region_y0, region_x1, region_y1, textures, lighting,
-            walk_steps, pad2),
+            walk_steps, transport),
         fields!(Sobol, v),
         fields!(BvhNode, min, data, max, info),
         fields!(Triangle, c0, i0, c1, i1, c2, i2),

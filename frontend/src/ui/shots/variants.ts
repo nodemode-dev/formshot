@@ -55,7 +55,7 @@ export function mountVariants(host: HTMLElement, ws: Workspace, store: ShotsStor
   const capture = async (setId: string): Promise<void> => {
     const set = setById(setId);
     if (!set || !ws.canRun(VARIANT_CMD.capture)) return;
-    await store.act(VARIANT_CMD.capture, { set: setId, name: t('Variant {n}', { n: set.variants.length + 1 }) });
+    await store.act(VARIANT_CMD.capture, { set: setId });
   };
 
   const addSet = async (): Promise<void> => {

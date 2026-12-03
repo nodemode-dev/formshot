@@ -183,8 +183,7 @@ impl Parser {
     fn seq(&mut self, indent: usize) -> Result<Node> {
         let start = self.lines[self.pos].no;
         let mut items = Vec::new();
-        loop {
-            let Some(l) = self.peek() else { break };
+        while let Some(l) = self.peek() {
             if l.indent != indent || !is_seq_item(&l.text) {
                 if l.indent > indent {
                     let no = l.no;
@@ -214,8 +213,7 @@ impl Parser {
     fn map(&mut self, indent: usize) -> Result<Node> {
         let start = self.lines[self.pos].no;
         let mut entries: Vec<(String, Node)> = Vec::new();
-        loop {
-            let Some(l) = self.peek() else { break };
+        while let Some(l) = self.peek() {
             if l.indent != indent {
                 if l.indent > indent {
                     let no = l.no;
@@ -318,8 +316,7 @@ impl Parser {
             return Ok(Node::new(Value::Scalar { text: s, quoted: true }, no));
         }
         let mut s = text.to_string();
-        loop {
-            let Some(l) = self.peek() else { break };
+        while let Some(l) = self.peek() {
             if l.indent <= owner || is_seq_item(&l.text) || split_key(&l.text).is_some() {
                 break;
             }

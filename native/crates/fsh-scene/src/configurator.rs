@@ -5,6 +5,12 @@ use crate::lighting::lenient_keys;
 use fsh_core::{MaterialKey, NodeId};
 use serde::{Deserialize, Serialize};
 
+mod bridge;
+pub mod solve;
+
+pub use bridge::active_variant_names;
+pub use solve::{Listing, Space, SEARCH_BUDGET};
+
 /// The document's configurator: options in display order and the rules between their choices.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

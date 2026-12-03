@@ -34,6 +34,14 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         read_only: false,
         schema: oidn_device_schema,
     },
+    ExtCommand {
+        name: "denoise.oidn_release",
+        description: "Free Open Image Denoise's device and the filters it keeps per picture size (their memory stays held for the session otherwise); the next denoise makes them again. Answers denoise.oidn_status.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: false,
+        schema: empty_schema,
+    },
 ];
 
 fn oidn_device_schema() -> Value {
@@ -65,6 +73,7 @@ pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Valu
             Some("gpu") => Ok(native::oidn_device(true)),
             _ => Err(crate::error::EngineError::args("device must be cpu or gpu")),
         }),
+        "denoise.oidn_release" => Some(Ok(native::oidn_release())),
         _ => None,
     }
 }
@@ -283,6 +292,11 @@ mod native {
         oidn_status(false)
     }
 
+    pub(super) fn oidn_release() -> Value {
+        fsh_oidn::release();
+        oidn_status(false)
+    }
+
     fn quality(q: Quality) -> fsh_oidn::Quality {
         match q {
             Quality::Fast => fsh_oidn::Quality::Fast,
@@ -344,6 +358,10 @@ mod native {
     }
 
     pub(super) fn oidn_device(_gpu: bool) -> Value {
+        oidn_status(false)
+    }
+
+    pub(super) fn oidn_release() -> Value {
         oidn_status(false)
     }
 

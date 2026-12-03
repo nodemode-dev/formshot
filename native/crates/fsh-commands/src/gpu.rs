@@ -307,6 +307,26 @@ mod native {
         }
 
         fn develop(&mut self, denoise: Option<f32>) -> Result<Image> {
+            if let Some(s) = denoise.filter(|s| *s > 0.0) {
+                let routed = self.guarded(|r| {
+                    let snapshot = Arc::clone(r.snapshot());
+                    Ok(crate::ext::denoise::develop_routed(&snapshot, s, || {
+                        let means = r.means().map_err(|e| e.to_string())?;
+                        Ok(crate::ext::denoise::Film {
+                            means,
+                            film: r.film_size(),
+                            output: (r.width(), r.height()),
+                            style: *r.display_style(),
+                            transparent: snapshot.environment.background == fsh_scene::BackgroundMode::Transparent,
+                            upscale: r.upscale(),
+                            samples: r.stats().samples,
+                        })
+                    }))
+                })?;
+                if let Some(image) = routed {
+                    return Ok(image);
+                }
+            }
             self.guarded(|r| r.develop(denoise))
         }
 

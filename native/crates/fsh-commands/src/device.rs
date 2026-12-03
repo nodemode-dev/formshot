@@ -339,6 +339,23 @@ impl PreviewRenderer for CpuPreview {
     }
 
     fn develop(&mut self, denoise: Option<f32>) -> Result<Image> {
+        if let Some(s) = denoise.filter(|s| *s > 0.0) {
+            let r = &self.r;
+            let routed = crate::ext::denoise::develop_routed(r.snapshot(), s, || {
+                Ok(crate::ext::denoise::Film {
+                    means: r.means(),
+                    film: r.film_size(),
+                    output: (r.width(), r.height()),
+                    style: *r.display_style(),
+                    transparent: r.snapshot().environment.background == fsh_scene::BackgroundMode::Transparent,
+                    upscale: r.upscale(),
+                    samples: r.stats().samples,
+                })
+            });
+            if let Some(image) = routed {
+                return Ok(image);
+            }
+        }
         Ok(self.r.develop(denoise))
     }
 

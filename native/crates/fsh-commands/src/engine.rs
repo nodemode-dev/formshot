@@ -1123,6 +1123,7 @@ impl Engine {
         v["budget_ms"] = json!((s.budget * 1000.0).round());
         v["adaptive"] = json!(s.adaptive);
         v["textures"] = st.textures.status();
+        v["denoiser"] = crate::ext::denoise::status_note();
         if let Some(l) = s.live {
             v["rays"] = json!(l.rays);
             v["seconds"] = json!(l.seconds);

@@ -162,10 +162,9 @@ fn media_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
         let scatters = solid
             && fsh_materials::medium::transmission_medium(p.transmission_color, p.transmission_depth, p.transmission_scatter, 0.0)
                 .is_some_and(|c| c.scatters());
-        [solid && p.medium_priority > 0, scatters, p.subsurface_weight > 0.0 && !p.geometry_thin_walled]
+        [scatters, p.subsurface_weight > 0.0 && !p.geometry_thin_walled]
     };
     let checks = [
-        ("nested_media", "nests transparent solids by medium priority, which the GPU engine does not trace yet"),
         ("volume", "fills its part with a scattering medium, which the GPU engine does not trace yet"),
         ("subsurface", "scatters light beneath its surface, which the GPU engine does not trace yet"),
     ];

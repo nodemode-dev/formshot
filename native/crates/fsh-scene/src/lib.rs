@@ -56,8 +56,8 @@ pub use material::{Material, SurfaceParams, TextureRef, TextureRole, MATERIAL_FI
 pub use slots::{validate_projection, Channel, CoordSpace, MapProjection, MaterialInput, TextureSlot, UvTransform};
 pub use mesh::Mesh;
 pub use motion::{
-    flatten_motion, CameraKey, CameraMotion, MotionBlur, ShutterPosition, DEFAULT_MOTION_STEPS, DEFAULT_SHUTTER,
-    MAX_MOTION_KEYS,
+    flatten_frame, flatten_motion, CameraKey, CameraMotion, MotionBlur, ShutterPosition, DEFAULT_MOTION_STEPS,
+    DEFAULT_SHUTTER, MAX_MOTION_KEYS, MOTION_STEPS_AUTO,
 };
 pub use transport::{Caustics, Spectral, Transport};
 pub use node::{

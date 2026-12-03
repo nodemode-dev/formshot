@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use fsh_core::motion::quat_from_rotation;
-use fsh_core::{Aabb, MotionPath, NodeId, Quat, Transform, Vec3};
+use fsh_core::{Aabb, MotionPath, NodeId, Pose, Quat, Transform, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::document::Document;
@@ -15,6 +15,51 @@ use crate::snapshot::{camera, flatten, RenderSnapshot};
 /// Motion keys per frame when the caller has no reason to pick another count: odd, so the middle key falls on the
 /// shutter's middle, and enough that a part turning a quarter turn while the shutter is open still blurs along an arc.
 pub const DEFAULT_MOTION_STEPS: u32 = 9;
+
+/// `steps` value that lets `flatten_motion` choose the key count from how far things turn.
+pub const MOTION_STEPS_AUTO: u32 = 0;
+
+/// Most turn, in radians, between neighbouring keys that `MOTION_STEPS_AUTO` aims for.
+const AUTO_TURN_PER_KEY: f32 = 10.0 * std::f32::consts::PI / 180.0;
+
+fn turn(a: &Transform, b: &Transform) -> f32 {
+    let (qa, qb) = (Pose::from_transform(a).rotation, Pose::from_transform(b).rotation);
+    2.0 * qa.dot(qb).abs().min(1.0).acos()
+}
+
+/// A key count from probes at the shutter's opening, middle and closing: the largest turn of any part or of the
+/// camera over the two halves, one key per `AUTO_TURN_PER_KEY` of it, odd, at least 3 and at most 15 (the largest
+/// odd count within `MAX_MOTION_KEYS`); 0 when nothing moves at the probes. A part spinning a whole turn within
+/// the shutter looks still at three probes: give such shots a fixed count.
+fn auto_steps(at: &dyn Fn(f32) -> Document, open: f32, close: f32) -> u32 {
+    let docs = [at(open), at(0.5 * (open + close)), at(close)];
+    let worlds: Vec<BTreeMap<NodeId, Transform>> = docs.iter().map(part_worlds).collect();
+    let cams: Vec<Transform> = docs.iter().map(|d| camera(d).to_world).collect();
+    let mut moved = cams[0] != cams[1] || cams[1] != cams[2];
+    let mut most = turn(&cams[0], &cams[1]) + turn(&cams[1], &cams[2]);
+    for (node, mid) in &worlds[1] {
+        let (Some(a), Some(b)) = (worlds[0].get(node), worlds[2].get(node)) else { continue };
+        if a != mid || b != mid {
+            moved = true;
+            most = most.max(turn(a, mid) + turn(mid, b));
+        }
+    }
+    if !moved {
+        return 0;
+    }
+    let n = (1 + (most / AUTO_TURN_PER_KEY).ceil() as u32).clamp(3, MAX_MOTION_KEYS as u32 - 1);
+    n | 1
+}
+
+/// The snapshot of the frame at `time` (seconds) of an animation played at `fps`, as `at` evaluates the document:
+/// with `blur` on and its shutter open, `flatten_motion` over `blur.interval(time, fps)` with `DEFAULT_MOTION_STEPS`
+/// keys; otherwise `flatten(&at(time))`, one evaluation as without motion blur.
+pub fn flatten_frame(at: &dyn Fn(f32) -> Document, time: f32, fps: f32, blur: &MotionBlur) -> Arc<RenderSnapshot> {
+    match blur.interval(time, fps) {
+        Some((open, close)) => flatten_motion(at, open, close, DEFAULT_MOTION_STEPS),
+        None => flatten(&at(time)),
+    }
+}
 
 /// World transforms of the visible parts of `doc`, by node, composed exactly as `flatten` composes them.
 fn part_worlds(doc: &Document) -> BTreeMap<NodeId, Transform> {
@@ -49,22 +94,16 @@ fn part_worlds(doc: &Document) -> BTreeMap<NodeId, Transform> {
 /// shutter keep the middle snapshot's place, still. The camera's eye and orientation are keyed the same way when
 /// they move; its lens, projection and every other field come from the middle. Lights, the environment, materials
 /// and visibility do not change within a shutter. With `steps` below 2 or a shutter that is not open, this is
-/// `flatten(&at(middle))`.
+/// `flatten(&at(middle))`. `MOTION_STEPS_AUTO` picks the count from how far things turn (see `auto_steps`).
 ///
-/// To render frame time `t` of an animation played at `fps` (the editor's snapshot does this):
-///
-/// ```text
-/// let blur = doc.render_settings().motion_blur;
-/// match blur.interval(t, fps) {
-///     Some((open, close)) => flatten_motion(&|s| evaluate(doc, s), open, close, DEFAULT_MOTION_STEPS),
-///     None => flatten(&evaluate(doc, t)),
-/// }
-/// ```
+/// To render frame time `t` of an animation played at `fps` (the editor's snapshot does this), call
+/// `flatten_frame(&|s| evaluate(doc, s), t, fps, &doc.render_settings().motion_blur)`.
 pub fn flatten_motion(at: &dyn Fn(f32) -> Document, open: f32, close: f32, steps: u32) -> Arc<RenderSnapshot> {
     let middle = 0.5 * (open + close);
     let base = flatten(&at(middle));
-    let steps = (steps as usize).min(MAX_MOTION_KEYS);
     let open_shutter = open.is_finite() && close.is_finite() && close > open;
+    let steps = if steps == MOTION_STEPS_AUTO && open_shutter { auto_steps(at, open, close) } else { steps };
+    let steps = (steps as usize).min(MAX_MOTION_KEYS);
     if steps < 2 || !open_shutter {
         return base;
     }

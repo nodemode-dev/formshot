@@ -718,7 +718,47 @@ fn schema(name: &str) -> Value {
             crate::animation::rigs::schema::command_schema(name).unwrap_or_else(|| obj(vec![], &[]))
         }
         n if n.starts_with("config.") => crate::configurator::schema::command_schema(n).unwrap_or_else(|| obj(vec![], &[])),
+        "shot.add" | "shot.update" | "shot.set" | "shot.remove" | "shot.move" | "shot.duplicate" | "shot.apply" => shot_schema(name),
         _ => crate::lighting::schema::command_schema(name, lighting_block).unwrap_or_else(|| obj(vec![], &[])),
+    }
+}
+
+fn shot_schema(name: &str) -> Value {
+    let id = || json!({"type": "string", "minLength": 1, "maxLength": 64, "description": "Shot id (shot.list lists them)"});
+    let flags: Vec<(&str, Value)> = crate::shots::Include::FIELDS
+        .iter()
+        .map(|f| (*f, json!({"type": "boolean", "default": true})))
+        .collect();
+    let include = json!({
+        "anyOf": [
+            obj(flags, &[]),
+            {"type": "array", "items": {"type": "string", "enum": crate::shots::Include::FIELDS}, "uniqueItems": true},
+        ],
+        "description": "What applying the shot restores: an object of the flags to change (camera, image, environment with the ground, render, lights, visibility, variants; all on for a new shot), or a list of the parts to include",
+    });
+    let name_s = |d: &str| json!({"type": "string", "minLength": 1, "description": d});
+    match name {
+        "shot.add" => obj(
+            vec![
+                ("id", json!({"type": "string", "minLength": 1, "maxLength": 64, "description": "Id for the new shot; the lowest free shot<n> when absent"})),
+                ("name", name_s("Name; Shot <n> when absent")),
+                ("include", include),
+                ("index", index("Position in the list; last when absent")),
+            ],
+            &[],
+        ),
+        "shot.update" => obj(vec![("id", id()), ("include", include)], &["id"]),
+        "shot.set" => obj(vec![("id", id()), ("name", name_s("New name")), ("include", include)], &["id"]),
+        "shot.move" => obj(vec![("id", id()), ("index", index("New position in the list (clamped)"))], &["id", "index"]),
+        "shot.duplicate" => obj(
+            vec![
+                ("id", id()),
+                ("new_id", json!({"type": "string", "minLength": 1, "maxLength": 64, "description": "Id of the copy; the lowest free shot<n> when absent"})),
+                ("name", name_s("Name of the copy; the original's name with \" copy\" when absent")),
+            ],
+            &["id"],
+        ),
+        _ => obj(vec![("id", id())], &["id"]),
     }
 }
 

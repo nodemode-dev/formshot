@@ -3,7 +3,7 @@
   "version": 1,
   "id": "flat-lay",
   "name": "Flat lay",
-  "description": "Top-down view for products laid on a surface: a wide window-like softbox above the top edge of the frame casts short shadows away from the viewer, and a large fill overhead keeps them light. The camera looks straight down with the studio's back at the top of the frame.",
+  "description": "Top-down view for products laid on a surface: a wide window-like softbox above the top edge of the frame casts short shadows toward the bottom of the frame, and a large fill overhead keeps them light. The camera looks straight down with the studio's back at the top of the frame.",
   "framing": {"reference_radius": 0.5, "scale_mode": "everything", "fill": 0.7},
   "product": {"centre": false, "stand": false, "front": "+z"},
   "lights": [

@@ -165,7 +165,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         let h = trace_closest_counted(ray, mask);
         let hit_geo = h.instance != NONE;
         if centre {
-            if hit_geo && ground_distance(ray, h.t) == f32_inf() {
+            if hit_geo && is_inf_pos(ground_distance(ray, h.t)) {
                 out.instance = h.instance;
             }
             return out;
@@ -220,7 +220,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             }
         }
 
-        let catcher = t_ground != f32_inf();
+        let catcher = !is_inf_pos(t_ground);
         if !catcher && !hit_geo {
             if camera_chain {
                 add_light(&l, tp * background(normalize_or(ray.dir, vec3<f32>(0.0)), vertex == 0u), true, rr_scale);

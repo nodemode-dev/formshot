@@ -89,6 +89,7 @@ pub(crate) fn command_schema(command: &str) -> Option<Value> {
             &["set", "id"],
         ),
         "variant.remove" => obj(vec![("set", id(SET)), ("id", id("Variant id"))], &["set", "id"]),
+        "variant.select" => obj(vec![("set", id(SET)), ("variant", id("Variant id"))], &["set", "variant"]),
         "variant.move" => obj(
             vec![
                 ("set", id(SET)),

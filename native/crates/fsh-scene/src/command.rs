@@ -21,7 +21,8 @@ use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, Ren
 use crate::shots::commands::{ShotAdd, ShotApply, ShotDuplicate, ShotMove, ShotRef, ShotSet, ShotUpdate};
 use crate::tx::Tx;
 use crate::variants::commands::{
-    VariantAdd, VariantAddSet, VariantCapture, VariantChange, VariantMove, VariantRef, VariantSetRef, VariantSetSet,
+    VariantAdd, VariantAddSet, VariantCapture, VariantChange, VariantMove, VariantRef, VariantSelect, VariantSetRef,
+    VariantSetSet,
 };
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
 use serde::de::DeserializeOwned;
@@ -793,6 +794,7 @@ commands! {
     VariantSet(VariantChange) = "variant.set", None, "Rename a variant or replace its materials; give only the fields to change.";
     VariantRemove(VariantRef) = "variant.remove", None, "Remove a variant from its set; the parts keep the materials they wear.";
     VariantMove(VariantMove) = "variant.move", None, "Move a variant within its set, or the set among the sets when no variant id is given.";
+    VariantSelect(VariantSelect) = "variant.select", Region, "Choose a set's variant: its parts put on the variant's materials as one step; missing parts and materials are skipped (variant.diff lists them).";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1661,6 +1663,7 @@ impl Command {
             Command::VariantSet(a) => a.apply(tx).map(Applied::at),
             Command::VariantRemove(a) => a.apply_remove(tx).map(Applied::at),
             Command::VariantMove(a) => a.apply(tx).map(Applied::at),
+            Command::VariantSelect(a) => a.apply(tx).map(Applied::at),
         }
     }
 }

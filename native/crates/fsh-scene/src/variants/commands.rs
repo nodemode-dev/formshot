@@ -187,6 +187,24 @@ impl VariantCapture {
     }
 }
 
+/// `variant.select` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantSelect {
+    /// Set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub set: String,
+    /// Variant id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub variant: String,
+}
+
+impl VariantSelect {
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        super::apply_variant(tx, &self.set, &self.variant)
+    }
+}
+
 fn key_value(v: &Value, what: &str) -> Result<Option<MaterialKey>> {
     let raw = match v {
         Value::Null => return Ok(None),

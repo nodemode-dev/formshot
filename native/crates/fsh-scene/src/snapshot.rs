@@ -338,7 +338,7 @@ impl RenderSnapshot {
     }
 }
 
-fn camera(doc: &Document) -> RenderCamera {
+pub(crate) fn camera(doc: &Document) -> RenderCamera {
     let c = doc.active_camera();
     let r = doc.render_settings();
     let aspect = r.aspect();

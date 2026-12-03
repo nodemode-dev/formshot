@@ -1,11 +1,108 @@
 //! Motion blur: how long the shutter stays open while parts and the camera move.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use fsh_core::motion::quat_from_rotation;
-use fsh_core::{Quat, Transform, Vec3};
+use fsh_core::{Aabb, MotionPath, NodeId, Quat, Transform, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::document::Document;
 use crate::error::{range, Result};
-use crate::snapshot::RenderSnapshot;
+use crate::node::NodeKind;
+use crate::snapshot::{camera, flatten, RenderSnapshot};
+
+/// Motion keys per frame when the caller has no reason to pick another count: odd, so the middle key falls on the
+/// shutter's middle, and enough that a part turning a quarter turn while the shutter is open still blurs along an arc.
+pub const DEFAULT_MOTION_STEPS: u32 = 9;
+
+/// World transforms of the visible parts of `doc`, by node, composed exactly as `flatten` composes them.
+fn part_worlds(doc: &Document) -> BTreeMap<NodeId, Transform> {
+    let mut out = BTreeMap::new();
+    let mut stack: Vec<(NodeId, Transform)> = doc.roots().iter().rev().map(|r| (*r, Transform::IDENTITY)).collect();
+    let mut guard = 0usize;
+    while let Some((id, parent)) = stack.pop() {
+        guard += 1;
+        if guard > doc.nodes().len() * 2 + 16 {
+            break;
+        }
+        let Some(node) = doc.node(id) else { continue };
+        if !node.visible {
+            continue;
+        }
+        let local = node.transform.to_transform().unwrap_or(Transform::IDENTITY);
+        let world = parent.compose(&local);
+        if matches!(node.kind, NodeKind::Part { .. }) {
+            out.insert(id, world);
+        }
+        stack.extend(node.children.iter().rev().map(|c| (*c, world)));
+    }
+    out
+}
+
+/// Flattens the scene with motion over a shutter open from time `open` to `close` (seconds, the times `at` takes).
+///
+/// The snapshot is the document at the shutter's middle, `at((open + close) / 2)`. The document is then flattened
+/// at `steps` times evenly spaced from `open` to `close` (at most `MAX_MOTION_KEYS`), and instances are matched
+/// across them by their part node: an instance whose world transform differs at any of those times gets them all
+/// as motion keys, and its bounds (and the scene's) cover its whole motion. Parts that appear or vanish within the
+/// shutter keep the middle snapshot's place, still. The camera's eye and orientation are keyed the same way when
+/// they move; its lens, projection and every other field come from the middle. Lights, the environment, materials
+/// and visibility do not change within a shutter. With `steps` below 2 or a shutter that is not open, this is
+/// `flatten(&at(middle))`.
+///
+/// To render frame time `t` of an animation played at `fps` (the editor's snapshot does this):
+///
+/// ```text
+/// let blur = doc.render_settings().motion_blur;
+/// match blur.interval(t, fps) {
+///     Some((open, close)) => flatten_motion(&|s| evaluate(doc, s), open, close, DEFAULT_MOTION_STEPS),
+///     None => flatten(&evaluate(doc, t)),
+/// }
+/// ```
+pub fn flatten_motion(at: &dyn Fn(f32) -> Document, open: f32, close: f32, steps: u32) -> Arc<RenderSnapshot> {
+    let middle = 0.5 * (open + close);
+    let base = flatten(&at(middle));
+    let steps = (steps as usize).min(MAX_MOTION_KEYS);
+    let open_shutter = open.is_finite() && close.is_finite() && close > open;
+    if steps < 2 || !open_shutter {
+        return base;
+    }
+    let mut worlds = Vec::with_capacity(steps);
+    let mut cams = Vec::with_capacity(steps);
+    for i in 0..steps {
+        let doc = at(open + (close - open) * i as f32 / (steps - 1) as f32);
+        worlds.push(part_worlds(&doc));
+        cams.push(CameraKey::of(&camera(&doc).to_world));
+    }
+    let mut snap = (*base).clone();
+    let mut moved = false;
+    for inst in &mut snap.instances {
+        let Some(keys) = worlds.iter().map(|w| w.get(&inst.node).copied()).collect::<Option<Vec<Transform>>>() else { continue };
+        if keys.iter().all(|k| *k == inst.transform) {
+            continue;
+        }
+        let Some(path) = MotionPath::new(&keys) else { continue };
+        if let Some(mesh) = snap.meshes.get(inst.mesh.index()) {
+            inst.bounds = inst.bounds.union(&path.bounds(&mesh.bounds()));
+        }
+        inst.motion = keys;
+        moved = true;
+    }
+    if moved {
+        snap.bounds = snap.instances.iter().fold(Aabb::EMPTY, |b, i| b.union(&i.bounds));
+    }
+    let still = CameraKey::of(&snap.camera.to_world);
+    if cams.iter().any(|c| *c != still) {
+        snap.camera.motion = CameraMotion::new(&cams);
+        moved = true;
+    }
+    if moved {
+        Arc::new(snap)
+    } else {
+        base
+    }
+}
 
 impl RenderSnapshot {
     /// True when any instance or the camera carries motion keys.

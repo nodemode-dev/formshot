@@ -179,6 +179,14 @@ impl Refusals {
         let mut list = Vec::new();
         program_refusals(s, &mut list);
         media_refusals(s, &mut list);
+        let mut worn = s.instances.iter().filter_map(|i| s.materials.get(i.material.index()).or_else(|| s.materials.get(s.default_material.index())));
+        if let Some(m) = worn.find(|m| m.params.edge_radius > 0.0) {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "rounded_edges",
+                message: format!("material \"{}\" rounds edges, which only the CPU engine renders so far", m.name),
+            });
+        }
         if s.has_motion() {
             list.push(Refusal {
                 kind: RefusalKind::Feature,

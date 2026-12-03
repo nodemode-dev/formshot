@@ -40,7 +40,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "anim.status",
-        description: "The animation's timeline and the time shown: time and frame, start, end, fps, frame count, each track with its target and key times, values and interpolations, and the number of rigs.",
+        description: "The animation's timeline and the time shown: time and frame, start, end, fps, frame count, each track with its target, key times, values and interpolations and the key sitting at the time shown (key_at_time), and the number of rigs.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,
@@ -117,6 +117,8 @@ fn euler_deg(v: &KeyValue) -> Value {
 fn status(st: &State) -> Value {
     let doc = st.editor.document();
     let a = &doc.data().animation;
+    let half = 0.5 / a.rate();
+    let now = st.editor.time();
     let tracks: Vec<Value> = a
         .tracks
         .iter()
@@ -133,6 +135,7 @@ fn status(st: &State) -> Value {
                 "kind": t.target.kind().ok(),
                 "valid": t.target.check(doc.data()).is_ok(),
                 "times": t.keys.iter().map(|k| num(k.time)).collect::<Vec<_>>(),
+                "key_at_time": now.and_then(|n| t.keys.iter().find(|k| (k.time - n).abs() <= half)).map(|k| k.id.clone()),
                 "keys": keys,
             })
         })

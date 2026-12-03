@@ -21,7 +21,7 @@ pub(super) fn product_centre(doc: &Document) -> Option<Vec3> {
 }
 
 /// Centre of the bounds of the visible parts under a node; its world origin when it has none.
-pub(super) fn node_centre(doc: &Document, id: NodeId) -> Option<Vec3> {
+pub(crate) fn node_centre(doc: &Document, id: NodeId) -> Option<Vec3> {
     doc.node(id)?;
     let parts = product_parts(doc, &[id]).ok()?;
     let b = parts_bounds(doc, &parts);

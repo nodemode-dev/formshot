@@ -34,6 +34,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+mod hooks;
+
 /// How much of the render a change invalidates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -712,7 +714,7 @@ commands! {
     AddPrimitive(AddPrimitive) = "scene.add_primitive", Full, "Add a part with a new primitive mesh (plane, cube, sphere or cylinder).";
     AddLight(AddLight) = "scene.add_light", Full, "Add a light node (area rectangle, area disc, point, spot or sun).";
     AddCutaway(AddCutaway) = "scene.add_cutaway", Full, "Add a cutaway volume (plane, box, sphere or cylinder) that clips parts.";
-    Remove(NodeList) = "scene.remove", Full, "Remove nodes with everything under them.";
+    Remove(NodeList) = "scene.remove", Full, "Remove nodes with everything under them; cutaways, variants, model sets, shots, rigs, tracks, measurements and configurator actions stop naming them in the same undo step.";
     Rename(Rename) = "scene.rename", None, "Rename a node.";
     SetTransform(SetTransform) = "scene.set_transform", Full, "Set a node's local translation, rotation and scale.";
     SetVisible(SetVisible) = "scene.set_visible", Full, "Show or hide nodes; hidden groups hide their children and hidden lights are off.";
@@ -727,7 +729,7 @@ commands! {
     CutawaySetEnabled(CutawaySetEnabled) = "cutaway.set_enabled", Full, "Turn cutaways on or off.";
     CutawaySetTargets(CutawaySetTargets) = "cutaway.set_targets", Full, "Set, add to, remove from or clear the nodes cutaways cut (an empty list cuts every part); a group stands for its descendants.";
     Reparent(Reparent) = "scene.reparent", Full, "Move nodes under another parent (or to the root), keeping their world placement by default.";
-    Duplicate(Duplicate) = "scene.duplicate", Full, "Copy nodes with their children; copies share meshes and materials.";
+    Duplicate(Duplicate) = "scene.duplicate", Full, "Copy nodes with their children; copies share meshes and materials, and cutaways, variants, model sets, shots and configurator actions treat each copy as its original.";
     Import(Import) = "scene.import", Full, "Add imported meshes, materials, textures and nodes as one step.";
     MeshAdd(MeshAdd) = "mesh.add", None, "Add a mesh to the shared mesh store.";
     MeshRemove(MeshRef) = "mesh.remove", None, "Remove a mesh no part uses.";
@@ -743,7 +745,7 @@ commands! {
     MaterialLabelMove(MaterialLabelMove) = "material.label_move", Region, "Move a label within its material's list; later labels print over earlier ones.";
     MaterialAssign(MaterialAssign) = "material.assign", Region, "Assign a material to every part in the given nodes' subtrees.";
     MaterialRename(MaterialRename) = "material.rename", None, "Rename a material.";
-    MaterialRemove(MaterialRef) = "material.remove", Region, "Remove a material; parts wearing it fall back to the default material.";
+    MaterialRemove(MaterialRef) = "material.remove", Region, "Remove a material; parts wearing it fall back to the default material. Refused while a variant or a configurator choice puts it on parts.";
     TextureAdd(TextureAdd) = "texture.add", None, "Add a texture reference, optionally attaching it to a material.";
     TextureRemove(TextureRefArgs) = "texture.remove", Region, "Remove a texture reference and detach it from materials.";
     CameraAdd(CameraAdd) = "camera.add", Full, "Add a saved camera, optionally making it active.";
@@ -1288,6 +1290,8 @@ impl Command {
                         editable(tx.doc, p)?;
                     }
                 }
+                let gone = hooks::subtrees(tx.doc, &tops);
+                hooks::forget_nodes(tx, &gone)?;
                 for t in tops {
                     let sub = tx.doc.subtree(t);
                     tx.detach(t)?;
@@ -1541,6 +1545,9 @@ impl Command {
                 if tx.doc.material(a.key).is_none() {
                     return Err(SceneError::UnknownMaterial(a.key));
                 }
+                if let Some(user) = hooks::material_user(tx.doc, a.key) {
+                    return Err(SceneError::value("key", format!("material {} is still used by {user}; take it out there first", a.key)));
+                }
                 for p in tx.doc.parts_using_material(a.key) {
                     if let NodeKind::Part { material, .. } = &mut tx.node_mut(p)?.kind {
                         *material = None;
@@ -1587,6 +1594,7 @@ impl Command {
                 } else if *active >= at {
                     *active += 1;
                 }
+                hooks::renumber_cameras(tx, |c| Some(if c >= at { c + 1 } else { c }));
                 Ok(Applied { level: if a.activate { ChangeLevel::Full } else { ChangeLevel::None }, created: vec![at as u64] })
             }
             Command::CameraSet(a) => {
@@ -1620,6 +1628,12 @@ impl Command {
                 if *active > a.index || *active >= cams.len() {
                     *active = active.saturating_sub(1);
                 }
+                let gone = a.index;
+                hooks::renumber_cameras(tx, |c| match c.cmp(&gone) {
+                    std::cmp::Ordering::Less => Some(c),
+                    std::cmp::Ordering::Equal => None,
+                    std::cmp::Ordering::Greater => Some(c - 1),
+                });
                 Ok(Applied::at(if was_active { ChangeLevel::Full } else { ChangeLevel::None }))
             }
             Command::CameraDuplicate(a) => {
@@ -1637,6 +1651,7 @@ impl Command {
                 } else if *active >= at {
                     *active += 1;
                 }
+                hooks::renumber_cameras(tx, |c| Some(if c >= at { c + 1 } else { c }));
                 Ok(Applied { level: if a.activate { ChangeLevel::Full } else { ChangeLevel::None }, created: vec![at as u64] })
             }
             Command::CameraRename(a) => {
@@ -1797,6 +1812,7 @@ fn apply_duplicate(tx: &mut Tx, a: &Duplicate) -> Result<Applied> {
     let tops = top_level(tx.doc, &a.ids)?;
     let mut next = a.new_ids.iter();
     let mut created = Vec::new();
+    let mut copies = BTreeMap::new();
     for top in tops {
         let parent = tx.doc.get_node(top)?.parent;
         if let Some(p) = parent {
@@ -1823,7 +1839,9 @@ fn apply_duplicate(tx: &mut Tx, a: &Duplicate) -> Result<Applied> {
         let pos = tx.doc.children_of(parent).iter().position(|c| *c == top).map(|i| i + 1);
         tx.attach(new_top, parent, pos)?;
         created.push(new_top.raw());
+        copies.extend(map);
     }
+    hooks::copy_references(tx, &copies)?;
     Ok(Applied { level: ChangeLevel::Full, created })
 }
 

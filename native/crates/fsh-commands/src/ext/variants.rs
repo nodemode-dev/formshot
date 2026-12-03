@@ -4,7 +4,7 @@ use super::ExtCommand;
 use crate::engine::{Engine, State};
 use crate::error::Result;
 use fsh_core::{MaterialKey, NodeId};
-use fsh_scene::variants::{covered_parts, part_skip, variant_matches, Variant, VariantSet};
+use fsh_scene::variants::{covered_parts, model_set_matches, part_skip, variant_matches, Variant, VariantSet};
 use fsh_scene::{ChangeLevel, Document, Material};
 use serde_json::{json, Value};
 
@@ -19,13 +19,53 @@ pub(super) static COMMANDS: &[ExtCommand] = &[ExtCommand {
     mutates: false,
     read_only: true,
     schema: no_args,
+}, ExtCommand {
+    name: "model_set.list",
+    description: "Model sets in order: id, name, active, whether the scene shows exactly its nodes now, and its nodes with name, kind, visibility and any that no longer exist.",
+    level: ChangeLevel::None,
+    mutates: false,
+    read_only: true,
+    schema: no_args,
 }];
 
 pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, _args: &Value) -> Option<Result<Value>> {
     Some(match name {
         "variant.list" => Ok(variant_list(st.editor.document())),
+        "model_set.list" => Ok(model_set_list(st.editor.document())),
         _ => return None,
     })
+}
+
+fn model_set_list(doc: &Document) -> Value {
+    let vs = &doc.data().variants;
+    let sets: Vec<Value> = vs
+        .model_sets
+        .iter()
+        .map(|m| {
+            let nodes: Vec<Value> = m
+                .nodes
+                .iter()
+                .map(|id| {
+                    let n = doc.node(*id);
+                    json!({
+                        "id": id_str(id.raw()),
+                        "name": n.map(|n| n.name.clone()),
+                        "kind": n.map(|n| n.kind.name()),
+                        "visible": n.map(|n| n.visible),
+                        "missing": n.is_none(),
+                    })
+                })
+                .collect();
+            json!({
+                "id": m.id,
+                "name": m.name,
+                "active": vs.active_model_set.as_deref() == Some(m.id.as_str()),
+                "applied": model_set_matches(doc, &m.id),
+                "nodes": nodes,
+            })
+        })
+        .collect();
+    json!({"model_sets": sets, "active": vs.active_model_set})
 }
 
 fn id_str(raw: u64) -> Value {

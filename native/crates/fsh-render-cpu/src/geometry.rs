@@ -213,9 +213,12 @@ impl Geometry {
         Ok(Self { scene, meshes, instances, moving })
     }
 
-    /// True when `snap` has the same meshes and instance layout, so only materials may differ.
+    /// True when `snap` has the same meshes and instance layout, so only materials may differ. Never for a scene
+    /// with moving parts: a material edit there resets the whole film, because a moving part's streak reaches
+    /// beyond the pixels its first hit at the shutter's middle covers.
     pub(crate) fn same_layout(&self, snap: &RenderSnapshot) -> bool {
-        self.meshes.len() == snap.meshes.len()
+        !self.moving
+            && self.meshes.len() == snap.meshes.len()
             && self.meshes.iter().zip(&snap.meshes).all(|(c, m)| Arc::ptr_eq(&c.mesh, m))
             && self.instances.len() == snap.instances.len()
             && self

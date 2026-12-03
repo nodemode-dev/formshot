@@ -1,6 +1,6 @@
 import './render.css';
 import type { ModuleContext } from '../../shell/app-shell';
-import { el, inTauri, setAttr, setClass, setDisabled, setText, setTitle } from '../../shell/dom';
+import { el, inTauri, q, setAttr, setClass, setDisabled, setStyleVar, setText, setTitle } from '../../shell/dom';
 import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import { mountDenoise } from './denoise';
@@ -123,6 +123,24 @@ export function mount(ctx: ModuleContext): void {
   win.onOpen((open) => { store.setActive(open); jobs.setVisible(open && win.tab === 'queue'); registry.refreshState(); });
   win.onTab((tab) => { jobs.setVisible(win.isOpen && tab === 'queue'); registry.refreshState(); });
   ctx.onReady(() => store.schedule(0));
+
+  registry.registerPanel({
+    id: 'render-queue', slot: 'status', order: 60,
+    mount: (host) => {
+      const seg = el(`<button type="button" class="fsh-render-seg-status" data-cmd="${QUEUE}" title="Render Queue" aria-label="Render Queue">${icon('render', 14)}<span class="fsh-render-seg-text fsh-tabular" data-no-i18n></span><span class="fsh-render-seg-bar"><span class="fsh-render-seg-fill"></span></span></button>`);
+      host.appendChild(seg);
+      const paint = (): void => {
+        const list = jobs.list.jobs;
+        const active = list.filter(isActive);
+        const run = list.find((j) => j.state === 'running' || j.state === 'writing');
+        setClass(seg, 'is-on', active.length > 0);
+        setText(q(seg, '.fsh-render-seg-text'), active.length ? `${run ? Math.round(run.progress * 100) : 0}% · ${active.length}` : '');
+        setStyleVar(seg, '--fsh-render-p', String(run ? run.progress : 0));
+      };
+      paint();
+      return jobs.onChange(paint);
+    },
+  });
 
   registry.registerCommands([
     {

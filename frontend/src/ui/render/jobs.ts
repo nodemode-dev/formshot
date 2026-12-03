@@ -120,7 +120,7 @@ class JobsStore {
 
   private next(): void {
     if (this.busy) this.poll(this.visible ? 400 : 1200);
-    else if (this.visible) this.poll(2500);
+    else this.poll(this.visible ? 2500 : 5000);
   }
 
   async read(): Promise<void> {

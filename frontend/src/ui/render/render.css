@@ -148,5 +148,12 @@
 .fsh-render-job-actions { display: flex; gap: 0; }
 .fsh-render-job-actions .fsh-icon-btn { width: var(--ctl-sm); height: var(--ctl-sm); }
 
+.fsh-render-seg-status { display: inline-grid; grid-template-columns: 14px 9ch 40px; align-items: center; gap: var(--space-1); height: 100%; padding: 0 var(--space-2); border: 0; background: transparent; color: var(--text-muted); font-size: var(--fs-11); cursor: pointer; visibility: hidden; }
+.fsh-render-seg-status.is-on { visibility: visible; }
+.fsh-render-seg-status:hover { color: var(--text-primary); }
+.fsh-render-seg-text { text-align: right; }
+.fsh-render-seg-bar { position: relative; height: 4px; overflow: hidden; border-radius: var(--radius-pill); background: var(--line-2); }
+.fsh-render-seg-fill { position: absolute; inset: 0; background: var(--accent-color); transform: scaleX(var(--fsh-render-p, 0)); transform-origin: left center; transition: transform var(--dur) linear; }
+
 .fsh-render-preview.is-error { color: var(--danger-text); font-family: var(--font-ui); }
 .fsh-render-name[aria-invalid="true"] { border-color: var(--danger); }

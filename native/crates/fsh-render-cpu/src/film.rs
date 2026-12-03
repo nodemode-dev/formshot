@@ -790,10 +790,15 @@ pub fn develop_pass(buf: &PassBuffer, style: &ImageStyle) -> Image {
         return develop(&rad, &vec![1.0; n], w, h, style, false);
     }
     let px = |i: usize| &buf.data[i * c..(i + 1) * c];
-    let max_of = |k: usize| (0..n).map(|i| px(i)[k].abs()).fold(0.0f32, f32::max).max(1.0e-6);
+    let near_max = |ks: &[usize]| {
+        let mut v: Vec<f32> = (0..n).flat_map(|i| ks.iter().map(move |k| px(i)[*k].abs())).filter(|x| *x > 0.0 && x.is_finite()).collect();
+        v.sort_by(f32::total_cmp);
+        v.get(v.len().saturating_sub(1) * 9 / 10).copied().unwrap_or(1.0).max(1.0e-6)
+    };
     let scale = match buf.kind {
-        PassKind::Depth | PassKind::SampleCount => max_of(0),
-        PassKind::Position => (0..3).map(max_of).fold(0.0f32, f32::max),
+        PassKind::Depth => near_max(&[0]),
+        PassKind::Position => near_max(&[0, 1, 2]),
+        PassKind::SampleCount => (0..n).map(|i| px(i)[0]).fold(0.0f32, f32::max).max(1.0e-6),
         _ => 1.0,
     };
     let mut linear = Vec::with_capacity(n * 4);

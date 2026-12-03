@@ -792,25 +792,10 @@ pub(crate) fn full_value<T: Serialize>(v: &T) -> Result<Value> {
 }
 
 fn camera_value(c: &Camera) -> Result<Value> {
-    let mut v = full_value(c)?;
-    let lens = serde_json::json!({
-        "shift_x": c.shift_x,
-        "shift_y": c.shift_y,
-        "fisheye_mapping": c.fisheye_mapping,
-        "fisheye_fov_deg": c.fisheye_fov_deg,
-        "fisheye_crop": c.fisheye_crop,
-        "aperture_shape": c.aperture_shape,
-        "aperture_blades": c.aperture_blades,
-        "aperture_rotation_deg": c.aperture_rotation_deg,
-        "anamorphic_squeeze": c.anamorphic_squeeze,
-        "keep_focus": c.keep_focus,
-    });
-    if let (Value::Object(m), Value::Object(l)) = (&mut v, lens) {
-        for (k, x) in l {
-            m.entry(k).or_insert(x);
-        }
+    match c.to_full_json() {
+        Value::Null => full_value(c),
+        v => Ok(v),
     }
-    Ok(v)
 }
 
 pub(crate) fn unresolved() -> SceneError {

@@ -75,7 +75,8 @@ pub fn denoise_with(input: &DenoiseInput, film: &FilmStats, options: &DenoiseOpt
     }
     let params = Params::of(options.quality, input.width, input.height);
     let shaped = DenoiseInput { colour: &raw, ..*input };
-    let p = prepare::planes(&shaped, film, input.guides_noisy, parallel);
+    let film = FilmStats { depth: film.depth.filter(|_| params.use_depth), ..*film };
+    let p = prepare::planes(&shaped, &film, input.guides_noisy, parallel);
     let mut light = prepare::demodulate(&raw, &p);
     prepare::clamp_fireflies(&mut light, &p, &params, parallel);
     let var = variance::initial(&light, film.variance, &p, &params, parallel);

@@ -70,6 +70,8 @@ pub(crate) struct Params {
     pub refine_lo: f32,
     /// See `refine_lo`.
     pub refine_hi: f32,
+    /// The film's depth guide is used when given.
+    pub use_depth: bool,
 }
 
 impl Params {
@@ -78,8 +80,30 @@ impl Params {
     pub(crate) fn of(q: Quality, width: u32, height: u32) -> Self {
         let wide_picture = width.min(height) >= HIGH_FIFTH_LEVEL_SIDE;
         match q {
-            Quality::Fast => Params { wide: false, levels: 3, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 1, firefly: 0.0, refine_lo: 0.0, refine_hi: 0.0 },
-            Quality::Balanced => Params { wide: true, levels: 4, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 2, firefly: 2.0, refine_lo: 2.0, refine_hi: 4.0 },
+            Quality::Fast => Params {
+                wide: false,
+                levels: 3,
+                sigma_l: 4.0,
+                sigma_a: 0.5,
+                sigma_z: 2.0,
+                var_radius: 1,
+                firefly: 0.0,
+                refine_lo: 0.0,
+                refine_hi: 0.0,
+                use_depth: false,
+            },
+            Quality::Balanced => Params {
+                wide: true,
+                levels: 4,
+                sigma_l: 4.0,
+                sigma_a: 0.5,
+                sigma_z: 2.0,
+                var_radius: 2,
+                firefly: 2.0,
+                refine_lo: 2.0,
+                refine_hi: 4.0,
+                use_depth: true,
+            },
             Quality::High => Params {
                 wide: true,
                 levels: if wide_picture { 5 } else { 4 },
@@ -90,6 +114,7 @@ impl Params {
                 firefly: 2.0,
                 refine_lo: 2.0,
                 refine_hi: 4.0,
+                use_depth: true,
             },
         }
     }

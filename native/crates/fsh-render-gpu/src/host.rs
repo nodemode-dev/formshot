@@ -86,6 +86,9 @@ pub struct HostScene {
     pub lighting_offset: u32,
     /// The transport block after the lighting block (motion keys), absent when nothing moves.
     pub transport: crate::transport::TransportBlock,
+    /// The geometry block (cutaways and rounded edges) after the transport block, offset `NONE` when the scene has
+    /// neither.
+    pub geo: crate::geo::GeoBlock,
     /// Sobol direction numbers.
     pub sobol: Sobol,
     /// The frame uniform.
@@ -408,6 +411,7 @@ impl HostScene {
             ies: previous.map(|p| p.ies.clone()).unwrap_or_default(),
             lighting_offset: NONE,
             transport: crate::transport::TransportBlock::default(),
+            geo: previous.map(|p| p.geo.clone()).unwrap_or_default(),
             sobol: sobol_table(),
             frame: Frame::default(),
         };
@@ -429,6 +433,7 @@ impl HostScene {
         let sources = lamp_sources(snap, self.lights.records.len());
         self.lighting_offset = crate::lighting::append(snap, &sources, &self.instance_ids, &self.ies, &mut self.tables);
         self.transport = crate::transport::append(snap, &self.instance_ids, &snap.camera.motion, &self.lights.records, &mut self.tables);
+        self.geo.append(snap, &self.accel, &self.instance_ids, self.materials.len(), &mut self.tables);
     }
 
     /// Replaces the IES tables (`RenderLighting::ies` order) and rebuilds the light table and the lighting block.
@@ -615,6 +620,7 @@ impl HostScene {
         f.textures = self.texture_dir;
         f.lighting = self.lighting_offset;
         f.transport = self.transport.offset;
+        f.geometry = self.geo.offset;
         BsdfTables::set_frame(self.bsdf_offsets, f);
     }
 }

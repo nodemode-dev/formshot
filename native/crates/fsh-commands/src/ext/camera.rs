@@ -3,7 +3,7 @@
 use super::ExtCommand;
 use crate::engine::{Engine, State};
 use crate::error::{EngineError, Result};
-use crate::util::{get_f32, num};
+use crate::util::{get_f32, get_u32, num};
 use crate::view;
 use fsh_core::{DocKey, NodeId, Vec3};
 use fsh_scene::ChangeLevel;
@@ -16,20 +16,108 @@ fn pick_focus_args() -> Value {
     }, "required": ["x", "y"], "additionalProperties": false})
 }
 
-pub(super) static COMMANDS: &[ExtCommand] = &[ExtCommand {
-    name: "camera.pick_focus",
-    description: "Focus the active camera on the part under an image point (fractions 0..1 of the rendered image): traces the pinhole ray the viewport picks with and sets focus_distance to the hit's depth along the view axis, as one undo step. Answers the distance and the part, or ok false with a reason when nothing is there.",
-    level: ChangeLevel::Full,
-    mutates: true,
-    read_only: false,
-    schema: pick_focus_args,
-}];
+fn get_args() -> Value {
+    json!({"type": "object", "properties": {
+        "index": {"type": "integer", "minimum": 0, "description": "Camera index; the active camera when absent"}
+    }, "additionalProperties": false})
+}
+
+fn no_args() -> Value {
+    json!({"type": "object", "properties": {}, "additionalProperties": false})
+}
+
+pub(super) static COMMANDS: &[ExtCommand] = &[
+    ExtCommand {
+        name: "camera.pick_focus",
+        description: "Focus the active camera on the part under an image point (fractions 0..1 of the rendered image): traces the pinhole ray the viewport picks with and sets focus_distance to the hit's depth along the view axis, as one undo step. Answers the distance and the part, or ok false with a reason when nothing is there.",
+        level: ChangeLevel::Full,
+        mutates: true,
+        read_only: false,
+        schema: pick_focus_args,
+    },
+    ExtCommand {
+        name: "camera.get",
+        description: "One saved camera with every lens field (defaults included) and what follows from them at the document's aspect: whether the projection has a lens, whether depth of field is active, the aperture radius, the focus distance in force and the angles the picture covers.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: get_args,
+    },
+    ExtCommand {
+        name: "camera.lens_kinds",
+        description: "The projections a camera can use with the settings each one reads and whether depth of field applies, the fisheye mappings and crops, the aperture shapes and the ranges of every lens field.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: no_args,
+    },
+];
 
 pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     match name {
         "camera.pick_focus" => Some(pick_focus(engine, st, args)),
+        "camera.get" => Some(get(st, args)),
+        "camera.lens_kinds" => Some(Ok(lens_kinds())),
         _ => None,
     }
+}
+
+fn get(st: &State, args: &Value) -> Result<Value> {
+    let doc = st.editor.document();
+    let index = match get_u32(args, "index")? {
+        Some(i) => i as usize,
+        None => doc.active_camera_index(),
+    };
+    let cam = doc
+        .cameras()
+        .get(index)
+        .ok_or_else(|| EngineError::Scene { code: "unknown_camera", message: format!("no camera at index {index}") })?;
+    let aspect = doc.render_settings().aspect();
+    let coverage = cam.coverage(aspect).map(|(h, v)| json!([num(h.to_degrees()), num(v.to_degrees())]));
+    Ok(json!({
+        "index": index,
+        "active": index == doc.active_camera_index(),
+        "camera": cam.to_full_json(),
+        "lens": cam.projection.has_lens(),
+        "depth_of_field_active": cam.aperture_radius() > 0.0,
+        "aperture_radius_m": num(cam.aperture_radius()),
+        "focus_distance_m": num(cam.focus()),
+        "aspect": num(aspect),
+        "coverage_deg": coverage.unwrap_or(Value::Null),
+    }))
+}
+
+fn lens_kinds() -> Value {
+    let shared = ["position", "target", "up"];
+    let lens = ["focal_length_mm", "sensor_width_mm", "depth_of_field", "f_number", "focus_distance", "keep_focus", "aperture_shape", "aperture_blades", "aperture_rotation_deg", "anamorphic_squeeze"];
+    let with = |extra: &[&'static str]| -> Vec<&'static str> { shared.iter().chain(extra.iter()).copied().collect() };
+    let persp = with(&lens);
+    let shifted: Vec<&str> = persp.iter().copied().chain(["shift_x", "shift_y"]).collect();
+    json!({
+        "projections": [
+            {"id": "perspective", "lens": true, "settings": persp},
+            {"id": "shifted_perspective", "lens": true, "settings": shifted},
+            {"id": "orthographic", "lens": false, "settings": with(&["ortho_height"])},
+            {"id": "fisheye", "lens": false, "settings": with(&["fisheye_mapping", "fisheye_fov_deg", "fisheye_crop"])},
+            {"id": "equirectangular", "lens": false, "settings": with(&[])},
+            {"id": "cylindrical", "lens": false, "settings": with(&["focal_length_mm", "sensor_width_mm"])}
+        ],
+        "depth_of_field": "a thin lens on perspective and shifted_perspective only; the other projections are pinholes and keep their lens fields for when the projection changes back",
+        "fisheye_mappings": ["equidistant", "equisolid"],
+        "fisheye_crops": ["circular", "full_frame"],
+        "aperture_shapes": ["round", "bladed"],
+        "ranges": {
+            "focal_length_mm": [1.0, 5000.0],
+            "sensor_width_mm": [1.0, 200.0],
+            "f_number": [0.5, 128.0],
+            "shift_x": [-2.0, 2.0],
+            "shift_y": [-2.0, 2.0],
+            "fisheye_fov_deg": [1.0, 360.0],
+            "aperture_blades": [3, 16],
+            "aperture_rotation_deg": [-360.0, 360.0],
+            "anamorphic_squeeze": [0.25, 4.0]
+        }
+    })
 }
 
 fn unit(args: &Value, k: &str) -> Result<f32> {

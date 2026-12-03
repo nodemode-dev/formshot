@@ -90,7 +90,7 @@ impl SizeEstimate {
             triangles: tris * std::mem::size_of::<Triangle>() as u64,
             vertices: verts * std::mem::size_of::<Vertex>() as u64,
             instances: n_inst * std::mem::size_of::<Instance>() as u64,
-            materials: (s.materials.len() as u64 + 1) * std::mem::size_of::<Material>() as u64,
+            materials: (s.materials.len() as u64 + 2) * std::mem::size_of::<Material>() as u64,
             lights: (s.lights.len() as u64 + 1) * std::mem::size_of::<Light>() as u64,
             accum: row * s.render.height as u64,
             accum_row: row,

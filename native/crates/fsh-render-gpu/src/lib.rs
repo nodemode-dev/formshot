@@ -11,6 +11,7 @@ mod host;
 #[cfg(not(target_arch = "wasm32"))]
 mod hwaccel;
 pub mod layout;
+pub mod lighting;
 mod lights;
 mod pipeline;
 mod refusals;

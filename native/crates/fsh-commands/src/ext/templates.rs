@@ -1,5 +1,7 @@
 //! Material templates: rules that put library materials on imported parts by name (0.9.0).
 
+mod model;
+
 use super::ExtCommand;
 use crate::engine::{Engine, State};
 use crate::error::Result;

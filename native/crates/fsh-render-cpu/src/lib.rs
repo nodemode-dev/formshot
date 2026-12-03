@@ -12,6 +12,7 @@ mod geometry;
 mod hosek;
 mod hosek_data;
 mod integrator;
+pub mod lamp_extras;
 mod lights;
 mod renderer;
 mod sky;

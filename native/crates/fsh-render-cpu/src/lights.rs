@@ -5,6 +5,7 @@ use fsh_scene::{RenderLight, RenderLightShape};
 
 use crate::emissive::EmissiveSet;
 use crate::hosek::sun_limb;
+use crate::lamp_extras::{ies_mean, LampExtras, LampTables};
 use crate::spec::{lamp_flags, LampKind, LampRecord, LightTable, ENV_SHARE_MAX, ENV_SHARE_MIN};
 
 #[derive(Clone, Copy, Debug)]
@@ -28,6 +29,7 @@ pub(crate) struct Lamp {
     pub lights_surfaces: bool,
     pub shadows: bool,
     pub two_sided: bool,
+    pub extras: LampExtras,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -83,6 +85,7 @@ impl Lamp {
             lights_surfaces: l.diffuse || l.specular,
             shadows: l.shadows,
             two_sided: l.two_sided,
+            extras: LampExtras::of(l),
         })
     }
 
@@ -105,6 +108,7 @@ impl Lamp {
             lights_surfaces: l.diffuse || l.specular,
             shadows: l.shadows,
             two_sided: false,
+            extras: LampExtras::default(),
         }
     }
 
@@ -121,6 +125,7 @@ impl Lamp {
             lights_surfaces: true,
             shadows: true,
             two_sided: false,
+            extras: LampExtras::default(),
         }
     }
 
@@ -152,7 +157,23 @@ impl Lamp {
     }
 
     /// Irradiance this lamp would give a surface at `centre`, `radius` from the scene centre, used for selection.
-    pub(crate) fn importance(&self, centre: Vec3, radius: f32) -> f32 {
+    pub(crate) fn importance(&self, centre: Vec3, radius: f32, tables: &LampTables) -> f32 {
+        self.plain_importance(centre, radius) * self.flux_weight(tables)
+    }
+
+    /// Flux of the shaped lamp over the flux of the plain lamp of the same emission (exactly 1 when unshaped).
+    fn flux_weight(&self, tables: &LampTables) -> f32 {
+        match self.shape {
+            Shape::Rect { .. } => self.extras.area_weight(true),
+            Shape::Disc { .. } => self.extras.area_weight(false),
+            Shape::Point { .. } | Shape::Sphere { .. } | Shape::Spot { .. } => {
+                self.extras.ies.map_or(1.0, |r| ies_mean(&r, tables.table(r.profile)))
+            }
+            _ => 1.0,
+        }
+    }
+
+    fn plain_importance(&self, centre: Vec3, radius: f32) -> f32 {
         let r2 = (radius * radius).max(1.0e-4);
         let lum = self.emission.luminance().max(0.0);
         let d2 = |p: Vec3| (p - centre).length_squared().max(r2);
@@ -358,6 +379,7 @@ pub(crate) struct LightSet {
     cdf: Vec<f32>,
     probs: Vec<f32>,
     env_prob: f32,
+    tables: LampTables,
 }
 
 fn rescale(u: f32, lo: f32, width: f32) -> f32 {
@@ -371,10 +393,10 @@ fn rescale(u: f32, lo: f32, width: f32) -> f32 {
 const ONE_MINUS_EPSILON: f32 = 1.0 - f32::EPSILON / 2.0;
 
 impl LightSet {
-    pub(crate) fn new(lamps: Vec<Lamp>, emissive: EmissiveSet, env_power: Option<f32>, centre: Vec3, radius: f32) -> Self {
+    pub(crate) fn new(lamps: Vec<Lamp>, emissive: EmissiveSet, env_power: Option<f32>, centre: Vec3, radius: f32, tables: LampTables) -> Self {
         let mut w: Vec<f32> = lamps
             .iter()
-            .map(|l| if l.lights_surfaces { l.importance(centre, radius).max(0.0) } else { 0.0 })
+            .map(|l| if l.lights_surfaces { l.importance(centre, radius, &tables).max(0.0) } else { 0.0 })
             .map(|x| if x.is_finite() { x } else { 0.0 })
             .collect();
         w.push(if emissive.is_empty() { 0.0 } else { emissive.importance.max(0.0) });
@@ -396,11 +418,45 @@ impl LightSet {
             acc += *x;
             cdf.push(acc);
         }
-        Self { lamps, emissive, cdf, probs: w, env_prob }
+        Self { lamps, emissive, cdf, probs: w, env_prob, tables }
     }
 
     pub(crate) fn env_prob(&self) -> f32 {
         self.env_prob
+    }
+
+    /// `D * scale` of lamp `i`'s IES profile toward the point `p` it lights, 1 without a profile.
+    fn ies_toward(&self, i: usize, p: Vec3) -> f32 {
+        let lamp = &self.lamps[i];
+        let origin = match lamp.shape {
+            Shape::Point { position } | Shape::Spot { position, .. } => position,
+            Shape::Sphere { centre, .. } => centre,
+            _ => return 1.0,
+        };
+        match &lamp.extras.ies {
+            Some(r) => self.tables.ies_factor(r, (p - origin).normalize_or(Vec3::ZERO)),
+            None => 1.0,
+        }
+    }
+
+    /// `Lamp::sample` of lamp `i` with its IES profile applied.
+    pub(crate) fn sample_lamp(&self, i: usize, p: Vec3, u: Vec2) -> Option<LampSample> {
+        let ls = self.lamps[i].sample(p, u)?;
+        if self.lamps[i].extras.ies.is_none() {
+            return Some(ls);
+        }
+        let f = self.ies_toward(i, p);
+        (f > 0.0).then(|| LampSample { radiance: ls.radiance * f, ..ls })
+    }
+
+    /// `Lamp::intersect` of lamp `i` with its IES profile applied toward the ray's origin.
+    pub(crate) fn intersect_lamp(&self, i: usize, ray: &Ray, tmax: f32) -> Option<(f32, Rgb, f32)> {
+        let (t, le, pdf) = self.lamps[i].intersect(ray, tmax)?;
+        if self.lamps[i].extras.ies.is_none() {
+            return Some((t, le, pdf));
+        }
+        let f = self.ies_toward(i, ray.origin);
+        (f > 0.0).then(|| (t, le * f, pdf))
     }
 
     pub(crate) fn lamp_prob(&self, i: usize) -> f32 {

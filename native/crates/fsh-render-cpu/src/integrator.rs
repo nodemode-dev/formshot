@@ -163,7 +163,7 @@ impl Ctx<'_> {
             }),
             LightChoice::Lamp(i) => {
                 let lamp = &self.lights.lamps[i];
-                lamp.sample(p, u).map(|ls| LightSample {
+                self.lights.sample_lamp(i, p, u).map(|ls| LightSample {
                     wi: ls.wi,
                     radiance: ls.radiance,
                     pdf: ls.pdf,
@@ -308,7 +308,7 @@ impl Ctx<'_> {
                 if !visible {
                     continue;
                 }
-                if let Some((_, le, pdf_solid)) = lamp.intersect(&ray, t_near) {
+                if let Some((_, le, pdf_solid)) = self.lights.intersect_lamp(i, &ray, t_near) {
                     let w = if prev_delta { 1.0 } else { power_heuristic(1.0, prev_pdf, 1.0, self.lights.lamp_prob(i) * pdf_solid) };
                     self.add(&mut l, t * le * w, arrive_direct, rr_scale);
                 }

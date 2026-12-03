@@ -16,7 +16,9 @@ use crate::film::{instance_rect, AdaptiveSettings, Framebuffer, PixelMean, Pixel
 use crate::geometry::Geometry;
 use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
 use crate::emissive::EmissiveSet;
+use crate::lamp_extras::LampTables;
 use crate::lights::{Lamp, LightSet};
+use fsh_scene::lighting::IesTable;
 use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV_TABLE_SIZE};
 use crate::sky::{studio_radiance, SkyModel};
 
@@ -119,6 +121,7 @@ pub struct Renderer {
     env: EnvMap,
     env_image: Option<EnvImage>,
     textures: TextureSet,
+    ies: Vec<Arc<IesTable>>,
     sun: Option<Lamp>,
     camera: CameraModel,
     style: ImageStyle,
@@ -192,7 +195,7 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
     }
 }
 
-fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>) -> LightSet {
+fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>, ies: &[Arc<IesTable>]) -> LightSet {
     let mut lamps: Vec<Lamp> = snap.lights.iter().filter_map(Lamp::from_render).collect();
     if let Some(s) = sun {
         lamps.push(s);
@@ -204,7 +207,7 @@ fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &Env
     };
     let env_power = (!env.is_black()).then(|| env.power());
     let tris = if emissive { EmissiveSet::build(geo, centre, radius) } else { EmissiveSet::default() };
-    LightSet::new(lamps, tris, env_power, centre, radius)
+    LightSet::new(lamps, tris, env_power, centre, radius, LampTables::new(ies.to_vec(), snap.lighting.links.clone()))
 }
 
 impl Renderer {
@@ -233,7 +236,7 @@ impl Renderer {
             Ok((g, env, sun))
         })?;
         let settings = IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() };
-        let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun);
+        let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun, &[]);
         Ok(Self {
             camera: CameraModel::new(&snapshot.camera, width, height),
             style: snapshot.image,
@@ -244,6 +247,7 @@ impl Renderer {
             env,
             env_image: None,
             textures: TextureSet::default(),
+            ies: Vec::new(),
             sun,
             settings,
             adaptive: AdaptiveSettings::default(),
@@ -262,7 +266,7 @@ impl Renderer {
     pub fn set_snapshot(&mut self, snapshot: Arc<RenderSnapshot>) -> Result<()> {
         let geometry = self.exec.run(|par| Geometry::build(&snapshot, Some(&self.geometry), par))?;
         let (env, sun) = self.exec.run(|par| build_environment(&snapshot, self.env_image.as_ref(), par));
-        self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun);
+        self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun, &self.ies);
         self.env = env;
         self.sun = sun;
         self.geometry = geometry;
@@ -285,7 +289,7 @@ impl Renderer {
     pub fn set_environment_image(&mut self, image: Option<EnvImage>) {
         self.env_image = image;
         let (env, sun) = self.exec.run(|par| build_environment(&self.snapshot, self.env_image.as_ref(), par));
-        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &env, sun);
+        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &env, sun, &self.ies);
         self.env = env;
         self.sun = sun;
         self.reset();
@@ -305,7 +309,15 @@ impl Renderer {
     }
 
     fn rebuild_lights(&mut self) {
-        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &self.env, self.sun);
+        self.lights = build_lights(&self.snapshot, &self.geometry, self.settings.emissive_lights, &self.env, self.sun, &self.ies);
+    }
+
+    /// Supplies the IES tables of the snapshot's lamps in `RenderLighting::ies` order (a missing one stands as
+    /// `IesTable::uniform()`); rebuilds the light table and resets accumulation.
+    pub fn set_ies(&mut self, tables: Vec<Arc<IesTable>>) {
+        self.ies = tables;
+        self.rebuild_lights();
+        self.reset();
     }
 
     /// Moves the camera without rebuilding anything; resets accumulation.

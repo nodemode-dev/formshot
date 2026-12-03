@@ -215,7 +215,10 @@ pub fn develop(radiance: &[Rgb], alpha: &[f32], width: u32, height: u32, style: 
                 Rgb::BLACK
             };
             let c = if c.is_finite() { c * gain } else { Rgb::BLACK };
-            *o = if grade.is_identity() { c.to_array() } else { grade.apply(c.to_array()) };
+            *o = c.to_array();
+        }
+        if !grade.is_identity() {
+            grade.apply_row(row);
         }
     });
     if !style.effects_off() {

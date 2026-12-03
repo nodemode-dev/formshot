@@ -97,6 +97,30 @@ impl Grade {
         self.white_balance.is_none() && self.tones.is_none() && self.saturation.is_none() && self.contrast.is_none()
     }
 
+    /// Grades a row in place, stage by stage over the whole row (the same arithmetic as `apply`, in loops the
+    /// compiler can vectorise).
+    pub fn apply_row(&self, row: &mut [[f32; 3]]) {
+        if let Some(m) = &self.white_balance {
+            row.iter_mut().for_each(|c| *c = super::colour::apply_f(m, *c));
+        }
+        if let Some(a) = &self.tones {
+            for c in row.iter_mut() {
+                *c = tones(a, *c);
+            }
+        }
+        if let Some(s) = self.saturation {
+            for c in row.iter_mut() {
+                let y = lum(*c);
+                *c = c.map(|v| y + s * (v - y));
+            }
+        }
+        if let Some(g) = self.contrast {
+            for v in row.as_flattened_mut() {
+                *v = contrast(g, *v);
+            }
+        }
+    }
+
     /// Grades one ACEScg colour (after exposure): white balance, tones, saturation, contrast.
     #[inline]
     pub fn apply(&self, c: [f32; 3]) -> [f32; 3] {
@@ -105,28 +129,36 @@ impl Grade {
             c = super::colour::apply_f(m, c);
         }
         if let Some(a) = &self.tones {
-            let y = lum(c);
-            let ev = if y > 1.0e-30 { fast::log2_normal(y * (1.0 / MID_GREY)) } else { -100.0 };
-            let m = tone_masks(ev);
-            let g = a[0] * m[0] + a[1] * m[1] + a[2] * m[2] + a[3] * m[3];
-            let k = fast::exp2_in_range(g);
-            c = c.map(|v| v * k);
+            c = tones(a, c);
         }
         if let Some(s) = self.saturation {
             let y = lum(c);
             c = c.map(|v| y + s * (v - y));
         }
         if let Some(g) = self.contrast {
-            c = c.map(|v| {
-                let e = (g * fast::log2_normal(v.max(1.0e-30) * (1.0 / MID_GREY))).clamp(-126.0, 127.0);
-                if v > 0.0 {
-                    MID_GREY * fast::exp2_in_range(e)
-                } else {
-                    0.0
-                }
-            });
+            c = c.map(|v| contrast(g, v));
         }
         c
+    }
+}
+
+#[inline]
+fn tones(a: &[f32; 4], c: [f32; 3]) -> [f32; 3] {
+    let y = lum(c);
+    let ev = fast::log2_normal(y.max(1.0e-30) * (1.0 / MID_GREY));
+    let ev = if y > 1.0e-30 { ev } else { -100.0 };
+    let m = tone_masks(ev);
+    let k = fast::exp2_in_range(a[0] * m[0] + a[1] * m[1] + a[2] * m[2] + a[3] * m[3]);
+    c.map(|v| v * k)
+}
+
+#[inline]
+fn contrast(g: f32, v: f32) -> f32 {
+    let e = (g * fast::log2_normal(v.max(1.0e-30) * (1.0 / MID_GREY))).clamp(-126.0, 127.0);
+    if v > 0.0 {
+        MID_GREY * fast::exp2_in_range(e)
+    } else {
+        0.0
     }
 }
 

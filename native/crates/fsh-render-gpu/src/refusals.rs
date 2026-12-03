@@ -186,6 +186,13 @@ impl Refusals {
                 message: format!("material \"{}\" rounds edges, which only the CPU engine renders so far", m.name),
             });
         }
+        if s.render.transport.spectral.enabled {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "spectral",
+                message: "spectral rendering is on, and only the CPU engine renders it".into(),
+            });
+        }
         if s.has_motion() {
             list.push(Refusal {
                 kind: RefusalKind::Feature,

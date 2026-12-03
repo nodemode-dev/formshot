@@ -4,6 +4,8 @@
 
 mod contract;
 mod error;
+mod ffi;
+mod handles;
 mod locate;
 
 pub use contract::{DenoiseInput, DenoiseOptions, Quality};

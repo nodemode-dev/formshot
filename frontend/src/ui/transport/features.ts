@@ -176,5 +176,5 @@ export function useWhileVisible(node: HTMLElement): () => void {
 }
 
 export function cpuOnlyText(codes: readonly string[]): string {
-  return t('The GPU engine refuses {features}, so this picture renders on the CPU.', { features: codes.map(featureLabel).join(', ') });
+  return t('Renders on the CPU, because the GPU engine does not draw these yet: {features}.', { features: codes.map(featureLabel).join(', ') });
 }

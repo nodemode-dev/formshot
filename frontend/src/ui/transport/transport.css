@@ -2,7 +2,7 @@
 .fsh-tr-badge.is-on { visibility: visible; }
 .fsh-tr-badge svg { flex: none; }
 
-.fsh-tr-spectral { grid-template-columns: auto auto auto; justify-content: start; }
+.fsh-render-check.fsh-tr-spectral { grid-template-columns: auto auto auto; justify-content: start; justify-self: start; }
 .fsh-tr-help { margin: 0; color: var(--text-muted); font-size: var(--fs-12); line-height: var(--lh); }
 .fsh-tr-note { height: calc(var(--fs-12) * var(--lh) * 2); margin: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--fs-12); line-height: var(--lh); visibility: hidden; }
 .fsh-tr-note[data-on] { visibility: visible; }

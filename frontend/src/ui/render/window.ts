@@ -1,6 +1,7 @@
 import { el, q, setAttr, setHidden, setStyleVar, setText } from '../../shell/dom';
 import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
+import { mountTransport } from './transport';
 
 export type Tab = 'settings' | 'queue';
 
@@ -72,6 +73,7 @@ export class RenderWindow {
     (document.getElementById('overlay-root') ?? document.body).appendChild(this.root);
     void import('../movie/index').then((m) => m.mountMovie(this));
     window.addEventListener('resize', () => { if (!this.root.hidden) this.applyPlace(); });
+    mountTransport(this);
   }
 
   get isOpen(): boolean { return !this.root.hidden; }

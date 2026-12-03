@@ -22,7 +22,6 @@ mod thumb;
 
 pub(crate) use queue::Queue;
 
-#[cfg(target_arch = "wasm32")]
 const NO_QUEUE: &str = "the render queue runs in the desktop app and the service's engine (this build has no threads or file system)";
 
 fn no_args() -> Value {
@@ -317,12 +316,9 @@ fn new_job(spec: queue::Spec, label: &str, p: Option<&spec::Prepared>, title: &s
 /// render.queue_add: one job per camera asked; the current document is captured now, a project is read now to check
 /// the arguments and again when its job starts.
 fn add(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (engine, st, args);
+    if cfg!(target_arch = "wasm32") {
         return Err(EngineError::Render { code: "unsupported", message: NO_QUEUE.into() });
     }
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let output = spec::output(args)?;
         let overrides = spec::overrides(args)?;

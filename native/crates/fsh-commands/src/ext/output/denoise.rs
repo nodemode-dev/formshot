@@ -1,4 +1,5 @@
 //! The one place final pictures are denoised: queued renders and render.still.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 use crate::device::PreviewRenderer;
 use crate::error::Result;

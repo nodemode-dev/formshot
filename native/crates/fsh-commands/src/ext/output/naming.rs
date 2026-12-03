@@ -1,4 +1,5 @@
 //! File name templates of queued renders.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};

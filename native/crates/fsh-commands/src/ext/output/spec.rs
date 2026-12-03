@@ -1,4 +1,5 @@
 //! What a queued job asks for: its scene, camera, settings and output, read from render.queue_add's arguments.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 use super::naming;
 use crate::error::{EngineError, Result};

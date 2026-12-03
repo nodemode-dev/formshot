@@ -1,5 +1,6 @@
 //! A finished job's pictures as image files: the beauty and the passes laid out for the chosen format, encoded with
 //! fsh_io::write, written as part files and renamed only when every file of the job is ready.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 use super::denoise::Beauty;
 use super::naming;

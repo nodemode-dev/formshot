@@ -1,4 +1,5 @@
 //! The render queue: jobs in order, rendered one at a time on a thread of its own beside the viewport's.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 use super::spec::{Output, Overrides, Pick, Source};
 use crate::device::Failed;

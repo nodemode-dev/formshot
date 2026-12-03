@@ -6,6 +6,7 @@ import { glyph } from './glyphs';
 import { createdString, INCLUDE_KEYS, INCLUDE_LABELS, SHOT_CMD, type Include, type IncludeKey, type ShotView } from './model';
 import { ShotsPopover } from './popover';
 import { inlineName, type InlineName } from './rename';
+import { sortable } from './sortable';
 import type { ShotsStore } from './store';
 
 const PENDING_MS = 6000;
@@ -313,10 +314,15 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
     e.stopPropagation();
   });
 
+  const offSort = sortable(list, {
+    item: '.fsh-shots-row', handle: '.fsh-shots-grip', axis: 'y', type: 'application/x-formshot-shot',
+    onMove: (id, index) => { if (ws.canRun(SHOT_CMD.move)) move(id, index); },
+  });
+
   update();
   return {
     update,
     add,
-    dispose: () => { window.clearTimeout(pendingTimer); menu.dispose(); },
+    dispose: () => { window.clearTimeout(pendingTimer); menu.dispose(); offSort(); },
   };
 }

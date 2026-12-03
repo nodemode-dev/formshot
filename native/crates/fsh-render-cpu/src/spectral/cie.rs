@@ -1,6 +1,9 @@
 //! CIE 1931 2 degree colour-matching functions, 360 to 830 nm at 1 nm (CIE 018:2019 table 6, ISO/CIE 11664-1),
 //! and the CIE daylight basis S0, S1, S2, 360 to 830 nm at 5 nm (CIE 015:2018), as published by colour-science
 //! (BSD-3-Clause); generated outside the repository, see the spectral entry of native/HASHOUT_LOG.md.
+//!
+//! The values come from colour-science, Copyright 2013 Colour Developers, under the BSD-3-Clause licence; its
+//! conditions and disclaimer are reproduced in NOTICE.md ("Spectral rendering data: colour-science").
 
 /// First wavelength of `CMF`, nanometres.
 pub(crate) const CMF_FIRST_NM: f32 = 360.0;

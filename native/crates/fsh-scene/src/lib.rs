@@ -57,6 +57,7 @@ pub use settings::{
     BackgroundMode, Camera, DocumentInfo, Environment, EnvironmentSource, Ground, ImageStyle, Projection,
     RenderSettings, Sky, ToneMap,
 };
+pub use settings::{ApertureShape, FisheyeCrop, FisheyeMapping};
 pub use snapshot::{
     flatten, Instance, RenderCamera, RenderCutaway, RenderLight, RenderLightShape, RenderMaterial, RenderSnapshot,
     RenderTexture, SCENE_UNITS_PER_NIT,

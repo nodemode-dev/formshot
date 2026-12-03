@@ -13,6 +13,55 @@ pub enum Projection {
     Perspective,
     /// Parallel projection; `ortho_height` sets the view height.
     Orthographic,
+    /// Perspective with the sensor moved by `shift_x` and `shift_y` (fractions of its width and height), so verticals
+    /// stay straight while the frame slides.
+    ShiftedPerspective,
+    /// Fisheye of `fisheye_fov_deg` (up to 360) with `fisheye_mapping` and `fisheye_crop`.
+    Fisheye,
+    /// Full sphere: 360 degrees across the image width and 180 down its height.
+    Equirectangular,
+    /// 360 degrees across the image width; the height follows the focal length as a perspective would.
+    Cylindrical,
+}
+
+impl Projection {
+    /// True for the projections the thin lens applies to (depth of field, aperture shape).
+    pub fn has_lens(self) -> bool {
+        matches!(self, Projection::Perspective | Projection::ShiftedPerspective)
+    }
+}
+
+/// How a fisheye turns the angle off the view axis into a distance on the image.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FisheyeMapping {
+    /// Distance proportional to the angle (r = f theta).
+    #[default]
+    Equidistant,
+    /// Equal solid angles cover equal areas (r = 2 f sin(theta / 2)).
+    Equisolid,
+}
+
+/// Which part of the fisheye's image circle fills the frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FisheyeCrop {
+    /// The whole circle fits the image height; outside it is black and transparent.
+    #[default]
+    Circular,
+    /// The circle reaches the image corners, so the frame is filled.
+    FullFrame,
+}
+
+/// Outline of the lens opening.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApertureShape {
+    /// A disc.
+    #[default]
+    Round,
+    /// A regular polygon of `aperture_blades` sides.
+    Bladed,
 }
 
 /// A saved camera.
@@ -44,6 +93,59 @@ pub struct Camera {
     pub projection: Projection,
     /// View height in metres for orthographic projection. Default 2.
     pub ortho_height: f32,
+    /// Horizontal sensor shift as a fraction of the sensor width (shifted perspective). Default 0.
+    #[serde(skip_serializing_if = "camera_zero")]
+    pub shift_x: f32,
+    /// Vertical sensor shift as a fraction of the sensor height (shifted perspective). Default 0.
+    #[serde(skip_serializing_if = "camera_zero")]
+    pub shift_y: f32,
+    /// Fisheye mapping. Default equidistant.
+    #[serde(skip_serializing_if = "camera_default")]
+    pub fisheye_mapping: FisheyeMapping,
+    /// Fisheye field of view across the image circle in degrees, up to 360. Default 180.
+    #[serde(skip_serializing_if = "camera_fisheye_fov")]
+    pub fisheye_fov_deg: f32,
+    /// Fisheye crop. Default circular.
+    #[serde(skip_serializing_if = "camera_default")]
+    pub fisheye_crop: FisheyeCrop,
+    /// Aperture outline. Default round.
+    #[serde(skip_serializing_if = "camera_default")]
+    pub aperture_shape: ApertureShape,
+    /// Blade count of a bladed aperture, 3..16. Default 6.
+    #[serde(skip_serializing_if = "camera_blades")]
+    pub aperture_blades: u32,
+    /// Rotation of a bladed aperture in degrees (0 puts a corner straight up). Default 0.
+    #[serde(skip_serializing_if = "camera_zero")]
+    pub aperture_rotation_deg: f32,
+    /// Anamorphic squeeze: the lens opening is this many times taller than wide, 0.25..4. Default 1.
+    #[serde(skip_serializing_if = "camera_one")]
+    pub anamorphic_squeeze: f32,
+    /// Keep focus: camera moves carry an explicit focus distance along with the target distance. Default false.
+    #[serde(skip_serializing_if = "camera_default")]
+    pub keep_focus: bool,
+}
+
+fn camera_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn camera_one(v: &f32) -> bool {
+    *v == 1.0
+}
+
+fn camera_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+const DEFAULT_FISHEYE_FOV_DEG: f32 = 180.0;
+const DEFAULT_APERTURE_BLADES: u32 = 6;
+
+fn camera_fisheye_fov(v: &f32) -> bool {
+    *v == DEFAULT_FISHEYE_FOV_DEG
+}
+
+fn camera_blades(v: &u32) -> bool {
+    *v == DEFAULT_APERTURE_BLADES
 }
 
 impl Default for Camera {
@@ -60,6 +162,16 @@ impl Default for Camera {
             focus_distance: 0.0,
             projection: Projection::Perspective,
             ortho_height: 2.0,
+            shift_x: 0.0,
+            shift_y: 0.0,
+            fisheye_mapping: FisheyeMapping::Equidistant,
+            fisheye_fov_deg: DEFAULT_FISHEYE_FOV_DEG,
+            fisheye_crop: FisheyeCrop::Circular,
+            aperture_shape: ApertureShape::Round,
+            aperture_blades: DEFAULT_APERTURE_BLADES,
+            aperture_rotation_deg: 0.0,
+            anamorphic_squeeze: 1.0,
+            keep_focus: false,
         }
     }
 }
@@ -83,7 +195,26 @@ impl Camera {
         range("camera.f_number", self.f_number, 0.5, 128.0)?;
         non_negative("camera.focus_distance", self.focus_distance)?;
         positive("camera.ortho_height", self.ortho_height)?;
+        range("camera.shift_x", self.shift_x, -2.0, 2.0)?;
+        range("camera.shift_y", self.shift_y, -2.0, 2.0)?;
+        range("camera.fisheye_fov_deg", self.fisheye_fov_deg, 1.0, 360.0)?;
+        if !(3..=16).contains(&self.aperture_blades) {
+            return Err(SceneError::value("camera.aperture_blades", format!("{} is outside 3..16", self.aperture_blades)));
+        }
+        range("camera.aperture_rotation_deg", self.aperture_rotation_deg, -360.0, 360.0)?;
+        range("camera.anamorphic_squeeze", self.anamorphic_squeeze, 0.25, 4.0)?;
         Ok(())
+    }
+
+    /// Focus distance after a move from `before` with keep focus on: an explicit distance changes by as much as the
+    /// distance to the target did (0, which already follows the target, stays 0), never below 1 mm.
+    pub fn kept_focus(&self, before: &Camera) -> f32 {
+        if !self.keep_focus || self.focus_distance <= 0.0 {
+            return self.focus_distance;
+        }
+        let was = (before.target - before.position).length();
+        let now = (self.target - self.position).length();
+        (self.focus_distance + (now - was)).max(1.0e-3)
     }
 
     /// Horizontal field of view in radians.
@@ -106,9 +237,9 @@ impl Camera {
         }
     }
 
-    /// Thin-lens aperture radius in metres (0 without depth of field).
+    /// Thin-lens aperture radius in metres (0 without depth of field, and on projections without a lens).
     pub fn aperture_radius(&self) -> f32 {
-        if self.depth_of_field && self.projection == Projection::Perspective {
+        if self.depth_of_field && self.projection.has_lens() {
             self.focal_length_mm * 0.001 / (2.0 * self.f_number)
         } else {
             0.0

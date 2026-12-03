@@ -153,14 +153,25 @@ pub struct Shot {
     /// Render settings.
     pub render: RenderSettings,
     /// Every light node's state by id.
-    #[serde(default, with = "ser::key_map", skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, serialize_with = "ser::key_map::serialize", deserialize_with = "node_map", skip_serializing_if = "BTreeMap::is_empty")]
     pub lights: BTreeMap<NodeId, LightState>,
     /// Every node's own visibility by id.
-    #[serde(default, with = "ser::key_map", skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, serialize_with = "ser::key_map::serialize", deserialize_with = "node_map", skip_serializing_if = "BTreeMap::is_empty")]
     pub visibility: BTreeMap<NodeId, bool>,
     /// The chosen variants and model set.
     #[serde(default, skip_serializing_if = "VariantChoice::is_default")]
     pub variants: VariantChoice,
+}
+
+/// A node-keyed map read from decimal string keys, which also works from a parsed JSON value (journal replay),
+/// where `ser::key_map`'s integer keys are refused.
+fn node_map<'de, V: Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> core::result::Result<BTreeMap<NodeId, V>, D::Error> {
+    BTreeMap::<String, V>::deserialize(d)?
+        .into_iter()
+        .map(|(k, v)| {
+            k.trim().parse::<u64>().map(|raw| (NodeId(raw), v)).map_err(|_| serde::de::Error::custom(format!("node id \"{k}\" is not a number")))
+        })
+        .collect()
 }
 
 fn light_state(doc: &Document, id: NodeId) -> Option<LightState> {

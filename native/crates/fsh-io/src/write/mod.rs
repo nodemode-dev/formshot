@@ -3,6 +3,7 @@
 //! and 32-bit float TIFF take scene-linear values. Nothing here colour-manages: values are written as given.
 
 mod exr;
+mod jpeg;
 mod png;
 mod zlib;
 
@@ -552,6 +553,7 @@ pub fn encode(image: &LayeredImage, options: &WriteOptions) -> Result<Vec<u8>> {
     match options {
         WriteOptions::Png(o) => png::encode(image, o),
         WriteOptions::Exr(o) => exr::encode(image, o),
+        WriteOptions::Jpeg(o) => jpeg::encode(image, o),
         _ => Err(IoError::Unsupported(format!("{} writing is not built yet", options.format().extension()))),
     }
 }

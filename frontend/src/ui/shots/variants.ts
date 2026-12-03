@@ -3,7 +3,7 @@ import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { glyph } from './glyphs';
-import { createdString, VARIANT_CMD, type VariantSetView, type VariantView } from './model';
+import { createdString, diffOf, VARIANT_CMD, type DiffView, type VariantSetView, type VariantView } from './model';
 import { action, type Section } from './shots';
 import type { ShotsStore } from './store';
 
@@ -17,6 +17,7 @@ export function mountVariants(host: HTMLElement, ws: Workspace, store: ShotsStor
 <span class="fsh-shots-gap"></span>
 </div>
 <div class="fsh-var-sets"></div>
+<p class="fsh-var-hint" role="status" data-no-i18n></p>
 <p class="fsh-shots-empty" hidden></p>
 </div>`);
   host.appendChild(root);
@@ -131,6 +132,40 @@ export function mountVariants(host: HTMLElement, ws: Workspace, store: ShotsStor
     return { chip, set: block.dataset.key, variant: chip.dataset.key };
   };
 
+  const hint = q(root, '.fsh-var-hint');
+  const diffs = new Map<string, Promise<DiffView | null>>();
+  let hinting = '';
+  let hintTimer: number | undefined;
+  const sayHint = (text: string): void => { setText(hint, text); setTitle(hint, text); };
+  const describe = (name: string, d: DiffView): string => {
+    if (!d.changes.length) return d.skipped ? t('{name}: nothing changes; {n} parts are skipped.', { name, n: d.skipped }) : t('{name}: nothing changes, the parts already wear it.', { name });
+    const list = d.changes.map((c) => t('{part} from {from} to {to}', { part: c.part, from: c.from || t('Default material'), to: c.to || t('Default material') })).join(', ');
+    const head = d.changes.length === 1 ? t('{name} changes one part:', { name }) : t('{name} changes {n} parts:', { name, n: d.changes.length });
+    return `${head} ${list}${d.skipped ? `; ${t('{n} skipped', { n: d.skipped })}` : ''}`;
+  };
+  const showHint = (setId: string, variant: string): void => {
+    window.clearTimeout(hintTimer);
+    const v = setById(setId)?.variants.find((x) => x.id === variant);
+    if (!v || !ws.client.has(VARIANT_CMD.diff)) return;
+    const key = `${ws.client.summary?.revision ?? -1}|${setId}|${variant}`;
+    hinting = key;
+    let p = diffs.get(key);
+    if (!p) {
+      if (diffs.size > 64) diffs.clear();
+      p = ws.client.dispatch(VARIANT_CMD.diff, { set: setId, variant }).then(diffOf).catch(() => null);
+      diffs.set(key, p);
+    }
+    void p.then((d) => { if (hinting === key && d) sayHint(describe(v.name, d)); });
+  };
+  const clearHint = (): void => {
+    window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(() => { hinting = ''; sayHint(''); }, 250);
+  };
+  setsHost.addEventListener('pointerover', (e) => { const hit = chipOf(e.target); if (hit) showHint(hit.set, hit.variant); });
+  setsHost.addEventListener('pointerout', (e) => { if (!chipOf(e.relatedTarget) && !chipOf(document.activeElement)) clearHint(); });
+  setsHost.addEventListener('focusin', (e) => { const hit = chipOf(e.target); if (hit) showHint(hit.set, hit.variant); });
+  setsHost.addEventListener('focusout', (e) => { if (!chipOf(e.relatedTarget)) clearHint(); });
+
   addBtn.addEventListener('click', () => { void addSet(); });
   setsHost.addEventListener('click', (e) => {
     const cap = (e.target as HTMLElement).closest<HTMLElement>('.fsh-var-capture');
@@ -155,5 +190,5 @@ export function mountVariants(host: HTMLElement, ws: Workspace, store: ShotsStor
   });
 
   update();
-  return { update, dispose: () => undefined };
+  return { update, dispose: () => { window.clearTimeout(hintTimer); } };
 }

@@ -6,7 +6,8 @@ import { readRigs } from './rigs-source';
 const STATUS_DELAY_MS = 40;
 const RIGS_DELAY_MS = 150;
 const CHANGE_EVENTS = ['scene.changed', 'document.changed', 'history.changed'];
-const RIG_WORDS = /rig|turntable|orbit|camera_path|anim\.clear|^history\.|^file\.|^document\.|^shot\.|^config\.|^template\./;
+const QUIET = /^(selection\.|view\.|render\.|camera\.set$|camera\.pick_focus$)/;
+const RIG_WORDS =/rig|turntable|orbit|camera_path|anim\.clear|^history\.|^file\.|^document\.|^shot\.|^config\.|^template\./;
 
 export type StoreChange = 'status' | 'rigs';
 
@@ -25,7 +26,7 @@ export class TimelineStore {
 
   constructor(private readonly ws: Workspace) {
     ws.client.onDispatch((n) => {
-      if (n.change === 'none' || n.name === CMD.status) return;
+      if (n.change === 'none' || n.name === CMD.status || QUIET.test(n.name)) return;
       this.changed(n.name);
     });
     for (const type of CHANGE_EVENTS) ws.ctx.events.on(type, (e) => this.changed(typeof e.command === 'string' ? e.command : type));

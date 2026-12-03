@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 /// the smallest f32 in 0..1 (bisected on the bit pattern) whose rounded code reaches its value.
 pub struct Quantizer {
     t: [f32; 256],
+    start: Vec<u8>,
 }
 
 #[inline]
@@ -37,21 +38,30 @@ impl Quantizer {
             }
             *slot = f32::from_bits(hi);
         }
-        Self { t }
+        let search = |x: f32| {
+            let mut k = 0usize;
+            for step in [128, 64, 32, 16, 8, 4, 2, 1] {
+                if t[k + step] <= x {
+                    k += step;
+                }
+            }
+            k as u8
+        };
+        let start = (0..=(one >> 16)).map(|b| search(f32::from_bits(b << 16))).collect();
+        Self { t, start }
     }
 
-    /// Code of `x`, clamped to 0..1 first; NaN gives 0.
+    /// Code of `x`, clamped to 0..1 first; NaN gives 0. Starts from the code of the lowest value sharing the top 16
+    /// bits of `x` (a bucket of 1/128 of its octave) and steps over the few thresholds inside the bucket.
     #[inline]
     pub fn code(&self, x: f32) -> u8 {
         if x.is_nan() {
             return 0;
         }
-        let x = x.clamp(0.0, 1.0);
-        let mut k = 0usize;
-        for step in [128, 64, 32, 16, 8, 4, 2, 1] {
-            if self.t[k + step] <= x {
-                k += step;
-            }
+        let x = if x > 0.0 { x.min(1.0) } else { 0.0 };
+        let mut k = self.start[(x.to_bits() >> 16) as usize] as usize;
+        while k < 255 && self.t[k + 1] <= x {
+            k += 1;
         }
         k as u8
     }

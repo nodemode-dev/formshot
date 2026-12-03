@@ -5,6 +5,7 @@ import {
   DEVICES_COMMAND, parseDevices, parseEngineView, QUALITIES, SET_DEVICE_COMMAND, STATUS_COMMAND, VIEWPORT_COMMAND,
   type DeviceList, type EngineView, type Quality, type RenderDevice,
 } from '../engine/devices';
+import { checkNote } from '../engine/gpu/selfcheck';
 import type { Workspace } from './context';
 
 export interface Drawing { device: string; backend: string; label: string; note: string }
@@ -117,7 +118,7 @@ ${row('menuitemcheckbox', 'data-item="region"', t('Render Region'))}
     const d = this.drawing();
     const now = this.summary();
     setText(q(this.menu, '.fsh-ws-devmenu-now'), now ? t('Drawing: {device}', { device: now }) : t('Waiting for the engine'));
-    const note = this.pending ? t('Switching to {device}...', { device: this.deviceName(this.pending) }) : this.reply || d.note || this.view?.note || '';
+    const note = this.pending ? t('Switching to {device}...', { device: this.deviceName(this.pending) }) : this.reply || d.note || this.view?.note || checkNote();
     setText(q(this.menu, '.fsh-ws-devmenu-note'), note);
     const canDevice = this.ws.canRun(SET_DEVICE_COMMAND);
     const selected = this.view?.selected || this.list.current;

@@ -54,7 +54,7 @@ var<private> pass_ao: f32;
 var<private> pass_shadow: f32;
 
 fn pass_on() -> bool {
-    return band.pass_mask != 0u;
+    return USE_PASSES && band.pass_mask != 0u;
 }
 
 fn pass_word(r: u32, w: u32) -> f32 {
@@ -134,7 +134,7 @@ fn pass_begin(rec: u32, first: bool) {
 }
 
 fn pass_end() {
-    if (band.pass_mask & PASS_GROUP_DATA) != 0u {
+    if pass_on() && (band.pass_mask & PASS_GROUP_DATA) != 0u {
         let d = pass_off_data();
         pass_add(d + PD_AO, pass_ao);
         pass_add(d + PD_SHADOW, pass_shadow);

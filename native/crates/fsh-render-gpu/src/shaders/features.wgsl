@@ -2,6 +2,7 @@ override USE_LAMPS: bool = true;
 override USE_CATCHER: bool = true;
 override USE_NORMALS: bool = true;
 override USE_PROGRAMS: bool = true;
+override USE_PASSES: bool = true;
 override USE_LIGHTING: bool = true;
 
 const RETIRED_BIT: u32 = 0x80000000u;

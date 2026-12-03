@@ -44,6 +44,9 @@ pub struct Features {
     /// Some material runs a program (textures, procedurals, graphs, labels): `USE_PROGRAMS`. The interpreter is
     /// compiled out otherwise, so a material that starts running a program in a scene without one compiles a kernel.
     pub programs: bool,
+    /// Render passes are asked for: `USE_PASSES`. The pass code is compiled out of beauty-only kernels, so asking
+    /// for passes (or for none again) compiles a kernel once.
+    pub passes: bool,
     /// The snapshot has a lighting block (lamp spread, softness, IES or links, pins, dome or pictures):
     /// `USE_LIGHTING`.
     pub lighting: bool,
@@ -51,10 +54,10 @@ pub struct Features {
 
 impl Features {
     /// Every feature on: the kernel that runs any scene.
-    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true, lighting: true };
+    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true, passes: true, lighting: true };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
-    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false, lighting: false };
+    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false, passes: false, lighting: false };
 
     /// The features a host scene uses.
     pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
@@ -63,6 +66,7 @@ impl Features {
             catcher: snapshot.ground.shadow_catcher,
             normals: host.vertex_flags.iter().any(|f| f & INST_NORMALS != 0),
             programs: host.materials.iter().any(|m| m.flags & MAT_PROGRAM != 0),
+            passes: !snapshot.render.passes.is_empty(),
             lighting: host.lighting_offset != crate::layout::NONE,
         }
     }
@@ -73,6 +77,7 @@ impl Features {
             && (self.catcher || !need.catcher)
             && (self.normals || !need.normals)
             && (self.programs || !need.programs)
+            && (self.passes || !need.passes)
             && (self.lighting || !need.lighting)
     }
 
@@ -83,6 +88,7 @@ impl Features {
             catcher: self.catcher || other.catcher,
             normals: self.normals || other.normals,
             programs: self.programs || other.programs,
+            passes: self.passes || other.passes,
             lighting: self.lighting || other.lighting,
         }
     }
@@ -95,6 +101,7 @@ impl Features {
             ("USE_CATCHER", b(self.catcher)),
             ("USE_NORMALS", b(self.normals)),
             ("USE_PROGRAMS", b(self.programs)),
+            ("USE_PASSES", b(self.passes)),
             ("USE_LIGHTING", b(self.lighting)),
         ]
     }
@@ -350,7 +357,7 @@ impl GpuRenderer {
     /// it current; returns whether a compile happened. A hardware kernel that does not compile falls back to the
     /// software traversal as `specialise` does.
     pub async fn specialise_async(&mut self) -> Result<bool> {
-        let want = Features::of(self.scene.host(), self.scene.snapshot());
+        let want = Features { passes: !self.passes.is_empty(), ..Features::of(self.scene.host(), self.scene.snapshot()) };
         self.features = want;
         let active = self.traversal.active;
         if let Some(i) = self.kernels.iter().position(|(f, t, _)| *f == want && *t == active) {
@@ -391,7 +398,7 @@ impl GpuRenderer {
     /// needed, falling back to the software traversal when the hardware kernel does not compile; WebAssembly cannot
     /// block, so it keeps rendering with a covering kernel until `specialise_async` runs).
     fn specialise(&mut self) -> Result<()> {
-        let want = Features::of(self.scene.host(), self.scene.snapshot());
+        let want = Features { passes: !self.passes.is_empty(), ..Features::of(self.scene.host(), self.scene.snapshot()) };
         self.features = want;
         let active = self.traversal.active;
         if let Some(i) = self.kernels.iter().position(|(f, t, _)| *f == want && *t == active) {
@@ -607,7 +614,7 @@ impl GpuRenderer {
         self.ao_distance = ao;
         self.refresh_refusals();
         self.reset();
-        Ok(())
+        self.specialise()
     }
 
     /// Passes asked for.

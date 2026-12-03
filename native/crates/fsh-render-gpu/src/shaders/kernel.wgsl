@@ -25,13 +25,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let total = frame.samples + select(0u, 1u, centre);
     for (var s = 0u; s < total; s += 1u) {
         let first = centre && s == 0u;
-        pass_begin(rec + 1u, acc.count == 0u);
+        if USE_PASSES {
+            pass_begin(rec + 1u, acc.count == 0u);
+        }
         let o = path_sample(x, y, pixel, acc.count, first);
         if first {
             acc.spare0 = o.instance;
             continue;
         }
-        pass_end();
+        if USE_PASSES {
+            pass_end();
+        }
         acc.radiance += o.radiance;
         acc.alpha += o.alpha;
         let lum = luminance(o.radiance);

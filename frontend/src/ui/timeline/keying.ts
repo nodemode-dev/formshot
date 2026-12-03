@@ -103,9 +103,10 @@ export class Keying {
 
   toggle(): void {
     if (this.pop.isOpen) { this.pop.close(); return; }
-    this.paint();
     this.button.setAttribute('aria-expanded', 'true');
     this.pop.open(this.button);
+    this.paint();
+    this.pop.place();
   }
 
   openPicker(): void {

@@ -75,9 +75,9 @@ export class Rigs {
 
   toggleMenu(): void {
     if (this.menu.isOpen) { this.menu.close(); return; }
-    this.paintMenu();
     setAttr(this.button, 'aria-expanded', 'true');
     this.menu.open(this.button);
+    this.paintMenu();
   }
 
   openTurntable(): void {

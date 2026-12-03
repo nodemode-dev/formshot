@@ -69,10 +69,11 @@ export class TimelineStore {
     try {
       const next = parseStatus(await api.dispatch(CMD.status, {}, { timeoutMs: 15000 }));
       const before = this.status;
+      const first = !this.loaded;
       this.status = next;
       this.loaded = true;
       if (next.rigs !== this.rigs.length || next.rigs !== before.rigs) this.rigsWanted = true;
-      if (JSON.stringify(before) !== JSON.stringify(next)) this.emit('status');
+      if (first || JSON.stringify(before) !== JSON.stringify(next)) this.emit('status');
       if (this.rigsWanted) this.scheduleRigs();
     } catch {
       return;

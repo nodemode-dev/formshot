@@ -9,6 +9,8 @@ mod env;
 mod error;
 mod film;
 mod geometry;
+mod hosek;
+mod hosek_data;
 mod integrator;
 mod lights;
 mod renderer;
@@ -26,5 +28,6 @@ pub use film::{
     instance_rect, relative_error, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, ADAPTIVE_LUM_FLOOR, NO_INSTANCE, TILE,
 };
 pub use geometry::{surface_inputs, surface_optics};
+pub use hosek::{sun_limb, PhysicalSky, SUN_LIMB};
 pub use integrator::IntegratorSettings;
 pub use renderer::{scaled_size, Execution, PassReport, Renderer, Stats, MIN_RESOLUTION_SCALE, STUDIO_PATH};

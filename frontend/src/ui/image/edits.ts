@@ -3,13 +3,14 @@ import { CMD, type ImageStore } from './store';
 
 interface Gesture {
   pending: Record<string, unknown> | null;
-  inflight: Promise<unknown> | null;
+  busy: boolean;
   release: () => void;
   queued: boolean;
 }
 
 export class ImageEdits {
   private readonly open = new Map<string, Gesture>();
+  private chain: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly ws: Workspace, private readonly store: ImageStore) {}
 
@@ -21,22 +22,32 @@ export class ImageEdits {
 
   async commit(target: string, args: Record<string, unknown>): Promise<void> {
     const g = this.gesture(target);
-    g.pending = args;
+    g.pending = null;
     this.open.delete(target);
-    await this.drain(g);
-    await this.barrier();
-    g.release();
+    try {
+      await this.enqueue(async () => { await this.ws.run(CMD.set, args); await this.barrier(); });
+    } finally {
+      g.release();
+    }
   }
 
   async once(args: Record<string, unknown>): Promise<unknown> {
     const release = this.store.hold();
     try {
-      const out = await this.ws.run(CMD.set, args);
-      await this.barrier();
-      return out;
+      return await this.enqueue(async () => {
+        const out = await this.ws.run(CMD.set, args);
+        await this.barrier();
+        return out;
+      });
     } finally {
       release();
     }
+  }
+
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(fn, fn);
+    this.chain = next.catch(() => undefined);
+    return next;
   }
 
   private async barrier(): Promise<void> {
@@ -46,7 +57,7 @@ export class ImageEdits {
   private gesture(target: string): Gesture {
     let g = this.open.get(target);
     if (!g) {
-      g = { pending: null, inflight: null, release: this.store.hold(), queued: false };
+      g = { pending: null, busy: false, release: this.store.hold(), queued: false };
       this.open.set(target, g);
     }
     return g;
@@ -59,22 +70,13 @@ export class ImageEdits {
   }
 
   private pump(g: Gesture): void {
-    if (g.inflight || !g.pending) return;
+    if (g.busy || !g.pending) return;
     const args = g.pending;
     g.pending = null;
-    g.inflight = this.ws.run(CMD.set, args).finally(() => {
-      g.inflight = null;
+    g.busy = true;
+    void this.enqueue(() => this.ws.run(CMD.set, args)).finally(() => {
+      g.busy = false;
       if (g.pending) this.queue(g);
     });
-  }
-
-  private async drain(g: Gesture): Promise<void> {
-    for (;;) {
-      if (g.inflight) { await g.inflight; continue; }
-      if (!g.pending) return;
-      const args = g.pending;
-      g.pending = null;
-      g.inflight = this.ws.run(CMD.set, args).finally(() => { g.inflight = null; });
-    }
   }
 }

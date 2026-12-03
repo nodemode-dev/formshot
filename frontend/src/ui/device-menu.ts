@@ -158,7 +158,7 @@ ${row('menuitemcheckbox', 'data-item="region"', t('Render Region'))}
   }
 
   private async choose(id: string): Promise<void> {
-    if (id === this.list.current && !this.reply) return;
+    if (id === this.list.current && !this.reply && this.drawing().backend !== 'WebGPU') return;
     this.pending = id;
     this.reply = '';
     this.paint();

@@ -1,9 +1,11 @@
 //! FormShot document layer: nodes, shared meshes, materials, cameras and settings; the closed command enum with
 //! undo and redo; selection; and `flatten()` into an immutable render snapshot.
 
+pub mod animation;
 mod catalogue;
 mod command;
 mod compile;
+pub mod configurator;
 mod denoise_settings;
 mod document;
 mod editor;
@@ -13,6 +15,7 @@ mod history;
 mod labels;
 pub mod lighting;
 mod material;
+pub mod measure;
 mod mesh;
 mod node;
 mod preview;
@@ -20,10 +23,12 @@ pub mod primitives;
 pub mod ser;
 mod selection;
 mod settings;
+pub mod shots;
 mod slots;
 mod snapshot;
 mod tx;
 mod types;
+pub mod variants;
 
 pub use catalogue::{catalogue, catalogue_json, CommandInfo};
 pub use command::{

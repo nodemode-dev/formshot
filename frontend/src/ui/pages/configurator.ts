@@ -6,6 +6,7 @@ import { choiceOf, movedOptions, optionOf, type Moved } from '../configurator/mo
 import { mountOptions } from '../configurator/options';
 import { mountRules, problemList } from '../configurator/rules';
 import { ChoiceSheet } from '../configurator/sheet';
+import { mountFooter } from '../configurator/footer';
 import { CONFIG_CMD, ConfigStore } from '../configurator/store';
 import { engineNote, pageHead, section, type PageMount } from './page';
 
@@ -55,6 +56,7 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
   });
 
   const rules = mountRules(section(host, 'Rules'), ws, store, send);
+  const footer = mountFooter(section(host, 'Every configuration'), ws, store);
   setEditing(false);
 
   const movedText =(list: readonly Moved[]): string => {
@@ -98,6 +100,7 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
     paintStatus();
     options.update();
     rules.update();
+    footer.update();
     problemList(general, store.problems.filter((p) => p.option === null && p.rule === null));
   };
 
@@ -108,5 +111,5 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
   const offs = [store.onChange(paint), ws.client.onState(paint)];
   visible();
   paint();
-  return () => { watch.disconnect(); offLayout(); offNote(); options.dispose(); rules.dispose(); sheet.dispose(); for (const off of offs) off(); store.dispose(); };
+  return () => { watch.disconnect(); offLayout(); offNote(); options.dispose(); rules.dispose(); sheet.dispose(); footer.dispose(); for (const off of offs) off(); store.dispose(); };
 };

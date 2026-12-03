@@ -75,8 +75,11 @@ pub(crate) struct ChannelMap {
 
 impl ChannelMap {
     pub(crate) fn of(layer: &Layer, keep_alpha: bool) -> ChannelMap {
-        let alpha = layer.channel("A");
+        let mut alpha = layer.channel("A");
         let mut colour: Vec<Option<usize>> = (0..layer.channels.len()).filter(|&i| Some(i) != alpha).take(3).map(Some).collect();
+        if colour.is_empty() {
+            colour.push(alpha.take());
+        }
         if colour.len() == 2 {
             colour.push(None);
         }
@@ -247,7 +250,8 @@ pub struct LayeredImage {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    /// The beauty: normally `R`, `G`, `B` and optionally `A`; any 1 to 3 colour channels plus an optional `A`.
+    /// The beauty: normally `R`, `G`, `B` and optionally `A`; any 1 to 3 colour channels plus an optional `A` (a lone
+    /// `A` is written as grey).
     pub beauty: Layer,
     /// Further layers, written as EXR layers, PSD layers or TIFF pages; ignored by PNG and JPEG.
     pub passes: Vec<Layer>,
@@ -308,7 +312,7 @@ impl LayeredImage {
             }
         }
         let b = &self.beauty;
-        if b.channels.len() - usize::from(b.channel("A").is_some()) == 0 || b.channels.len() > 4 {
+        if b.channels.len() > 4 {
             return bad(format!("the beauty \"{}\" has channels {:?}; 1 to 3 colour channels and an optional A are written", b.name, b.channels));
         }
         Ok(())

@@ -54,13 +54,20 @@ fn blur_direct<T: Px>(src: &[T], w: usize, h: usize, sigma: f32) -> Vec<T> {
     let k = kernel(sigma);
     let r = (k.len() / 2) as isize;
     let mut tmp = vec![T::ZERO; w * h];
+    let ru = r as usize;
     rows_mut(&mut tmp, w, |y, row| {
         let line = &src[y * w..(y + 1) * w];
         for (x, out) in row.iter_mut().enumerate() {
             let mut acc = T::ZERO;
-            for (i, wt) in k.iter().enumerate() {
-                let sx = (x as isize + i as isize - r).clamp(0, w as isize - 1) as usize;
-                acc = acc.mad(line[sx], *wt);
+            if x >= ru && x + ru < w {
+                for (v, wt) in line[x - ru..=x + ru].iter().zip(&k) {
+                    acc = acc.mad(*v, *wt);
+                }
+            } else {
+                for (i, wt) in k.iter().enumerate() {
+                    let sx = (x as isize + i as isize - r).clamp(0, w as isize - 1) as usize;
+                    acc = acc.mad(line[sx], *wt);
+                }
             }
             *out = acc;
         }
@@ -91,21 +98,6 @@ fn half<T: Px>(src: &[T], w: usize, h: usize) -> (Vec<T>, usize, usize) {
     (out, hw, hh)
 }
 
-/// Bilinear sample of `src` (`w` x `h`) at continuous pixel position (`fx`, `fy`), pixel centres at +0.5, edges clamped.
-#[inline]
-pub(crate) fn sample<T: Px>(src: &[T], w: usize, h: usize, fx: f32, fy: f32) -> T {
-    let px = (fx - 0.5).clamp(0.0, (w - 1) as f32);
-    let py = (fy - 0.5).clamp(0.0, (h - 1) as f32);
-    let (x0, y0) = (px as usize, py as usize);
-    let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
-    let (tx, ty) = (px - x0 as f32, py - y0 as f32);
-    T::ZERO
-        .mad(src[y0 * w + x0], (1.0 - tx) * (1.0 - ty))
-        .mad(src[y0 * w + x1], tx * (1.0 - ty))
-        .mad(src[y1 * w + x0], (1.0 - tx) * ty)
-        .mad(src[y1 * w + x1], tx * ty)
-}
-
 /// Gaussian blur of standard deviation `sigma` pixels with clamped edges. From 4 pixels the image is halved
 /// L = floor(log2(sigma / 2)) times (2x2 box, which adds a variance of (4^L - 1) / 12 square pixels), blurred there
 /// with the remaining deviation (2 to 4 pixels of that level) and enlarged bilinearly, so the cost stays near
@@ -132,11 +124,28 @@ pub(crate) fn gaussian<T: Px>(src: &[T], w: usize, h: usize, sigma: f32) -> Vec<
     if levels == 0 {
         return small;
     }
+    enlarge(&small, cw, ch, w, h, scale)
+}
+
+fn taps(n: usize, small: usize, scale: f32) -> Vec<(usize, usize, f32)> {
+    (0..n)
+        .map(|i| {
+            let p = ((i as f32 + 0.5) / scale - 0.5).clamp(0.0, (small - 1) as f32);
+            let i0 = p as usize;
+            (i0, (i0 + 1).min(small - 1), p - i0 as f32)
+        })
+        .collect()
+}
+
+/// Bilinear enlargement by `scale` (pixel centres at +0.5, edges clamped), as two separable passes per output row.
+fn enlarge<T: Px>(small: &[T], cw: usize, ch: usize, w: usize, h: usize, scale: f32) -> Vec<T> {
+    let (xs, ys) = (taps(w, cw, scale), taps(h, ch, scale));
     let mut out = vec![T::ZERO; w * h];
     rows_mut(&mut out, w, |y, row| {
-        let fy = (y as f32 + 0.5) / scale;
-        for (x, o) in row.iter_mut().enumerate() {
-            *o = sample(&small, cw, ch, (x as f32 + 0.5) / scale, fy);
+        let (y0, y1, ty) = ys[y];
+        let line: Vec<T> = (0..cw).map(|i| T::ZERO.mad(small[y0 * cw + i], 1.0 - ty).mad(small[y1 * cw + i], ty)).collect();
+        for (o, &(x0, x1, tx)) in row.iter_mut().zip(&xs) {
+            *o = T::ZERO.mad(line[x0], 1.0 - tx).mad(line[x1], tx);
         }
     });
     out
@@ -152,17 +161,29 @@ pub fn chromatic_aberration(img: &mut [[f32; 3]], w: usize, h: usize, k: f32) {
     if k == 0.0 || w == 0 || h == 0 {
         return;
     }
-    let src = img.to_vec();
+    let red: Vec<f32> = img.iter().map(|c| c[0]).collect();
+    let blue: Vec<f32> = img.iter().map(|c| c[2]).collect();
     let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+    let axis = |n: usize, c: f32, s: f32| -> Vec<(usize, usize, f32)> {
+        (0..n)
+            .map(|i| {
+                let p = (c + (i as f32 + 0.5 - c) * s - 0.5).clamp(0.0, (n - 1) as f32);
+                let i0 = p as usize;
+                (i0, (i0 + 1).min(n - 1), p - i0 as f32)
+            })
+            .collect()
+    };
     let (sr, sb) = (1.0 / (1.0 + k), 1.0 / (1.0 - k));
+    let (rx, ry, bx, by) = (axis(w, cx, sr), axis(h, cy, sr), axis(w, cx, sb), axis(h, cy, sb));
+    let bilinear = |src: &[f32], (x0, x1, tx): (usize, usize, f32), (y0, y1, ty): (usize, usize, f32)| {
+        let a = src[y0 * w + x0] + (src[y0 * w + x1] - src[y0 * w + x0]) * tx;
+        let b = src[y1 * w + x0] + (src[y1 * w + x1] - src[y1 * w + x0]) * tx;
+        a + (b - a) * ty
+    };
     rows_mut(img, w, |y, row| {
-        let dy = y as f32 + 0.5 - cy;
         for (x, o) in row.iter_mut().enumerate() {
-            let dx = x as f32 + 0.5 - cx;
-            let r = sample(&src, w, h, cx + dx * sr, cy + dy * sr);
-            let b = sample(&src, w, h, cx + dx * sb, cy + dy * sb);
-            o[0] = r[0];
-            o[2] = b[2];
+            o[0] = bilinear(&red, rx[x], ry[y]);
+            o[2] = bilinear(&blue, bx[x], by[y]);
         }
     });
 }

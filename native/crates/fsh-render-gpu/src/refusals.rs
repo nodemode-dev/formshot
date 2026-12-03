@@ -180,6 +180,13 @@ impl Refusals {
         if let Some(message) = crate::geo::edges_refusal(s) {
             list.push(Refusal { kind: RefusalKind::Feature, code: "rounded_edges", message });
         }
+        if s.render.transport.caustics.enabled() {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "caustics",
+                message: "caustics are rendered with photons, which only the CPU engine traces".into(),
+            });
+        }
         cutaway_refusal(s, &mut list);
         if !s.fibres.is_empty() {
             list.push(Refusal {

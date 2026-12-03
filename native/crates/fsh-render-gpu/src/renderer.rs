@@ -157,6 +157,8 @@ pub struct GpuRenderer {
     rebase: bool,
     passes: Passes,
     ao_distance: f32,
+    #[cfg(not(target_arch = "wasm32"))]
+    denoiser: Option<crate::denoise::GpuDenoiser>,
 }
 
 /// Refusal code of a pass set whose accumulation records do not fit the device's buffer or binding limits.
@@ -323,6 +325,8 @@ impl GpuRenderer {
             rebase: false,
             passes,
             ao_distance,
+            #[cfg(not(target_arch = "wasm32"))]
+            denoiser: None,
         };
         r.settle_traversal(None);
         let variant = match r.opts.features {
@@ -1121,13 +1125,41 @@ impl GpuRenderer {
         Ok(fsh_render_cpu::denoise(&means, w, h, strength))
     }
 
+    /// Denoises the film where it lives with the WGSL port of fsh-denoise (the coverage too when `alpha`) and reads
+    /// back only the result: radiance and coverage at film size. `None` when the film is split into bands or the
+    /// strength is not above 0; the caller then denoises on the CPU. Pipelines are compiled on the first call.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn denoise_on_device(&mut self, options: &DenoiseOptions, alpha: bool) -> Result<Option<crate::denoise::DeviceDenoise>> {
+        if !crate::denoise::fits(&self.accum) || options.strength.is_nan() || options.strength <= 0.0 {
+            return Ok(None);
+        }
+        if self.denoiser.is_none() {
+            self.denoiser = Some(crate::denoise::GpuDenoiser::new(&self.ctx)?);
+        }
+        let Some(d) = self.denoiser.as_mut() else { return Ok(None) };
+        let out = d.run(&self.ctx, &self.accum, options, alpha)?;
+        if let Some(o) = &out {
+            self.stats.rays = o.rays;
+        }
+        Ok(out)
+    }
+
     /// Develops the current accumulation at the output size with the display style, optionally denoised (at film
-    /// size, guided by the card's albedo and normal), then enlarged with the upscale filter, as fsh-render-cpu does.
+    /// size on the device, guided by the card's albedo, normal, variance and depth; the coverage too on a transparent
+    /// background), then enlarged with the upscale filter, as fsh-render-cpu does. A film split into bands is read
+    /// back and denoised on the CPU.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<fsh_render_cpu::Image> {
         let (w, h, style) = (self.width, self.height, self.style);
         let (fw, fh) = self.film_size();
         let transparent = self.scene.snapshot().environment.background == fsh_scene::BackgroundMode::Transparent;
+        if let Some(o) = denoise.filter(|o| o.strength > 0.0) {
+            if let Some(d) = self.denoise_on_device(&o, transparent)? {
+                let radiance: Vec<fsh_core::Rgb> = d.pixels.iter().map(|p| fsh_core::Rgb::new(p[0], p[1], p[2])).collect();
+                let alpha: Vec<f32> = d.pixels.iter().map(|p| p[3]).collect();
+                return Ok(develop_planes(&radiance, &alpha, fw, fh, w, h, &style, transparent, self.upscale));
+            }
+        }
         let means = self.framebuffer()?.means();
         Ok(develop_means(&means, fw, fh, w, h, &style, transparent, denoise, self.upscale))
     }

@@ -614,6 +614,7 @@ impl IesFile {
             "lamps": self.lamps,
             "lumens_per_lamp": self.lumens_per_lamp,
             "absolute": self.lumens_per_lamp < 0.0,
+            "rated_lumens": (self.lumens_per_lamp > 0.0).then_some(self.lamps * self.lumens_per_lamp),
             "multiplier": self.multiplier,
             "photometric_type": match self.photometric_type { PhotometricType::C => "C", PhotometricType::B => "B", PhotometricType::A => "A" },
             "units": if self.units == 1 { "feet" } else { "metres" },

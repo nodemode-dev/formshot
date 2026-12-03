@@ -1,11 +1,15 @@
 import './render.css';
 import type { ModuleContext } from '../../shell/app-shell';
-import { el, inTauri } from '../../shell/dom';
+import { el, inTauri, setAttr, setClass, setDisabled, setText, setTitle } from '../../shell/dom';
+import { icon } from '../../shell/icons';
+import { t } from '../../i18n';
 import { mountDenoise } from './denoise';
-import { mountFormat, mountNaming, output } from './output';
+import { isActive, jobs, QUEUE_COMMANDS } from './jobs';
+import { FORMATS, mountFormat, mountNaming, nameProblem, output } from './output';
 import { mountPasses } from './passes';
+import { mountQueue } from './queue';
 import { mountSize } from './size';
-import { rendersFolder, store } from './store';
+import { errorText, rendersFolder, store } from './store';
 import { RenderWindow } from './window';
 
 const OPEN = 'render.window';
@@ -25,17 +29,100 @@ export function mount(ctx: ModuleContext): void {
   const naming = mountNaming(win.settings, {
     vars: () => ({ project: store.title || 'Untitled', camera: cameraName(), width: store.values.width, height: store.values.height, samples: store.values.samples }),
     defaultFolder: () => rendersFolder(store.path),
-    openFolder: () => undefined,
-    canOpen: () => false,
+    openFolder: (folder) => openFolder(folder),
+    canOpen: () => jobs.available && folder() !== '',
     inDesktop: inTauri(),
   });
   mountPasses(win.settings);
   mountDenoise(win.settings);
   store.onChange(naming.paint);
+  const queue = mountQueue(win.queue, { openFolder: (f) => openFolder(f) });
 
-  win.foot.append(el('<p class="fsh-render-status" role="status"></p>'));
+  const folder = (): string => output.value.folder.trim() || rendersFolder(store.path);
+  const absolute = (p: string): boolean => p.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('\\\\');
+  const openFolder = (f: string): void => {
+    void jobs.openFolder(f).catch((err: unknown) => ctx.toast(t('Could not open the folder: {reason}', { reason: errorText(err) }), 'error'));
+  };
 
-  win.onOpen((open) => { store.setActive(open); registry.refreshState(); });
+  const status = el('<p class="fsh-render-status" role="status" data-no-i18n></p>');
+  const addBtn = el<HTMLButtonElement>('<button type="button" class="fsh-btn fsh-render-add">Add to Queue</button>');
+  const nowBtn = el<HTMLButtonElement>(`<button type="button" class="fsh-btn is-primary fsh-render-now">${icon('render', 16)}<span>Render Now</span></button>`);
+  win.foot.append(status, addBtn, nowBtn);
+  let sending = false;
+  let said = '';
+  let saidError = false;
+
+  const problem = (): string => {
+    if (!store.loaded) return store.error;
+    if (!jobs.available) return t('This engine has no render queue.');
+    const f = folder();
+    if (!f) return t('Choose an output folder first: this project has not been saved, so it has no folder of its own.');
+    if (!absolute(f)) return t('The output folder must be a full path, such as {example}.', { example: '/Users/me/Renders' });
+    return nameProblem(output.value.name);
+  };
+
+  const summary = (): string => {
+    const v = store.values;
+    const fmt = FORMATS.find(([f]) => f === output.value.format)?.[1] ?? output.value.format;
+    const vars = { width: v.width, height: v.height, samples: v.samples, format: fmt, n: v.passes.length, folder: folder() || '?' };
+    return v.passes.length
+      ? t('{width} × {height}, {samples} samples, {format}, the picture and {n} passes, into {folder}', vars)
+      : t('{width} × {height}, {samples} samples, {format}, the picture alone, into {folder}', vars);
+  };
+
+  const paintFoot = (): void => {
+    const why = problem();
+    const text = said || why || summary();
+    setText(status, text);
+    setTitle(status, text);
+    setClass(status, 'is-error', saidError || (!said && why !== ''));
+    setDisabled(addBtn, sending || why !== '');
+    setDisabled(nowBtn, sending || why !== '');
+    setAttr(nowBtn, 'aria-busy', sending ? 'true' : null);
+    const active = jobs.list.jobs.filter(isActive).length;
+    win.setCount(active ? String(active) : '');
+  };
+
+  const submit = async (now: boolean): Promise<void> => {
+    if (sending || problem()) return;
+    sending = true;
+    said = '';
+    paintFoot();
+    try {
+      const ids = await jobs.add({ ...output.job(folder()), label: '' });
+      if (now && ids.length) {
+        const first = jobs.list.jobs.findIndex((j) => j.state === 'queued');
+        for (const [i, id] of ids.entries()) await jobs.move(id, Math.max(0, first) + i);
+        if (jobs.list.paused) await jobs.pause(false);
+        win.show('queue');
+      }
+      said = ids.length === 1 ? t('Added to the queue.') : t('{n} renders added to the queue.', { n: ids.length });
+      saidError = false;
+    } catch (err) {
+      said = t('Could not add the render: {reason}', { reason: errorText(err) });
+      saidError = true;
+    } finally {
+      sending = false;
+      paintFoot();
+      window.setTimeout(() => { said = ''; saidError = false; paintFoot(); }, 6000);
+    }
+  };
+  addBtn.addEventListener('click', () => void submit(false));
+  nowBtn.addEventListener('click', () => void submit(true));
+
+  store.onChange(() => { jobs.setAvailable(QUEUE_COMMANDS.every((c) => store.has(c))); paintFoot(); queue.paint(); naming.paint(); });
+  output.onChange(paintFoot);
+  jobs.onChange(paintFoot);
+  jobs.onEnded((j) => {
+    const name = j.label || `${j.title || t('Untitled')}, ${j.camera}`;
+    if (j.state === 'done') ctx.toast(t('Render finished: {name}', { name }), 'info', { label: t('Open Folder'), run: () => openFolder(j.folder) });
+    else if (j.state === 'failed') ctx.toast(t('Render failed: {name}: {reason}', { name, reason: j.error || t('no reason was given') }), 'error');
+  });
+  paintFoot();
+
+  win.onOpen((open) => { store.setActive(open); jobs.setVisible(open && win.tab === 'queue'); registry.refreshState(); });
+  win.onTab((tab) => { jobs.setVisible(win.isOpen && tab === 'queue'); registry.refreshState(); });
+  ctx.onReady(() => store.schedule(0));
 
   registry.registerCommands([
     {

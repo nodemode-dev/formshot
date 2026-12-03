@@ -109,14 +109,22 @@ pub fn paint_pins(w: usize, h: usize, pixels: &[Rgb], scale: f32, cos_r: f32, si
 }
 
 impl Ctx<'_> {
-    /// True when misses need more than the plain environment lookup.
+    /// True when misses need more than the plain environment lookup (pins or the dome).
     pub(crate) fn env_extras(&self) -> bool {
-        !self.lighting.pins.is_empty()
+        self.lighting.dome.is_some() || !self.lighting.pins.is_empty()
     }
 
-    /// Lighting radiance of a ray from `o` along unit `d` that leaves the scene: the environment plus every pin.
-    pub(crate) fn env_radiance(&self, _o: Vec3, d: Vec3) -> Rgb {
-        let base = self.env.eval(d);
+    fn env_through_dome(&self, o: Vec3, d: Vec3) -> Rgb {
+        match &self.lighting.dome {
+            Some(dome) => self.env.eval(dome.lookup(o, d)),
+            None => self.env.eval(d),
+        }
+    }
+
+    /// Lighting radiance of a ray from `o` along unit `d` that leaves the scene: the environment through the dome
+    /// plus every pin (pins are directions and are not remapped).
+    pub(crate) fn env_radiance(&self, o: Vec3, d: Vec3) -> Rgb {
+        let base = self.env_through_dome(o, d);
         if self.lighting.pins.is_empty() {
             base
         } else {
@@ -125,10 +133,10 @@ impl Ctx<'_> {
     }
 
     /// What a ray of the camera chain (the primary ray when `from_camera`, else after delta bounces only) sees
-    /// when it leaves the scene in environment or transparent mode: the environment plus the pins (only
-    /// camera-visible pins for the primary ray).
-    pub(crate) fn seen_environment(&self, _o: Vec3, d: Vec3, from_camera: bool) -> Rgb {
-        let base = self.env.eval(d);
+    /// when it leaves the scene in environment or transparent mode: the environment through the dome plus the pins
+    /// (only camera-visible pins for the primary ray).
+    pub(crate) fn seen_environment(&self, o: Vec3, d: Vec3, from_camera: bool) -> Rgb {
+        let base = self.env_through_dome(o, d);
         if self.lighting.pins.is_empty() {
             base
         } else {

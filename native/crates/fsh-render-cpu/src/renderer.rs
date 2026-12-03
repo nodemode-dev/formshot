@@ -176,7 +176,7 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
             let (dir, irr) = model.sun(sky);
             let irr = irr * scale.max(0.0);
             let sun = (irr.luminance() > 0.0 && sky.sun_size > 0.0 && irr.is_finite())
-                .then(|| Lamp::sky_sun(rotate_to_world(dir, rot), sky.sun_size, irr));
+                .then(|| Lamp::sky_sun(rotate_to_world(dir, rot), sky.sun_size, irr, model.limb_darkened()));
             (env, sun)
         }
         EnvironmentSource::Hdri { path } => match image {

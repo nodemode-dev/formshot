@@ -4,6 +4,7 @@ use fsh_core::{Frame, Ray, Rgb, Vec2, Vec3};
 use fsh_scene::{RenderLight, RenderLightShape};
 
 use crate::emissive::EmissiveSet;
+use crate::hosek::sun_limb;
 use crate::spec::{lamp_flags, LampKind, LampRecord, LightTable, ENV_SHARE_MAX, ENV_SHARE_MIN};
 
 #[derive(Clone, Copy, Debug)]
@@ -14,7 +15,7 @@ pub(crate) enum Shape {
     Sphere { centre: Vec3, radius: f32 },
     Spot { position: Vec3, direction: Vec3, cos_inner: f32, cos_outer: f32 },
     Directional { to_light: Vec3 },
-    Sun { to_light: Vec3, cos_half: f32, frame: Frame },
+    Sun { to_light: Vec3, cos_half: f32, frame: Frame, limb: f32 },
 }
 
 /// A light ready for sampling: `emission` is radiance (area, sphere, sun disc), intensity (point, spot) or irradiance (directional).
@@ -90,7 +91,7 @@ impl Lamp {
         let shape = if cos_half > 1.0 - 1.0e-7 {
             Shape::Directional { to_light }
         } else {
-            Shape::Sun { to_light, cos_half, frame: Frame::from_normal(to_light) }
+            Shape::Sun { to_light, cos_half, frame: Frame::from_normal(to_light), limb: 0.0 }
         };
         let emission = match shape {
             Shape::Sun { .. } => irradiance / (2.0 * PI * (1.0 - cos_half)),
@@ -107,12 +108,13 @@ impl Lamp {
         }
     }
 
-    /// Sun disc from the procedural sky.
-    pub(crate) fn sky_sun(to_light: Vec3, size: f32, irradiance: Rgb) -> Self {
+    /// Sun disc from the procedural sky, limb-darkened when `limb_darkened`.
+    pub(crate) fn sky_sun(to_light: Vec3, size: f32, irradiance: Rgb, limb_darkened: bool) -> Self {
         let cos_half = (size.max(1.0e-4) * 0.5).cos();
         let frame = Frame::from_normal(to_light);
+        let limb = if limb_darkened { (size.max(1.0e-4) * 0.5).sin().powi(2) } else { 0.0 };
         Self {
-            shape: Shape::Sun { to_light, cos_half, frame },
+            shape: Shape::Sun { to_light, cos_half, frame, limb },
             emission: irradiance / (2.0 * PI * (1.0 - cos_half)),
             camera: true,
             specular: true,
@@ -144,7 +146,7 @@ impl Lamp {
                 (LampKind::Spot, a(position), z, z, a(direction), [cos_inner, cos_outer, 0.0, 0.0])
             }
             Shape::Directional { to_light } => (LampKind::Directional, z, z, z, a(to_light), [0.0; 4]),
-            Shape::Sun { to_light, cos_half, frame } => (LampKind::Sun, z, a(frame.t), a(frame.b), a(to_light), [cos_half, 0.0, 0.0, 0.0]),
+            Shape::Sun { to_light, cos_half, frame, limb } => (LampKind::Sun, z, a(frame.t), a(frame.b), a(to_light), [cos_half, limb, 0.0, 0.0]),
         };
         LampRecord { kind, flags, emission: [self.emission.r, self.emission.g, self.emission.b], position, u, v, normal, params }
     }
@@ -234,9 +236,10 @@ impl Lamp {
             Shape::Directional { to_light } => {
                 Some(LampSample { wi: to_light, radiance: self.emission, pdf: 1.0, delta: true, target: None })
             }
-            Shape::Sun { cos_half, frame, .. } => {
+            Shape::Sun { to_light, cos_half, frame, limb } => {
                 let wi = frame.to_world(uniform_cone(u, cos_half)).normalize();
-                Some(LampSample { wi, radiance: self.emission, pdf: uniform_cone_pdf(cos_half), delta: false, target: None })
+                let radiance = if limb > 0.0 { self.emission * sun_limb(wi.cross(to_light).length_squared(), limb) } else { self.emission };
+                Some(LampSample { wi, radiance, pdf: uniform_cone_pdf(cos_half), delta: false, target: None })
             }
         }
     }
@@ -303,12 +306,13 @@ impl Lamp {
                 let cos_max = (1.0 - radius * radius / dist2).max(0.0).sqrt();
                 Some((t, self.emission, uniform_cone_pdf(cos_max)))
             }
-            Shape::Sun { to_light, cos_half, .. } => {
+            Shape::Sun { to_light, cos_half, limb, .. } => {
                 if tmax.is_finite() {
                     return None;
                 }
                 if (d / dl).dot(to_light) >= cos_half {
-                    Some((f32::INFINITY, self.emission, uniform_cone_pdf(cos_half)))
+                    let radiance = if limb > 0.0 { self.emission * sun_limb((d / dl).cross(to_light).length_squared(), limb) } else { self.emission };
+                    Some((f32::INFINITY, radiance, uniform_cone_pdf(cos_half)))
                 } else {
                     None
                 }

@@ -428,7 +428,7 @@ impl HostScene {
         self.emissive_offset = if self.emissive.is_empty() { NONE } else { self.emissive.append(&mut self.tables, &self.bvh) };
         let sources = lamp_sources(snap, self.lights.records.len());
         self.lighting_offset = crate::lighting::append(snap, &sources, &self.instance_ids, &self.ies, &mut self.tables);
-        self.transport = crate::transport::append(snap, &self.instance_ids, &snap.camera.motion, &mut self.tables);
+        self.transport = crate::transport::append(snap, &self.instance_ids, &snap.camera.motion, &self.lights.records, &mut self.tables);
     }
 
     /// Replaces the IES tables (`RenderLighting::ies` order) and rebuilds the light table and the lighting block.

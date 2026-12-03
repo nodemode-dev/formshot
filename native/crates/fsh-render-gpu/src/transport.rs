@@ -1,5 +1,6 @@
 //! The transport block: the last block of `tables`, present only when the snapshot needs it. It holds the motion keys
-//! of moving instances and of a moving camera (motion blur), found through `Frame::transport`.
+//! of moving instances and of a moving camera (motion blur) and, in spectral mode, the spectral tables
+//! (`crate::spectral`), found through `Frame::transport`.
 //!
 //! ```text
 //! T + 0   header, 4 floats: [version 1, instance map offset, camera keys offset, spectral offset] (offsets relative
@@ -15,7 +16,7 @@
 use fsh_core::{MotionPath, Pose};
 use fsh_scene::{CameraMotion, RenderSnapshot};
 
-use crate::layout::NONE;
+use crate::layout::{Light, NONE};
 
 /// Version word of the transport block.
 pub const TRANSPORT_VERSION: f32 = 1.0;
@@ -65,11 +66,12 @@ fn push_pose(out: &mut Vec<f32>, p: &Pose) {
     }
 }
 
-/// Appends the transport block of `snap` (instances in GPU order `ids`, the camera's motion `camera`) to `tables`;
-/// appends nothing and answers an absent block when nothing needs it.
-pub fn append(snap: &RenderSnapshot, ids: &[u32], camera: &CameraMotion, tables: &mut Vec<f32>) -> TransportBlock {
+/// Appends the transport block of `snap` (instances in GPU order `ids`, the camera's motion `camera`, the light
+/// records `lights`) to `tables`; appends nothing and answers an absent block when nothing needs it.
+pub fn append(snap: &RenderSnapshot, ids: &[u32], camera: &CameraMotion, lights: &[Light], tables: &mut Vec<f32>) -> TransportBlock {
     let instances = ids.iter().any(|&id| instance_moves(snap, id));
-    if !instances && camera.is_still() {
+    let spectral = snap.render.transport.spectral.enabled;
+    if !instances && camera.is_still() && !spectral {
         return TransportBlock { camera: *camera, ..TransportBlock::default() };
     }
     let mut block = vec![0.0f32; TRANSPORT_HEADER];
@@ -98,7 +100,10 @@ pub fn append(snap: &RenderSnapshot, ids: &[u32], camera: &CameraMotion, tables:
             block.extend_from_slice(&[p.x, p.y, p.z, 0.0, q.x, q.y, q.z, q.w]);
         }
     }
+    if spectral {
+        block[3] = crate::spectral::append(snap, ids, lights, &mut block) as f32;
+    }
     let offset = tables.len() as u32;
     tables.extend(block);
-    TransportBlock { offset, instances, camera: *camera, spectral: false }
+    TransportBlock { offset, instances, camera: *camera, spectral }
 }

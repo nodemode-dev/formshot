@@ -22,6 +22,7 @@ mod renderer;
 mod scene;
 pub mod shaders;
 mod sky;
+pub mod spectral;
 pub mod texpack;
 mod traversal;
 pub mod transport;

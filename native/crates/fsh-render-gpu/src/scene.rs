@@ -310,7 +310,11 @@ impl GpuScene {
                 self.write_materials(&mut c);
                 tables_from = Some(self.host.programs_start);
             }
-            let relight = !lights_same || !materials_same || !instances_same || old.camera.motion != snapshot.camera.motion;
+            let relight = !lights_same
+                || !materials_same
+                || !instances_same
+                || old.camera.motion != snapshot.camera.motion
+                || old.render.transport.spectral != snapshot.render.transport.spectral;
             if !env_same {
                 self.host.update_lighting(&snapshot, self.image.as_ref());
                 let t = padded(&self.host.tables);
@@ -436,7 +440,8 @@ impl GpuScene {
         let t = self.host.transport.offset;
         let from = if t == NONE { self.host.tables.len() } else { t as usize };
         self.host.tables.truncate(from);
-        self.host.transport = crate::transport::append(&self.snapshot, &self.host.instance_ids, &camera.motion, &mut self.host.tables);
+        let h = &mut self.host;
+        h.transport = crate::transport::append(&self.snapshot, &h.instance_ids, &camera.motion, &h.lights.records, &mut h.tables);
         self.write_tables_from(from, &mut c);
         self.host.frame.transport = self.host.transport.offset;
         let (w, h) = (self.host.frame.width, self.host.frame.height);

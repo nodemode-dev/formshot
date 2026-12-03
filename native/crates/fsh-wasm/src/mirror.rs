@@ -187,6 +187,15 @@ impl Mirror {
                     ("depth_of_field", "depth_of_field"),
                     ("projection", "projection"),
                     ("ortho_height", "ortho_height"),
+                    ("shift_x", "shift_x"),
+                    ("shift_y", "shift_y"),
+                    ("fisheye_mapping", "fisheye_mapping"),
+                    ("fisheye_fov_deg", "fisheye_fov_deg"),
+                    ("fisheye_crop", "fisheye_crop"),
+                    ("aperture_shape", "aperture_shape"),
+                    ("aperture_blades", "aperture_blades"),
+                    ("aperture_rotation_deg", "aperture_rotation_deg"),
+                    ("anamorphic_squeeze", "anamorphic_squeeze"),
                 ],
             );
             let index = ed.document().active_camera_index();

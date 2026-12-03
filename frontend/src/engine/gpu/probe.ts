@@ -1,5 +1,6 @@
 import { t } from '../../i18n';
 import { getCommand } from '../../shell/registry';
+import { checkFailure } from './selfcheck';
 import { loadEngine, packagePresent, type WasmEngine } from './wasm';
 
 export type GpuPreference = 'auto' | 'force' | 'off';
@@ -111,6 +112,8 @@ async function run(): Promise<ProbeResult> {
   try { engine = await loadEngine(); } catch (err) {
     return fail(t('The browser engine did not load: {reason}', { reason: err instanceof Error ? err.message : String(err) }), null, name);
   }
+  const failedCheck = checkFailure(engine.version(), name);
+  if (failedCheck && pref !== 'force') return fail(t('WebGPU in the window is off on this computer: {reason}', { reason: failedCheck }), engine, name);
   const session = new engine.Session();
   const scene = session.scene();
   const refusals = parseRefusals(engine.scene_refusals(scene));

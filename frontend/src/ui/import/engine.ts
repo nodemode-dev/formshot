@@ -132,6 +132,8 @@ export async function probe(path: string): Promise<Probe> {
 function args(path: string, o: ImportOptions): Obj {
   const out: Obj = { path, units: o.units, up_axis: o.up_axis, stand_on_floor: o.stand_on_floor, center: o.center, frame: o.frame, merge: o.merge };
   if (o.cad_quality) out.cad_quality = o.cad_quality;
+  const template = document.querySelector<HTMLSelectElement>('.fsh-imp select[data-o="template"]')?.value;
+  if (template) out.template = template;
   return out;
 }
 

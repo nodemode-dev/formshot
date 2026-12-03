@@ -160,6 +160,7 @@ export class ImportSheet {
     this.show(0);
     this.units.focus();
     runCommand('cad.sheet', { select: this.cad, row: q(this.root, '.fsh-imp-cad') });
+    runCommand('templates.sheet', { options: q(this.root, '.fsh-imp-options') });
   }
 
   private options(): ImportOptions {

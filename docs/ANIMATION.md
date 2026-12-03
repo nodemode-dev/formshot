@@ -82,8 +82,10 @@ Engine commands:
 | Command | Answer |
 | --- | --- |
 | `anim.seek {time \| frame \| null}` | `change` (full when the picture moves), `time`, `frame`, `revision` |
-| `anim.status` | `time`, `frame`, `start`, `end`, `fps`, `frames`, `duration`, `moves`, `tracks` (id, target, label, kind, valid, key `times`, and `keys` with id, time, value and interpolation) and `rigs` (a count) |
-| `anim.sample {target, times?}` | the target's `values` at each time (every frame when `times` is absent), as the renderer sees them; rotations also as `euler_deg` |
+| `anim.status` | `time`, `frame`, `start`, `end`, `fps`, `frames`, `duration`, `moves`, `tracks` (id, target, label, kind, valid, key `times`, `key_at_time` (the key within half a frame of the time shown, or null), and `keys` with id, time, value and interpolation) and `rigs` (a count) |
+| `anim.sample {target, times?}` | the target's `values` at each time (every frame when `times` is absent), as the renderer sees them, and its `key_times`; rotations also as `euler_deg` (X, then Y, then Z about fixed axes; at Y of plus or minus 90 degrees the turn is put on Z) |
+
+`anim.seek` answers `change: full` whenever the time shown changes on a document with tracks or rigs, including back to `null`, and `none` otherwise.
 
 Example, a part sliding and turning over two seconds:
 

@@ -6,7 +6,7 @@ use fsh_render_cpu::{
     scaled_size, AdaptiveSettings, EnvImage, IntegratorSettings, PassReport, PixelMean, PixelRect, Stats, Upscale,
     MIN_RESOLUTION_SCALE,
 };
-use fsh_render_cpu::{PassBuffer, PassLayout};
+use fsh_render_cpu::PassLayout;
 use fsh_scene::{ImageStyle, PassKind, Passes, RenderCamera, RenderSnapshot, DEFAULT_AO_DISTANCE};
 
 use crate::accum::{accumulation_fits, Accumulator, GpuFramebuffer};
@@ -625,14 +625,14 @@ impl GpuRenderer {
     /// Every asked pass at film size in `PassKind::ALL` order, read back from the device (blocks; native); the same
     /// shapes as the CPU renderer's `pass_buffers`.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn pass_buffers(&mut self) -> Result<Vec<PassBuffer>> {
+    pub fn pass_buffers(&mut self) -> Result<Vec<fsh_render_cpu::PassBuffer>> {
         let snap = self.scene.snapshot().clone();
         Ok(self.framebuffer()?.pass_buffers(&snap))
     }
 
     /// One asked pass at film size, `None` when it was not asked for (blocks; native).
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn pass_buffer(&mut self, kind: PassKind) -> Result<Option<PassBuffer>> {
+    pub fn pass_buffer(&mut self, kind: PassKind) -> Result<Option<fsh_render_cpu::PassBuffer>> {
         Ok(self.pass_buffers()?.into_iter().find(|b| b.kind == kind))
     }
 

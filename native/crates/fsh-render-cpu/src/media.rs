@@ -189,6 +189,9 @@ pub(crate) struct PathMedia {
     draws: u32,
     pub exiting: bool,
     pub skips: u32,
+    /// The last vertex with light sampling was a scattering event in a medium, whose shadow rays pass index-matched
+    /// boundaries: a delta crossing of such a boundary keeps that vertex's MIS pdf.
+    pub scattered: bool,
 }
 
 impl PathMedia {

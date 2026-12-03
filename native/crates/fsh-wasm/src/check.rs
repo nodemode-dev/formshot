@@ -179,6 +179,11 @@ impl CpuCheck {
         self.seconds
     }
 
+    /// The CPU picture so far: row-major RGB means.
+    pub fn means(&self) -> Vec<f32> {
+        rgb(&self.r.means())
+    }
+
     /// Compares the GPU's row-major RGB means with this picture: JSON {mad, mean, rel, worst, tolerance, ok, pixels}.
     pub fn compare(&self, gpu: &[f32]) -> String {
         let cpu = rgb(&self.r.means());

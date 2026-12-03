@@ -172,7 +172,7 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
     let e = &snap.environment;
     let scale = e.brightness;
     let rot = e.rotation;
-    match &e.source {
+    let (mut env, sun) = match &e.source {
         EnvironmentSource::Sky { sky } => {
             let model = SkyModel::new(sky);
             let env = EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, |d| model.radiance(d));
@@ -189,10 +189,12 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
         EnvironmentSource::Studio => (EnvMap::from_fn(ENV_W, ENV_H, scale, rot, par, studio_radiance), None),
         EnvironmentSource::Uniform { colour } => {
             let c = *colour;
-            let (w, h) = UNIFORM_ENV_TABLE_SIZE;
+            let (w, h) = if snap.lighting.pins.is_empty() { UNIFORM_ENV_TABLE_SIZE } else { ENV_TABLE_SIZE };
             (EnvMap::from_fn(w as usize, h as usize, scale, rot, par, move |_| c), None)
         }
-    }
+    };
+    env.paint(&snap.lighting.pins);
+    (env, sun)
 }
 
 fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>, ies: &[Arc<IesTable>]) -> LightSet {

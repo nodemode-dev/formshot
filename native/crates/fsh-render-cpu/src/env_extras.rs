@@ -1,7 +1,112 @@
-use fsh_core::{Rgb, Vec3};
+use fsh_core::math::{dir_from_equirect_uv, PI};
+use fsh_core::{Rgb, Vec2, Vec3};
 use fsh_scene::lighting::eval::pins_radiance;
+use fsh_scene::lighting::RenderPin;
 
 use crate::integrator::Ctx;
+
+/// Sub-samples per side used to measure a pin's mean weight over one table texel.
+pub const PIN_PAINT_GRID: usize = 4;
+/// Smallest share of a pin's luminance painted into a texel its outline may touch.
+pub const PIN_PAINT_FLOOR: f32 = 1.0 / 16.0;
+
+/// A sampling table with pins painted in: `func` is absolute luminance (brightness applied) times sin(theta).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PaintedTable {
+    /// Per texel, (luminance times brightness plus painted pin luminance) times sin(theta).
+    pub func: Vec<f32>,
+    /// Per row, `w + 1` conditional CDF values.
+    pub cond: Vec<f32>,
+    /// `h + 1` marginal CDF values.
+    pub marg: Vec<f32>,
+    /// `marg[h]`.
+    pub total: f32,
+    /// Rough irradiance of environment and pins, used to weigh the environment against lamps.
+    pub irradiance: f32,
+}
+
+fn to_world(d: Vec3, cos_r: f32, sin_r: f32) -> Vec3 {
+    Vec3::new(cos_r * d.x + sin_r * d.z, d.y, -sin_r * d.x + cos_r * d.z)
+}
+
+fn to_local(d: Vec3, cos_r: f32, sin_r: f32) -> Vec3 {
+    Vec3::new(cos_r * d.x - sin_r * d.z, d.y, sin_r * d.x + cos_r * d.z)
+}
+
+/// Angle from a pin's direction that bounds its outline.
+pub fn pin_reach(pin: &RenderPin) -> f32 {
+    let quarter = 0.5 * PI - 1.0e-4;
+    if pin.disc {
+        return pin.half_width.clamp(0.0, PI);
+    }
+    if pin.half_width >= quarter || pin.half_height >= quarter {
+        return 0.5 * PI;
+    }
+    let (a, b) = (pin.half_width.max(0.0).tan(), pin.half_height.max(0.0).tan());
+    (a * a + b * b).sqrt().atan()
+}
+
+/// The environment sampling table of a `w` by `h` map (`pixels` before brightness `scale`, rotation as cosine and
+/// sine) with every pin painted in conservatively: each texel whose centre lies within the pin's bounding cone
+/// widened by half a texel diagonal gets the pin's luminance times its mean weight over a 4 by 4 grid of the texel,
+/// and at least `PIN_PAINT_FLOOR` of it. Radiance stays analytic, so any painting keeps the estimate unbiased.
+pub fn paint_pins(w: usize, h: usize, pixels: &[Rgb], scale: f32, cos_r: f32, sin_r: f32, pins: &[RenderPin]) -> PaintedTable {
+    let mut extra = vec![0.0f32; w * h];
+    let texel = 0.5 * ((PI / h as f32).powi(2) + (2.0 * PI / w as f32).powi(2)).sqrt();
+    let g = PIN_PAINT_GRID;
+    for pin in pins {
+        let lum = pin.radiance.luminance();
+        if !lum.is_finite() || lum <= 0.0 {
+            continue;
+        }
+        let pl = to_local(pin.direction, cos_r, sin_r);
+        let reach = (pin_reach(pin) + texel).min(PI);
+        let cos_reach = reach.cos();
+        let theta = pl.y.clamp(-1.0, 1.0).acos();
+        let j0 = (((theta - reach) / PI * h as f32).floor().max(0.0) as usize).min(h - 1);
+        let j1 = (((theta + reach) / PI * h as f32).ceil().max(0.0) as usize).min(h - 1);
+        for j in j0..=j1 {
+            for i in 0..w {
+                let c = dir_from_equirect_uv(Vec2::new((i as f32 + 0.5) / w as f32, (j as f32 + 0.5) / h as f32));
+                if c.dot(pl) < cos_reach {
+                    continue;
+                }
+                let mut sum = 0.0f32;
+                for b in 0..g {
+                    for a in 0..g {
+                        let uv = Vec2::new(
+                            (i as f32 + (a as f32 + 0.5) / g as f32) / w as f32,
+                            (j as f32 + (b as f32 + 0.5) / g as f32) / h as f32,
+                        );
+                        sum += pin.weight(to_world(dir_from_equirect_uv(uv), cos_r, sin_r));
+                    }
+                }
+                let mean = sum / (g * g) as f32;
+                extra[j * w + i] += lum * mean.max(PIN_PAINT_FLOOR);
+            }
+        }
+    }
+    let mut func = vec![0.0f32; w * h];
+    let mut cond = vec![0.0f32; (w + 1) * h];
+    let mut marg = vec![0.0f32; h + 1];
+    let mut irr = 0.0f64;
+    for j in 0..h {
+        let st = ((j as f32 + 0.5) / h as f32 * PI).sin();
+        let solid = (2.0 * PI / w as f32) * (PI / h as f32) * st;
+        let c = &mut cond[j * (w + 1)..(j + 1) * (w + 1)];
+        c[0] = 0.0;
+        for i in 0..w {
+            let l = pixels[j * w + i].luminance().max(0.0) * scale + extra[j * w + i];
+            let v = l * st;
+            func[j * w + i] = v;
+            c[i + 1] = c[i] + v / w as f32;
+            irr += (l * solid) as f64;
+        }
+        marg[j + 1] = marg[j] + c[w] / h as f32;
+    }
+    let total = marg[h];
+    PaintedTable { func, cond, marg, total, irradiance: (irr * 0.25) as f32 }
+}
 
 impl Ctx<'_> {
     /// True when misses need more than the plain environment lookup.

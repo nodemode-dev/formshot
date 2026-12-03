@@ -4,6 +4,7 @@ import { viewportEngines, type Regime, type ViewportCamera, type ViewportEngine,
 import { ServiceMirror } from './mirror';
 import { TextureFeed, type TextureReport } from './textures';
 import { guardMs, maxSide, parseRefusals, preference, refusalText, rememberFailure } from './probe';
+import { needsCheck, runCheck, type CheckOutcome } from './selfcheck';
 import type { WasmEngine, WasmSession, WasmViewport } from './wasm';
 
 export const GPU_KIND = 'webgpu';
@@ -81,6 +82,8 @@ export class GpuEngine implements ViewportEngine {
   private lastPaint = 0;
   private startup: { createMs: number; firstPassMs: number } | null = null;
   private gpuStarted = false;
+  private checking = false;
+  private checkResult: CheckOutcome | null = null;
   private info: ViewportStatus;
   private readonly fns = new Set<() => void>();
 
@@ -103,6 +106,7 @@ export class GpuEngine implements ViewportEngine {
       startup_ms: this.startup,
       mirror: this.mirror ? { mode: this.mirror.mode, bytes: this.mirror.bytes, notes: this.mirror.notes } : null,
       texture_feed: this.textures ? { ...this.textures.report, note: this.textureNote } : null,
+      self_check: this.checkResult,
     };
     if (!this.viewport) return JSON.stringify({ fallback: this.fallbackReason || null, ...extra });
     let s: Record<string, unknown> = {};
@@ -138,7 +142,7 @@ export class GpuEngine implements ViewportEngine {
   status(): ViewportStatus {
     if (this.fallback) {
       const s = this.fallback.status();
-      return { ...s, kind: GPU_KIND, message: s.message || this.fallbackReason };
+      return { ...s, kind: GPU_KIND, message: s.message || this.fallbackReason, note: s.note || this.fallbackReason };
     }
     return this.info;
   }
@@ -273,6 +277,28 @@ export class GpuEngine implements ViewportEngine {
     if (this.fallback) return;
     this.startup = { createMs: Math.round(created - begun), firstPassMs: Math.round(performance.now() - created) };
     this.schedulePoll(POLL_MS);
+    this.selfCheck();
+  }
+
+  private selfCheck(): void {
+    const v = this.viewport;
+    const session = this.session;
+    if (this.checking || this.fallback || !v || !session) return;
+    const scene = session.scene();
+    const version = this.engine.version();
+    const cls = needsCheck(this.engine, v, scene, version, this.adapterName);
+    if (!cls) { scene.free(); return; }
+    this.checking = true;
+    void runCheck(this.engine, v, scene, cls, version, this.adapterName).then((o) => {
+      this.checkResult = o;
+      if (o.ran && !o.ok) console.warn(`WebGPU viewport self-check failed (${cls}): ${o.reason}`, o.verdict);
+      if (o.ran && !o.ok && preference() !== 'force' && this.viewport === v) this.fallBack(o.reason);
+    }, (err: unknown) => {
+      console.warn(`WebGPU viewport self-check could not run: ${message(err)}`);
+    }).finally(() => {
+      scene.free();
+      this.checking = false;
+    });
   }
 
   private firstPass(): Promise<void> {
@@ -365,6 +391,7 @@ export class GpuEngine implements ViewportEngine {
         this.readIndex();
         this.applyCamera();
         this.viewport.set_scene(this.session.scene());
+        this.selfCheck();
       }
     } catch (err) {
       const text = message(err);

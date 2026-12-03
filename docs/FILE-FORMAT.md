@@ -65,6 +65,79 @@ Each node carries its name, kind (group, part, light or cutaway), parent, childr
 
 The environment source is one of `sky` (procedural sky parameters), `hdri` (an equirectangular Radiance HDR or OpenEXR image: a `fshot:textures/...` member when the engine embedded it, else a path), `uniform` (one colour) or `studio` (the renderer's built-in studio sweep). Files from before the studio source existed simply never contain it.
 
+### Fields added for lighting, cameras, the image and output
+
+**The rule.** Every field below is optional and left out of the JSON while it holds its default, so a document that does not use a feature writes exactly the bytes it wrote before the feature existed, and older files load unchanged and re-save byte for byte. A reader takes a missing field as its default. Commands follow the same rule: a value set back to its default disappears from the file again. [`LIGHTING.md`](LIGHTING.md), [`IMAGE.md`](IMAGE.md), [`OUTPUT.md`](OUTPUT.md) and [`DENOISE.md`](DENOISE.md) describe what the fields mean.
+
+Light nodes (`light` in a node of kind light):
+
+| Field | Default (left out when) | Stored form |
+| --- | --- | --- |
+| `spread` | 180 | degrees, 0 to 180 |
+| `edge_softness` | 0 | 0 to 1 |
+| `ies` | absent | `{texture, multiplier, rotation, intensity}`: a texture key naming an `.ies` file, multiplier 0 to 1e6, rotation in radians, intensity `"power"` or `"file"` |
+| `links` | every list empty | `{include, exclude, shadow_include, shadow_exclude}`, each a list of node ids (numbers or decimal strings) and itself left out when empty |
+
+`environment`:
+
+| Field | Default (left out when) | Stored form |
+| --- | --- | --- |
+| `pins` | empty | a list of at most 32 `{id, name, enabled, direction, shape, roll, softness, intensity, colour, camera}`; `direction` is `{"mode": "lat_long", "latitude", "longitude"}` or `{"mode": "world", "vector"}`, `shape` is `{"kind": "disc", "diameter"}` or `{"kind": "rect", "width", "height"}` (radians), intensity in nits, colour as a light colour (kelvin or RGB) |
+| `dome` | absent | `{radius, height, ground}` (metres; height 0 to radius) |
+| `backplate` | absent | `{texture, fit ("fill", "fit" or "stretch"), intensity (0 to 100), enabled}` |
+| `background_image` | absent | `{texture, rotation, intensity (0 to 100), reflections, enabled}` |
+| `source.sky.model` | `"simple"` | `"simple"` or `"hosek_wilkie"` |
+
+Each camera in `cameras`:
+
+| Field | Default (left out when) | Stored form |
+| --- | --- | --- |
+| `projection` | (always written) | `"perspective"`, `"orthographic"`, and now `"shifted_perspective"`, `"fisheye"`, `"equirectangular"`, `"cylindrical"` |
+| `shift_x`, `shift_y` | 0 | fractions of the sensor's width and height, -2 to 2 |
+| `fisheye_mapping` | `"equidistant"` | or `"equisolid"` |
+| `fisheye_fov_deg` | 180 | 1 to 360 |
+| `fisheye_crop` | `"circular"` | or `"full_frame"` |
+| `aperture_shape` | `"round"` | or `"bladed"` |
+| `aperture_blades` | 6 | 3 to 16 |
+| `aperture_rotation_deg` | 0 | -360 to 360 |
+| `anamorphic_squeeze` | 1 | 0.25 to 4 |
+| `keep_focus` | false | |
+
+`image_style` (the existing `exposure` and `tone_map` are always written):
+
+| Field | Default (left out when) | Range |
+| --- | --- | --- |
+| `temperature` | 6000 | 1667 to 25000 |
+| `tint` | 0 | -100 to 100 |
+| `highlights`, `shadows`, `whites`, `blacks` | 0 | -1 to 1 |
+| `saturation` | 1 | 0 to 4 |
+| `contrast` | 1 | 0.25 to 4 |
+| `bloom` | 0 | 0 to 1 |
+| `bloom_threshold` | 3 | -4 to 16 |
+| `bloom_knee` | 0.5 | 0 to 1 |
+| `bloom_size` | 0.03 | 0.001 to 0.25 |
+| `sharpen` | 0 | 0 to 4 |
+| `sharpen_radius` | 1 | 0.3 to 10 |
+| `chromatic_aberration` | 0 | -0.05 to 0.05 |
+| `vignette` | 0 | 0 to 0.95 |
+| `vignette_roundness` | 1 | 0 to 1 |
+
+`tone_map` keeps its names (`neutral`, `agx`, `aces`, `srgb`, `raw`) and gains an object form for OpenColorIO: `{"ocio": {"config": "<path of config.ocio>", "display": "", "view": "", "looks": []}}` (empty display or view mean the config's defaults; the config is a path on disk, not a member of the project).
+
+`render`:
+
+| Field | Default (left out when) | Stored form |
+| --- | --- | --- |
+| `passes` | empty | a list of pass names in the engine's order, for example `["diffuse_direct", "depth"]` (the groups `all`, `light`, `data`, `id` and `cryptomatte` are accepted on input) |
+| `ao_distance` | 1 | metres, above 0, at most 1000 |
+| `denoising` | the whole block at its defaults | `{denoiser ("own" or "oidn"), quality_viewport, quality_final ("fast", "balanced" or "high"), strength (0 to 1)}`; defaults own, fast, high, 1. When any field differs, all four are written |
+
+IES profiles, backplates and background images are document textures like material images: entries of `textures`, embedded as `textures/<sha256-32>.<ext>` members (IES files with the extension `ies`) and written by a save when something names them. `texture.remove` clears the profiles and pictures that name a removed texture.
+
+### Studio preset files
+
+A studio preset is not part of a project; it is a separate JSON file (`format: "formshot.studio"`, `version: 1`), described in [`LIGHTING.md`](LIGHTING.md). Built-in presets ship in the app's library resources (`assets/library/studios/<id>.json`), and the user's own live in `<user data>/formshot/library/studios/`. Applying a preset changes the document through one command; nothing records which preset was applied apart from the studio group's `studio.group` metadata.
+
 ### materials/&lt;key&gt;.json
 
 One material: `name`, `type_id` (one of the 18 material types: generic, plastic, plastic_clear, metal, metal_brushed, paint, paint_metallic, glass, glass_thin, liquid, gem, rubber, fabric, ceramic, diffuse, emissive, wood, stone), `params` with every surface parameter written out explicitly, `textures` (texture keys), and three optional fields, `slots`, `graph` and `labels`. The surface parameters follow the layered model of OpenPBR Surface: base, specular, transmission, subsurface, coat, fuzz, thin film, emission and geometry groups. Unknown fields are kept per material. The fields a reader treats as known are listed in fsh-scene's `MATERIAL_FIELDS`.
@@ -137,6 +210,7 @@ Imports, re-imports and hand-offs record where nodes came from in each node's `m
 | `source.app`, `source.handoff`, `source.title`, `source.writer`, `source.folder`, `source.design_unit`, `source.gof.*`, `source.template`, `source.maps` | hand-offs | which Form app wrote it, how it arrived, and every FormSurface map with its role |
 | `material.vertex_colours` | parts | `multiply`: the mesh's vertex colours multiply the base colour |
 | `material.alpha_cutoff` | parts | the glTF mask cutoff, kept for a later hard cutoff |
+| `studio.group` | the root group a studio preset made | the preset's id or name; the next apply replaces groups carrying it |
 
 ## Newer files in older engines
 
@@ -149,6 +223,9 @@ The format version stays 1.0.0: every addition is optional and older files load 
 | texture members named by SHA-256 | refuses the file: its loader reports that the member "is not named <hash>-<length>". Files without embedded textures are not affected |
 | import metadata keys | keeps them; they are plain node metadata |
 | an environment naming a `fshot:textures/...` member | refuses the file for the SHA-256 member name above; an engine that accepts the name but predates embedded environments treats the member name as a path on disk and cannot load the image |
+| new light fields (`spread`, `edge_softness`, `ies`, `links`) | drops them on load (unknown fields inside a node are not kept), so the lights render and re-save as plain lights |
+| new fields in the environment, a camera, the image style or the render settings (pins, dome, pictures, the sky model, lens fields, grade and effects, passes, `ao_distance`, `denoising`) | the 0.6.0 blocks ignore unknown fields, so it loads the document without them and loses them on the next save; `.ies` and picture members stay as textures |
+| a new variant of an existing field (a camera `projection` other than perspective or orthographic, a `tone_map` written as `{"ocio": ...}`) | expected to refuse the file, since 0.6.0 parses these fields into closed enumerations (by serde's rules; not run against a 0.6.0 engine) |
 
 
 ## What a load checks

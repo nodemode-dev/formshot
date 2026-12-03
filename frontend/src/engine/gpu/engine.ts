@@ -2,6 +2,7 @@ import { events } from '../../shell/events';
 import { t } from '../../i18n';
 import { viewportEngines, type Regime, type ViewportCamera, type ViewportEngine, type ViewportStatus } from '../viewport-engine';
 import { ServiceMirror } from './mirror';
+import { ocioFeed } from './ocio';
 import { TextureFeed, type TextureReport } from './textures';
 import { guardMs, maxSide, parseRefusals, preference, refusalText, rememberFailure } from './probe';
 import { needsCheck, runCheck, type CheckOutcome } from './selfcheck';
@@ -393,7 +394,8 @@ export class GpuEngine implements ViewportEngine {
       const synced = await this.mirror.sync();
       const due = synced || performance.now() - this.textureChecked >= TEXTURE_CHECK_MS;
       const loaded = due ? await this.loadTextures() : false;
-      if ((synced || loaded) && !this.fallback && this.viewport) {
+      const handed = await ocioFeed(this.session).load();
+      if ((synced || loaded || handed) && !this.fallback && this.viewport) {
         this.readIndex();
         this.applyCamera();
         this.viewport.set_scene(this.session.scene());

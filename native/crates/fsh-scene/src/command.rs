@@ -4,7 +4,7 @@ use crate::error::{non_negative, Result, SceneError};
 use crate::graph::MaterialGraph;
 use crate::labels::{check_label_fields, Label, MaterialLabelAdd, MaterialLabelMove, MaterialLabelRef, MaterialLabelSet};
 use crate::lighting::commands::{
-    check_light_refs, EnvironmentAddPin, EnvironmentPinRef, EnvironmentSetImage, EnvironmentSetPin, LightSetIes, LightSetLinks,
+    check_light_refs, forget_texture, EnvironmentAddPin, EnvironmentPinRef, EnvironmentSetImage, EnvironmentSetPin, LightSetIes, LightSetLinks,
 };
 use crate::material::{Material, SurfaceParams, TextureRef, TextureRole};
 use crate::slots::{MapProjection, MaterialInput, TextureSlot};
@@ -1375,6 +1375,7 @@ impl Command {
                 for m in users {
                     tx.material_mut(m)?.map_textures(|t| (t != gone).then_some(t));
                 }
+                forget_texture(tx, gone)?;
                 tx.set_texture(a.key, None);
                 Ok(Applied::at(ChangeLevel::Region))
             }
@@ -1426,6 +1427,9 @@ impl Command {
             Command::EnvironmentSet(a) => {
                 let new: Environment = patched(tx.doc.environment(), &a.values)?;
                 new.validate()?;
+                if let Some(k) = new.texture_keys().into_iter().find(|k| !tx.doc.textures().contains_key(k)) {
+                    return Err(SceneError::UnknownTexture(k));
+                }
                 tx.set_environment(new);
                 Ok(Applied::at(ChangeLevel::Full))
             }
@@ -1708,6 +1712,12 @@ fn resolve_import(doc: &mut Document, p: &mut ImportPayload) -> Result<()> {
                     *t = nodes.get(t).copied().unwrap_or(*t);
                 }
             }
+            NodeKind::Light { light } => {
+                if let Some(r) = light.ies.as_mut() {
+                    r.texture = textures.get(&r.texture).copied().unwrap_or(r.texture);
+                }
+                light.links.map_ids(|id| Some(nodes.get(&id).copied().unwrap_or(id)));
+            }
             _ => {}
         }
     }
@@ -1762,6 +1772,9 @@ fn apply_import(tx: &mut Tx, a: &Import) -> Result<Applied> {
         node.children.clear();
         node.validate()?;
         check_part_refs(tx.doc, &node.kind)?;
+        if let NodeKind::Light { light } = &node.kind {
+            check_light_refs(tx.doc, light)?;
+        }
         tx.doc.observe(n.id.raw());
         tx.put_node(n.id, node);
         tx.attach(n.id, parent, None)?;

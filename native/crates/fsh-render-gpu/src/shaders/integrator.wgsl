@@ -8,6 +8,7 @@
 #include "features.wgsl"
 #include "media.wgsl"
 #include "spectral.wgsl"
+#include "edges.wgsl"
 
 const MAX_PASS_THROUGH: u32 = 64u;
 const ROULETTE_MAX_Q: f32 = 0.95;
@@ -671,6 +672,12 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             }
             if any(ns != ns0) {
                 ns = clamp_bent_normal(ns, ng, wo);
+            }
+            if USE_EDGES {
+                let rounded = round_edges(sp, vertex, h, p, ng, ns0, ns);
+                if rounded.ok {
+                    ns = clamp_bent_normal(rounded.v, ng, wo);
+                }
             }
             if regularize {
                 m = bsdf_regularized(m, frame.roughness_floor);

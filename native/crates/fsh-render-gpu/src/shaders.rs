@@ -20,6 +20,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("procedural.wgsl", include_str!("shaders/procedural.wgsl")),
     ("program.wgsl", include_str!("shaders/program.wgsl")),
     ("cutaway.wgsl", include_str!("shaders/cutaway.wgsl")),
+    ("edges.wgsl", include_str!("shaders/edges.wgsl")),
     ("surface.wgsl", include_str!("shaders/surface.wgsl")),
     ("lighting.wgsl", include_str!("shaders/lighting.wgsl")),
     ("lights.wgsl", include_str!("shaders/lights.wgsl")),

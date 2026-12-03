@@ -26,6 +26,29 @@ fn get_args() -> Value {
     json!({"type": "object", "properties": {"id": id_arg("Template id (cad-materials, user/my-rules)")}, "required": ["id"], "additionalProperties": false})
 }
 
+fn rule_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "field": {"type": "string", "enum": model::FIELDS, "default": "material", "description": "What the pattern is matched against: material (the name of the material the part came in with), part (the part's name) or metadata (the value of key)"},
+        "key": {"type": "string", "description": "Metadata key, for field metadata (source.node, cad.mesh, ...)"},
+        "pattern": {"type": "string", "minLength": 1, "maxLength": 256, "description": "Case-insensitive glob: * any run of characters, ? one character, \\ makes the next one literal"},
+        "preset": {"type": "string", "description": "Library preset id to apply (metal/aluminium-brushed)"},
+        "material": {"type": "object", "description": "A document material (material JSON, without textures) to apply instead of a preset"}
+    }, "required": ["pattern"], "additionalProperties": false})
+}
+
+fn save_args() -> Value {
+    json!({"type": "object", "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": model::MAX_NAME, "description": "Template name"},
+        "description": {"type": "string", "maxLength": 500, "description": "What the template is for"},
+        "rules": {"type": "array", "items": rule_schema(), "maxItems": 1000, "description": "Rules in order; the first rule matching a part decides its material"},
+        "id": id_arg("Replace this user template (user/...) instead of saving a new one")
+    }, "required": ["name", "rules"], "additionalProperties": false})
+}
+
+fn remove_args() -> Value {
+    json!({"type": "object", "properties": {"id": id_arg("Id of one of the user's own templates (user/...)")}, "required": ["id"], "additionalProperties": false})
+}
+
 pub(super) static COMMANDS: &[ExtCommand] = &[
     ExtCommand {
         name: "template.list",
@@ -42,6 +65,22 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         mutates: false,
         read_only: true,
         schema: get_args,
+    },
+    ExtCommand {
+        name: "template.save",
+        description: "Save a material template as one of the user's own (user/<slug>), or replace one given id; every pattern is checked and every preset id must be in the library.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: false,
+        schema: save_args,
+    },
+    ExtCommand {
+        name: "template.remove",
+        description: "Delete one of the user's own material templates; FormShot's own cannot be removed.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: false,
+        schema: remove_args,
     },
 ];
 
@@ -161,10 +200,70 @@ fn get(args: &Value) -> Result<Value> {
     }))
 }
 
+/// Checks a template before it is written: its words, and that every preset it names builds a material.
+fn check(t: &Template) -> Result<()> {
+    model::check_words(&t.name, &t.description).map_err(EngineError::args)?;
+    let mut errors = Vec::new();
+    for id in t.presets() {
+        if let Err(e) = preset_material(id) {
+            errors.push(e);
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(EngineError::args(errors.join("; ")))
+    }
+}
+
+/// Writes a template the user named: a new `user/<slug>`, or `replace` when given.
+pub(crate) fn save_template(name: &str, description: &str, rules: Vec<model::Rule>, replace: Option<&str>) -> Result<Value> {
+    let name = name.trim();
+    let id = match replace {
+        Some(id) => {
+            let id = id.trim();
+            if !id.starts_with(store::USER_PREFIX) {
+                return Err(EngineError::args(format!("{id} is one of FormShot's templates; only the user's own (user/...) can be replaced")));
+            }
+            store::find(id).map_err(tpl_err)?;
+            id.to_string()
+        }
+        None => format!("{}{}", store::USER_PREFIX, store::free_slug(name).map_err(EngineError::state)?),
+    };
+    let t = Template { id, name: name.to_string(), description: description.to_string(), rules };
+    check(&t)?;
+    let file = store::write(&t).map_err(|e| EngineError::File(e))?;
+    Ok(json!({"id": t.id, "name": t.name, "rules": t.rules.len(), "file": file.to_string_lossy(), "replaced": replace.is_some()}))
+}
+
+fn save(args: &Value) -> Result<Value> {
+    let name = get_str(args, "name").ok_or_else(|| EngineError::args("needs name"))?;
+    let description = match args.get("description") {
+        None | Some(Value::Null) => "",
+        Some(Value::String(s)) => s.as_str(),
+        Some(_) => return Err(EngineError::args("description must be text")),
+    };
+    let rules = model::rules_from(args.get("rules")).map_err(EngineError::args)?;
+    let replace = match args.get("id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.as_str()),
+        Some(_) => return Err(EngineError::args("id must be a user template id (user/...)")),
+    };
+    save_template(name, description, rules, replace)
+}
+
+fn remove(args: &Value) -> Result<Value> {
+    let id = id_of(args)?;
+    let file = store::remove(id).map_err(|e| if e.starts_with("no ") || e.contains("FormShot's") { EngineError::args(e) } else { EngineError::File(e) })?;
+    Ok(json!({"id": id, "removed": true, "file": file.to_string_lossy()}))
+}
+
 pub(super) fn dispatch(_engine: &Engine, _st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     Some(match name {
         "template.list" => list(),
         "template.get" => get(args),
+        "template.save" => save(args),
+        "template.remove" => remove(args),
         _ => return None,
     })
 }

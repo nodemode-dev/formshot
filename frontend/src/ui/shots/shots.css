@@ -40,6 +40,7 @@
 .fsh-var-set { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1) var(--space-1) var(--space-2); border: 1px solid var(--line-1); border-radius: var(--radius-md); }
 .fsh-var-head { display: grid; grid-template-columns: minmax(0, 1fr) auto var(--ctl-md) var(--ctl-md); align-items: center; gap: var(--space-1); height: var(--ctl-md); padding-left: var(--space-1); }
 .fsh-var-head .fsh-icon-btn:disabled { opacity: 0.45; cursor: default; }
+.fsh-var-label { display: flex; align-items: center; min-width: 0; }
 .fsh-var-name { overflow: hidden; color: var(--text-primary); font-size: var(--fs-12); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
 .fsh-var-name[hidden], .fsh-var-name-input[hidden], .fsh-var-chip-name[hidden], .fsh-var-chip-input[hidden] { display: none; }
 .fsh-var-name-input { height: 22px; padding: 0 var(--space-1); font-size: var(--fs-12); }

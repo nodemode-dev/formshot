@@ -20,7 +20,11 @@ struct LightSample {
     delta: bool,
     target: Option<Vec3>,
     shadows: bool,
+    lamp: Option<usize>,
 }
+
+/// Most surfaces a shadow-linked shadow ray passes through before it counts as blocked.
+const MAX_LINK_LAYERS: u32 = 64;
 
 /// Path tracing controls.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -160,6 +164,7 @@ impl Ctx<'_> {
                 delta: false,
                 target: None,
                 shadows: true,
+                lamp: None,
             }),
             LightChoice::Lamp(i) => {
                 let lamp = &self.lights.lamps[i];
@@ -170,6 +175,7 @@ impl Ctx<'_> {
                     delta: ls.delta,
                     target: ls.target,
                     shadows: lamp.shadows,
+                    lamp: Some(i),
                 })
             }
             LightChoice::Emissive(k) => self.lights.emissive.sample(self.geo, self.textures, k, 1.0, p, u).map(|es| LightSample {
@@ -179,8 +185,27 @@ impl Ctx<'_> {
                 delta: false,
                 target: Some(es.target),
                 shadows: true,
+                lamp: None,
             }),
         }
+    }
+
+    /// Shadow test toward a light sample: any shadow-casting geometry blocks it, except for a lamp with a shadow link
+    /// set, whose rays pass every instance outside its cast mask.
+    fn blocked(&self, ray: &Ray, lamp: Option<usize>, rays: &mut u64) -> bool {
+        let Some(i) = lamp.filter(|&i| self.lights.shadow_linked(i)) else {
+            return self.geo.scene.occluded(ray, M_SHADOW);
+        };
+        let mut r = *ray;
+        for _ in 0..MAX_LINK_LAYERS {
+            let Some(h) = self.geo.scene.closest_hit(&r, M_SHADOW) else { return false };
+            if self.lights.casts(i, h.instance_id) {
+                return true;
+            }
+            *rays += 1;
+            r.tmin = h.t;
+        }
+        true
     }
 
     fn catcher_ratio(&self, sp: &PixelSampler, vertex: u32, p: Vec3, rays: &mut u64) -> f32 {
@@ -213,7 +238,7 @@ impl Ctx<'_> {
                                 Some(q) => Ray::spawn_to(p, up, q),
                                 None => Ray::spawn(p, up, ls.wi),
                             };
-                            !self.geo.scene.occluded(&r, M_SHADOW)
+                            !self.blocked(&r, ls.lamp, rays)
                         } else {
                             true
                         };
@@ -465,8 +490,8 @@ impl Ctx<'_> {
                 };
                 if let Some((choice, psel)) = picked.filter(linked) {
                     let u = sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT));
-                    let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows));
-                    if let Some((wi, li, pdf_l, delta, target, shadows)) = sampled {
+                    let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows, ls.lamp));
+                    if let Some((wi, li, pdf_l, delta, target, shadows, lamp)) = sampled {
                         if pdf_l > 0.0 && !li.is_black() {
                             let (mut f, pdf_b) = bsdf.eval(wo, wi);
                             if let Some(c) = channel.filter(|_| !hero && wi.dot(surf.ng) * wo.dot(surf.ng) < 0.0) {
@@ -481,7 +506,7 @@ impl Ctx<'_> {
                                         Some(q) => Ray::spawn_to(surf.p, surf.ng, q),
                                         None => Ray::spawn(surf.p, surf.ng, wi),
                                     };
-                                    !self.geo.scene.occluded(&r, M_SHADOW)
+                                    !self.blocked(&r, lamp, rays)
                                 } else {
                                     true
                                 };

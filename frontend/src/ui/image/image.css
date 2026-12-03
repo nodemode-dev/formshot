@@ -44,6 +44,8 @@
 .fsh-img-path { width: 100%; font-family: var(--mono); font-size: var(--fs-11); }
 .fsh-img-path:disabled { opacity: 0.5; }
 .fsh-img-choose[hidden] { display: none; }
+.fsh-img-upload { display: flex; gap: var(--space-1); }
+.fsh-img-upload[hidden] { display: none; }
 .fsh-img-status { min-height: calc(3 * var(--lh) * var(--fs-11)); margin: 0; color: var(--text-secondary); font-size: var(--fs-11); line-height: var(--lh); overflow-wrap: anywhere; }
 .fsh-img-status[data-kind="error"] { color: var(--danger-text); }
 .fsh-img-status[data-kind="warn"] { color: var(--warn); }

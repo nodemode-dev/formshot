@@ -6,7 +6,7 @@ import type { Workspace } from '../context';
 import type { ImageEdits } from './edits';
 import { GLYPHS } from './glyphs';
 import { parseInfo, type OcioChoice, type OcioInfo } from './model';
-import { canPick, fileName, pickConfig, recentConfigs, rememberConfig } from './pick';
+import { canPick, chooseConfigFiles, fileName, pickConfig, recentConfigs, rememberConfig, uploadConfig } from './pick';
 import { collapsible } from './section';
 import { CMD, type ImageStore } from './store';
 
@@ -48,6 +48,7 @@ export function mountDisplay(host: HTMLElement, ws: Workspace, store: ImageStore
 <button class="fsh-btn is-sm fsh-img-choose" type="button">${escapeHtml(t('Choose...'))}</button>
 </div>
 <datalist id="fsh-img-recent" data-no-i18n></datalist>
+<div class="fsh-img-upload"><button class="fsh-btn is-sm fsh-img-up-folder" type="button">${escapeHtml(t('Upload folder...'))}</button><button class="fsh-btn is-sm fsh-img-up-zip" type="button">${escapeHtml(t('Upload zip...'))}</button></div>
 </div>
 <p class="fsh-img-status" role="status"></p>
 <label class="fsh-ws-row"><span class="fsh-ws-row-label">${escapeHtml(t('Display device'))}</span><select class="fsh-input fsh-ws-select fsh-img-device" data-no-i18n></select></label>
@@ -69,12 +70,18 @@ export function mountDisplay(host: HTMLElement, ws: Workspace, store: ImageStore
   const looks = q(root, '.fsh-img-looks');
   const looksNone = q(root, '.fsh-img-looks-none');
   const looksCount = q(root, '.fsh-img-looks-count');
+  const uploadRow = q(root, '.fsh-img-upload');
+  const upFolder = q<HTMLButtonElement>(root, '.fsh-img-up-folder');
+  const upZip = q<HTMLButtonElement>(root, '.fsh-img-up-zip');
   setHidden(choose, !canPick());
+  setHidden(uploadRow, canPick());
   setClass(root, 'can-pick', canPick());
 
   const infos = new Map<string, OcioInfo>();
   const errors = new Map<string, string>();
   let loading = '';
+  let uploading = '';
+  let uploadError = '';
   let pending = false;
   let draft = store.style.ocio?.config ?? '';
 
@@ -118,6 +125,7 @@ export function mountDisplay(host: HTMLElement, ws: Workspace, store: ImageStore
   const submitPath = (): void => {
     const p = path.value.trim();
     if (!p) return;
+    uploadError = '';
     draft = p;
     infos.delete(p);
     errors.delete(p);
@@ -148,6 +156,27 @@ export function mountDisplay(host: HTMLElement, ws: Workspace, store: ImageStore
   };
 
   choose.addEventListener('click', () => { void pickAndLoad(); });
+
+  const upload = async (folder: boolean): Promise<void> => {
+    const files = await chooseConfigFiles(folder);
+    if (!files.length) return;
+    uploading = folder ? files[0].name.split('/')[0] : files[0].name;
+    uploadError = '';
+    paint();
+    try {
+      const up = await uploadConfig(files);
+      uploading = '';
+      path.value = up.path;
+      submitPath();
+    } catch (err) {
+      uploadError = err instanceof Error ? err.message : String(err);
+    } finally {
+      uploading = '';
+      paint();
+    }
+  };
+  upFolder.addEventListener('click', () => { void upload(true); });
+  upZip.addEventListener('click', () => { void upload(false); });
   path.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); submitPath(); }
     else if (e.key === 'Escape') { e.preventDefault(); path.value = draft; path.blur(); }
@@ -216,6 +245,8 @@ export function mountDisplay(host: HTMLElement, ws: Workspace, store: ImageStore
     let kind = '';
     const shown = (draft || cur?.config || '').trim();
     if (!store.transforms.ocioAvailable && store.loaded) { text = store.transforms.ocioNote || t('This engine cannot read OpenColorIO configs.'); kind = 'error'; }
+    else if (uploading) text = t('Uploading {name}...', { name: uploading });
+    else if (uploadError) { text = uploadError; kind = 'error'; }
     else if (loading && loading === shown) text = t('Reading {name}...', { name: fileName(loading) });
     else if (shown && errors.has(shown)) { text = errors.get(shown) ?? ''; kind = 'error'; }
     else if (info && !info.sceneLinear) { text = t('This config names no ACEScg colour space, so its views cannot be used; the picture shows PBR Neutral.'); kind = 'warn'; }
@@ -246,6 +277,8 @@ export function mountDisplay(host: HTMLElement, ws: Workspace, store: ImageStore
     setDisabled(path, !usable);
     setDisabled(choose, !usable || loading !== '');
     setAttr(choose, 'aria-busy', loading ? 'true' : null);
+    setDisabled(upFolder, !usable || loading !== '' || uploading !== '');
+    setDisabled(upZip, !usable || loading !== '' || uploading !== '');
 
     const info = cur && store.style.tone === OCIO ? infos.get(cur.config) : undefined;
     if (isOcio && cur?.config && !infos.has(cur.config) && !errors.has(cur.config) && loading !== cur.config && usable) void load(cur.config, false);

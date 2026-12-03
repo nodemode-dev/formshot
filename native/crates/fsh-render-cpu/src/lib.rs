@@ -26,6 +26,7 @@ pub mod spectral;
 
 pub use camera::PixelFilter;
 pub use clock::{default_clock, Clock};
+pub use cutaway::{cutaway_removes, cutaway_spans};
 pub use denoise::{denoise, denoise_alpha, denoise_options, denoise_with, quality_of, FilmGuides, DEFAULT_QUALITY, NOISY_GUIDE_SAMPLES};
 pub use fsh_denoise::DenoiseOptions;
 pub use develop::*;

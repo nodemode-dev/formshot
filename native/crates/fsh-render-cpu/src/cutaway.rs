@@ -51,24 +51,12 @@ impl Cut {
     }
 
     fn removes(&self, p: Vec3) -> bool {
-        inside(self.shape, self.local(p)) != self.invert
+        cutaway_removes(self.shape, self.invert, self.local(p))
     }
 
     /// Parts of the ray's whole line (in its own t) the cut removes.
     fn removed(&self, ray: &Ray) -> [Option<Span>; 2] {
-        let o = self.local(ray.origin);
-        let d = self.transform.inv.transform_vector(ray.direction);
-        let span = shape_span(self.shape, o, d);
-        if !self.invert {
-            return [span, None];
-        }
-        match span {
-            None => [Some((f32::NEG_INFINITY, f32::INFINITY)), None],
-            Some((a, b)) => [
-                (a > f32::NEG_INFINITY).then_some((f32::NEG_INFINITY, a)),
-                (b < f32::INFINITY).then_some((b, f32::INFINITY)),
-            ],
-        }
+        cutaway_spans(self.shape, self.invert, self.local(ray.origin), self.transform.inv.transform_vector(ray.direction))
     }
 
     /// Unit world normal of the boundary at world point `p` on it.
@@ -97,6 +85,29 @@ impl Cut {
             }
         };
         self.transform.normal(n).try_normalize().filter(|v| v.is_finite()).unwrap_or(Vec3::Z)
+    }
+}
+
+/// Reference rule: true when a cutaway of `shape` removes the point `p` given in the cutaway's own space (its inside,
+/// or its outside when `invert`; a plane removes local z > 0).
+pub fn cutaway_removes(shape: CutawayShape, invert: bool, p: Vec3) -> bool {
+    inside(shape, p) != invert
+}
+
+/// Reference rule: the parameter spans `(start, end)` of the whole line `o + t d` (cutaway space, `d` not normalised)
+/// that a cutaway removes, at most two (an inverted shape removes both sides); unbounded ends are infinite. A ray
+/// leaving a span at `end` crosses the boundary where a cap may be drawn.
+pub fn cutaway_spans(shape: CutawayShape, invert: bool, o: Vec3, d: Vec3) -> [Option<(f32, f32)>; 2] {
+    let span = shape_span(shape, o, d);
+    if !invert {
+        return [span, None];
+    }
+    match span {
+        None => [Some((f32::NEG_INFINITY, f32::INFINITY)), None],
+        Some((a, b)) => [
+            (a > f32::NEG_INFINITY).then_some((f32::NEG_INFINITY, a)),
+            (b < f32::INFINITY).then_some((b, f32::INFINITY)),
+        ],
     }
 }
 

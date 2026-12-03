@@ -42,7 +42,7 @@ pub(crate) struct Planes {
     pub albedo: Option<Vec<[f32; 3]>>,
     pub normal: Option<Vec<[f32; 3]>>,
     pub depth: Option<Vec<f32>>,
-    pub grad: Vec<f32>,
+    pub grad: Vec<[f32; 2]>,
     pub demod: Vec<[f32; 3]>,
 }
 
@@ -108,7 +108,7 @@ pub(crate) fn planes(input: &DenoiseInput, film: &FilmStats, prefilter: bool, pa
         }
     }
     let depth: Option<Vec<f32>> = depth_in.map(|d| d.iter().map(|v| clean(*v)).collect());
-    let mut grad = vec![0.0f32; n];
+    let mut grad = vec![[0.0f32; 2]; n];
     if let Some(d) = &depth {
         rows(&mut grad, w, parallel, |y, row| {
             for (x, g) in row.iter_mut().enumerate() {
@@ -116,25 +116,15 @@ pub(crate) fn planes(input: &DenoiseInput, film: &FilmStats, prefilter: bool, pa
                 if !surface[i] {
                     continue;
                 }
-                let mut m = 0.0f32;
-                let mut probe = |j: usize| {
-                    if surface[j] {
-                        m = m.max((d[j] - d[i]).abs());
-                    }
+                let side = |j: Option<usize>| j.filter(|j| surface[*j]).map(|j| (d[j] - d[i]).abs());
+                let least = |a: Option<f32>, b: Option<f32>| match (a, b) {
+                    (Some(a), Some(b)) => a.min(b),
+                    (Some(a), None) | (None, Some(a)) => a,
+                    (None, None) => 0.0,
                 };
-                if x > 0 {
-                    probe(i - 1);
-                }
-                if x + 1 < w {
-                    probe(i + 1);
-                }
-                if y > 0 {
-                    probe(i - w);
-                }
-                if y + 1 < h {
-                    probe(i + w);
-                }
-                *g = m;
+                let gx = least(side((x > 0).then(|| i - 1)), side((x + 1 < w).then_some(i + 1)));
+                let gy = least(side((y > 0).then(|| i - w)), side((y + 1 < h).then_some(i + w)));
+                *g = [gx, gy];
             }
         });
     }

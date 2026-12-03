@@ -46,10 +46,14 @@ fn level_with<const A: bool, const N: bool, const Z: bool>(
             }
             let li = lum[i];
             let inv_sl = 1.0 / (params.sigma_l * gvar[i].max(0.0).sqrt() + EPS_LUM);
-            let mut inv_z = [0.0f32; 5];
+            let mut inv_z = [[0.0f32; 3]; 3];
             if Z {
-                for (m, v) in inv_z.iter_mut().enumerate() {
-                    *v = 1.0 / (params.sigma_z * p.grad[i] * (m as isize * step) as f32 + EPS_DEPTH * dep[i] + 1.0e-6);
+                let [gx, gy] = p.grad[i];
+                for (ax, col) in inv_z.iter_mut().enumerate() {
+                    for (ay, v) in col.iter_mut().enumerate() {
+                        let plane = gx * (ax as isize * step) as f32 + gy * (ay as isize * step) as f32;
+                        *v = 1.0 / (params.sigma_z * plane + EPS_DEPTH * dep[i] + 1.0e-6);
+                    }
                 }
             }
             let (mut s0, mut s1, mut s2, mut sv, mut ws) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
@@ -75,8 +79,8 @@ fn level_with<const A: bool, const N: bool, const Z: bool>(
                         e += ((ai[0] - aj[0]).abs() + (ai[1] - aj[1]).abs() + (ai[2] - aj[2]).abs()) * inv_sa;
                     }
                     if Z {
-                        let m = ((kx as isize - half).abs() + (ky as isize - half).abs()) as usize;
-                        e += (dep[j] - dep[i]).abs() * inv_z[m];
+                        let (ax, ay) = ((kx as isize - half).unsigned_abs(), (ky as isize - half).unsigned_abs());
+                        e += (dep[j] - dep[i]).abs() * inv_z[ax][ay];
                     }
                     if e.is_nan() || e >= MAX_EXPONENT {
                         continue;

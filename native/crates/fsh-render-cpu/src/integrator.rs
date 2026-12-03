@@ -233,7 +233,7 @@ impl Ctx<'_> {
 
     /// Instance index hit first by the pinhole ray through the pixel centre, or `NO_INSTANCE` (nothing, or the catcher nearer).
     pub(crate) fn centre_instance(&self, x: u32, y: u32, rays: &mut u64) -> u32 {
-        let ray = self.cam.ray(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5));
+        let Some(ray) = self.cam.ray(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5)) else { return NO_INSTANCE };
         *rays += 1;
         let Some(h) = self.geo.scene.closest_hit(&ray, M_CAMERA) else { return NO_INSTANCE };
         if let Some(g) = &self.ground {
@@ -251,7 +251,9 @@ impl Ctx<'_> {
         let s = self.settings;
         let sp = PixelSampler::new(pixel, sample, s.seed);
         let j = s.pixel_filter.offset(sp.get_2d(DIM_PIXEL));
-        let mut ray = self.cam.ray(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS));
+        let Some(mut ray) = self.cam.ray(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS)) else {
+            return SampleOut::default();
+        };
         let mut out = SampleOut::default();
         let mut l = Rgb::BLACK;
         let mut t = Rgb::WHITE;

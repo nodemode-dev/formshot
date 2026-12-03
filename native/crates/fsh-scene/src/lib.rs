@@ -4,6 +4,7 @@
 mod catalogue;
 mod command;
 mod compile;
+mod denoise_settings;
 mod document;
 mod editor;
 mod error;
@@ -33,6 +34,7 @@ pub use command::{
     SetTransform, SetVisible, TextureAdd, TextureRefArgs, UnitsSetDisplay,
 };
 pub use compile::{base_inputs, compile_material, TextureTable};
+pub use denoise_settings::{DenoiseSettings, Denoiser, Quality};
 pub use document::{Document, DocumentData, FORMAT_VERSION};
 pub use editor::{Editor, Outcome};
 pub use error::{Result, SceneError};

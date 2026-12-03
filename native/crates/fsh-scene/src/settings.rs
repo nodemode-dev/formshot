@@ -1,3 +1,4 @@
+use crate::denoise_settings::DenoiseSettings;
 use crate::error::{finite, non_negative, positive, range, Result, SceneError};
 use crate::lighting::{validate_pins, Backplate, BackgroundImage, Dome, EnvPin};
 use crate::ser;
@@ -814,11 +815,14 @@ pub struct RenderSettings {
     pub seed: u32,
     /// Run the denoiser on the result.
     pub denoise: bool,
+    /// Denoiser choice, qualities and strength (left out of the JSON when default).
+    #[serde(skip_serializing_if = "DenoiseSettings::is_default")]
+    pub denoising: DenoiseSettings,
 }
 
 impl Default for RenderSettings {
     fn default() -> Self {
-        Self { width: 1920, height: 1080, samples: 256, max_bounces: 8, seed: 0, denoise: true }
+        Self { width: 1920, height: 1080, samples: 256, max_bounces: 8, seed: 0, denoise: true, denoising: DenoiseSettings::default() }
     }
 }
 

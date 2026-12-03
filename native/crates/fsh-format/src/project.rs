@@ -238,7 +238,6 @@ fn scene_known() -> BTreeSet<String> {
     k.extend(["shots", "variants", "configurator", "measurements", "animation"].map(String::from));
     k.remove("meshes");
     k.remove("materials");
-    k.insert("configurator".into());
     k
 }
 

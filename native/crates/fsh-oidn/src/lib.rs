@@ -1,1 +1,9 @@
 //! Intel Open Image Denoise, loaded at run time from a library fetched on demand and checked by its SHA-256.
+//! Native only: the library is found on disk (`FORMSHOT_OIDN`, beside the program, then the user cache), loaded on
+//! first use and bound by hand; nothing here touches the network.
+
+mod contract;
+mod error;
+
+pub use contract::{DenoiseInput, DenoiseOptions, Quality};
+pub use error::{OidnError, Result};

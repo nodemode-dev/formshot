@@ -3,7 +3,7 @@ import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import type { CameraEdits } from './edits';
-import { glyph, setGlyph } from './glyphs';
+import { glyph } from './glyphs';
 import { CMD, PROJECTION_LABEL, type CameraRow } from './model';
 import type { CameraStore } from './store';
 
@@ -100,7 +100,6 @@ export function mountCameraList(host: HTMLElement, ws: Workspace, store: CameraS
   const paintRow = (row: HTMLElement, r: CameraRow): void => {
     const on = activeIndex() === r.index;
     setAttr(row, 'aria-selected', on ? 'true' : 'false');
-    setGlyph(q(row, '.fsh-cam-item-mark'), on ? 'active' : 'inactive', 16);
     if (renaming !== r.index) setText(q(row, '.fsh-cam-item-name'), r.name);
     setText(q(row, '.fsh-cam-item-kind'), t(PROJECTION_LABEL[r.projection] ?? r.projection));
     setTitle(row, on ? t('Renders the picture') : t('Choose to render through this camera'));
@@ -117,7 +116,7 @@ export function mountCameraList(host: HTMLElement, ws: Workspace, store: CameraS
       key: (r) => String(r.index),
       create: (r) => {
         const row = el(`<div class="fsh-cam-item" role="option" tabindex="-1">
-<span class="fsh-cam-item-mark" aria-hidden="true"></span>
+<span class="fsh-cam-item-mark" aria-hidden="true">${glyph('active')}</span>
 <span class="fsh-cam-item-text"><span class="fsh-cam-item-name" data-no-i18n></span><span class="fsh-cam-item-kind"></span></span>
 <input class="fsh-input fsh-cam-rename" type="text" spellcheck="false" autocomplete="off" data-no-i18n hidden>
 </div>`);

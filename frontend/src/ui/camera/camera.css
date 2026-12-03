@@ -11,6 +11,7 @@
 .fsh-cam-item[aria-selected="true"] { background: var(--accent-tint); }
 .fsh-cam-item-mark { display: grid; place-items: center; width: 20px; height: 20px; color: var(--text-faint); }
 .fsh-cam-item[aria-selected="true"] .fsh-cam-item-mark { color: var(--accent-color); }
+.fsh-cam-item:not([aria-selected="true"]) .fsh-cam-dot { visibility: hidden; }
 .fsh-cam-item-text { display: flex; flex-direction: column; min-width: 0; line-height: var(--lh-tight); }
 .fsh-cam-item-name { overflow: hidden; color: var(--text-primary); font-size: var(--fs-12); text-overflow: ellipsis; white-space: nowrap; }
 .fsh-cam-item-kind { overflow: hidden; color: var(--text-faint); font-size: var(--fs-10); text-overflow: ellipsis; white-space: nowrap; }

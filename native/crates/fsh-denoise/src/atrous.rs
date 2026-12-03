@@ -1,20 +1,21 @@
 use crate::exec::rows;
 use crate::params::{exp_neg, normal_weight, Params, EPS_DEPTH, EPS_LUM, MAX_EXPONENT};
 use crate::prepare::{luma, Planes};
+use crate::variance::blurred_at;
 
 /// One a-trous level over the working buffer (demodulated rgb in 0..3, variance in 3). Level `level` spaces the taps
 /// 2^level pixels apart. A surface pixel becomes the weighted mean of its same-class taps, the variance the sum of
 /// squared weights times variance over the squared weight sum; background pixels are copied.
-pub(crate) fn level(p: &Planes, src: &[[f32; 4]], gvar: &[f32], level: u32, params: &Params, parallel: bool) -> Vec<[f32; 4]> {
+pub(crate) fn level(p: &Planes, src: &[[f32; 4]], level: u32, params: &Params, parallel: bool) -> Vec<[f32; 4]> {
     match (p.albedo.is_some(), p.normal.is_some(), p.depth.is_some()) {
-        (false, false, false) => level_with::<false, false, false>(p, src, gvar, level, params, parallel),
-        (false, false, true) => level_with::<false, false, true>(p, src, gvar, level, params, parallel),
-        (false, true, false) => level_with::<false, true, false>(p, src, gvar, level, params, parallel),
-        (false, true, true) => level_with::<false, true, true>(p, src, gvar, level, params, parallel),
-        (true, false, false) => level_with::<true, false, false>(p, src, gvar, level, params, parallel),
-        (true, false, true) => level_with::<true, false, true>(p, src, gvar, level, params, parallel),
-        (true, true, false) => level_with::<true, true, false>(p, src, gvar, level, params, parallel),
-        (true, true, true) => level_with::<true, true, true>(p, src, gvar, level, params, parallel),
+        (false, false, false) => level_with::<false, false, false>(p, src, level, params, parallel),
+        (false, false, true) => level_with::<false, false, true>(p, src, level, params, parallel),
+        (false, true, false) => level_with::<false, true, false>(p, src, level, params, parallel),
+        (false, true, true) => level_with::<false, true, true>(p, src, level, params, parallel),
+        (true, false, false) => level_with::<true, false, false>(p, src, level, params, parallel),
+        (true, false, true) => level_with::<true, false, true>(p, src, level, params, parallel),
+        (true, true, false) => level_with::<true, true, false>(p, src, level, params, parallel),
+        (true, true, true) => level_with::<true, true, true>(p, src, level, params, parallel),
     }
 }
 
@@ -29,7 +30,6 @@ struct Tap {
 fn level_with<const A: bool, const N: bool, const Z: bool>(
     p: &Planes,
     src: &[[f32; 4]],
-    gvar: &[f32],
     level: u32,
     params: &Params,
     parallel: bool,
@@ -70,7 +70,8 @@ fn level_with<const A: bool, const N: bool, const Z: bool>(
                 continue;
             }
             let gi = g[i];
-            let inv_sl = 1.0 / (params.sigma_l * gvar[i].max(0.0).sqrt() + EPS_LUM);
+            let gv = blurred_at(src, p, x, y);
+            let inv_sl = 1.0 / (params.sigma_l * gv.max(0.0).sqrt() + EPS_LUM);
             let mut inv_z = [[0.0f32; 3]; 3];
             if Z {
                 let [gx, gy] = p.grad[i];

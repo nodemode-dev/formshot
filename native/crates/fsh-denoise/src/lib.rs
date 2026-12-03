@@ -81,9 +81,7 @@ pub fn denoise_with(input: &DenoiseInput, film: &FilmStats, options: &DenoiseOpt
     let var = variance::initial(&light, film.variance, &p, &params, parallel);
     let mut buf: Vec<[f32; 4]> = light.iter().zip(&var).map(|(c, v)| [c[0], c[1], c[2], *v]).collect();
     for k in 0..params.levels {
-        let v: Vec<f32> = buf.iter().map(|q| q[3]).collect();
-        let g = variance::blur(&v, &p, parallel);
-        buf = atrous::level(&p, &buf, &g, k, &params, parallel);
+        buf = atrous::level(&p, &buf, k, &params, parallel);
     }
     refine::residual(&p, &light, &var, &mut buf, &params, parallel);
     raw.iter()

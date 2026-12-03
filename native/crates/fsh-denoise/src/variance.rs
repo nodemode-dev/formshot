@@ -63,38 +63,29 @@ pub(crate) fn initial(light: &[[f32; 3]], film: Option<&[f32]>, p: &Planes, para
     out
 }
 
-/// 3 x 3 binomial blur of the variance over same-class neighbours; it steers the luminance weight of one level.
-pub(crate) fn blur(var: &[f32], p: &Planes, parallel: bool) -> Vec<f32> {
+/// 3 x 3 binomial blur of the variance (channel 3 of the working buffer) at surface pixel (x, y) over its same-class
+/// neighbours, rows then columns in order; it steers the luminance weight of one level.
+pub(crate) fn blurred_at(src: &[[f32; 4]], p: &Planes, x: usize, y: usize) -> f32 {
     const K: [f32; 3] = [0.25, 0.5, 0.25];
     let (w, h) = (p.w, p.h);
-    let mut out = vec![0.0f32; w * h];
-    rows(&mut out, w, parallel, |y, row| {
-        for (x, o) in row.iter_mut().enumerate() {
-            let i = y * w + x;
-            if !p.surface[i] {
+    let (mut s, mut ws) = (0.0f32, 0.0f32);
+    for (ky, hy) in K.iter().enumerate() {
+        let yy = y as isize + ky as isize - 1;
+        if yy < 0 || yy >= h as isize {
+            continue;
+        }
+        for (kx, hx) in K.iter().enumerate() {
+            let xx = x as isize + kx as isize - 1;
+            if xx < 0 || xx >= w as isize {
                 continue;
             }
-            let (mut s, mut ws) = (0.0f32, 0.0f32);
-            for (ky, hy) in K.iter().enumerate() {
-                let yy = y as isize + ky as isize - 1;
-                if yy < 0 || yy >= h as isize {
-                    continue;
-                }
-                for (kx, hx) in K.iter().enumerate() {
-                    let xx = x as isize + kx as isize - 1;
-                    if xx < 0 || xx >= w as isize {
-                        continue;
-                    }
-                    let j = yy as usize * w + xx as usize;
-                    if p.surface[j] {
-                        let k = hx * hy;
-                        s += k * var[j];
-                        ws += k;
-                    }
-                }
+            let j = yy as usize * w + xx as usize;
+            if p.surface[j] {
+                let k = hx * hy;
+                s += k * src[j][3];
+                ws += k;
             }
-            *o = s / ws;
         }
-    });
-    out
+    }
+    s / ws
 }

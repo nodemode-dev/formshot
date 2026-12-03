@@ -130,6 +130,14 @@ fn solar_band(band: usize, turb_index: usize, elevation: f64) -> f64 {
     res
 }
 
+fn disc_above_horizon(elevation: f64, radius: f64) -> f64 {
+    let x = (elevation / radius).clamp(-1.0, 1.0);
+    if x.is_nan() {
+        return 0.0;
+    }
+    1.0 - (x.acos() - x * (1.0 - x * x).sqrt()) / PI
+}
+
 fn twilight_fade(elevation: f64, horizon_lux: f64) -> f64 {
     let deg = elevation.to_degrees();
     if deg >= 0.0 {
@@ -206,8 +214,9 @@ impl PhysicalSky {
             let horizon_lux = m.dome_irradiance().luminance() as f64 / SCENE_UNITS_PER_NIT as f64;
             m.fade = twilight_fade(elevation, horizon_lux);
         }
-        if elevation > 0.0 {
-            m.sun_normal = m.solar_irradiance(turbidity, elevation) * sky.sun_intensity.max(0.0);
+        let visible = disc_above_horizon(elevation, (sky.sun_size.max(1.0e-4) as f64) * 0.5);
+        if visible > 0.0 {
+            m.sun_normal = m.solar_irradiance(turbidity, elevation.max(0.0)) * (sky.sun_intensity.max(0.0) * visible as f32);
         }
         m.sky_horizontal = m.dome_irradiance();
         let e = m.sky_horizontal + m.sun_normal * (elevation.max(0.0).sin() as f32);

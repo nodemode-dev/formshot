@@ -1381,10 +1381,10 @@ impl Command {
             Command::SetLight(a) => {
                 editable(tx.doc, a.id)?;
                 let n = tx.doc.get_node(a.id)?;
-                let NodeKind::Light { light } = &n.kind else {
+                let NodeKind::Light { .. } = &n.kind else {
                     return Err(SceneError::WrongKind { node: a.id, expected: "light" });
                 };
-                let new: Light = patched(light, &a.values)?;
+                let new: Light = patched(&Light::default(), &a.values)?;
                 new.validate()?;
                 check_light_refs(tx.doc, &new)?;
                 let level = if tx.doc.is_visible(a.id) { ChangeLevel::Region } else { ChangeLevel::None };
@@ -1397,7 +1397,7 @@ impl Command {
                 let NodeKind::Cutaway { cutaway } = &n.kind else {
                     return Err(SceneError::WrongKind { node: a.id, expected: "cutaway" });
                 };
-                let new: Cutaway = patched(cutaway, &a.values)?;
+                let new: Cutaway = patched(&Cutaway::default(), &a.values)?;
                 new.validate()?;
                 let level = crate::cutaway::cutaway_level(tx.doc, a.id, cutaway, &new);
                 tx.node_mut(a.id)?.kind = NodeKind::Cutaway { cutaway: new };
@@ -1439,8 +1439,8 @@ impl Command {
                 Ok(Applied { level: ChangeLevel::None, created: vec![key.raw()] })
             }
             Command::MaterialSetParams(a) => {
-                let cur = tx.doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?.params;
-                let new: SurfaceParams = patched(&cur, &a.values)?;
+                tx.doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?;
+                let new: SurfaceParams = patched(&SurfaceParams::default(), &a.values)?;
                 new.validate()?;
                 let used = !tx.doc.parts_using_material(a.key).is_empty();
                 tx.material_mut(a.key)?.params = new;

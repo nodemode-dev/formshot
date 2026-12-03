@@ -156,6 +156,13 @@ impl Refusals {
     pub fn check(s: &RenderSnapshot, limits: Option<&LimitsReport>) -> Self {
         let mut list = Vec::new();
         program_refusals(s, &mut list);
+        if s.has_motion() {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "motion_blur",
+                message: "parts or the camera move while the shutter is open, and the GPU engine does not render motion blur yet".into(),
+            });
+        }
         let limit = |code: &'static str, message: String| Refusal { kind: RefusalKind::Limit, code, message };
         let (w, h) = (s.render.width, s.render.height);
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {

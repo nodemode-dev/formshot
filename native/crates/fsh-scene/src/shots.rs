@@ -22,14 +22,41 @@ pub const SHOT_ID_PREFIX: &str = "shot";
 
 /// The document's shots, in the order the user keeps them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(try_from = "StoredShots")]
 pub struct Shots {
     /// Ordered shots.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub list: Vec<Shot>,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct StoredShots {
+    list: Vec<Shot>,
+}
+
+impl TryFrom<StoredShots> for Shots {
+    type Error = SceneError;
+
+    fn try_from(s: StoredShots) -> Result<Self> {
+        let shots = Shots { list: s.list };
+        shots.validate()?;
+        Ok(shots)
+    }
+}
+
 impl Shots {
+    /// Checks every shot and that no two share an id.
+    pub fn validate(&self) -> Result<()> {
+        for (i, s) in self.list.iter().enumerate() {
+            s.validate()?;
+            if self.list[..i].iter().any(|o| o.id == s.id) {
+                return Err(SceneError::InvalidDocument(format!("two shots have the id \"{}\"", s.id)));
+            }
+        }
+        Ok(())
+    }
+
     /// True when nothing is stored, so the block is left out of the file.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()

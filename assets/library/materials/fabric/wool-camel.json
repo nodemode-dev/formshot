@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "fabric/wool-camel",
+  "name": "Wool, camel",
+  "category": "Fabric",
+  "type": "fabric",
+  "params": {
+    "base_color": [0.3103, 0.2161, 0.1002],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 1.0,
+    "specular_weight": 0.25,
+    "specular_roughness": 0.8,
+    "fuzz_weight": 1.0,
+    "fuzz_color": [0.5797, 0.469, 0.292],
+    "fuzz_roughness": 0.7,
+    "specular_ior": 1.55
+  },
+  "tags": ["natural-fibre", "fuzz", "matte", "brown", "apparel"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Woven or felted fibre: a rough diffuse base with a weak specular and a fuzz layer for the fibres standing off the surface. base_color sRGB #a77d50 and fuzz colour sRGB #d6b48c authored (fuzz lighter, as stray fibres scatter un-dyed light); fuzz roughness 0.7 authored. specular_ior 1.55 authored: the commonly quoted index of keratin fibre (wool).",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_weight", "specular_roughness", "fuzz_color", "fuzz_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

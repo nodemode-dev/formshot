@@ -1,0 +1,29 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "fabric/silk-ivory",
+  "name": "Silk, ivory",
+  "category": "Fabric",
+  "type": "fabric",
+  "params": {
+    "base_color": [0.8046, 0.7712, 0.6442],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.5,
+    "specular_weight": 0.6,
+    "specular_roughness": 0.35,
+    "specular_ior": 1.5503,
+    "specular_roughness_anisotropy": 0.5,
+    "fuzz_weight": 0.3,
+    "fuzz_color": [1.0, 1.0, 1.0],
+    "fuzz_roughness": 0.4
+  },
+  "tags": ["natural-fibre", "fuzz", "satin", "anisotropic", "white", "apparel"],
+  "source": {
+    "kind": "published",
+    "reference": "G. Perotto, Y. Zhang, D. Naskar, N. Patel, D. L. Kaplan, S. C. Kundu, F. G. Omenetto. The optical properties of regenerated silk fibroin films obtained from different sources. Appl. Phys. Lett. 111, 103702 (2017); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/other/silk/Bombyx%20mori/nk/Perotto-crystallized.yml"],
+    "notes": "Smooth filament silk: a stronger, anisotropic specular along the threads and little fuzz. specular_ior 1.5503 is the measured n of crystallised Bombyx mori fibroin at 587.6 nm. Colour sRGB #ece3cf, specular weight 0.6, roughness 0.35, anisotropy 0.5 and fuzz 0.3 authored.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_weight", "specular_roughness", "specular_roughness_anisotropy", "fuzz_color", "fuzz_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

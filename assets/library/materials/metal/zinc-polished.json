@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/zinc-polished",
+  "name": "Zinc, polished",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.8229, 0.8419, 0.8612],
+    "base_metalness": 1.0,
+    "specular_color": [0.7934, 0.8294, 0.8869],
+    "specular_roughness": 0.04
+  },
+  "tags": ["pure-metal", "grey", "industrial", "polished", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "W. S. M. Werner, K. Glantschnig, C. Ambrosch-Draxl. Optical constants and inelastic electron-scattering data for 17 elemental metals. J. Phys Chem Ref. Data 38, 1013-1092 (2009); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Zn/nk/Werner-DFT.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0352 of the exact Fresnel reflectance at every angle. Roughness authored, polished: a near-mirror reflection with a slight blur, GGX alpha 0.0016.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

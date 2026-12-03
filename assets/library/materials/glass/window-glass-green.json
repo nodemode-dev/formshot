@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "glass/window-glass-green",
+  "name": "Window glass, green tint",
+  "category": "Glass",
+  "type": "glass",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.5234,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.3827, 0.573, 0.5777],
+    "transmission_depth": 0.02,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 64.0
+  },
+  "tags": ["glass", "transparent", "green", "tinted", "architectural"],
+  "source": {
+    "kind": "published",
+    "reference": "M. Rubin. Optical properties of soda lime silica glasses. Sol. Energy Mater. 12, 275-288 (1985); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/glass/misc/soda-lime/nk/Rubin-green.yml"],
+    "notes": "specular_ior 1.5234 is the measured n at 587.6 nm and Abbe number 64.0 is (nd - 1)/(nF - nC) from the same data. transmission_color is the measured absorption (Beer-Lambert from k, CIE 1931 under D65) through transmission_depth 0.02 m; the depth was chosen so the colour is strong enough to keep its hue in RGB. Dispersion stored but off (scale 0); set the scale to 1 for spectral fire.",
+    "authored": ["transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

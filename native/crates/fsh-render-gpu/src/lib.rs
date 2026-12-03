@@ -18,6 +18,7 @@ mod renderer;
 mod scene;
 pub mod shaders;
 mod sky;
+pub mod texpack;
 mod traversal;
 #[cfg(feature = "validate")]
 pub mod validate;
@@ -28,14 +29,16 @@ pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
 pub use emissive::{instance_inputs, EmissiveTable};
 pub use env::{build_environment, EnvTables};
 pub use error::{GpuError, Result};
-pub use host::{build_materials, material_record, set_camera, set_settings, sobol_table, HostScene};
+pub use host::{append_programs, build_materials, material_record, mesh_attributes, set_camera, set_settings, sobol_table, HostScene};
 #[cfg(not(target_arch = "wasm32"))]
 pub use hwaccel::{hw_layout_entries, HwAccel};
 pub use lights::{LampSpec, LightTable};
 pub use pipeline::{cache_file, CacheStatus, Constants, Kernel};
-pub use refusals::{Refusal, RefusalKind, Refusals, SizeEstimate, MAX_SIDE};
+pub use refusals::{
+    program_refusal, Refusal, RefusalKind, Refusals, SizeEstimate, GPU_OPCODES, GPU_PROCEDURALS, MAX_SIDE, OP_LABEL,
+};
 pub use renderer::{develop_means, Features, GpuRenderer, RendererOptions, ADAPTIVE_ENTRY, DEFAULT_TIME_BUDGET, KERNEL_ENTRY};
-pub use scene::{scene_layout_entries, Changes, GpuScene};
+pub use scene::{scene_layout_entries, Changes, GpuScene, TEXTURE_MEMORY};
 pub use traversal::{AccelReport, GpuStats, Traversal, TraversalMode, TraversalReport, TRAVERSAL_ENV};
 
 /// Plan phases still ahead of the GPU engine.
@@ -44,13 +47,16 @@ pub const ARRIVES_IN: &str = "P3 GPU tracer";
 /// What the GPU engine does not do yet or has not been shown to do, each with the plan phase it belongs to.
 pub fn refusals() -> Vec<&'static str> {
     vec![
-        "no bytecode material interpreter: materials are parameter records (P3 GPU tracer)",
+        "material programs (textures, procedurals, graphs, labels) run in a WGSL interpreter; a program that fails its \
+         check or names a procedural without a WGSL port is refused (material_program) and renders on the CPU \
+         (P7 Materials)",
+        "texture footprints follow one ray cone per path (no curvature spread at bounces), so mip choices after a \
+         bounce are approximate (P7 Materials)",
         "hardware ray-query traversal has run only on a software Vulkan implementation, never on ray-tracing hardware; \
          the software BVH traversal is the fallback everywhere (P3 GPU tracer)",
         "no ray queries in WebAssembly: WebGPU offers none, so the browser engine always uses the software traversal \
          (P4 Live viewport)",
         "the megakernel has not run in a browser here: software WebGPU runs out of memory compiling it (P4 Live viewport)",
-        "no GPU node-graph materials (P7 Materials)",
         "no GPU denoiser (P12 Denoise)",
         "no GPU nested media, subsurface, volumes or spectral mode (P15 Advanced transport)",
     ]

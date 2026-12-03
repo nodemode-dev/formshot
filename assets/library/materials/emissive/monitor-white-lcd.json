@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "emissive/monitor-white-lcd",
+  "name": "LCD monitor, white",
+  "category": "Emissive",
+  "type": "emissive",
+  "params": {
+    "base_color": [0.0, 0.0, 0.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "emission_luminance": 250.0,
+    "emission_color": [0.9036, 1.0316, 1.092]
+  },
+  "tags": ["light-source", "emissive", "display", "white", "electronics"],
+  "source": {
+    "kind": "published",
+    "reference": "Orders of magnitude (luminance), Wikipedia, luminance table and its cited sources",
+    "urls": ["https://en.wikipedia.org/wiki/Orders_of_magnitude_(illuminance)#Luminance"],
+    "notes": "Luminance 250 nits, the peak of a typical LCD monitor. emission_color is D65 normalised to luminance 1. Roughness authored.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

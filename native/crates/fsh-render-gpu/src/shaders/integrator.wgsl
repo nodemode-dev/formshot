@@ -20,6 +20,31 @@ struct SampleOut {
     instance: u32,
 }
 
+const CONE_MIN_COS: f32 = 0.05;
+const NORMAL_CLAMP_LIFT: f32 = 0.01;
+
+fn clamp_bent_normal(ns: vec3<f32>, ng: vec3<f32>, wo: vec3<f32>) -> vec3<f32> {
+    let ngf = select(ng, -ng, dot3(ng, wo) < 0.0);
+    let r = ns * (2.0 * dot3(wo, ns)) - wo;
+    let d = dot3(r, ngf);
+    if d >= NORMAL_CLAMP_LIFT {
+        return ns;
+    }
+    let h = normalize_or(wo + normalize_or(r + ngf * (NORMAL_CLAMP_LIFT - d), vec3<f32>(0.0)), vec3<f32>(0.0));
+    return select(ns, h, finite_v3(h));
+}
+
+fn cone_widening(flags: u32, m: BsdfInputs) -> f32 {
+    if (flags & LOBE_DELTA) != 0u {
+        return 0.0;
+    }
+    if (flags & LOBE_DIFFUSE) != 0u {
+        return 2.0;
+    }
+    let r = clampf(m.specular_roughness, 0.0, 1.0);
+    return 2.0 * r * r;
+}
+
 fn background(d: vec3<f32>, from_camera: bool) -> vec3<f32> {
     if frame.background == BG_COLOUR {
         return frame.background_colour;
@@ -56,6 +81,17 @@ fn ground_distance(ray: TraceRay, t_geo: f32) -> f32 {
         }
     }
     return f32_inf();
+}
+
+const CHANNEL_DISPERSION: vec3<f32> = vec3<f32>(-6.2823046e-3, 5.049531e-1, 1.9850688);
+
+fn dispersion_channel(u: f32) -> u32 {
+    return min(u32(u * 3.0), 2u);
+}
+
+fn dispersion_ior(ior_d: f32, dispersion: f32, c: u32) -> f32 {
+    let k = CHANNEL_DISPERSION;
+    return ior_d + (ior_d - 1.0) * dispersion * k[c];
 }
 
 fn lamp_visible(flags: u32, vertex: u32, camera_chain: bool) -> bool {
@@ -101,6 +137,8 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var mirror_b = vec3<f32>(0.0);
     var mirror_f = 0.0;
     var mirror_w = vec3<f32>(0.0);
+    var cone = camera_cone();
+    var hero = false;
 
     loop {
         let h = trace_closest_counted(ray, mask);
@@ -176,12 +214,17 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
 
         let dir = normalize_or(ray.dir, vec3<f32>(0.0));
         let wo = -dir;
+        let seg = select(h.t, t_ground, catcher) * length3(ray.dir);
+        let footprint = abs(cone.x + cone.y * seg) / maxf(abs(dot3(h.ng, dir)), CONE_MIN_COS);
+        cone.x += cone.y * seg;
         var p: vec3<f32>;
         var ng = UP;
         var ns = UP;
         var m: BsdfInputs;
         var eta = 1.5;
         var b = vec3<f32>(0.0);
+        var film = vec3<f32>(0.0);
+        var channel = NONE;
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
@@ -198,7 +241,11 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             ng = h.ng;
             let sn = shading_normal(h.instance, h.slot, h.u, h.v);
             ns = select(ng, sn.v, sn.ok);
-            m = instance_inputs(h.instance);
+            let ns0 = ns;
+            m = shade_inputs(h.instance, h.slot, h.u, h.v, p, ng, &ns, footprint);
+            if any(ns != ns0) {
+                ns = clamp_bent_normal(ns, ng, wo);
+            }
             if regularize {
                 m = bsdf_regularized(m, frame.roughness_floor);
             }
@@ -224,9 +271,17 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     continue;
                 }
             }
-            eta = instance_eta(h.instance);
+            eta = m.eta;
+            let optics = materials[instances[h.instance].material];
+            if optics.dispersion > 0.0 && m.transmission_weight > 0.0 && m.thin_walled == 0u {
+                channel = dispersion_channel(sampler_1d(sp, DIM_WAVELENGTH));
+                m.specular_ior = clamp(dispersion_ior(m.specular_ior, optics.dispersion, channel), 1.0, 4.0);
+                eta = m.specular_ior;
+            }
+            film = vec3<f32>(optics.film_weight, optics.film_thickness, optics.film_ior);
         }
-        let bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
+        var bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
+        bsdf_add_film(&bsdf, m, eta, film.x, film.y, film.z);
         var ctx = bsdf_prepare(bsdf, wo);
         if !catcher {
             if first {
@@ -299,12 +354,18 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             let pdf_l = ls.pdf * choice.prob;
             if ls.valid && pdf_l > 0.0 && !is_black3(ls.radiance) {
                 let ev = bsdf_eval_ctx(bsdf, &ctx, ls.wi);
-                if !is_black3(ev.value) {
+                var f = ev.value;
+                if channel != NONE && !hero && dot3(ls.wi, ng) * dot3(wo, ng) < 0.0 {
+                    var one = vec3<f32>(0.0);
+                    one[channel] = 3.0;
+                    f *= one;
+                }
+                if !is_black3(f) {
                     var w = 1.0;
                     if !ls.delta {
                         w = power_heuristic(1.0, pdf_l, 1.0, ev.pdf);
                     }
-                    let c = tp * ev.value * ls.radiance * (w / pdf_l);
+                    let c = tp * f * ls.radiance * (w / pdf_l);
                     if ls.shadows {
                         shadow_rays[0] = shadow_ray(p, ng, ls.wi, ls.aim, ls.has_aim);
                         shadow_value[0] = c;
@@ -336,6 +397,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 f = clamp(lit / total, 0.0, 1.0);
             }
             if bs.valid != 0u {
+                cone.y += cone_widening(bs.flags, m);
                 mirror = true;
                 mirror_b = b;
                 mirror_f = f;
@@ -368,6 +430,12 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             bounces += 1u;
         }
         tp *= bs.weight;
+        if channel != NONE && is_trans && !hero {
+            var one = vec3<f32>(0.0);
+            one[channel] = 3.0;
+            tp *= one;
+            hero = true;
+        }
         if !finite_v3(tp) || is_black3(tp) {
             break;
         }
@@ -376,6 +444,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         camera_chain = camera_chain && spec;
         prev_delta = spec;
         prev_pdf = bs.pdf;
+        cone.y += cone_widening(bs.flags, m);
         if diffuse {
             regularize = true;
         }

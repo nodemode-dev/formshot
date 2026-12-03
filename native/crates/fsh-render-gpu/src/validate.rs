@@ -2,7 +2,10 @@ use std::mem::{offset_of, size_of};
 
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
+use fsh_materials::Op;
+
 use crate::layout::{AccumPixel, Band, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex};
+use crate::refusals::{GPU_OPCODES, OP_LABEL};
 use crate::shaders::{assemble, assemble_variant, SOURCES};
 
 /// Result of validating one assembled WGSL file.
@@ -50,6 +53,46 @@ pub fn validate_all() -> Vec<ShaderReport> {
     out
 }
 
+/// Checks program.wgsl against the refusal list: every opcode `GPU_OPCODES` admits (opcode 0, `Nop`, writes zero
+/// without a constant, as on the CPU) must have an `OP_<NAME>` constant of the contract's value; opcodes outside the
+/// mask are reported as refused (`material_program`). Returns one line per finding.
+pub fn program_report() -> (bool, Vec<String>) {
+    let module = match assemble("program.wgsl").map_err(|e| e.to_string()).and_then(|t| parse(&t)) {
+        Ok(m) => m,
+        Err(e) => return (false, vec![e]),
+    };
+    let value = |name: &str| -> Option<u32> {
+        let (_, c) = module.constants.iter().find(|(_, c)| c.name.as_deref() == Some(name))?;
+        match module.global_expressions[c.init] {
+            naga::Expression::Literal(naga::Literal::U32(v)) => Some(v),
+            _ => None,
+        }
+    };
+    let mut names: Vec<(u32, String)> =
+        Op::ALL.iter().filter(|o| **o != Op::Nop).map(|o| (*o as u32, format!("OP_{}", o.name().to_uppercase()))).collect();
+    if !names.iter().any(|(n, _)| *n == OP_LABEL) {
+        names.push((OP_LABEL, "OP_LABEL".into()));
+    }
+    let mut ok = true;
+    let mut lines = Vec::new();
+    for (n, name) in names {
+        match (GPU_OPCODES & (1 << n) != 0, value(&name)) {
+            (true, Some(v)) if v == n => {}
+            (true, Some(v)) => {
+                ok = false;
+                lines.push(format!("{name} is {v} in program.wgsl, the contract says {n}"));
+            }
+            (true, None) => {
+                ok = false;
+                lines.push(format!("{name} ({n}) is admitted by GPU_OPCODES but program.wgsl has no such constant"));
+            }
+            (false, _) => lines.push(format!("{name} ({n}) is refused as material_program")),
+        }
+    }
+    lines.insert(0, format!("program.wgsl: {} opcodes admitted, constants {}", GPU_OPCODES.count_ones(), if ok { "match" } else { "MISMATCH" }));
+    (ok, lines)
+}
+
 macro_rules! fields {
     ($t:ty, $($f:ident),+) => {
         (stringify!($t), size_of::<$t>(), vec![$((stringify!($f), offset_of!($t, $f))),+])
@@ -66,16 +109,17 @@ fn host_layouts() -> Vec<HostLayout> {
             ground_reflection, background_colour, ground_material, env_w, env_h, env_total, env_scale, env_cos_r, env_sin_r,
             env_black, env_pixels, env_func, env_cond, env_marg, light_count, env_prob, lamp_total, instance_count,
             material_count, top_count, node_count, triangle_count, stack_bound, bsdf_cond, bsdf_cond_avg, bsdf_diel,
-            bsdf_sheen, flags, revision, samples, pass_index, region_x0, region_y0, region_x1, region_y1),
+            bsdf_sheen, flags, revision, samples, pass_index, region_x0, region_y0, region_x1, region_y1, textures, pad0,
+            pad1, pad2),
         fields!(Sobol, v),
         fields!(BvhNode, min, data, max, info),
         fields!(Triangle, c0, i0, c1, i1, c2, i2),
-        fields!(Vertex, normal, pad),
+        fields!(Vertex, v),
         fields!(Instance, world, inv, tint, material, root, vertex_base, mask, flags),
         fields!(Material, base_color, base_weight, specular_color, base_metalness, transmission_color,
             base_diffuse_roughness, coat_color, specular_weight, fuzz_color, specular_roughness, emission, specular_ior,
             specular_anisotropy, transmission_weight, coat_weight, coat_roughness, coat_ior, fuzz_weight, fuzz_roughness,
-            opacity, thin_walled, eta, program, flags),
+            opacity, thin_walled, eta, program, flags, film_weight, film_thickness, film_ior, dispersion),
         fields!(Light, kind, flags, prob, cdf, emission, area, p, radius, u, cos_inner, v, cos_outer, n, importance),
         fields!(Band, y0, rows, width, first_pixel, row_step, row_phase, adapt_warmup, adapt_on, adapt_threshold,
             adapt_revive, adapt_floor, pad),

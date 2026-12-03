@@ -1,0 +1,29 @@
+.fsh-handoff-count { min-width: 8ch; color: var(--text-muted); font-size: var(--fs-12); text-align: right; }
+.fsh-handoff-lede { display: -webkit-box; min-height: calc(var(--fs-13) * var(--lh) * 2); margin: 0 0 var(--space-3); overflow: hidden; color: var(--text-primary); font-size: var(--fs-13); line-height: var(--lh); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fsh-handoff-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-3); font-size: var(--fs-12); }
+.fsh-handoff-facts dt { color: var(--text-muted); }
+.fsh-handoff-facts dd { min-height: calc(var(--fs-12) * 1.5); margin: 0; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-handoff-facts dd.fsh-handoff-maps { display: -webkit-box; min-height: calc(var(--fs-12) * 3); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fsh-handoff-path { font-family: var(--font-mono); font-size: var(--fs-11); }
+.fsh-handoff-mode { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-1); border-radius: var(--radius-md); }
+.fsh-handoff-legend { padding: 0 var(--space-1); color: var(--text-muted); font-size: var(--fs-11); }
+.fsh-handoff-choice { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; }
+.fsh-handoff-choice input { accent-color: var(--accent); }
+.fsh-handoff-note { margin: 0; }
+.fsh-handoff-error { margin: var(--space-2) 0 0; color: var(--danger-text); font-size: var(--fs-12); }
+.fsh-handoff-browse { display: grid; gap: var(--space-3); }
+.fsh-handoff-browse > .fsh-note { margin: 0; }
+.fsh-handoff-list { display: grid; gap: var(--space-1); max-height: 280px; min-height: 120px; margin: 0; padding: var(--space-1); overflow-y: auto; list-style: none; border: 1px solid var(--line-1); border-radius: var(--radius-md); background: var(--surface-field); }
+.fsh-handoff-pick { display: grid; grid-template-columns: 12ch minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--space-3); width: 100%; height: 44px; padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; }
+.fsh-handoff-pick:hover { background: var(--bg-hover); }
+.fsh-handoff-item.is-chosen .fsh-handoff-pick { border-color: var(--accent-line); background: var(--accent-tint); }
+.fsh-handoff-item-app { grid-row: 1 / 3; color: var(--text-muted); font-size: var(--fs-11); }
+.fsh-handoff-item-title { overflow: hidden; font-size: var(--fs-13); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-handoff-item-line { grid-column: 2; overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-handoff-item-when { grid-column: 3; grid-row: 1 / 3; min-width: 10ch; color: var(--text-faint); font-size: var(--fs-11); text-align: right; }
+.fsh-handoff-sources { margin: 0; font-family: var(--font-mono); font-size: var(--fs-11); white-space: pre-wrap; word-break: break-all; }
+.fsh-handoff-field { display: grid; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-11); }
+.fsh-handoff-settings { display: grid; gap: var(--space-3); }
+.fsh-handoff-settings > .fsh-note { margin: 0; }
+.fsh-handoff-apps { display: grid; gap: var(--space-2); }
+.fsh-handoff-app { display: grid; grid-template-columns: minmax(0, 1fr) 16ch; align-items: center; gap: var(--space-3); min-height: var(--ctl); color: var(--text-primary); font-size: var(--fs-13); }

@@ -1,7 +1,8 @@
 use crate::error::{IoError, Result};
 use crate::raw::{RawMesh, RawScene, UpAxis};
 use crate::watch::{Stage, Watch};
-use fsh_core::{Aabb, LengthUnit, Mat4, Vec3};
+use crate::tangents::mikktspace;
+use fsh_core::{Aabb, LengthUnit, Mat4, Vec3, Vec4};
 use std::collections::HashMap;
 
 /// Choices for the clean-up pass.
@@ -17,6 +18,8 @@ pub struct CleanOptions {
     pub weld: bool,
     /// Fill normals for meshes that have none.
     pub generate_normals: bool,
+    /// Fill MikkTSpace tangents for meshes with UVs and normals but no tangents.
+    pub generate_tangents: bool,
     /// Replace duplicate meshes by instances of one mesh.
     pub detect_instances: bool,
     /// Lift the model so its lowest point is at height 0.
@@ -33,6 +36,7 @@ impl Default for CleanOptions {
             smoothing_angle_deg: 30.0,
             weld: true,
             generate_normals: true,
+            generate_tangents: true,
             detect_instances: true,
             stand_on_floor: true,
             centre: false,
@@ -51,16 +55,69 @@ pub struct CleanReport {
     pub unused_vertices_removed: usize,
     /// Meshes that received generated normals.
     pub meshes_given_normals: usize,
+    /// Meshes that received generated tangents.
+    pub meshes_given_tangents: usize,
+    /// Meshes whose vertex colours were all white and were dropped.
+    pub white_colours_dropped: usize,
+    /// Meshes that keep vertex colours (their parts are flagged with [`crate::VERTEX_COLOURS_KEY`]).
+    pub meshes_with_vertex_colours: usize,
     /// Meshes replaced by an instance of an equal mesh.
     pub instances_found: usize,
+    /// Of those, instances that are rotated or mirrored copies rather than moved ones.
+    pub instances_turned: usize,
     /// Unit applied.
     pub unit: LengthUnit,
     /// True when the unit came from the bounding-box guess.
     pub unit_guessed: bool,
+    /// Unit the file declares, if any (applied unless an option overrode it).
+    pub unit_declared: Option<LengthUnit>,
+    /// How sure the unit choice is, 0..1: 1 when given or declared, lower near a guess threshold.
+    pub unit_confidence: f32,
+    /// Units worth offering when asking, most likely first (the applied unit included).
+    pub unit_candidates: Vec<LengthUnit>,
     /// Up axis that was turned to Y.
     pub up_axis: UpAxis,
     /// Reader warnings followed by clean-up warnings.
     pub warnings: Vec<String>,
+}
+
+/// A unit chosen from a model's size when the file does not say.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnitGuess {
+    /// The unit the rule picks: diagonal under 0.5 is metres, under 50 centimetres, else millimetres.
+    pub unit: LengthUnit,
+    /// 0.5 at a threshold, rising to 0.95 one decade or more away from it.
+    pub confidence: f32,
+    /// Units that give a plausible object size (5 mm to 20 m), closest to a 25 cm object first; `unit` is always in.
+    pub candidates: Vec<LengthUnit>,
+}
+
+/// Guesses the unit of a model from its bounding-box diagonal in file units.
+pub fn guess_unit(diagonal: f32) -> UnitGuess {
+    let d = diagonal as f64;
+    if !d.is_finite() || d <= 0.0 {
+        return UnitGuess { unit: LengthUnit::Metre, confidence: 0.0, candidates: vec![LengthUnit::Metre] };
+    }
+    let unit = if d < 0.5 {
+        LengthUnit::Metre
+    } else if d < 50.0 {
+        LengthUnit::Centimetre
+    } else {
+        LengthUnit::Millimetre
+    };
+    let decades = [0.5f64, 50.0].iter().map(|t| (d / t).log10().abs()).fold(f64::INFINITY, f64::min);
+    let confidence = (0.5 + 0.45 * decades.min(1.0)) as f32;
+    let all = [LengthUnit::Millimetre, LengthUnit::Centimetre, LengthUnit::Inch, LengthUnit::Foot, LengthUnit::Metre];
+    let mut scored: Vec<(f64, LengthUnit)> = all
+        .iter()
+        .map(|&u| (d * u.to_metres(), u))
+        .filter(|(m, u)| (0.005..=20.0).contains(m) || *u == unit)
+        .map(|(m, u)| ((m / 0.25).log10().abs(), u))
+        .collect();
+    scored.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut candidates: Vec<LengthUnit> = vec![unit];
+    candidates.extend(scored.into_iter().map(|(_, u)| u).filter(|u| *u != unit));
+    UnitGuess { unit, confidence, candidates }
 }
 
 fn bad(msg: String) -> IoError {
@@ -72,46 +129,75 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
     let mut rep = CleanReport { warnings: std::mem::take(&mut scene.warnings), ..Default::default() };
     scene.add_nodes_for_loose_meshes();
     validate(scene, &mut rep, watch)?;
+    for m in &mut scene.meshes {
+        if m.colours.is_empty() {
+            continue;
+        }
+        if m.colours.iter().all(|c| c.x >= 0.999 && c.y >= 0.999 && c.z >= 0.999 && c.w >= 0.999) {
+            m.colours = Vec::new();
+            rep.white_colours_dropped += 1;
+        } else {
+            rep.meshes_with_vertex_colours += 1;
+        }
+    }
+    let mut tans = std::mem::take(&mut scene.tangents);
+    tans.resize(scene.meshes.len(), Vec::new());
+    for (m, t) in scene.meshes.iter().zip(tans.iter_mut()) {
+        if !t.is_empty() && (t.len() != m.positions.len() || m.normals.is_empty() || t.iter().any(|v| !v.is_finite())) {
+            rep.warnings.push(format!("{:?}: tangents did not match the vertices and were regenerated", m.name));
+            t.clear();
+        }
+    }
     let n = scene.meshes.len().max(1);
     if opts.weld {
-        for i in 0..scene.meshes.len() {
+        for (i, (m, t)) in scene.meshes.iter_mut().zip(tans.iter_mut()).enumerate() {
             watch.step(Stage::Welding, i as f32 / n as f32)?;
-            let (welded, unused) = weld(&mut scene.meshes[i]);
+            let (welded, unused) = weld(m, t, watch)?;
             rep.vertices_welded += welded;
             rep.unused_vertices_removed += unused;
         }
     }
     if opts.generate_normals {
         let cos = opts.smoothing_angle_deg.clamp(0.0, 180.0).to_radians().cos();
-        for i in 0..scene.meshes.len() {
+        for (i, (m, t)) in scene.meshes.iter_mut().zip(tans.iter_mut()).enumerate() {
             watch.step(Stage::Normals, i as f32 / n as f32)?;
-            let m = &mut scene.meshes[i];
             if m.normals.is_empty() && !m.indices.is_empty() {
-                smooth_normals(m, cos);
+                smooth_normals(m, cos, watch)?;
+                t.clear();
                 rep.meshes_given_normals += 1;
             }
         }
     }
+    if opts.generate_tangents {
+        for (i, (m, t)) in scene.meshes.iter_mut().zip(tans.iter_mut()).enumerate() {
+            watch.step(Stage::Tangents, i as f32 / n as f32)?;
+            if t.is_empty() && !m.uvs.is_empty() && !m.normals.is_empty() && !m.indices.is_empty() {
+                *t = mikktspace(m);
+                rep.meshes_given_tangents += 1;
+            }
+        }
+    }
+    scene.tangents = tans;
     if opts.detect_instances {
-        rep.instances_found = find_instances(scene, watch)?;
+        rep.instances_found = find_instances(scene, watch, &mut rep.instances_turned)?;
     }
     watch.step(Stage::Placing, 0.0)?;
     let declared = scene.unit.filter(|u| *u != LengthUnit::Unspecified);
+    rep.unit_declared = declared;
     let (unit, guessed) = match (opts.unit, declared) {
         (Some(u), _) => (u, false),
         (None, Some(u)) => (u, false),
         (None, None) => {
-            let d = world_bounds(scene).diagonal().length();
-            let u = if !d.is_finite() || d < 0.5 {
-                LengthUnit::Metre
-            } else if d < 50.0 {
-                LengthUnit::Centimetre
-            } else {
-                LengthUnit::Millimetre
-            };
-            (u, true)
+            let g = guess_unit(world_bounds(scene).diagonal().length());
+            rep.unit_confidence = g.confidence;
+            rep.unit_candidates = g.candidates;
+            (g.unit, true)
         }
     };
+    if !guessed {
+        rep.unit_confidence = 1.0;
+        rep.unit_candidates = vec![unit];
+    }
     rep.unit = unit;
     rep.unit_guessed = guessed;
     if guessed {
@@ -131,8 +217,14 @@ pub fn clean(scene: &mut RawScene, opts: &CleanOptions, watch: &Watch) -> Result
             for nrm in &mut m.normals {
                 *nrm = r.transform_vector(*nrm).normalize_or(Vec3::Y);
             }
+        }
+        for t in scene.tangents.iter_mut().flatten() {
+            let v = r.transform_vector(Vec3::new(t.x, t.y, t.z));
+            *t = Vec4::new(v.x, v.y, v.z, t.w);
+        }
+        for m in &mut scene.meshes {
             if let Some((_, off)) = &mut m.instance_of {
-                *off = c.transform_vector(*off);
+                *off = c * *off * c_inv;
             }
         }
         for node in &mut scene.nodes {
@@ -179,6 +271,10 @@ fn validate(scene: &mut RawScene, rep: &mut CleanReport, watch: &Watch) -> Resul
     for mat in &mut scene.materials {
         mat.textures.retain(|&t| t < ntex);
     }
+    scene.extras.truncate(nmat);
+    for x in &mut scene.extras {
+        x.slots.retain(|s| s.texture < ntex && s.input.slottable());
+    }
     for (mi, m) in scene.meshes.iter_mut().enumerate() {
         watch.step(Stage::Validating, mi as f32 / nm.max(1) as f32)?;
         let n = m.positions.len();
@@ -211,7 +307,8 @@ fn validate(scene: &mut RawScene, rep: &mut CleanReport, watch: &Watch) -> Resul
         let before = m.indices.len() / 3;
         let pos = &m.positions;
         let mut kept = Vec::with_capacity(m.indices.len());
-        for t in m.indices.as_chunks::<3>().0 {
+        for (k, t) in m.indices.as_chunks::<3>().0.iter().enumerate() {
+            watch.poll(k)?;
             let (a, b, c) = (t[0], t[1], t[2]);
             if a == b || b == c || a == c {
                 continue;
@@ -240,7 +337,7 @@ fn fnv(h: u64, v: u32) -> u64 {
     h
 }
 
-fn vertex_key(m: &RawMesh, v: usize, out: &mut Vec<u32>) {
+fn vertex_key(m: &RawMesh, t: &[Vec4], v: usize, out: &mut Vec<u32>) {
     out.clear();
     let p = m.positions[v];
     out.extend_from_slice(&[p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
@@ -253,9 +350,12 @@ fn vertex_key(m: &RawMesh, v: usize, out: &mut Vec<u32>) {
     if let Some(c) = m.colours.get(v) {
         out.extend_from_slice(&[c.x.to_bits(), c.y.to_bits(), c.z.to_bits(), c.w.to_bits()]);
     }
+    if let Some(c) = t.get(v) {
+        out.extend_from_slice(&[c.x.to_bits(), c.y.to_bits(), c.z.to_bits(), c.w.to_bits()]);
+    }
 }
 
-fn remap(m: &mut RawMesh, order: &[u32]) {
+pub(crate) fn remap(m: &mut RawMesh, order: &[u32]) {
     m.positions = order.iter().map(|&o| m.positions[o as usize]).collect();
     if !m.normals.is_empty() {
         m.normals = order.iter().map(|&o| m.normals[o as usize]).collect();
@@ -268,10 +368,10 @@ fn remap(m: &mut RawMesh, order: &[u32]) {
     }
 }
 
-fn weld(m: &mut RawMesh) -> (usize, usize) {
+fn weld(m: &mut RawMesh, t: &mut Vec<Vec4>, watch: &Watch) -> Result<(usize, usize)> {
     let n = m.positions.len();
     if n == 0 {
-        return (0, 0);
+        return Ok((0, 0));
     }
     let mut used = vec![false; n];
     for &i in &m.indices {
@@ -285,10 +385,11 @@ fn weld(m: &mut RawMesh) -> (usize, usize) {
     let mut order: Vec<u32> = Vec::new();
     let mut key = Vec::new();
     for v in 0..n {
+        watch.poll(v)?;
         if !used[v] {
             continue;
         }
-        vertex_key(m, v, &mut key);
+        vertex_key(m, t, v, &mut key);
         let h = key.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| fnv(h, x));
         let mut found = u32::MAX;
         let mut cur = heads.get(&h).copied().unwrap_or(u32::MAX);
@@ -313,10 +414,16 @@ fn weld(m: &mut RawMesh) -> (usize, usize) {
         *i = new_of[*i as usize];
     }
     remap(m, &order);
-    (welded, unused)
+    if !t.is_empty() {
+        *t = order.iter().map(|&o| t[o as usize]).collect();
+    }
+    Ok((welded, unused))
 }
 
-fn smooth_normals(m: &mut RawMesh, cos_limit: f32) {
+const BUSY_VERTEX: usize = 256;
+const MAX_CLUSTERS: usize = 64;
+
+fn smooth_normals(m: &mut RawMesh, cos_limit: f32, watch: &Watch) -> Result<()> {
     let tris = m.indices.len() / 3;
     let mut face = Vec::with_capacity(tris);
     let mut unit = Vec::with_capacity(tris);
@@ -351,22 +458,58 @@ fn smooth_normals(m: &mut RawMesh, cos_limit: f32) {
         inc[fill[p] as usize] = (k / 3) as u32;
         fill[p] += 1;
     }
+    let mut busy: HashMap<usize, Vec<(Vec3, Vec3)>> = HashMap::new();
+    for p in 0..np {
+        let list = &inc[start[p] as usize..start[p + 1] as usize];
+        if list.len() <= BUSY_VERTEX {
+            continue;
+        }
+        watch.poll(0)?;
+        let mut clusters: Vec<(Vec3, Vec3)> = Vec::new();
+        let mut last = u32::MAX;
+        for &g in list {
+            if g == last {
+                continue;
+            }
+            last = g;
+            let (u, f) = (unit[g as usize], face[g as usize]);
+            let near = clusters.iter().position(|c| c.0.dot(u) >= 0.9999);
+            match near {
+                Some(i) => clusters[i].1 += f,
+                None if clusters.len() < MAX_CLUSTERS => clusters.push((u, f)),
+                None => {
+                    let best = (0..clusters.len()).max_by(|&a, &b| clusters[a].0.dot(u).total_cmp(&clusters[b].0.dot(u))).unwrap_or(0);
+                    clusters[best].1 += f;
+                }
+            }
+        }
+        busy.insert(p, clusters);
+    }
     let mut map: HashMap<(u32, [u32; 3]), u32> = HashMap::new();
     let mut order: Vec<u32> = Vec::new();
     let mut normals: Vec<Vec3> = Vec::new();
     let mut new_idx = Vec::with_capacity(m.indices.len());
     for (k, &v) in m.indices.iter().enumerate() {
+        watch.poll(k)?;
         let t = k / 3;
         let p = pid[v as usize] as usize;
         let mut sum = Vec3::ZERO;
-        let mut last = u32::MAX;
-        for &g in &inc[start[p] as usize..start[p + 1] as usize] {
-            if g == last {
-                continue;
+        if let Some(clusters) = busy.get(&p) {
+            for c in clusters {
+                if unit[t].dot(c.0) >= cos_limit {
+                    sum += c.1;
+                }
             }
-            last = g;
-            if unit[t].dot(unit[g as usize]) >= cos_limit {
-                sum += face[g as usize];
+        } else {
+            let mut last = u32::MAX;
+            for &g in &inc[start[p] as usize..start[p + 1] as usize] {
+                if g == last {
+                    continue;
+                }
+                last = g;
+                if unit[t].dot(unit[g as usize]) >= cos_limit {
+                    sum += face[g as usize];
+                }
             }
         }
         let n = sum.normalize_or(unit[t]);
@@ -383,18 +526,39 @@ fn smooth_normals(m: &mut RawMesh, cos_limit: f32) {
     m.normals = Vec::new();
     remap(m, &order);
     m.normals = normals;
+    Ok(())
 }
 
-fn mesh_hash(m: &RawMesh) -> u64 {
+fn mesh_hash(m: &RawMesh, indices: &[u32]) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     h = fnv(h, m.positions.len() as u32);
     h = fnv(h, m.normals.len() as u32);
     h = fnv(h, m.uvs.len() as u32);
     h = fnv(h, m.colours.len() as u32);
-    for &i in &m.indices {
+    for &i in indices {
         h = fnv(h, i);
     }
     h
+}
+
+/// Vertices relabelled by first appearance, reading each triangle as written or with its winding reversed;
+/// returns the relabelled index list and, for each new label, the old vertex.
+fn canonical(indices: &[u32], vertices: usize, flip: bool) -> (Vec<u32>, Vec<u32>) {
+    let mut label = vec![u32::MAX; vertices];
+    let mut order = Vec::with_capacity(vertices);
+    let mut out = Vec::with_capacity(indices.len());
+    for t in indices.as_chunks::<3>().0 {
+        let t = if flip { [t[0], t[2], t[1]] } else { *t };
+        for v in t {
+            let l = &mut label[v as usize];
+            if *l == u32::MAX {
+                *l = order.len() as u32;
+                order.push(v);
+            }
+            out.push(*l);
+        }
+    }
+    (out, order)
 }
 
 fn centroid64(m: &RawMesh) -> [f64; 3] {
@@ -408,7 +572,124 @@ fn centroid64(m: &RawMesh) -> [f64; 3] {
     [c[0] / n, c[1] / n, c[2] / n]
 }
 
-fn same_shape(a: &RawMesh, b: &RawMesh) -> Option<Vec3> {
+type D3 = [f64; 3];
+
+fn sub(a: D3, b: D3) -> D3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: D3, b: D3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: D3, b: D3) -> D3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn unit(a: D3) -> Option<D3> {
+    let l = dot(a, a).sqrt();
+    (l > 0.0 && l.is_finite()).then(|| [a[0] / l, a[1] / l, a[2] / l])
+}
+
+fn d3(p: Vec3) -> D3 {
+    [p.x as f64, p.y as f64, p.z as f64]
+}
+
+fn frame_vertices(a: &[Vec3], c: D3) -> Option<[usize; 3]> {
+    let far = |from: D3| {
+        a.iter().enumerate().map(|(i, p)| (dot(sub(d3(*p), from), sub(d3(*p), from)), i)).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1)
+    };
+    let i0 = far(c)?;
+    let i1 = far(d3(a[i0]))?;
+    let e = sub(d3(a[i1]), d3(a[i0]));
+    let i2 = a
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let x = cross(e, sub(d3(*p), d3(a[i0])));
+            (dot(x, x), i)
+        })
+        .max_by(|x, y| x.0.total_cmp(&y.0))?
+        .1;
+    let span = dot(e, e);
+    let x = cross(e, sub(d3(a[i2]), d3(a[i0])));
+    (span > 0.0 && dot(x, x) > 1.0e-12 * span * span).then_some([i0, i1, i2])
+}
+
+fn basis(p: &[Vec3], f: [usize; 3]) -> Option<[D3; 3]> {
+    let u = unit(sub(d3(p[f[1]]), d3(p[f[0]])))?;
+    let w = unit(cross(u, sub(d3(p[f[2]]), d3(p[f[0]]))))?;
+    Some([u, cross(w, u), w])
+}
+
+fn rigid_candidates(a: &RawMesh, b: &RawMesh, ca: D3) -> Vec<[D3; 3]> {
+    let Some(f) = frame_vertices(&a.positions, ca) else { return Vec::new() };
+    let (Some(fa), Some(fb)) = (basis(&a.positions, f), basis(&b.positions, f)) else { return Vec::new() };
+    let rot = |fb: [D3; 3]| -> [D3; 3] {
+        let mut r = [[0.0; 3]; 3];
+        for (i, row) in r.iter_mut().enumerate() {
+            for (j, v) in row.iter_mut().enumerate() {
+                *v = (0..3).map(|k| fb[k][i] * fa[k][j]).sum();
+            }
+        }
+        r
+    };
+    let mirrored = [fb[0], fb[1], [-fb[2][0], -fb[2][1], -fb[2][2]]];
+    vec![rot(fb), rot(mirrored)]
+}
+
+fn apply(r: &[D3; 3], v: D3) -> D3 {
+    [dot(r[0], v), dot(r[1], v), dot(r[2], v)]
+}
+
+fn same_shape(a: &RawMesh, b: &RawMesh, flipped: bool) -> Option<(Mat4, bool)> {
+    if a.indices != b.indices
+        || a.positions.len() != b.positions.len()
+        || a.normals.len() != b.normals.len()
+        || a.uvs != b.uvs
+        || a.colours != b.colours
+    {
+        return None;
+    }
+    let (ca, cb) = (centroid64(a), centroid64(b));
+    let size = Aabb::from_points(&a.positions).diagonal().length() as f64;
+    let far = ca.iter().chain(cb.iter()).fold(0.0f64, |m, v| m.max(v.abs()));
+    if !flipped {
+        if let Some(off) = translated_copy(a, b, ca, cb, size, far) {
+            return Some((Mat4::translation(off), false));
+        }
+    }
+    let tol = 1.0e-5 * size + 2.0e-6 * far + 1.0e-9;
+    'cand: for (k, r) in rigid_candidates(a, b, ca).into_iter().enumerate() {
+        if flipped != (k == 1) {
+            continue;
+        }
+        for (pa, pb) in a.positions.iter().zip(&b.positions) {
+            let d = sub(apply(&r, sub(d3(*pa), ca)), sub(d3(*pb), cb));
+            if d.iter().any(|x| x.abs() > tol) {
+                continue 'cand;
+            }
+        }
+        for (na, nb) in a.normals.iter().zip(&b.normals) {
+            let d = sub(apply(&r, d3(*na)), d3(*nb));
+            if d.iter().any(|x| x.abs() > 1.0e-3) {
+                continue 'cand;
+            }
+        }
+        let t = sub(cb, apply(&r, ca));
+        let f = |v: f64| v as f32;
+        let m = Mat4::from_rows([
+            [f(r[0][0]), f(r[0][1]), f(r[0][2]), f(t[0])],
+            [f(r[1][0]), f(r[1][1]), f(r[1][2]), f(t[1])],
+            [f(r[2][0]), f(r[2][1]), f(r[2][2]), f(t[2])],
+            [0.0, 0.0, 0.0, 1.0],
+        ]);
+        return Some((m, true));
+    }
+    None
+}
+
+fn translated_copy(a: &RawMesh, b: &RawMesh, ca: D3, cb: D3, size: f64, far: f64) -> Option<Vec3> {
     if a.indices != b.indices
         || a.positions.len() != b.positions.len()
         || a.normals.len() != b.normals.len()
@@ -420,10 +701,6 @@ fn same_shape(a: &RawMesh, b: &RawMesh) -> Option<Vec3> {
     if a.uvs != b.uvs || a.colours != b.colours {
         return None;
     }
-    let (ca, cb) = (centroid64(a), centroid64(b));
-    let ba = Aabb::from_points(&a.positions);
-    let size = ba.diagonal().length() as f64;
-    let far = ca.iter().chain(cb.iter()).fold(0.0f64, |m, v| m.max(v.abs()));
     let tol = 1.0e-6 * size + 1.0e-6 * far + 1.0e-9;
     for (pa, pb) in a.positions.iter().zip(&b.positions) {
         let d = [
@@ -443,24 +720,61 @@ fn same_shape(a: &RawMesh, b: &RawMesh) -> Option<Vec3> {
     Some(Vec3::new((cb[0] - ca[0]) as f32, (cb[1] - ca[1]) as f32, (cb[2] - ca[2]) as f32))
 }
 
-fn find_instances(scene: &mut RawScene, watch: &Watch) -> Result<usize> {
+fn find_instances(scene: &mut RawScene, watch: &Watch, rotated: &mut usize) -> Result<usize> {
     let mut buckets: HashMap<u64, Vec<usize>> = HashMap::new();
     let mut found = 0;
     let n = scene.meshes.len();
     for j in 0..n {
-        watch.step(Stage::Instancing, j as f32 / n.max(1) as f32)?;
+        watch.step(Stage::Instancing, j as f32 / n.max(1) as f32 * 0.3)?;
+        let m = &mut scene.meshes[j];
+        if m.instance_of.is_some() || m.indices.is_empty() {
+            continue;
+        }
+        let (idx, order) = canonical(&m.indices, m.positions.len(), false);
+        m.indices = idx;
+        remap(m, &order);
+        if let Some(t) = scene.tangents.get_mut(j).filter(|t| !t.is_empty()) {
+            *t = order.iter().map(|&o| t[o as usize]).collect();
+        }
+    }
+    for j in 0..n {
+        watch.step(Stage::Instancing, 0.3 + j as f32 / n.max(1) as f32 * 0.7)?;
         if scene.meshes[j].instance_of.is_some() || scene.meshes[j].indices.is_empty() {
             continue;
         }
-        let h = mesh_hash(&scene.meshes[j]);
-        let list = buckets.entry(h).or_default();
+        let h = mesh_hash(&scene.meshes[j], &scene.meshes[j].indices);
+        let same_tangents = |i: usize| scene.tangents.get(i).map(Vec::len) == scene.tangents.get(j).map(Vec::len);
         let mut hit = None;
-        for &i in list.iter() {
-            if let Some(off) = same_shape(&scene.meshes[i], &scene.meshes[j]) {
-                hit = Some((i, off));
-                break;
+        for &i in buckets.get(&h).map(Vec::as_slice).unwrap_or(&[]) {
+            if same_tangents(i) {
+                if let Some(found) = same_shape(&scene.meshes[i], &scene.meshes[j], false) {
+                    hit = Some((i, found));
+                    break;
+                }
             }
         }
+        if hit.is_none() {
+            let mj = &scene.meshes[j];
+            let (idx, order) = canonical(&mj.indices, mj.positions.len(), true);
+            let hf = mesh_hash(mj, &idx);
+            if let Some(list) = buckets.get(&hf) {
+                let mut flipped = mj.clone();
+                flipped.indices = idx;
+                remap(&mut flipped, &order);
+                for &i in list {
+                    if same_tangents(i) {
+                        if let Some(found) = same_shape(&scene.meshes[i], &flipped, true) {
+                            hit = Some((i, found));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((_, (_, true))) = hit {
+            *rotated += 1;
+        }
+        let hit = hit.map(|(i, (off, _))| (i, off));
         match hit {
             Some((i, off)) => {
                 let m = &mut scene.meshes[j];
@@ -470,19 +784,22 @@ fn find_instances(scene: &mut RawScene, watch: &Watch) -> Result<usize> {
                 m.uvs = Vec::new();
                 m.colours = Vec::new();
                 m.indices = Vec::new();
+                if let Some(t) = scene.tangents.get_mut(j) {
+                    *t = Vec::new();
+                }
                 found += 1;
             }
-            None => list.push(j),
+            None => buckets.entry(h).or_default().push(j),
         }
     }
     Ok(found)
 }
 
 /// Local bounds of a mesh, following an instance link.
-pub(crate) fn mesh_bounds(scene: &RawScene, mi: usize) -> (Aabb, Vec3) {
+pub(crate) fn mesh_bounds(scene: &RawScene, mi: usize) -> (Aabb, Mat4) {
     match scene.meshes.get(mi).and_then(|m| m.instance_of) {
-        Some((src, off)) => (Aabb::from_points(&scene.meshes[src].positions), off),
-        None => (scene.meshes.get(mi).map(|m| Aabb::from_points(&m.positions)).unwrap_or(Aabb::EMPTY), Vec3::ZERO),
+        Some((src, off)) => (scene.meshes.get(src).map(|m| Aabb::from_points(&m.positions)).unwrap_or(Aabb::EMPTY), off),
+        None => (scene.meshes.get(mi).map(|m| Aabb::from_points(&m.positions)).unwrap_or(Aabb::EMPTY), Mat4::IDENTITY),
     }
 }
 
@@ -499,9 +816,20 @@ pub fn world_bounds(scene: &RawScene) -> Aabb {
             if b.is_empty() {
                 continue;
             }
-            let m = w * Mat4::translation(off);
-            for k in 0..8 {
-                out = out.union_point(m.transform_point(b.corner(k)));
+            let m = w * off;
+            let axis_aligned = (0..3).all(|c| (0..3).filter(|&r| m.m[r][c].abs() > 1.0e-7).count() <= 1);
+            let src = scene.meshes[mi].instance_of.map(|(s, _)| s).unwrap_or(mi);
+            match scene.meshes.get(src).filter(|_| !axis_aligned) {
+                Some(sm) => {
+                    for p in &sm.positions {
+                        out = out.union_point(m.transform_point(*p));
+                    }
+                }
+                None => {
+                    for k in 0..8 {
+                        out = out.union_point(m.transform_point(b.corner(k)));
+                    }
+                }
             }
         }
     }

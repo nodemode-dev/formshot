@@ -1,8 +1,8 @@
 use fsh_accel::{Hit, Intersector};
-use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL};
+use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, DIM_WAVELENGTH};
 use fsh_core::sampling::power_heuristic;
 use fsh_core::{PixelSampler, Ray, Rgb, Vec2, Vec3};
-use fsh_materials::{Bsdf, LobeFlags, ShadingFrame, SurfaceInputs};
+use fsh_materials::{dispersion_channel, Bsdf, LobeFlags, ShadingFrame, SurfaceInputs, TextureSet};
 use fsh_scene::BackgroundMode;
 
 use crate::camera::{CameraModel, PixelFilter};
@@ -74,6 +74,45 @@ pub(crate) struct Ctx<'a> {
     pub ground: Option<GroundCtx>,
     pub background: BackgroundMode,
     pub background_colour: Rgb,
+    pub textures: &'a TextureSet,
+}
+
+/// Smallest |cos| between the ray and the geometric normal used to stretch the footprint at grazing hits.
+const CONE_MIN_COS: f32 = 0.05;
+
+/// Spread added to the ray cone by a bounce: `2 alpha` with `alpha = r^2`, r = 1 for diffuse lobes, the specular
+/// roughness for glossy ones, 0 for delta lobes.
+fn cone_widening(flags: LobeFlags, inputs: &SurfaceInputs) -> f32 {
+    if flags.is_specular() {
+        0.0
+    } else if flags.contains(LobeFlags::DIFFUSE) {
+        2.0
+    } else {
+        let r = inputs.specular_roughness.clamp(0.0, 1.0);
+        2.0 * r * r
+    }
+}
+
+/// Height above the geometric horizon a bent normal's mirror direction is lifted to.
+const NORMAL_CLAMP_LIFT: f32 = 0.01;
+
+/// A shading normal that a material program bent (normal or bump map), adjusted so the mirror direction of `wo` stays
+/// above the geometric surface: when it would point below, it is lifted to just above the horizon and the normal
+/// becomes the half vector of `wo` and that direction (normal clamping as in Keller et al., The Iray Light Transport
+/// Simulation and Rendering System, 2017). Without it strongly tilted maps go black where reflections are rejected.
+fn clamp_bent_normal(ns: Vec3, ng: Vec3, wo: Vec3) -> Vec3 {
+    let ngf = if ng.dot(wo) < 0.0 { -ng } else { ng };
+    let r = ns * (2.0 * wo.dot(ns)) - wo;
+    let d = r.dot(ngf);
+    if d >= NORMAL_CLAMP_LIFT {
+        return ns;
+    }
+    let h = (wo + (r + ngf * (NORMAL_CLAMP_LIFT - d)).normalize()).normalize();
+    if h.is_finite() {
+        h
+    } else {
+        ns
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -133,7 +172,7 @@ impl Ctx<'_> {
                     shadows: lamp.shadows,
                 })
             }
-            LightChoice::Emissive(k) => self.lights.emissive.sample(self.geo, k, 1.0, p, u).map(|es| LightSample {
+            LightChoice::Emissive(k) => self.lights.emissive.sample(self.geo, self.textures, k, 1.0, p, u).map(|es| LightSample {
                 wi: es.wi,
                 radiance: es.radiance,
                 pdf: es.pdf,
@@ -231,6 +270,8 @@ impl Ctx<'_> {
         let mut first = true;
         let mut passes = 0u32;
         let mut pending: Option<Option<Hit>> = None;
+        let (mut cone_width, mut cone_spread) = self.cam.pixel_cone();
+        let mut hero = false;
 
         loop {
             let hit = match pending.take() {
@@ -299,6 +340,8 @@ impl Ctx<'_> {
                                 first = false;
                             }
                             t = t * bs.weight * g.reflection;
+                            cone_width += cone_spread * t_ground * ray.direction.length();
+                            cone_spread += cone_widening(bs.flags, &g.inputs);
                             ray = r2;
                             pending = Some(h2);
                             camera_chain = false;
@@ -337,18 +380,29 @@ impl Ctx<'_> {
 
             let Some(surf) = self.geo.surface(&h) else { break };
             let Some(inst) = self.geo.instances.get(h.instance_id as usize) else { break };
-            let mut inputs = inst.inputs;
+            let dir = ray.direction.normalize();
+            let wo = -dir;
+            let dist = h.t * ray.direction.length();
+            let shaded = inst.program.as_ref().and_then(|_| {
+                let cos = surf.ng.dot(dir).abs().max(CONE_MIN_COS);
+                let footprint = (cone_width + cone_spread * dist).abs() / cos;
+                self.geo.shade(h.instance_id, h.prim, h.u, h.v, surf.p, surf.ng, surf.ns, footprint, self.textures)
+            });
+            let (mut inputs, eta, ns) = match shaded {
+                Some(sh) if sh.ns != surf.ns => (sh.inputs, sh.eta, clamp_bent_normal(sh.ns, surf.ng, wo)),
+                Some(sh) => (sh.inputs, sh.eta, sh.ns),
+                None => (inst.inputs, inst.eta, surf.ns),
+            };
+            cone_width += cone_spread * dist;
             if regularize && s.roughness_floor > 0.0 {
                 inputs.specular_roughness = inputs.specular_roughness.max(s.roughness_floor);
                 inputs.coat_roughness = inputs.coat_roughness.max(s.roughness_floor);
             }
-            let dir = ray.direction.normalize();
-            let wo = -dir;
             if first {
                 out.alpha = 1.0;
                 out.hit = true;
-                out.depth = h.t * ray.direction.length();
-                out.normal = if surf.ns.dot(wo) < 0.0 { -surf.ns } else { surf.ns };
+                out.depth = dist;
+                out.normal = if ns.dot(wo) < 0.0 { -ns } else { ns };
             }
             if inputs.opacity < 1.0 {
                 let u = sp.get_1d(bounce_dim(vertex, BOUNCE_SPARE));
@@ -366,8 +420,20 @@ impl Ctx<'_> {
                     continue;
                 }
             }
-            let frame = ShadingFrame { shading_normal: surf.ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
-            let bsdf = Bsdf::new(&inputs, &frame, inst.eta);
+            let frame = ShadingFrame { shading_normal: ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
+            let mut eta = eta;
+            let mut channel = None;
+            if inst.optics.is_dispersive() && inputs.transmission_weight > 0.0 && !inputs.thin_walled {
+                let c = dispersion_channel(sp.get_1d(DIM_WAVELENGTH));
+                inputs.specular_ior = inst.optics.channel_ior(inputs.specular_ior, c).clamp(1.0, 4.0);
+                eta = inputs.specular_ior;
+                channel = Some(c);
+            }
+            let bsdf = if inst.optics.has_film() {
+                Bsdf::new_optics(&inputs, &inst.optics, &frame, eta)
+            } else {
+                Bsdf::new(&inputs, &frame, eta)
+            };
             if first {
                 out.albedo = bsdf.albedo(wo);
                 first = false;
@@ -393,7 +459,12 @@ impl Ctx<'_> {
                     let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows));
                     if let Some((wi, li, pdf_l, delta, target, shadows)) = sampled {
                         if pdf_l > 0.0 && !li.is_black() {
-                            let (f, pdf_b) = bsdf.eval(wo, wi);
+                            let (mut f, pdf_b) = bsdf.eval(wo, wi);
+                            if let Some(c) = channel.filter(|_| !hero && wi.dot(surf.ng) * wo.dot(surf.ng) < 0.0) {
+                                let mut one = Rgb::BLACK;
+                                one[c] = 3.0;
+                                f *= one;
+                            }
                             if !f.is_black() {
                                 let visible = if shadows {
                                     *rays += 1;
@@ -432,6 +503,12 @@ impl Ctx<'_> {
                 bounces += 1;
             }
             t *= bs.weight;
+            if let Some(c) = channel.filter(|_| is_trans && !hero) {
+                let mut one = Rgb::BLACK;
+                one[c] = 3.0;
+                t *= one;
+                hero = true;
+            }
             if !t.is_finite() || t.is_black() {
                 break;
             }
@@ -440,6 +517,7 @@ impl Ctx<'_> {
             camera_chain = camera_chain && spec;
             prev_delta = spec;
             prev_pdf = bs.pdf;
+            cone_spread += cone_widening(bs.flags, &inputs);
             if bs.flags.contains(LobeFlags::DIFFUSE) {
                 regularize = true;
             }

@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/gold-silver-au80-polished",
+  "name": "Gold-silver alloy (Au80 Ag20), polished",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.9, 0.8511, 0.4819],
+    "base_metalness": 1.0,
+    "specular_color": [0.9749, 0.985, 1.0],
+    "specular_roughness": 0.04
+  },
+  "tags": ["alloy", "gold", "jewellery", "polished", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "D. Rioux, S. Vallières, S. Besner, P. Muñoz, E. Mazur, M. Meunier. An analytic model for the dielectric function of Au, Ag, and their alloys. Adv. Opt. Mater. 2, 176-182 (2014) (See Supporting information for MATLAB model); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/other/alloys/Au-Ag/nk/Rioux-Au80Ag20.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.022 of the exact Fresnel reflectance at every angle. Roughness authored, polished: a near-mirror reflection with a slight blur, GGX alpha 0.0016.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

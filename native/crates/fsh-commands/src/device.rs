@@ -35,6 +35,11 @@ pub(crate) trait PreviewRenderer: Send {
     fn update_display(&mut self, style: ImageStyle);
     /// Supplies HDRI pixels; resets accumulation.
     fn set_environment_image(&mut self, image: Option<EnvImage>);
+    /// Supplies the decoded pixels of the textures the snapshot's material programs sample, in
+    /// `RenderSnapshot::textures` order (`None` or a missing image samples the fallbacks); resets accumulation.
+    fn set_textures(&mut self, textures: Option<fsh_scene::fsh_materials::TextureSet>) {
+        let _ = textures;
+    }
     /// Asks for passes at a fraction of the full resolution (1 is full); returns the scale the engine uses.
     fn set_resolution_scale(&mut self, scale: f32) -> f32;
     /// Adds `samples` to every pixel unless `cancel` is raised between tiles. An error from a GPU engine means the
@@ -51,6 +56,10 @@ pub(crate) trait PreviewRenderer: Send {
     /// The scene this renderer was last given (snapshot with the current camera and display, environment pixels),
     /// for a CPU fallback; engines that never fall back give `None`.
     fn inputs(&self) -> Option<(Arc<RenderSnapshot>, Option<EnvImage>)> {
+        None
+    }
+    /// The texture pixels this renderer was last given, for the same CPU fallback.
+    fn fallback_textures(&self) -> Option<fsh_scene::fsh_materials::TextureSet> {
         None
     }
 }
@@ -192,23 +201,24 @@ struct CpuPreview {
 }
 
 /// Film pixels added around the changed parts' rectangle, for their soft edges and nearby reflections.
-const REGION_PAD: u32 = 6;
+pub(crate) const REGION_PAD: u32 = 6;
 
 fn emits(m: Option<&fsh_scene::RenderMaterial>) -> bool {
     m.is_some_and(|m| m.params.emission_luminance > 0.0)
 }
 
 /// Snapshot instance indices whose material or part colour changed, when nothing else did; `None` when the change
-/// reaches further (lights, environment, ground, geometry, an emitting material) and the whole film must reset.
-fn changed_instances(old: &RenderSnapshot, new: &RenderSnapshot) -> Option<Vec<u32>> {
+/// reaches further (lights, environment, ground, geometry, an emitting material) and the whole film must reset. A
+/// material added or removed (applying a preset makes one) is not by itself a reason: parts whose material index
+/// moved count as changed.
+pub(crate) fn changed_instances(old: &RenderSnapshot, new: &RenderSnapshot) -> Option<Vec<u32>> {
     if old.lights != new.lights
         || old.environment != new.environment
         || old.ground != new.ground
         || old.render != new.render
         || old.cutaways != new.cutaways
-        || old.default_material != new.default_material
+        || old.materials.get(old.default_material.index()) != new.materials.get(new.default_material.index())
         || old.instances.len() != new.instances.len()
-        || old.materials.len() != new.materials.len()
     {
         return None;
     }
@@ -299,6 +309,11 @@ impl PreviewRenderer for CpuPreview {
     fn set_environment_image(&mut self, image: Option<EnvImage>) {
         self.base = 0;
         self.r.set_environment_image(image);
+    }
+
+    fn set_textures(&mut self, textures: Option<fsh_scene::fsh_materials::TextureSet>) {
+        self.base = 0;
+        self.r.set_textures(textures);
     }
 
     fn set_resolution_scale(&mut self, scale: f32) -> f32 {

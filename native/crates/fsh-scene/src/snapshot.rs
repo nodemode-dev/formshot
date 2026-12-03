@@ -1,10 +1,12 @@
+use crate::compile::{base_inputs, compile_material, TextureTable};
 use crate::document::Document;
 use crate::material::SurfaceParams;
 use crate::mesh::Mesh;
 use crate::node::{CapMode, CutawayShape, Light, LightShape, NodeKind, PowerUnit, RayVisibility};
 use crate::settings::{Environment, Ground, ImageStyle, Projection, RenderSettings};
 use fsh_core::math::PI;
-use fsh_core::{Aabb, MaterialId, MaterialKey, MeshId, MeshKey, NodeId, Rgb, Transform, Vec3};
+use fsh_core::{Aabb, MaterialId, MaterialKey, MeshId, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
+use fsh_materials::{ColourSpace, Program};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -41,6 +43,21 @@ pub struct RenderMaterial {
     pub name: String,
     /// Surface parameters.
     pub params: SurfaceParams,
+    /// Compiled program; constant (`is_constant()`) for materials without slots or a varying graph.
+    pub program: Arc<Program>,
+}
+
+/// An image a program samples; programs name it by its index in `RenderSnapshot::textures`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RenderTexture {
+    /// Document texture it came from (the first, when several share the image).
+    pub key: TextureKey,
+    /// File path, or `fshot:textures/...` for an image embedded in the project.
+    pub path: String,
+    /// How texel values are interpreted.
+    pub colour_space: ColourSpace,
+    /// Some user wants trilinear filtering, so build the mip pyramid.
+    pub mipmaps: bool,
 }
 
 /// A light's world-space geometry.
@@ -140,6 +157,8 @@ pub struct RenderSnapshot {
     pub materials: Vec<RenderMaterial>,
     /// Index of the default material (parts without one).
     pub default_material: MaterialId,
+    /// Images the programs sample, deduplicated by (path, colour space).
+    pub textures: Vec<RenderTexture>,
     /// Lights that are on.
     pub lights: Vec<RenderLight>,
     /// Enabled, visible cutaways.
@@ -287,12 +306,17 @@ type PartItem = (MeshKey, Option<MaterialKey>, Transform, u8, Option<Rgb>, NodeI
 pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
     let mut materials: Vec<RenderMaterial> = Vec::with_capacity(doc.materials().len() + 1);
     let mut material_index: BTreeMap<MaterialKey, MaterialId> = BTreeMap::new();
+    let mut table = TextureTable::new(doc.textures());
     for (k, m) in doc.materials() {
         material_index.insert(*k, MaterialId::from_index(materials.len()));
-        materials.push(RenderMaterial { key: *k, name: m.name.clone(), params: m.params });
+        let program = compile_material(m, &mut table).unwrap_or_else(|_| Program::constant(base_inputs(&m.params)));
+        materials.push(RenderMaterial { key: *k, name: m.name.clone(), params: m.params, program: Arc::new(program) });
     }
+    let textures = table.list;
     let default_material = MaterialId::from_index(materials.len());
-    materials.push(RenderMaterial { key: MaterialKey::NONE, name: "Default".into(), params: SurfaceParams::default() });
+    let params = SurfaceParams::default();
+    let program = Arc::new(Program::constant(base_inputs(&params)));
+    materials.push(RenderMaterial { key: MaterialKey::NONE, name: "Default".into(), params, program });
 
     let mut parts: Vec<PartItem> = Vec::new();
     let mut lights = Vec::new();
@@ -390,6 +414,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
         instances,
         materials,
         default_material,
+        textures,
         lights,
         cutaways,
         environment: doc.environment().clone(),

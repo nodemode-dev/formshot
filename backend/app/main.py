@@ -14,7 +14,7 @@ from app.agent import config as agent_config
 from app.agent import router as agent_router
 from app.engine import EngineError, EngineUnavailable, engine
 from app.local_guard import LocalGuard
-from app.routers import mcp
+from app.routers import cad, handoff, imports, library, mcp, textures
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
@@ -45,6 +45,11 @@ app.include_router(settings.router)
 app.include_router(window_key.router)
 app.include_router(notices.router)
 app.include_router(mcp.router)
+app.include_router(imports.router)
+app.include_router(cad.router)
+app.include_router(handoff.router)
+app.include_router(library.router)
+app.include_router(textures.router)
 
 
 @app.middleware("http")
@@ -147,7 +152,7 @@ async def agent(request: Request):
     if target == WINDOW:
         return {"command": command, "result": await relay.send(command, args, timeout)}
     try:
-        result = await run_in_threadpool(engine.dispatch, command, args)
+        result = await run_in_threadpool(engine.dispatch_outside, command, args, "agent")
     except EngineUnavailable as error:
         raise HTTPException(503, str(error)) from None
     except EngineError as error:

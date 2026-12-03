@@ -1,9 +1,12 @@
 use core::fmt;
 
+use fsh_materials::{Op, Program, REGISTERS};
 use fsh_scene::RenderSnapshot;
 
 use crate::context::LimitsReport;
-use crate::layout::{AccumPixel, BvhNode, Instance, Light, Material, Triangle, Vertex, TRACE_STACK};
+use crate::layout::{
+    vertex_stride, AccumPixel, BvhNode, Instance, Light, Material, Triangle, Vertex, MAX_GPU_UV_SETS, TRACE_STACK,
+};
 
 /// Largest image side, as on the CPU engine.
 pub const MAX_SIDE: u32 = 16384;
@@ -48,7 +51,7 @@ pub struct SizeEstimate {
     pub nodes: u64,
     /// Triangles.
     pub triangles: u64,
-    /// Vertex normals.
+    /// Vertex attribute slots (upper bound: every normal, uv set and tangent packed).
     pub vertices: u64,
     /// Instance records.
     pub instances: u64,
@@ -76,9 +79,8 @@ impl SizeEstimate {
             seen.push(k);
             if let Some(m) = s.meshes.get(k) {
                 tris += (m.indices.len() / 3) as u64;
-                if m.has_normals() {
-                    verts += m.normals.len() as u64;
-                }
+                let stride = vertex_stride(m.has_normals(), m.uvs.len() as u32, !m.tangents.is_empty());
+                verts += m.positions.len() as u64 * stride as u64;
             }
         }
         let n_inst = s.instances.len() as u64;
@@ -96,10 +98,64 @@ impl SizeEstimate {
     }
 }
 
+/// Procedural kinds the WGSL port runs, bit n for `ProcKind` n (all ten: procedural.wgsl carries every kind).
+pub const GPU_PROCEDURALS: u32 = 0x3ff;
+/// Opcodes program.wgsl runs, bit n for opcode n: 0..=23 of the materials contract and 24 (`Label`). A program using
+/// any other opcode is refused; `validate::program_report` checks the WGSL constants against this mask.
+pub const GPU_OPCODES: u32 = (1 << 25) - 1;
+/// Opcode number of `Label` (written by the labels compiler; not yet an `Op` variant on every branch).
+pub const OP_LABEL: u32 = 24;
+
+/// Why the GPU interpreter cannot run a material program, or `None` when it can (constant programs always can).
+pub fn program_refusal(p: &Program) -> Option<String> {
+    if p.is_constant() {
+        return None;
+    }
+    if let Err(e) = p.check() {
+        return Some(e.to_string());
+    }
+    if p.registers as usize > REGISTERS {
+        return Some(format!("it uses {} registers, the GPU interpreter holds {REGISTERS}", p.registers));
+    }
+    for i in &p.code {
+        let op = i.op as u32;
+        if op >= 32 || GPU_OPCODES & (1 << op) == 0 {
+            return Some(format!("opcode {} ({op}) has no GPU port", i.op.name()));
+        }
+        match i.op {
+            Op::Proc if i.flags >= 32 || GPU_PROCEDURALS & (1u32 << i.flags) == 0 => {
+                return Some(format!("procedural kind {} has no GPU port", i.flags));
+            }
+            Op::Input if i.flags & 15 == fsh_materials::program::input::UV && i.a >= MAX_GPU_UV_SETS => {
+                return Some(format!("it reads uv set {}, the GPU vertex record carries {MAX_GPU_UV_SETS}", i.a));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn program_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
+    let mut used: Vec<usize> = s.instances.iter().map(|i| i.material.index()).collect();
+    used.push(s.default_material.index());
+    used.sort_unstable();
+    used.dedup();
+    for m in used.iter().filter_map(|&k| s.materials.get(k)) {
+        if let Some(why) = program_refusal(&m.program) {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "material_program",
+                message: format!("material \"{}\" has a program the GPU cannot run: {why}", m.name),
+            });
+        }
+    }
+}
+
 impl Refusals {
     /// Checks a snapshot against what the GPU path runs and, when given, the device's limits.
     pub fn check(s: &RenderSnapshot, limits: Option<&LimitsReport>) -> Self {
         let mut list = Vec::new();
+        program_refusals(s, &mut list);
         let limit = |code: &'static str, message: String| Refusal { kind: RefusalKind::Limit, code, message };
         let (w, h) = (s.render.width, s.render.height);
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
@@ -111,7 +167,7 @@ impl Refusals {
             for (code, name, bytes) in [
                 ("nodes", "BVH nodes", e.nodes),
                 ("triangles", "triangles", e.triangles),
-                ("vertices", "vertex normals", e.vertices),
+                ("vertices", "vertex attributes", e.vertices),
                 ("instances", "instance records", e.instances),
                 ("materials", "material records", e.materials),
                 ("lights", "light records", e.lights),

@@ -8,12 +8,14 @@ mod device;
 mod engine;
 mod error;
 mod export;
+mod ext;
 mod gpu;
 mod journal;
 mod meshes;
 mod render;
 mod sample;
 mod summary;
+pub mod textures;
 mod util;
 mod view;
 

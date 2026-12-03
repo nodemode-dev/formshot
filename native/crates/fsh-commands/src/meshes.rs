@@ -14,6 +14,24 @@ pub(crate) struct MeshView {
     print: Option<u64>,
     revision: u64,
     meshes: BTreeMap<u64, (Arc<Mesh>, u64)>,
+    materials: BTreeMap<u64, (u64, u64)>,
+    material_counter: u64,
+}
+
+fn material_print(doc: &Document, m: &fsh_scene::Material) -> u64 {
+    let mut text = serde_json::to_string(m).unwrap_or_default();
+    for k in m.texture_keys() {
+        if let Some(t) = doc.textures().get(&k) {
+            text.push('\n');
+            text.push_str(&t.path);
+            let path = std::path::Path::new(&t.path);
+            if let Some(meta) = path.is_absolute().then(|| std::fs::metadata(path).ok()).flatten() {
+                let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+                text.push_str(&format!(" {} {modified}", meta.len()));
+            }
+        }
+    }
+    hash_bytes(text.as_bytes())
 }
 
 fn display_colour(c: Rgb) -> Value {
@@ -42,6 +60,7 @@ fn walk(ed: &Editor, id: NodeId, out: &mut Vec<Value>, used: &mut BTreeMap<u64, 
                 "metalness": metalness,
                 "roughness": roughness,
                 "material_params": {"base_color": colour, "metalness": metalness, "roughness": roughness},
+                "tinted": n.colour.is_some(),
                 "visible": doc.is_visible(id),
                 "selected": sel.iter().any(|s| doc.is_same_or_ancestor(*s, id)),
             }));
@@ -58,7 +77,8 @@ fn le_f32(values: impl Iterator<Item = f32>) -> String {
 }
 
 /// `{key, vertices, indices, positions_b64, normals_b64, indices_b64}`: little-endian f32 xyz positions and normals
-/// (computed when the mesh has none) and u32 indices.
+/// (computed when the mesh has none) and u32 indices; plus `uv0_b64` (f32 uv of set 0) and `tangents_b64` (f32 xyz and
+/// handedness sign) only when the mesh carries them, one entry per vertex.
 pub(crate) fn mesh_data(doc: &Document, key: u64) -> Result<Value> {
     let mesh = doc
         .mesh(MeshKey::from_raw(key))
@@ -73,14 +93,22 @@ pub(crate) fn mesh_data(doc: &Document, key: u64) -> Result<Value> {
         &computed
     };
     let indices: Vec<u8> = m.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
-    Ok(json!({
+    let mut v = json!({
         "key": key.to_string(),
         "vertices": m.positions.len(),
         "indices": m.indices.len(),
         "positions_b64": le_f32(m.positions.iter().flat_map(|p| [p.x, p.y, p.z])),
         "normals_b64": le_f32(m.normals.iter().flat_map(|n| [n.x, n.y, n.z])),
         "indices_b64": base64(&indices),
-    }))
+    });
+    let count = m.positions.len();
+    if let Some(uv) = m.uvs.first().filter(|uv| uv.len() == count && count > 0) {
+        v["uv0_b64"] = Value::String(le_f32(uv.iter().flat_map(|t| [t.x, t.y])));
+    }
+    if m.tangents.len() == count && count > 0 {
+        v["tangents_b64"] = Value::String(le_f32(m.tangents.iter().flat_map(|t| [t.x, t.y, t.z, if t.w < 0.0 { -1.0 } else { 1.0 }])));
+    }
+    Ok(v)
 }
 
 impl MeshView {
@@ -116,6 +144,27 @@ impl MeshView {
             .iter()
             .map(|(k, (m, r))| json!({"key": k.to_string(), "vertices": m.vertex_count(), "triangles": m.triangle_count(), "revision": r}))
             .collect();
-        json!({"meshes": meshes, "instances": instances, "revision": self.revision})
+        let materials = self.material_revisions(ed.document());
+        json!({"meshes": meshes, "instances": instances, "materials": materials, "revision": self.revision})
+    }
+
+    /// `[{key, revision}]` for every material: the revision moves when the material's content, or the path, length or
+    /// modified time of a texture it names, changes, so the window refetches only that material's preview maps.
+    fn material_revisions(&mut self, doc: &Document) -> Vec<Value> {
+        let old = std::mem::take(&mut self.materials);
+        let mut out = Vec::with_capacity(doc.materials().len());
+        for (k, m) in doc.materials() {
+            let print = material_print(doc, m);
+            let rev = match old.get(&k.raw()) {
+                Some((p, r)) if *p == print => *r,
+                _ => {
+                    self.material_counter += 1;
+                    self.material_counter
+                }
+            };
+            self.materials.insert(k.raw(), (print, rev));
+            out.push(json!({"key": k.raw().to_string(), "revision": rev}));
+        }
+        out
     }
 }

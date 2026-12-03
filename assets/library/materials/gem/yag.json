@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/yag",
+  "name": "YAG, colourless",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.8328,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 52.6,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0
+  },
+  "tags": ["crystal", "transparent", "dispersion", "clear", "optics", "synthetic"],
+  "source": {
+    "kind": "measured",
+    "reference": "D. E. Zelmon, D. L. Small and R. Page. Refractive-index measurements of undoped yttrium aluminum garnet from 0.4 to 5.0 μm. Appl. Opt. 37, 4933-4935 (1998); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Y3Al5O12/nk/Zelmon.yml"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.8328 is the measured n at 587.6 nm and the Abbe number 52.6 is (nd - 1)/(nF - nC) from the same data.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

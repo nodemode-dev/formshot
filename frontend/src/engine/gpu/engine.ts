@@ -2,6 +2,7 @@ import { events } from '../../shell/events';
 import { t } from '../../i18n';
 import { viewportEngines, type Regime, type ViewportCamera, type ViewportEngine, type ViewportStatus } from '../viewport-engine';
 import { ServiceMirror } from './mirror';
+import { TextureFeed, type TextureReport } from './textures';
 import { guardMs, maxSide, parseRefusals, preference, refusalText, rememberFailure } from './probe';
 import type { WasmEngine, WasmSession, WasmViewport } from './wasm';
 
@@ -17,6 +18,15 @@ const DEBUG_HANDLE = '__formshotGpuview';
 const REGIMES: readonly Regime[] = ['moving', 'refining', 'settled'];
 
 const FIRST_PASS_POLL_MS = 100;
+const TEXTURE_CHECK_MS = 5000;
+
+function textureNote(r: TextureReport): string {
+  if (!r.failed.length) return '';
+  if (r.failed.length > 1) return t('{count} textures could not be used; their materials show the fallback', { count: r.failed.length });
+  const f = r.failed[0];
+  const name = f.path.split(/[\\/]/).pop() || f.path;
+  return t('Texture {name} could not be used ({reason}); its material shows the fallback', { name, reason: f.reason });
+}
 
 interface RawStatus {
   samples?: number; target?: number; regime?: string; adapter?: string; resolution_scale?: number; frames?: number; error?: string | null;
@@ -52,6 +62,9 @@ export class GpuEngine implements ViewportEngine {
   fallbackReason = '';
   private session: WasmSession | null = null;
   private mirror: ServiceMirror | null = null;
+  private textures: TextureFeed | null = null;
+  private textureNote = '';
+  private textureChecked = 0;
   private viewport: WasmViewport | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private sizer: ResizeObserver | null = null;
@@ -86,7 +99,11 @@ export class GpuEngine implements ViewportEngine {
   }
 
   rawStatus(): string {
-    const extra = { startup_ms: this.startup, mirror: this.mirror ? { mode: this.mirror.mode, bytes: this.mirror.bytes, notes: this.mirror.notes } : null };
+    const extra = {
+      startup_ms: this.startup,
+      mirror: this.mirror ? { mode: this.mirror.mode, bytes: this.mirror.bytes, notes: this.mirror.notes } : null,
+      texture_feed: this.textures ? { ...this.textures.report, note: this.textureNote } : null,
+    };
     if (!this.viewport) return JSON.stringify({ fallback: this.fallbackReason || null, ...extra });
     let s: Record<string, unknown> = {};
     try { s = JSON.parse(this.viewport.status()) as Record<string, unknown>; } catch { s = {}; }
@@ -113,7 +130,7 @@ export class GpuEngine implements ViewportEngine {
   private set(next: ViewportStatus): void {
     const a = this.info;
     if (a.state === next.state && a.samples === next.samples && a.target === next.target && a.regime === next.regime && a.device === next.device
-      && a.resolutionScale === next.resolutionScale && a.message === next.message) return;
+      && a.resolutionScale === next.resolutionScale && a.message === next.message && a.note === next.note) return;
     this.info = next;
     this.emit();
   }
@@ -224,6 +241,8 @@ export class GpuEngine implements ViewportEngine {
     this.session = session;
     this.mirror = new ServiceMirror(session);
     await this.mirror.sync(true);
+    this.textures = new TextureFeed(session, this.engine);
+    await this.loadTextures();
     this.readIndex();
     this.applyCamera();
     if (!this.canvas) throw new Error(t('The viewport gave the GPU engine no canvas'));
@@ -306,8 +325,27 @@ export class GpuEngine implements ViewportEngine {
     const state: ViewportStatus['state'] = !started ? 'starting' : regime === 'settled' ? 'settled' : 'converging';
     this.set({
       kind: GPU_KIND, state, regime, samples, target, device: s.adapter || this.adapterName, backend: 'WebGPU',
-      resolutionScale: typeof s.resolution_scale === 'number' ? s.resolution_scale : null, converged: null, message: '',
+      resolutionScale: typeof s.resolution_scale === 'number' ? s.resolution_scale : null, converged: null, message: '', note: this.textureNote,
     });
+  }
+
+  private async loadTextures(): Promise<boolean> {
+    const feed = this.textures;
+    if (!feed) return false;
+    let changed = false;
+    try {
+      changed = await feed.load();
+    } catch (err) {
+      console.warn(`WebGPU viewport textures: ${message(err)}`);
+    }
+    this.textureChecked = performance.now();
+    const note = textureNote(feed.report);
+    if (note !== this.textureNote) {
+      this.textureNote = note;
+      if (note) console.warn(`WebGPU viewport: ${note}`);
+      this.set({ ...this.info, note });
+    }
+    return changed;
   }
 
   private schedulePoll(ms: number): void {
@@ -320,8 +358,10 @@ export class GpuEngine implements ViewportEngine {
     if (this.syncing) { this.schedulePoll(POLL_MS); return; }
     this.syncing = true;
     try {
-      if (await this.mirror.sync()) {
-        if (this.fallback || !this.viewport) return;
+      const synced = await this.mirror.sync();
+      const due = synced || performance.now() - this.textureChecked >= TEXTURE_CHECK_MS;
+      const loaded = due ? await this.loadTextures() : false;
+      if ((synced || loaded) && !this.fallback && this.viewport) {
         this.readIndex();
         this.applyCamera();
         this.viewport.set_scene(this.session.scene());
@@ -341,6 +381,7 @@ export class GpuEngine implements ViewportEngine {
     window.clearTimeout(this.stillTimer);
     this.fallbackReason = reason;
     if (this.gpuStarted) rememberFailure(reason);
+    this.textures?.close();
     try { this.viewport?.free(); } catch { this.viewport = null; }
     this.viewport = null;
     const provider = viewportEngines().find((p) => p.kind === STREAMED);

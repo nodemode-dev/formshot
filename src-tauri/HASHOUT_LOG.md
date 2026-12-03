@@ -1,12 +1,12 @@
 # src-tauri HASHOUT_LOG
 
-Living log for the desktop shell and its service start, _v0.4.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the desktop shell and its service start, _v0.6.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
 ```text
 src-tauri/
-  Cargo.toml                       crate formshot 0.4.0: tauri 2 (macos-private-api), shell, dialog, updater,
+  Cargo.toml                       crate formshot 0.6.0: tauri 2 (macos-private-api), shell, dialog, updater,
                                    single-instance plugins, regex, serde, serde_json; windows-sys; objc2
   build.rs                         the eight app commands for tauri-build's allow-<command> permissions
   tauri.conf.json                  FormShot, ai.nodemode.formshot, devUrl 5300, splash window, sidecar, .fshot, updater
@@ -82,6 +82,18 @@ FormSurface's start-up check (native dialog) plus FormFabric's `check_for_update
 - kind: stub
 - logged: v0.2.0 · 2026-12-02
 An original placeholder: a dark rounded square with a light lens ring and a six-blade aperture, drawn with Pillow by a script outside the repo. `icon.icns` and `icon.ico` are Pillow's output, checked only with `file`.
+
+### tauri.conf.json · the material library as a bundle resource
+- refers-to: tauri.conf.json :: bundle.resources; native/crates/fsh-commands/src/ext/library/locate.rs; backend/app/routers/library.py :: bundled_library
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`"../assets/library/materials": "library/materials"` in `bundle.resources` ships the 249 presets and their index with the app. The engine looks for them where Tauri's `resource_dir` puts resources (`../Resources/library` on macOS, beside the program on Windows, `../lib/FormShot/library`, `$APPDIR/usr/lib/FormShot/library` or `/usr/lib/FormShot/library` on Linux). In the desktop app the engine runs inside the frozen service or unpacked by PyInstaller into a temporary folder, so the service sets `FORMSHOT_LIBRARY` from `sys.executable` when frozen; the shell now also passes `FORMSHOT_LIBRARY` to the sidecar (one region in `setup` in src/main.rs, polish pass): it sets `<resource_dir>/library` only when the person has not set the variable and `<resource_dir>/library/materials/index.json` exists; the service's frozen fallback stays. Checked by `cargo check --locked` and clippy only; no bundle was built or run. Not run: no desktop bundle was built; the places were checked with hand-made folder trees only.
+
+### src/main.rs · hand-offs and the opened-file list
+- refers-to: src/main.rs :: OPENABLE_EXTS, open_paths, take_pending_opens
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+No file association or URL scheme was added for the family hand-offs: FormPortal and the family apps start an app with the file path as its argument, and FormShot already queues `.fshot .glb .gltf .obj .stl .ply` launch arguments as `formshot://open-paths`, while GoF folders and FormSurface exports are watched by the service and held for consent. The window now listens to `formshot://open-paths` and drains `take_pending_opens` (frontend/src/ui/import/desktop.ts), which nothing did before. `OPENABLE_EXTS` now lists `fshot glb gltf obj stl ply 3mf fbx step stp iges igs`, so every import format given by the system reaches the window; folders still do not (the filter keeps files with those extensions), so a GoF or FormSurface folder given at launch is not routed to `handoff.inspect`.
 
 ## Verification
 

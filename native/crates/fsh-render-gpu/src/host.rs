@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use fsh_accel::{GpuBvh, GpuNode, Instance as AccelInstance, MeshBvh, Scene};
+use fsh_accel::{GpuBvh, GpuInstanceGeometry, GpuNode, Instance as AccelInstance, MeshBvh, Scene};
 use fsh_core::Rgb;
-use fsh_materials::SurfaceInputs;
+use fsh_materials::{SurfaceInputs, TextureSet};
 use fsh_render_cpu::{surface_inputs, EnvImage, IntegratorSettings, PixelFilter};
 use fsh_scene::{BackgroundMode, Mesh, Projection, RayVisibility, RenderCamera, RenderSnapshot, SurfaceParams};
 
@@ -11,11 +11,14 @@ use crate::emissive::EmissiveTable;
 use crate::env::{build_environment, EnvTables};
 use crate::error::Result;
 use crate::layout::{
-    BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex, BG_COLOUR, BG_ENVIRONMENT, BG_TRANSPARENT,
-    COUNT_MASK, FILTER_BOX, FILTER_GAUSSIAN, FILTER_TENT, INST_TINT, MESH_BASE_LIMIT, MESH_BASE_SHIFT, M_CAMERA, M_DIFFUSE,
-    M_GLOSSY, M_SHADOW, M_TRANSMISSION, NONE, PROJ_ORTHOGRAPHIC, PROJ_PERSPECTIVE,
+    vertex_stride, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex, BG_COLOUR, BG_ENVIRONMENT,
+    BG_TRANSPARENT, COUNT_MASK, FILTER_BOX, FILTER_GAUSSIAN, FILTER_TENT, INST_NORMALS, INST_TANGENTS, INST_TINT,
+    INST_UV_SHIFT, MAT_PROGRAM, MAX_GPU_UV_SETS, MESH_BASE_LIMIT, MESH_BASE_SHIFT, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW,
+    M_TRANSMISSION, NONE, PROJ_ORTHOGRAPHIC, PROJ_PERSPECTIVE,
 };
 use crate::lights::{LampSpec, LightTable};
+use crate::refusals::program_refusal;
+use crate::texpack;
 
 /// A snapshot turned into the exact records the device receives, with nothing uploaded yet.
 #[derive(Clone)]
@@ -35,10 +38,14 @@ pub struct HostScene {
     pub mesh_bases: bool,
     /// Upload records.
     pub triangles: Vec<Triangle>,
-    /// Upload records.
+    /// Upload records: vertex attribute slots (normals, uv sets, tangents) of every exported mesh that has any.
     pub vertices: Vec<Vertex>,
-    /// First vertex of each exported mesh (`bvh.meshes` order), `NONE` without authored normals.
+    /// First slot of each exported mesh (`bvh.meshes` order), `NONE` when it carries no attribute.
     pub vertex_bases: Vec<u32>,
+    /// Instance flag bits (`INST_NORMALS`, uv count, `INST_TANGENTS`) of each exported mesh's slots.
+    pub vertex_flags: Vec<u32>,
+    /// Per exported mesh: uv sets and tangents are packed because an instance of it runs a material program.
+    pub attributes: Vec<bool>,
     /// Upload records.
     pub instances: Vec<Instance>,
     /// Snapshot materials, then the built-in default, then the ground.
@@ -53,10 +60,19 @@ pub struct HostScene {
     pub emissive: EmissiveTable,
     /// Samples emissive triangles as lights (the integrator setting of the same name).
     pub emissive_lights: bool,
-    /// The `tables` buffer: environment, then BSDF tables when present, then the emissive block.
+    /// The `tables` buffer: environment, then BSDF tables when present, then the texture block, then the program
+    /// blobs, then the emissive block.
     pub tables: Vec<f32>,
     /// Floats of `tables` before the emissive block (the part a light-only update keeps).
     pub tables_fixed: usize,
+    /// Float offset where the texture block starts (the end of the environment and BSDF tables).
+    pub textures_start: usize,
+    /// Float offset where the program blobs start (the end of the texture block).
+    pub programs_start: usize,
+    /// Float offset of the texture directory, `NONE` without textures.
+    pub texture_dir: u32,
+    /// Pixels of the snapshot's textures, in `RenderSnapshot::textures` order.
+    pub textures: Option<TextureSet>,
     /// Float offsets of the BSDF energy tables in `tables`: conductor, conductor average, dielectric, sheen.
     pub bsdf_offsets: [u32; 4],
     /// Float offset of the emissive block, `NONE` without one.
@@ -122,17 +138,21 @@ pub fn material_record(s: &SurfaceInputs, eta: f32) -> Material {
         eta,
         program: NONE,
         flags: 0,
+        ..Material::default()
     }
 }
 
-/// Material records: every snapshot material, then the built-in default (`len - 2`), then the ground (`len - 1`).
+/// Material records: every snapshot material (its compiled program's constant block), then the built-in default
+/// (`len - 2`), then the ground (`len - 1`). Program offsets are filled by `append_programs`.
 pub fn build_materials(snap: &RenderSnapshot) -> Vec<Material> {
     let mut out: Vec<Material> = snap
         .materials
         .iter()
         .map(|m| {
-            let s = surface_inputs(&m.params, None);
-            material_record(&s, fsh_materials::Bsdf::relative_ior(&s, 1.0))
+            let s = m.program.base;
+            let mut r = material_record(&s, fsh_materials::Bsdf::relative_ior(&s, 1.0));
+            r.set_optics(&fsh_render_cpu::surface_optics(&m.params));
+            r
         })
         .collect();
     let d = surface_inputs(&SurfaceParams::default(), None);
@@ -148,6 +168,32 @@ pub fn build_materials(snap: &RenderSnapshot) -> Vec<Material> {
     .sanitized();
     out.push(material_record(&ground, 1.5));
     out
+}
+
+/// Appends the `encode_f32()` blob of every snapshot material whose program varies and runs on the GPU to `tables`,
+/// pointing its record's `program` at it and setting `MAT_PROGRAM`; materials sharing one program share one blob.
+/// Programs the GPU cannot run (`program_refusal`) keep their constant block; `Refusals::check` reports them.
+pub fn append_programs(snap: &RenderSnapshot, materials: &mut [Material], tables: &mut Vec<f32>) {
+    let mut done: Vec<(*const fsh_materials::Program, u32)> = Vec::new();
+    for (rec, m) in materials.iter_mut().zip(&snap.materials) {
+        rec.program = NONE;
+        rec.flags &= !MAT_PROGRAM;
+        if m.program.is_constant() || program_refusal(&m.program).is_some() {
+            continue;
+        }
+        let key = Arc::as_ptr(&m.program);
+        let at = match done.iter().find(|(k, _)| *k == key) {
+            Some(&(_, at)) => at,
+            None => {
+                let at = tables.len() as u32;
+                tables.extend(m.program.encode_f32());
+                done.push((key, at));
+                at
+            }
+        };
+        rec.program = at;
+        rec.flags |= MAT_PROGRAM;
+    }
 }
 
 fn material_index(snap: &RenderSnapshot, inst: &fsh_scene::Instance) -> u32 {
@@ -184,14 +230,66 @@ fn mark_mesh_bases(nodes: &mut [BvhNode], bvh: &GpuBvh) -> bool {
     ok
 }
 
-/// Instance records joining the exported geometry with materials, tints and normal offsets.
-fn instance_records(snap: &RenderSnapshot, bvh: &GpuBvh, ids: &[u32], vertex_bases: &[u32]) -> Vec<Instance> {
+fn runs_program(snap: &RenderSnapshot, inst: &fsh_scene::Instance) -> bool {
+    snap.materials.get(material_index(snap, inst) as usize).is_some_and(|m| !m.program.is_constant())
+}
+
+/// Per exported mesh (`bvh.meshes` order): true when some instance placing it wears a material that runs a program,
+/// so its uv sets and tangents are worth packing.
+pub fn mesh_attributes(snap: &RenderSnapshot, meshes: usize, geo: &[GpuInstanceGeometry], ids: &[u32]) -> Vec<bool> {
+    let mut out = vec![false; meshes];
+    for (g, &id) in geo.iter().zip(ids) {
+        if let (Some(o), Some(src)) = (out.get_mut(g.mesh as usize), snap.instances.get(id as usize)) {
+            *o |= runs_program(snap, src);
+        }
+    }
+    out
+}
+
+/// Packs one mesh's vertex attribute slots; returns the instance flag bits that describe them (0: none packed). Uv
+/// sets are packed as the mesh stores them (v pointing up, as the importers write them and the CPU reads them).
+fn pack_vertices(m: &Mesh, attributes: bool, out: &mut Vec<Vertex>) -> u32 {
+    let n = m.positions.len();
+    let normals = m.has_normals() && m.normals.len() == n;
+    let uv_sets = if attributes { m.uvs.iter().take(MAX_GPU_UV_SETS as usize).take_while(|s| s.len() == n).count() } else { 0 };
+    let tangents = attributes && !m.tangents.is_empty() && m.tangents.len() == n;
+    if !normals && uv_sets == 0 && !tangents {
+        return 0;
+    }
+    out.reserve(n * vertex_stride(normals, uv_sets as u32, tangents) as usize);
+    for i in 0..n {
+        if normals {
+            let v = m.normals[i];
+            out.push(Vertex { v: [v.x, v.y, v.z, 0.0] });
+        }
+        for pair in (0..uv_sets).step_by(2) {
+            let a = m.uvs[pair][i];
+            let b = if pair + 1 < uv_sets { m.uvs[pair + 1][i] } else { fsh_core::Vec2::ZERO };
+            out.push(Vertex { v: [a.x, a.y, b.x, b.y] });
+        }
+        if tangents {
+            let t = m.tangents[i];
+            out.push(Vertex { v: [t.x, t.y, t.z, t.w] });
+        }
+    }
+    let mut flags = (uv_sets as u32) << INST_UV_SHIFT;
+    if normals {
+        flags |= INST_NORMALS;
+    }
+    if tangents {
+        flags |= INST_TANGENTS;
+    }
+    flags
+}
+
+/// Instance records joining the exported geometry with materials, tints and vertex attribute offsets.
+fn instance_records(snap: &RenderSnapshot, bvh: &GpuBvh, ids: &[u32], vertex_bases: &[u32], vertex_flags: &[u32]) -> Vec<Instance> {
     bvh.instances
         .iter()
         .zip(ids)
         .map(|(g, &id)| {
             let src = &snap.instances[id as usize];
-            let mut flags = g.flags;
+            let mut flags = g.flags | vertex_flags[g.mesh as usize];
             let mut tint = [0.0; 3];
             if let Some(t) = src.tint {
                 flags |= INST_TINT;
@@ -220,6 +318,7 @@ impl HostScene {
     pub fn build(
         snap: &RenderSnapshot,
         image: Option<&EnvImage>,
+        textures: Option<&TextureSet>,
         settings: &IntegratorSettings,
         previous: Option<&HostScene>,
     ) -> Result<Self> {
@@ -245,16 +344,15 @@ impl HostScene {
                 _ => [0, 0, 0],
             }
         })?;
+        let attributes = mesh_attributes(snap, bvh.meshes.len(), &bvh.instances, &instance_ids);
         let mut vertices = Vec::new();
         let mut vertex_bases = Vec::with_capacity(bvh.meshes.len());
-        for r in &bvh.meshes {
-            match mesh_for(&meshes, &r.bvh) {
-                Some(m) if m.has_normals() => {
-                    vertex_bases.push(vertices.len() as u32);
-                    vertices.extend(m.normals.iter().map(|n| Vertex { normal: n.to_array(), pad: 0.0 }));
-                }
-                _ => vertex_bases.push(NONE),
-            }
+        let mut vertex_flags = Vec::with_capacity(bvh.meshes.len());
+        for (r, &want) in bvh.meshes.iter().zip(&attributes) {
+            let start = vertices.len() as u32;
+            let flags = mesh_for(&meshes, &r.bvh).map_or(0, |m| pack_vertices(m, want, &mut vertices));
+            vertex_bases.push(if flags == 0 { NONE } else { start });
+            vertex_flags.push(flags);
         }
         let mut nodes: Vec<BvhNode> = bvh.nodes.iter().map(node_record).collect();
         let mesh_bases = mark_mesh_bases(&mut nodes, &bvh);
@@ -263,7 +361,7 @@ impl HostScene {
             .iter()
             .map(|t| Triangle { c0: t.c0, i0: t.w0, c1: t.c1, i1: t.w1, c2: t.c2, i2: t.w2 })
             .collect();
-        let instances = instance_records(snap, &bvh, &instance_ids, &vertex_bases);
+        let instances = instance_records(snap, &bvh, &instance_ids, &vertex_bases, &vertex_flags);
         let materials = build_materials(snap);
         let (env, sun, tables, bsdf_offsets) = Self::environment(snap, image);
         let tables_fixed = tables.len();
@@ -277,6 +375,8 @@ impl HostScene {
             triangles,
             vertices,
             vertex_bases,
+            vertex_flags,
+            attributes,
             instances,
             materials,
             lights: LightTable::default(),
@@ -286,11 +386,16 @@ impl HostScene {
             emissive_lights: settings.emissive_lights,
             tables,
             tables_fixed,
+            textures_start: tables_fixed,
+            programs_start: tables_fixed,
+            texture_dir: NONE,
+            textures: textures.cloned(),
             bsdf_offsets,
             emissive_offset: NONE,
             sobol: sobol_table(),
             frame: Frame::default(),
         };
+        s.material_tail(snap);
         s.relight(snap);
         s.frame = s.make_frame(snap, settings);
         Ok(s)
@@ -345,6 +450,9 @@ impl HostScene {
             return Ok(false);
         }
         let Ok((top, geo)) = accel.gpu_export_top(&self.bvh.meshes) else { return Ok(false) };
+        if mesh_attributes(snap, self.bvh.meshes.len(), &geo, &ids) != self.attributes {
+            return Ok(false);
+        }
         for (i, n) in top.iter().enumerate() {
             self.nodes[i] = node_record(n);
         }
@@ -354,24 +462,63 @@ impl HostScene {
         self.bvh.top_count = top.len() as u32;
         self.bvh.nodes[..top.len()].copy_from_slice(&top);
         self.bvh.instances = geo;
-        self.instances = instance_records(snap, &self.bvh, &ids, &self.vertex_bases);
+        self.instances = instance_records(snap, &self.bvh, &ids, &self.vertex_bases, &self.vertex_flags);
         self.accel = accel;
         Ok(true)
     }
 
-    /// Redoes material records (the caller relights: emission may have changed).
-    pub fn update_materials(&mut self, snap: &RenderSnapshot) {
-        self.materials = build_materials(snap);
+    /// True when the snapshot wants the same meshes' uv sets and tangents packed as this scene has (a material that
+    /// starts or stops running a program can change that, and then the vertex slots must be rebuilt).
+    pub fn attributes_match(&self, snap: &RenderSnapshot) -> bool {
+        mesh_attributes(snap, self.bvh.meshes.len(), &self.bvh.instances, &self.instance_ids) == self.attributes
     }
 
-    /// Redoes the environment tables, the emissive table and the light table.
+    /// Rewrites everything after the environment and BSDF tables up to the emissive block: the texture block, then
+    /// the program blobs (material records get their program offsets).
+    fn material_tail(&mut self, snap: &RenderSnapshot) {
+        self.tables.truncate(self.textures_start);
+        self.texture_dir = texpack::append(self.textures.as_ref(), &mut self.tables);
+        self.programs_start = self.tables.len();
+        self.programs(snap);
+    }
+
+    fn programs(&mut self, snap: &RenderSnapshot) {
+        self.tables.truncate(self.programs_start);
+        append_programs(snap, &mut self.materials, &mut self.tables);
+        self.tables_fixed = self.tables.len();
+    }
+
+    /// Redoes material records and program blobs (the caller relights: emission may have changed, and writes
+    /// `tables` from `programs_start`).
+    pub fn update_materials(&mut self, snap: &RenderSnapshot) {
+        self.materials = build_materials(snap);
+        self.programs(snap);
+    }
+
+    /// Replaces the texture pixels: rewrites the texture block, the program blobs and the emissive block (the caller
+    /// writes `tables` from `textures_start` and the material records, whose program offsets moved).
+    pub fn set_textures(&mut self, snap: &RenderSnapshot, textures: Option<TextureSet>) {
+        self.textures = textures;
+        self.material_tail(snap);
+        self.relight(snap);
+    }
+
+    /// Floats `tables` would need with `textures` in place of the current pixels.
+    pub fn tables_len_with(&self, textures: Option<&TextureSet>) -> usize {
+        let block = self.programs_start - self.textures_start;
+        self.tables.len() - block + texpack::block_len(textures)
+    }
+
+    /// Redoes the environment tables, everything after them (textures, programs: material records get new program
+    /// offsets), the emissive table and the light table.
     pub fn update_lighting(&mut self, snap: &RenderSnapshot, image: Option<&EnvImage>) {
         let (env, sun, tables, bsdf_offsets) = Self::environment(snap, image);
         self.env = env;
         self.sun = sun;
         self.bsdf_offsets = bsdf_offsets;
-        self.tables_fixed = tables.len();
+        self.textures_start = tables.len();
         self.tables = tables;
+        self.material_tail(snap);
         self.relight(snap);
     }
 
@@ -440,6 +587,7 @@ impl HostScene {
         f.node_count = self.nodes.len() as u32;
         f.triangle_count = self.triangles.len() as u32;
         f.stack_bound = self.bvh.stack_bound;
+        f.textures = self.texture_dir;
         BsdfTables::set_frame(self.bsdf_offsets, f);
     }
 }

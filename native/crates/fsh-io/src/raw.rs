@@ -1,5 +1,5 @@
 use fsh_core::{LengthUnit, Mat4, Vec2, Vec3, Vec4};
-use fsh_scene::TextureRole;
+use fsh_scene::{MaterialInput, TextureRole, TextureSlot};
 
 /// Which file axis points up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -75,7 +75,8 @@ pub struct RawMesh {
     pub positions: Vec<Vec3>,
     /// Authored normals; empty when the file had none.
     pub normals: Vec<Vec3>,
-    /// UV sets, each one entry per vertex (glTF convention: v grows downwards).
+    /// UV sets, each one entry per vertex, v growing upwards (origin at the image's bottom left, row 0 of an image at
+    /// v = 1); glTF's downward v is flipped on read and on write.
     pub uvs: Vec<Vec<Vec2>>,
     /// Linear RGBA vertex colours; empty when absent.
     pub colours: Vec<Vec4>,
@@ -83,8 +84,9 @@ pub struct RawMesh {
     pub indices: Vec<u32>,
     /// Index into `RawScene::materials`.
     pub material: Option<usize>,
-    /// Set by the clean-up pass: this mesh equals another mesh moved by an offset; its own data is cleared.
-    pub instance_of: Option<(usize, Vec3)>,
+    /// Set by the clean-up pass: this mesh equals another mesh under a rigid transform (rotation, possibly a
+    /// mirror, and translation) that maps the source's local coordinates to this mesh's; its own data is cleared.
+    pub instance_of: Option<(usize, Mat4)>,
 }
 
 impl RawMesh {
@@ -181,6 +183,55 @@ impl Default for RawMaterial {
     }
 }
 
+/// Prefix of a `RawTexture::uri` that names an image held in `RawScene::images` (`#embedded:<index>`).
+pub const EMBEDDED_PREFIX: &str = "#embedded:";
+
+/// Image bytes stored inside the model file (GLB buffer views, data URIs, 3MF package parts, FBX content).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RawImage {
+    /// Name for reports (the image's name or path in the file).
+    pub name: String,
+    /// Encoded image file bytes.
+    pub bytes: Vec<u8>,
+}
+
+/// A texture driving one material input; `slot.texture` is filled in when the scene is converted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RawSlot {
+    /// Material input driven.
+    pub input: MaterialInput,
+    /// Index into `RawScene::textures`.
+    pub texture: usize,
+    /// Mapping, channel, factor and filtering settings.
+    pub slot: TextureSlot,
+}
+
+/// Material values beyond [`RawMaterial`], kept beside the materials (indexed like them) so older callers that
+/// build `RawMaterial` literally keep compiling. Colours are linear sRGB.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RawMaterialExtra {
+    /// Texture slots by input; the first slot of an input wins.
+    pub slots: Vec<RawSlot>,
+    /// Specular tint (KHR_materials_specular).
+    pub specular_colour: Option<[f32; 3]>,
+    /// Clear coat index of refraction (1.5 for glTF clearcoat).
+    pub coat_ior: Option<f32>,
+    /// Sheen colour and roughness.
+    pub sheen: Option<([f32; 3], f32)>,
+    /// Volume attenuation colour and distance in metres (KHR_materials_volume).
+    pub attenuation: Option<([f32; 3], f32)>,
+    /// Thin walled surface (transmission without a volume).
+    pub thin_walled: Option<bool>,
+    /// Thin film weight, index of refraction and thickness in micrometres (KHR_materials_iridescence).
+    pub thin_film: Option<[f32; 3]>,
+    /// Abbe number (KHR_materials_dispersion).
+    pub abbe: Option<f32>,
+    /// Roughness anisotropy 0..1.
+    pub anisotropy: Option<f32>,
+    /// Alpha cutoff of a masked material (glTF alphaMode MASK); coverage is soft until a cutoff opcode exists.
+    pub alpha_cutoff: Option<f32>,
+}
+
 /// Everything a reader found, independent of any document.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RawScene {
@@ -194,6 +245,13 @@ pub struct RawScene {
     pub materials: Vec<RawMaterial>,
     /// Texture references.
     pub textures: Vec<RawTexture>,
+    /// Tangents per mesh, indexed like `meshes` (xyz plus handedness sign in w, one per vertex); a missing or
+    /// empty entry means none. Kept beside the meshes so `RawMesh` stays constructible by older callers.
+    pub tangents: Vec<Vec<Vec4>>,
+    /// Material values beyond `RawMaterial`, indexed like `materials`; a missing entry means none.
+    pub extras: Vec<RawMaterialExtra>,
+    /// Images stored inside the file, named by `RawTexture::uri` `#embedded:<index>`.
+    pub images: Vec<RawImage>,
     /// Unit the file declares, if it declares one.
     pub unit: Option<LengthUnit>,
     /// Up axis the file declares, if it declares one.
@@ -206,6 +264,25 @@ impl RawScene {
     /// Empty scene with a name.
     pub fn named(name: impl Into<String>) -> Self {
         Self { name: name.into(), ..Default::default() }
+    }
+
+    /// The extra values of a material, created on first use.
+    pub fn extra_mut(&mut self, material: usize) -> &mut RawMaterialExtra {
+        if self.extras.len() <= material {
+            self.extras.resize(material + 1, RawMaterialExtra::default());
+        }
+        &mut self.extras[material]
+    }
+
+    /// Adds an embedded image and returns the texture uri that names it.
+    pub fn add_image(&mut self, name: impl Into<String>, bytes: Vec<u8>) -> String {
+        self.images.push(RawImage { name: name.into(), bytes });
+        format!("{EMBEDDED_PREFIX}{}", self.images.len() - 1)
+    }
+
+    /// Bytes of an embedded image by texture uri.
+    pub fn image_of(&self, uri: &str) -> Option<&RawImage> {
+        uri.strip_prefix(EMBEDDED_PREFIX).and_then(|i| i.parse::<usize>().ok()).and_then(|i| self.images.get(i))
     }
 
     /// Total triangles over meshes that carry their own data.

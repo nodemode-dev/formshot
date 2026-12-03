@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "emissive/display-white-srgb",
+  "name": "Display white, sRGB reference",
+  "category": "Emissive",
+  "type": "emissive",
+  "params": {
+    "base_color": [0.0, 0.0, 0.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "emission_luminance": 80.0,
+    "emission_color": [0.9036, 1.0316, 1.092]
+  },
+  "tags": ["light-source", "emissive", "display", "white", "electronics"],
+  "source": {
+    "kind": "published",
+    "reference": "IEC 61966-2-1 (sRGB) reference display luminance 80 cd/m2; Orders of magnitude (luminance), Wikipedia, luminance table and its cited sources",
+    "urls": ["https://en.wikipedia.org/wiki/Orders_of_magnitude_(illuminance)#Luminance"],
+    "notes": "Luminance 80 nits, the sRGB reference display white. emission_color is CIE D65 (the sRGB white point) normalised to luminance 1. Base black, roughness 0.3 for the screen's front glass, authored.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

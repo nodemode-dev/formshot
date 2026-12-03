@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/milk",
+  "name": "Milk",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [0.9127, 0.9052, 0.8618],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.347,
+    "transmission_weight": 0.0,
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.9127, 0.9052, 0.8618],
+    "subsurface_radius": 0.0005,
+    "subsurface_radius_scale": [1.0, 0.9, 0.75]
+  },
+  "tags": ["beverage", "food", "subsurface", "translucent", "white"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Whole milk: fat globules and casein micelles scatter strongly, so it is modelled with subsurface (transmission off); mean free path 0.5 mm, shorter in blue, authored. Index 1.347 authored within the published 1.344 to 1.349 of milk at 20 C.",
+    "authored": ["base_color", "specular_roughness", "specular_ior", "subsurface_color", "subsurface_radius", "subsurface_radius_scale"]
+  },
+  "licence": "Apache-2.0"
+}

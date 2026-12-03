@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "rubber/epdm-grey",
+  "name": "EPDM rubber, grey",
+  "category": "Rubber",
+  "type": "rubber",
+  "params": {
+    "base_color": [0.1127, 0.1165, 0.1236],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.6,
+    "specular_ior": 1.52,
+    "coat_weight": 0.0
+  },
+  "tags": ["elastomer", "matte", "grey", "opaque", "architectural"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Light-grey EPDM seal or gasket. base_color authored as sRGB #5d6063; specular roughness 0.6 and diffuse roughness 0.5 authored. specular_ior 1.52 authored: the commonly quoted index of natural rubber (cis-polyisoprene) and of carbon-black filled compounds' binder.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

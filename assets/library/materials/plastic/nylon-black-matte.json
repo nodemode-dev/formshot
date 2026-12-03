@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/nylon-black-matte",
+  "name": "Nylon, black matte",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.0103, 0.0103, 0.0103],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.55,
+    "specular_ior": 1.53,
+    "transmission_weight": 0.0,
+    "coat_weight": 0.0
+  },
+  "tags": ["polymer", "matte", "black", "opaque", "industrial"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Opaque pigmented plastic. base_color authored as sRGB #1a1a1a. Roughness 0.55 authored: fine spark-eroded mould texture, broad highlight. specular_ior 1.53: authored typical value for polyamide 6 (quoted 1.52 to 1.54).",
+    "authored": ["base_color", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

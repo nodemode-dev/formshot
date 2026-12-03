@@ -214,6 +214,10 @@ export function registerWorkspaceCommands(client: EngineClient, render: RenderLo
     { id: 'workspace.state', label: 'Project State', group: 'File', palette: false, run: () => workspaceState() },
   ]));
 
+  offs.push(client.onDispatch((n) => {
+    if (n.change === 'none' && client.entry(n.name)?.mutates === true) client.scheduleRefresh();
+  }));
+
   offs.push(registerMenu({ id: 'view', items: [{ command: 'viewport.screenshot', section: 1 }] }));
   offs.push(registerMenu({ id: 'render', items: [{ command: 'viewport.pause', section: 0 }] }));
 

@@ -1,0 +1,26 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/cola",
+  "name": "Cola",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.3487,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.0296, 0.0125, 0.0046],
+    "transmission_depth": 0.02
+  },
+  "tags": ["beverage", "transparent", "tinted", "brown", "kitchen"],
+  "source": {
+    "kind": "published",
+    "reference": "USDA AMS, Sucrose Conversion Table, SCI Division Technical Procedures Manual, Appendix XV (refractive index of sucrose solutions at 20 C, ICUMSA basis)",
+    "urls": ["https://www.ams.usda.gov/sites/default/files/media/SucroseConversionTableXV.pdf"],
+    "notes": "Cola carries about 10.6 g of sugar per 100 g; specular_ior 1.3487 is the tabulated index of a 10.6 degree Brix sucrose solution at 20 C (the Brix level is authored). transmission_color authored as sRGB #3a1a0a, the colour through 2 cm.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

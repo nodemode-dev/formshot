@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "ceramic/terracotta-unglazed",
+  "name": "Terracotta, unglazed",
+  "category": "Ceramic",
+  "type": "ceramic",
+  "params": {
+    "base_color": [0.327, 0.145, 0.0635],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.8,
+    "specular_roughness": 0.8,
+    "specular_ior": 1.5,
+    "coat_weight": 0.0
+  },
+  "tags": ["ceramic", "matte", "orange", "opaque", "architectural"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Unglazed porous body, iron-rich earthenware fired red: coat off, very rough. Colour sRGB #b5623d, roughness 0.8, diffuse roughness 0.8 and ior 1.5 authored.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

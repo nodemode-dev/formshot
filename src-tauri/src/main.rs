@@ -16,7 +16,7 @@ mod traffic_lights;
 #[cfg(windows)]
 mod win_job;
 
-const OPENABLE_EXTS: &[&str] = &["fshot", "glb", "gltf", "obj", "stl", "ply"];
+const OPENABLE_EXTS: &[&str] = &["fshot", "glb", "gltf", "obj", "stl", "ply", "3mf", "fbx", "step", "stp", "iges", "igs"];
 const EXIT_EVENT: &str = "formshot://exit-requested";
 const OPEN_EVENT: &str = "formshot://open-paths";
 const ENGINE_GONE: &str = "The FormShot engine stopped while the app was running, so the window can no longer save, render or export. FormShot will close now; start it again to continue from the last saved project.";
@@ -480,7 +480,18 @@ fn main() {
             app.manage(Service(Mutex::new(None)));
             let launch_args: Vec<String> = std::env::args().collect();
             open_paths(&handle, paths_from_args(&launch_args, None));
+            let library = std::env::var_os("FORMSHOT_LIBRARY")
+                .filter(|v| !v.is_empty())
+                .is_none()
+                .then(|| app.path().resource_dir().ok())
+                .flatten()
+                .map(|dir| dir.join("library"))
+                .filter(|dir| dir.join("materials").join("index.json").is_file());
             let started = app.shell().sidecar(engine_start::SIDECAR).map_err(|_| engine_start::Failure::Missing).and_then(|engine| {
+                let engine = match library {
+                    Some(dir) => engine.env("FORMSHOT_LIBRARY", dir),
+                    None => engine,
+                };
                 engine
                     .env(engine_start::PORT_ENV, engine_start::PORT)
                     .env(engine_start::SHELL_ENV, std::process::id().to_string())

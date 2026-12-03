@@ -8,6 +8,7 @@ import type { Workspace } from './context';
 import { mountCameraPage } from './pages/camera';
 import { mountEnvironmentPage } from './pages/environment';
 import { mountImagePage } from './pages/image';
+import { mountMaterialPage } from './pages/material';
 import { emptyPage, type PageMount } from './pages/page';
 import { mountScenePage } from './pages/scene';
 
@@ -17,7 +18,7 @@ interface OwnPage { id: string; title: string; command: string; icon: InspectorP
 
 const PAGES: readonly OwnPage[] = [
   { id: 'scene', title: 'Scene', command: 'Scene Page', icon: 'scene', order: 10, mount: mountScenePage },
-  { id: 'material', title: 'Material', command: 'Material Page', icon: 'material', order: 20, mount: emptyPage('Material', 'Material editing arrives in 0.5.0.') },
+  { id: 'material', title: 'Material', command: 'Material Page', icon: 'material', order: 20, mount: mountMaterialPage },
   { id: 'environment', title: 'Environment', command: 'Environment Page', icon: 'environment', order: 30, mount: mountEnvironmentPage },
   { id: 'lighting', title: 'Lighting', command: 'Lighting Page', icon: 'light', order: 40, mount: emptyPage('Lighting', 'Lights and studio presets arrive in 0.7.0.') },
   { id: 'camera', title: 'Camera', command: 'Camera Page', icon: 'camera', order: 50, mount: mountCameraPage },

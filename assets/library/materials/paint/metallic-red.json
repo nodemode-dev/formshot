@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "paint/metallic-red",
+  "name": "Metallic paint, red",
+  "category": "Paint",
+  "type": "paint_metallic",
+  "params": {
+    "base_color": [0.2139, 0.0337, 0.0221],
+    "base_metalness": 0.7,
+    "specular_roughness": 0.35,
+    "specular_ior": 1.5,
+    "coat_weight": 1.0,
+    "coat_roughness": 0.02,
+    "coat_ior": 1.5,
+    "coat_color": [1.0, 1.0, 1.0]
+  },
+  "tags": ["paint", "coat", "red", "gloss", "automotive", "needs-graph"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Metallic automotive paint: aluminium flakes in a tinted basecoat under a clear coat. base_color authored as sRGB #9e1a22; base_metalness 0.7 authored to mix flake reflection with pigment; flake spread as specular roughness 0.35; clear coat roughness 0.02; coat_ior 1.5 authored, typical of acrylic and polyurethane clear binders (cured acrylic is about 1.49). The sparkle needs the type's flakes graph.",
+    "authored": ["base_color", "base_metalness", "specular_roughness", "specular_ior", "coat_roughness", "coat_ior", "coat_color"]
+  },
+  "licence": "Apache-2.0"
+}

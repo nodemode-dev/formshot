@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "ceramic/glazed-white",
+  "name": "Glazed ceramic, white",
+  "category": "Ceramic",
+  "type": "ceramic",
+  "params": {
+    "base_color": [0.8828, 0.8797, 0.8443],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.3,
+    "specular_roughness": 0.4,
+    "specular_ior": 1.5,
+    "coat_weight": 1.0,
+    "coat_roughness": 0.03,
+    "coat_ior": 1.5234,
+    "coat_color": [1.0, 1.0, 1.0]
+  },
+  "tags": ["ceramic", "gloss", "coat", "white", "opaque", "tableware"],
+  "source": {
+    "kind": "published",
+    "reference": "M. Rubin. Optical properties of soda lime silica glasses. Sol. Energy Mater. 12, 275-288 (1985); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/glass/misc/soda-lime/nk/Rubin-clear.yml"],
+    "notes": "Fired body under a glaze. The glaze is a silicate glass, so coat_ior 1.5234 is the measured n of soda-lime glass at 587.6 nm. Body colour sRGB #f2f1ec, body roughness 0.4 and ior 1.5, and glaze roughness 0.03 authored.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior", "coat_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

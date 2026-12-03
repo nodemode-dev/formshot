@@ -1,5 +1,6 @@
 {
   "Streamed frames (WebGPU off)": "Khung hình truyền trực tuyến (WebGPU tắt)",
+  "Texture {name} could not be used ({reason}); its material shows the fallback": "Không thể dùng kết cấu {name} ({reason}); vật liệu của nó hiển thị bản dự phòng",
   "The GPU engine refuses this work: {reason}": "Công cụ GPU từ chối tác vụ này: {reason}",
   "The GPU path tracer could not start: {reason}": "Không thể khởi động path tracer GPU: {reason}",
   "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "Path tracer GPU không khởi động trong {seconds} giây; cửa sổ hiển thị khung hình truyền trực tuyến",
@@ -15,5 +16,6 @@
   "WebGPU found no usable adapter": "WebGPU không tìm thấy bộ điều hợp nào dùng được",
   "WebGPU in the window": "WebGPU trong cửa sổ",
   "WebGPU in the window is not available": "WebGPU trong cửa sổ không khả dụng",
-  "WebGPU in the window is turned off": "WebGPU trong cửa sổ đang tắt"
+  "WebGPU in the window is turned off": "WebGPU trong cửa sổ đang tắt",
+  "{count} textures could not be used; their materials show the fallback": "Không thể dùng {count} kết cấu; vật liệu của chúng hiển thị bản dự phòng"
 }

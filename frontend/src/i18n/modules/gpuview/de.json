@@ -1,5 +1,6 @@
 {
   "Streamed frames (WebGPU off)": "Gestreamte Frames (WebGPU aus)",
+  "Texture {name} could not be used ({reason}); its material shows the fallback": "Textur {name} konnte nicht verwendet werden ({reason}); ihr Material zeigt den Ersatz",
   "The GPU engine refuses this work: {reason}": "Die GPU-Engine lehnt diese Arbeit ab: {reason}",
   "The GPU path tracer could not start: {reason}": "Der GPU-Path-Tracer konnte nicht starten: {reason}",
   "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "Der GPU-Path-Tracer ist nicht innerhalb von {seconds} s gestartet; das Fenster zeigt gestreamte Frames",
@@ -15,5 +16,6 @@
   "WebGPU found no usable adapter": "WebGPU hat keinen nutzbaren Adapter gefunden",
   "WebGPU in the window": "WebGPU im Fenster",
   "WebGPU in the window is not available": "WebGPU im Fenster ist nicht verfügbar",
-  "WebGPU in the window is turned off": "WebGPU im Fenster ist ausgeschaltet"
+  "WebGPU in the window is turned off": "WebGPU im Fenster ist ausgeschaltet",
+  "{count} textures could not be used; their materials show the fallback": "{count} Texturen konnten nicht verwendet werden; ihre Materialien zeigen den Ersatz"
 }

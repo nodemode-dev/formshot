@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/tourmaline-pink",
+  "name": "Tourmaline, pink",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.645,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 69.0,
+    "transmission_color": [0.5213, 0.1887, 0.3122],
+    "transmission_depth": 0.005
+  },
+  "tags": ["crystal", "transparent", "dispersion", "pink", "tinted", "jewellery"],
+  "source": {
+    "kind": "published",
+    "reference": "Museum of Fine Arts Boston, CAMEO: Conservation and Art Materials Encyclopedia Online, Properties of Gemstones table",
+    "urls": ["https://cameo.mfa.org/wiki/Gemstone"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.645: between the extraordinary 1.610 to 1.650 and ordinary 1.635 to 1.675 indices (CAMEO). The Abbe number 69.0 is converted from the published B-G dispersion 0.016 (nG - nB) with nF - nC = 0.5845 (nG - nB), Cauchy's two-term relation. transmission_color authored as sRGB #e06a9a, the pink of manganese in rubellite, through 0.005 m.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

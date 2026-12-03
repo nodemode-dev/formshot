@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/abs-white-gloss",
+  "name": "ABS, white gloss",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.8535, 0.8546, 0.827],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.08,
+    "specular_ior": 1.53,
+    "transmission_weight": 0.0,
+    "coat_weight": 0.0
+  },
+  "tags": ["polymer", "gloss", "white", "opaque", "electronics"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Opaque pigmented plastic. base_color authored as sRGB #eeeeea. Roughness 0.08 authored: polished mould, sharp highlight. specular_ior 1.53: authored typical value: ABS sits between its acrylonitrile-butadiene phases (about 1.51 to 1.52) and polystyrene (1.59 measured); grades are quoted around 1.53 to 1.54.",
+    "authored": ["base_color", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/water",
+  "name": "Water",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.3334,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.4782, 0.8, 0.8848],
+    "transmission_depth": 4.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 55.8
+  },
+  "tags": ["water", "transparent", "clear", "beverage"],
+  "source": {
+    "kind": "measured",
+    "reference": "M. Daimon and A. Masumura. Measurement of the refractive index of distilled water from the near-infrared region to the ultraviolet region. Appl. Opt. 46, 3811-3820 (2007); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024); G. M. Hale and M. R. Querry. Optical constants of water in the 200-nm to 200-µm wavelength region. Appl. Opt. 12, 555-563 (1973) See also Segelstein 1981 for more recent data from the same group.; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/H2O/nk/Daimon-20.0C.yml", "https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/H2O/nk/Hale.yml"],
+    "notes": "Pure water at 20 C: specular_ior 1.3334 and Abbe number 55.8 from Daimon and Masumura's measured n. transmission_color is the Beer-Lambert transmittance of Hale and Querry's measured absorption k through transmission_depth 4 m (CIE 1931 under D65): water's own faint blue, only visible in deep volumes. The 4 m depth was chosen so the colour keeps its hue in RGB; it is the same absorption at every scale.",
+    "authored": ["transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

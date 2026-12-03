@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use fsh_accel::{Hit, Instance, MeshBvh, Scene};
-use fsh_core::{Transform, Vec3};
-use fsh_materials::{Bsdf, SurfaceInputs};
+use fsh_core::{orthonormal_basis, Rgb, Transform, Vec2, Vec3};
+use fsh_materials::{Bsdf, HitContext, Optics, Program, SurfaceInputs, TextureSet, MAX_UV_SETS};
 use fsh_scene::{Mesh, RayVisibility, RenderSnapshot, SurfaceParams, SCENE_UNITS_PER_NIT};
 use rayon::prelude::*;
 
@@ -62,15 +62,46 @@ pub fn surface_inputs(p: &SurfaceParams, tint: Option<fsh_core::Rgb>) -> Surface
     .sanitized()
 }
 
+/// Constant inputs of an instance: its material program's `base` block (sanitised parameters, emission in scene
+/// units), then the part tint replacing `base_color` and sanitised again, as the GPU builds them.
 fn instance_inputs(snap: &RenderSnapshot, idx: usize) -> SurfaceInputs {
     let Some(inst) = snap.instances.get(idx) else { return SurfaceInputs::default().sanitized() };
-    let params = snap
-        .materials
-        .get(inst.material.index())
-        .or_else(|| snap.materials.get(snap.default_material.index()))
-        .map(|m| m.params)
-        .unwrap_or_default();
-    surface_inputs(&params, inst.tint)
+    let material = snap.materials.get(inst.material.index()).or_else(|| snap.materials.get(snap.default_material.index()));
+    let Some(m) = material else { return surface_inputs(&SurfaceParams::default(), inst.tint) };
+    let mut inputs = m.program.base;
+    if let Some(t) = inst.tint {
+        inputs.base_color = t;
+        inputs = inputs.sanitized();
+    }
+    inputs
+}
+
+fn instance_program(snap: &RenderSnapshot, idx: usize) -> Option<Arc<Program>> {
+    let inst = snap.instances.get(idx)?;
+    let m = snap.materials.get(inst.material.index()).or_else(|| snap.materials.get(snap.default_material.index()))?;
+    (!m.program.is_constant()).then(|| Arc::clone(&m.program))
+}
+
+fn lerp3<T: Copy + std::ops::Mul<f32, Output = T> + std::ops::Add<Output = T>>(c: [T; 3], w: [f32; 3]) -> T {
+    c[0] * w[0] + c[1] * w[1] + c[2] * w[2]
+}
+
+fn unit(v: Vec3) -> Option<Vec3> {
+    v.try_normalize().filter(|n| n.is_finite())
+}
+
+/// dP/du and dP/dv of a triangle from its corners and uvs; `None` when the uv mapping is degenerate.
+fn uv_derivatives(p: [Vec3; 3], uv: [Vec2; 3]) -> Option<(Vec3, Vec3)> {
+    let (dp1, dp2) = (p[1] - p[0], p[2] - p[0]);
+    let (d1, d2) = (uv[1] - uv[0], uv[2] - uv[0]);
+    let det = d1.x * d2.y - d1.y * d2.x;
+    if !det.is_finite() || det.abs() < 1.0e-12 {
+        return None;
+    }
+    let inv = 1.0 / det;
+    let dpdu = (dp1 * d2.y - dp2 * d1.y) * inv;
+    let dpdv = (dp2 * d1.x - dp1 * d2.x) * inv;
+    (dpdu.is_finite() && dpdv.is_finite()).then_some((dpdu, dpdv))
 }
 
 #[derive(Clone)]
@@ -80,12 +111,41 @@ pub(crate) struct CachedMesh {
     bvh: Arc<MeshBvh>,
 }
 
+/// Thin film and dispersion of document surface parameters.
+pub fn surface_optics(p: &SurfaceParams) -> Optics {
+    Optics::new(
+        p.thin_film_weight,
+        p.thin_film_thickness,
+        p.thin_film_ior,
+        p.transmission_dispersion_scale,
+        p.transmission_dispersion_abbe_number,
+    )
+}
+
+fn instance_optics(snap: &RenderSnapshot, idx: usize) -> Optics {
+    let Some(inst) = snap.instances.get(idx) else { return Optics::NONE };
+    snap.materials
+        .get(inst.material.index())
+        .or_else(|| snap.materials.get(snap.default_material.index()))
+        .map_or(Optics::NONE, |m| surface_optics(&m.params))
+}
+
 pub(crate) struct InstanceData {
     pub mesh: usize,
     pub inputs: SurfaceInputs,
+    pub optics: Optics,
     pub eta: f32,
     pub transform: Transform,
     pub rays: u8,
+    pub program: Option<Arc<Program>>,
+    pub tint: Option<Rgb>,
+}
+
+/// Inputs of one shading point from a material program.
+pub(crate) struct Shading {
+    pub inputs: SurfaceInputs,
+    pub ns: Vec3,
+    pub eta: f32,
 }
 
 pub(crate) struct Geometry {
@@ -134,9 +194,12 @@ impl Geometry {
             instances.push(InstanceData {
                 mesh: mi,
                 inputs,
+                optics: instance_optics(snap, idx),
                 eta: Bsdf::relative_ior(&inputs, 1.0),
                 transform: inst.transform,
                 rays: inst.rays,
+                program: instance_program(snap, idx),
+                tint: inst.tint,
             });
             let Some(cm) = meshes.get(mi) else { continue };
             let Ok(a) = Instance::new(cm.bvh.clone(), inst.transform, idx as u32, accel_mask(inst.rays)) else { continue };
@@ -162,8 +225,94 @@ impl Geometry {
     pub(crate) fn refresh_materials(&mut self, snap: &RenderSnapshot) {
         for (idx, inst) in self.instances.iter_mut().enumerate() {
             inst.inputs = instance_inputs(snap, idx);
+            inst.optics = instance_optics(snap, idx);
             inst.eta = Bsdf::relative_ior(&inst.inputs, 1.0);
+            inst.program = instance_program(snap, idx);
+            inst.tint = snap.instances.get(idx).and_then(|i| i.tint);
         }
+    }
+
+    /// Everything a material program reads at barycentrics (b1, b2) of (snapshot instance, triangle): world `p`,
+    /// `ng` and `ns` as the hit found them, object position and normal, the mesh's uv sets as stored (v up),
+    /// dP/du and dP/dv of uv set 0 (an orthonormal frame around the normal without uvs), the mesh tangent made
+    /// orthogonal to `ns`, and the footprint width.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn hit_context(&self, instance: u32, prim: u32, b1: f32, b2: f32, p: Vec3, ng: Vec3, ns: Vec3, footprint: f32) -> Option<HitContext> {
+        let inst = self.instances.get(instance as usize)?;
+        let mesh = &self.meshes.get(inst.mesh)?.mesh;
+        let base = prim as usize * 3;
+        let idx = [*mesh.indices.get(base)? as usize, *mesh.indices.get(base + 1)? as usize, *mesh.indices.get(base + 2)? as usize];
+        let w = [1.0 - b1 - b2, b1, b2];
+        let pos = [*mesh.positions.get(idx[0])?, *mesh.positions.get(idx[1])?, *mesh.positions.get(idx[2])?];
+        let p_object = lerp3(pos, w);
+        let n_geo = unit((pos[1] - pos[0]).cross(pos[2] - pos[0])).unwrap_or(Vec3::Z);
+        let n_object = if mesh.has_normals() {
+            idx.iter().map(|&i| mesh.normals.get(i).copied()).collect::<Option<Vec<Vec3>>>().and_then(|n| unit(lerp3([n[0], n[1], n[2]], w)))
+        } else {
+            None
+        }
+        .unwrap_or(n_geo);
+        let mut ctx = HitContext { p, p_object, ng, ns, n_object, footprint, ..HitContext::default() };
+        let mut derivs = None;
+        for (k, set) in mesh.uvs.iter().take(MAX_UV_SETS).enumerate() {
+            if set.len() != mesh.positions.len() {
+                break;
+            }
+            let c = idx.map(|i| set[i]);
+            ctx.uv[k] = lerp3(c, w);
+            ctx.uv_count = k as u32 + 1;
+            if k == 0 {
+                derivs = uv_derivatives(pos, c);
+            }
+        }
+        match derivs {
+            Some((du, dv)) => {
+                ctx.dpdu_object = du;
+                ctx.dpdv_object = dv;
+                ctx.dpdu = inst.transform.vector(du);
+                ctx.dpdv = inst.transform.vector(dv);
+            }
+            None => {
+                (ctx.dpdu, ctx.dpdv) = orthonormal_basis(ns);
+                (ctx.dpdu_object, ctx.dpdv_object) = orthonormal_basis(n_object);
+            }
+        }
+        if mesh.tangents.len() == mesh.positions.len() {
+            let t = lerp3(idx.map(|i| mesh.tangents[i]), w);
+            let tw = inst.transform.vector(Vec3::new(t.x, t.y, t.z));
+            if let Some(tu) = unit(tw - ns * ns.dot(tw)) {
+                let flip = if inst.transform.swaps_handedness() { -1.0 } else { 1.0 };
+                ctx.tangent = tu;
+                ctx.tangent_sign = if t.w < 0.0 { -flip } else { flip };
+            }
+        }
+        Some(ctx)
+    }
+
+    /// Runs the material program of a non-constant instance at a surface point (then the part tint); `None` for
+    /// constant materials, which keep `InstanceData::inputs`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn shade(
+        &self,
+        instance: u32,
+        prim: u32,
+        b1: f32,
+        b2: f32,
+        p: Vec3,
+        ng: Vec3,
+        ns: Vec3,
+        footprint: f32,
+        textures: &TextureSet,
+    ) -> Option<Shading> {
+        let program = self.instances.get(instance as usize)?.program.as_ref()?;
+        let ctx = self.hit_context(instance, prim, b1, b2, p, ng, ns, footprint)?;
+        let s = program.evaluate(&ctx, textures);
+        let mut inputs = s.inputs;
+        if let Some(t) = self.instances[instance as usize].tint {
+            inputs.base_color = t;
+            inputs = inputs.sanitized();
+        }
+        Some(Shading { eta: Bsdf::relative_ior(&inputs, 1.0), inputs, ns: s.normal })
     }
 
     pub(crate) fn surface(&self, hit: &Hit) -> Option<SurfacePoint> {

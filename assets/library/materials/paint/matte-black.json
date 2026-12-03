@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "paint/matte-black",
+  "name": "Matte paint, black",
+  "category": "Paint",
+  "type": "paint",
+  "params": {
+    "base_color": [0.006, 0.006, 0.006],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.7,
+    "specular_ior": 1.5,
+    "coat_weight": 0.0
+  },
+  "tags": ["paint", "matte", "black", "opaque", "industrial"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "base_color authored as sRGB #121212. Flat (matte) paint: pigment-rich surface with no binder film on top, specular roughness 0.7 and a rough diffuse lobe; coat off. specular_ior 1.5 of the pigment layer authored (binder-dominated).",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

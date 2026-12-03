@@ -1,5 +1,6 @@
 {
   "Streamed frames (WebGPU off)": "Frame streaming (WebGPU mati)",
+  "Texture {name} could not be used ({reason}); its material shows the fallback": "Tekstur {name} tidak dapat dipakai ({reason}); materialnya menampilkan cadangan",
   "The GPU engine refuses this work: {reason}": "Mesin GPU menolak pekerjaan ini: {reason}",
   "The GPU path tracer could not start: {reason}": "Path tracer GPU tidak dapat dimulai: {reason}",
   "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "Path tracer GPU tidak mulai dalam {seconds} dtk; jendela menampilkan frame streaming",
@@ -15,5 +16,6 @@
   "WebGPU found no usable adapter": "WebGPU tidak menemukan adaptor yang dapat dipakai",
   "WebGPU in the window": "WebGPU di jendela",
   "WebGPU in the window is not available": "WebGPU di jendela tidak tersedia",
-  "WebGPU in the window is turned off": "WebGPU di jendela dimatikan"
+  "WebGPU in the window is turned off": "WebGPU di jendela dimatikan",
+  "{count} textures could not be used; their materials show the fallback": "{count} tekstur tidak dapat dipakai; material-nya menampilkan cadangan"
 }

@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/hdpe-natural",
+  "name": "HDPE, natural translucent",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.9119, 0.905, 0.8477],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.35,
+    "specular_ior": 1.54,
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.9119, 0.905, 0.8477],
+    "subsurface_radius": 0.003,
+    "subsurface_radius_scale": [1.0, 1.0, 0.9]
+  },
+  "tags": ["polymer", "satin", "white", "translucent", "subsurface", "packaging"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Unpigmented semicrystalline polyolefin: light scatters in the crystallites, so it glows milky. Modelled with subsurface: colour sRGB #f6f4ec, mean free path 3 mm (authored so a 2 mm wall looks translucent but not clear), slightly shorter in blue. Roughness 0.35 authored. specular_ior 1.54: authored typical value for high-density polyethylene, whose crystalline fraction raises n from the amorphous 1.49 to about 1.54.",
+    "authored": ["base_color", "specular_roughness", "specular_ior", "subsurface_color", "subsurface_radius", "subsurface_radius_scale"]
+  },
+  "licence": "Apache-2.0"
+}

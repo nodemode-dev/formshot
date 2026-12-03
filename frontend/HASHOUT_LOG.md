@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.4.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.6.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -9,7 +9,7 @@ frontend/
   index.html                    the frame: every slot with a fixed id, pre-paint theme, accent, layout, dock and motion script
   public/splash.html            the desktop splash window's page, copied into dist/ by vite build
   vite.config.ts                host false, dev 5300 and preview 5301 strictPort, /api proxied to 127.0.0.1:8300 with ws
-  package.json, package-lock.json  version 0.4.0, the family's pinned set, no icon libraries, no three.js
+  package.json, package-lock.json  version 0.6.0, the family's pinned set, no icon libraries, no three.js
   public/formshot-logo.svg      hand-drawn mark (hexagon with lens), the favicon
   src/main.ts                   boot order: window key, language, shell, modules, translator, reveal, events
   src/version.ts                VERSION, a version site
@@ -62,6 +62,25 @@ frontend/
   src/ui/island-menu.ts, device-menu.ts, stacked.ts  island menus, the device and quality menu, stacked labels
   src/shell/commands.ts, command-palette.ts  app-level commands and the palette
   src/styles/workspace.css
+  src/ui/import/                index.ts (file.import, import.files, reimport, recent, opens given at launch), engine.ts (probe and jobs),
+                                sheet.ts (the import sheet), upload.ts, desktop.ts (Tauri panel, native drops, open-paths), drop.ts,
+                                recent.ts, formats.ts, import.css
+  src/ui/cad/                   index.ts, quality.ts, service.ts, picker.ts, settings.ts (CAD Import page), offer.ts (sheet hook),
+                                parts.ts (which parts are CAD), retess.ts (the re-tessellate dialog), cad.css
+  src/ui/handoff/               index.ts, service.ts, describe.ts, prompt.ts (the consent dialog), browse.ts, settings.ts, handoff.css
+  src/ui/pages/material.ts      the Material inspector page: Materials, Parameters, Textures, Graph, Labels, Library sections
+  src/ui/material/              model.ts, store.ts, edits.ts, swatch.ts, list.ts, popover.ts, glyphs.ts, rows.ts,
+                                params.ts, slots.ts, image.ts, graph.ts, library.ts
+  src/styles/material.css       the Material page's styles
+  src/ui/graph/                 the node editor window: index.ts, editor.ts, model.ts, source.ts, window.ts, canvas.ts,
+                                views.ts, fields.ts, ramp.ts, colour.ts, links.ts, interact.ts, commit.ts, menu.ts, help.ts,
+                                keys.ts, status.ts, labels.ts, graph.css
+  src/ui/labels/                the Labels section: index.ts (mountLabels), model.ts, image.ts, place.ts (Place on Surface), labels.css
+  src/engine/gpu/textures.ts, texture-worker.ts  TextureFeed and its module worker: texture bytes and decoding for the window's engine
+  src/ui/library/               the library panel: panel.ts, grid.ts (virtual grid), thumbs.ts, data.ts, state.ts, actions.ts,
+                                details.ts, drag.ts, drop.ts (viewport drop target), save.ts, library.css
+  src/engine/raster/materials.ts  MaterialSource: material.preview_maps for the raster material mode
+  src/i18n/modules/             import, cad, handoff, material, graph, library and labels namespaces added
 ```
 
 ## Contents
@@ -77,6 +96,12 @@ frontend/
 - [Translations](#translations)
 - [Seams pass](#seams-pass)
 - [The live viewport](#the-live-viewport)
+- [Import and opening files](#import-and-opening-files)
+- [CAD and hand-offs](#cad-and-hand-offs)
+- [Materials](#materials)
+- [The material library](#the-material-library)
+- [Labels, window textures and translations](#labels-window-textures-and-translations)
+- [The polish pass](#the-polish-pass)
 
 ## The frame and the shell
 
@@ -350,3 +375,311 @@ A viewport engine has `start(canvas)`, `stop()`, `setCamera`, `status()`, option
 - kind: verification
 - logged: v0.3.0 · 2026-12-02
 `npx tsc --noEmit` clean; `vite build` passes with the package (it emits `fsh_wasm_bg-*.wasm`) and without it; `setup/i18n.py check` 100%. Headless Chromium 1243 with SwiftShader WebGPU, the real built app and a service with the release engine, each browser in a memory cgroup: WebGPU was chosen by default (chip "Starting · google swiftshader · WebGPU in the window") and the mirror loaded the exact snapshot (549,663 bytes, no notes); the megakernel never finished compiling and was OOM-killed at the 4,000 MB limit at about 107 s. With the 45 s guard it fell back with the sentence above and CPU frames drew; with a 20 s guard it fell back at 18 to 20 s, and the next visit in the same tab went straight to streamed frames with no GPU engine made. Preference streamed: "WebGPU viewport not used: WebGPU in the window is turned off". Package absent: "The browser engine package is not built (run ./formshot engine wasm)". Destroying the GPUDevice mid-run (with the earlier placeholder kernel, which did draw): the chip's nodes switched to "cpu · Streamed frames (WebGPU off)" with the loss in the tooltip. A WebGPU canvas is never composited by these headless builds, so the drawn pictures were read back with `read_picture()`. Not run: a real GPU browser, so the path tracer in the window has drawn no frame; the content-revision reload, a run-time loss after a real start and the moving regime with the real kernel (the poll starts after the first pass); Safari, Firefox, Tauri; HDRI environments (the snapshot carries a path on the service machine).
+
+## Import and opening files
+
+### src/ui/import/index.ts · taking over file.import
+- refers-to: src/ui/import/index.ts :: mount, openGiven; src/shell/commands.ts :: file.import; src/shell/registry.ts :: getCommand
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The workspace (src/shell/commands.ts) still registers `file.import` before this module mounts, and the registry throws on duplicates, so `mount` takes the registered spec from `getCommand('file.import')` and replaces its label, description, icon, enabled and run in place (Mod+I stays); when the id is free it registers it itself. Args: none opens the picker, `{path}` or `{paths}` open the sheet for those paths, `{files}` (File objects) upload first. Also registered: `import.files {files?, paths?, path?}`, `file.reimport` (the `scene.summary` selection as `nodes`, else every part), `import.recent {path}`, `import.clearRecent`, File menu entries Reimport and Recent Imports (localStorage `formshot.import.recent`, 8 at most). After `done` the module emits `scene.changed` and `document.changed` locally (the workspace refreshes and kicks the render) and `ui.import.done {name, path}`; framing is the engine's `frame` option so the import stays one undo step. Closing the sheet while an import runs leaves the job running and its toast still arrives; queued files are dropped with a toast.
+
+### src/ui/import/engine.ts, sheet.ts · probe, jobs and the sheet
+- refers-to: src/ui/import/engine.ts :: probe, ImportJob, parseProbe, resultCounts; src/ui/import/sheet.ts :: ImportSheet
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The module keeps its own catalogue view (reloaded on `hello` and `resync`) and falls back when commands are missing: no `import.start` means a direct `file.import`, no `file.reimport` disables Reimport. `ImportJob` runs `import.start`, polls `import.status` every 200 ms and sends `import.cancel`. Reply parsing is tolerant (counts as numbers or arrays, warnings as strings or `{message}`). The sheet (a wide `Dialog`) sends `path, units, up_axis, stand_on_floor, center, frame, merge` and `cad_quality` only for .step, .stp, .iges and .igs. Units default to the probed unit (declared, else guessed) while untouched, and a guess shows a plain warning under the field; up axis, the four switches and CAD quality persist in localStorage `formshot.import.options` (defaults auto, floor on, centre on, frame on, merge off, medium). Import All applies the options to the remaining files with units staying automatic unless changed. Every row has a fixed height, the CAD and progress rows are reserved with `visibility`, the bar moves by `transform: scaleX(var(--fsh-imp-fraction))`: a PerformanceObserver saw zero layout shifts during imports. cad-ui added one region at the end of `open()` (`runCommand('cad.sheet', {select, row})`, plus the registry import line) and reads the selected option's `data-quality` JSON in `options()`.
+
+### src/ui/import/upload.ts, desktop.ts, drop.ts, src/shell/home.ts · browser uploads, desktop paths and drops
+- refers-to: src/ui/import/upload.ts :: groupFiles, droppedFiles, Sending, removeUpload; src/ui/import/desktop.ts :: listenOpens, expandPaths; src/ui/import/drop.ts; src/shell/home.ts :: Home.openFiles
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+In a browser the model goes to `POST /api/imports` (part `main` plus sibling parts `files` with relative names, only for glTF and OBJ, which read files beside them) with progress and abort through XMLHttpRequest; a cancelled, failed or aborted upload, or a sheet closed before import, deletes its folder, while a finished import keeps it for Reimport (the service sweeps it after 24 hours). On the desktop the real path from the open panel (`plugin:dialog|open`) or the native drop (`onDragDropEvent`) is used, never an upload, and folders go through `/api/imports/scan`. The drop overlay lives in `#overlay-root` at `var(--z-modal)`. Home's `openFiles` gained one hunk: with `import.files` registered, a model dropped or picked on Home starts a new project from the default template named after the file and imports into it; the model then lives in `.imports/<id>/` instead of `mesh.<ext>` in the project folder. A native drop on Home creates the project with `file.new {title}` unless a DOM drop happened within 600 ms.
+
+### src/ui/import/desktop.ts, index.ts · files given at launch
+- refers-to: src/ui/import/desktop.ts :: listenOpens; src/ui/import/index.ts :: openGiven
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Inside Tauri, `listenOpens` listens to `formshot://open-paths` first and then drains `take_pending_opens` (which also tells Rust the window is ready), so nothing is lost or doubled; outside Tauri it does nothing. `openGiven(paths)` serialises batches and waits up to 60 s for the import catalogue, because files given at launch arrive before the engine is up. The first `.fshot` opens through `workspace.load {path, title, saved: true}` after a confirm when the open document has unsaved changes; extra `.fshot` files get a toast. Models go to the sheet (several with Import All) when a document is open, else `file.new {title: stem}` first; when Home covers an open document, `ui.workspace.loaded` closes it. Rust's `OPENABLE_EXTS` in src-tauri/src/main.rs lists every import format and `.fshot`, but only files: folders given by the system never reach the window.
+
+### src/i18n/modules/import/ · strings
+- refers-to: src/i18n/modules/import/strings.json and the language tables
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+88 strings (83 for the sheet, drops and menus, 5 for opening given files). es.json was written by hand and the 22 other placeholder tables are byte copies of it, the repository's precedent for placeholder tables; es-MX and fr-CA are `{}`. The translators' pass has since filled the 23 non-regional tables (see the translations entry under The material library).
+
+### (import window) · verification
+- refers-to: src/ui/import/ :: (module)
+- kind: verification
+- logged: v0.6.0 · 2026-12-02
+`npx tsc --noEmit` and `vite build` clean; `./formshot i18n check` exits 0. Headless Chrome against a stand-in engine (the 0.4.0 engine wrapped to answer `import.*`), screenshots looked at: Mod+I picker, a GLB uploaded and probed (10,240 triangles, Millimetres preselected with the guess warning), progress, done toast and the framed render; Cancel mid-import deleting the upload; three files with Import All; a three-file drop on the viewport; Recent Imports; Reimport reaching `file.reimport`; a degraded catalogue; a damaged GLB's reason in the sheet; a drop on Home making a new project; a throttled 11 MB upload with its percentage and Cancel removing the partial folder. Launch opens ran with a stubbed `__TAURI_INTERNALS__` and a stand-in engine: a pending model at launch on Home, a `.fshot` event, two models in a workspace (sheet "1 of 2"), a dirty document asking first. Not run: anything inside real Tauri (the open panel, native drag and drop, real open-paths payloads), browser folder drops through `webkitGetAsEntry`, the real `import.*` commands from the window.
+
+## CAD and hand-offs
+
+### src/ui/cad/index.ts, quality.ts, picker.ts, settings.ts · the CAD Import page and the default quality
+- refers-to: src/ui/cad/index.ts :: mount; src/ui/cad/quality.ts; src/ui/cad/picker.ts :: QualityPicker; src/ui/cad/settings.ts; src/ui/cad/service.ts :: worker
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The module `cad` registers the Preferences page "CAD Import" (id `cad`, order 62, group Files), `cad.settings` (File menu), `cad.fetchWorker`, `cad.sheet` (palette false), `scene.retessellate` (Scene menu and `context.part`) and `file.importCad`, which the File menu had listed as not built and which now opens the import picker. Presets mirror the engine's (draft 0.002 and 30, medium 0.0005 and 20, high 0.00015 and 12, ultra 0.00005 and 6); custom chord and angle are checked against 0 < chord <= 0.1 and angle 1..90, and chord is shown as a percentage of the model size. The default lives in localStorage `formshot.cad.quality` (a preset name or the object) and `ui.cad.quality` announces a change. The page shows status, version, program path (truncated from the left in a `bdi`), where it was found, this computer's triple and what is published, a reserved two-line reason, Download, Cancel (enabled only when the service says `cancellable`, which it never does today), Check the worker (`cad.status {probe: true}`), and a reserved progress row moved by `scaleX`. `service.ts` is one store for the page and the sheet over `GET /api/cad/worker`, `POST /api/cad/worker/fetch` and the `cad.worker` events.
+
+### src/ui/cad/offer.ts, parts.ts, retess.ts · the sheet hook, CAD parts and re-tessellation
+- refers-to: src/ui/cad/offer.ts :: attachSheet; src/ui/cad/parts.ts :: cadIndex, zipMember; src/ui/cad/retess.ts :: openRetessellate
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`cad.sheet` sets the sheet's CAD quality to the stored default (a custom default adds an option "Custom (0.03%, 15°)" carrying `data-quality`) and inserts one reserved 36 px line under the CAD row, shown only while the file is STEP or IGES and the worker is missing, downloading or just installed, with a Download button and progress; it is inserted in the same task as `dialog.open()` so the sheet opens at its final height. `scene.summary` carries no node metadata, so `cadIndex` reads `scene.json` from the project snapshot (a 40-line stored-zip reader) and keeps parts with `source.cad`; it re-reads the cheap summary on events and fetches the snapshot again only when the part ids, triangle counts or document path change. The re-tessellate dialog offers Selected CAD parts or All CAD parts with counts, shows the source files, the quality now and triangles now, takes a new quality, and asks `cad.estimate` only if the engine lists it (no engine does). Apply runs `scene.retessellate {quality, nodes?}`; the engine sends no progress, so the reserved row is indeterminate with elapsed seconds, and success closes with a toast naming the triangle change and an Undo action. The command is disabled with the reason when the engine lacks it, when nothing came from STEP or IGES, or when the selection holds no CAD part. The Scene inspector page has no hook for extra rows, so no CAD source line was added there.
+
+### src/ui/handoff/ · the consent prompt and Open a Hand-off
+- refers-to: src/ui/handoff/index.ts; service.ts; describe.ts; prompt.ts; browse.ts; settings.ts; handoff.css
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+One `fsh-scrim`/`fsh-dialog` built once in `#overlay-root` and patched per offer: title, "1 of n", "<App> is handing over <title>: <what>.", Sent as, Contents, Maps and From (from `POST /api/handoff/inspect`), Add to this document or As a new document, then Decline, Open once, Always allow <App> (hidden when the app is unknown); Escape declines; its size is reserved so it keeps one box between offers. `handoff.browse` ("Open a Hand-off...", File menu) lists `GET /api/handoff/available` or takes a path; `handoff.settings` opens the Preferences page `handoff` with ask, always or block per app and the watched folders. 60 strings in the `handoff` namespace; the tables were first written by a script as new files with English placeholders and later translated.
+
+### (CAD and hand-off window) · verification
+- refers-to: src/ui/cad/, src/ui/handoff/
+- kind: verification
+- logged: v0.6.0 · 2026-12-02
+CAD: headless Chrome over CDP against a release engine and a real cache: the page showed Not installed with the published record (7,061 files, 955 MB); Download fetched occt-8.0.1 for real (download about 20 s, unpack and verify about 60 s) and the facts switched to Installed; Check the worker gave "occt-8.0.1, OpenCascade 8.0.1, protocol 2"; the sheet with an empty cache offered and ran the download; an import at Custom 0.03 % and 15 degrees gave 4,882 triangles; re-tessellation Draft (2,276), High (7,438) and Undo back with the old part id; the disabled reason with only a plain sphere selected; a worker hello timeout shown in the dialog. The import itself ran through a stand-in hiding `import.start`, since the engine of that base did not route STEP to jobs. Hand-offs: real FormSculpt sends and FormSurface exports during a session gave "1 of 4" prompts; Open once, Always allow, Decline and a blocked app behaved; the dialog kept the same top and height across offers; Open a Hand-off listed seven and opened FormFabric's dress as a new document, path-traced. Not run: Tauri, a download cancel, byte counts, `cad.estimate`, `context.part` (nothing opens it yet).
+
+## Materials
+
+### src/ui/pages/material.ts, src/ui/inspector.ts · the Material page
+- refers-to: src/ui/pages/material.ts :: mountMaterialPage; src/ui/inspector.ts
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+inspector.ts's material page line now mounts `mountMaterialPage` (two lines changed). Sections in order, each mounted once: Materials, Parameters, Textures, Graph, Labels, Library. The page follows the viewport selection (active part, else the first selected part, groups walked down to parts) only when the selection changes, and keeps a just-created key for 4 s until the summary lists it. Labels: `mountLabels` once into a 120 px reserved host, `show(key)` only when the material changes; the labels module is still the reserved stub.
+
+### src/ui/material/store.ts, edits.ts, swatch.ts · reading materials and editing them in one undo step
+- refers-to: src/ui/material/store.ts :: MaterialStore; src/ui/material/edits.ts :: Edits; src/ui/material/swatch.ts :: Swatches; src/ui/material/zip.ts; src/ui/material/model.ts
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+No engine command returns one material's params, slots and graph, so `MaterialStore` uses `material.get {key}` when the catalogue lists it and otherwise reads `GET /api/engine/snapshot` as a stored ZIP (`scene.json` textures, `materials/<key>.json`), skipped when `X-Formshot-Content-Revision` is unchanged. Reads happen only while the page is visible, debounced 90 ms, never during a gesture, and a read that started before a local patch is dropped. It marks itself stale on every mutating dispatch (and asks for a summary refresh when the change level is none, since `material.create` and `material.rename` otherwise never refresh). `Edits.live` coalesces to one command per frame per target and `commit` sends `history.barrier`, so a drag is one undo step. Swatches are 56 px balls drawn into each row's existing canvas: constant materials shaded locally from their params (live while dragging), others from `material.preview_maps`, cached by key and an FNV-1a signature (256 entries), two requests at a time.
+
+### src/ui/material/list.ts, params.ts, slots.ts, image.ts, graph.ts, library.ts · the sections
+- refers-to: src/ui/material/list.ts; params.ts; slots.ts; image.ts; graph.ts; library.ts; rows.ts; popover.ts; glyphs.ts; src/styles/material.css
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+List: fixed 40 px rows patched in place, inline rename on F2 or double click; New (a type picker grouped by category, measured metals under Metal), Assign to selection, Duplicate, Rename, Delete (kept clickable while in use so a toast can say why; a disabled button shows no tooltip in most webviews). Parameters: the Type select with a keep values or reset to type popover (`material.set_type keep`), rows keyed by field from the type's `shown` specs and reused across materials and types, and a collapsed All parameters block (33 fields) built on first open; graph-driven fields are disabled with a Graph tag, slotted fields carry a Texture tag. Textures: one editor per slot with every `TextureSlot` field (rotation in degrees) through `material.set_slot` partials and `material.clear_slot`; Add a map for any free slottable input. Images: the Tauri dialog path on the desktop, a file input and `POST /api/textures` in a browser, the upload deleted when `set_slot` fails. Graph: node count, inputs driven, and Edit graph (`openGraphEditor`). Library: Save to library (`library.save {material, name, category}`), disabled with the reason until the catalogue lists it. Hand-drawn icons (copy, pencil, assign, graph, texture, unlink, bookmark) are in material/glyphs.ts. 152 strings in the `material` namespace.
+
+### src/ui/graph/ · the node editor window
+- refers-to: src/ui/graph/index.ts :: openGraphEditor; editor.ts :: GraphEditor; model.ts; commit.ts :: Committer; canvas.ts :: GraphCanvas; views.ts :: NodeView, OutputView; window.ts :: EditorWindow; links.ts :: LinkLayer; interact.ts; ramp.ts; menu.ts :: PickMenu
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+One editor window per workspace (an overlay panel at `--z-popover`, moved by its header, resized from eight edges, its box in `sessionStorage['formshot.graph.window']`). The editor keeps a local graph and sends it whole with `material.set_graph` after each finished gesture, skipping sends that would not change the last accepted graph; value drags run inside `history.begin_group` (at most one send per frame) so a drag is one undo step. Refusals the window can see (type mismatches using the same conversion table as fsh-scene, loops, self links, output to output) are refused before sending with the reason; a graph the engine still refuses stays on screen with the offending link dashed red, both nodes badged and Revert offered. Outside changes (undo, agents, other views) mark the editor stale and it re-reads 120 ms later and patches only nodes whose shape changed. The output node and the view are kept per material for the session only (the graph has no field for them). The output node shows the `material.preview_maps` base colour; per-node swatches are not built. Keys: Tab or Shift+A add, L connect or disconnect, Delete, Mod+D, copy, cut and paste between materials, F frame, arrows move focus, ? help. A node drag writes one style per node and one `d` per touching link per frame (MutationObserver). 189 strings in the `graph` namespace, 14 others left to the namespaces that already translate them. Like the page, it reads materials through the snapshot when `material.get` is missing.
+
+### src/engine/raster/scene-data.ts, materials.ts, renderer.ts, shaders.ts, src/ui/raster-view.ts · preview maps in the raster material mode
+- refers-to: src/engine/raster/scene-data.ts :: MeshData.uv0, MeshData.tangents, FLAG_UV0, FLAG_TANGENTS, SceneMeshes.materials, RasterInstance.tinted; src/engine/raster/materials.ts :: MaterialSource, PREVIEW_SIZES; src/engine/raster/renderer.ts :: setMaterial, hasMaterial, keepMaterials, setEnvironmentTint; src/engine/raster/shaders.ts :: MESH_VS, SURFACE_FS; src/ui/raster-view.ts
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The Material preview mode now samples the engine's baked `material.preview_maps` by mesh uv0, so it agrees with where the tracers put a material's colour, roughness, metalness and normal detail on uv-mapped parts. Meshes upload uv0 at attribute 2 and tangents at 3; maps are mipmapped REPEAT textures with trilinear filtering and up to 4x anisotropy (base colour `SRGB8_ALPHA8`, the others `RGBA8`, units 1 to 4), sampled at `(u, 1 - v)` because the bake's row 0 is v = 1. A new upload replaces the old textures only after all four exist, so an edit never flashes the constant look. Constant materials and parts without uv0 use the answer's `values` (or the part colour when tinted). The normal map is tangent space in T = mesh tangent (Gram-Schmidt) and B = sign * cross(N, T), or the screen-derivative frame without tangents (the CPU's dpdu/dpdv fallback). The four Gaussian light lobes became GGX lights (height-correlated Smith, Schlick Fresnel) with roughness widened by each light's size, `a = sqrt(r^4 + 0.5 w0)`; environment terms are scaled by an environment tint (the summary environment's average relative to 0.55). Solid mode is byte for byte the old path. Preview sizes follow the viewport quality (64, 128, 256). Maps are fetched only for materials visible parts wear, one request per material at a time, freed when unused. `?raster-debug` exposes the view at `window.__formshotRaster`.
+
+### (materials window) · verification
+- refers-to: src/ui/pages/material.ts, src/ui/material/, src/ui/graph/, src/engine/raster/
+- kind: verification
+- logged: v0.6.0 · 2026-12-02
+Material page, headless Chrome with the CPU throttled 4x against a debug engine: swatches; rubber, copper, ceramic, glass, emissive, fabric, gem, wood and metallic paint created; duplicate, rename, delete refused with the reason; the list followed viewport clicks; roughness drags gave history depth 0, 1, 2 and one undo restored the first; plastic to rubber reset and rubber to metal kept; 33 All parameters rows; an uploaded PNG on base colour with box projection, scale and rotation drags one step each, mirror, linear, multiply, a normal map added and a slot cleared; 22 marked nodes unchanged across edits and switches; zero layout shift during drags. Graph editor: a wood-like graph built by pointer and keys compiled with base_color, specular_roughness and normal outputs; refusals shown before and after the engine; undo and redo without rebuilding nodes; copy and paste into a second material; window box restored from sessionStorage; Add image as one undo step through a stand-in upload route. Raster view: maps matched the baked base colour in orientation on a plane; a material edit fetched only that material with no constant-look frame; a transform edit fetched nothing; texture memory dropped on `material.remove` and came back on undo; quality changes refetched at 64, 128 and 256; the WebGPU mirror read flagged mesh blocks. Not run: Tauri, `library.save` from the page, `material.get` (it does not exist), real touch or trackpad, the WebGPU path tracer (SwiftShader timed out compiling). Swatches and maps of procedural materials were grey on that base; image slots show their fallbacks because the preview bake passes `NoTextures`.
+
+## The material library
+
+### src/ui/library.ts, src/ui/library/panel.ts, grid.ts, thumbs.ts · the panel and its virtual grid
+- refers-to: src/ui/library.ts; src/ui/library/panel.ts :: mountLibraryPanel; grid.ts :: VirtualGrid; thumbs.ts :: ThumbLoader; data.ts; state.ts
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+library.ts now hands its host to `mountLibraryPanel` and keeps only the splitter; the static shelves, categories and empty state of 0.4.0 are gone, and the new state file reads the old `formshot.library.shelf` key once. The grid is virtual: a scroll container with `contain: strict` holds a spacer sized by a CSS variable, tiles are absolutely positioned by `translate3d`, the pool is `(visible rows + 1 + 2 overscan rows) * columns` nodes and item i lives in slot `i % pool`, so scrolling and new results rebind the same nodes in place; tile sizes are fixed per step (72, 96, 128 px plus a 22 px name line). Thumbnails are `<img>` without `src` over a placeholder of the same size, requested only when an IntersectionObserver sees the tile (newest first, three at a time, cancelled when the tile leaves, aborted when nobody waits), at `/api/library/thumbnail/<id>?size=128|256&h=<sha256>` so cached pictures are immutable. One `library.list {shelf?, query?}` per shelf or search change; categories and their twelve counts are computed locally from that reply. Shelves: All, Favorites, Recent, In project (the summary's materials), User. State (shelf, category, query, size, scroll, active tile) is in `localStorage['formshot.library.panel']` and scroll and the active tile are restored only after the first real list arrives. The removed 0.4.0 panel body, quoted in full (the `t` import and the splitter code around it stayed):
+
+```ts
+import { el, q, setAttr, setClass } from '../shell/dom';
+import { icon } from '../shell/icons';
+
+const SHELF_KEY = 'formshot.library.shelf';
+const SHELVES: ReadonlyArray<readonly [string, string]> = [
+  ['all', 'All'],
+  ['favorites', 'Favorites'],
+  ['recent', 'Recent'],
+  ['project', 'In project'],
+];
+const CATEGORIES: readonly string[] = ['Metal', 'Plastic', 'Glass', 'Paint', 'Rubber', 'Fabric', 'Wood', 'Stone', 'Ceramic', 'Liquid', 'Gem', 'Emissive'];
+
+function storedShelf(): string {
+  try {
+    const v = localStorage.getItem(SHELF_KEY);
+    return SHELVES.some(([id]) => id === v) ? v as string : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+function saveShelf(id: string): void {
+  try { localStorage.setItem(SHELF_KEY, id); } catch { return; }
+}
+      const shelves = SHELVES.map(([id, label]) => `<button class="fsh-ws-shelf" type="button" role="tab" data-shelf="${id}" aria-selected="false">${t(label)}</button>`).join('');
+      const cats = CATEGORIES.map((c) => `<li><button class="fsh-ws-cat" type="button" data-cat="${c}" aria-pressed="false"><span class="fsh-ws-cat-name">${t(c)}</span><span class="fsh-ws-cat-count fsh-tabular" data-no-i18n>0</span></button></li>`).join('');
+      const root = el(`<div class="fsh-ws-lib">
+<div class="fsh-ws-lib-head"><span class="fsh-ws-lib-title">${icon('library', 14)}<span>${t('Library')}</span></span></div>
+<label class="fsh-ws-lib-search">${icon('search', 14)}<input class="fsh-input" type="search" placeholder="Search materials" aria-label="Search materials" spellcheck="false" autocomplete="off"></label>
+<div class="fsh-ws-lib-shelves" role="tablist" aria-label="Shelves">${shelves}</div>
+<div class="fsh-ws-lib-body">
+  <ul class="fsh-ws-lib-cats" aria-label="Categories">${cats}</ul>
+  <div class="fsh-ws-lib-grid" role="list">
+    <div class="fsh-ws-empty is-center">${icon('material', 28)}<p>${t('Materials arrive in 0.5.0')}</p></div>
+  </div>
+</div>
+<div class="fsh-ws-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the library" tabindex="0"></div>
+</div>`);
+      host.appendChild(root);
+
+      let shelf = storedShelf();
+      let category = '';
+      const paint = (): void => {
+        for (const b of root.querySelectorAll<HTMLElement>('.fsh-ws-shelf')) {
+          const on = b.dataset.shelf === shelf;
+          setAttr(b, 'aria-selected', on ? 'true' : 'false');
+          setAttr(b, 'tabindex', on ? '0' : '-1');
+        }
+        for (const b of root.querySelectorAll<HTMLElement>('.fsh-ws-cat')) setAttr(b, 'aria-pressed', b.dataset.cat === category ? 'true' : 'false');
+      };
+      q(root, '.fsh-ws-lib-shelves').addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('.fsh-ws-shelf');
+        if (!b?.dataset.shelf) return;
+        shelf = b.dataset.shelf;
+        saveShelf(shelf);
+        paint();
+      });
+      q(root, '.fsh-ws-lib-cats').addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('.fsh-ws-cat');
+        if (!b?.dataset.cat) return;
+        category = category === b.dataset.cat ? '' : b.dataset.cat;
+        paint();
+      });
+      const search = q<HTMLInputElement>(root, 'input[type="search"]');
+      search.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && search.value) { search.value = ''; e.stopPropagation(); }
+      });
+      paint();
+```
+
+### src/ui/library/actions.ts, details.ts, drag.ts, drop.ts, save.ts, src/ui/viewport.ts · applying, dragging and saving
+- refers-to: src/ui/library/actions.ts; details.ts :: DetailsPopover; drag.ts :: PresetDrag; drop.ts :: attachPresetDrop, dropTarget; save.ts; src/ui/viewport.ts :: inputs
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Window command ids are `preset.*` (`preset.apply`, `preset.applyGroup`, `preset.applySameMaterial`, `preset.favorite`, `preset.details`, `preset.remove`, `preset.saveSelected`) because Home already registers `library.*` ids for the project library; the tile menu is `context.library.tile`. Double-click or Enter applies to the selection at part scope through `library.apply`; In project tiles are document materials applied with `material.assign`, the scope resolved in the window. Drag uses pointer events, not HTML drag and drop, so modifier keys and the hint update while dragging: after 5 px a glass hint follows the pointer in `#overlay-root` at `--z-drag`, the part under the pointer is picked each frame from the raster id buffer (or `view.pick`, one request in flight), and the parts a drop would change are shown with the raster selection outline (the viewport has no hover highlight); a drop applies at part scope, Alt group, Shift same material, and a drop on empty space toasts. viewport.ts gained two lines: the import of `attachPresetDrop` and one call after `attachInput` in `inputs()`. Save (`preset.saveSelected`, hidden unless the engine has `library.save`) asks for a name and a category. The grid is one tab stop (`role="listbox"`, `aria-activedescendant`), arrows, Page Up and Down, Home and End move, Enter applies, the menu key or Shift+F10 opens the tile menu. 96 strings in the `library` namespace; a string another namespace already translates keeps that translation.
+
+### (library window) · verification
+- refers-to: src/ui/library.ts, src/ui/library/
+- kind: verification
+- logged: v0.6.0 · 2026-12-02
+Headless Chrome with the CPU throttled 4x: 1992 tiles (the 249 presets copied 8 times by a stand-in) scrolled through with 20 tile nodes before, during and after, median frame 16.7 ms; search, category, counts, every shelf, the menu, favourites, details, tile size, keyboard and reload restore all worked; no layout-shift entries. Against lib-engine's real commands and routes with engine-rendered thumbnails (about 12 s each on the loaded machine): ranked search, favourites, the user shelf, details; on the sample scene double-click and Enter applied Gold, polished, one Ctrl+Z restored the old material, a drop applied, Recent listed it; on the product scene a Shift-drop changed Body and Shoulder, an Alt-drop all four parts of the group, one Ctrl+Z undid it. Without library commands the grid says the engine has no `library.list` and the save button is hidden. Not run: Tauri, a real pointer, touch drag (off), `library.thumbnails` batch queueing (unused).
+
+## Labels, window textures and translations
+
+### src/ui/labels/ · the Labels section
+- refers-to: src/ui/labels/index.ts :: mountLabels, LabelsSection; model.ts :: placeFromHit; image.ts; place.ts :: PlaceMode; labels.css; src/ui/pages/material.ts
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+The reserved stub became the Labels section the Material page already mounted (`mountLabels(host, ws)` once into a 120 px reserved host, `show(key)` on material change). It shows the label list (grip, visibility, name, file name, remove) read through `material.labels`, a status line of reserved height and the selected label's fields; the fields block stays laid out (visibility hidden) when nothing is selected and the list reserves three rows, patched with `patchList`. Width and height in mm with a link toggle (proportions from the image size when known), rotation in degrees, depth in mm, opacity, and own roughness and metalness (a checkbox, then the value). Scrubbing sends coalesced `material.label_set` calls that merge, and release or any discrete edit sends `history.barrier`, so a drag is one undo step. Reordering is pointer based (no HTML drag and drop, which the Tauri webview may take for file drops): the row moves by transform, a drop line marks the slot, release sends `material.label_move`. Place on Surface takes the next pointerdown inside `.fsh-ws-vp-frame` through a window capture listener (so selection never sees it; Escape cancels), asks `view.pick` for the node, world point and normal, then `scene.meshes` for that instance's world matrix and material; it refuses a part that does not wear the shown material, and sends one `label_set {origin, normal, up}` in object space (up from world +Y, or world -Z on faces pointing up or down). Add from Image picks an image (the Tauri dialog path, or `POST /api/textures` in a browser) and sends `label_add` with 0.1 m width at the image's proportions; on the desktop the size is unknown until the engine reads it, so a second `label_set` fixes the height (two undo steps there). 40 strings in the `labels` namespace, first English placeholders, translated into the 23 languages by a later pass (tr-7). Verified in headless Chrome against an engine built from the labels branch through a harness copy of the page: empty state, two rows, unchanged section height with 0, 2 and 1 labels, Place on Surface on a cube's front face without changing the selection, a proportional width scrub as one undo step, reorder with the same nodes, hide, own roughness, removal; the shipped page's mount was checked after the merge only by type-checking. Not run: the desktop dialog path.
+
+### src/engine/gpu/textures.ts, texture-worker.ts, wasm.ts, engine.ts · textures for the window's engine
+- refers-to: src/engine/gpu/textures.ts :: TextureFeed, WORKER_IDLE_MS; texture-worker.ts; wasm.ts :: compiled; engine.ts :: TEXTURE_CHECK_MS, rawStatus
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+`TextureFeed` gets embedded bytes from the session (`take_embedded`) and outside files from `GET /api/engine/texture?path=` with `If-None-Match` (a file is fetched once per size and modified time, 304 after), decodes one image at a time in a module worker (`initSync` on the same compiled module the window uses: `wasm.ts` now compiles the `.wasm` itself and passes the module to init, so `compiled()` can hand it over), re-decodes every use of a file only when its ETag changed and otherwise only new uses, forgets validators of paths the document dropped, and stops the worker after 15 s idle (`WORKER_IDLE_MS`); without a worker it decodes in the window with a task yield between images. The engine loads textures after the first mirror sync and before `create_viewport`, and after each mirror change (and every 5 s for outside files, `TEXTURE_CHECK_MS`) before `set_scene`, so the viewport keeps refining the old picture and restarts once. A failed texture samples its fallback and becomes a note in the device menu ("Texture {name} could not be used ({reason}); its material shows the fallback" or the count form) and one console warning; the report survives a fallback to streamed frames. These two strings were in no i18n table at first; they are now in the `gpuview` namespace in every language (tr-7). Run with a stubbed viewport (SwiftShader cannot compile the kernel): textures ready before the viewport was created, all decoded in the worker; a 2048 px, 11.4 MB PNG gave exactly one `set_scene` 913 ms later with 55 frames drawn meanwhile and a largest gap of 45 ms; held texels went 12.9 MB, 35.0 MB, back to 12.9 MB when the image was dropped; a file rewritten on disk re-decoded once, unchanged files got 304. No textured picture was drawn by the real GPU viewport.
+
+### src/i18n/modules/{import,handoff,cad,material,graph,library}/ · translations
+- refers-to: src/i18n/modules/*/<code>.json
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Six translators filled the six namespaces in 23 languages (de, fr, it, es; nl, sv, da, nb; fi, pl, cs, hu; ru, uk, tr, pt-BR; ja, ko, zh-CN, zh-TW; th, vi, id): 674 strings per language (import 88, handoff 60, cad 89, material 152, graph 189, library 96). Each kept its values in tables outside the repository and wrote the files with a script that asserted every key, the key order, identical `{placeholder}` sets and no en or em dash; registers follow the existing tables (de du, fr vous, it tu, es tu, pt-BR você). es-MX and fr-CA stay `{}`. `./formshot i18n check` passes, though it reports only the shell tables, so the module checks are the scripts' assertions. The interface lookup is one table across modules, so a key shared by two namespaces gets one translation: the graph help's Space key and the material page's object or world Space collided, and the graph help now asks for "Space bar" (lead commit ad44afb). The `labels` namespace (40 strings) and the two texture notes of the GPU viewport (now in `gpuview`) were translated afterwards into the same 23 languages by one more pass (tr-7), with terms taken from each language's material, graph and workspace tables; es-MX and fr-CA stay `{}`.
+
+## The polish pass
+
+### src/ui/material/store.ts, src/ui/graph/source.ts, src/ui/cad/parts.ts · engine reads instead of the project snapshot
+- refers-to: src/ui/material/store.ts :: MaterialStore; src/ui/graph/source.ts :: GraphSource; src/ui/cad/parts.ts :: cadIndex
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+This supersedes the snapshot reading described in the Materials and CAD entries above. The Material page and the graph editor read a material only through `material.get` (its `textures` give the document's texture references), and the page loads `material.types` when its store is built; the CAD module builds its index from `cad.parts`. None of them reads `GET /api/engine/snapshot` any more (checked in headless Chrome: zero snapshot reads while the page, the node editor and the re-tessellate dialog worked). The two stored-ZIP readers they used were deleted. Removed `frontend/src/ui/material/zip.ts`, quoted in full:
+
+```ts
+const EOCD = 0x06054b50;
+const CENTRAL = 0x02014b50;
+const LOCAL = 0x04034b50;
+
+export interface StoredMember { name: string; bytes: Uint8Array }
+
+export function readStoredZip(buf: ArrayBuffer, want: (name: string) => boolean): StoredMember[] {
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+  const names = new TextDecoder();
+  let end = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 22 - 65535); i--) {
+    if (view.getUint32(i, true) === EOCD) { end = i; break; }
+  }
+  if (end < 0) throw new Error('The project snapshot is not a ZIP archive');
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  const out: StoredMember[] = [];
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(at, true) !== CENTRAL) throw new Error('The project snapshot has a damaged directory');
+    const method = view.getUint16(at + 10, true);
+    const size = view.getUint32(at + 20, true);
+    const nameLen = view.getUint16(at + 28, true);
+    const extraLen = view.getUint16(at + 30, true);
+    const commentLen = view.getUint16(at + 32, true);
+    const local = view.getUint32(at + 42, true);
+    const name = names.decode(bytes.subarray(at + 46, at + 46 + nameLen));
+    at += 46 + nameLen + extraLen + commentLen;
+    if (method !== 0 || !want(name)) continue;
+    if (view.getUint32(local, true) !== LOCAL) continue;
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    out.push({ name, bytes: bytes.subarray(start, start + size) });
+  }
+  return out;
+}
+```
+
+Removed `frontend/src/ui/graph/zip.ts`, quoted in full:
+
+```ts
+const EOCD = 0x06054b50;
+const CENTRAL = 0x02014b50;
+const LOCAL = 0x04034b50;
+
+export function zipMembers(bytes: Uint8Array, want: (name: string) => boolean): Map<string, Uint8Array> {
+  const out = new Map<string, Uint8Array>();
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = -1;
+  for (let i = bytes.byteLength - 22; i >= Math.max(0, bytes.byteLength - 22 - 65535); i--) {
+    if (dv.getUint32(i, true) === EOCD) { end = i; break; }
+  }
+  if (end < 0) throw new Error('not a project file');
+  const total = dv.getUint16(end + 10, true);
+  let at = dv.getUint32(end + 16, true);
+  const decoder = new TextDecoder();
+  for (let i = 0; i < total; i++) {
+    if (at + 46 > bytes.byteLength || dv.getUint32(at, true) !== CENTRAL) throw new Error('damaged project file');
+    const method = dv.getUint16(at + 10, true);
+    const size = dv.getUint32(at + 20, true);
+    const nlen = dv.getUint16(at + 28, true);
+    const elen = dv.getUint16(at + 30, true);
+    const clen = dv.getUint16(at + 32, true);
+    const local = dv.getUint32(at + 42, true);
+    const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nlen));
+    at += 46 + nlen + elen + clen;
+    if (method !== 0 || !want(name)) continue;
+    if (dv.getUint32(local, true) !== LOCAL) continue;
+    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    out.set(name, bytes.subarray(start, start + size));
+  }
+  return out;
+}
+
+export function memberJson(members: Map<string, Uint8Array>, name: string): unknown {
+  const b = members.get(name);
+  if (!b) return null;
+  try { return JSON.parse(new TextDecoder().decode(b)) as unknown; } catch { return null; }
+}
+```
+
+### src/shell/commands.ts, src/ui/graph/editor.ts, commit.ts · history refreshes and merged value drags
+- refers-to: src/shell/commands.ts (client.onDispatch hook); src/ui/graph/editor.ts :: changed; src/ui/graph/commit.ts :: Committer
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+Commands that answer `change: none` (undo or redo of an edit to an unused material, `material.create`, `set_graph` on an unused material, `history.end_group`) did not refresh the summary, so Undo and Redo went stale. One hook in the workspace commands now schedules a summary refresh after any mutating dispatch that answers change none, from every module, and the material store's and graph editor's own workarounds were removed. The graph editor's value drags now send `material.set_graph {merge: true}` at most once per frame and end with `history.barrier`, instead of a history group, so another view dispatching during a drag no longer joins the group (Add image still uses a group, being two different commands); a 13-call scrub was one undo step. Its quiet list gained `material.get` and `material.labels`, and `changed(live)` lost its label argument; the strings "Change a node value" and "Change a node setting" are no longer used but stay in the graph tables. Outside edits (agents, MCP) now arrive as change events from the service, so the window follows them (checked: an `/api/agent` create and an MCP rename appeared in the open material list).

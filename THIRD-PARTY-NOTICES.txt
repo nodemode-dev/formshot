@@ -37,6 +37,22 @@ packages carry no licence file (among them objc2-metal, profiling and spirv),
 which need texts in setup/licence_texts before the generated file can replace
 this one.
 
+The import work added three direct dependencies to fsh-io, listed in the crate
+sections below: roxmltree (MIT OR Apache-2.0), bevy_mikktspace (Zlib AND (MIT
+OR Apache-2.0)) and, in native builds only, ufbx (MIT OR Unlicense), which
+compiles the ufbx C library into the engine. ufbx's crate package carries no
+licence file, and bevy_mikktspace's carries no Zlib text; both need texts in
+setup/licence_texts. Building ufbx pulls in cc, find-msvc-tools and shlex (all
+MIT OR Apache-2.0), which run at build time only and are named in NOTICE.md.
+The texture work added zune-jpeg (with zune-core; both MIT OR Apache-2.0 OR
+Zlib, each with all three licence files) to fsh-io for JPEG textures; it is
+compiled into the native engine and the WebAssembly engine.
+The FormCAD kernel worker that opens STEP and IGES files is not shipped: it is
+downloaded into the user cache on request and run as a separate program.
+NOTICE.md also lists the data sources of the material library
+(assets/library): the refractiveindex.info database (CC0 1.0) and the papers
+each preset cites.
+
 Build tools that do not ship (vite, rolldown, lightningcss, postcss,
 typescript, @tauri-apps/cli, maturin, pyinstaller apart from its bootloader)
 are named in NOTICE.md.
@@ -192,6 +208,12 @@ Source: https://www.npmjs.com/package/@xterm/xterm
 Note: Licence as declared by the package: read from its package.json in frontend/node_modules on 2026-12-02. The full licence text is added by ./formshot notices.
 
 ==============================================================================
+crate: bevy_mikktspace 1.0.0
+Licence: Zlib AND (MIT OR Apache-2.0)
+Source: https://crates.io/crates/bevy_mikktspace/1.0.0
+Note: Direct dependency of fsh-io (MikkTSpace tangents for imported meshes). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The package carries LICENSE-MIT and LICENSE-APACHE but no Zlib text; its README names the Zlib licence of the original MikkTSpace code, whose text ./formshot notices must take from setup/licence_texts. The full licence texts are added by ./formshot notices.
+
+==============================================================================
 crate: bytemuck 1.25.2
 Licence: Zlib OR Apache-2.0 OR MIT
 Source: https://crates.io/crates/bytemuck/1.25.2
@@ -282,6 +304,12 @@ Source: https://crates.io/crates/rayon-core/1.13.0
 Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
 
 ==============================================================================
+crate: roxmltree 0.21.2
+Licence: MIT OR Apache-2.0
+Source: https://crates.io/crates/roxmltree/0.21.2
+Note: Direct dependency of fsh-io (the XML inside 3MF files). Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
 crate: serde 1.0.229
 Licence: MIT OR Apache-2.0
 Source: https://crates.io/crates/serde/1.0.229
@@ -310,6 +338,12 @@ crate: syn 3.0.10
 Licence: MIT OR Apache-2.0
 Source: https://crates.io/crates/syn/3.0.10
 Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: ufbx 0.11.5
+Licence: MIT OR Unlicense
+Source: https://crates.io/crates/ufbx/0.11.5
+Note: Direct dependency of fsh-io in native builds only (FBX files); it compiles the ufbx C library into the engine. Licence as declared by the package's Cargo.toml in the local cargo registry on 2026-12-02. The package carries no licence file; the upstream repository's LICENSE (https://github.com/ufbx/ufbx) gives MIT or public domain, and FormShot uses it under MIT, whose text ./formshot notices must take from setup/licence_texts.
 
 ==============================================================================
 crate: unicode-ident 1.0.27
@@ -382,6 +416,18 @@ crate: zmij 1.0.23
 Licence: MIT
 Source: https://crates.io/crates/zmij/1.0.23
 Note: Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: zune-core 0.5.4
+Licence: MIT OR Apache-2.0 OR Zlib
+Source: https://crates.io/crates/zune-core/0.5.4
+Note: Pulled in by zune-jpeg. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02; the package carries LICENSE-MIT, LICENSE-APACHE and LICENSE-ZLIB. The full licence text is added by ./formshot notices.
+
+==============================================================================
+crate: zune-jpeg 0.5.15
+Licence: MIT OR Apache-2.0 OR Zlib
+Source: https://crates.io/crates/zune-jpeg/0.5.15
+Note: Direct dependency of fsh-io (JPEG textures), also in the WebAssembly engine. Licence as declared by the package: read from its Cargo.toml in the local cargo registry on 2026-12-02; the package carries LICENSE-MIT, LICENSE-APACHE and LICENSE-ZLIB. The full licence text is added by ./formshot notices.
 
 ==============================================================================
 Shared licence texts

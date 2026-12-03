@@ -1,6 +1,6 @@
 [package]
 name = "fsh-io"
-version = "0.4.0"
+version = "0.6.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
@@ -9,3 +9,9 @@ publish = false
 fsh-core = { path = "../fsh-core" }
 fsh-scene = { path = "../fsh-scene" }
 serde_json = "1"
+roxmltree = "0.21"
+bevy_mikktspace = "1"
+zune-jpeg = "0.5"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ufbx = "0.11"

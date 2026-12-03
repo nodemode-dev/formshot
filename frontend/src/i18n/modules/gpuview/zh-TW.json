@@ -1,5 +1,6 @@
 {
   "Streamed frames (WebGPU off)": "串流畫面（WebGPU 已關閉）",
+  "Texture {name} could not be used ({reason}); its material shows the fallback": "紋理 {name} 無法使用（{reason}）；其材質顯示備用效果",
   "The GPU engine refuses this work: {reason}": "GPU 引擎拒絕此工作：{reason}",
   "The GPU path tracer could not start: {reason}": "GPU 路徑追蹤器無法啟動：{reason}",
   "The GPU path tracer did not start within {seconds} s; the window shows streamed frames": "GPU 路徑追蹤器未能在 {seconds} 秒內啟動；視窗顯示串流畫面",
@@ -15,5 +16,6 @@
   "WebGPU found no usable adapter": "WebGPU 找不到可用的介面卡",
   "WebGPU in the window": "視窗內的 WebGPU",
   "WebGPU in the window is not available": "視窗內的 WebGPU 無法使用",
-  "WebGPU in the window is turned off": "視窗內的 WebGPU 已關閉"
+  "WebGPU in the window is turned off": "視窗內的 WebGPU 已關閉",
+  "{count} textures could not be used; their materials show the fallback": "有 {count} 個紋理無法使用；它們的材質顯示備用效果"
 }

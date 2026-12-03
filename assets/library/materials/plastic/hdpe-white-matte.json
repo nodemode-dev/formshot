@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/hdpe-white-matte",
+  "name": "HDPE, white matte",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.8915, 0.8881, 0.8595],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.55,
+    "specular_ior": 1.54,
+    "transmission_weight": 0.0,
+    "coat_weight": 0.0
+  },
+  "tags": ["polymer", "matte", "white", "opaque", "packaging"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Opaque pigmented plastic. base_color authored as sRGB #f3f2ee. Roughness 0.55 authored: fine spark-eroded mould texture, broad highlight. specular_ior 1.54: authored typical value for high-density polyethylene, whose crystalline fraction raises n from the amorphous 1.49 to about 1.54.",
+    "authored": ["base_color", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

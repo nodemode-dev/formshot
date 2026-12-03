@@ -3,9 +3,9 @@
 use crate::error::{FormatError, Result};
 use crate::journal::{apply_entries, entry_line, header_line, replay_editor, Journal, JournalEntry, JournalHeader};
 use crate::json::to_canonical;
-use crate::project::{atomic_write, decode, encode, fingerprint, Project, SaveOptions};
+use crate::project::{atomic_write, check_source_member, decode, encode, fingerprint, Project, SaveOptions, SOURCES_PREFIX};
 use fsh_scene::{Document, Editor, Outcome};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Write;
@@ -65,6 +65,7 @@ pub struct Session {
     large_line_bytes: usize,
     shadow: Shadow,
     textures: BTreeMap<String, Vec<u8>>,
+    sources: BTreeSet<String>,
 }
 
 /// A snapshot prepared on the editing thread and written by `run` on any thread.
@@ -129,9 +130,29 @@ impl Session {
             large_line_bytes: DEFAULT_LARGE_LINE_BYTES,
             shadow: Shadow::default(),
             textures: base.textures.clone(),
+            sources: BTreeSet::new(),
         };
         s.write_origin(&base.document, 0)?;
+        s.keep_sources(&base.preserved.sources)?;
         Ok(s)
+    }
+
+    /// Copies kept CAD sources (`sources/<hash>.<ext>` members) into the session folder once each, so recovery
+    /// gives them back; call after keeping a source. Names and contents are checked like a project's members.
+    pub fn keep_sources(&mut self, sources: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+        for (name, bytes) in sources {
+            if self.sources.contains(name) {
+                continue;
+            }
+            check_source_member(name, bytes).map_err(|r| FormatError::member(name, r))?;
+            let path = self.dir.join(name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| FormatError::io(parent, e))?;
+            }
+            atomic_write(&path, bytes)?;
+            self.sources.insert(name.clone());
+        }
+        Ok(())
     }
 
     /// Replaces the embedded textures that later origins and snapshots carry (call after embedding a texture).
@@ -361,6 +382,8 @@ pub struct Recovered {
     pub notes: Vec<String>,
     /// Embedded textures found in the session's origin and snapshot files.
     pub textures: BTreeMap<String, Vec<u8>>,
+    /// Kept CAD sources (`sources/<hash>.<ext>` members) the session copied, ready for `Preserved::sources`.
+    pub sources: BTreeMap<String, Vec<u8>>,
 }
 
 /// A crashed session found by `recover`; holds its lock until dropped, recovered from or discarded.
@@ -425,7 +448,19 @@ impl RecoverableSession {
                 textures.extend(p.textures);
             }
         }
-        Ok(Recovered { editor, strategy, notes, textures })
+        let mut sources = BTreeMap::new();
+        if let Ok(rd) = std::fs::read_dir(self.dir.join(SOURCES_PREFIX.trim_end_matches('/'))) {
+            for ent in rd.flatten() {
+                let name = format!("{SOURCES_PREFIX}{}", ent.file_name().to_string_lossy());
+                match std::fs::read(ent.path()).map_err(|e| e.to_string()).and_then(|b| check_source_member(&name, &b).map(|_| b)) {
+                    Ok(bytes) => {
+                        sources.insert(name, bytes);
+                    }
+                    Err(e) => notes.push(format!("the kept source {name} was left out: {e}")),
+                }
+            }
+        }
+        Ok(Recovered { editor, strategy, notes, textures, sources })
     }
 
     fn rebuild(&self, notes: &mut Vec<String>) -> Result<(Editor, RecoveryStrategy)> {

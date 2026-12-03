@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use fsh_core::{Rgb, Vec3};
-use fsh_materials::SurfaceInputs;
+use fsh_materials::{SurfaceInputs, TextureSet};
 use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, RenderCamera, RenderSnapshot};
 use rayon::prelude::*;
 
@@ -118,6 +118,7 @@ pub struct Renderer {
     lights: LightSet,
     env: EnvMap,
     env_image: Option<EnvImage>,
+    textures: TextureSet,
     sun: Option<Lamp>,
     camera: CameraModel,
     style: ImageStyle,
@@ -242,6 +243,7 @@ impl Renderer {
             lights,
             env,
             env_image: None,
+            textures: TextureSet::default(),
             sun,
             settings,
             adaptive: AdaptiveSettings::default(),
@@ -287,6 +289,19 @@ impl Renderer {
         self.env = env;
         self.sun = sun;
         self.reset();
+    }
+
+    /// Supplies the pixels of the snapshot's textures (`RenderSnapshot::textures` order; `None` or a missing image
+    /// samples the program's fallback); resets accumulation.
+    pub fn set_textures(&mut self, textures: Option<TextureSet>) {
+        self.textures = textures.unwrap_or_default();
+        self.rebuild_lights();
+        self.reset();
+    }
+
+    /// The texture pixels in use.
+    pub fn textures(&self) -> &TextureSet {
+        &self.textures
     }
 
     fn rebuild_lights(&mut self) {
@@ -518,6 +533,7 @@ impl Renderer {
         env: &'a EnvMap,
         camera: &'a CameraModel,
         settings: &'a IntegratorSettings,
+        textures: &'a TextureSet,
     ) -> Ctx<'a> {
         let g = &snapshot.ground;
         let ground = g.shadow_catcher.then(|| GroundCtx {
@@ -541,6 +557,7 @@ impl Renderer {
             ground,
             background: snapshot.environment.background,
             background_colour: snapshot.environment.background_colour,
+            textures,
         }
     }
 
@@ -549,7 +566,7 @@ impl Renderer {
         let start = (self.clock)();
         let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures);
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums]| -> (u64, u32) {
             if cancel.load(Ordering::Relaxed) {

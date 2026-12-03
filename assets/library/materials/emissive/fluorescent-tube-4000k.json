@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "emissive/fluorescent-tube-4000k",
+  "name": "Fluorescent tube, 4000 K",
+  "category": "Emissive",
+  "type": "emissive",
+  "params": {
+    "base_color": [0.0, 0.0, 0.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "emission_luminance": 12000.0,
+    "emission_color": [1.0966, 0.9883, 0.6569]
+  },
+  "tags": ["light-source", "emissive", "white", "lighting"],
+  "source": {
+    "kind": "published",
+    "reference": "Orders of magnitude (luminance), Wikipedia, luminance table and its cited sources",
+    "urls": ["https://en.wikipedia.org/wiki/Orders_of_magnitude_(illuminance)#Luminance"],
+    "notes": "Luminance 12000 nits, a fluorescent lamp. emission_color is a 4000 K blackbody normalised to luminance 1; the colour temperature is authored (neutral white tube). Roughness authored.",
+    "authored": ["emission_color", "specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

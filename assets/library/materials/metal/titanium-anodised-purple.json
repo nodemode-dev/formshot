@@ -1,0 +1,26 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/titanium-anodised-purple",
+  "name": "Titanium, anodised purple",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.6017, 0.5816, 0.5481],
+    "base_metalness": 1.0,
+    "specular_color": [0.7783, 0.7893, 0.8161],
+    "specular_roughness": 0.12,
+    "thin_film_weight": 1.0,
+    "thin_film_thickness": 0.04,
+    "thin_film_ior": 2.449
+  },
+  "tags": ["anodised", "purple", "thin-film", "polished", "jewellery"],
+  "source": {
+    "kind": "measured",
+    "reference": "P. B. Johnson and R. W. Christy. Optical constants of transition metals: Ti, V, Cr, Mn, Fe, Co, Ni, and Pd. Phys. Rev. B 9, 5056-5070 (1974); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024); A. Jolivet et al. Structural, optical, and electrical properties of TiO2 thin films deposited by ALD. Appl. Surf. Sci. 608, 155214 (2023)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Ti/nk/Johnson.yml", "https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/TiO2/nk/Jolivet-amorphous.yml"],
+    "notes": "Titanium coloured by an anodic oxide film: interference colour, no dye. The film thickness 0.04 um was chosen by computing the reflectance of an amorphous TiO2 film (n 2.449 at 550 nm) on measured titanium with the Airy formula for thicknesses 0 to 0.155 um and picking the one whose colour reads as purple. Needs the thin-film lobe; without it the preset renders as plain titanium. Roughness authored.",
+    "authored": ["specular_roughness", "thin_film_thickness"]
+  },
+  "licence": "Apache-2.0"
+}

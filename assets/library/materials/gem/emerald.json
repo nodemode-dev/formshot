@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/emerald",
+  "name": "Emerald",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.58,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 70.9,
+    "transmission_color": [0.123, 0.2985, 0.1246],
+    "transmission_depth": 0.005
+  },
+  "tags": ["crystal", "transparent", "dispersion", "green", "tinted", "jewellery"],
+  "source": {
+    "kind": "published",
+    "reference": "GIA Gem Encyclopedia, Emerald: refractive index 1.577 to 1.583; LibreTexts Geosciences, Gemology, Emerald: dispersion 0.014",
+    "urls": ["https://www.gia.edu/emerald/gem-overview", "https://geo.libretexts.org/Bookshelves/Geology/Gemology/16%3A_Gemstones/16.04%3A_Beryl/16.4.03%3A_Emerald"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.58: the mid value of 1.577 to 1.583 (GIA); dispersion 0.014 from LibreTexts Gemology. The Abbe number 70.9 is converted from the published B-G dispersion 0.014 (nG - nB) with nF - nC = 0.5845 (nG - nB), Cauchy's two-term relation. transmission_color authored as sRGB #1f9a5a, the green of chromium and vanadium in beryl, through 0.005 m.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

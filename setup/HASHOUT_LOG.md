@@ -1,13 +1,14 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.4.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.6.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
 ```text
 formshot, formshot.bat          launcher: boot, install, install-desktop, backend, frontend, engine build|check|wasm,
                                 render, cli, build, serve, freeze, desktop dev|build, app, mcp, i18n, agents, notices,
-                                doctor, clean, help (unknown command exits 2 with usage)
+                                doctor, clean, help (unknown command exits 2 with usage), cad fetch|status
+setup/cad_worker                fetch or show FormCAD's kernel worker: runs backend/app/routers/cad.py's CLI with the venv
 formshot_oc_install, .bat       one-step install, the same as ./formshot install
 build_app, build_app.bat        start-to-finish desktop build with build_app.log
 setup/lib.sh                    shared helpers: os, python 3.12+, venv, target triple, rust env scrub, pinned toolchain,
@@ -59,6 +60,12 @@ Boot scripts use `backend/boot_backend` and `frontend/boot_frontend` when presen
 - kind: decision
 - logged: v0.2.0 · 2026-12-02
 No `test`, `bench` or `script` command (no tests by rule; no bench binary; Python scripting is planned for 0.13.0 to 0.14.0). No formfabric `version.py`, no `setup/licence_texts` yet (family data; populate when the Tauri crates need vendored texts), and no worker-fetch command (no family launcher has one; the app fetches workers).
+
+### formshot, formshot.bat, setup/cad_worker · the cad command
+- refers-to: formshot :: cad; formshot.bat :: :cad; setup/cad_worker; backend/app/routers/cad.py :: main
+- kind: decision
+- logged: v0.6.0 · 2026-12-02
+This supersedes the "no worker-fetch command" line above for one worker: STEP and IGES need FormCAD's kernel worker, the engine never downloads, and a developer without the window needs a way to fetch it. `./formshot cad fetch|status` runs `setup/cad_worker`, which runs `python -m app.routers.cad` from `backend/` with the backend venv, or with a system Python 3.12+ that has FastAPI (else it says to run `./formshot install`). It is the same code as the service's fetch route, prints progress, and exits 1 with the reason on refusal (no worker published for this triple, a hash that does not match the pinned record). `formshot.bat` gained the `cad` dispatch, a `:cad` label running the same module with the venv Python (CRLF kept), and its usage line; `formshot help` prints the cad line. Run: `./formshot cad fetch` installed occt-8.0.1 for x86_64 Linux (7061 files, 1002 MB unpacked) into a scratch cache; riscv64 exited 1; `./formshot help` showed the line. Not run: formshot.bat, macOS and Windows; there is no `setup/cad_worker.bat` (the .bat launcher calls the module directly).
 
 ## Engine scripts
 
@@ -112,7 +119,7 @@ Extract writes `frontend/src/i18n/strings.json`; check reads `locales/<code>.jso
 - refers-to: VERSION; rust-toolchain.toml; .editorconfig; .gitattributes; .gitignore; .mcp.json
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
-`VERSION` 0.4.0. rust-toolchain.toml pins 1.99.1 with clippy, rustfmt, wasm32-unknown-unknown, profile minimal. The family's .editorconfig (plus 4-space .rs), .gitattributes and .gitignore (plus frontend/src/engine/pkg/). `.mcp.json` names the project server `formshot` as `${CLAUDE_PROJECT_DIR:-.}/formshot mcp`.
+`VERSION` 0.6.0. rust-toolchain.toml pins 1.99.1 with clippy, rustfmt, wasm32-unknown-unknown, profile minimal. The family's .editorconfig (plus 4-space .rs), .gitattributes and .gitignore (plus frontend/src/engine/pkg/). `.mcp.json` names the project server `formshot` as `${CLAUDE_PROJECT_DIR:-.}/formshot mcp`.
 
 ### .github/workflows/ci.yml · checks without tests
 - refers-to: .github/workflows/ci.yml :: frontend, engine, backend, desktop-shell, scripts

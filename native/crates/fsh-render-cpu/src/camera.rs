@@ -98,6 +98,16 @@ impl CameraModel {
         }
     }
 
+    /// Ray cone of one film pixel (Akenine-Moller et al., Ray Tracing Gems ch. 20): (width at the ray origin, spread
+    /// angle). Perspective: width 0, spread `atan(2 tan_y / film height)`; orthographic: width `2 half_h / film
+    /// height`, spread 0. The lens is ignored.
+    pub(crate) fn pixel_cone(&self) -> (f32, f32) {
+        match self.cam.projection {
+            Projection::Orthographic => (2.0 * self.half_h / self.height, 0.0),
+            Projection::Perspective => (0.0, (2.0 * self.tan_y / self.height).atan()),
+        }
+    }
+
     /// Ray through film position (`fx`, `fy`) in pixels from the top-left corner, with a lens sample.
     pub(crate) fn ray(&self, fx: f32, fy: f32, lens: Vec2) -> Ray {
         let sx = 2.0 * fx / self.width - 1.0;

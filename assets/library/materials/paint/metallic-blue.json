@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "paint/metallic-blue",
+  "name": "Metallic paint, blue",
+  "category": "Paint",
+  "type": "paint_metallic",
+  "params": {
+    "base_color": [0.0325, 0.0449, 0.1745],
+    "base_metalness": 0.7,
+    "specular_roughness": 0.35,
+    "specular_ior": 1.5,
+    "coat_weight": 1.0,
+    "coat_roughness": 0.02,
+    "coat_ior": 1.5,
+    "coat_color": [1.0, 1.0, 1.0]
+  },
+  "tags": ["paint", "coat", "blue", "gloss", "automotive", "needs-graph"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Metallic automotive paint: aluminium flakes in a tinted basecoat under a clear coat. base_color authored as sRGB #1e3c7a; base_metalness 0.7 authored to mix flake reflection with pigment; flake spread as specular roughness 0.35; clear coat roughness 0.02; coat_ior 1.5 authored, typical of acrylic and polyurethane clear binders (cured acrylic is about 1.49). The sparkle needs the type's flakes graph.",
+    "authored": ["base_color", "base_metalness", "specular_roughness", "specular_ior", "coat_roughness", "coat_ior", "coat_color"]
+  },
+  "licence": "Apache-2.0"
+}

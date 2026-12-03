@@ -16,6 +16,11 @@ export interface WasmSession {
   mirror_mesh(key: string, revision: number, positions: Float32Array, normals: Float32Array, indices: Uint32Array): void;
   mirror_apply(listingJson: string, summaryJson: string): string;
   scene(): WasmScene;
+  textures(): string;
+  take_embedded(path: string): Uint8Array;
+  put_texture(path: string, colourSpace: string, mipmaps: boolean, packed: Uint8Array): void;
+  fail_texture(path: string, colourSpace: string, mipmaps: boolean, reason: string): void;
+  decode_texture(path: string, colourSpace: string, mipmaps: boolean, bytes: Uint8Array): string | undefined;
   free(): void;
 }
 
@@ -41,13 +46,28 @@ export interface WasmEngine {
   Session: new () => WasmSession;
   create_viewport(canvas: HTMLCanvasElement, scene: WasmScene, maxSide: number): Promise<WasmViewport>;
   scene_refusals(scene: WasmScene): string;
+  decode_texture(bytes: Uint8Array, path: string, colourSpace: string, mipmaps: boolean): Uint8Array;
+  compiled(): WebAssembly.Module | null;
 }
 
-interface WasmModule extends WasmEngine {
+interface WasmModule extends Omit<WasmEngine, 'compiled'> {
   default: (input?: unknown) => Promise<unknown>;
 }
 
 const found = import.meta.glob<WasmModule>('../pkg/fsh_wasm.js');
+const binary = import.meta.glob<string>('../pkg/fsh_wasm_bg.wasm', { query: '?url', import: 'default' });
+
+async function compile(): Promise<WebAssembly.Module | null> {
+  const url = Object.values(binary)[0];
+  if (!url) return null;
+  try {
+    const res = await fetch(await url());
+    if (!res.ok) return null;
+    return await WebAssembly.compile(await res.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
 let loading: Promise<WasmEngine> | null = null;
 
 export function packagePresent(): boolean {
@@ -59,8 +79,10 @@ export function loadEngine(): Promise<WasmEngine> {
   const load = Object.values(found)[0];
   if (!load) return Promise.reject(new Error(t('The browser engine package is not built (run ./formshot engine wasm)')));
   loading = load().then(async (mod) => {
-    await mod.default();
-    return mod;
+    const module = await compile();
+    await mod.default(module ? { module_or_path: module } : undefined);
+    const engine: WasmEngine = { ...mod, compiled: () => module };
+    return engine;
   });
   loading.catch(() => { loading = null; });
   return loading;

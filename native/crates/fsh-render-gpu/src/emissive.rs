@@ -27,16 +27,16 @@ pub struct EmissiveTable {
     pub importance: f32,
 }
 
-/// Sanitized surface inputs of one snapshot instance, as the CPU engine derives them.
+/// Sanitized surface inputs of one snapshot instance: its material program's constant block with the part tint, as
+/// the CPU engine derives them (a program's per-hit values are not seen by the emissive light table).
 pub fn instance_inputs(snap: &RenderSnapshot, idx: usize) -> SurfaceInputs {
     let Some(inst) = snap.instances.get(idx) else { return SurfaceInputs::default().sanitized() };
-    let params = snap
-        .materials
-        .get(inst.material.index())
-        .or_else(|| snap.materials.get(snap.default_material.index()))
-        .map(|m| m.params)
-        .unwrap_or_default();
-    surface_inputs(&params, inst.tint)
+    let material = snap.materials.get(inst.material.index()).or_else(|| snap.materials.get(snap.default_material.index()));
+    let Some(m) = material else { return surface_inputs(&fsh_scene::SurfaceParams::default(), inst.tint) };
+    match inst.tint {
+        Some(t) => SurfaceInputs { base_color: t, ..m.program.base }.sanitized(),
+        None => m.program.base,
+    }
 }
 
 impl EmissiveTable {

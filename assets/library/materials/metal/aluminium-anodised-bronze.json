@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/aluminium-anodised-bronze",
+  "name": "Aluminium, anodised bronze",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.9104, 0.9156, 0.9215],
+    "base_metalness": 1.0,
+    "specular_color": [0.9009, 0.9166, 0.9429],
+    "specular_roughness": 0.3,
+    "coat_weight": 1.0,
+    "coat_color": [0.156, 0.1079, 0.052],
+    "coat_roughness": 0.15,
+    "coat_ior": 1.65
+  },
+  "tags": ["anodised", "brown", "satin", "coat", "electronics"],
+  "source": {
+    "kind": "measured",
+    "reference": "K. M. McPeak, S. V. Jayanti, S. J. P. Kress, S. Meyer, S. Iotti, A. Rossinelli, D. J. Norris. Plasmonic films can easily be better: Rules and recipes. ACS Photonics 2, 326-333 (2015); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Al/nk/McPeak.yml"],
+    "notes": "Aluminium under a dyed anodic oxide layer. The metal is measured (see the polished aluminium preset). The oxide is modelled as a coat: coat_color authored as sRGB #7a5a3a, the dye's look over bright aluminium; coat_ior 1.65 authored, in the range of amorphous anodic alumina, below crystalline sapphire's ordinary index of 1.7682; roughness 0.3 for the etched metal and 0.15 for the sealed oxide, a typical bead-blasted and anodised product finish.",
+    "authored": ["specular_roughness", "coat_color", "coat_roughness", "coat_ior"]
+  },
+  "licence": "Apache-2.0"
+}

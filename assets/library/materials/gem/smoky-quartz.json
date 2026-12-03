@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/smoky-quartz",
+  "name": "Quartz, smoky",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.5443,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 69.7,
+    "transmission_color": [0.1664, 0.1315, 0.0878],
+    "transmission_depth": 0.005
+  },
+  "tags": ["crystal", "transparent", "dispersion", "brown", "tinted", "mineral"],
+  "source": {
+    "kind": "measured",
+    "reference": "G. Ghosh. Dispersion-equation coefficients for the refractive index and birefringence of calcite and quartz crystals. Opt. Commun. 163, 95-102 (1999); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/SiO2/nk/Ghosh-o.yml"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.5443 is the measured n at 587.6 nm and the Abbe number 69.7 is (nd - 1)/(nF - nC) from the same data (ordinary ray; the small birefringence is not modelled). transmission_color authored as sRGB #7a6450, the grey-brown of irradiated aluminium centres in quartz, reached through 0.005 m, a typical stone's depth.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

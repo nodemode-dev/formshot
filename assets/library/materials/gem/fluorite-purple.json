@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/fluorite-purple",
+  "name": "Fluorite, purple",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.4338,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 95.0,
+    "transmission_color": [0.2893, 0.2026, 0.5296],
+    "transmission_depth": 0.005
+  },
+  "tags": ["crystal", "transparent", "dispersion", "purple", "tinted", "mineral"],
+  "source": {
+    "kind": "measured",
+    "reference": "I. H. Malitson. A redetermination of some optical properties of calcium fluoride. Appl. Opt. 2, 1103-1107 (1963); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/CaF2/nk/Malitson.yml"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.4338 is the measured n at 587.6 nm and the Abbe number 95.0 is (nd - 1)/(nF - nC) from the same data. transmission_color authored as sRGB #9a78c8, the lavender of colour centres in fluorite, reached through 0.005 m, a typical stone's depth.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

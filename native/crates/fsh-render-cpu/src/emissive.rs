@@ -1,6 +1,6 @@
 use fsh_core::sampling::uniform_triangle;
 use fsh_core::{Rgb, Vec2, Vec3};
-use fsh_materials::{Bsdf, ShadingFrame};
+use fsh_materials::{Bsdf, ShadingFrame, TextureSet};
 use fsh_scene::RayVisibility;
 
 use crate::geometry::{Geometry, SurfacePoint};
@@ -158,17 +158,25 @@ impl EmissiveSet {
 
     /// Radiance leaving triangle `k` at barycentrics (b1, b2) toward `wo` (unit, pointing away from the light),
     /// evaluated by the same BSDF emission the path sees when it hits the triangle.
-    fn radiance(&self, geo: &Geometry, k: usize, q: Vec3, b1: f32, b2: f32, wo: Vec3) -> Rgb {
+    #[allow(clippy::too_many_arguments)]
+    fn radiance(&self, geo: &Geometry, textures: &TextureSet, k: usize, q: Vec3, b1: f32, b2: f32, wo: Vec3) -> Rgb {
         let t = &self.tris[k];
         let Some(data) = geo.instances.get(t.instance as usize) else { return Rgb::BLACK };
         let ns = geo.shading_normal(t.instance, t.prim, b1, b2).unwrap_or(t.normal);
         let sp = SurfacePoint { p: q, ng: t.normal, ns };
+        if data.program.is_some() {
+            if let Some(sh) = geo.shade(t.instance, t.prim, b1, b2, sp.p, sp.ng, sp.ns, 0.0, textures) {
+                let frame = ShadingFrame { shading_normal: sh.ns, geometric_normal: sp.ng, tangent: Vec3::ZERO };
+                return Bsdf::new(&sh.inputs, &frame, sh.eta).emission(wo) * sh.inputs.opacity;
+            }
+        }
         let frame = ShadingFrame { shading_normal: sp.ns, geometric_normal: sp.ng, tangent: Vec3::ZERO };
         Bsdf::new(&data.inputs, &frame, data.eta).emission(wo) * data.inputs.opacity
     }
 
     /// Samples triangle `k` uniformly by area as seen from `p`; `pdf` is the solid-angle density including `pick_prob`.
-    pub(crate) fn sample(&self, geo: &Geometry, k: usize, pick_prob: f32, p: Vec3, u: Vec2) -> Option<EmissiveSample> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn sample(&self, geo: &Geometry, textures: &TextureSet, k: usize, pick_prob: f32, p: Vec3, u: Vec2) -> Option<EmissiveSample> {
         let t = self.tris.get(k)?;
         let b = uniform_triangle(u);
         let q = t.corners[0] * b[0] + t.corners[1] * b[1] + t.corners[2] * b[2];
@@ -182,7 +190,7 @@ impl EmissiveSet {
         if cos <= 1.0e-6 {
             return None;
         }
-        let radiance = self.radiance(geo, k, q, b[1], b[2], -wi);
+        let radiance = self.radiance(geo, textures, k, q, b[1], b[2], -wi);
         if radiance.is_black() {
             return None;
         }

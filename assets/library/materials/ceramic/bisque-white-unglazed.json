@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "ceramic/bisque-white-unglazed",
+  "name": "Bisque, unglazed white",
+  "category": "Ceramic",
+  "type": "ceramic",
+  "params": {
+    "base_color": [0.8161, 0.7934, 0.7138],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.8,
+    "specular_roughness": 0.8,
+    "specular_ior": 1.5,
+    "coat_weight": 0.0
+  },
+  "tags": ["ceramic", "matte", "white", "opaque", "tableware"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Unglazed porous body, white body after the first firing: coat off, very rough. Colour sRGB #ece6da, roughness 0.8, diffuse roughness 0.8 and ior 1.5 authored.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

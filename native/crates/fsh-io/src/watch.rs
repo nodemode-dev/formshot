@@ -23,6 +23,8 @@ pub enum Stage {
     Converting = 7,
     /// Finished.
     Done = 8,
+    /// Generating tangents.
+    Tangents = 9,
 }
 
 impl Stage {
@@ -36,6 +38,7 @@ impl Stage {
             6 => Stage::Placing,
             7 => Stage::Converting,
             8 => Stage::Done,
+            9 => Stage::Tangents,
             _ => Stage::Idle,
         }
     }
@@ -52,6 +55,7 @@ impl Stage {
             Stage::Placing => "placing",
             Stage::Converting => "converting",
             Stage::Done => "done",
+            Stage::Tangents => "tangents",
         }
     }
 }
@@ -94,6 +98,15 @@ impl Watch {
     /// True once cancel was asked for.
     pub fn is_cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
+    }
+
+    /// For long inner loops: every 65536th `i` returns `Cancelled` if the flag is up; progress is left as it is.
+    pub fn poll(&self, i: usize) -> Result<()> {
+        if i & 0xFFFF == 0 && self.is_cancelled() {
+            Err(IoError::Cancelled)
+        } else {
+            Ok(())
+        }
     }
 
     /// Records progress and returns `Cancelled` if the flag is up.

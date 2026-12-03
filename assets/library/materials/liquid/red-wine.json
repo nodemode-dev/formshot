@@ -1,0 +1,26 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/red-wine",
+  "name": "Red wine",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.343,
+    "transmission_weight": 1.0,
+    "transmission_color": [0.0642, 0.0101, 0.0114],
+    "transmission_depth": 0.01
+  },
+  "tags": ["transparent", "tinted", "red", "beverage"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "About 12 percent ethanol in water with a little residual sugar and extract: index 1.343 authored between water (1.333) and the mixture's components. transmission_color authored as sRGB #5a0a1a, the colour through transmission_depth 0.01 m. Smooth free surface (roughness 0).",
+    "authored": ["base_color", "specular_roughness", "specular_ior", "transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

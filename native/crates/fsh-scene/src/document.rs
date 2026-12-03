@@ -132,9 +132,7 @@ impl Document {
             nonzero(k.raw(), "material")?;
             keys.observe(k.raw());
             m.validate()?;
-            if let Some(t) = m.textures.iter().find(|t| !d.textures.contains_key(t)) {
-                return Err(SceneError::UnknownTexture(*t));
-            }
+            m.validate_refs(&d.textures)?;
         }
         for (id, n) in &d.nodes {
             nonzero(id.raw(), "node")?;

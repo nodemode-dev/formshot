@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "rubber/silicone-rubber-red",
+  "name": "Silicone rubber, red",
+  "category": "Rubber",
+  "type": "rubber",
+  "params": {
+    "base_color": [0.3343, 0.0644, 0.0342],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 0.3,
+    "specular_roughness": 0.4,
+    "specular_ior": 1.4316,
+    "coat_weight": 0.0,
+    "subsurface_weight": 0.3,
+    "subsurface_color": [0.3343, 0.0644, 0.0342],
+    "subsurface_radius": 0.002
+  },
+  "tags": ["elastomer", "satin", "red", "subsurface", "kitchen"],
+  "source": {
+    "kind": "published",
+    "reference": "F. Schneider, J. Draheim, R. Kamberger, U. Wallrabe. Process and material properties of polydimethylsiloxane (PDMS) for Optical MEMS. Sens. Actuators A Phys. 151, 95-99 (2009); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C2H6OSi)n%20-%20polydimethylsiloxane/nk/Schneider-Sylgard184.yml"],
+    "notes": "Pigmented silicone (PDMS): specular_ior 1.4316 is the measured n of Sylgard 184 at 587.6 nm. base_color and subsurface colour authored as sRGB #c0302a; subsurface weight 0.3 and 2 mm mean free path authored for the slight translucency of moulded silicone; roughness authored.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "subsurface_weight", "subsurface_color", "subsurface_radius"]
+  },
+  "licence": "Apache-2.0"
+}

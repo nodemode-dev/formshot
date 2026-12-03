@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/polycarbonate-frosted",
+  "name": "Polycarbonate, frosted",
+  "category": "Plastic",
+  "type": "plastic_clear",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.3,
+    "specular_ior": 1.5848,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 27.9,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0
+  },
+  "tags": ["polymer", "transparent", "clear", "frosted", "translucent", "lighting"],
+  "source": {
+    "kind": "published",
+    "reference": "N. Sultanova, S. Kasarova, I. Nikolov. Dispersion properties of optical polymers. Acta Physica Polonica A 116, 585-587 (2009) (fit of the experimental data with the Sellmeier dispersion formula: Mikhail Polyanskiy); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C16H14O3)n%20-%20polycarbonate/nk/Sultanova.yml"],
+    "notes": "Transparent plastic. specular_ior 1.5848 is the measured n at 587.6 nm; the Abbe number is (nd - 1)/(nF - nC) from the same data, stored with dispersion off (scale 0) since plastics show little fire; turn the scale to 1 for optics. Roughness 0.3 authored: optically polished sheet or moulding. Frosted: roughness 0.3 authored for a textured diffuser moulding.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

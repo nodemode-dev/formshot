@@ -9,9 +9,9 @@ use crate::sample;
 use crate::summary::{summary, DocInfo};
 use crate::util::{base64, get_bool, get_f32, get_str, get_u32, key_of, numeric_keys, parse_args, vec3_json};
 use crate::view;
-use fsh_core::{DocKey, LengthUnit, NodeId, Rgb, Vec3};
+use fsh_core::{DocKey, LengthUnit, NodeId, Vec3};
 use fsh_format::{Project, SaveOptions};
-use fsh_io::{CleanOptions, FloatPicture, ImportOptions, UpAxis, Watch};
+use fsh_io::{CleanOptions, FloatPicture, UpAxis};
 use crate::device::{self, PreviewRenderer, RegionReset};
 use fsh_render_cpu::{EnvImage, Image, STUDIO_PATH};
 use fsh_scene::{
@@ -87,47 +87,66 @@ struct View {
     samples: Option<u32>,
 }
 
-struct State {
-    editor: Editor,
-    path: Option<PathBuf>,
-    kept: Project,
-    revision: u64,
-    content: u64,
+pub(crate) struct State {
+    pub(crate) editor: Editor,
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) kept: Project,
+    pub(crate) revision: u64,
+    pub(crate) content: u64,
     view: View,
     threads: usize,
     env_cache: Option<(String, EnvImage)>,
     renderer_env: Option<String>,
+    pub(crate) textures: crate::textures::Textures,
     png_cache: Option<(u64, Arc<String>)>,
     picks: view::PickCache,
     mesh_view: MeshView,
     device: String,
     last_reset: &'static str,
     last_region: Option<RegionReset>,
-    journal: Option<CrashJournal>,
+    pub(crate) journal: Option<CrashJournal>,
+    pub(crate) jobs: crate::ext::import::Jobs,
+    textures_unjournaled: bool,
 }
 
 impl State {
-    fn note(&mut self, out: &Outcome) {
+    pub(crate) fn note(&mut self, out: &Outcome) {
         if let Some(j) = self.journal.as_mut() {
             j.record(out, &self.editor);
         }
     }
 
-    fn note_begin(&mut self, label: &str) {
+    pub(crate) fn note_begin(&mut self, label: &str) {
         if let Some(j) = self.journal.as_mut() {
             j.begin(label, &self.editor);
         }
     }
 
-    fn note_end(&mut self) {
+    pub(crate) fn note_end(&mut self) {
         if let Some(j) = self.journal.as_mut() {
             j.end(&self.editor);
+        }
+    }
+
+    pub(crate) fn note_sources(&mut self) {
+        if let Some(j) = self.journal.as_mut() {
+            j.keep_sources(&self.kept.preserved.sources);
         }
     }
 
     fn note_barrier(&mut self) {
         if let Some(j) = self.journal.as_mut() {
             j.barrier(&self.editor);
+        }
+    }
+
+    /// Hands images a command embedded to the crash journal once no history group is open (inside a group the
+    /// journal cannot snapshot yet, so the hand-over waits for the group's end).
+    fn journal_embedded(&mut self, embedded: bool) {
+        self.textures_unjournaled |= embedded;
+        if self.textures_unjournaled && self.editor.history().group_depth() == 0 {
+            crate::ext::import::textures::journal_textures(self);
+            self.textures_unjournaled = false;
         }
     }
 }
@@ -188,26 +207,19 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
     fsh_format::atomic_write(path, bytes).map_err(EngineError::from)
 }
 
-fn load_env_image(path: &str) -> std::result::Result<EnvImage, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read environment image {path}: {e}"))?;
-    match fsh_io::detect_picture(path, &bytes) {
-        Some(fsh_io::PictureFormat::Hdr) => {
-            let p = fsh_io::read_hdr(&bytes).map_err(|e| e.to_string())?;
-            let pixels = (0..p.height)
-                .flat_map(|y| (0..p.width).map(move |x| (x, y)))
-                .map(|(x, y)| Rgb::from_linear_srgb(p.rgb(x, y)))
-                .collect();
-            EnvImage::new(p.width, p.height, pixels).map_err(|e| e.to_string())
-        }
-        _ => Err(format!("environment image {path} is not a Radiance .hdr file (the only HDRI format read so far)")),
-    }
+fn load_env_image(path: &str, kept: &Project) -> std::result::Result<EnvImage, String> {
+    let bytes = match path.strip_prefix(fsh_format::EMBED_SCHEME) {
+        Some(_) => kept.texture_bytes(path).map(<[u8]>::to_vec).ok_or_else(|| format!("environment image {path} is not in the project"))?,
+        None => std::fs::read(path).map_err(|e| format!("cannot read environment image {path}: {e}"))?,
+    };
+    crate::textures::environment_image(path, &bytes)
 }
 
 fn parse_unit(s: &str) -> Result<LengthUnit> {
     s.parse::<LengthUnit>().map_err(|e| EngineError::args(e.to_string()))
 }
 
-fn clean_options(o: &Value) -> Result<CleanOptions> {
+pub(crate) fn clean_options(o: &Value) -> Result<CleanOptions> {
     let mut c = CleanOptions::default();
     if let Some(u) = get_str(o, "unit") {
         c.unit = Some(parse_unit(u)?);
@@ -232,7 +244,7 @@ fn clean_options(o: &Value) -> Result<CleanOptions> {
     Ok(c)
 }
 
-fn has_parts(doc: &Document) -> bool {
+pub(crate) fn has_parts(doc: &Document) -> bool {
     doc.nodes().values().any(|n| matches!(n.kind, NodeKind::Part { .. }))
 }
 
@@ -241,7 +253,7 @@ fn is_model(path: &Path) -> bool {
     fsh_io::ModelFormat::from_extension(&ext).is_some()
 }
 
-fn title_from(path: &Path) -> String {
+pub(crate) fn title_from(path: &Path) -> String {
     path.file_stem().and_then(|s| s.to_str()).unwrap_or("Untitled").to_string()
 }
 
@@ -281,6 +293,7 @@ impl Engine {
                 threads: opts.threads,
                 env_cache: None,
                 renderer_env: None,
+                textures: Default::default(),
                 png_cache: None,
                 picks: view::PickCache::default(),
                 mesh_view: MeshView::default(),
@@ -288,6 +301,8 @@ impl Engine {
                 last_reset: "none",
                 last_region: None,
                 journal: None,
+                jobs: Default::default(),
+                textures_unjournaled: false,
             }),
             render: RenderControl::new(opts.threaded, opts.threads),
         }
@@ -308,17 +323,20 @@ impl Engine {
             _ => return Err(EngineError::args("arguments must be a JSON object")),
         };
         let mut st = lock(&self.state);
+        crate::ext::import::pump(self, &mut st);
         let (name, mut args) = alias::translate(name, args, st.editor.document())?;
         numeric_keys(&mut args);
-        if ENGINE_COMMANDS.iter().any(|c| c.name == name) {
+        if ENGINE_COMMANDS.iter().any(|c| c.name == name) || crate::ext::commands().any(|c| c.name == name) {
             return self.engine_command(&mut st, &name, &args);
         }
         if !Command::NAMES.contains(&name.as_str()) {
             return Err(EngineError::UnknownCommand(name));
         }
         let camera_only = matches!(name.as_str(), "camera.set" | "camera.set_active");
+        let embedded = crate::textures::embed_command_path(&mut st, &name, &mut args);
         let out = st.editor.dispatch(&name, args)?;
         st.note(&out);
+        st.journal_embedded(embedded);
         Ok(self.changed(&mut st, &out, camera_only))
     }
 
@@ -336,7 +354,7 @@ impl Engine {
             j.close();
         }
         let Some(root) = root else { return Ok(None) };
-        let j = CrashJournal::start(root, &st.editor, &st.kept.textures, st.path.as_deref());
+        let j = CrashJournal::start(root, &st.editor, &st.kept, st.path.as_deref());
         if let Some(e) = j.error() {
             return Err(EngineError::File(format!("the crash journal could not start: {e}")));
         }
@@ -364,7 +382,7 @@ impl Engine {
         lock(&self.state).editor.document().clone()
     }
 
-    fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
+    pub(crate) fn changed(&self, st: &mut State, out: &Outcome, camera_only: bool) -> Value {
         st.revision += 1;
         if !camera_only {
             st.content += 1;
@@ -416,7 +434,7 @@ impl Engine {
 
     fn hdri_path(doc: &Document) -> Option<String> {
         match &doc.environment().source {
-            EnvironmentSource::Hdri { path } if path != STUDIO_PATH && !path.starts_with(fsh_format::EMBED_SCHEME) => Some(path.clone()),
+            EnvironmentSource::Hdri { path } if path != STUDIO_PATH => Some(path.clone()),
             _ => None,
         }
     }
@@ -427,7 +445,7 @@ impl Engine {
                 return Some(img.clone());
             }
         }
-        match load_env_image(path) {
+        match load_env_image(path, &st.kept) {
             Ok(img) => {
                 st.env_cache = Some((path.to_string(), img.clone()));
                 Some(img)
@@ -468,16 +486,22 @@ impl Engine {
     fn request_renderer(&self, st: &mut State, warnings: &mut Vec<String>) {
         let snap = Self::view_snapshot(st);
         let (key, env) = Self::build_env(st, warnings);
-        self.render.request(Build::new(&st.device, snap, env, key));
+        let textures = crate::textures::for_snapshot(st, &snap, warnings);
+        self.render.request(Build::new(&st.device, snap, env, key).with_textures(textures));
     }
 
     fn update_request(&self, st: &mut State, warnings: &mut Vec<String>) -> bool {
         let snap = Self::view_snapshot(st);
         let env = Self::env_image(st, warnings);
-        self.render.update_request(snap, env)
+        let pending = self.render.update_request(Arc::clone(&snap), env);
+        if pending {
+            let textures = crate::textures::for_snapshot(st, &snap, warnings);
+            self.render.update_request_textures(textures);
+        }
+        pending
     }
 
-    fn refresh_render(&self, st: &mut State, level: ChangeLevel, camera_only: bool) -> Vec<String> {
+    pub(crate) fn refresh_render(&self, st: &mut State, level: ChangeLevel, camera_only: bool) -> Vec<String> {
         let mut warnings = Vec::new();
         st.png_cache = None;
         if level != ChangeLevel::None && self.render.building() && self.update_request(st, &mut warnings) {
@@ -502,7 +526,9 @@ impl Engine {
             ChangeLevel::Region => {
                 let snap = Self::view_snapshot(st);
                 let mut held = self.render.hold();
+                let new_textures = crate::textures::sync(st, &mut held, &snap, &mut warnings);
                 let reset = match held.renderer().map(|r| r.update_region(&snap)) {
+                    Some(Ok(_)) if new_textures => RegionReset::Full,
                     Some(Ok(r)) => r,
                     Some(Err(e)) => {
                         warnings.push(format!("the renderer kept the previous scene: {e}"));
@@ -512,7 +538,11 @@ impl Engine {
                 };
                 st.last_reset = if matches!(reset, RegionReset::Full) { "full" } else { "region" };
                 st.last_region = Some(reset);
-                held.restarted();
+                if new_textures {
+                    held.restarted_full();
+                } else {
+                    held.restarted();
+                }
             }
             ChangeLevel::Full => {
                 st.last_reset = "full";
@@ -524,6 +554,7 @@ impl Engine {
                     }
                 } else {
                     Self::sync_env(st, &mut held, &mut warnings);
+                    crate::textures::sync(st, &mut held, &snap, &mut warnings);
                     if let Some(r) = held.renderer() {
                         if let Err(e) = r.set_snapshot(snap) {
                             warnings.push(format!("the renderer kept the previous scene: {e}"));
@@ -560,13 +591,14 @@ impl Engine {
         self.install_editor(st, editor, path, kept);
     }
 
-    fn install_editor(&self, st: &mut State, editor: Editor, path: Option<PathBuf>, kept: Project) {
+    pub(crate) fn install_editor(&self, st: &mut State, editor: Editor, path: Option<PathBuf>, kept: Project) {
         st.editor = editor;
         st.path = path;
         st.kept = Project { document: Document::default(), ..kept };
         if let Some(j) = st.journal.as_mut() {
-            j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+            j.restart(&st.editor, &st.kept, st.path.as_deref());
         }
+        crate::ext::import::document_changed(st);
         st.revision += 1;
         st.content += 1;
         st.png_cache = None;
@@ -658,6 +690,7 @@ impl Engine {
             "history.end_group" => {
                 st.editor.end_group()?;
                 st.note_end();
+                st.journal_embedded(false);
                 st.revision += 1;
                 Ok(json!({"ok": true, "change": "none", "group_depth": st.editor.history().group_depth(), "revision": st.revision}))
             }
@@ -727,7 +760,7 @@ impl Engine {
                 st.path = Some(path.clone());
                 if st.editor.history().group_depth() == 0 {
                     if let Some(j) = st.journal.as_mut() {
-                        j.restart(&st.editor, &st.kept.textures, st.path.as_deref());
+                        j.restart(&st.editor, &st.kept, st.path.as_deref());
                     }
                 }
                 st.revision += 1;
@@ -837,7 +870,7 @@ impl Engine {
                     fsh_format::RecoveryStrategy::Snapshot { slot } => json!({"kind": "snapshot", "slot": slot}),
                 };
                 let path = crashed.project.clone().map(PathBuf::from);
-                let kept = Project { textures: rec.textures, ..Project::default() };
+                let kept = Project { textures: rec.textures, preserved: fsh_format::Preserved { sources: rec.sources, ..Default::default() }, ..Project::default() };
                 let commands = crashed.commands;
                 self.install_editor(st, rec.editor, path, kept);
                 self.render.clear_frame();
@@ -937,72 +970,15 @@ impl Engine {
                 reply["bounds"] = view::bounds_json(&b);
                 Ok(reply)
             }
-            other => Err(EngineError::UnknownCommand(other.to_string())),
+            other => crate::ext::dispatch(self, st, other, args).unwrap_or_else(|| Err(EngineError::UnknownCommand(other.to_string()))),
         }
     }
 
-    fn import(&self, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
-        let empty = json!({});
-        let opts = args.get("options").unwrap_or(&empty);
-        let clean = clean_options(opts)?;
-        let import = ImportOptions { parent: None, wrap_in_group: get_bool(opts, "wrap_in_group").unwrap_or(true) };
-        let was_empty = !has_parts(st.editor.document());
-        let (cmd, report) = fsh_io::import_file(path, st.editor.document(), &clean, &import, &Watch::new())?;
-        let label = format!("Import {}", get_str(args, "name").map(str::to_string).unwrap_or_else(|| title_from(path)));
-        st.editor.begin_group(&label);
-        st.note_begin(&label);
-        let result = (|| -> Result<Outcome> {
-            let out = st.editor.execute(cmd)?;
-            st.note(&out);
-            if let Some(name) = get_str(args, "name").filter(|n| !n.is_empty()) {
-                let stem = title_from(Path::new(name));
-                let roots: Vec<u64> = out
-                    .created
-                    .iter()
-                    .copied()
-                    .filter(|k| st.editor.document().node(NodeId::from_raw(*k)).is_some_and(|n| n.parent.is_none() && n.name == title_from(path)))
-                    .collect();
-                for r in roots {
-                    let renamed = st.editor.dispatch("scene.rename", json!({"id": r, "name": stem}))?;
-                    st.note(&renamed);
-                }
-            }
-            if frame.unwrap_or(was_empty) {
-                if let Ok(values) = frame_values(st.editor.document(), 1.15) {
-                    let index = st.editor.document().active_camera_index();
-                    let framed = st.editor.dispatch("camera.set", json!({"index": index, "values": values}))?;
-                    st.note(&framed);
-                }
-            }
-            Ok(out)
-        })();
-        let out = match result {
-            Ok(o) => {
-                st.editor.end_group()?;
-                st.note_end();
-                o
-            }
-            Err(e) => {
-                if let Ok(back) = st.editor.abandon_group() {
-                    st.note(&back);
-                }
-                return Err(e);
-            }
-        };
-        let mut reply = self.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
-        reply["name"] = json!("file.import");
-        reply["report"] = json!({
-            "triangles_dropped": report.triangles_dropped,
-            "vertices_welded": report.vertices_welded,
-            "unused_vertices_removed": report.unused_vertices_removed,
-            "meshes_given_normals": report.meshes_given_normals,
-            "instances_found": report.instances_found,
-            "unit": report.unit.as_str(),
-            "unit_guessed": report.unit_guessed,
-            "up_axis": report.up_axis.as_str(),
-            "warnings": report.warnings,
-        });
-        Ok(reply)
+    pub(crate) fn import(&self, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
+        if crate::ext::cad::is_cad(path) {
+            return crate::ext::cad::import(self, st, path, args, frame);
+        }
+        crate::ext::import::import_now(self, st, path, args, frame)
     }
 
     fn render_start(&self, st: &mut State, args: &Value) -> Result<Value> {
@@ -1028,6 +1004,12 @@ impl Engine {
                 r.set_snapshot(snap)?;
             }
             held.restarted_full();
+        } else if !self.render.building() {
+            let snap = Self::view_snapshot(st);
+            let mut held = self.render.hold();
+            if crate::textures::sync(st, &mut held, &snap, &mut warnings) {
+                held.restarted_full();
+            }
         }
         self.render.start(Self::target(st));
         st.png_cache = None;
@@ -1117,6 +1099,7 @@ impl Engine {
         v["resolution_scale"] = crate::util::num(s.scale);
         v["budget_ms"] = json!((s.budget * 1000.0).round());
         v["adaptive"] = json!(s.adaptive);
+        v["textures"] = st.textures.status();
         if let Some(l) = s.live {
             v["rays"] = json!(l.rays);
             v["seconds"] = json!(l.seconds);
@@ -1206,7 +1189,8 @@ impl Engine {
         let threads = opts.threads.unwrap_or(st.threads);
         let mut warnings = Vec::new();
         let env = Self::hdri_path(doc).and_then(|p| Self::cached_env(st, &p, &mut warnings));
-        let job = StillJob { device: st.device.clone(), snapshot: Arc::new(snap), env, threads, target, denoise };
+        let textures = crate::textures::for_snapshot(st, &snap, &mut warnings);
+        let job = StillJob { device: st.device.clone(), snapshot: Arc::new(snap), env, textures, threads, target, denoise };
         let out = if self.render.threaded() {
             let (tx, rx) = mpsc::channel::<StillMessage>();
             self.render.on_render_thread(move |failed| {
@@ -1268,6 +1252,7 @@ struct StillJob {
     device: String,
     snapshot: Arc<RenderSnapshot>,
     env: Option<EnvImage>,
+    textures: Option<fsh_scene::fsh_materials::TextureSet>,
     threads: usize,
     target: u32,
     denoise: bool,
@@ -1294,6 +1279,9 @@ impl StillJob {
         let opened = device::open(&self.device, Arc::clone(&self.snapshot), self.env.clone(), self.threads, failed)?;
         let mut note = opened.note;
         let mut r = opened.renderer;
+        if self.textures.is_some() {
+            r.set_textures(self.textures.clone());
+        }
         let mut build_seconds = t0.elapsed().as_secs_f64();
         let (image, samples, rays, seconds) = match self.passes(r.as_mut(), progress) {
             Ok(done) => done,
@@ -1301,6 +1289,9 @@ impl StillJob {
                 note = Some(device::failure_note(r.device(), &e, failed));
                 let t0 = Moment::now();
                 r = device::cpu(Arc::clone(&self.snapshot), self.env.clone(), self.threads)?;
+                if self.textures.is_some() {
+                    r.set_textures(self.textures.clone());
+                }
                 build_seconds += t0.elapsed().as_secs_f64();
                 self.passes(r.as_mut(), progress)?
             }
@@ -1361,7 +1352,7 @@ fn still_options(args: &Value) -> Result<StillOptions> {
 }
 
 /// Camera position and target that fit every visible part, keeping the active camera's direction.
-fn frame_values(doc: &Document, margin: f32) -> Result<Value> {
+pub(crate) fn frame_values(doc: &Document, margin: f32) -> Result<Value> {
     let snap = fsh_scene::flatten(doc);
     if snap.bounds.is_empty() || snap.instances.is_empty() {
         return Err(EngineError::state("nothing visible to frame"));

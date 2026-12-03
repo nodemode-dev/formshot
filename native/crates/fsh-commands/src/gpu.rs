@@ -13,6 +13,7 @@ mod native {
     use crate::error::{EngineError, Result};
     use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Stats};
     use fsh_render_gpu::{AdapterReport, ContextOptions, GpuContext, GpuError, GpuRenderer, LimitsReport, Refusal, Refusals, RendererOptions};
+    use fsh_scene::fsh_materials::TextureSet;
     use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::sync::atomic::AtomicBool;
@@ -151,7 +152,7 @@ mod native {
             return Err(refused_note(id, &why));
         }
         let backend = r.context().report().backend.clone();
-        Ok(Box::new(GpuPreview { r, id: id.to_string(), backend, snapshot, camera: None, style: None, env, stop: None, region: None }))
+        Ok(Box::new(GpuPreview { r, id: id.to_string(), backend, snapshot, camera: None, style: None, env, stop: None, region: None, textures: None }))
     }
 
     struct GpuPreview {
@@ -164,6 +165,7 @@ mod native {
         env: Option<EnvImage>,
         stop: Option<(&'static str, String)>,
         region: Option<[f32; 4]>,
+        textures: Option<TextureSet>,
     }
 
     fn render_error(e: GpuError) -> EngineError {
@@ -215,8 +217,27 @@ mod native {
         }
 
         fn update_region(&mut self, snapshot: &Arc<RenderSnapshot>) -> Result<RegionReset> {
-            self.set_snapshot(Arc::clone(snapshot))?;
-            Ok(RegionReset::Full)
+            let ids = match crate::device::changed_instances(&self.snapshot, snapshot) {
+                Some(ids) if self.stop.is_none() => ids,
+                _ => {
+                    self.set_snapshot(Arc::clone(snapshot))?;
+                    return Ok(RegionReset::Full);
+                }
+            };
+            let (fw, fh) = self.r.film_size();
+            let next = Arc::clone(snapshot);
+            match self.guarded(|r| r.update_region(next, &ids, crate::device::REGION_PAD)) {
+                Ok(rect) => {
+                    self.snapshot = Arc::clone(snapshot);
+                    self.stop = describe(&effective(self.r.refusals().list.clone())).map(|why| (REFUSED, why));
+                    let cleared = rect.map(|q| (q.x1 - q.x0) as u64 * (q.y1 - q.y0) as u64).unwrap_or(0);
+                    Ok(RegionReset::Region { rect, cleared, total: fw as u64 * fh as u64 })
+                }
+                Err(_) => {
+                    self.set_snapshot(Arc::clone(snapshot))?;
+                    Ok(RegionReset::Full)
+                }
+            }
         }
 
         fn update_camera(&mut self, camera: &RenderCamera) {
@@ -232,6 +253,17 @@ mod native {
         fn set_environment_image(&mut self, image: Option<EnvImage>) {
             self.env = image.clone();
             self.r.set_environment_image(image);
+        }
+
+        fn set_textures(&mut self, textures: Option<TextureSet>) {
+            self.textures = textures.clone();
+            if self.stop.as_ref().is_some_and(|(code, _)| *code == FAILED) {
+                return;
+            }
+            match catch_unwind(AssertUnwindSafe(|| self.r.set_textures(textures))) {
+                Ok(_) => self.stop = describe(&effective(self.r.refusals().list.clone())).map(|why| (REFUSED, why)),
+                Err(_) => self.stop = Some((FAILED, "the GPU driver stopped with an internal error".into())),
+            }
         }
 
         fn set_resolution_scale(&mut self, scale: f32) -> f32 {
@@ -292,6 +324,10 @@ mod native {
                 s.image = st;
             }
             Some((Arc::new(s), self.env.clone()))
+        }
+
+        fn fallback_textures(&self) -> Option<TextureSet> {
+            self.textures.clone()
         }
     }
 }

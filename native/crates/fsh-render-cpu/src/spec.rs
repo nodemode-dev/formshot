@@ -2,7 +2,7 @@
 //! environment, light and camera tables a renderer builds.
 
 use fsh_core::sampler::{
-    BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, SOBOL_DIMENSIONS,
+    BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, DIM_WAVELENGTH, SOBOL_DIMENSIONS,
 };
 
 use fsh_core::math::{dir_from_equirect_uv, equirect_uv_from_dir, PI};
@@ -68,6 +68,7 @@ pub const DRAW_ORDER: &[Draw] = &[
     Draw { name: "catcher mirror lobe", source: DimSource::Bounce(BOUNCE_LOBE), width: 1, when: "catcher hit with reflection > 0" },
     Draw { name: "catcher mirror direction", source: DimSource::Bounce(BOUNCE_BSDF), width: 2, when: "catcher hit with reflection > 0" },
     Draw { name: "opacity pass-through", source: DimSource::Bounce(BOUNCE_SPARE), width: 1, when: "surface hit with opacity < 1" },
+    Draw { name: "dispersion channel", source: DimSource::Fixed(DIM_WAVELENGTH), width: 1, when: "surface hit on a dispersive, transmissive, not thin-walled material; floor(3u) is the path's channel" },
     Draw { name: "light choice", source: DimSource::Bounce(BOUNCE_LIGHT_SELECT), width: 1, when: "surface hit, BSDF not delta-only" },
     Draw { name: "position on the light", source: DimSource::Bounce(BOUNCE_LIGHT), width: 2, when: "after a light choice" },
     Draw { name: "BSDF lobe", source: DimSource::Bounce(BOUNCE_LOBE), width: 1, when: "surface hit below the bounce limit" },

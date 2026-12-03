@@ -6,14 +6,14 @@
 
 - **Same paths as the CPU.** The same sampler, draw order, BSDF (with the same energy tables), light, environment and emissive tables as `fsh-render-cpu`. The CPU engine is the specification: changes land there first.
 - **Two traversal paths.** FormShot's own BVH, flattened into storage buffers, runs wherever compute runs. Hardware ray queries are used where the adapter offers them, and their hits are refined to match the software path exactly. `FORMSHOT_GPU_TRAVERSAL=software|hardware|auto` forces a choice.
-- **Materials are data.** Changing a material writes a record; it never compiles a shader. Switching adaptive sampling is a flag in the frame uniform and never compiles one either.
+- **Materials are data.** Changing a material writes a record; it never compiles a shader. Texture slots, graphs and labels are a small program the kernel interprets, stored with the textures' pixels in the float table; a scene with no such material leaves the interpreter out. Thin film and dispersion are part of the record. Switching adaptive sampling is a flag in the frame uniform and never compiles one either.
 - **Render region.** `render.region` limits passes and sample statistics to a rectangle of the image; the rest keeps its samples. The CPU engine does not have this yet and says so.
 - **Eight storage buffers.** The scene fits the WebGPU default limit: nodes, triangles, vertex normals, instances, materials, lights, one float table (environment, BSDF energy and emissive blocks) and the film. New data goes into the float table or a uniform, never into a new binding.
 - **Bands and budgets.** The film is split into row bands that fit one storage binding, and each pass into dispatches of about 0.1 s, so the operating system's GPU watchdog is never tripped.
 
 ## Shader modules
 
-`bindings`, `math`, `features` and `sampler` are the base; `traverse_common`, `traverse_sw` and `traverse_hw` (selected through the one-line `trace` and `trace_hw`) do traversal; `camera`, `env`, `surface`, `lights`, `catcher`, `bsdf_tables` and `bsdf` are ported from the CPU engine; `integrator` holds the path loop; `kernel` is the megakernel entry, `adaptive` the adaptive-sampling pass, and `plumbing` a minimal smoke kernel.
+`bindings`, `math`, `features` and `sampler` are the base; `traverse_common`, `traverse_sw` and `traverse_hw` (selected through the one-line `trace` and `trace_hw`) do traversal; `camera`, `env`, `surface`, `lights`, `catcher`, `bsdf_tables` and `bsdf` are ported from the CPU engine; `texture`, `procedural` and `program` sample textures, compute the procedural patterns and run material programs; `integrator` holds the path loop; `kernel` is the megakernel entry, `adaptive` the adaptive-sampling pass, and `plumbing` a minimal smoke kernel.
 
 ## Measured
 

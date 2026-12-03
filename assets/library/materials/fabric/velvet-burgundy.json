@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "fabric/velvet-burgundy",
+  "name": "Velvet, burgundy",
+  "category": "Fabric",
+  "type": "fabric",
+  "params": {
+    "base_color": [0.044, 0.009, 0.0109],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 1.0,
+    "specular_weight": 0.25,
+    "specular_roughness": 0.8,
+    "fuzz_weight": 1.0,
+    "fuzz_color": [0.2924, 0.0896, 0.1048],
+    "fuzz_roughness": 0.3,
+    "specular_ior": 1.5693
+  },
+  "tags": ["synthetic-fibre", "fuzz", "matte", "red", "furniture"],
+  "source": {
+    "kind": "published",
+    "reference": "X. Zhang, J. Qiu, X. Li, J. Zhao, L. Liu. Complex refractive indices measurements of polymers in visible and near-infrared bands. Appl. Opt. 59, 2337-2344 (2020) (0.4-2 µm); X. Zhang, J. Qiu, J. Zhao, X. Li, L. Liu. Complex refractive indices measurements of polymers in infrared bands. J. Quant. Spectrosc. Radiat. Transf. 252, 107063 (2020) (2-20 µm); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C10H8O4)n%20-%20polyethylene%20terephthalate/nk/Zhang.yml"],
+    "notes": "Woven or felted fibre: a rough diffuse base with a weak specular and a fuzz layer for the fibres standing off the surface. base_color sRGB #4a0e1a and fuzz colour sRGB #b0475a authored (fuzz lighter, as stray fibres scatter un-dyed light); fuzz roughness 0.3 authored, low for the upright pile of velvet. specular_ior 1.5693 is the measured n of polyester (PET) at 587.6 nm.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_weight", "specular_roughness", "fuzz_color", "fuzz_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

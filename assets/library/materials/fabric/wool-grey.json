@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "fabric/wool-grey",
+  "name": "Wool, grey",
+  "category": "Fabric",
+  "type": "fabric",
+  "params": {
+    "base_color": [0.2086, 0.2053, 0.1902],
+    "base_metalness": 0.0,
+    "base_diffuse_roughness": 1.0,
+    "specular_weight": 0.25,
+    "specular_roughness": 0.8,
+    "fuzz_weight": 1.0,
+    "fuzz_color": [0.5304, 0.5217, 0.4851],
+    "fuzz_roughness": 0.7,
+    "specular_ior": 1.55
+  },
+  "tags": ["natural-fibre", "fuzz", "matte", "grey", "apparel"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Woven or felted fibre: a rough diffuse base with a weak specular and a fuzz layer for the fibres standing off the surface. base_color sRGB #7f7d78 and fuzz colour sRGB #c2bfb8 authored (fuzz lighter, as stray fibres scatter un-dyed light); fuzz roughness 0.7 authored. specular_ior 1.55 authored: the commonly quoted index of keratin fibre (wool).",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_weight", "specular_roughness", "fuzz_color", "fuzz_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

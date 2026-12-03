@@ -17,6 +17,7 @@ import { DEFAULT_POSE } from '../engine/camera-nav';
 const VIEW_FRAME = 'view.frame';
 import { createPicker } from './picking';
 import { attachInput } from './viewport-input';
+import { attachPresetDrop } from './library/drop';
 import { GizmoControl } from './gizmo-control';
 import { Overlay } from './overlay';
 import { hud, hudTitle } from './hud';
@@ -483,6 +484,7 @@ export function mountViewport(ws: Workspace): ViewportControls {
         sendRegion({ x: x0 / w, y: y0 / h, width: (x1 - x0) / w, height: (y1 - y0) / h });
       },
     });
+    attachPresetDrop(ws, { frame: () => frame.getBoundingClientRect(), size: () => fitted, raster: () => raster, dpr });
   }
 
   return api;

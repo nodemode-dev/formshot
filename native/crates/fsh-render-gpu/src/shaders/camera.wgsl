@@ -22,6 +22,13 @@ fn filter_offset(u: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(r * cos(phi) * s, r * sin(phi) * s);
 }
 
+fn camera_cone() -> vec2<f32> {
+    if frame.cam_projection == PROJ_ORTHOGRAPHIC {
+        return vec2<f32>(2.0 * frame.cam_half_h / frame.film_h, 0.0);
+    }
+    return vec2<f32>(0.0, atan(2.0 * frame.cam_tan_y / frame.film_h));
+}
+
 fn camera_ray(fx: f32, fy: f32, lens: vec2<f32>) -> TraceRay {
     let sx = 2.0 * fx / frame.film_w - 1.0;
     let sy = 1.0 - 2.0 * fy / frame.film_h;

@@ -1,9 +1,11 @@
 use crate::error::{malformed, IoError, Result};
 use crate::paths::Siblings;
-use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture};
+use crate::raw::{RawMaterial, RawMesh, RawNode, RawScene, RawSlot, RawTexture};
+use crate::triangulate::triangulate;
 use crate::watch::{Stage, Watch};
 use fsh_core::{Vec2, Vec3, Vec4};
-use fsh_scene::TextureRole;
+use fsh_scene::fsh_materials::Wrap;
+use fsh_scene::{Channel, MaterialInput, TextureRole, TextureSlot, UvTransform};
 use std::collections::HashMap;
 
 const NONE: u32 = u32::MAX;
@@ -97,7 +99,7 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
             "vt" => {
                 let u = nums::<1>(rest, "vt", line)?[0];
                 let v = rest.get(1).and_then(|t| t.parse::<f32>().ok()).unwrap_or(0.0);
-                tex.push(Vec2::new(u, 1.0 - v));
+                tex.push(Vec2::new(u, v));
             }
             "vn" => nor.push(Vec3::from(nums::<3>(rest, "vn", line)?)),
             "f" | "fo" => {
@@ -117,8 +119,13 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
                     poly.push([v, vt, vn]);
                 }
                 let part = parts.last_mut().expect("parts is never empty");
-                for i in 1..poly.len() - 1 {
-                    part.corners.extend_from_slice(&[poly[0], poly[i], poly[i + 1]]);
+                if poly.len() == 3 {
+                    part.corners.extend_from_slice(&poly);
+                } else {
+                    let pts: Vec<Vec3> = poly.iter().map(|c| pos[c[0] as usize]).collect();
+                    for t in triangulate(&pts) {
+                        part.corners.extend_from_slice(&[poly[t[0]], poly[t[1]], poly[t[2]]]);
+                    }
                 }
             }
             "g" | "o" => {
@@ -152,11 +159,37 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
     if any_colour {
         col.resize(pos.len(), Vec3::ONE);
     }
-    let mut root = RawNode::new(name, None, Vec::new());
+    scene.nodes.push(RawNode::new(name, None, Vec::new()));
+    let mut groups: Vec<&str> = Vec::new();
+    for p in parts.iter().filter(|p| !p.corners.is_empty()) {
+        if !groups.contains(&p.name.as_str()) {
+            groups.push(&p.name);
+        }
+    }
+    let nested = groups.len() > 1;
+    let multi: Vec<bool> = groups.iter().map(|g| parts.iter().filter(|p| !p.corners.is_empty() && p.name == *g).count() > 1).collect();
+    let group_node: Vec<usize> = if nested {
+        groups
+            .iter()
+            .map(|g| {
+                scene.nodes.push(RawNode::new(*g, Some(0), Vec::new()));
+                scene.nodes.len() - 1
+            })
+            .collect()
+    } else {
+        vec![0]
+    };
+    let names: Vec<String> = groups.iter().map(|g| g.to_string()).collect();
     for (pi, part) in parts.into_iter().enumerate() {
         if part.corners.is_empty() {
             continue;
         }
+        let gi = names.iter().position(|g| *g == part.name).unwrap_or(0);
+        let node = group_node[gi.min(group_node.len() - 1)];
+        let mesh_name = match (&part.material, multi[gi]) {
+            (Some(m), true) => m.clone(),
+            _ => part.name.clone(),
+        };
         if pi % 64 == 0 {
             watch.step(Stage::Reading, 1.0)?;
         }
@@ -166,9 +199,10 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
             scene.warnings.push(format!("{}: some corners lack texture coordinates; UVs dropped", part.name));
         }
         let mut map: HashMap<[u32; 3], u32> = HashMap::new();
-        let mut m = RawMesh { name: part.name.clone(), ..Default::default() };
+        let mut m = RawMesh { name: mesh_name, ..Default::default() };
         let mut uv = Vec::new();
-        for c in &part.corners {
+        for (ci, c) in part.corners.iter().enumerate() {
+            watch.poll(ci)?;
             let key = [c[0], if has_uv { c[1] } else { NONE }, if has_n { c[2] } else { NONE }];
             let next = m.positions.len() as u32;
             let id = *map.entry(key).or_insert_with(|| {
@@ -203,9 +237,9 @@ pub fn read_obj(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
             m.material = Some(slot);
         }
         scene.meshes.push(m);
-        root.meshes.push(scene.meshes.len() - 1);
+        let mi = scene.meshes.len() - 1;
+        scene.nodes[node].meshes.push(mi);
     }
-    scene.nodes.push(root);
     watch.step(Stage::Reading, 1.0)?;
     Ok(scene)
 }
@@ -240,7 +274,7 @@ fn read_mtl(bytes: &[u8], siblings: &Siblings, scene: &mut RawScene, index: &mut
         let Some(ci) = cur else { continue };
         let f1 = || rest.first().and_then(|t| t.parse::<f32>().ok()).filter(|v| v.is_finite());
         let f3 = || nums::<3>(rest, kw, ln + 1).ok().filter(|v| v.iter().all(|x| x.is_finite()));
-        let mut texture: Option<(TextureRole, &'static str)> = None;
+        let mut texture: Option<(TextureRole, &'static str, MaterialInput)> = None;
         let m = &mut scene.materials[ci];
         match kw {
             "Kd" => {
@@ -300,27 +334,137 @@ fn read_mtl(bytes: &[u8], siblings: &Siblings, scene: &mut RawScene, index: &mut
                     m.opacity = (1.0 - v).clamp(0.0, 1.0);
                 }
             }
-            "map_Kd" => texture = Some((TextureRole::BaseColour, "srgb")),
-            "map_Pr" | "map_Ns" => texture = Some((TextureRole::Roughness, "linear")),
-            "map_Pm" => texture = Some((TextureRole::Metalness, "linear")),
-            "map_Bump" | "map_bump" | "bump" => texture = Some((TextureRole::Bump, "linear")),
-            "norm" | "map_Kn" => texture = Some((TextureRole::Normal, "linear")),
-            "map_d" => texture = Some((TextureRole::Opacity, "linear")),
-            "map_Ke" => texture = Some((TextureRole::Emission, "srgb")),
+            "map_Kd" => texture = Some((TextureRole::BaseColour, "srgb", MaterialInput::BaseColor)),
+            "map_Ks" => texture = Some((TextureRole::Other, "srgb", MaterialInput::SpecularWeight)),
+            "map_Pr" => texture = Some((TextureRole::Roughness, "linear", MaterialInput::SpecularRoughness)),
+            "map_Ns" => texture = Some((TextureRole::Roughness, "linear", MaterialInput::SpecularRoughness)),
+            "map_Pm" => texture = Some((TextureRole::Metalness, "linear", MaterialInput::BaseMetalness)),
+            "map_Bump" | "map_bump" | "bump" => texture = Some((TextureRole::Bump, "linear", MaterialInput::Bump)),
+            "norm" | "map_Kn" => texture = Some((TextureRole::Normal, "linear", MaterialInput::Normal)),
+            "map_d" => texture = Some((TextureRole::Opacity, "linear", MaterialInput::GeometryOpacity)),
+            "map_Ke" => texture = Some((TextureRole::Emission, "srgb", MaterialInput::EmissionColor)),
+            "disp" => texture = Some((TextureRole::Other, "linear", MaterialInput::Displacement)),
             _ => {}
         }
-        if let Some((role, space)) = texture {
-            let Some(file) = rest.last() else { continue };
+        if let Some((role, space, input)) = texture {
+            let o = map_options(rest);
+            if o.file.is_empty() {
+                continue;
+            }
+            let file = o.file.as_str();
             let uri = match siblings.resolve(file) {
                 Ok(p) => p.to_string_lossy().into_owned(),
+                Err(IoError::OutsideFolder(_)) => {
+                    scene.warnings.push(format!("texture file {file} lies outside the model's folder and was not read"));
+                    file.to_string()
+                }
                 Err(_) => {
                     scene.warnings.push(format!("texture file {file} was not found beside the model"));
                     file.to_string()
                 }
             };
+            let channel = match (o.channel, input) {
+                (Some(c), _) => c,
+                (None, MaterialInput::GeometryOpacity) if has_alpha(&uri) => Channel::A,
+                (None, MaterialInput::GeometryOpacity) => Channel::Luminance,
+                _ => Channel::Rgb,
+            };
+            let mut slot = TextureSlot {
+                transform: UvTransform { offset: o.offset, scale: o.scale, ..UvTransform::default() },
+                wrap: if o.clamp { Wrap::Clamp } else { Wrap::Repeat },
+                channel,
+                invert: kw == "map_Ns",
+                ..TextureSlot::for_input(input, fsh_core::TextureKey::NONE)
+            };
+            if input == MaterialInput::Bump {
+                slot.strength *= o.bump;
+            }
+            if input == MaterialInput::EmissionColor && scene.materials[ci].emissive.iter().all(|v| *v <= 0.0) {
+                scene.materials[ci].emissive = [1.0; 3];
+            }
             scene.textures.push(RawTexture { uri, role, uv_set: 0, colour_space: space });
             let t = scene.textures.len() - 1;
             scene.materials[ci].textures.push(t);
+            let x = scene.extra_mut(ci);
+            x.slots.retain(|s| s.input != input);
+            x.slots.push(RawSlot { input, texture: t, slot });
         }
     }
+}
+
+struct MapOptions {
+    file: String,
+    offset: [f32; 2],
+    scale: [f32; 2],
+    clamp: bool,
+    bump: f32,
+    channel: Option<Channel>,
+}
+
+/// Reads the options before a map's file name (`-o u v w`, `-s u v w`, `-clamp on`, `-bm m`, `-imfchan c`; others
+/// are skipped with their arguments); the rest of the line is the file name, spaces included.
+fn map_options(toks: &[&str]) -> MapOptions {
+    let mut o = MapOptions { file: String::new(), offset: [0.0; 2], scale: [1.0; 2], clamp: false, bump: 1.0, channel: None };
+    let num = |t: Option<&&str>| t.and_then(|t| t.parse::<f32>().ok()).filter(|v| v.is_finite());
+    let mut i = 0;
+    while i < toks.len() {
+        let t = toks[i];
+        if !t.starts_with('-') || num(Some(&t)).is_some() {
+            break;
+        }
+        i += 1;
+        match t {
+            "-o" | "-s" | "-t" => {
+                let mut v = Vec::new();
+                while v.len() < 3 && i + 1 < toks.len() {
+                    match num(toks.get(i)) {
+                        Some(x) => v.push(x),
+                        None => break,
+                    }
+                    i += 1;
+                }
+                let d = if t == "-s" { 1.0 } else { 0.0 };
+                let pair = [v.first().copied().unwrap_or(d), v.get(1).copied().unwrap_or(d)];
+                match t {
+                    "-o" => o.offset = pair,
+                    "-s" => o.scale = pair,
+                    _ => {}
+                }
+            }
+            "-mm" => i += 2,
+            "-clamp" => {
+                o.clamp = toks.get(i).is_some_and(|v| v.eq_ignore_ascii_case("on"));
+                i += 1;
+            }
+            "-bm" => {
+                o.bump = num(toks.get(i)).unwrap_or(1.0);
+                i += 1;
+            }
+            "-imfchan" => {
+                o.channel = match toks.get(i).copied() {
+                    Some("r") => Some(Channel::R),
+                    Some("g") => Some(Channel::G),
+                    Some("b") => Some(Channel::B),
+                    Some("m") | Some("l") | Some("z") => Some(Channel::Luminance),
+                    _ => None,
+                };
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    o.file = toks[i.min(toks.len())..].join(" ");
+    o
+}
+
+/// True when the bytes start a PNG whose colour type carries alpha (grey-alpha or RGBA).
+pub(crate) fn png_has_alpha(head: &[u8]) -> bool {
+    head.len() >= 26 && head.starts_with(&[0x89, b'P', b'N', b'G']) && matches!(head[25], 4 | 6)
+}
+
+/// True when the file at `path` is a PNG with alpha.
+pub(crate) fn has_alpha(path: &str) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 26];
+    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() && png_has_alpha(&head)
 }

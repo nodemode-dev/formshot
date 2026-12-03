@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/chrysoberyl",
+  "name": "Chrysoberyl",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.7428,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 73.9,
+    "transmission_color": [0.5463, 0.4991, 0.1266],
+    "transmission_depth": 0.005
+  },
+  "tags": ["crystal", "transparent", "dispersion", "yellow", "tinted", "jewellery"],
+  "source": {
+    "kind": "measured",
+    "reference": "J. Walling, O. Peterson, H. Jenssen, R. Morris, E. O'Dell. Tunable alexandrite lasers. IEEE J. Quantum Electron., 16, 1302-1315 (1980); P. Loiko, A. Major. Dispersive properties of alexandrite and beryllium hexaaluminate crystals. Opt. Mater. Express, 6, 2177-2183 (2016) * Ref. 2 provides a dispersion formula based on the experimental data from Ref. 1; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/BeAl2O4/nk/Walling-alpha.yml"],
+    "notes": "Faceted stone, dispersion on. specular_ior 1.7428 is the measured n at 587.6 nm and the Abbe number 73.9 is (nd - 1)/(nF - nC) from the same data. transmission_color authored as sRGB #cdbb4a, the greenish yellow of iron in chrysoberyl, reached through 0.005 m, a typical stone's depth.",
+    "authored": ["transmission_color", "transmission_depth"]
+  },
+  "licence": "Apache-2.0"
+}

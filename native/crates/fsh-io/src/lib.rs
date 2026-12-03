@@ -5,10 +5,14 @@ mod clean;
 mod convert;
 pub mod deflate;
 mod error;
+#[cfg(not(target_arch = "wasm32"))]
+mod fbx;
 mod exr;
+pub mod family;
 mod glb_write;
 mod gltf;
 mod hdr;
+mod jpeg;
 mod obj;
 mod paths;
 mod picture;
@@ -16,22 +20,35 @@ mod ply;
 mod png;
 mod raw;
 mod stl;
+mod tangents;
+mod threemf;
+mod triangulate;
 mod watch;
+mod zip;
 
-pub use clean::{clean, world_bounds, CleanOptions, CleanReport};
-pub use convert::{surface_params, to_import_command, ImportOptions, EMISSIVE_NITS_PER_UNIT};
+pub use clean::{clean, guess_unit, world_bounds, CleanOptions, CleanReport, UnitGuess};
+pub use convert::{
+    surface_params, to_import_command, ImportOptions, ALPHA_CUTOFF_KEY, EMISSIVE_NITS_PER_UNIT, VERTEX_COLOURS_KEY,
+    VERTEX_COLOURS_MULTIPLY,
+};
 pub use error::{IoError, Result};
 pub use exr::write_exr;
 pub use glb_write::write_glb;
-pub use gltf::read_gltf;
+pub use gltf::{gltf_texture_transform, read_gltf};
 pub use hdr::{read_hdr, write_hdr};
+pub use jpeg::{is_jpeg, read_jpeg, JPEG_MAX_SIDE};
 pub use obj::{read_obj, roughness_from_phong};
 pub use paths::Siblings;
-pub use picture::{FloatPicture, Picture, Samples};
+pub use picture::{decode_image, detect_image, half_to_f32, DecodedImage, FloatPicture, ImageFormat, ImagePixels, Picture, Samples};
 pub use ply::read_ply;
 pub use png::{read_png, write_png, write_png_rgb16, write_png_rgba8};
-pub use raw::{RawMaterial, RawMesh, RawNode, RawScene, RawTexture, UpAxis};
+pub use raw::{
+    RawImage, RawMaterial, RawMaterialExtra, RawMesh, RawNode, RawScene, RawSlot, RawTexture, UpAxis, EMBEDDED_PREFIX,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use fbx::read_fbx;
 pub use stl::read_stl;
+pub use threemf::read_3mf;
 pub use watch::{Stage, Watch};
 
 use std::path::Path;
@@ -49,11 +66,32 @@ pub enum ModelFormat {
     Stl,
     /// PLY, ASCII or binary.
     Ply,
+    /// 3D Manufacturing Format package.
+    ThreeMf,
+    /// Autodesk FBX, binary or ASCII (not in the wasm32 build).
+    Fbx,
+    /// STEP (ISO 10303-21); read by the CAD worker through fsh-cad, not by this crate.
+    Step,
+    /// IGES; read by the CAD worker through fsh-cad, not by this crate.
+    Iges,
 }
+
+/// Short name used by the import commands.
+pub type Format = ModelFormat;
 
 impl ModelFormat {
     /// Every format.
-    pub const ALL: [ModelFormat; 5] = [ModelFormat::Gltf, ModelFormat::Glb, ModelFormat::Obj, ModelFormat::Stl, ModelFormat::Ply];
+    pub const ALL: [ModelFormat; 9] = [
+        ModelFormat::Gltf,
+        ModelFormat::Glb,
+        ModelFormat::Obj,
+        ModelFormat::Stl,
+        ModelFormat::Ply,
+        ModelFormat::ThreeMf,
+        ModelFormat::Fbx,
+        ModelFormat::Step,
+        ModelFormat::Iges,
+    ];
 
     /// Lower-case extension.
     pub fn extension(self) -> &'static str {
@@ -63,6 +101,10 @@ impl ModelFormat {
             ModelFormat::Obj => "obj",
             ModelFormat::Stl => "stl",
             ModelFormat::Ply => "ply",
+            ModelFormat::ThreeMf => "3mf",
+            ModelFormat::Fbx => "fbx",
+            ModelFormat::Step => "step",
+            ModelFormat::Iges => "iges",
         }
     }
 
@@ -74,9 +116,31 @@ impl ModelFormat {
             "obj" => ModelFormat::Obj,
             "stl" => ModelFormat::Stl,
             "ply" => ModelFormat::Ply,
+            "3mf" => ModelFormat::ThreeMf,
+            "fbx" => ModelFormat::Fbx,
+            "step" | "stp" => ModelFormat::Step,
+            "iges" | "igs" => ModelFormat::Iges,
             _ => return None,
         })
     }
+
+    /// True for formats this crate reads itself; false for the B-rep formats the CAD worker reads.
+    pub fn read_here(self) -> bool {
+        !matches!(self, ModelFormat::Step | ModelFormat::Iges)
+    }
+}
+
+fn looks_like_fbx(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"Kaydara FBX Binary") || bytes[..bytes.len().min(4096)].windows(18).any(|w| w == b"FBXHeaderExtension")
+}
+
+fn looks_like_step(bytes: &[u8]) -> bool {
+    let trimmed = bytes.iter().position(|b| !b.is_ascii_whitespace()).map(|i| &bytes[i..]).unwrap_or(&[]);
+    trimmed.starts_with(b"ISO-10303-21;")
+}
+
+fn looks_like_iges(bytes: &[u8]) -> bool {
+    bytes.len() >= 80 && bytes[72] == b'S' && bytes[73..80].iter().all(|b| b.is_ascii_digit() || *b == b' ')
 }
 
 fn looks_like_obj(bytes: &[u8]) -> bool {
@@ -95,8 +159,20 @@ pub fn detect_model(name: &str, bytes: &[u8]) -> Option<ModelFormat> {
     if ply::is_ply(bytes) {
         return Some(ModelFormat::Ply);
     }
+    if threemf::is_3mf(bytes) {
+        return Some(ModelFormat::ThreeMf);
+    }
+    if looks_like_fbx(bytes) {
+        return Some(ModelFormat::Fbx);
+    }
     if stl::is_binary_stl(bytes) || stl::is_ascii_stl(bytes) {
         return Some(ModelFormat::Stl);
+    }
+    if looks_like_step(bytes) {
+        return Some(ModelFormat::Step);
+    }
+    if looks_like_iges(bytes) {
+        return Some(ModelFormat::Iges);
     }
     let ext = Path::new(name).extension().and_then(|e| e.to_str()).and_then(ModelFormat::from_extension);
     let trimmed = bytes.iter().position(|b| !b.is_ascii_whitespace()).map(|i| &bytes[i..]).unwrap_or(&[]);
@@ -119,6 +195,15 @@ pub fn read_model_bytes(format: ModelFormat, bytes: &[u8], name: &str, siblings:
         ModelFormat::Obj => read_obj(bytes, name, siblings, watch),
         ModelFormat::Stl => read_stl(bytes, name, watch),
         ModelFormat::Ply => read_ply(bytes, name, watch),
+        ModelFormat::ThreeMf => read_3mf(bytes, name, watch),
+        #[cfg(not(target_arch = "wasm32"))]
+        ModelFormat::Fbx => read_fbx(bytes, name, siblings, watch),
+        #[cfg(target_arch = "wasm32")]
+        ModelFormat::Fbx => Err(IoError::Unsupported("FBX files are read by the desktop engine, not in the browser".into())),
+        ModelFormat::Step | ModelFormat::Iges => Err(IoError::Unsupported(format!(
+            "{} files are read by the CAD worker (fsh-cad), not by the mesh readers",
+            format.extension().to_ascii_uppercase()
+        ))),
     }
 }
 
@@ -128,6 +213,68 @@ pub fn read_model(path: &Path, watch: &Watch) -> Result<RawScene> {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let format = detect_model(name, &bytes).ok_or_else(|| IoError::UnknownFormat(name.to_string()))?;
     read_model_bytes(format, &bytes, &paths::stem(path), &Siblings::of(path), watch)
+}
+
+/// Same as [`detect_model`].
+pub fn detect(name: &str, bytes: &[u8]) -> Option<ModelFormat> {
+    detect_model(name, bytes)
+}
+
+/// Same as [`read_model`]: reads any model file this crate reads; STEP and IGES answer that the CAD worker reads them.
+pub fn read_any(path: &Path, watch: &Watch) -> Result<RawScene> {
+    read_model(path, watch)
+}
+
+/// What a model file holds, read without cleaning or touching any document (for `import.probe`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Probe {
+    /// Detected format.
+    pub format: ModelFormat,
+    /// Unit the file declares, if any.
+    pub units_declared: Option<fsh_core::LengthUnit>,
+    /// The size-based guess (always filled, so the window can offer it even when the file declares a unit).
+    pub units_guess: UnitGuess,
+    /// True when no unit is declared, so an import would use the guess.
+    pub unit_guessed: bool,
+    /// Up axis the file declares, if any.
+    pub up_axis: Option<UpAxis>,
+    /// World bounds in file units and file axes.
+    pub bounds: fsh_core::Aabb,
+    /// Triangles drawn by the nodes (instanced meshes counted once per use).
+    pub triangles: usize,
+    /// Meshes in the file.
+    pub meshes: usize,
+    /// Nodes in the file.
+    pub nodes: usize,
+    /// Materials in the file.
+    pub materials: usize,
+    /// Reader warnings.
+    pub warnings: Vec<String>,
+}
+
+/// Reads a model file and summarises it; STEP and IGES answer that the CAD worker reads them.
+pub fn probe(path: &Path, watch: &Watch) -> Result<Probe> {
+    let bytes = std::fs::read(path)?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let format = detect_model(name, &bytes).ok_or_else(|| IoError::UnknownFormat(name.to_string()))?;
+    let mut raw = read_model_bytes(format, &bytes, &paths::stem(path), &Siblings::of(path), watch)?;
+    raw.add_nodes_for_loose_meshes();
+    let bounds = world_bounds(&raw);
+    let triangles = raw.nodes.iter().flat_map(|n| n.meshes.iter()).filter_map(|&m| raw.meshes.get(m)).map(RawMesh::triangle_count).sum();
+    let units_declared = raw.unit.filter(|u| *u != fsh_core::LengthUnit::Unspecified);
+    Ok(Probe {
+        format,
+        units_declared,
+        units_guess: guess_unit(bounds.diagonal().length()),
+        unit_guessed: units_declared.is_none(),
+        up_axis: raw.up_axis,
+        bounds,
+        triangles,
+        meshes: raw.meshes.len(),
+        nodes: raw.nodes.len(),
+        materials: raw.materials.len(),
+        warnings: raw.warnings,
+    })
 }
 
 /// Reads, cleans and converts a model file into one `scene.import` command plus the clean-up report.

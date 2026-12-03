@@ -337,6 +337,12 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     const file = files.find((f) => extOf(f.name) === PROJECT_EXT) ?? files.find((f) => MODEL_EXTS.includes(extOf(f.name)));
     if (!file) { toast(t('FormShot opens .fshot projects and {formats} models.', { formats: MODEL_EXTS.map((x) => x.toUpperCase()).join(', ') }), 'error'); return; }
     if (this.busy) return;
+    if (extOf(file.name) !== PROJECT_EXT && getCommand('import.files')) {
+      const before = this.doc;
+      await this.create(DEFAULT_TEMPLATE, baseName(file.name));
+      if (this.doc !== before && this.doc.hasDocument) runCommand('import.files', { files });
+      return;
+    }
     this.busy = true;
     const project = extOf(file.name) === PROJECT_EXT;
     try {

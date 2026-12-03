@@ -10,7 +10,7 @@ import sys
 import threading
 from pathlib import Path
 
-from app.agent import config
+from app.agent import config, events
 
 BINARY = "formshot-engine" + (".exe" if os.name == "nt" else "")
 NOT_BUILT = ("The FormShot engine is not built: neither the fsh_py module nor the formshot-engine program was found. "
@@ -256,6 +256,16 @@ def apply_preferences(transport) -> list[str]:
     return applied
 
 
+def change_event(name: str) -> str:
+    if name.startswith(("file.", "document.")):
+        return "document.changed"
+    if name.startswith("selection."):
+        return "selection.changed"
+    if name.startswith("history."):
+        return "history.changed"
+    return "scene.changed"
+
+
 class Engine:
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -311,6 +321,14 @@ class Engine:
             transport = self._connect()
             result = transport.dispatch(name, args or {})
             return result, getattr(transport, "meta", None)
+
+    def dispatch_outside(self, name: str, args: dict | None, source: str):
+        result = self.dispatch(name, args)
+        failed = isinstance(result, dict) and result.get("ok") is False
+        if not failed and not self.read_only(name):
+            reply = result if isinstance(result, dict) else {}
+            events.publish(change_event(name), source=source, command=name, change=reply.get("change"), revision=reply.get("revision"))
+        return result
 
     def read_only(self, name: str) -> bool:
         try:

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "formshot-engine 0.4.0, the FormShot engine
+const USAGE: &str = "formshot-engine 0.6.0, the FormShot engine
 
 Usage:
   formshot-engine render <input> <output.png|.hdr|.exr> [options]
@@ -22,8 +22,22 @@ Usage:
       --transparent    transparent background (straight alpha)
       --device D       cpu (default), gpu (the best adapter) or gpu:<n> from devices; a GPU that cannot
                        render this scene falls back to the CPU and the output says why
-  formshot-engine info <file>                     what a model or .fshot project holds
-  formshot-engine convert <input> <output.fshot|.glb>
+      and the import options below
+  formshot-engine info <file> [import options] [--json]
+                                                  what a model or .fshot project holds; for a model, also the
+                                                  probe result and the options the import used
+  formshot-engine probe <file> [--json]           read a model without importing it: format, declared and guessed
+                                                  units, up axis, bounds in file units, counts and warnings
+  formshot-engine reimport <project.fshot> [output.fshot] [--json]
+                                                  read every imported model of a project again (file.reimport)
+                                                  and save the result over the project or to output
+  formshot-engine convert <input> <output.fshot|.glb> [import options]
+  import options (render, convert and info, for model files):
+      --units U        unit the model is in: auto (default: declared, else guessed from its size), mm, cm, m, in, ft
+      --up A           axis that points up in the model: auto (default), y or z
+      --floor[=no]     stand the model on the floor (default yes)
+      --center[=yes]   move the model's footprint centre to the origin (default no)
+      --merge[=yes]    put everything the model holds under one group (default no)
   formshot-engine devices [--json]                the CPU and every GPU adapter on this machine
   formshot-engine bench [options]                 time each device to a fixed sample count on the sample scene,
                                                   count its rays and compare its picture with the CPU's
@@ -76,6 +90,8 @@ fn main() -> ExitCode {
         Some("bench") => bench(&args[1..]),
         Some("render") => render(&args[1..]),
         Some("info") => info(&args[1..]),
+        Some("probe") => probe(&args[1..]),
+        Some("reimport") => reimport(&args[1..]),
         Some("convert") => convert(&args[1..]),
         Some("dispatch") => dispatch(&args[1..]),
         Some(other) => Err(Failure::Usage(format!("unknown command \"{other}\""))),
@@ -98,7 +114,13 @@ struct Parsed {
     options: Vec<(String, Option<String>)>,
 }
 
-const FLAGS: &[&str] = &["denoise", "transparent", "json"];
+const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge"];
+
+const IMPORT_OPTIONS: &[&str] = &["units", "up", "floor", "center", "merge"];
+
+fn with_import_options(known: &[&'static str]) -> Vec<&'static str> {
+    known.iter().chain(IMPORT_OPTIONS).copied().collect()
+}
 
 fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
     let mut p = Parsed { positional: Vec::new(), options: Vec::new() };
@@ -114,7 +136,7 @@ fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
                 return Err(Failure::Usage(format!("unknown option --{name}")));
             }
             if FLAGS.contains(&name.as_str()) {
-                p.options.push((name, None));
+                p.options.push((name, inline));
             } else if let Some(v) = inline {
                 p.options.push((name, Some(v)));
             } else {
@@ -139,6 +161,39 @@ impl Parsed {
         self.options.iter().any(|(n, _)| n == name)
     }
 
+    /// A flag that may also be written `--name=yes` or `--name=no`; `None` when absent.
+    fn switch(&self, name: &str) -> Result<Option<bool>, Failure> {
+        let Some((_, v)) = self.options.iter().rev().find(|(n, _)| n == name) else { return Ok(None) };
+        match v.as_deref().map(str::to_ascii_lowercase).as_deref() {
+            None | Some("yes") | Some("true") | Some("on") | Some("1") => Ok(Some(true)),
+            Some("no") | Some("false") | Some("off") | Some("0") => Ok(Some(false)),
+            Some(other) => Err(Failure::Usage(format!("--{name} takes yes or no, got \"{other}\""))),
+        }
+    }
+
+    /// The import options given on the command line, as `file.import` and `import.probe` arguments.
+    fn import_args(&self) -> Result<Value, Failure> {
+        let mut a = json!({});
+        if let Some(u) = self.value("units") {
+            if !["auto", "mm", "cm", "m", "in", "ft"].contains(&u) {
+                return Err(Failure::Usage(format!("--units must be auto, mm, cm, m, in or ft, got \"{u}\"")));
+            }
+            a["units"] = json!(u);
+        }
+        if let Some(up) = self.value("up") {
+            if !["auto", "y", "z"].contains(&up) {
+                return Err(Failure::Usage(format!("--up must be auto, y or z, got \"{up}\"")));
+            }
+            a["up_axis"] = json!(up);
+        }
+        for (flag, key) in [("floor", "stand_on_floor"), ("center", "center"), ("merge", "merge")] {
+            if let Some(b) = self.switch(flag)? {
+                a[key] = json!(b);
+            }
+        }
+        Ok(a)
+    }
+
     fn number<T: std::str::FromStr>(&self, name: &str) -> Result<Option<T>, Failure> {
         match self.value(name) {
             None => Ok(None),
@@ -151,27 +206,62 @@ fn run(engine: &Engine, name: &str, args: Value) -> Result<Value, Failure> {
     engine.dispatch_value(name, args).map_err(|e| Failure::Run(format!("{name}: {e}")))
 }
 
-fn load(engine: &Engine, input: &str) -> Result<(), Failure> {
-    if input == "sample" {
-        run(engine, "file.new", json!({"template": "sample", "title": "Sample"}))?;
-        return Ok(());
+fn is_project(input: &str) -> bool {
+    Path::new(input).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("fshot"))
+}
+
+/// Opens `input` (a model, a project or the word sample); `import` holds the import options for models.
+fn load(engine: &Engine, input: &str, import: &Value) -> Result<Value, Failure> {
+    let given = import.as_object().is_some_and(|o| !o.is_empty());
+    if input == "sample" || is_project(input) {
+        if given {
+            eprintln!("formshot-engine: note: --units, --up, --floor, --center and --merge apply to model files only");
+        }
+        if input == "sample" {
+            return run(engine, "file.new", json!({"template": "sample", "title": "Sample"}));
+        }
     }
     let path = Path::new(input);
     if !path.is_file() {
         return Err(Failure::Run(format!("{input}: no such file")));
     }
-    run(engine, "file.open", json!({"path": input}))?;
-    Ok(())
+    let mut args = import.clone();
+    args["path"] = json!(input);
+    if is_project(input) {
+        return run(engine, "file.open", args);
+    }
+    let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Untitled");
+    run(engine, "file.new", json!({"title": title}))?;
+    args["frame"] = json!(true);
+    let job = run(engine, "import.start", args)?["job"].clone();
+    let start = Instant::now();
+    let mut shown = String::new();
+    loop {
+        let s = run(engine, "import.status", json!({"job": job}))?;
+        match s["state"].as_str() {
+            Some("done") => return Ok(json!({"import": s["result"]})),
+            Some("running") => {}
+            _ => return Err(Failure::Run(format!("{input}: {}", s["error"]["message"].as_str().unwrap_or("the import stopped")))),
+        }
+        let stage = s["stage"].as_str().unwrap_or("").to_string();
+        if start.elapsed().as_secs_f64() > 1.0 && stage != shown {
+            eprintln!("formshot-engine: importing {input}: {stage}, {:.0}%", s["fraction"].as_f64().unwrap_or(0.0) * 100.0);
+            shown = stage;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 fn render(args: &[String]) -> Outcome {
-    let p = parse(args, &["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device"])?;
+    let known = with_import_options(&["samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device"]);
+    let p = parse(args, &known)?;
     let [input, output] = p.positional.as_slice() else {
         return Err(Failure::Usage("render needs <input> and <output>".into()));
     };
+    let import = p.import_args()?;
     let threads: usize = p.number("threads")?.unwrap_or(0);
     let engine = Engine::with_options(EngineOptions { threaded: false, threads });
-    load(&engine, input)?;
+    load(&engine, input, &import)?;
     let selected = select_device(&engine, p.value("device").unwrap_or("cpu"))?;
     if let Some(env) = p.value("environment") {
         match env {
@@ -290,7 +380,7 @@ fn bench(args: &[String]) -> Outcome {
             continue;
         }
         let engine = Engine::with_options(EngineOptions { threaded: false, threads });
-        load(&engine, "sample")?;
+        load(&engine, "sample", &json!({}))?;
         let selected = select_device(&engine, &id)?;
         let opts = StillOptions {
             path: tmp.clone(),
@@ -379,17 +469,96 @@ fn mean_abs_difference(a: &fsh_io::FloatPicture, b: &fsh_io::FloatPicture) -> Op
     Some(sum / (pixels * 3) as f64)
 }
 
-fn info(args: &[String]) -> Outcome {
+fn print_probe(r: &Value) {
+    println!("format:      {}", r["format"].as_str().unwrap_or(""));
+    let declared = r["units_declared"].as_str().map(|u| format!("declared {u}")).unwrap_or_else(|| "not declared".into());
+    let used = r["units_guess"].as_str().unwrap_or("");
+    println!("units:       {declared}; auto import uses {used}{}", if r["unit_guessed"] == true { " (guessed from the size)" } else { "" });
+    println!("up axis:     {}{}", r["up_axis"].as_str().unwrap_or(""), if r["up_axis_declared"] == true { " (declared)" } else { " (assumed)" });
+    if !r["bounds"].is_null() {
+        println!("file bounds: min {} max {} size {} (file units)", r["bounds"]["min"], r["bounds"]["max"], r["bounds"]["size"]);
+        println!("size:        {} metres at {}", r["bounds"]["size_m"], r["units_guess"].as_str().unwrap_or(""));
+    }
+    println!(
+        "contents:    {} triangles, {} meshes, {} nodes, {} materials, {} textures",
+        r["triangles"], r["meshes"], r["nodes"], r["materials"], r["textures"]
+    );
+    for w in r["warnings"].as_array().into_iter().flatten() {
+        println!("warning:     {}", w.as_str().unwrap_or(""));
+    }
+}
+
+fn probe(args: &[String]) -> Outcome {
     let p = parse(args, &["json"])?;
+    let [input] = p.positional.as_slice() else {
+        return Err(Failure::Usage("probe needs <file>".into()));
+    };
+    let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
+    let r = run(&engine, "import.probe", json!({"path": input}))?;
+    if p.flag("json") {
+        println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
+        return Ok(());
+    }
+    println!("file:        {} ({} bytes)", input, r["bytes"]);
+    print_probe(&r);
+    Ok(())
+}
+
+fn reimport(args: &[String]) -> Outcome {
+    let p = parse(args, &["json"])?;
+    let (input, output) = match p.positional.as_slice() {
+        [i] => (i, i),
+        [i, o] => (i, o),
+        _ => return Err(Failure::Usage("reimport needs <project.fshot> [output.fshot]".into())),
+    };
+    if !is_project(input) || !is_project(output) {
+        return Err(Failure::Usage("reimport reads and writes .fshot projects".into()));
+    }
+    let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
+    load(&engine, input, &json!({}))?;
+    let r = run(&engine, "file.reimport", json!({}))?;
+    if r["change"] != "none" || output != input {
+        run(&engine, "file.save", json!({"path": output}))?;
+    }
+    if p.flag("json") {
+        println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
+        return Ok(());
+    }
+    for f in r["files"].as_array().into_iter().flatten() {
+        match f["error"]["message"].as_str() {
+            Some(e) => println!("{}: not read: {e}", f["path"].as_str().unwrap_or("")),
+            None => println!(
+                "{}: {} matched, {} added, {} hidden, {} reshaped",
+                f["path"].as_str().unwrap_or(""),
+                f["matched"],
+                f["added"],
+                f["hidden"],
+                f["updated"]
+            ),
+        }
+        for w in f["warnings"].as_array().into_iter().flatten() {
+            println!("  warning: {}", w.as_str().unwrap_or(""));
+        }
+    }
+    println!("{}", if r["change"] == "none" { format!("{input}: nothing changed") } else { format!("{output}: saved") });
+    Ok(())
+}
+
+fn info(args: &[String]) -> Outcome {
+    let p = parse(args, &with_import_options(&["json"]))?;
     let [input] = p.positional.as_slice() else {
         return Err(Failure::Usage("info needs <file>".into()));
     };
+    let import = p.import_args()?;
     let path = Path::new(input);
     let bytes = std::fs::metadata(path).map_err(|e| Failure::Run(format!("{input}: {e}")))?.len();
     let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
     let mut out = json!({"file": input, "bytes": bytes});
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     if ext == "fshot" {
+        if import.as_object().is_some_and(|o| !o.is_empty()) {
+            eprintln!("formshot-engine: note: --units, --up, --floor, --center and --merge apply to model files only");
+        }
         let (project, report) = files::load_file(path).map_err(|e| Failure::Run(e.to_string()))?;
         out["kind"] = json!("project");
         out["format_version"] = json!(report.version.to_string());
@@ -399,11 +568,13 @@ fn info(args: &[String]) -> Outcome {
         out["preview"] = json!(project.preview_png.is_some());
         engine.set_document(project.document, Some(path.to_path_buf()));
     } else {
+        out["probe"] = run(&engine, "import.probe", json!({"path": input}))?;
         let start = Instant::now();
-        let reply = run(&engine, "file.open", json!({"path": input}))?;
+        let reply = load(&engine, input, &import)?;
         out["kind"] = json!("model");
-        out["format"] = json!(ext);
+        out["format"] = out["probe"]["format"].clone();
         out["import"] = reply["import"]["report"].clone();
+        out["import_options"] = reply["import"]["options"].clone();
         out["import_seconds"] = json!(start.elapsed().as_secs_f64());
     }
     let s = run(&engine, "scene.summary", json!({}))?;
@@ -447,6 +618,17 @@ fn info(args: &[String]) -> Outcome {
             r["instances_found"],
             r["triangles_dropped"]
         );
+        let o = &out["import_options"];
+        println!(
+            "options:     units {}, up {}, floor {}, center {}, merge {}",
+            o["units"].as_str().unwrap_or(""),
+            o["up_axis"].as_str().unwrap_or(""),
+            o["stand_on_floor"],
+            o["center"],
+            o["merge"]
+        );
+        println!("the file as read (import.probe):");
+        print_probe(&out["probe"]);
     }
     if let Some(ws) = out["warnings"].as_array().or(out["import"]["warnings"].as_array()) {
         for w in ws {
@@ -457,12 +639,13 @@ fn info(args: &[String]) -> Outcome {
 }
 
 fn convert(args: &[String]) -> Outcome {
-    let p = parse(args, &[])?;
+    let p = parse(args, IMPORT_OPTIONS)?;
     let [input, output] = p.positional.as_slice() else {
         return Err(Failure::Usage("convert needs <input> and <output>".into()));
     };
+    let import = p.import_args()?;
     let engine = Engine::with_options(EngineOptions { threaded: false, threads: 0 });
-    load(&engine, input)?;
+    load(&engine, input, &import)?;
     let ext = Path::new(output).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     let reply = match ext.as_str() {
         "fshot" => run(&engine, "file.save", json!({"path": output}))?,

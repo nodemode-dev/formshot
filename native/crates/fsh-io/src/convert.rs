@@ -1,15 +1,102 @@
 use crate::error::Result;
-use crate::raw::{RawMaterial, RawScene};
+use crate::raw::{RawMaterial, RawMaterialExtra, RawScene};
 use crate::watch::{Stage, Watch};
 use fsh_core::{DocKey, MaterialKey, Mat4, MeshKey, NodeId, Rgb, TextureKey, Vec3};
 use fsh_scene::{
-    Command, Document, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture, Material, Mesh,
-    Node, NodeKind, SceneError, SurfaceParams, TextureRef, Trs,
+    Command, Document, GraphNode, GraphOp, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture,
+    Material, MaterialGraph, MaterialInput, MathOp, Mesh, Node, NodeKind, SceneError, SocketValue, SurfaceParams,
+    TextureRef, TextureSlot, Trs,
 };
 use std::sync::Arc;
 
+/// Opacity of a masked material (glTF alphaMode MASK) as a graph: the opacity slot's texture alpha times `factor`,
+/// fully opaque from `cutoff` up and fully clear below it (`clamp((a - cutoff + 1e-4) * 1e4, 0, 1)`).
+fn cutoff_graph(slot: &TextureSlot, factor: f32, cutoff: f32) -> MaterialGraph {
+    let mut g = MaterialGraph::new();
+    let tex = g.add(GraphNode::new(GraphOp::Texture {
+        texture: Some(slot.texture),
+        projection: slot.projection,
+        transform: slot.transform,
+        wrap: slot.wrap,
+        filter: slot.filter,
+        colour_space: slot.colour_space,
+        fallback: slot.fallback.unwrap_or([1.0; 4]),
+    }));
+    let math = |op, b: f32| GraphNode::new(GraphOp::Math { op }).with("b", SocketValue::Float(b));
+    let scaled = g.add(math(MathOp::Multiply, factor));
+    let shifted = g.add(math(MathOp::Subtract, cutoff - 1.0e-4));
+    let steep = g.add(math(MathOp::Multiply, 1.0e4));
+    let step = g.add(math(MathOp::Clamp, 0.0).with("c", SocketValue::Float(1.0)));
+    g.link(tex, "alpha", scaled, "a");
+    g.link(scaled, "value", shifted, "a");
+    g.link(shifted, "value", steep, "a");
+    g.link(steep, "value", step, "a");
+    g.output(MaterialInput::GeometryOpacity, step, "value");
+    for (n, x) in [(scaled, 200.0), (shifted, 400.0), (steep, 600.0), (step, 800.0)] {
+        g.nodes.entry(n).and_modify(|node| node.position = [x, 0.0]);
+    }
+    g
+}
+
 /// Luminance in nits given to an emissive colour of 1 (glTF emissiveFactor times strength).
 pub const EMISSIVE_NITS_PER_UNIT: f32 = 100.0;
+
+/// Node metadata key set on parts whose mesh carries vertex colours; its value says how the material uses them.
+pub const VERTEX_COLOURS_KEY: &str = "material.vertex_colours";
+
+/// The value of [`VERTEX_COLOURS_KEY`]: the vertex colour multiplies the material's base colour.
+pub const VERTEX_COLOURS_MULTIPLY: &str = "multiply";
+
+/// Node metadata key set on parts whose material is masked (glTF alphaMode MASK): the alpha cutoff, kept for a
+/// later hard-cutoff opcode while coverage stays soft.
+pub const ALPHA_CUTOFF_KEY: &str = "material.alpha_cutoff";
+
+fn flag_colours(node: &mut Node, mi: usize, scene: &RawScene, source: usize) {
+    if !scene.meshes[source].colours.is_empty() {
+        node.metadata.insert(VERTEX_COLOURS_KEY.to_string(), VERTEX_COLOURS_MULTIPLY.to_string());
+    }
+    if let Some(c) = scene.meshes[mi].material.and_then(|m| scene.extras.get(m)).and_then(|x| x.alpha_cutoff) {
+        node.metadata.insert(ALPHA_CUTOFF_KEY.to_string(), format!("{c}"));
+    }
+}
+
+fn apply_extra(p: &mut SurfaceParams, x: &RawMaterialExtra) {
+    if let Some(c) = x.specular_colour {
+        p.specular_color = colour(c);
+    }
+    if let Some(v) = x.coat_ior.filter(|v| v.is_finite()) {
+        p.coat_ior = v.clamp(1.0, 3.0);
+    }
+    if let Some((c, r)) = x.sheen {
+        let peak = c.iter().copied().filter(|v| v.is_finite()).fold(0.0f32, f32::max);
+        if peak > 0.0 {
+            p.fuzz_weight = unit(peak, 0.0);
+            p.fuzz_color = colour(c.map(|v| v / peak));
+            p.fuzz_roughness = unit(r, 0.5);
+        }
+    }
+    if let Some((c, d)) = x.attenuation {
+        if d.is_finite() && d > 0.0 {
+            p.transmission_color = colour(c);
+            p.transmission_depth = d;
+        }
+    }
+    if let Some(t) = x.thin_walled {
+        p.geometry_thin_walled = t;
+    }
+    if let Some([w, ior, thick]) = x.thin_film {
+        p.thin_film_weight = unit(w, 0.0);
+        p.thin_film_ior = if ior.is_finite() { ior.clamp(1.0, 3.0) } else { 1.3 };
+        p.thin_film_thickness = if thick.is_finite() { thick.clamp(0.0, 10.0) } else { 0.4 };
+    }
+    if let Some(v) = x.abbe.filter(|v| v.is_finite() && *v > 0.0) {
+        p.transmission_dispersion_scale = 1.0;
+        p.transmission_dispersion_abbe_number = v.clamp(1.0, 200.0);
+    }
+    if let Some(a) = x.anisotropy {
+        p.specular_roughness_anisotropy = unit(a, 0.0);
+    }
+}
 
 /// Where and how an import lands in the document.
 #[derive(Clone, Debug, Default)]
@@ -94,10 +181,10 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         }
     }
     let nm = scene.meshes.len();
-    let source = |mi: usize| -> (usize, Vec3) {
+    let source = |mi: usize| -> (usize, Mat4) {
         match scene.meshes[mi].instance_of {
             Some((s, off)) if s < nm => (s, off),
-            _ => (mi, Vec3::ZERO),
+            _ => (mi, Mat4::IDENTITY),
         }
     };
     let drawable = |mi: usize| mi < nm && !scene.meshes[source(mi).0].indices.is_empty();
@@ -137,6 +224,9 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         mesh.normals = r.normals.clone();
         mesh.uvs = r.uvs.clone();
         mesh.colours = r.colours.clone();
+        if let Some(t) = scene.tangents.get(mi).filter(|t| t.len() == r.positions.len()) {
+            mesh.tangents = t.clone();
+        }
         mesh.validate()?;
         let key: MeshKey = keys.next();
         mesh_key[mi] = Some(key);
@@ -166,8 +256,31 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         }
         let key: MaterialKey = keys.next();
         mat_key[i] = Some(key);
-        let mut material = Material::new(m.name.clone(), type_id(m), surface_params(m));
+        let mut params = surface_params(m);
+        if let Some(x) = scene.extras.get(i) {
+            apply_extra(&mut params, x);
+        }
+        let mut material = Material::new(m.name.clone(), type_id(m), params);
         material.textures = m.textures.iter().filter_map(|&t| tex_key.get(t).copied().flatten()).collect();
+        material.textures.dedup();
+        for rs in scene.extras.get(i).map(|x| x.slots.as_slice()).unwrap_or(&[]) {
+            let Some(key) = tex_key.get(rs.texture).copied().flatten() else { continue };
+            if material.slots.contains_key(&rs.input) {
+                continue;
+            }
+            let slot = TextureSlot { texture: key, ..rs.slot.clone() };
+            if slot.validate(rs.input).is_ok() {
+                if !material.textures.contains(&key) {
+                    material.textures.push(key);
+                }
+                material.slots.insert(rs.input, slot);
+            }
+        }
+        if let Some(c) = scene.extras.get(i).and_then(|x| x.alpha_cutoff) {
+            if let Some(slot) = material.slots.remove(&MaterialInput::GeometryOpacity) {
+                material.graph = Some(Box::new(cutoff_graph(&slot, material.params.geometry_opacity, c)));
+            }
+        }
         payload.materials.push(ImportMaterial { key, material });
     }
 
@@ -208,8 +321,9 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         if parts.len() == 1 && !has_child[i] {
             let mi = parts[0];
             let (_, off) = source(mi);
-            let (t, ok) = trs_or_hidden(&(n.transform * Mat4::translation(off)));
+            let (t, ok) = trs_or_hidden(&(n.transform * off));
             let mut node = Node::new(n.name.clone(), part_of(mi));
+            flag_colours(&mut node, mi, scene, source(mi).0);
             node.transform = t;
             node.visible = ok;
             node.parent = parent;
@@ -229,7 +343,10 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         for mi in parts {
             let (_, off) = source(mi);
             let mut node = Node::new(scene.meshes[mi].name.clone(), part_of(mi));
-            node.transform = Trs::from_translation(off);
+            flag_colours(&mut node, mi, scene, source(mi).0);
+            let (t, ok) = trs_or_hidden(&off);
+            node.transform = t;
+            node.visible = ok;
             node.parent = Some(gid);
             let id: NodeId = keys.next();
             payload.nodes.push(ImportNode { id, node });

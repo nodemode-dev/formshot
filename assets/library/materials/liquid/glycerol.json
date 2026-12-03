@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/glycerol",
+  "name": "Glycerol",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.4713,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 64.4
+  },
+  "tags": ["transparent", "clear"],
+  "source": {
+    "kind": "measured",
+    "reference": "V. Gupta, O. Aftenieva, P. T. Probst, S. Sarkar, A. M. Steiner, N. Vogel, A. Fery, T. A. F. König. Advanced colloidal sensors enabled by an out-of-plane lattice resonance. Adv. Photonics Res. 2022, 2200152 (see supporting information); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/C3H8O3%20-%20glycerol/nk/Gupta.yml"],
+    "notes": "Clear viscous glycerol. specular_ior 1.4713 and Abbe number 64.4 from measured n; absorption negligible at product scale.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/cubic-zirconia",
+  "name": "Cubic zirconia",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 2.1476,
+    "transmission_weight": 1.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 33.5,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0
+  },
+  "tags": ["crystal", "transparent", "dispersion", "clear", "jewellery", "synthetic"],
+  "source": {
+    "kind": "measured",
+    "reference": "R.A. Synowicki and T. E. Tiwald. Optical properties of bulk c-ZrO2, c-MgO and a-As2S3 determined by variable angle spectroscopic ellipsometry. Thin Solid Films 455-456, 248-255 (2004) Calculation scripts (Python): Synowicki 2004 - ZrO2.py, Synowicki 2004 - Aux funcs.py; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/ZrO2/nk/Synowicki.yml"],
+    "notes": "Faceted stone, dispersion on. specular_ior 2.1476 is the measured n at 587.6 nm and the Abbe number 33.5 is (nd - 1)/(nF - nC) from the same data.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

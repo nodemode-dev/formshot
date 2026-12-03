@@ -1,6 +1,6 @@
 import type { Workspace } from '../context';
 import {
-  CMD, FALLBACK_KINDS, fromSummary, parseDoc, parseKinds, parseRows, signature,
+  CMD, DEFAULTS, FALLBACK_KINDS, fromSummary, parseDoc, parseKinds, parseRows, signature,
   type CameraDoc, type CameraRow, type LensKinds, type Values,
 } from './model';
 
@@ -52,6 +52,12 @@ export class CameraStore {
   }
 
   row(index: number): CameraRow | null { return this.rows.find((r) => r.index === index) ?? null; }
+
+  values(): Values {
+    if (this.doc) return this.doc.values;
+    const entry = (this.ws.client.summary?.cameras ?? [])[this.active()];
+    return entry ? { ...DEFAULTS, ...fromSummary(entry) } : DEFAULTS;
+  }
 
   setVisible(on: boolean): void {
     this.visible = on;

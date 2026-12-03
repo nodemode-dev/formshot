@@ -4,13 +4,13 @@ import type { Workspace } from '../context';
 import type { CameraEdits } from './edits';
 import { glyph } from './glyphs';
 import type { Section } from './list';
-import { bool, CMD, DEFAULTS, num, projectionOf, SHAPE_LABEL, str, uses, type Values } from './model';
+import { bool, CMD, num, projectionOf, SHAPE_LABEL, str, uses, type Values } from './model';
 import type { FocusPicker } from './pick';
 import { iconButton, numberRow, selectRow, toggleRow } from './rows';
 import type { CameraStore } from './store';
 
 export function mountFocus(host: HTMLElement, ws: Workspace, store: CameraStore, edits: CameraEdits, picker: FocusPicker): Section {
-  const values = (): Values => store.doc?.values ?? DEFAULTS;
+  const values = (): Values => store.values();
   const range = (field: string, lo: number, hi: number): [number, number] => store.kinds.ranges[field] ?? [lo, hi];
   const send = (target: string, field: string) => ({
     onLive: (v: number) => edits.live(target, { [field]: v }),

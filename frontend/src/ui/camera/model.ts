@@ -167,6 +167,29 @@ export function fovFromFocal(sensor: number, focal: number): number {
   return 2 * Math.atan(sensor / (2 * Math.max(focal, 1e-3))) * DEG;
 }
 
+function fisheyeAngle(mapping: string, fovDeg: number, rho: number): number {
+  const half = fovDeg / (2 * DEG);
+  const theta = mapping === 'equisolid' ? 2 * Math.asin(Math.min(1, Math.max(-1, rho * Math.sin(half / 2)))) : rho * half;
+  return 2 * theta * DEG;
+}
+
+export function coverageOf(v: Values, aspect: number): [number, number] | null {
+  const p = str(v, 'projection');
+  const s = num(v, 'sensor_width_mm'), f = num(v, 'focal_length_mm');
+  if (p === 'perspective' || p === 'shifted_perspective') return [fovFromFocal(s, f), fovFromFocal(s / aspect, f)];
+  if (p === 'equirectangular') return [360, 180];
+  if (p === 'cylindrical') return [360, fovFromFocal(s / aspect, f)];
+  if (p === 'fisheye') {
+    const mapping = str(v, 'fisheye_mapping'), fov = num(v, 'fisheye_fov_deg');
+    if (str(v, 'fisheye_crop') === 'full_frame') {
+      const edge = Math.sqrt(aspect * aspect + 1);
+      return [fisheyeAngle(mapping, fov, aspect / edge), fisheyeAngle(mapping, fov, 1 / edge)];
+    }
+    return [fisheyeAngle(mapping, fov, Math.min(aspect, 1)), fov];
+  }
+  return null;
+}
+
 export function focalFromFov(sensor: number, fovDeg: number): number {
   return sensor / (2 * Math.tan(Math.min(Math.max(fovDeg, 0.01), 179.99) / (2 * DEG)));
 }

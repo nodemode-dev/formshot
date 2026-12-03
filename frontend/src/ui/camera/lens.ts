@@ -5,7 +5,7 @@ import type { CameraEdits } from './edits';
 import { glyph } from './glyphs';
 import type { Section } from './list';
 import {
-  CMD, CROP_LABEL, DEFAULTS, focalFromFov, fovFromFocal, MAPPING_LABEL, num, PROJECTION_LABEL, str, uses, type Values,
+  CMD, coverageOf, CROP_LABEL, focalFromFov, fovFromFocal, MAPPING_LABEL, num, PROJECTION_LABEL, str, uses, type Values,
 } from './model';
 import { iconButton, numberControl, numberRow, selectRow, type Control } from './rows';
 import type { CameraStore } from './store';
@@ -27,7 +27,7 @@ const fmt = (v: number): string => (Math.round(v * 10) / 10).toString();
 
 export function mountLens(host: HTMLElement, ws: Workspace, store: CameraStore, edits: CameraEdits): Section {
   const range = (field: string): [number, number] => store.kinds.ranges[field] ?? [0, 1];
-  const values = (): Values => store.doc?.values ?? DEFAULTS;
+  const values = (): Values => store.values();
   const projection = (): string => str(values(), 'projection');
   const aspect = (): number => store.doc?.aspect ?? 16 / 9;
   let lensBy = storedLensBy();
@@ -115,11 +115,7 @@ export function mountLens(host: HTMLElement, ws: Workspace, store: CameraStore, 
       const h = num(v, 'ortho_height');
       return t('Shows {w} by {h} m', { w: fmt(h * aspect()), h: fmt(h) });
     }
-    let cov = store.doc.coverage;
-    if (p === 'perspective' || p === 'shifted_perspective') {
-      const s = num(v, 'sensor_width_mm'), f = num(v, 'focal_length_mm');
-      cov = [fovFromFocal(s, f), fovFromFocal(s / aspect(), f)];
-    }
+    const cov = coverageOf(v, aspect()) ?? store.doc.coverage;
     return cov ? t('Covers {h} by {v} degrees', { h: fmt(cov[0]), v: fmt(cov[1]) }) : '';
   };
 
@@ -134,8 +130,10 @@ export function mountLens(host: HTMLElement, ws: Workspace, store: CameraStore, 
     crop.setOptions(kinds.crops.map((x) => [x, CROP_LABEL[x] ?? x] as const));
     crop.set(str(v, 'fisheye_crop'));
 
-    const most = Math.max(1, ...kinds.projections.map((x) => SLOT_FIELDS.filter((f) => x.settings.includes(f)).length));
-    setStyleVar(slot, '--fsh-cam-slot-rows', String(most));
+    if (store.kindsKnown) {
+      const most = Math.max(1, ...kinds.projections.map((x) => SLOT_FIELDS.filter((f) => x.settings.includes(f)).length));
+      setStyleVar(slot, '--fsh-cam-slot-rows', String(most));
+    }
     for (const f of SLOT_FIELDS) setHidden(slotRows[f], !uses(kinds, p, f));
 
     const f = num(v, 'focal_length_mm'), s = num(v, 'sensor_width_mm');

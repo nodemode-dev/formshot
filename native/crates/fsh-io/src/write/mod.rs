@@ -5,6 +5,7 @@
 mod exr;
 mod jpeg;
 mod png;
+mod psd;
 mod tiff;
 mod zlib;
 
@@ -495,9 +496,11 @@ impl Default for ExrOptions {
 pub enum PsdCompression {
     /// Raw samples.
     Raw,
-    /// PackBits run-length rows.
-    #[default]
+    /// PackBits run-length rows (FormVis's reader decodes these at 8 bits only).
     Rle,
+    /// Layers as ZIP with prediction (what Photoshop writes at 16 bits); the composite stays PackBits.
+    #[default]
+    Zip,
 }
 
 /// PSD options: RGB, the beauty as a visible layer, each pass as a hidden layer above it, the beauty as the composite.
@@ -556,7 +559,7 @@ pub fn encode(image: &LayeredImage, options: &WriteOptions) -> Result<Vec<u8>> {
         WriteOptions::Exr(o) => exr::encode(image, o),
         WriteOptions::Jpeg(o) => jpeg::encode(image, o),
         WriteOptions::Tiff(o) => tiff::encode(image, o),
-        _ => Err(IoError::Unsupported(format!("{} writing is not built yet", options.format().extension()))),
+        WriteOptions::Psd(o) => psd::encode(image, o),
     }
 }
 

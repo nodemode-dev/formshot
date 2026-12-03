@@ -1515,7 +1515,7 @@ impl Command {
                 Ok(Applied::at(ChangeLevel::None))
             }
             Command::EnvironmentSet(a) => {
-                let new: Environment = patched(tx.doc.environment(), &a.values)?;
+                let new: Environment = patched(&Environment::default(), &a.values)?;
                 new.validate()?;
                 if let Some(k) = new.texture_keys().into_iter().find(|k| !tx.doc.textures().contains_key(k)) {
                     return Err(SceneError::UnknownTexture(k));
@@ -1524,20 +1524,20 @@ impl Command {
                 Ok(Applied::at(ChangeLevel::Full))
             }
             Command::GroundSet(a) => {
-                let new: Ground = patched(tx.doc.ground(), &a.values)?;
+                let new: Ground = patched(&Ground::default(), &a.values)?;
                 new.validate()?;
                 tx.set_ground(new);
                 Ok(Applied::at(ChangeLevel::Full))
             }
             Command::ImageSetStyle(PatchBlock { values }) | Command::ImageSet(ImageSet { values }) => {
-                let new: ImageStyle = patched(tx.doc.image_style(), values)?;
+                let new: ImageStyle = patched(&ImageStyle::default(), values)?;
                 new.validate()?;
                 tx.set_image_style(new);
                 Ok(Applied::at(ChangeLevel::Display))
             }
             Command::RenderSetSettings(a) => {
                 let cur = *tx.doc.render_settings();
-                let new: RenderSettings = patched(&cur, &a.values)?;
+                let new: RenderSettings = patched(&RenderSettings::default(), &a.values)?;
                 new.validate()?;
                 let restart = new.width != cur.width
                     || new.height != cur.height
@@ -1551,7 +1551,7 @@ impl Command {
                 Ok(Applied::at(ChangeLevel::None))
             }
             Command::DocumentSetInfo(a) => {
-                let new: DocumentInfo = patched(tx.doc.info(), &a.values)?;
+                let new: DocumentInfo = patched(&DocumentInfo::default(), &a.values)?;
                 tx.set_info(new);
                 Ok(Applied::at(ChangeLevel::None))
             }

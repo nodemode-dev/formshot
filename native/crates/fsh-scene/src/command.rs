@@ -18,6 +18,7 @@ use crate::node::{Cutaway, Light, Node, NodeKind, RayVisibility, Trs};
 use crate::primitives::Primitive;
 use crate::ser;
 use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
+use crate::shots::commands::{ShotAdd, ShotApply, ShotDuplicate, ShotMove, ShotRef, ShotSet, ShotUpdate};
 use crate::tx::Tx;
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
 use serde::de::DeserializeOwned;
@@ -774,6 +775,13 @@ commands! {
     ConfigRemoveRule(crate::configurator::commands::ConfigRuleRef) = "config.remove_rule", None, "Remove a configurator rule.";
     ConfigSelect(crate::configurator::commands::ConfigSelect) = "config.select", Full, "Choose one choice of a configurator option and run its actions; options a rule now forbids move to their first allowed choice and run theirs, all as one undo step.";
     ConfigApply(crate::configurator::commands::ConfigApply) = "config.apply", Full, "Set a whole configuration at once (choice per option; options left out keep their choice where the rules allow) and run every option's actions in option order, as one undo step.";
+    ShotAdd(ShotAdd) = "shot.add", None, "Save the current view as a named shot: the active camera with its lens, image style, environment and ground, render settings, each light's on, power and colour, every node's visibility and the chosen variants; include picks what applying it restores.";
+    ShotUpdate(ShotUpdate) = "shot.update", None, "Recapture a shot from the current document, keeping its id and name; include changes its flags at the same time.";
+    ShotSet(ShotSet) = "shot.set", None, "Rename a shot or change its include flags; the captured state is kept.";
+    ShotRemove(ShotRef) = "shot.remove", None, "Remove a shot.";
+    ShotMove(ShotMove) = "shot.move", None, "Move a shot to another position in the list.";
+    ShotDuplicate(ShotDuplicate) = "shot.duplicate", None, "Copy a shot; the copy goes right after it with a new id.";
+    ShotApply(ShotApply) = "shot.apply", Full, "Restore the parts of a shot its include flags name, as one undo step; lights and nodes that no longer exist are skipped and listed.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1141,6 +1149,11 @@ impl Command {
             Command::ConfigAddChoice(a) => a.resolve(doc)?,
             Command::ConfigSetChoice(a) => a.resolve(doc)?,
             Command::ConfigAddRule(a) => a.resolve(doc)?,
+            Command::ShotAdd(a) => a.resolve(doc)?,
+            Command::ShotUpdate(a) => a.resolve(doc)?,
+            Command::ShotSet(a) => a.resolve(doc)?,
+            Command::ShotDuplicate(a) => a.resolve(doc)?,
+            Command::ShotApply(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1618,6 +1631,13 @@ impl Command {
             Command::ConfigRemoveRule(a) => a.apply_remove(tx).map(Applied::at),
             Command::ConfigSelect(a) => a.apply(tx).map(Applied::at),
             Command::ConfigApply(a) => a.apply(tx).map(Applied::at),
+            Command::ShotAdd(a) => a.apply(tx).map(Applied::at),
+            Command::ShotUpdate(a) => a.apply(tx).map(Applied::at),
+            Command::ShotSet(a) => a.apply(tx).map(Applied::at),
+            Command::ShotRemove(a) => crate::shots::commands::apply_remove(tx, a).map(Applied::at),
+            Command::ShotMove(a) => a.apply(tx).map(Applied::at),
+            Command::ShotDuplicate(a) => a.apply(tx).map(Applied::at),
+            Command::ShotApply(a) => a.apply(tx).map(Applied::at),
         }
     }
 }

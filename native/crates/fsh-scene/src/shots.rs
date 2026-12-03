@@ -1,8 +1,10 @@
 //! Shots: named views of the scene (camera, look, lighting, visibility and output) kept in the document.
 
 mod choice;
+pub mod commands;
 
 pub use choice::VariantChoice;
+pub use commands::{answer, ShotAdd, ShotApply, ShotDuplicate, ShotMove, ShotRef, ShotSet, ShotUpdate};
 
 use crate::command::ChangeLevel;
 use crate::document::Document;

@@ -193,14 +193,21 @@ impl Default for CameraMotion {
 }
 
 impl CameraMotion {
-    /// Motion through `keys` (at most `MAX_MOTION_KEYS` are kept); fewer than two keys is a still camera.
+    /// Motion through `keys`, evenly spaced over the shutter; more than `MAX_MOTION_KEYS` are resampled to that many
+    /// over the same shutter. Fewer than two keys is a still camera.
     pub fn new(keys: &[CameraKey]) -> Self {
         let mut m = Self::default();
-        if keys.len() >= 2 {
-            let n = keys.len().min(MAX_MOTION_KEYS);
-            m.keys[..n].copy_from_slice(&keys[..n]);
-            m.len = n as u8;
+        if keys.len() < 2 {
+            return m;
         }
+        if keys.len() <= MAX_MOTION_KEYS {
+            m.keys[..keys.len()].copy_from_slice(keys);
+        } else {
+            for (i, k) in m.keys.iter_mut().enumerate() {
+                *k = blend_keys(keys, i as f32 / (MAX_MOTION_KEYS - 1) as f32);
+            }
+        }
+        m.len = keys.len().min(MAX_MOTION_KEYS) as u8;
         m
     }
 
@@ -220,13 +227,18 @@ impl CameraMotion {
         if self.is_still() {
             return None;
         }
-        let n = self.len as usize - 1;
-        let x = if time.is_finite() { time.clamp(0.0, 1.0) * n as f32 } else { 0.0 };
-        let i = (x.floor() as usize).min(n - 1);
-        let f = x - i as f32;
-        let (a, b) = (self.keys[i], self.keys[i + 1]);
-        Some(CameraKey { position: a.position + (b.position - a.position) * f, rotation: a.rotation.slerp(b.rotation, f) })
+        Some(blend_keys(self.keys(), time))
     }
+}
+
+/// The camera at `time` in 0..1 along at least two keys evenly spaced over it: position linear, rotation slerp.
+fn blend_keys(keys: &[CameraKey], time: f32) -> CameraKey {
+    let n = keys.len() - 1;
+    let x = if time.is_finite() { time.clamp(0.0, 1.0) * n as f32 } else { 0.0 };
+    let i = (x.floor() as usize).min(n - 1);
+    let f = x - i as f32;
+    let (a, b) = (keys[i], keys[i + 1]);
+    CameraKey { position: a.position + (b.position - a.position) * f, rotation: a.rotation.slerp(b.rotation, f) }
 }
 
 /// Default shutter, as a fraction of a frame (a 180 degree shutter).

@@ -43,7 +43,7 @@ ffmpeg writes `<movie>.part` (the container named explicitly), and the part file
 | mov | ProRes through prores_ks: 422 LT below quality 40, 422 up to 89, 422 HQ from 90; 4444 with alpha for a transparent background | yuv422p10le (yuva444p10le with alpha), even size |
 | gif | the GIF encoder with a palette generated from the frames (32 to 256 colours with the quality), looping | palette |
 
-Even sizes are made by cropping the last row or column, never by scaling. The frame rate is the animation's (divided by the step), written as ffmpeg's rational form (whole numbers as they are, 23.976, 29.97 and 59.94 as n*1000/1001).
+GIF stores each frame's delay in hundredths of a second, so a GIF plays at the nearest rate it can hold (24 fps is written as 4 hundredths, which players show at 25 fps); use MP4, WebM or MOV where the exact rate matters. Even sizes are made by cropping the last row or column, never by scaling. The frame rate is the animation's (divided by the step), written as ffmpeg's rational form (whole numbers as they are, 23.976, 29.97 and 59.94 as n*1000/1001).
 
 **Quality** is one scale from 1 (smallest file) to 100 (best picture), default 80, mapped to each encoder: libx264 CRF 35 to 14, MPEG-4 Part 2 `q:v` 24 to 2, VP9 CRF 52 to 15, ProRes profile as above, hardware encoders a bit rate of 0.03 to 0.3 bits per pixel per frame, GIF the palette size and dither.
 

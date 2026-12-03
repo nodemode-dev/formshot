@@ -5,6 +5,7 @@
 pub mod commands;
 mod ies;
 pub(crate) mod snapshot;
+pub mod studio;
 
 pub use ies::{IesTable, IES_HORIZONTAL, IES_VERTICAL};
 pub use snapshot::{

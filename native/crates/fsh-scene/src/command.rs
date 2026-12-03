@@ -6,6 +6,7 @@ use crate::labels::{check_label_fields, Label, MaterialLabelAdd, MaterialLabelMo
 use crate::lighting::commands::{
     check_light_refs, forget_texture, EnvironmentAddPin, EnvironmentPinRef, EnvironmentSetImage, EnvironmentSetPin, LightSetIes, LightSetLinks,
 };
+use crate::lighting::studio::StudioApply;
 use crate::material::{Material, SurfaceParams, TextureRef, TextureRole};
 use crate::slots::{MapProjection, MaterialInput, TextureSlot};
 use crate::types::material_type;
@@ -712,6 +713,7 @@ commands! {
     EnvironmentSetPin(EnvironmentSetPin) = "environment.set_pin", Full, "Change an environment pin; give only the fields to change.";
     EnvironmentRemovePin(EnvironmentPinRef) = "environment.remove_pin", Full, "Remove an environment pin.";
     EnvironmentSetImage(EnvironmentSetImage) = "environment.set_image", Full, "Set the backplate or the background image (an existing texture or a new file path) and its placement, or clear it; neither lights the scene.";
+    StudioApplyPreset(StudioApply) = "studio.apply_preset", Full, "Apply a studio preset object as one step: fit it to the product's size, optionally centre and stand the product, replace the previous studio's lights group, set environment, ground, cameras, image style and render settings, and apply its first view.";
     ImageSetStyle(PatchBlock) = "image.set_style", Display, "Change exposure and tone mapping; only re-develops the image.";
     RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
     UnitsSetDisplay(UnitsSetDisplay) = "units.set_display", None, "Change the unit lengths are shown in; nothing moves.";
@@ -1043,6 +1045,7 @@ impl Command {
             Command::EnvironmentAddPin(a) => a.resolve(doc)?,
             Command::EnvironmentSetPin(a) => a.resolve(doc)?,
             Command::EnvironmentSetImage(a) => a.resolve(doc)?,
+            Command::StudioApplyPreset(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1471,6 +1474,7 @@ impl Command {
             Command::EnvironmentSetPin(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentRemovePin(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentSetImage(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
+            Command::StudioApplyPreset(a) => a.apply(tx).map(|created| Applied { level: ChangeLevel::Full, created }),
         }
     }
 }

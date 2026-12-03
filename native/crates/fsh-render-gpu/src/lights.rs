@@ -179,6 +179,15 @@ impl LampSpec {
     }
 }
 
+/// The snapshot light behind each of `records` GPU light records, in record order (`None` for the sky's sun and the
+/// emissive group).
+pub(crate) fn lamp_sources(snap: &RenderSnapshot, records: usize) -> Vec<Option<usize>> {
+    let mut s: Vec<Option<usize>> =
+        snap.lights.iter().enumerate().filter(|(_, l)| LampSpec::from_render(l).is_some()).map(|(i, _)| Some(i)).collect();
+    s.resize(records, None);
+    s
+}
+
 /// Lamp records with the selection distribution of the CPU engine's light set.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LightTable {

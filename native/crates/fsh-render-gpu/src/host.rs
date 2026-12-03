@@ -17,7 +17,8 @@ use crate::layout::{
     M_TRANSMISSION, NONE, PROJ_ORTHOGRAPHIC, PROJ_PERSPECTIVE,
 };
 use crate::layout::{PROJ_CYLINDRICAL, PROJ_EQUIRECTANGULAR, PROJ_FISHEYE_EQUIDISTANT, PROJ_FISHEYE_EQUISOLID, PROJ_SHIFTED};
-use crate::lights::{LampSpec, LightTable};
+use crate::lights::{lamp_sources, LampSpec, LightTable};
+use fsh_scene::lighting::IesTable;
 use fsh_scene::{FisheyeCrop, FisheyeMapping};
 use crate::refusals::program_refusal;
 use crate::texpack;
@@ -79,6 +80,10 @@ pub struct HostScene {
     pub bsdf_offsets: [u32; 4],
     /// Float offset of the emissive block, `NONE` without one.
     pub emissive_offset: u32,
+    /// IES tables in `RenderLighting::ies` order (a missing one stands as the uniform table).
+    pub ies: Vec<Arc<IesTable>>,
+    /// Float offset of the lighting block after the emissive block, `NONE` when the lighting is neutral.
+    pub lighting_offset: u32,
     /// Sobol direction numbers.
     pub sobol: Sobol,
     /// The frame uniform.
@@ -394,6 +399,8 @@ impl HostScene {
             textures: textures.cloned(),
             bsdf_offsets,
             emissive_offset: NONE,
+            ies: previous.map(|p| p.ies.clone()).unwrap_or_default(),
+            lighting_offset: NONE,
             sobol: sobol_table(),
             frame: Frame::default(),
         };
@@ -412,6 +419,14 @@ impl HostScene {
         self.lights = LightTable::build(snap, &self.env, self.sun, group);
         self.tables.truncate(self.tables_fixed);
         self.emissive_offset = if self.emissive.is_empty() { NONE } else { self.emissive.append(&mut self.tables, &self.bvh) };
+        let sources = lamp_sources(snap, self.lights.records.len());
+        self.lighting_offset = crate::lighting::append(snap, &sources, &self.instance_ids, &self.ies, &mut self.tables);
+    }
+
+    /// Replaces the IES tables (`RenderLighting::ies` order) and rebuilds the light table and the lighting block.
+    pub fn set_ies(&mut self, snap: &RenderSnapshot, tables: Vec<Arc<IesTable>>) {
+        self.ies = tables;
+        self.relight(snap);
     }
 
     fn accel_scene(snap: &RenderSnapshot, meshes: &[Option<(Arc<Mesh>, Arc<MeshBvh>)>]) -> Result<(Scene, Vec<u32>)> {
@@ -590,6 +605,7 @@ impl HostScene {
         f.triangle_count = self.triangles.len() as u32;
         f.stack_bound = self.bvh.stack_bound;
         f.textures = self.texture_dir;
+        f.lighting = self.lighting_offset;
         BsdfTables::set_frame(self.bsdf_offsets, f);
     }
 }

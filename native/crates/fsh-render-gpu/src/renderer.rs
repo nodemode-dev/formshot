@@ -593,6 +593,28 @@ impl GpuRenderer {
         }
     }
 
+    /// Supplies the IES tables of the snapshot's lamps (`RenderLighting::ies` order, as the engine loads them for the
+    /// CPU renderer; a missing one stands as the uniform table); resets accumulation. Tables that do not fit the
+    /// `tables` binding are refused (Limit code `texture_memory`), keeping the current ones.
+    pub fn set_ies(&mut self, tables: Vec<Arc<fsh_scene::lighting::IesTable>>) -> Changes {
+        self.refusals.list.retain(|r| r.code != TEXTURE_MEMORY);
+        match self.scene.set_ies(tables) {
+            Ok(c) => {
+                let _ = self.specialise();
+                self.reset();
+                c
+            }
+            Err(GpuError::Refused(list)) => {
+                self.refusals.list.extend(list);
+                Changes::default()
+            }
+            Err(e) => {
+                self.refusals.list.push(Refusal { kind: RefusalKind::Limit, code: TEXTURE_MEMORY, message: e.to_string() });
+                Changes::default()
+            }
+        }
+    }
+
     /// Moves the camera: writes only the camera block of the frame uniform (`FRAME_CAMERA_BYTES`, 108 bytes, lens
     /// settings included); resets accumulation.
     pub fn update_camera(&mut self, camera: &RenderCamera) -> Changes {

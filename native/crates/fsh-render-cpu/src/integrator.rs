@@ -135,14 +135,17 @@ pub(crate) struct SampleOut {
 
 
 impl Ctx<'_> {
-    fn background(&self, o: Vec3, d: Vec3, from_camera: bool, film: Vec2) -> (Rgb, bool) {
-        if from_camera && self.background != BackgroundMode::Transparent {
+    /// What the camera chain sees leaving the scene. `from_camera` is vertex 0 (the transparent rule, as before);
+    /// `primary` is the camera ray itself, also after opacity pass-throughs (backplate, background image and the
+    /// camera rule of pins).
+    fn background(&self, o: Vec3, d: Vec3, from_camera: bool, primary: bool, film: Vec2) -> (Rgb, bool) {
+        if primary && self.background != BackgroundMode::Transparent {
             if let Some(c) = self.backplate(film) {
                 return (c, true);
             }
         }
         let c = match self.background {
-            BackgroundMode::Environment => self.seen_environment(o, d, from_camera),
+            BackgroundMode::Environment => self.seen_environment(o, d, primary),
             BackgroundMode::Colour => self.background_colour,
             BackgroundMode::Transparent if from_camera => Rgb::BLACK,
             BackgroundMode::Transparent => self.seen_environment(o, d, false),
@@ -298,6 +301,7 @@ impl Ctx<'_> {
         let mut bounces = 0u32;
         let mut trans = 0u32;
         let mut camera_chain = true;
+        let mut primary = true;
         let mut direct = true;
         let mut arrive_direct = true;
         let mut prev_delta = true;
@@ -356,7 +360,7 @@ impl Ctx<'_> {
                 let p = ray.origin + ray.direction * t_ground;
                 let p = Vec3::new(p.x, g.height, p.z);
                 let d = ray.direction.normalize();
-                let (b, _) = self.background(ray.origin, d, vertex == 0, film_pos);
+                let (b, _) = self.background(ray.origin, d, vertex == 0, primary, film_pos);
                 let f = self.catcher_ratio(&sp, vertex, p, rays);
                 if first {
                     out.albedo = Rgb::WHITE;
@@ -404,7 +408,7 @@ impl Ctx<'_> {
 
             let Some(h) = hit else {
                 if camera_chain {
-                    let (b, plate) = self.background(ray.origin, ray.direction.normalize(), vertex == 0, film_pos);
+                    let (b, plate) = self.background(ray.origin, ray.direction.normalize(), vertex == 0, primary, film_pos);
                     if plate && first {
                         out.alpha = 1.0;
                     }
@@ -587,6 +591,7 @@ impl Ctx<'_> {
             }
             ray = Ray::spawn(surf.p, surf.ng, bs.wi);
             origin = Some(h.instance_id);
+            primary = false;
             vertex += 1;
         }
 

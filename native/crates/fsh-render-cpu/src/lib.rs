@@ -4,6 +4,7 @@ mod camera;
 mod clock;
 mod denoise;
 mod develop;
+pub mod edges;
 mod emissive;
 mod env;
 mod env_extras;

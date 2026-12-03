@@ -7,10 +7,15 @@ use fsh_scene::ChangeLevel;
 use serde_json::Value;
 
 pub(crate) mod cad;
+mod camera;
+mod denoise;
 mod handoff;
+mod image;
 pub(crate) mod import;
 mod library;
+mod lighting;
 mod materials;
+mod output;
 
 /// One command of a group: catalogue fields and a function giving its argument schema.
 pub(crate) struct ExtCommand {
@@ -30,6 +35,11 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(handoff::COMMANDS.iter())
         .chain(materials::COMMANDS.iter())
         .chain(library::COMMANDS.iter())
+        .chain(lighting::COMMANDS.iter())
+        .chain(camera::COMMANDS.iter())
+        .chain(image::COMMANDS.iter())
+        .chain(output::COMMANDS.iter())
+        .chain(denoise::COMMANDS.iter())
 }
 
 /// Answers `name` when one of the groups owns it.
@@ -46,5 +56,20 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     if let Some(r) = materials::dispatch(engine, st, name, args) {
         return Some(r);
     }
-    library::dispatch(engine, st, name, args)
+    if let Some(r) = library::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = lighting::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = camera::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = image::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = output::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    denoise::dispatch(engine, st, name, args)
 }

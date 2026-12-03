@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+cd "$FSH_ROOT/backend" 2>/dev/null || fsh_die "backend/ is missing"
+if fsh_has_venv; then
+  fsh_venv
+  py=python
+else
+  py="$(fsh_python)" || fsh_die "Python 3.12 or newer is required"
+  "$py" -c 'import fastapi, starlette' 2>/dev/null || fsh_die "backend venv missing, run ./formshot install"
+fi
+exec "$py" -m app.routers.denoise "$@"

@@ -8,6 +8,7 @@ mod inputs;
 mod interp;
 mod lobes;
 mod optics;
+pub mod medium;
 pub mod phase;
 mod procedural;
 pub mod program;

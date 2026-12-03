@@ -10,6 +10,7 @@ import { Keying } from './keying';
 import { Lanes } from './lanes';
 import { CMD, frameOf, hasAnimation, lastFrame, seconds } from './model';
 import { Player } from './player';
+import { Rigs } from './rigs';
 import { TimelineStore } from './store';
 import { TrackView } from './view';
 
@@ -25,6 +26,7 @@ export class Timeline {
   readonly view: TrackView;
   readonly lanes: Lanes;
   readonly keying: Keying;
+  readonly rigs: Rigs;
   open: boolean;
   private slot: HTMLElement | null = null;
   private readonly fps: NumberField;
@@ -70,6 +72,7 @@ export class Timeline {
     this.lanes = new Lanes(this);
     new Curves(this);
     this.keying = new Keying(this);
+    this.rigs = new Rigs(this);
     this.listen();
     this.store.onChange(() => this.paint());
     this.player.onChange(() => this.paint());

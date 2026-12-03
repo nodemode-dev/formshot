@@ -94,6 +94,7 @@ export class Keying {
     this.form.addEventListener('submit', (e) => { e.preventDefault(); void this.addPicked(); });
     tl.ws.client.onSummary(() => this.paint());
     tl.ws.client.onCatalogue(() => this.paint());
+    tl.ws.client.onState(() => this.paint());
     tl.store.onChange(() => this.paint());
     this.paint();
   }

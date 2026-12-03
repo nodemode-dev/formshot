@@ -16,7 +16,7 @@ use fsh_scene::{CapMode, CutawayShape, Mesh, RenderCutaway, RenderSnapshot, Surf
 
 use crate::geometry::{surface_inputs, CachedMesh, Geometry, InstanceData, SurfacePoint};
 
-/// First `prim` number of a cap hit.
+/// First `prim` number of a cap hit; caps use `CAP_PRIM..2 * CAP_PRIM` only.
 pub(crate) const CAP_PRIM: u32 = 1 << 30;
 /// Most removed surfaces one query steps past before it gives up and reports no hit.
 const MAX_CUT_SKIPS: u32 = 64;
@@ -24,7 +24,7 @@ const MAX_CUT_SKIPS: u32 = 64;
 /// True when a hit's `prim` marks a cap.
 #[inline]
 pub(crate) fn is_cap(prim: u32) -> bool {
-    prim >= CAP_PRIM
+    (CAP_PRIM..CAP_PRIM << 1).contains(&prim)
 }
 
 struct Cut {

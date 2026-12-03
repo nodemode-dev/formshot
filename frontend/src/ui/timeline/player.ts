@@ -5,7 +5,8 @@ import { body, CMD, frameOf, hasAnimation, lastFrame, shownTime, snapTime, TIME_
 import type { TimelineStore } from './store';
 
 const LOOP_KEY = 'formshot.timeline.loop';
-const STREAM_PATIENCE_MS = 750;
+const STREAM_PATIENCE_MS = 1500;
+const STREAM_WAIT_MAX_MS = 4000;
 
 export class Player {
   playing = false;
@@ -14,6 +15,7 @@ export class Player {
   private inflight = false;
   private sentAt = 0;
   private picture = true;
+  private latency = 0;
   private timer: number | undefined;
   private raf = 0;
   private base = 0;
@@ -26,7 +28,11 @@ export class Player {
     let stored: string | null = null;
     try { stored = localStorage.getItem(LOOP_KEY); } catch { stored = null; }
     this.loop = stored !== 'off';
-    ws.render.onFrame(() => { this.picture = true; this.pump(); });
+    ws.render.onFrame(() => {
+      if (!this.picture && this.sentAt > 0) this.latency = performance.now() - this.sentAt;
+      this.picture = true;
+      this.pump();
+    });
     store.onChange((what) => {
       if (what !== 'status') return;
       const t = store.status.time;
@@ -129,7 +135,9 @@ export class Player {
   private patience(): number {
     const interval = 1000 / Math.max(1, this.store.status.fps);
     const streamed = !this.ws.render.isSuspended && this.ws.render.running;
-    return streamed ? Math.max(interval, STREAM_PATIENCE_MS) : interval;
+    if (!streamed) return interval;
+    const wait = this.latency > 0 ? this.latency * 1.25 : STREAM_PATIENCE_MS;
+    return Math.max(interval, Math.min(STREAM_WAIT_MAX_MS, wait));
   }
 
   private pump(): void {

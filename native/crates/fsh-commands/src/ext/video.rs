@@ -45,16 +45,10 @@ pub(crate) struct Movie {
 /// The document at one time of its animation.
 pub(crate) type Evaluate = fn(&fsh_scene::Document, f32) -> fsh_scene::Document;
 
-fn unchanged(doc: &fsh_scene::Document, _time: f32) -> fsh_scene::Document {
-    doc.clone()
-}
-
 /// The animation as frame sequences see it: frames per second, one time per frame (seconds, both ends included)
-/// and the function that applies the animation at a time. Until fsh_scene::animation's `frame_times` and
-/// `evaluate` are connected here, this is one frame at 24 fps of the document unchanged.
+/// and the function that applies the animation at a time.
 pub(crate) fn timeline(doc: &fsh_scene::Document) -> (f32, Vec<f32>, Evaluate) {
-    let _ = doc;
-    (24.0, vec![0.0], unchanged)
+    (doc.data().animation.rate(), fsh_scene::animation::frame_times(doc), fsh_scene::animation::evaluate)
 }
 
 /// A value made safe for a file name.

@@ -60,6 +60,15 @@ pub(crate) fn command_schema(command: &str) -> Option<Value> {
             &["set"],
         ),
         "variant.remove_set" => obj(vec![("set", id(SET))], &["set"]),
+        "variant.capture" => obj(
+            vec![
+                ("set", id(SET)),
+                ("id", id("Id of the new variant; variant1, variant2, ... within the set when absent")),
+                ("name", name("Name; Variant <n> when absent")),
+                ("index", index("Position in the set; last when absent")),
+            ],
+            &["set"],
+        ),
         "variant.add" => obj(
             vec![
                 ("set", id(SET)),

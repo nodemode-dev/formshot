@@ -133,6 +133,60 @@ pub struct VariantMove {
     pub index: usize,
 }
 
+/// `variant.capture` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantCapture {
+    /// Set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub set: String,
+    /// Id of the new variant; `variant1`, `variant2`, ... within the set when absent.
+    #[serde(default, deserialize_with = "lenient_id_opt", skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Name; `Variant <n>` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Position in the set; last when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+}
+
+impl VariantCapture {
+    pub(crate) fn resolve(&mut self, doc: &mut Document) -> Result<()> {
+        let Some(set) = doc.d.variants.set(&self.set) else { return Ok(()) };
+        if self.id.is_none() {
+            self.id = Some(free_id("variant", set.variants.iter().map(|v| v.id.as_str())));
+        }
+        if self.name.is_none() {
+            self.name = Some(format!("Variant {}", set.variants.len() + 1));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let si = set_index(tx.doc, &self.set)?;
+        let id = self.id.clone().ok_or_else(crate::command::unresolved)?;
+        clean_id(&id)?;
+        let set = &tx.doc.d.variants.sets[si];
+        if set.variant(&id).is_some() {
+            return Err(SceneError::value("id", format!("set {:?} already has a variant {id:?}", set.id)));
+        }
+        let parts = covered_parts(tx.doc, set);
+        if parts.is_empty() {
+            return Err(SceneError::value("set", format!("set {:?} covers no parts to capture", set.id)));
+        }
+        let mut materials: Vec<PartMaterial> =
+            parts.iter().map(|p| PartMaterial { part: *p, material: tx.doc.node(*p).and_then(|n| n.material()) }).collect();
+        materials.sort_by_key(|pm| pm.part);
+        let name = clean_name(self.name.as_deref().unwrap_or(""), "name")?;
+        let set = &mut tx.variants_mut().sets[si];
+        let at = self.index.unwrap_or(set.variants.len()).min(set.variants.len());
+        set.variants.insert(at, Variant { id: id.clone(), name, materials });
+        set.active = Some(id);
+        Ok(ChangeLevel::None)
+    }
+}
+
 fn key_value(v: &Value, what: &str) -> Result<Option<MaterialKey>> {
     let raw = match v {
         Value::Null => return Ok(None),

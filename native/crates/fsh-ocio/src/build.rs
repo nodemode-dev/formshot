@@ -456,7 +456,11 @@ impl<'a> Builder<'a> {
             }
             LutFile::Lut3d { shaper, lut } => {
                 if !fwd {
-                    return Err(OcioError::Unsupported(format!("the inverse of the 3D LUT {src:?}")));
+                    self.push(Op::Lut3d { lut: Arc::new(lut.inverted()), sample: Sample3d::Tetrahedral });
+                    if let Some(s) = shaper {
+                        self.push(Op::Lut1d { lut: Arc::new(s.clone()), inverse: true, nearest: false });
+                    }
+                    return Ok(());
                 }
                 if let Some(s) = shaper {
                     self.push(Op::Lut1d { lut: Arc::new(s.clone()), inverse: false, nearest: false });

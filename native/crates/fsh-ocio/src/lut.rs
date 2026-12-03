@@ -460,6 +460,128 @@ impl Lut3d {
         out
     }
 
+    /// A cube that undoes this one: over the range of its outputs, each entry starts at the grid node whose
+    /// output is nearest and is refined by damped Gauss-Newton steps on the trilinear interpolant.
+    pub fn inverted(&self) -> Lut3d {
+        let n = self.size.clamp(33, 64);
+        let mut lo = [f32::INFINITY; 3];
+        let mut hi = [f32::NEG_INFINITY; 3];
+        for v in &self.data {
+            for c in 0..3 {
+                lo[c] = lo[c].min(v[c]);
+                hi[c] = hi[c].max(v[c]);
+            }
+        }
+        for c in 0..3 {
+            if hi[c] <= lo[c] {
+                hi[c] = lo[c] + 1e-6;
+            }
+        }
+        let s = self.size;
+        let node_x = |i: usize| {
+            let (r, g, b) = (i % s, (i / s) % s, i / (s * s));
+            [r, g, b].map(|k| k as f32 / (s - 1) as f32).iter().enumerate().fold([0.0f32; 3], |mut acc, (c, t)| {
+                acc[c] = self.min[c] + t * (self.max[c] - self.min[c]);
+                acc
+            })
+        };
+        const B: usize = 16;
+        let cell = |v: [f32; 3]| [0, 1, 2].map(|c| (((v[c] - lo[c]) / (hi[c] - lo[c]) * B as f32) as usize).min(B - 1));
+        let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); B * B * B];
+        for (i, v) in self.data.iter().enumerate() {
+            let k = cell(*v);
+            buckets[k[0] + B * (k[1] + B * k[2])].push(i as u32);
+        }
+        let nearest_node = |t: [f32; 3]| {
+            let k = cell(t);
+            let mut best = (f32::INFINITY, 0usize);
+            for ring in 0..B {
+                let lo_k = k.map(|v| v.saturating_sub(ring));
+                let hi_k = k.map(|v| (v + ring).min(B - 1));
+                for bz in lo_k[2]..=hi_k[2] {
+                    for by in lo_k[1]..=hi_k[1] {
+                        for bx in lo_k[0]..=hi_k[0] {
+                            for &i in &buckets[bx + B * (by + B * bz)] {
+                                let v = self.data[i as usize];
+                                let d = (v[0] - t[0]).powi(2) + (v[1] - t[1]).powi(2) + (v[2] - t[2]).powi(2);
+                                if d < best.0 {
+                                    best = (d, i as usize);
+                                }
+                            }
+                        }
+                    }
+                }
+                if best.0.is_finite() {
+                    break;
+                }
+            }
+            node_x(best.1)
+        };
+        let err = |x: [f32; 3], t: [f32; 3]| {
+            let f = self.trilinear(x);
+            ([0, 1, 2].map(|c| (f[c] - t[c]) as f64), f)
+        };
+        let norm = |e: &[f64; 3]| e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
+        let eps = [0, 1, 2].map(|c| ((self.max[c] - self.min[c]) * 1e-4).max(1e-7));
+        let mut data = vec![[0.0f32; 3]; n * n * n];
+        for (idx, out) in data.iter_mut().enumerate() {
+            let (r, g, b) = (idx % n, (idx / n) % n, idx / (n * n));
+            let target = [r, g, b].iter().enumerate().fold([0.0f32; 3], |mut acc, (c, &k)| {
+                acc[c] = lo[c] + k as f32 / (n - 1) as f32 * (hi[c] - lo[c]);
+                acc
+            });
+            let mut x = nearest_node(target);
+            let (mut e, mut f) = err(x, target);
+            let mut lambda = 1e-3f64;
+            for _ in 0..30 {
+                if norm(&e) < 1e-14 {
+                    break;
+                }
+                let mut jac = [[0.0f64; 3]; 3];
+                for c in 0..3 {
+                    let mut xp = x;
+                    let step = if x[c] + eps[c] <= self.max[c] { eps[c] } else { -eps[c] };
+                    xp[c] += step;
+                    let fp = self.trilinear(xp);
+                    for (row, jr) in jac.iter_mut().enumerate() {
+                        jr[c] = ((fp[row] - f[row]) / step) as f64;
+                    }
+                }
+                let mut jtj = [[0.0f64; 3]; 3];
+                let mut jte = [0.0f64; 3];
+                for i in 0..3 {
+                    for j in 0..3 {
+                        jtj[i][j] = (0..3).map(|k| jac[k][i] * jac[k][j]).sum();
+                    }
+                    jte[i] = (0..3).map(|k| jac[k][i] * e[k]).sum();
+                }
+                let mut improved = false;
+                for _ in 0..8 {
+                    let mut a = jtj;
+                    for (i, row) in a.iter_mut().enumerate() {
+                        row[i] += lambda * (jtj[i][i] + 1e-12);
+                    }
+                    let Some(ai) = crate::colorimetry::invert(&a) else { break };
+                    let d = crate::colorimetry::apply(&ai, jte);
+                    let xn = [0, 1, 2].map(|c| (x[c] - d[c] as f32).clamp(self.min[c], self.max[c]));
+                    let (en, fne) = err(xn, target);
+                    if norm(&en) < norm(&e) {
+                        (x, e, f) = (xn, en, fne);
+                        lambda = (lambda * 0.3).max(1e-9);
+                        improved = true;
+                        break;
+                    }
+                    lambda *= 8.0;
+                }
+                if !improved {
+                    break;
+                }
+            }
+            *out = x;
+        }
+        Lut3d { size: n, data, min: lo, max: hi }
+    }
+
     /// Samples the cube with tetrahedral interpolation.
     pub fn tetrahedral(&self, rgb: [f32; 3]) -> [f32; 3] {
         let n1 = self.size - 2;

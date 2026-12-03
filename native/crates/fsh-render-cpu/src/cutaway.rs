@@ -244,6 +244,9 @@ fn cap_inputs(cap: CapMode) -> Option<InstanceData> {
         rays: 0,
         program: None,
         tint: None,
+        medium: crate::media::Medium::default(),
+        edges: crate::edges::EdgeRounding::default(),
+        motion: None,
     })
 }
 

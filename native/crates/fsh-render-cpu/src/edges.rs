@@ -111,6 +111,7 @@ impl Ctx<'_> {
         hit: &Hit,
         surf: &SurfacePoint,
         ns: Vec3,
+        time: f32,
         rays: &mut u64,
     ) -> Option<Vec3> {
         let round = self.geo.instances.get(hit.instance_id as usize)?.edges;
@@ -149,7 +150,7 @@ impl Ctx<'_> {
             }
             let side = if k % 2 == 0 { 1.0 } else { -1.0 };
             let q = surf.p + (du * (s * phi.cos()) + dv * (s * phi.sin())) * side;
-            let mut ray = Ray::with_range(q + a * half, -a, 0.0, 2.0 * half);
+            let mut ray = Ray::with_range(q + a * half, -a, 0.0, 2.0 * half).at_time(time);
             for _ in 0..EDGE_MAX_HITS {
                 *rays += 1;
                 let Some(h) = self.geo.scene.closest_hit(&ray, ANY_RAY) else { break };
@@ -157,7 +158,7 @@ impl Ctx<'_> {
                 if h.instance_id != hit.instance_id && !(round.other_parts && self.blends(h.instance_id)) {
                     continue;
                 }
-                let Some(x) = self.geo.surface(&h) else { continue };
+                let Some(x) = self.geo.surface(&h, time) else { continue };
                 let offset = x.p - surf.p;
                 let d2 = offset.length_squared();
                 let pdf = density(offset, d2, h.ng);

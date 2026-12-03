@@ -652,7 +652,7 @@ impl Ctx<'_> {
                 Some(sh) => (sh.inputs, sh.eta, sh.ns),
                 None => (inst.inputs, inst.eta, surf.ns),
             };
-            let ns = self.round_edges(&sp, vertex, &h, &surf, ns, rays).map_or(ns, |n| clamp_bent_normal(n, surf.ng, wo));
+            let ns = self.round_edges(&sp, vertex, &h, &surf, ns, ray.time, rays).map_or(ns, |n| clamp_bent_normal(n, surf.ng, wo));
             cone_width += cone_spread * dist;
             if regularize && s.roughness_floor > 0.0 {
                 inputs.specular_roughness = inputs.specular_roughness.max(s.roughness_floor);

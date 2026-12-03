@@ -810,6 +810,12 @@ commands! {
     AnimMoveKey(AnimMoveKey) = "anim.move_key", Full, "Move one key to another time; drags of the same key merge into one undo step.";
     AnimRemoveTrack(AnimTrackRef) = "anim.remove_track", Full, "Remove a track with all its keys; the target keeps its stored value.";
     AnimClear(AnimClear) = "anim.clear", Full, "Remove every keyed track; with all true also remove the rigs and reset the timeline, leaving no animation.";
+    MeasureAddDistance(crate::measure::MeasureAddDistance) = "measure.add_distance", None, "Add a distance between two points, each pinned to a part in the part's own space (it follows the part) or free in the world; points are given in world space as picked; the id is distance<n> when not given.";
+    MeasureAddSize(crate::measure::MeasureAddSize) = "measure.add_size", None, "Add a size box: the width (x), height (y) and depth (z) of the bounds of nodes together, in world axes or the first node's own axes; the id is size<n> when not given.";
+    MeasureAddAngle(crate::measure::MeasureAddAngle) = "measure.add_angle", None, "Add an angle at a vertex between the lines to two points, each pinned to a part or free; the id is angle<n> when not given.";
+    MeasureSet(crate::measure::MeasureSet) = "measure.set", None, "Change a measurement (name, visibility, label options, points, axis, nodes or frame; give only what changes), or without id the document's label precision.";
+    MeasureRemove(crate::measure::MeasureRef) = "measure.remove", None, "Remove a measurement.";
+    MeasureClear(crate::measure::MeasureClear) = "measure.clear", None, "Remove every measurement as one undo step.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1031,7 +1037,7 @@ impl Command {
                 | "anim.turntable"
                 | "anim.orbit"
                 | "anim.camera_path"
-        );
+        ) || crate::measure::commands::MAKES.contains(&self.name());
         if !makes {
             return None;
         }
@@ -1227,6 +1233,10 @@ impl Command {
             Command::AnimRemoveKey(a) => a.resolve(doc)?,
             Command::AnimMoveKey(a) => a.resolve(doc)?,
             Command::AnimRemoveTrack(a) => a.resolve(doc)?,
+            Command::MeasureAddDistance(a) => a.resolve(doc)?,
+            Command::MeasureAddSize(a) => a.resolve(doc)?,
+            Command::MeasureAddAngle(a) => a.resolve(doc)?,
+            Command::MeasureSet(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1733,6 +1743,12 @@ impl Command {
             Command::AnimMoveKey(a) => a.apply(tx).map(Applied::at),
             Command::AnimRemoveTrack(a) => a.apply(tx).map(Applied::at),
             Command::AnimClear(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureAddDistance(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureAddSize(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureAddAngle(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureSet(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureRemove(a) => crate::measure::commands::apply_remove(tx, a).map(Applied::at),
+            Command::MeasureClear(a) => crate::measure::commands::apply_clear(tx, a).map(Applied::at),
         }
     }
 }

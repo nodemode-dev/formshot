@@ -1,4 +1,4 @@
-use super::{par_map, to_u16, to_u8, with_alpha, zlib, Alpha, ChannelMap, Layer, LayeredImage, TiffCompression, TiffOptions, TiffSample};
+use super::{par_map, to_u16, to_u8, to_u8_dithered, with_alpha, zlib, Alpha, ChannelMap, Layer, LayeredImage, TiffCompression, TiffOptions, TiffSample};
 use crate::error::{IoError, Result};
 
 const STRIP_BYTES: usize = 256 * 1024;
@@ -62,10 +62,11 @@ fn strip(page: &Page, w: usize, y0: usize, y1: usize, o: &TiffOptions) -> Vec<u8
     for y in y0..y1 {
         let src = &page.data[y * w * n..(y + 1) * w * n];
         let mut k = 0;
-        for px in src.chunks_exact(n) {
-            for p in &pick {
+        for (x, px) in src.chunks_exact(n).enumerate() {
+            for (c, p) in pick.iter().enumerate() {
                 let v = p.map_or(0.0, |i| px[i]);
                 match o.sample {
+                    TiffSample::U8 if o.dither && *p != page.map.alpha => row[k] = to_u8_dithered(v, x, y, c),
                     TiffSample::U8 => row[k] = to_u8(v),
                     TiffSample::U16 => row[k..k + 2].copy_from_slice(&to_u16(v).to_le_bytes()),
                     TiffSample::F32 => row[k..k + 4].copy_from_slice(&v.to_le_bytes()),

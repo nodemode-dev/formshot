@@ -1,4 +1,4 @@
-use super::{par_map, to_u16, to_u8, with_alpha, zlib, Alpha, ChannelMap, Depth, DisplayEncoding, LayeredImage, Metadata, PngOptions};
+use super::{par_map, to_u16, to_u8, to_u8_dithered, with_alpha, zlib, Alpha, ChannelMap, Depth, DisplayEncoding, LayeredImage, Metadata, PngOptions};
 use crate::deflate::crc32_update;
 use crate::error::Result;
 
@@ -108,10 +108,11 @@ pub(super) fn encode(image: &LayeredImage, o: &PngOptions) -> Result<Vec<u8>> {
     let quant = |y: usize, out: &mut [u8]| {
         let src = &data[y * w * src_n..(y + 1) * w * src_n];
         let mut k = 0;
-        for px in src.chunks_exact(src_n) {
-            for v in pick.iter().map(|p| p.map_or(0.0, |i| px[i])) {
+        for (x, px) in src.chunks_exact(src_n).enumerate() {
+            for (c, p) in pick.iter().enumerate() {
+                let v = p.map_or(0.0, |i| px[i]);
                 if bps == 1 {
-                    out[k] = to_u8(v);
+                    out[k] = if o.dither && *p != map.alpha { to_u8_dithered(v, x, y, c) } else { to_u8(v) };
                     k += 1;
                 } else {
                     out[k..k + 2].copy_from_slice(&to_u16(v).to_be_bytes());

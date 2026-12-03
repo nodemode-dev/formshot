@@ -1,4 +1,4 @@
-use super::{par_map, to_u16, to_u8, with_alpha, zlib, Alpha, ChannelMap, Depth, Effort, Layer, LayeredImage, PsdCompression, PsdOptions};
+use super::{par_map, to_u16, to_u8, to_u8_dithered, with_alpha, zlib, Alpha, ChannelMap, Depth, Effort, Layer, LayeredImage, PsdCompression, PsdOptions};
 use crate::error::{IoError, Result};
 
 fn packbits(row: &[u8], out: &mut Vec<u8>) {
@@ -34,7 +34,14 @@ struct Plane {
     data: Vec<u8>,
 }
 
-fn plane(src: &[f32], stride: usize, pick: Option<usize>, matte: Option<(usize, f32)>, shape: (usize, usize, Depth, PsdCompression)) -> Plane {
+fn plane(
+    src: &[f32],
+    stride: usize,
+    pick: Option<usize>,
+    matte: Option<(usize, f32)>,
+    dither: Option<usize>,
+    shape: (usize, usize, Depth, PsdCompression),
+) -> Plane {
     let (w, h, depth, comp) = shape;
     let rle = comp == PsdCompression::Rle;
     let bps = if depth == Depth::Sixteen { 2 } else { 1 };
@@ -49,7 +56,10 @@ fn plane(src: &[f32], stride: usize, pick: Option<usize>, matte: Option<(usize, 
                 v = v.clamp(0.0, 1.0) * alpha + m * (1.0 - alpha);
             }
             if bps == 1 {
-                row[x] = to_u8(v);
+                row[x] = match dither {
+                    Some(c) => to_u8_dithered(v, x, y, c),
+                    None => to_u8(v),
+                };
             } else {
                 row[2 * x..2 * x + 2].copy_from_slice(&to_u16(v).to_be_bytes());
             }
@@ -152,9 +162,12 @@ pub(super) fn encode(image: &LayeredImage, o: &PsdOptions) -> Result<Vec<u8>> {
             let ch = &chans[0];
             let pick = if i < 3 { ch[i + usize::from(beauty_alpha.is_some())].1 } else { beauty_alpha };
             let matte = if i < 3 { beauty_alpha.map(|a| (a, 1.0)) } else { None };
-            plane(&data[0], layers[0].channels.len(), pick, matte, (w, h, o.depth, merged_comp))
+            let dither = (o.dither && i < 3).then_some(i);
+            plane(&data[0], layers[0].channels.len(), pick, matte, dither, (w, h, o.depth, merged_comp))
         } else {
-            plane(&data[k], layers[k].channels.len(), chans[k][i].1, None, (w, h, o.depth, o.compression))
+            let id = chans[k][i].0;
+            let dither = (o.dither && id >= 0).then_some(id as usize);
+            plane(&data[k], layers[k].channels.len(), chans[k][i].1, None, dither, (w, h, o.depth, o.compression))
         }
     });
     let mut out = Vec::new();

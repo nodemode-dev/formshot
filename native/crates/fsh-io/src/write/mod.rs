@@ -102,6 +102,19 @@ pub(crate) fn to_u8(v: f32) -> u8 {
 }
 
 #[inline]
+pub(crate) fn to_u8_dithered(v: f32, x: usize, y: usize, c: usize) -> u8 {
+    let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ (c as u32).wrapping_mul(0xC2B2_AE3D);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7FEB_352D);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846C_A68B);
+    h ^= h >> 16;
+    let n = ((h & 0xffff) as f32 + (h >> 16) as f32) / 65536.0 - 1.0;
+    let v = if v.is_nan() { 0.0 } else { v };
+    (v.clamp(0.0, 1.0) * 255.0 + 0.5 + n).floor().clamp(0.0, 255.0) as u8
+}
+
+#[inline]
 pub(crate) fn to_u16(v: f32) -> u16 {
     (v.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16
 }
@@ -388,6 +401,8 @@ pub struct PngOptions {
     pub drop_alpha: bool,
     /// Compression effort.
     pub effort: Effort,
+    /// At 8 bits, add deterministic triangular noise of one code value to colour before rounding (no banding).
+    pub dither: bool,
 }
 
 /// JPEG chroma subsampling.
@@ -452,6 +467,8 @@ pub struct TiffOptions {
     pub pages: bool,
     /// Effort of the Deflate compression.
     pub effort: Effort,
+    /// For `U8`, dither colour as `PngOptions::dither` does.
+    pub dither: bool,
 }
 
 /// OpenEXR sample precision.
@@ -516,6 +533,8 @@ pub struct PsdOptions {
     pub depth: Depth,
     /// Compression.
     pub compression: PsdCompression,
+    /// At 8 bits, dither colour (layers and composite) as `PngOptions::dither` does.
+    pub dither: bool,
 }
 
 /// Options for one format; the variant chooses the format.

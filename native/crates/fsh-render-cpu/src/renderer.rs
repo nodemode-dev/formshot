@@ -725,7 +725,8 @@ impl Renderer {
         let tiles_x = self.film.tiles_x();
         let layout = *self.film.layout();
         let ao = if self.passes.contains(PassKind::AmbientOcclusion) { self.ao_distance } else { 0.0 };
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures);
+        let output = (self.width, self.height);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output);
         let snap: &RenderSnapshot = &self.snapshot;
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums], extra: &mut [f32]| -> (u64, u32) {

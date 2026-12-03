@@ -2,6 +2,7 @@ import { el, patchList, q, setAttr, setClass, setDisabled, setHidden, setStyleVa
 import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import { isActive, isFinished, jobs, type Job, type JobState } from './jobs';
+import { createSequence, decorateJob, sequenceRows, updateSequence, type QueueRow } from '../movie/rows';
 
 const STATE_TEXT: Record<JobState, string> = {
   queued: 'Waiting',
@@ -137,7 +138,15 @@ export function mountQueue(host: HTMLElement, hooks: QueueHooks): { paint: () =>
 
   const paint = (): void => {
     const l = jobs.list;
-    patchList(list, l.jobs, { key: (j) => String(j.id), create, update });
+    const paintRow = (node: HTMLElement, r: QueueRow): void => {
+      if (r.kind === 'seq') updateSequence(node, r.seq);
+      else { update(node, r.job); decorateJob(node, r); }
+    };
+    patchList(list, sequenceRows(l.jobs), {
+      key: (r) => r.key,
+      create: (r) => { const node = r.kind === 'seq' ? createSequence({ repaint: () => paint(), openFolder: hooks.openFolder }) : create(); paintRow(node, r); return node; },
+      update: paintRow,
+    });
     setHidden(empty, l.jobs.length > 0);
     const waiting = l.jobs.filter((j) => j.state === 'queued').length;
     const running = l.jobs.filter((j) => j.state === 'running' || j.state === 'writing').length;

@@ -630,7 +630,9 @@ pub fn capture_studio(doc: &Document, name: &str, nodes: &[NodeId]) -> Result<(S
         lights.push(StudioLight { name: n.name.clone(), transform: Trs { translation: (trs.translation - c) * inv, ..trs }, light });
     }
     let mut env = doc.environment().clone();
-    if env.backplate.take().is_some() || env.background_image.take().is_some() {
+    let backplate = env.backplate.take().is_some();
+    let background = env.background_image.take().is_some();
+    if backplate || background {
         notes.push("backplate and background image left out".into());
     }
     if let Some(d) = env.dome.as_mut() {

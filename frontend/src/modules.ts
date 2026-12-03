@@ -7,6 +7,7 @@ import { mount as home } from './shell/home';
 import { mount as importer } from './ui/import/index';
 import { mount as handoff } from './ui/handoff/index';
 import { mount as cad } from './ui/cad/index';
+import { mount as render } from './ui/render/index';
 
 export const MODULES: readonly ShellModule[] = [
   { id: 'workspace', mount: workspace },
@@ -17,4 +18,5 @@ export const MODULES: readonly ShellModule[] = [
   { id: 'import', mount: importer },
   { id: 'handoff', mount: handoff },
   { id: 'cad', mount: cad },
+  { id: 'render', mount: render },
 ];

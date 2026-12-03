@@ -65,6 +65,18 @@ fn floats(line: &str, n: usize, no: usize) -> R<Vec<f32>> {
     Ok(v)
 }
 
+fn rgb3<'a>(mut it: impl Iterator<Item = &'a str>, no: usize) -> R<[f32; 3]> {
+    let mut out = [0.0f32; 3];
+    for v in &mut out {
+        let t = it.next().ok_or_else(|| format!("line {no}: expected 3 numbers"))?;
+        *v = t.parse::<f32>().map_err(|_| format!("line {no}: {t:?} is not a number"))?;
+    }
+    if it.next().is_some() {
+        return Err(format!("line {no}: expected 3 numbers, found more"));
+    }
+    Ok(out)
+}
+
 fn parse_cube(text: &str) -> R<LutFile> {
     let mut size1 = 0usize;
     let mut size3 = 0usize;
@@ -106,8 +118,7 @@ fn parse_cube(text: &str) -> R<LutFile> {
             }
             continue;
         }
-        let v = floats(line, 3, no)?;
-        rows.push([v[0], v[1], v[2]]);
+        rows.push(rgb3(line.split_ascii_whitespace(), no)?);
     }
     if size1 == 0 && size3 == 0 {
         return Err("no LUT_1D_SIZE or LUT_3D_SIZE".into());
@@ -208,16 +219,12 @@ fn parse_spi3d(text: &str) -> R<LutFile> {
     let mut data = vec![[0.0f32; 3]; n * n * n];
     let mut seen = 0usize;
     for (i, l) in lines {
-        let parts: Vec<&str> = l.split_whitespace().collect();
-        if parts.len() != 6 {
-            return Err(format!("line {}: expected 6 values", i + 1));
+        let mut it = l.split_ascii_whitespace();
+        let mut idx = [0usize; 3];
+        for x in &mut idx {
+            *x = it.next().and_then(|t| t.parse().ok()).filter(|&v| v < n).ok_or_else(|| format!("line {}: bad index", i + 1))?;
         }
-        let idx: Vec<usize> = parts[..3].iter().filter_map(|t| t.parse().ok()).collect();
-        let v = floats(&parts[3..].join(" "), 3, i + 1)?;
-        if idx.len() != 3 || idx.iter().any(|&x| x >= n) {
-            return Err(format!("line {}: index out of range", i + 1));
-        }
-        data[idx[0] + n * (idx[1] + n * idx[2])] = [v[0], v[1], v[2]];
+        data[idx[0] + n * (idx[1] + n * idx[2])] = rgb3(it, i + 1)?;
         seen += 1;
     }
     if seen != n * n * n {

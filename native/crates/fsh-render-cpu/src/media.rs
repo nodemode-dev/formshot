@@ -330,11 +330,12 @@ fn track(c: &MediumCoefficients, length: f32, t: &mut Rgb, media: &mut PathMedia
     Track::Absorb
 }
 
-/// What scatters light at a surface point: the layered BSDF, its subsurface variant, or the exit of a walk.
+/// What scatters light at a surface point: the layered BSDF or a fibre's, the BSDF's subsurface variant, or the exit
+/// of a walk.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Closure {
-    /// The material's BSDF, unchanged.
-    Surface(Bsdf),
+    /// The material's BSDF, or the fibre's at a fibre hit, unchanged.
+    Surface(fsh_materials::Scatter),
     /// The subsurface closure: the BSDF without its diffuse lobe, and an entry into the part carrying the energy the
     /// diffuse lobe of a white base would reflect, chosen with probability `p_in`.
     Subsurface { spec: Bsdf, entry: Rgb, p_in: f32, ng: Vec3, coefficients: MediumCoefficients },

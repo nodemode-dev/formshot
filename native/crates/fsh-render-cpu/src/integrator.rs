@@ -626,6 +626,7 @@ impl Ctx<'_> {
             };
 
             let Some(surf) = self.geo.surface(&h, ray.time) else { break };
+            let (h, fibre) = self.geo.scene.fibre_root(h);
             let Some(inst) = self.geo.instances.get(h.instance_id as usize) else { break };
             let inst = self.geo.cap_instance(&h).unwrap_or(inst);
             let dir = ray.direction.normalize();
@@ -715,10 +716,12 @@ impl Ctx<'_> {
                     media.stack.remove(w);
                 }
                 Closure::exit(if dir.dot(surf.ng) > 0.0 { surf.ng } else { -surf.ng })
+            } else if let Some(f) = fibre {
+                Closure::Surface(fsh_materials::Scatter::Fibre(f.bsdf(&inputs)))
             } else {
                 match inst.medium.subsurface.filter(|_| !inputs.thin_walled) {
                     Some(sss) if media.draw(&sp) < sss.weight => Closure::subsurface(&inputs, &inst.optics, &frame, eta, wo, &sss),
-                    _ => Closure::Surface(bsdf),
+                    _ => Closure::Surface(fsh_materials::Scatter::Surface(bsdf)),
                 }
             };
             let at_first = first;

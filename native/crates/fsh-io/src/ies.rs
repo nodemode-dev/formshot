@@ -1,6 +1,8 @@
 //! IES LM-63 photometric files (1986 without a header, 1991, 1995, 2002 and 2019): the reader, and the resampling of
 //! the photometric web onto the fixed grid the tracers sample (`fsh_scene::lighting::IesTable`).
 
+use fsh_scene::lighting::{IesTable, IES_HORIZONTAL, IES_VERTICAL};
+use serde_json::{json, Map, Value};
 use std::fmt;
 
 /// Most vertical or horizontal angles a file may list.
@@ -464,4 +466,191 @@ impl IesFile {
     pub fn max_candela(&self) -> f32 {
         self.candela.iter().flatten().fold(0.0f32, |m, v| m.max(*v)) * self.factor()
     }
+
+    fn horizontal_at(&self, h: f32) -> Option<(usize, usize, f32)> {
+        let a = &self.horizontal;
+        if a.len() == 1 {
+            return Some((0, 0, 0.0));
+        }
+        if self.photometric_type != PhotometricType::C {
+            let h = if a[0] >= 0.0 { h.abs() } else { h };
+            return bracket(a, h);
+        }
+        let mut c = h.rem_euclid(360.0);
+        match self.symmetry() {
+            Symmetry::Axial => Some((0, 0, 0.0)),
+            Symmetry::Quadrant => {
+                if c > 180.0 {
+                    c = 360.0 - c;
+                }
+                if c > 90.0 {
+                    c = 180.0 - c;
+                }
+                bracket(a, c.clamp(a[0], a[a.len() - 1]))
+            }
+            Symmetry::Bilateral => {
+                if c > 180.0 {
+                    c = 360.0 - c;
+                }
+                bracket(a, c.clamp(a[0], a[a.len() - 1]))
+            }
+            Symmetry::BilateralCross => {
+                if c < 90.0 {
+                    c = 180.0 - c;
+                } else if c > 270.0 {
+                    c = 540.0 - c;
+                }
+                bracket(a, c.clamp(a[0], a[a.len() - 1]))
+            }
+            Symmetry::Full | Symmetry::Partial => {
+                let (first, last) = (a[0], a[a.len() - 1]);
+                let c = first + (c - first).rem_euclid(360.0);
+                if c <= last {
+                    return bracket(a, c);
+                }
+                let gap = first + 360.0 - last;
+                if self.symmetry() == Symmetry::Full {
+                    let t = if gap > 0.0 { ((c - last) / gap).clamp(0.0, 1.0) } else { 0.0 };
+                    Some((a.len() - 1, 0, t))
+                } else if c - last < first + 360.0 - c {
+                    Some((a.len() - 1, a.len() - 1, 0.0))
+                } else {
+                    Some((0, 0, 0.0))
+                }
+            }
+        }
+    }
+
+    fn vertical_at(&self, v: f32) -> Option<(usize, usize, f32)> {
+        let a = &self.vertical;
+        if a.len() == 1 {
+            return Some((0, 0, 0.0));
+        }
+        let v = if self.photometric_type != PhotometricType::C && a[0] >= 0.0 { v.abs() } else { v };
+        bracket(a, v)
+    }
+
+    /// Candela value (without multipliers) at photometric angles of the file's own type, in degrees: bilinear on the
+    /// file's grid with its symmetry expanded; zero outside the vertical range.
+    pub fn sample(&self, vertical: f32, horizontal: f32) -> f32 {
+        let (Some((v0, v1, tv)), Some((h0, h1, th))) = (self.vertical_at(vertical), self.horizontal_at(horizontal)) else {
+            return 0.0;
+        };
+        let at = |h: usize, v: usize| self.candela[h][v];
+        let a = at(h0, v0) * (1.0 - tv) + at(h0, v1) * tv;
+        let b = at(h1, v0) * (1.0 - tv) + at(h1, v1) * tv;
+        a * (1.0 - th) + b * th
+    }
+
+    /// The file's angles toward a direction in the light's frame (emitting along -Z, +X the luminaire's length):
+    /// type C `(gamma, C)` with `d = (sin g cos C, sin g sin C, -cos g)`; type B `(V, H)` with
+    /// `d = (sin H, cos H sin V, -cos H cos V)`; type A `(V, H)` with `d = (cos V sin H, sin V, -cos V cos H)`.
+    pub fn angles_of(&self, d: [f32; 3]) -> (f32, f32) {
+        let [x, y, z] = d;
+        match self.photometric_type {
+            PhotometricType::C => ((-z).clamp(-1.0, 1.0).acos().to_degrees(), y.atan2(x).to_degrees()),
+            PhotometricType::B => (y.atan2(-z).to_degrees(), x.clamp(-1.0, 1.0).asin().to_degrees()),
+            PhotometricType::A => (y.clamp(-1.0, 1.0).asin().to_degrees(), x.atan2(-z).to_degrees()),
+        }
+    }
+
+    /// Resamples the profile onto the tracers' grid: vertical angle 0 to 180 degrees in steps of 0.5 from the light's
+    /// axis, horizontal 0 to 359 degrees (one row when a type C file is the same in every plane), normalised so the
+    /// largest value is 1, with the peak in candela after every multiplier.
+    pub fn to_table(&self) -> Result<IesTable, IesError> {
+        let rows = if self.photometric_type == PhotometricType::C && self.horizontal.len() == 1 { 1 } else { IES_HORIZONTAL };
+        let vn = IES_VERTICAL as usize;
+        let mut values = Vec::with_capacity(rows as usize * vn);
+        for h in 0..rows as usize {
+            let c = (h as f32).to_radians();
+            for v in 0..vn {
+                let g = (v as f32 * 0.5).to_radians();
+                let d = [g.sin() * c.cos(), g.sin() * c.sin(), -g.cos()];
+                let (va, ha) = self.angles_of(d);
+                values.push(self.sample(va, ha).max(0.0));
+            }
+        }
+        let peak = values.iter().fold(0.0f32, |m, v| m.max(*v));
+        if !(peak > 0.0 && peak.is_finite()) {
+            return err("the profile emits no light");
+        }
+        for v in values.iter_mut() {
+            *v = (*v / peak).clamp(0.0, 1.0);
+        }
+        IesTable::new(rows, values, peak * self.factor()).map_err(IesError)
+    }
+
+    /// A summary for `light.ies_info`: edition, keywords, tilt, lamps, photometric type, sizes, factors, angle
+    /// ranges, symmetry, peak candela, the resampled table's lumens and the reader's warnings.
+    pub fn info(&self) -> Value {
+        let mut kw = Map::new();
+        for (k, v) in &self.keywords {
+            match kw.get_mut(k) {
+                Some(Value::String(s)) => {
+                    s.push('\n');
+                    s.push_str(v);
+                }
+                _ => {
+                    kw.insert(k.clone(), Value::String(v.clone()));
+                }
+            }
+        }
+        let range = |a: &[f32]| json!({"count": a.len(), "first": a[0], "last": a[a.len() - 1]});
+        let tilt = match &self.tilt {
+            Tilt::None => json!("none"),
+            Tilt::Include { geometry, angles, .. } => json!({"include": true, "geometry": geometry, "angles": angles.len()}),
+            Tilt::File(f) => json!({"file": f}),
+        };
+        let table = self.to_table();
+        let mut warnings = self.warnings.clone();
+        if let Err(e) = &table {
+            warnings.push(e.0.clone());
+        }
+        json!({
+            "version": self.version.name(),
+            "header": self.header,
+            "keywords": Value::Object(kw),
+            "tilt": tilt,
+            "lamps": self.lamps,
+            "lumens_per_lamp": self.lumens_per_lamp,
+            "absolute": self.lumens_per_lamp < 0.0,
+            "multiplier": self.multiplier,
+            "photometric_type": match self.photometric_type { PhotometricType::C => "C", PhotometricType::B => "B", PhotometricType::A => "A" },
+            "units": if self.units == 1 { "feet" } else { "metres" },
+            "size": self.size,
+            "ballast_factor": self.ballast_factor,
+            "ballast_third": self.ballast_third,
+            "input_watts": self.input_watts,
+            "factor": self.factor(),
+            "vertical": range(&self.vertical),
+            "horizontal": range(&self.horizontal),
+            "symmetry": self.symmetry().name(),
+            "max_candela": self.max_candela(),
+            "table": table.as_ref().ok().map(|t| json!({
+                "horizontal": t.horizontal,
+                "vertical": IES_VERTICAL,
+                "peak_candela": t.peak_candela,
+                "flux_per_peak": t.flux_per_peak,
+                "lumens": t.peak_candela * t.flux_per_peak,
+            })),
+            "warnings": warnings,
+        })
+    }
+}
+
+fn bracket(a: &[f32], x: f32) -> Option<(usize, usize, f32)> {
+    let n = a.len();
+    if !x.is_finite() || x < a[0] - 1.0e-4 || x > a[n - 1] + 1.0e-4 {
+        return None;
+    }
+    let x = x.clamp(a[0], a[n - 1]);
+    let i = a.partition_point(|v| *v <= x).clamp(1, n - 1);
+    let (lo, hi) = (a[i - 1], a[i]);
+    let t = if hi > lo { ((x - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };
+    Some((i - 1, i, t))
+}
+
+/// Reads a file and resamples it in one step.
+pub fn read_table(bytes: &[u8]) -> Result<IesTable, IesError> {
+    parse(bytes)?.to_table()
 }

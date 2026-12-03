@@ -13,7 +13,7 @@ use crate::develop::{develop, upscale, Image, Upscale};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
 use crate::film::{
-    instance_rect, resolve_passes, AdaptiveSettings, Framebuffer, PassBuffer, PassLayout, PixelMean, PixelRect, PixelSums, CRYPTO_SLOTS,
+    develop_pass, instance_rect, resolve_passes, AdaptiveSettings, Framebuffer, PassBuffer, PassLayout, PixelMean, PixelRect, PixelSums, CRYPTO_SLOTS,
     PASS_CRYPTO_FLOATS, PASS_GROUP_CRYPTO_MATERIAL, PASS_GROUP_CRYPTO_OBJECT, PASS_GROUP_DATA, PASS_GROUP_LIGHT, PD_AO, PD_BARY, PD_DEPTH,
     PD_INSTANCE, PD_POSITION, PD_ROUGHNESS, PD_SHADOW, PD_VERTS, TILE,
 };
@@ -821,6 +821,12 @@ impl Renderer {
     /// Every asked pass at film size, in `PassKind::ALL` order (empty for the beauty alone).
     pub fn pass_buffers(&self) -> Vec<PassBuffer> {
         self.film.pass_buffers(&self.snapshot)
+    }
+
+    /// Every asked pass at film size developed for viewing with the display style (`develop_pass`), in
+    /// `PassKind::ALL` order.
+    pub fn developed_passes(&self) -> Vec<(PassKind, Image)> {
+        self.pass_buffers().iter().map(|b| (b.kind, develop_pass(b, &self.style))).collect()
     }
 
     /// One asked pass at film size, `None` when it was not asked for.

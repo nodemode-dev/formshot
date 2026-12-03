@@ -340,11 +340,38 @@ pub fn output_spec(name: &str) -> Option<OutputSpec> {
     })
 }
 
+/// A tone scale sampled densely in log2-log2 space over the whole half-float range, read with linear interpolation.
+struct ToneTable {
+    data: Vec<f32>,
+}
+
+const TONE_LO: f64 = -26.0;
+const TONE_HI: f64 = 17.0;
+const TONE_N: usize = 8192;
+
+impl ToneTable {
+    fn new(f: impl Fn(f64) -> f64) -> Self {
+        let step = (TONE_HI - TONE_LO) / (TONE_N - 1) as f64;
+        let data = (0..TONE_N).map(|i| f(2f64.powf(TONE_LO + i as f64 * step)).log2() as f32).collect();
+        Self { data }
+    }
+
+    #[inline]
+    fn eval(&self, x: f64) -> f64 {
+        let u = (x.max(1e-30).log2() - TONE_LO) / (TONE_HI - TONE_LO) * (TONE_N - 1) as f64;
+        let p = u.clamp(0.0, (TONE_N - 1) as f64);
+        let i = (p as usize).min(TONE_N - 2);
+        let t = (p - i as f64) as f32;
+        let a = self.data[i];
+        let v = a + (self.data[i + 1] - a) * t;
+        2f64.powf(v as f64)
+    }
+}
+
 /// A compiled ACES 1.x output transform: ACES2065-1 in, CIE XYZ (D65 white, 1.0 = 100 nits) out.
 pub struct OutputTransform {
     m: AcesMatrices,
-    rrt: Spline,
-    tone: Spline,
+    tone: ToneTable,
     spec: OutputSpec,
     lin_range: (f64, f64),
     out_scale: f64,
@@ -357,8 +384,14 @@ impl OutputTransform {
         let m = AcesMatrices::new();
         let rrt = rrt_spline();
         let (tone, lin_range, out_scale) = match spec.hdr {
-            Some((lo, mid, hi)) => (ssts(lo, mid, hi), (lo, hi), hi / 100.0),
-            None => (odt48_spline(&rrt), (0.02, 48.0), 1.0),
+            Some((lo, mid, hi)) => {
+                let s = ssts(lo, mid, hi);
+                (ToneTable::new(|x| s.eval(x)), (lo, hi), hi / 100.0)
+            }
+            None => {
+                let odt = odt48_spline(&rrt);
+                (ToneTable::new(|x| odt.eval(rrt.eval(x))), (0.02, 48.0), 1.0)
+            }
         };
         let limit = spec.limit.map(|p| (cm::xyz_to_rgb(&p), cm::rgb_to_xyz(&p)));
         let mut final_m = cm::IDENTITY;
@@ -368,7 +401,7 @@ impl OutputTransform {
         if spec.dci_display {
             final_m = cm::mul(&cm::adaptation(cm::WHITE_DCI, cm::WHITE_D65, &cm::BRADFORD), &final_m);
         }
-        Self { m, rrt, tone, spec, lin_range, out_scale, limit, final_m }
+        Self { m, tone, spec, lin_range, out_scale, limit, final_m }
     }
 
     fn limit(&self, xyz: [f64; 3]) -> [f64; 3] {
@@ -381,10 +414,7 @@ impl OutputTransform {
     /// Applies the transform to one ACES2065-1 colour.
     pub fn eval(&self, aces: [f64; 3]) -> [f64; 3] {
         let pre = rrt_sweeteners(&self.m, aces);
-        let post = match self.spec.hdr {
-            Some(_) => pre.map(|v| self.tone.eval(v)),
-            None => pre.map(|v| self.tone.eval(self.rrt.eval(v))),
-        };
+        let post = pre.map(|v| self.tone.eval(v));
         let (lo, hi) = self.lin_range;
         let mut lin = post.map(|v| (v - lo) / (hi - lo));
         if let Some((scale, roll)) = self.spec.white_sim {

@@ -203,6 +203,22 @@ fn is_closed(mesh: &Mesh) -> bool {
     !edges.is_empty() && edges.values().all(|&c| c == 0)
 }
 
+/// True when instance `i` wears a thin-walled material: a sheet with no inside, so it gets no cap.
+fn thin_walled(snap: &RenderSnapshot, i: u32) -> bool {
+    let Some(inst) = snap.instances.get(i as usize) else { return false };
+    let m = snap.materials.get(inst.material.index()).or_else(|| snap.materials.get(snap.default_material.index()));
+    m.is_some_and(|m| m.params.geometry_thin_walled)
+}
+
+/// Thin-walled instances some capping cutaway cuts, in index order.
+fn thin_targets(snap: &RenderSnapshot) -> Vec<u32> {
+    let capping: Vec<&RenderCutaway> = snap.cutaways.iter().filter(|c| c.cap != CapMode::None).collect();
+    if capping.is_empty() {
+        return Vec::new();
+    }
+    (0..snap.instances.len() as u32).filter(|&i| capping.iter().any(|c| c.cuts(i)) && thin_walled(snap, i)).collect()
+}
+
 fn cap_inputs(cap: CapMode) -> Option<InstanceData> {
     let CapMode::Colour { colour } = cap else { return None };
     let inputs = surface_inputs(&SurfaceParams { base_color: colour, specular_weight: 0.0, ..SurfaceParams::default() }, None);
@@ -223,6 +239,7 @@ fn cap_inputs(cap: CapMode) -> Option<InstanceData> {
 pub(crate) struct CutScene {
     scene: Scene,
     source: Vec<RenderCutaway>,
+    thin: Vec<u32>,
     cuts: Vec<Cut>,
     of: Vec<Vec<u32>>,
     solo: Vec<Option<Solo>>,
@@ -241,7 +258,15 @@ impl CutScene {
     /// Wraps `scene` (built from `snap`'s instances, caller ids being snapshot indices) with `snap`'s cutaways; mesh
     /// closedness found for `previous` is reused for unchanged meshes.
     pub(crate) fn new(scene: Scene, snap: &RenderSnapshot, meshes: &[CachedMesh], previous: Option<&CutScene>) -> Self {
-        let mut out = Self { scene, source: snap.cutaways.clone(), cuts: Vec::new(), of: Vec::new(), solo: Vec::new(), closed: Vec::new() };
+        let mut out = Self {
+            scene,
+            source: snap.cutaways.clone(),
+            thin: thin_targets(snap),
+            cuts: Vec::new(),
+            of: Vec::new(),
+            solo: Vec::new(),
+            closed: Vec::new(),
+        };
         if snap.cutaways.is_empty() {
             return out;
         }
@@ -280,7 +305,7 @@ impl CutScene {
                 if !out.closed.iter().any(|(m, _)| Arc::ptr_eq(m, &cm.mesh)) {
                     out.closed.push((Arc::clone(&cm.mesh), closed));
                 }
-                if !closed {
+                if !closed || thin_walled(snap, i) {
                     continue;
                 }
                 if out.solo[i as usize].is_none() {
@@ -298,9 +323,10 @@ impl CutScene {
         out
     }
 
-    /// True when the cutaways are the ones of `snap`.
+    /// True when the cutaways are the ones of `snap` and they cap the same parts (a material edit can make a part
+    /// thin-walled).
     pub(crate) fn same_cuts(&self, snap: &RenderSnapshot) -> bool {
-        self.source == snap.cutaways
+        self.source == snap.cutaways && self.thin == thin_targets(snap)
     }
 
     fn removed(&self, instance: u32, p: Vec3, except: Option<u32>) -> bool {

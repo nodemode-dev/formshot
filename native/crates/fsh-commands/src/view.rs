@@ -130,14 +130,16 @@ pub(crate) fn frame_values(cam: &fsh_scene::Camera, b: &Aabb, fill: f32, aspect:
     let r = radius(b);
     let dir = (cam.position - cam.target).try_normalize().unwrap_or(Vec3::new(0.45, 0.35, 0.82).normalize());
     match cam.projection {
-        Projection::Perspective
-        | Projection::ShiftedPerspective
-        | Projection::Fisheye
-        | Projection::Equirectangular
-        | Projection::Cylindrical => {
+        Projection::Perspective | Projection::ShiftedPerspective => {
             let half = 0.5 * cam.horizontal_fov().min(cam.vertical_fov(aspect.max(1.0e-3)));
             let alpha = (fill * half.tan()).atan();
             let dist = r / alpha.sin().max(1.0e-4);
+            json!({"position": vec3_json(centre + dir * dist), "target": vec3_json(centre)})
+        }
+        Projection::Fisheye | Projection::Equirectangular | Projection::Cylindrical => {
+            let (h, v) = cam.coverage(aspect.max(1.0e-3)).unwrap_or((1.0, 1.0));
+            let alpha = (fill * 0.5 * h.min(v)).clamp(1.0e-3, 75f32.to_radians());
+            let dist = r / alpha.sin();
             json!({"position": vec3_json(centre + dir * dist), "target": vec3_json(centre)})
         }
         Projection::Orthographic => {

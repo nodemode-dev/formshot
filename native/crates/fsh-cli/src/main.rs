@@ -128,7 +128,8 @@ struct Parsed {
     options: Vec<(String, Option<String>)>,
 }
 
-const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge"];
+/// Options that take no value: `--name` is yes, `--name=yes` or `--name=no` (also true, false, on, off, 1, 0) say so.
+const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge", "float"];
 
 const IMPORT_OPTIONS: &[&str] = &["units", "up", "floor", "center", "merge"];
 
@@ -150,6 +151,9 @@ fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
                 return Err(Failure::Usage(format!("unknown option --{name}")));
             }
             if FLAGS.contains(&name.as_str()) {
+                if let Some(v) = &inline {
+                    yes_no(&name, v)?;
+                }
                 p.options.push((name, inline));
             } else if let Some(v) = inline {
                 p.options.push((name, Some(v)));
@@ -166,23 +170,28 @@ fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
     Ok(p)
 }
 
+fn yes_no(name: &str, v: &str) -> Result<bool, Failure> {
+    match v.to_ascii_lowercase().as_str() {
+        "yes" | "true" | "on" | "1" => Ok(true),
+        "no" | "false" | "off" | "0" => Ok(false),
+        other => Err(Failure::Usage(format!("--{name} takes yes or no, got \"{other}\""))),
+    }
+}
+
 impl Parsed {
     fn value(&self, name: &str) -> Option<&str> {
         self.options.iter().rev().find(|(n, _)| n == name).and_then(|(_, v)| v.as_deref())
     }
 
+    /// True when the flag is given without a value or with a yes value (checked by `parse`).
     fn flag(&self, name: &str) -> bool {
-        self.options.iter().any(|(n, _)| n == name)
+        matches!(self.switch(name), Ok(Some(true)))
     }
 
     /// A flag that may also be written `--name=yes` or `--name=no`; `None` when absent.
     fn switch(&self, name: &str) -> Result<Option<bool>, Failure> {
         let Some((_, v)) = self.options.iter().rev().find(|(n, _)| n == name) else { return Ok(None) };
-        match v.as_deref().map(str::to_ascii_lowercase).as_deref() {
-            None | Some("yes") | Some("true") | Some("on") | Some("1") => Ok(Some(true)),
-            Some("no") | Some("false") | Some("off") | Some("0") => Ok(Some(false)),
-            Some(other) => Err(Failure::Usage(format!("--{name} takes yes or no, got \"{other}\""))),
-        }
+        v.as_deref().map_or(Ok(true), |v| yes_no(name, v)).map(Some)
     }
 
     /// The import options given on the command line, as `file.import` and `import.probe` arguments.

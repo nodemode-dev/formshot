@@ -39,7 +39,7 @@ fn render_all_schema() -> Value {
 pub(super) static COMMANDS: &[ExtCommand] = &[
     ExtCommand {
         name: "config.get",
-        description: "The configurator: options with their choices and actions, the choice in force for each, the rules, and the current configuration's name and whether it keeps every rule.",
+        description: "The configurator: options with their choices and actions, the choice in force for each, whether each choice keeps every rule with the other options as they are (allowed; config.select on a choice that is not moves other options), the rules, and the current configuration's name and whether it keeps every rule.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,
@@ -118,9 +118,17 @@ fn get(doc: &Document) -> Value {
     let options: Vec<Value> = c
         .options
         .iter()
-        .map(|o| {
+        .enumerate()
+        .map(|(i, o)| {
             let mut v = serde_json::to_value(o).unwrap_or(Value::Null);
             v["current"] = o.current().map_or(Value::Null, |k| Value::String(o.choices[k].id.clone()));
+            if let (Some(p), Some(list)) = (space.position(i), v.get_mut("choices").and_then(Value::as_array_mut)) {
+                for (k, ch) in list.iter_mut().enumerate() {
+                    let mut with = current.clone();
+                    with[p] = k;
+                    ch["allowed"] = Value::Bool(space.is_valid(&with));
+                }
+            }
             v
         })
         .collect();

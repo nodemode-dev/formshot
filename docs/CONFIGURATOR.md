@@ -54,8 +54,8 @@ Engine commands (read only, except that `config.render_all` adds render jobs):
 
 | Command | Answer |
 | --- | --- |
-| `config.get` | the options with their choices, actions and the choice in force, the rules, and the current configuration's name and validity |
-| `config.check` | `ok` and the problems: `option_empty`, `missing_choice`, `rule_missing_option`, `rule_missing_choice`, `rule_same_option`, `rule_empty`, `no_configuration`, `option_impossible` (no choice keeps every rule), `never_chosen` (no valid configuration uses the choice), `not_checked` (too many combinations), `selection_invalid`, `action_missing` and `action_unavailable` |
+| `config.get` | the options with their choices, actions and the choice in force, for each choice whether it keeps every rule with the other options as they are (`allowed`, for greying out choices; selecting one that is not moves other options), the rules, and the current configuration's name and validity |
+| `config.check` | `ok` and the problems: `duplicate_id` (from a hand-edited file), `option_empty`, `missing_choice`, `rule_missing_option`, `rule_missing_choice`, `rule_same_option`, `rule_empty`, `no_configuration`, `option_impossible` (no choice keeps every rule), `never_chosen` (no valid configuration uses the choice), `not_checked` (too many combinations), `selection_invalid`, `action_missing` and `action_unavailable` |
 | `config.list {limit?}` | every valid configuration in option and choice order, up to `limit` (default 100, at most 10000), each with its name, its `selection` (ready for `config.apply`) and whether it is the current one; `total` counts them all and `more` the ones left out |
 | `config.render_all {limit?, ...}` | queues one render per valid configuration (up to `limit`) |
 

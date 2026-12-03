@@ -1312,7 +1312,7 @@ impl StillJob {
             progress(r.stats().samples, self.target);
         }
         let seconds = t1.elapsed().as_secs_f64();
-        let image = crate::ext::output::denoise::still_develop(r, self.denoise)?;
+        let image = crate::ext::output::denoise::still_develop(r, &self.snapshot, self.denoise)?;
         Ok((image, r.stats().samples, rays.max(r.stats().rays), seconds))
     }
 

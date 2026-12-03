@@ -83,10 +83,12 @@ pub(crate) fn final_beauty(snapshot: &RenderSnapshot, means: &[PixelMean], width
     Beauty { radiance, alpha, route: Some(route) }
 }
 
-/// The still's develop (render.still and the CLI's plain `render`): the renderer's own develop, denoised at full
-/// strength when asked. When `develop` takes the denoise options, this is the call to change.
-pub(crate) fn still_develop(r: &mut dyn PreviewRenderer, denoise: bool) -> Result<Image> {
-    r.develop(denoise.then_some(1.0))
+/// The still's develop (render.still and the CLI's plain `render`): the renderer's own develop, denoised when asked
+/// with the document's final quality and strength (Open Image Denoise when the document chooses it and it loads).
+pub(crate) fn still_develop(r: &mut dyn PreviewRenderer, snapshot: &RenderSnapshot, denoise: bool) -> Result<Image> {
+    let c = choice(snapshot);
+    let options = fsh_render_cpu::DenoiseOptions { quality: fsh_render_cpu::quality_of(quality_of(c.quality)), strength: c.strength.clamp(0.0, 1.0) };
+    r.develop(denoise.then_some(options))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

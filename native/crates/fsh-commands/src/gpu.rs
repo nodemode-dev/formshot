@@ -308,10 +308,10 @@ mod native {
         }
 
         fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<Image> {
-            if denoise.is_some_and(|o| o.strength > 0.0) {
+            if let Some(options) = denoise.filter(|o| o.strength > 0.0) {
                 let routed = self.guarded(|r| {
                     let snapshot = Arc::clone(r.snapshot());
-                    Ok(crate::ext::denoise::develop_routed(&snapshot, 1.0, || {
+                    Ok(crate::ext::denoise::develop_routed(&snapshot, options, || {
                         let means = r.means().map_err(|e| e.to_string())?;
                         Ok(crate::ext::denoise::Film {
                             means,

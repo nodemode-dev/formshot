@@ -340,9 +340,9 @@ impl PreviewRenderer for CpuPreview {
     }
 
     fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<Image> {
-        if denoise.is_some_and(|o| o.strength > 0.0) {
+        if let Some(options) = denoise.filter(|o| o.strength > 0.0) {
             let r = &self.r;
-            let routed = crate::ext::denoise::develop_routed(r.snapshot(), 1.0, || {
+            let routed = crate::ext::denoise::develop_routed(r.snapshot(), options, || {
                 Ok(crate::ext::denoise::Film {
                     means: r.means(),
                     film: r.film_size(),

@@ -224,12 +224,19 @@ pub(crate) struct Denoised {
     device: String,
 }
 
-/// Develops the film that `make` reads, denoised at `strength` through Open Image Denoise, when the document asks
-/// for it. `None` means the caller develops with the own denoiser as before: the document asks for it, or Open Image
-/// Denoise is missing or failed (then the reason is kept for render.status and denoise.status). `make` runs only
-/// when Open Image Denoise is asked for.
-pub(crate) fn develop_routed(snapshot: &RenderSnapshot, strength: f32, make: impl FnOnce() -> std::result::Result<Film, String>) -> Option<Image> {
-    let c = choice(snapshot);
+/// Develops the film that `make` reads, denoised with `options` (the caller's quality and strength) through Open
+/// Image Denoise, when the document asks for it. `None` means the caller develops with the own denoiser as before:
+/// the document asks for it, or Open Image Denoise is missing or failed (then the reason is kept for render.status and
+/// denoise.status). `make` runs only when Open Image Denoise is asked for.
+pub(crate) fn develop_routed(snapshot: &RenderSnapshot, options: fsh_render_cpu::DenoiseOptions, make: impl FnOnce() -> std::result::Result<Film, String>) -> Option<Image> {
+    let mut c = choice(snapshot);
+    c.quality = match options.quality {
+        fsh_denoise::Quality::Fast => Quality::Fast,
+        fsh_denoise::Quality::Balanced => Quality::Balanced,
+        fsh_denoise::Quality::High => Quality::High,
+    };
+    c.strength = options.strength;
+    let strength = options.strength;
     let mut route = Route { asked: c.denoiser, used: Denoiser::Own, quality: c.quality, size: None, seconds: None, prefiltered: false, device: None, note: None };
     if c.denoiser == Denoiser::Own || strength <= 0.0 {
         remember(route);

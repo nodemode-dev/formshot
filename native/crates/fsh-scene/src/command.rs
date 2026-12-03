@@ -24,6 +24,7 @@ use crate::variants::commands::{
     ModelSetAdd, ModelSetChange, ModelSetMove, ModelSetRef, VariantAdd, VariantAddSet, VariantCapture, VariantChange, VariantMove, VariantRef, VariantSelect, VariantSetRef,
     VariantSetSet,
 };
+use crate::variants::VariantChoice;
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -800,6 +801,7 @@ commands! {
     ModelSetRemove(ModelSetRef) = "model_set.remove", None, "Remove a model set; every node keeps its visibility.";
     ModelSetMove(ModelSetMove) = "model_set.move", None, "Move a model set among the model sets.";
     ModelSetSelect(ModelSetRef) = "model_set.select", Full, "Choose a model set as one step: show its nodes and hide the nodes of the other model sets; nodes in no model set are left alone.";
+    VariantApplyChoice(VariantChoice) = "variant.apply_choice", Full, "Apply a stored choice as one step: a variant per set (in the document's set order), then a model set; sets, variants and model sets that no longer exist are skipped.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1675,6 +1677,7 @@ impl Command {
             Command::ModelSetRemove(a) => a.apply_remove(tx).map(Applied::at),
             Command::ModelSetMove(a) => a.apply(tx).map(Applied::at),
             Command::ModelSetSelect(a) => a.apply_select(tx).map(Applied::at),
+            Command::VariantApplyChoice(a) => crate::variants::apply_choice(tx, a).map(Applied::at),
         }
     }
 }

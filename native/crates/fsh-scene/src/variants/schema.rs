@@ -91,6 +91,13 @@ pub(crate) fn command_schema(command: &str) -> Option<Value> {
         ),
         "variant.remove" => obj(vec![("set", id(SET)), ("id", id("Variant id"))], &["set", "id"]),
         "variant.select" => obj(vec![("set", id(SET)), ("variant", id("Variant id"))], &["set", "variant"]),
+        "variant.apply_choice" => obj(
+            vec![
+                ("variants", json!({"type": "object", "additionalProperties": {"type": "string"}, "description": "Variant id by variant set id"})),
+                ("model_set", json!({"type": ["string", "null"], "description": "Model set id"})),
+            ],
+            &[],
+        ),
         "variant.move" => obj(
             vec![
                 ("set", id(SET)),

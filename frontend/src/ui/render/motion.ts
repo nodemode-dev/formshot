@@ -81,7 +81,7 @@ class MotionStore {
     this.active = on;
     if (!this.wired) {
       this.wired = true;
-      for (const type of CHANGE_EVENTS) events.on(type, () => { if (this.active) this.schedule(type === 'hello' || type === 'resync' ? 0 : 200); });
+      for (const type of [...CHANGE_EVENTS, 'ui.dispatched']) events.on(type, () => { if (this.active) this.schedule(type === 'hello' || type === 'resync' ? 0 : 200); });
     }
     if (on) this.schedule(0);
   }
@@ -183,7 +183,9 @@ export function mountMotion(host: HTMLElement): MotionSection {
     setText(line, text);
     setAttr(line, 'data-error', motion.error ? 'true' : null);
     setText(note, v.enabled ? t('Only parts and cameras that move in the animation blur. The GPU engine does not render motion blur yet: moving frames render on the CPU.') : '');
+    if (wantFocus && can) { wantFocus = false; on.input.focus(); }
   };
+  let wantFocus = false;
   paint();
   motion.onChange(paint);
   store.onChange(paint);
@@ -191,7 +193,11 @@ export function mountMotion(host: HTMLElement): MotionSection {
   let using = false;
   return {
     el: sec,
-    focus: () => { sec.scrollIntoView({ block: 'nearest' }); on.input.focus(); },
+    focus: () => {
+      sec.scrollIntoView({ block: 'nearest' });
+      if (on.input.disabled) wantFocus = true;
+      else on.input.focus();
+    },
     setActive: (active: boolean) => {
       motion.setActive(active);
       if (active !== using) { using = active; timeline.use(active); }

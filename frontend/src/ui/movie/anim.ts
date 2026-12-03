@@ -28,7 +28,7 @@ class TimelineStore {
     this.users = Math.max(0, this.users + (on ? 1 : -1));
     if (!this.wired) {
       this.wired = true;
-      for (const type of CHANGE_EVENTS) events.on(type, () => { if (this.users > 0) this.schedule(200); });
+      for (const type of [...CHANGE_EVENTS, 'ui.dispatched']) events.on(type, () => { if (this.users > 0) this.schedule(200); });
     }
     if (on) this.schedule(0);
   }

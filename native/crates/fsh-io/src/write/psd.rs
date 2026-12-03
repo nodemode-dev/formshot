@@ -230,47 +230,53 @@ pub(super) fn encode(image: &LayeredImage, o: &PsdOptions) -> Result<Vec<u8>> {
         }
     };
     let comp = code(o.compression);
-    for p in &planes[..at] {
-        info.extend_from_slice(&comp.to_be_bytes());
-        for c in &p.counts {
-            info.extend_from_slice(&c.to_be_bytes());
-        }
-        info.extend_from_slice(&p.data);
-    }
-    let mut lm = Vec::new();
-    if deep {
-        lm.extend_from_slice(&0u32.to_be_bytes());
-        lm.extend_from_slice(&0u32.to_be_bytes());
-        while info.len() % 4 != 0 {
-            info.push(0);
-        }
-        if beauty_alpha.is_some() {
-            lm.extend_from_slice(b"8BIMMt16");
-            lm.extend_from_slice(&0u32.to_be_bytes());
-        }
-        lm.extend_from_slice(b"8BIMLr16");
-        lm.extend_from_slice(&(info.len() as u32).to_be_bytes());
-        lm.extend_from_slice(&info);
-    } else {
-        if info.len() % 2 == 1 {
-            info.push(0);
-        }
-        lm.extend_from_slice(&(info.len() as u32).to_be_bytes());
-        lm.extend_from_slice(&info);
-        lm.extend_from_slice(&0u32.to_be_bytes());
-    }
-    if lm.len() > u32::MAX as usize {
+    let total: usize = planes.iter().map(&channel_len).sum();
+    if total + info.len() > u32::MAX as usize - (1 << 20) {
         return Err(IoError::InvalidData("the PSD layer section would be larger than 4 GiB".into()));
     }
-    out.extend_from_slice(&(lm.len() as u32).to_be_bytes());
-    out.extend_from_slice(&lm);
+    out.reserve(total + info.len() + 64);
+    let patch = |out: &mut Vec<u8>, at: usize| {
+        let len = (out.len() - at - 4) as u32;
+        out[at..at + 4].copy_from_slice(&len.to_be_bytes());
+    };
+    let lm_at = out.len();
+    out.extend_from_slice(&[0; 4]);
+    if deep {
+        out.extend_from_slice(&[0; 8]);
+        if beauty_alpha.is_some() {
+            out.extend_from_slice(b"8BIMMt16");
+            out.extend_from_slice(&[0; 4]);
+        }
+        out.extend_from_slice(b"8BIMLr16");
+    }
+    let block_at = out.len();
+    out.extend_from_slice(&[0; 4]);
+    out.extend_from_slice(&info);
+    drop(info);
+    let mut planes = planes.into_iter();
+    for p in planes.by_ref().take(at) {
+        out.extend_from_slice(&comp.to_be_bytes());
+        for c in &p.counts {
+            out.extend_from_slice(&c.to_be_bytes());
+        }
+        out.extend_from_slice(&p.data);
+    }
+    while (out.len() - block_at - 4) % if deep { 4 } else { 2 } != 0 {
+        out.push(0);
+    }
+    patch(&mut out, block_at);
+    if !deep {
+        out.extend_from_slice(&[0; 4]);
+    }
+    patch(&mut out, lm_at);
+    let merged: Vec<Plane> = planes.collect();
     out.extend_from_slice(&code(merged_comp).to_be_bytes());
-    for p in &planes[at..] {
+    for p in &merged {
         for c in &p.counts {
             out.extend_from_slice(&c.to_be_bytes());
         }
     }
-    for p in &planes[at..] {
+    for p in &merged {
         out.extend_from_slice(&p.data);
     }
     Ok(out)

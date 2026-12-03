@@ -85,7 +85,36 @@ pub struct SurfaceParams {
     pub geometry_opacity: f32,
     /// Treat the surface as an infinitely thin shell (no refraction through a volume). Default false.
     pub geometry_thin_walled: bool,
+    /// Scattering inside a transmissive solid, as a multiple of `1 / transmission_depth` per channel; needs a
+    /// transmission depth. Default black (no scattering; left out of the JSON).
+    #[serde(with = "ser::rgb", skip_serializing_if = "is_black")]
+    pub transmission_scatter: Rgb,
+    /// Henyey-Greenstein anisotropy of the transmission scattering, -1..1. Default 0 (left out of the JSON).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub transmission_scatter_anisotropy: f32,
+    /// Henyey-Greenstein anisotropy of the subsurface scattering, -1..1. Default 0 (left out of the JSON).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub subsurface_scatter_anisotropy: f32,
+    /// Nested-dielectric priority of a transmissive solid, 0..1000: where solids overlap, the higher one owns the
+    /// overlap and the lower one's surfaces there are ignored. 0 keeps the part out of nesting (its interfaces are
+    /// against air). Default 0 (left out of the JSON).
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub medium_priority: u32,
 }
+
+fn is_black(c: &Rgb) -> bool {
+    c.r == 0.0 && c.g == 0.0 && c.b == 0.0
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+const MAX_MEDIUM_PRIORITY: u32 = 1000;
 
 impl Default for SurfaceParams {
     fn default() -> Self {
@@ -123,6 +152,10 @@ impl Default for SurfaceParams {
             emission_color: Rgb::WHITE,
             geometry_opacity: 1.0,
             geometry_thin_walled: false,
+            transmission_scatter: Rgb::BLACK,
+            transmission_scatter_anisotropy: 0.0,
+            subsurface_scatter_anisotropy: 0.0,
+            medium_priority: 0,
         }
     }
 }
@@ -175,6 +208,12 @@ impl SurfaceParams {
         colour("coat_color", self.coat_color, 1.0)?;
         colour("fuzz_color", self.fuzz_color, 1.0)?;
         colour("emission_color", self.emission_color, 1.0e3)?;
+        colour("transmission_scatter", self.transmission_scatter, 1.0e3)?;
+        range("transmission_scatter_anisotropy", self.transmission_scatter_anisotropy, -1.0, 1.0)?;
+        range("subsurface_scatter_anisotropy", self.subsurface_scatter_anisotropy, -1.0, 1.0)?;
+        if self.medium_priority > MAX_MEDIUM_PRIORITY {
+            return Err(SceneError::value("medium_priority", format!("{} is above {MAX_MEDIUM_PRIORITY}", self.medium_priority)));
+        }
         Ok(())
     }
 }

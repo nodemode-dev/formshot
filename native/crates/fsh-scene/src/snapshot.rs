@@ -218,6 +218,63 @@ impl RenderCamera {
             }
         }
     }
+
+    /// Inverse of `image_direction`: the image point (`sx`, `sy`) in -1..1 (right, up; it may lie outside the image)
+    /// where the world point `p` appears in a picture of `aspect`, or `None` when the projection cannot show it
+    /// (behind a perspective camera, outside a fisheye's field of view, on the axis of a cylinder).
+    pub fn image_point(&self, p: Vec3, aspect: f32) -> Option<(f32, f32)> {
+        let rel = p - self.position;
+        let d = Vec3::new(rel.dot(self.right), rel.dot(self.up), -rel.dot(self.forward));
+        let tan_x = (self.sensor_width.max(1.0e-5) / (2.0 * self.focal_length.max(1.0e-5))).min(1.0e4);
+        let tan_y = tan_x / aspect;
+        let (sx, sy) = match self.projection {
+            Projection::Orthographic => {
+                let half_h = self.ortho_height.max(1.0e-6) * 0.5;
+                (d.x / (half_h * aspect), d.y / half_h)
+            }
+            Projection::Perspective | Projection::ShiftedPerspective => {
+                if d.z >= 0.0 {
+                    return None;
+                }
+                let (bx, by) = (d.x / (-d.z * tan_x), d.y / (-d.z * tan_y));
+                if self.projection == Projection::ShiftedPerspective {
+                    (bx - 2.0 * self.shift_x, by - 2.0 * self.shift_y)
+                } else {
+                    (bx, by)
+                }
+            }
+            Projection::Fisheye => {
+                let n = d.try_normalize()?;
+                let theta = (-n.z).clamp(-1.0, 1.0).acos();
+                let half = 0.5 * self.fisheye_fov;
+                if theta > half {
+                    return None;
+                }
+                let rho = match self.fisheye_mapping {
+                    FisheyeMapping::Equidistant => theta / half.max(1.0e-6),
+                    FisheyeMapping::Equisolid => (0.5 * theta).sin() / (0.5 * half).sin().max(1.0e-6),
+                };
+                let edge = match self.fisheye_crop {
+                    FisheyeCrop::Circular => 1.0,
+                    FisheyeCrop::FullFrame => (aspect * aspect + 1.0).sqrt(),
+                };
+                let phi = n.y.atan2(n.x);
+                (rho * edge * phi.cos() / aspect, rho * edge * phi.sin())
+            }
+            Projection::Equirectangular => {
+                let n = d.try_normalize()?;
+                (n.x.atan2(-n.z) / PI, n.y.clamp(-1.0, 1.0).asin() / (0.5 * PI))
+            }
+            Projection::Cylindrical => {
+                let flat = (d.x * d.x + d.z * d.z).sqrt();
+                if flat < 1.0e-9 {
+                    return None;
+                }
+                (d.x.atan2(-d.z) / PI, d.y / (flat * tan_y))
+            }
+        };
+        (sx.is_finite() && sy.is_finite()).then_some((sx, sy))
+    }
 }
 
 /// Immutable render view of a document; everything a path tracer needs, in world space.

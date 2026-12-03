@@ -25,6 +25,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("env_extras.wgsl", include_str!("shaders/env_extras.wgsl")),
     ("catcher.wgsl", include_str!("shaders/catcher.wgsl")),
     ("features.wgsl", include_str!("shaders/features.wgsl")),
+    ("media.wgsl", include_str!("shaders/media.wgsl")),
     ("integrator.wgsl", include_str!("shaders/integrator.wgsl")),
     ("kernel.wgsl", include_str!("shaders/kernel.wgsl")),
     ("adaptive.wgsl", include_str!("shaders/adaptive.wgsl")),

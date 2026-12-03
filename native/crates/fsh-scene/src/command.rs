@@ -1098,7 +1098,11 @@ impl Command {
                 }
                 a.values = full_value(&patched(doc.image_style(), &patch)?)?;
             }
-            Command::RenderSetSettings(a) => a.values = full_value(&patched(doc.render_settings(), &a.values)?)?,
+            Command::RenderSetSettings(a) => {
+                let new: RenderSettings = patched(doc.render_settings(), &a.values)?;
+                a.values = full_value(&new)?;
+                a.values["denoising"] = full_value(&new.denoising)?;
+            }
             Command::DocumentSetInfo(a) => a.values = full_value(&patched(doc.info(), &a.values)?)?,
             Command::LightSetIes(a) => a.resolve(doc)?,
             Command::EnvironmentAddPin(a) => a.resolve(doc)?,

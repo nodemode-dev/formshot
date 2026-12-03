@@ -29,8 +29,10 @@ backend/
   app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
   app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its checked download; CLI main()
   app/routers/handoff.py      /api/handoff/*: watched family folders, held offers, per-app choices, inspect and open
-  app/routers/textures.py     /api/textures: texture image uploads for material slots
+  app/routers/textures.py     /api/textures: texture image uploads for material slots (and .ies light profiles)
   app/routers/library.py      /api/library/*: preset thumbnails from the engine's cache, the index, batch queueing
+  app/routers/denoise.py      /api/denoise/oidn and /oidn/fetch: Open Image Denoise's status and its pinned, checked download; CLI main()
+  app/routers/output.py       /api/output/files, /thumbnail, /open: finished render outputs, cached thumbnails, open folder
   app/agent/                  agent bus: config, events, commands, router, terminal, cmd_terminal, claude_code,
                               agent_programs, cmd_agents, cmd_chat, cmd_prefs, external, consent, agent_lookup
 ```
@@ -42,6 +44,7 @@ backend/
 - [Projects library](#projects-library)
 - [Agents, MCP and consent](#agents-mcp-and-consent)
 - [Import, CAD, hand-offs, textures and the library](#import-cad-hand-offs-textures-and-the-library)
+- [Denoiser download and render outputs](#denoiser-download-and-render-outputs)
 - [Verification](#verification)
 
 ## Layout and names
@@ -197,6 +200,26 @@ The window's own engine needs the bytes of textures that live outside the projec
 - kind: verification
 - logged: v0.6.0 · 2026-12-02
 Each against a running service from the shared venv on its own loopback port. Imports: 403 without the window key, 200 with it (glTF plus bin byte-identical on disk), 400 for a `.py` main and for `../../x.glb`, `CON.glb` stored as `_CON.glb`, 413 for a 1.1 GB file with its partial folder removed, DELETE 403, 200, 404; scan expanded a folder to three model files. Sweep: after start a 3-day-old id folder was gone, a new one and a non-id folder stayed; at +25 h the new one went too. CAD: the fetch through the service installed occt-8.0.1 (7061 files) into a fresh cache with 34 events, 403 without the key; a patched aarch64 triple got 409; wrong hash, extra file, unrecorded link, unsafe path and a changed record were refused. Hand-offs: real FormSculpt sends and FormSurface exports produced prompts in headless Chrome, Always allow opened three, a blocked app produced none, requests without the key got 403. Textures: 403, 200 with identical bytes, `file` and `image` part names, 400 for `.py`, empty, `../../evil.png`, two files and non-multipart, 413 for 600 MB, DELETE 403, 200, 404. Library: index passthrough, ETag and 304, immutable with `h`, a miss rendered in 10.4 s then 0.005 s, 404, 422, batch 403 then 200. `python -c "import app.main"` passes. Not run: `GET /api/cad/worker?probe=true` through a running service, Windows and macOS, the frozen build.
+
+### app/routers/textures.py · IES light profiles through the texture upload
+- refers-to: app/routers/textures.py :: POST /api/textures (accepted suffixes)
+- kind: decision
+- logged: v0.7.0 · 2026-12-03
+The Lighting page loads an IES profile in the browser window through the texture upload, which accepted images only; `.ies` is now accepted beside PNG, JPEG, HDR and EXR (lead, 9251307), and the engine's `light.load_ies` then checks and embeds the file. Run: `py_compile` on the router only.
+
+## Denoiser download and render outputs
+
+### app/routers/denoise.py, setup/oidn · fetching Open Image Denoise
+- refers-to: app/routers/denoise.py :: RELEASE, RECORD, install, GET /api/denoise/oidn, POST /api/denoise/oidn/fetch, main; app/routers/cad.py :: FetchError, download, cache_dir, host_triple, sha256_file
+- kind: decision
+- logged: v0.8.0 · 2026-12-03
+The engine never touches the network, so the service (and `./formshot oidn fetch`, which runs this module's `main()`) installs Intel Open Image Denoise 2.5.1 into `<user cache>/formshot/oidn/oidn-2.5.1/`, where fsh-oidn finds it. `RECORD` is a Python literal equal to the generated JSON record (made outside the repository by /home/claude/t4/targets/oidn/gen/gen_record.py from the four upstream archives and the source tarball): per target the archive name, SHA-256 and size, the folder layout, the library, how libraries find each other, the minimum OS, system libraries, and the files to unpack with their hashes (a link's hash is its target's). Targets: x86_64 Linux, arm64 and x86_64 macOS, x64 Windows; aarch64 Linux has no upstream build and is refused plainly ("has no build for this computer ... Nothing was downloaded", 409 on the route). Sources in order: `github.com/nodemode-dev/formai-binaries/releases/download/oidn-2.5.1/` (answers 404 until the owner publishes the tag; a proposed README and record are in /home/claude/t4/parts/oidn.md), then RenderKit's own release; `FORMSHOT_OIDN_RELEASE_URL` replaces both (a `file://` folder works). Only bytes matching the pinned hash and size are accepted; only recorded members are unpacked (the libraries, the CPU device, CUDA and HIP or Metal device modules, oneTBB, and the three licence files), refusing anything that is not a plain file, a link that differs from the record, an unsafe path or a hash mismatch; the finished tree must hold exactly the recorded files before `os.replace` moves it in. The SYCL device (about 33 MB) and programs, headers and CMake files are not unpacked. The cache rules are the CAD worker's (helpers imported from cad.py). `GET /api/denoise/oidn?probe=` answers `{engine: denoise.oidn_status, published, installed, cache, fetch}`; `POST /api/denoise/oidn/fetch` needs the window key, answers `started: false` while a job runs, and installs on a thread publishing `denoise.oidn` events `{state, stage (record, download, unpack, verify, done), fraction, message}` on `/api/events`. To take a new release: run the generator on the new archives, replace `RELEASE` and `RECORD`, and have the owner publish the tag. Run: a fetch into a scratch cache (formai-binaries 404 reported, upstream installed 11 files, 72,254,427 bytes, in 7.7 s); a `file://` mirror; a corrupt archive, an unknown triple, a `../evil` path and a wrong file hash each refused with nothing installed; through a service on 127.0.0.1: 403 without the key, 22 events, the engine finding the library at once and `?probe=true` reporting 2.5.1 on the CPU device. Not run: macOS and Windows (the zip path ran only through the generator).
+
+### app/routers/output.py · finished render outputs
+- refers-to: app/routers/output.py :: GET /api/output/files, GET /api/output/thumbnail, POST /api/output/open
+- kind: decision
+- logged: v0.8.0 · 2026-12-03
+`GET /api/output/files?folder=<abs>&limit=` lists finished outputs (png, jpg, jpeg, exr, psd, tif, tiff; `.part` files skipped) newest first with a thumbnail link. `GET /api/output/thumbnail?path=<abs>&size=` answers image/png from the engine's `render.output_thumbnail` (the service has no image library, and fsh-io already decodes these formats), cached in `<user cache>/formshot/output/thumbs/<sha256 of path, size, length, mtime>.png`, newest 4000 kept. `POST /api/output/open {folder}` (window key) opens the folder in the system file browser (`xdg-open`, `open`, `explorer`). Run on 127.0.0.1: a folder listed newest first, a thumbnail 200 then served from the cache, relative folder and `/etc/passwd` 400, open 403 without the key, 200 with it (xdg-open), 404 for a missing folder. Not run: the macOS and Windows branches of open.
 
 ## Verification
 

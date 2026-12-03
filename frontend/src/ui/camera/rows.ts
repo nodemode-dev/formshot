@@ -63,6 +63,7 @@ export function selectRow(label: string, onChange: (v: string) => void, extra?: 
   const root = shell('select', extra);
   q(root, '.fsh-cam-ctl').appendChild(el(`<label class="fsh-cam-select-row"><span class="fsh-cam-label">${escapeHtml(t(label))}</span><select class="fsh-input fsh-cam-select"></select></label>`));
   const select = q<HTMLSelectElement>(root, 'select');
+  select.setAttribute('aria-label', t(label));
   let value = '';
   select.addEventListener('change', () => { value = select.value; onChange(select.value); });
   return {

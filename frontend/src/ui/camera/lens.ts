@@ -40,6 +40,8 @@ export function mountLens(host: HTMLElement, ws: Workspace, store: CameraStore, 
 
   const projectionRow = selectRow('Camera projection', (v) => { void edits.set({ projection: v }); });
   host.appendChild(projectionRow.root);
+  const coverage = el('<p class="fsh-cam-coverage fsh-tabular" role="status"></p>');
+  host.appendChild(coverage);
 
   const slot = el('<div class="fsh-cam-slot"></div>');
   host.appendChild(slot);
@@ -49,7 +51,7 @@ export function mountLens(host: HTMLElement, ws: Workspace, store: CameraStore, 
     return Math.min(hi, Math.max(lo, f));
   };
   const focal = numberControl({
-    label: 'Focal length', min: 1, max: 5000, step: 1, unit: 'mm',
+    label: 'Focal length', min: 1, max: 5000, step: 0.5, unit: 'mm',
     onLive: (v) => sendNumber('focal', 'focal_length_mm', true, v), onCommit: (v) => sendNumber('focal', 'focal_length_mm', false, v),
   });
   const fromFov = (v: number, vertical: boolean): number => {
@@ -103,9 +105,6 @@ export function mountLens(host: HTMLElement, ws: Workspace, store: CameraStore, 
     fisheye_mapping: mapping.root, fisheye_fov_deg: fisheyeFov.root, fisheye_crop: crop.root,
   };
   for (const f of SLOT_FIELDS) { setAttr(slotRows[f], 'data-field', f); slot.appendChild(slotRows[f]); }
-
-  const coverage = el('<p class="fsh-cam-coverage fsh-tabular" role="status"></p>');
-  host.appendChild(coverage);
 
   const controls: Control<number>[] = [focal.control, hfov.control, vfov.control, sensor, shiftX, shiftY, ortho, fisheyeFov];
 

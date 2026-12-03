@@ -15,11 +15,11 @@ export const mountCameraPage: PageMount = (host, ws) => {
   const picker = new FocusPicker(ws, store);
   pageHead(host, 'Camera');
   const offNote = engineNote(host, ws);
-  const status = el('<p class="fsh-cam-status is-empty" role="status"></p>');
-  host.appendChild(status);
   const list = mountCameraList(section(host, 'Cameras'), ws, store, edits);
   const lens = mountLens(section(host, 'Lens'), ws, store, edits);
   const focus = mountFocus(section(host, 'Depth of field'), ws, store, edits, picker);
+  const status = el('<p class="fsh-cam-status is-empty" role="status"></p>');
+  host.appendChild(status);
 
   const offCommand = registerCommand({
     id: ARM_COMMAND, label: 'Pick Focus in the Viewport', group: 'Camera', icon: 'camera',

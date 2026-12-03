@@ -33,7 +33,7 @@
 .fsh-cam-select-row { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); padding-left: var(--space-2); }
 .fsh-cam-select { width: 100%; height: var(--ctl-md); padding: 0 var(--space-1); cursor: pointer; }
 .fsh-cam-select:disabled { opacity: 0.5; cursor: default; }
-.fsh-cam-row.is-disabled .fsh-cam-toggle { opacity: 0.55; cursor: default; }
+.fsh-cam-row.is-disabled .fsh-cam-toggle, .fsh-cam-row.is-disabled .fsh-cam-select-row .fsh-cam-label { opacity: 0.55; cursor: default; }
 .fsh-cam-row.is-disabled .fsh-cam-toggle input { cursor: default; }
 
 .fsh-cam-slot { display: flex; flex-direction: column; gap: var(--space-1); min-height: calc(var(--fsh-cam-slot-rows, 4) * var(--ctl-md) + (var(--fsh-cam-slot-rows, 4) - 1) * var(--space-1)); }
@@ -44,7 +44,7 @@
 
 .fsh-cam-pick { width: 100%; gap: var(--space-2); }
 .fsh-cam-pick-text { overflow: hidden; text-overflow: ellipsis; }
-.fsh-cam-status { height: 18px; margin: 0 var(--space-3); overflow: hidden; color: var(--danger-text); font-size: var(--fs-11); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cam-status { height: 18px; margin: var(--space-2) var(--space-3) 0; overflow: hidden; color: var(--danger-text); font-size: var(--fs-11); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .fsh-cam-status.is-empty { visibility: hidden; }
 
 html.fsh-cam-picking .fsh-ws-vp-frame { cursor: crosshair; }

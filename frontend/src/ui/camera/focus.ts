@@ -47,7 +47,7 @@ export function mountFocus(host: HTMLElement, ws: Workspace, store: CameraStore,
   const [sLo, sHi] = range('anamorphic_squeeze', 0.25, 4);
   const squeeze = numberRow({ label: 'Anamorphic squeeze', min: sLo, max: sHi, step: 0.01, ...send('squeeze', 'anamorphic_squeeze') });
 
-  host.append(dof.root, note, fNumber.root, focus.root, keep.root, pickRow, shape.root, bladed, squeeze.root);
+  host.append(dof.root, note, fNumber.root, focus.root, keep.root, pickRow, squeeze.root, shape.root, bladed);
 
   const update = (): void => {
     const v = values();

@@ -193,7 +193,7 @@ impl RenderCamera {
                     FisheyeCrop::FullFrame => (aspect * aspect + 1.0).sqrt(),
                 };
                 let rho = r / edge;
-                if rho > 1.0 {
+                if rho > 1.0 && self.fisheye_crop == FisheyeCrop::Circular {
                     return None;
                 }
                 let half = 0.5 * self.fisheye_fov;

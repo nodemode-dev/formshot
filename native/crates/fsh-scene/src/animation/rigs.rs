@@ -2,10 +2,12 @@
 
 mod orbit;
 mod scene;
+mod spline;
 mod timing;
 mod turntable;
 
 pub use orbit::Orbit;
+pub use spline::ArcSpline;
 pub use timing::{progress, Direction};
 pub use turntable::Turntable;
 

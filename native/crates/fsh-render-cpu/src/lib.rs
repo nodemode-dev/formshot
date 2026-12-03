@@ -10,6 +10,7 @@ mod emissive;
 mod env;
 mod env_extras;
 mod error;
+mod fibres;
 mod film;
 mod geometry;
 mod hosek;

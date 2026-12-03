@@ -213,7 +213,8 @@ impl Geometry {
             let Ok(a) = Instance::with_motion(cm.bvh.clone(), inst.transform, &inst.motion, idx as u32, accel_mask(inst.rays)) else { continue };
             accel.push(a);
         }
-        let scene = CutScene::new(Scene::new(accel)?, snap, &meshes, previous.map(|g| &g.scene));
+        let fibred = crate::fibres::FibredScene::build(snap, Scene::new(accel)?)?;
+        let scene = CutScene::new(fibred, snap, &meshes, previous.map(|g| &g.scene));
         let moving = instances.iter().any(|i| i.motion.is_some());
         Ok(Self { scene, meshes, instances, moving })
     }
@@ -223,6 +224,8 @@ impl Geometry {
     /// beyond the pixels its first hit at the shutter's middle covers.
     pub(crate) fn same_layout(&self, snap: &RenderSnapshot) -> bool {
         !self.moving
+            && snap.fibres.is_empty()
+            && !self.scene.has_fibres()
             && self.meshes.len() == snap.meshes.len()
             && self.meshes.iter().zip(&snap.meshes).all(|(c, m)| Arc::ptr_eq(&c.mesh, m))
             && self.instances.len() == snap.instances.len()
@@ -353,10 +356,13 @@ impl Geometry {
     }
 
     /// The surface a ray at shutter time `time` hit (moving parts are placed at that time; a cap is where the ray
-    /// crossed the cutaway).
+    /// crossed the cutaway; fibres keep their still placement).
     pub(crate) fn surface(&self, hit: &Hit, time: f32) -> Option<SurfacePoint> {
         if let Some(cap) = self.cap_surface(hit) {
             return Some(cap);
+        }
+        if fsh_accel::FibreScene::is_fibre(hit) {
+            return self.scene.surface(hit);
         }
         let corners = self.scene.hit_corners_at(hit, time)?;
         let p = hit.point_from_corners(&corners);

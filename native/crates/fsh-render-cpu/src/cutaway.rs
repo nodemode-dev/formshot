@@ -14,6 +14,7 @@ use fsh_core::{orthonormal_basis, Aabb, Ray, Transform, Vec3};
 use fsh_materials::{Bsdf, HitContext, Optics};
 use fsh_scene::{CapMode, CutawayShape, Mesh, RenderCutaway, RenderSnapshot, SurfaceParams};
 
+use crate::fibres::FibredScene;
 use crate::geometry::{surface_inputs, CachedMesh, Geometry, InstanceData, SurfacePoint};
 
 /// First `prim` number of a cap hit; caps use `CAP_PRIM..2 * CAP_PRIM` only.
@@ -246,10 +247,10 @@ fn cap_inputs(cap: CapMode) -> Option<InstanceData> {
     })
 }
 
-/// The scene's two-level BVH with the snapshot's cutaways applied to every query (`Intersector`); everything else
-/// reads through to the BVH.
+/// The scene's two-level BVH and its fibres with the snapshot's cutaways applied to every query (`Intersector`);
+/// everything else reads through to the fibred scene.
 pub(crate) struct CutScene {
-    scene: Scene,
+    scene: FibredScene,
     source: Vec<RenderCutaway>,
     thin: Vec<u32>,
     cuts: Vec<Cut>,
@@ -259,9 +260,9 @@ pub(crate) struct CutScene {
 }
 
 impl Deref for CutScene {
-    type Target = Scene;
+    type Target = FibredScene;
 
-    fn deref(&self) -> &Scene {
+    fn deref(&self) -> &FibredScene {
         &self.scene
     }
 }
@@ -269,7 +270,7 @@ impl Deref for CutScene {
 impl CutScene {
     /// Wraps `scene` (built from `snap`'s instances, caller ids being snapshot indices) with `snap`'s cutaways; mesh
     /// closedness found for `previous` is reused for unchanged meshes.
-    pub(crate) fn new(scene: Scene, snap: &RenderSnapshot, meshes: &[CachedMesh], previous: Option<&CutScene>) -> Self {
+    pub(crate) fn new(scene: FibredScene, snap: &RenderSnapshot, meshes: &[CachedMesh], previous: Option<&CutScene>) -> Self {
         let mut out = Self {
             scene,
             source: snap.cutaways.clone(),

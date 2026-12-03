@@ -118,15 +118,25 @@ impl ArcSpline {
         if let Some(p) = self.single {
             return to_vec3(p);
         }
-        let total = self.length();
-        let s = f.clamp(0.0, 1.0) * total;
+        let along = f.clamp(0.0, 1.0) * self.length();
         let last = self.lengths.len() - 2;
-        let i = self.lengths.partition_point(|l| *l <= s).saturating_sub(1).min(last);
-        let (a, b) = (self.lengths[i], self.lengths[i + 1]);
-        let w = if b > a { ((s - a) / (b - a)).clamp(0.0, 1.0) } else { 0.0 };
+        let i = self.lengths.partition_point(|l| *l <= along).saturating_sub(1).min(last);
         let seg = (i / SUB).min(self.segments.len() - 1);
-        let u = ((i - seg * SUB) as f64 + w) / SUB as f64;
-        to_vec3(self.segments[seg].at(u.min(1.0)))
+        let k = (i - seg * SUB) as f64;
+        let s = &self.segments[seg];
+        let (u0, u1) = (k / SUB as f64, ((k + 1.0) / SUB as f64).min(1.0));
+        let start = s.at(u0);
+        let want = (along - self.lengths[i]).max(0.0);
+        let (mut lo, mut hi) = (u0, u1);
+        for _ in 0..24 {
+            let mid = 0.5 * (lo + hi);
+            if dist(s.at(mid), start) < want {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        to_vec3(s.at(0.5 * (lo + hi)))
     }
 }
 

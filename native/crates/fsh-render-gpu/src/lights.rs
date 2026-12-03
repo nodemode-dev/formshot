@@ -16,7 +16,7 @@ enum Shape {
     Sphere { centre: Vec3, radius: f32 },
     Spot { position: Vec3, direction: Vec3, cos_inner: f32, cos_outer: f32 },
     Directional { to_light: Vec3 },
-    Sun { to_light: Vec3, cos_half: f32, frame: Frame },
+    Sun { to_light: Vec3, cos_half: f32, frame: Frame, limb: f32 },
 }
 
 /// One lamp prepared exactly as the CPU engine prepares it.
@@ -83,7 +83,7 @@ impl LampSpec {
         let shape = if cos_half > 1.0 - 1.0e-7 {
             Shape::Directional { to_light }
         } else {
-            Shape::Sun { to_light, cos_half, frame: Frame::from_normal(to_light) }
+            Shape::Sun { to_light, cos_half, frame: Frame::from_normal(to_light), limb: 0.0 }
         };
         let emission = match shape {
             Shape::Sun { .. } => irradiance / (2.0 * PI * (1.0 - cos_half)),
@@ -92,11 +92,12 @@ impl LampSpec {
         Self { shape, emission, camera: l.camera, specular: l.specular, lights_surfaces: l.diffuse || l.specular, shadows: l.shadows, two_sided: false }
     }
 
-    pub(crate) fn sky_sun(to_light: Vec3, size: f32, irradiance: Rgb) -> Self {
+    pub(crate) fn sky_sun(to_light: Vec3, size: f32, irradiance: Rgb, limb_darkened: bool) -> Self {
         let cos_half = (size.max(1.0e-4) * 0.5).cos();
         let frame = Frame::from_normal(to_light);
+        let limb = if limb_darkened { (size.max(1.0e-4) * 0.5).sin().powi(2) } else { 0.0 };
         Self {
-            shape: Shape::Sun { to_light, cos_half, frame },
+            shape: Shape::Sun { to_light, cos_half, frame, limb },
             emission: irradiance / (2.0 * PI * (1.0 - cos_half)),
             camera: true,
             specular: true,
@@ -165,12 +166,13 @@ impl LampSpec {
                 r.kind = LIGHT_DIRECTIONAL;
                 r.n = to_light.to_array();
             }
-            Shape::Sun { to_light, cos_half, frame } => {
+            Shape::Sun { to_light, cos_half, frame, limb } => {
                 r.kind = LIGHT_SUN;
                 r.n = to_light.to_array();
                 r.u = frame.t.to_array();
                 r.v = frame.b.to_array();
                 r.cos_outer = cos_half;
+                r.cos_inner = limb;
             }
         }
         r

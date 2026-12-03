@@ -154,19 +154,38 @@ fn shape_span(shape: CutawayShape, o: Vec3, d: Vec3) -> Option<Span> {
     span.filter(|s| !s.0.is_nan() && !s.1.is_nan())
 }
 
-/// True when the mesh is closed: with corners welded by position, every edge is used as often in one direction as
-/// in the other.
+/// One id per corner, shared by corners closer than a millionth of the mesh's size (seams, split normals).
+fn weld(positions: &[Vec3], bounds: Aabb) -> Vec<u32> {
+    let eps = (1.0e-6 * bounds.diagonal().length()).max(1.0e-9);
+    let cell = |p: Vec3| [(p.x / eps).floor() as i64, (p.y / eps).floor() as i64, (p.z / eps).floor() as i64];
+    let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::with_capacity(positions.len());
+    let mut out = Vec::with_capacity(positions.len());
+    for (i, p) in positions.iter().enumerate() {
+        let c = cell(*p);
+        let mut found = None;
+        'search: for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let Some(list) = grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]) else { continue };
+                    if let Some(&r) = list.iter().find(|&&r| (positions[r as usize] - *p).length() <= eps) {
+                        found = Some(r);
+                        break 'search;
+                    }
+                }
+            }
+        }
+        out.push(found.unwrap_or_else(|| {
+            grid.entry(c).or_default().push(i as u32);
+            i as u32
+        }));
+    }
+    out
+}
+
+/// True when the mesh is closed: with nearby corners welded, every edge is used as often in one direction as in the
+/// other.
 fn is_closed(mesh: &Mesh) -> bool {
-    let mut ids: HashMap<[u32; 3], u32> = HashMap::with_capacity(mesh.positions.len());
-    let weld: Vec<u32> = mesh
-        .positions
-        .iter()
-        .map(|p| {
-            let key = [(p.x + 0.0).to_bits(), (p.y + 0.0).to_bits(), (p.z + 0.0).to_bits()];
-            let next = ids.len() as u32;
-            *ids.entry(key).or_insert(next)
-        })
-        .collect();
+    let weld = weld(&mesh.positions, mesh.bounds());
     let mut edges: HashMap<(u32, u32), i32> = HashMap::with_capacity(mesh.indices.len());
     for tri in mesh.indices.chunks_exact(3) {
         let Some(v) = tri.iter().map(|&i| weld.get(i as usize).copied()).collect::<Option<Vec<u32>>>() else { return false };

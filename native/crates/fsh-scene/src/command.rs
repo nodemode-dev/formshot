@@ -1542,7 +1542,9 @@ impl Command {
                 let restart = new.width != cur.width
                     || new.height != cur.height
                     || new.max_bounces != cur.max_bounces
-                    || new.seed != cur.seed;
+                    || new.seed != cur.seed
+                    || new.passes != cur.passes
+                    || new.ao_distance != cur.ao_distance;
                 tx.set_render(new);
                 Ok(Applied::at(if restart { ChangeLevel::Full } else { ChangeLevel::None }))
             }

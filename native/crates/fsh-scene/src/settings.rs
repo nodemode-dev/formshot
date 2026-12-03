@@ -799,8 +799,302 @@ impl ImageStyle {
     }
 }
 
-/// Output resolution and sampling.
+/// What a pass holds, which decides how it is stored, filtered and written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PassClass {
+    /// Scene-linear light in ACEScg; the light passes together sum to the beauty.
+    Light,
+    /// Scene-linear measurements (distances, directions, fractions, counts); never tone mapped.
+    Data,
+    /// Document ids stored as exact float values below 2^24; never filtered.
+    Id,
+    /// Cryptomatte 1.2 ranked id and coverage pairs.
+    Cryptomatte,
+}
+
+/// One render pass (AOV) beside the beauty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PassKind {
+    /// Light through a diffuse lobe at the first scattering vertex, reaching it straight from a light.
+    DiffuseDirect,
+    /// Light through a diffuse lobe at the first scattering vertex, after further bounces.
+    DiffuseIndirect,
+    /// Light through a reflecting glossy or mirror lobe at the first scattering vertex, straight from a light.
+    SpecularDirect,
+    /// Light through a reflecting glossy or mirror lobe at the first scattering vertex, after further bounces.
+    SpecularIndirect,
+    /// Light through a transmitting lobe at the first scattering vertex, direct and indirect.
+    Transmission,
+    /// Lamps and emissive surfaces seen before any scattering.
+    Emission,
+    /// The background seen before any scattering.
+    Environment,
+    /// The background as the shadow catcher shows it, darkened by the product's shadow.
+    CatcherShadow,
+    /// Everything the shadow catcher's mirror reflection gathers.
+    CatcherReflection,
+    /// Distance from the camera to the first hit in metres (first sample; 0 where nothing was hit).
+    Depth,
+    /// World shading normal facing the camera (mean over hit samples).
+    Normal,
+    /// World position of the first hit (first sample).
+    Position,
+    /// Directional albedo of the first hit (mean over hit samples; the denoiser guide).
+    Albedo,
+    /// Specular roughness of the first hit after textures (first sample).
+    Roughness,
+    /// Uv set 0 at the first hit (first sample; 0 without uvs).
+    Uv,
+    /// Document node id of the first part hit (first sample; 0 for none).
+    ObjectId,
+    /// Document material key of the first part hit (first sample; 0 for none or the default material).
+    MaterialId,
+    /// Coverage alpha of the beauty (mean).
+    Alpha,
+    /// Samples taken by the pixel.
+    SampleCount,
+    /// Share of the light at the first hit that is blocked (mean; 0 lit, 1 in shadow).
+    Shadow,
+    /// Unoccluded share of short cosine rays from the first hit (mean; 1 open, 0 enclosed).
+    AmbientOcclusion,
+    /// Cryptomatte of part names.
+    CryptoObject,
+    /// Cryptomatte of material names.
+    CryptoMaterial,
+}
+
+const RGB: &[&str] = &["R", "G", "B"];
+const XYZ: &[&str] = &["X", "Y", "Z"];
+const CRYPTO_CHANNELS: &[&str] =
+    &["00.R", "00.G", "00.B", "00.A", "01.R", "01.G", "01.B", "01.A", "02.R", "02.G", "02.B", "02.A"];
+
+impl PassKind {
+    /// Every pass in its fixed order (the order of `Passes` and of the readback).
+    pub const ALL: [PassKind; 23] = [
+        PassKind::DiffuseDirect,
+        PassKind::DiffuseIndirect,
+        PassKind::SpecularDirect,
+        PassKind::SpecularIndirect,
+        PassKind::Transmission,
+        PassKind::Emission,
+        PassKind::Environment,
+        PassKind::CatcherShadow,
+        PassKind::CatcherReflection,
+        PassKind::Depth,
+        PassKind::Normal,
+        PassKind::Position,
+        PassKind::Albedo,
+        PassKind::Roughness,
+        PassKind::Uv,
+        PassKind::ObjectId,
+        PassKind::MaterialId,
+        PassKind::Alpha,
+        PassKind::SampleCount,
+        PassKind::Shadow,
+        PassKind::AmbientOcclusion,
+        PassKind::CryptoObject,
+        PassKind::CryptoMaterial,
+    ];
+
+    /// The nine light passes, whose sum is the beauty.
+    pub const LIGHT: [PassKind; 9] = [
+        PassKind::DiffuseDirect,
+        PassKind::DiffuseIndirect,
+        PassKind::SpecularDirect,
+        PassKind::SpecularIndirect,
+        PassKind::Transmission,
+        PassKind::Emission,
+        PassKind::Environment,
+        PassKind::CatcherShadow,
+        PassKind::CatcherReflection,
+    ];
+
+    /// Position in `ALL`.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Stable snake_case name used in documents, commands and file layers.
+    pub fn name(self) -> &'static str {
+        match self {
+            PassKind::DiffuseDirect => "diffuse_direct",
+            PassKind::DiffuseIndirect => "diffuse_indirect",
+            PassKind::SpecularDirect => "specular_direct",
+            PassKind::SpecularIndirect => "specular_indirect",
+            PassKind::Transmission => "transmission",
+            PassKind::Emission => "emission",
+            PassKind::Environment => "environment",
+            PassKind::CatcherShadow => "catcher_shadow",
+            PassKind::CatcherReflection => "catcher_reflection",
+            PassKind::Depth => "depth",
+            PassKind::Normal => "normal",
+            PassKind::Position => "position",
+            PassKind::Albedo => "albedo",
+            PassKind::Roughness => "roughness",
+            PassKind::Uv => "uv",
+            PassKind::ObjectId => "object_id",
+            PassKind::MaterialId => "material_id",
+            PassKind::Alpha => "alpha",
+            PassKind::SampleCount => "sample_count",
+            PassKind::Shadow => "shadow",
+            PassKind::AmbientOcclusion => "ambient_occlusion",
+            PassKind::CryptoObject => "crypto_object",
+            PassKind::CryptoMaterial => "crypto_material",
+        }
+    }
+
+    /// The pass with this name.
+    pub fn from_name(name: &str) -> Option<PassKind> {
+        PassKind::ALL.into_iter().find(|k| k.name() == name)
+    }
+
+    /// Channel names in storage order (interleaved per pixel in every pass buffer).
+    pub fn channels(self) -> &'static [&'static str] {
+        match self.class() {
+            PassClass::Light => RGB,
+            PassClass::Cryptomatte => CRYPTO_CHANNELS,
+            PassClass::Id => &["id"],
+            PassClass::Data => match self {
+                PassKind::Depth => &["Z"],
+                PassKind::Normal | PassKind::Position => XYZ,
+                PassKind::Albedo => RGB,
+                PassKind::Uv => &["U", "V"],
+                PassKind::Alpha => &["A"],
+                _ => &["Y"],
+            },
+        }
+    }
+
+    /// How the pass is stored and written.
+    pub fn class(self) -> PassClass {
+        match self {
+            PassKind::DiffuseDirect
+            | PassKind::DiffuseIndirect
+            | PassKind::SpecularDirect
+            | PassKind::SpecularIndirect
+            | PassKind::Transmission
+            | PassKind::Emission
+            | PassKind::Environment
+            | PassKind::CatcherShadow
+            | PassKind::CatcherReflection => PassClass::Light,
+            PassKind::ObjectId | PassKind::MaterialId => PassClass::Id,
+            PassKind::CryptoObject | PassKind::CryptoMaterial => PassClass::Cryptomatte,
+            _ => PassClass::Data,
+        }
+    }
+
+    /// One plain sentence for listings and tool descriptions.
+    pub fn description(self) -> &'static str {
+        match self {
+            PassKind::DiffuseDirect => "Light reflected by diffuse surfaces straight from lamps, emitters and the environment.",
+            PassKind::DiffuseIndirect => "Light reflected by diffuse surfaces after bouncing off other surfaces.",
+            PassKind::SpecularDirect => "Reflections of lamps, emitters and the environment in glossy and mirror surfaces.",
+            PassKind::SpecularIndirect => "Reflections of other surfaces in glossy and mirror surfaces.",
+            PassKind::Transmission => "Light seen through glass and other transmitting surfaces.",
+            PassKind::Emission => "Lamps and glowing surfaces seen directly.",
+            PassKind::Environment => "The background seen directly.",
+            PassKind::CatcherShadow => "The background on the shadow catcher, darkened where the product casts shadow.",
+            PassKind::CatcherReflection => "The product reflected in the shadow catcher.",
+            PassKind::Depth => "Distance from the camera to the first surface in metres.",
+            PassKind::Normal => "World-space surface normal facing the camera.",
+            PassKind::Position => "World-space position of the first surface in metres.",
+            PassKind::Albedo => "Surface colour without lighting, as the denoiser uses it.",
+            PassKind::Roughness => "Specular roughness of the first surface.",
+            PassKind::Uv => "Texture coordinates of the first surface.",
+            PassKind::ObjectId => "Document id of the part seen first.",
+            PassKind::MaterialId => "Document key of the material seen first.",
+            PassKind::Alpha => "Coverage of the product and the catcher's shadow.",
+            PassKind::SampleCount => "Samples each pixel took.",
+            PassKind::Shadow => "How much of the light reaching the first surface is blocked.",
+            PassKind::AmbientOcclusion => "How open the first surface is to its surroundings within the occlusion distance.",
+            PassKind::CryptoObject => "Cryptomatte mattes of every part by name.",
+            PassKind::CryptoMaterial => "Cryptomatte mattes of every material by name.",
+        }
+    }
+}
+
+/// A set of passes, stored as bits in `PassKind::ALL` order and written as a list of pass names.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Passes(pub u32);
+
+impl Passes {
+    /// No pass: the beauty alone.
+    pub const NONE: Passes = Passes(0);
+
+    /// Every pass.
+    pub fn all() -> Passes {
+        Passes((1u32 << PassKind::ALL.len()) - 1)
+    }
+
+    /// The set of these passes.
+    pub fn of(kinds: &[PassKind]) -> Passes {
+        Passes(kinds.iter().fold(0, |m, k| m | 1 << k.index()))
+    }
+
+    /// True when no pass is asked for.
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    /// True when `kind` is in the set.
+    pub fn contains(&self, kind: PassKind) -> bool {
+        self.0 & (1 << kind.index()) != 0
+    }
+
+    /// True when some pass of `class` is in the set.
+    pub fn any_of(&self, class: PassClass) -> bool {
+        self.iter().any(|k| k.class() == class)
+    }
+
+    /// Adds `kind`.
+    pub fn insert(&mut self, kind: PassKind) {
+        self.0 |= 1 << kind.index();
+    }
+
+    /// The passes in `PassKind::ALL` order.
+    pub fn iter(&self) -> impl Iterator<Item = PassKind> + '_ {
+        PassKind::ALL.into_iter().filter(|k| self.contains(*k))
+    }
+
+    /// Number of passes.
+    pub fn len(&self) -> usize {
+        self.0.count_ones() as usize
+    }
+}
+
+impl Serialize for Passes {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.collect_seq(self.iter().map(PassKind::name))
+    }
+}
+
+impl<'de> Deserialize<'de> for Passes {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let names: Vec<String> = Vec::deserialize(d)?;
+        let mut p = Passes::NONE;
+        for n in &names {
+            if n == "all" {
+                p = Passes::all();
+                continue;
+            }
+            let k = PassKind::from_name(n).ok_or_else(|| serde::de::Error::custom(format!("unknown pass {n:?}")))?;
+            p.insert(k);
+        }
+        Ok(p)
+    }
+}
+
+/// Default ambient occlusion distance in metres.
+pub const DEFAULT_AO_DISTANCE: f32 = 1.0;
+
+fn default_ao(v: &f32) -> bool {
+    *v == DEFAULT_AO_DISTANCE
+}
+
+/// Output resolution and sampling.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RenderSettings {
     /// Width in pixels, 1..16384.
@@ -818,11 +1112,27 @@ pub struct RenderSettings {
     /// Denoiser choice, qualities and strength (left out of the JSON when default).
     #[serde(skip_serializing_if = "DenoiseSettings::is_default")]
     pub denoising: DenoiseSettings,
+    /// Passes rendered beside the beauty, written as a list of pass names; empty renders the beauty alone.
+    #[serde(skip_serializing_if = "Passes::is_empty")]
+    pub passes: Passes,
+    /// Length of the ambient occlusion rays in metres, above 0 and at most 1000. Default 1.
+    #[serde(skip_serializing_if = "default_ao")]
+    pub ao_distance: f32,
 }
 
 impl Default for RenderSettings {
     fn default() -> Self {
-        Self { width: 1920, height: 1080, samples: 256, max_bounces: 8, seed: 0, denoise: true, denoising: DenoiseSettings::default() }
+        Self {
+            width: 1920,
+            height: 1080,
+            samples: 256,
+            max_bounces: 8,
+            seed: 0,
+            denoise: true,
+            denoising: DenoiseSettings::default(),
+            passes: Passes::NONE,
+            ao_distance: DEFAULT_AO_DISTANCE,
+        }
     }
 }
 
@@ -839,7 +1149,9 @@ impl RenderSettings {
         chk("render.width", self.width, 1, 16384)?;
         chk("render.height", self.height, 1, 16384)?;
         chk("render.samples", self.samples, 1, 1 << 20)?;
-        chk("render.max_bounces", self.max_bounces, 1, 256)
+        chk("render.max_bounces", self.max_bounces, 1, 256)?;
+        positive("render.ao_distance", self.ao_distance)?;
+        range("render.ao_distance", self.ao_distance, 0.0, 1000.0)
     }
 
     /// Width over height.

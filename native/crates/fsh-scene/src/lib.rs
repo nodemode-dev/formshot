@@ -59,6 +59,7 @@ pub use settings::{
     BackgroundMode, Camera, DocumentInfo, Environment, EnvironmentSource, Ground, ImageStyle, Projection,
     RenderSettings, Sky, ToneMap,
 };
+pub use settings::{PassClass, PassKind, Passes, DEFAULT_AO_DISTANCE};
 pub use settings::{ApertureShape, FisheyeCrop, FisheyeMapping};
 pub use settings::SkyModelKind;
 pub use snapshot::{

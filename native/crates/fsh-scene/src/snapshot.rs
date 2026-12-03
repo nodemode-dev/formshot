@@ -304,6 +304,8 @@ pub struct RenderSnapshot {
     pub camera: RenderCamera,
     /// Output settings.
     pub render: RenderSettings,
+    /// Document name of each instance's part, in instance order; filled only when the Cryptomatte object pass is asked for.
+    pub part_names: Vec<String>,
     /// Image development.
     pub image: ImageStyle,
     /// World bounds of all instances.
@@ -610,6 +612,12 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
     }
 
     let lighting = crate::lighting::snapshot::build(doc, &mut lights, &light_docs, &instances, &mut textures);
+    let part_names = if doc.render_settings().passes.contains(crate::settings::PassKind::CryptoObject) {
+        instances.iter().map(|i| doc.node(i.node).map(|n| n.name.clone()).unwrap_or_default()).collect()
+    } else {
+        Vec::new()
+    };
+
     Arc::new(RenderSnapshot {
         meshes,
         mesh_keys,
@@ -623,6 +631,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
         ground: *doc.ground(),
         camera: camera(doc),
         render: *doc.render_settings(),
+        part_names,
         image: *doc.image_style(),
         bounds,
         lighting,

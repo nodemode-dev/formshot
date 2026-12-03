@@ -23,7 +23,7 @@ FormShot 0.6.0 is unreleased. Licences marked "to confirm" below were not read f
 | Package | License | Notes |
 | --- | --- | --- |
 | Inter, JetBrains Mono (fontsource 5.3.0) | OFL-1.1 | bundled fonts |
-| @tauri-apps/api 2.12.5 | Apache-2.0 OR MIT | the window's bridge to the desktop shell (menus, dialogs) |
+| @tauri-apps/api 2.13.0 | Apache-2.0 OR MIT | the window's bridge to the desktop shell (menus, dialogs) |
 | @xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0 | MIT | the terminal in the agent dock |
 | Tauri 2 crates and plugins (tauri, tauri-build, tauri-plugin-shell, -dialog, -updater, -single-instance) | MIT OR Apache-2.0 (to confirm) | desktop shell |
 | regex, serde, serde_json | MIT OR Apache-2.0 (serde and serde_json read from the registry; regex to confirm) | shell and engine |
@@ -48,7 +48,7 @@ FormShot 0.6.0 is unreleased. Licences marked "to confirm" below were not read f
 | --- | --- | --- |
 | Vite 8.3.5 with rolldown, postcss and lightningcss | MIT; lightningcss MPL-2.0 | builds the window; lightningcss is used unmodified at build time and none of it is in the app |
 | TypeScript 7.0.2 | Apache-2.0 | type check |
-| @tauri-apps/cli 2.12.5 | Apache-2.0 OR MIT | desktop builds |
+| @tauri-apps/cli 2.13.0 | Apache-2.0 OR MIT | desktop builds |
 | cc 1.12.0, find-msvc-tools 0.1.16, shlex 2.0.1 | MIT OR Apache-2.0 | compile ufbx's C source when the engine is built; none of it is in the app |
 
 ## Downloaded on request, not shipped

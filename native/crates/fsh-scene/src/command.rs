@@ -762,6 +762,18 @@ commands! {
     AnimTurntable(AnimTurntable) = "anim.turntable", Full, "Turn the product (or one node) about its centre as a seamless loop over the animation's range; frames or seconds set the range to exactly that many frames, the turn spanning one frame more so no frame repeats.";
     AnimOrbit(AnimOrbit) = "anim.orbit", Full, "Circle a camera (the active one by default) around the product at its current distance and height, looking at the product's centre, as a loop over the animation's range.";
     AnimCameraPath(AnimCameraPath) = "anim.camera_path", Full, "Move a camera (the active one by default) along a smooth curve through points at constant speed over the animation's range, looking at a point, a node or the product's centre.";
+    ConfigAddOption(crate::configurator::commands::ConfigAddOption) = "config.add_option", None, "Add a configurator option (something the customer chooses, such as colour or trim), optionally with its first choices and a default; the id is option<n> when not given.";
+    ConfigSetOption(crate::configurator::commands::ConfigSetOption) = "config.set_option", None, "Rename a configurator option or change its default choice (null clears it).";
+    ConfigRemoveOption(crate::configurator::commands::ConfigOptionRef) = "config.remove_option", None, "Remove a configurator option with its choices and every rule that names it; the scene is not changed.";
+    ConfigMoveOption(crate::configurator::commands::ConfigMoveOption) = "config.move_option", None, "Move a configurator option to another position in the list.";
+    ConfigAddChoice(crate::configurator::commands::ConfigAddChoice) = "config.add_choice", None, "Add a choice to a configurator option with the actions choosing it runs (variant, model_set, shot, show, hide, material); the id is choice<n> when not given.";
+    ConfigSetChoice(crate::configurator::commands::ConfigSetChoice) = "config.set_choice", None, "Rename a configurator choice or replace its actions; give only what changes.";
+    ConfigRemoveChoice(crate::configurator::commands::ConfigChoiceRef) = "config.remove_choice", None, "Remove a choice from a configurator option; rules it triggers go, and it leaves the choice lists of rules on its option (a rule left with none goes).";
+    ConfigMoveChoice(crate::configurator::commands::ConfigMoveChoice) = "config.move_choice", None, "Move a choice to another position in its configurator option.";
+    ConfigAddRule(crate::configurator::commands::ConfigAddRule) = "config.add_rule", None, "Add a configurator rule: while option is on choice, target requires one of choices (kind requires) or none of them (kind excludes); the id is rule<n> when not given.";
+    ConfigRemoveRule(crate::configurator::commands::ConfigRuleRef) = "config.remove_rule", None, "Remove a configurator rule.";
+    ConfigSelect(crate::configurator::commands::ConfigSelect) = "config.select", Full, "Choose one choice of a configurator option and run its actions; options a rule now forbids move to their first allowed choice and run theirs, all as one undo step.";
+    ConfigApply(crate::configurator::commands::ConfigApply) = "config.apply", Full, "Set a whole configuration at once (choice per option; options left out keep their choice where the rules allow) and run every option's actions in option order, as one undo step.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1124,6 +1136,11 @@ impl Command {
             Command::AnimTurntable(a) => a.resolve(doc)?,
             Command::AnimOrbit(a) => a.resolve(doc)?,
             Command::AnimCameraPath(a) => a.resolve(doc)?,
+            Command::ConfigAddOption(a) => a.resolve(doc)?,
+            Command::ConfigSetOption(a) => a.resolve(doc)?,
+            Command::ConfigAddChoice(a) => a.resolve(doc)?,
+            Command::ConfigSetChoice(a) => a.resolve(doc)?,
+            Command::ConfigAddRule(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1589,6 +1606,18 @@ impl Command {
             Command::AnimTurntable(a) => apply_plan(tx, &a.plan).map(Applied::at),
             Command::AnimOrbit(a) => apply_plan(tx, &a.plan).map(Applied::at),
             Command::AnimCameraPath(a) => apply_plan(tx, &a.plan).map(Applied::at),
+            Command::ConfigAddOption(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigSetOption(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigRemoveOption(a) => a.apply_remove(tx).map(Applied::at),
+            Command::ConfigMoveOption(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigAddChoice(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigSetChoice(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigRemoveChoice(a) => a.apply_remove(tx).map(Applied::at),
+            Command::ConfigMoveChoice(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigAddRule(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigRemoveRule(a) => a.apply_remove(tx).map(Applied::at),
+            Command::ConfigSelect(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigApply(a) => a.apply(tx).map(Applied::at),
         }
     }
 }

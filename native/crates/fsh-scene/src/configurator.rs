@@ -6,6 +6,7 @@ use fsh_core::{MaterialKey, NodeId};
 use serde::{Deserialize, Serialize};
 
 mod bridge;
+pub mod commands;
 pub mod solve;
 
 pub use bridge::active_variant_names;

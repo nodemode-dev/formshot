@@ -58,7 +58,7 @@ export function mountDenoise(host: HTMLElement): () => void {
     let text: string, state: string;
     if (!oidn.read) { text = t('Reading...'); state = 'unknown'; }
     else if (oidn.error) { text = t('Unknown'); state = 'unknown'; }
-    else if (e?.found) { text = t('Open Image Denoise {version} is installed.', { version: e.version ?? e.tag ?? '' }); state = 'ok'; }
+    else if (e?.found) { text = t('Open Image Denoise {version} is installed.', { version: (e.version ?? e.tag ?? '').replace(/^oidn-/, '') }); state = 'ok'; }
     else if (p && !p.available) { text = t('Open Image Denoise is not available on this computer.'); state = 'off'; }
     else { text = t('Open Image Denoise is not installed.'); state = 'off'; }
     setText(q(lib, '.fsh-render-oidn-text'), text);

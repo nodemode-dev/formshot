@@ -11,7 +11,7 @@ use crate::document::Document;
 use crate::error::{Result, SceneError};
 use crate::node::{LightColour, NodeKind, PowerUnit};
 use crate::ser;
-use crate::settings::{Camera, Environment, EnvironmentSource, Ground, ImageStyle, Projection, RenderSettings};
+use crate::settings::{Camera, Environment, EnvironmentSource, Ground, ImageStyle, Projection, RenderSettings, ToneMap};
 use crate::tx::Tx;
 use fsh_core::NodeId;
 use serde::{Deserialize, Serialize};
@@ -296,7 +296,7 @@ impl Shot {
             }
         }
         if inc.image {
-            parts.push(format!("exposure {:+}", self.image_style.exposure));
+            parts.push(format!("exposure {:+.1} EV, {}", self.image_style.exposure, tone_map_name(&self.image_style)));
         }
         if inc.render {
             parts.push(format!("{}x{} at {} samples", self.render.width, self.render.height, self.render.samples));
@@ -310,6 +310,17 @@ impl Shot {
         } else {
             parts.join(", ")
         }
+    }
+}
+
+fn tone_map_name(s: &ImageStyle) -> &'static str {
+    match s.tone_map {
+        ToneMap::Neutral => "neutral",
+        ToneMap::Agx => "AgX",
+        ToneMap::Aces => "ACES",
+        ToneMap::Srgb => "sRGB",
+        ToneMap::Raw => "raw",
+        ToneMap::Ocio(_) => "OCIO view",
     }
 }
 

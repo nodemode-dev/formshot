@@ -2,6 +2,7 @@ import { el, patchList, q, setAttr, setClass, setDisabled, setHidden, setText, s
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { blockingRules, ruleSentence, type Choice, type ConfigOption, type Moved } from './model';
+import { problemList } from './rules';
 import { CONFIG_CMD, rememberedShape, type ConfigStore } from './store';
 
 export interface OptionsHost {
@@ -67,6 +68,9 @@ export function mountOptions(host: HTMLElement, ws: Workspace, store: ConfigStor
       update: (b, c) => paintChip(b, o, c),
     });
     setClass(sec, 'is-empty', o.choices.length === 0);
+    const mine = store.problems.filter((p) => p.option === o.id && p.rule === null);
+    problemList(q(sec, '.fsh-cfg-problems'), mine);
+    for (const b of Array.from(chips.children) as HTMLElement[]) setClass(b, 'is-problem', mine.some((p) => p.choice === b.dataset.key));
   };
 
   const update = (): void => {
@@ -78,6 +82,7 @@ export function mountOptions(host: HTMLElement, ws: Workspace, store: ConfigStor
         const sec = el(`<section class="fsh-cfg-opt">
 <div class="fsh-cfg-opt-head"><span class="fsh-cfg-opt-name" data-no-i18n></span><span class="fsh-cfg-moved" role="status" hidden></span></div>
 <div class="fsh-cfg-chips" role="radiogroup"></div>
+<ul class="fsh-cfg-problems" hidden></ul>
 </section>`);
         sec.dataset.option = o.id;
         paintOption(sec, o);

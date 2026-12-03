@@ -442,6 +442,21 @@ impl LightSet {
         self.env_prob
     }
 
+    /// True when lamp `i` lights snapshot instance `instance` (its link set's lit mask).
+    pub(crate) fn lights_instance(&self, i: usize, instance: u32) -> bool {
+        self.tables.lights(self.lamps[i].extras.links, instance)
+    }
+
+    /// True when lamp `i`'s shadow rays are blocked only by the instances of its link set's cast mask.
+    pub(crate) fn shadow_linked(&self, i: usize) -> bool {
+        self.tables.shadow_linked(self.lamps[i].extras.links)
+    }
+
+    /// True when snapshot instance `instance` may block lamp `i`'s shadow rays.
+    pub(crate) fn casts(&self, i: usize, instance: u32) -> bool {
+        self.tables.casts(self.lamps[i].extras.links, instance)
+    }
+
     /// `D * scale` of lamp `i`'s IES profile toward the point `p` it lights, 1 without a profile.
     fn ies_toward(&self, i: usize, p: Vec3) -> f32 {
         let lamp = &self.lamps[i];

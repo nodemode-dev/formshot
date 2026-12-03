@@ -274,6 +274,7 @@ impl Ctx<'_> {
         let mut pending: Option<Option<Hit>> = None;
         let (mut cone_width, mut cone_spread) = self.cam.pixel_cone();
         let mut hero = false;
+        let mut origin: Option<u32> = None;
 
         loop {
             let hit = match pending.take() {
@@ -305,7 +306,7 @@ impl Ctx<'_> {
                 } else {
                     lamp.lights_surfaces
                 };
-                if !visible {
+                if !visible || origin.is_some_and(|o| !self.lights.lights_instance(i, o)) {
                     continue;
                 }
                 if let Some((_, le, pdf_solid)) = self.lights.intersect_lamp(i, &ray, t_near) {
@@ -346,6 +347,7 @@ impl Ctx<'_> {
                             cone_spread += cone_widening(bs.flags, &g.inputs);
                             ray = r2;
                             pending = Some(h2);
+                            origin = None;
                             camera_chain = false;
                             prev_delta = true;
                             arrive_direct = true;
@@ -456,7 +458,12 @@ impl Ctx<'_> {
             }
 
             if !bsdf.is_delta_only() {
-                if let Some((choice, psel)) = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT))) {
+                let picked = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
+                let linked = |c: &(LightChoice, f32)| match c.0 {
+                    LightChoice::Lamp(i) => self.lights.lights_instance(i, h.instance_id),
+                    _ => true,
+                };
+                if let Some((choice, psel)) = picked.filter(linked) {
                     let u = sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT));
                     let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows));
                     if let Some((wi, li, pdf_l, delta, target, shadows)) = sampled {
@@ -539,6 +546,7 @@ impl Ctx<'_> {
                 rr_scale /= q;
             }
             ray = Ray::spawn(surf.p, surf.ng, bs.wi);
+            origin = Some(h.instance_id);
             vertex += 1;
         }
 

@@ -142,11 +142,24 @@ const PRIORITY: ParamSpec = f("medium_priority", 0.0, 10.0);
 const VOLUME_DEPTH: ParamSpec = u("transmission_depth", 0.0, 10.0, "m");
 const ROUND: ParamSpec = u("edge_radius", 0.0, 0.01, "m");
 const ROUND_OTHERS: ParamSpec = b("edge_other_parts");
+const FIBRE_DENSITY: ParamSpec = f("fibre_density", 0.0, 2000.0);
+const FIBRE_LENGTH: ParamSpec = u("fibre_length", 0.0, 0.05, "m");
+const FIBRE_ROOT: ParamSpec = u("fibre_root_width", 0.0, 0.001, "m");
+const FIBRE_TIP: ParamSpec = u("fibre_tip_width", 0.0, 0.001, "m");
+const FIBRE_COMB: ParamSpec = f("fibre_comb", 0.0, 1.0);
+const FIBRE_RANDOM: ParamSpec = f("fibre_randomness", 0.0, 1.0);
+const FIBRE_CURL: ParamSpec = f("fibre_curl", 0.0, 1.0);
+const FIBRE_CLUMP: ParamSpec = f("fibre_clumping", 0.0, 1.0);
+const FIBRE_OWN: ParamSpec = b("fibre_own_color");
+const FIBRE_COL: ParamSpec = c("fibre_color");
+const FIBRE_ROUGH: ParamSpec = f("fibre_roughness", 0.0, 1.0);
+const FIBRE_RADIAL: ParamSpec = f("fibre_radial_roughness", 0.0, 1.0);
 
 static GENERIC: &[ParamSpec] = &[
     BASE, METAL, DIFF_ROUGH, SPEC, EDGE, ROUGH, IOR, ANISO, TRANS, TRANS_COL, TRANS_DEPTH, SSS, SSS_COL, SSS_RADIUS, COAT,
     COAT_COL, COAT_ROUGH, COAT_IOR, FUZZ, FUZZ_COL, FUZZ_ROUGH, FILM, FILM_THICK, FILM_IOR, LUM, EMIT_COL, OPACITY, THIN,
-    SCATTER, SCATTER_ANISO, SSS_ANISO, PRIORITY, ROUND, ROUND_OTHERS,
+    SCATTER, SCATTER_ANISO, SSS_ANISO, PRIORITY, ROUND, ROUND_OTHERS, FIBRE_DENSITY, FIBRE_LENGTH, FIBRE_ROOT, FIBRE_TIP,
+    FIBRE_COMB, FIBRE_RANDOM, FIBRE_CURL, FIBRE_CLUMP, FIBRE_OWN, FIBRE_COL, FIBRE_ROUGH, FIBRE_RADIAL,
 ];
 static TRANSLUCENT: &[ParamSpec] =
     &[SSS_COL, SSS_RADIUS, SSS_SCALE, SSS_ANISO, SSS, BASE, ROUGH, IOR, COAT, COAT_ROUGH, ROUND, ROUND_OTHERS];
@@ -159,7 +172,10 @@ static PAINT_METAL: &[ParamSpec] = &[BASE, METAL, ROUGH, EDGE, COAT, COAT_COL, C
 static GLASS: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE, THIN, PRIORITY, ROUND, ROUND_OTHERS];
 static GEM: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE, ROUND, ROUND_OTHERS];
 static RUBBER: &[ParamSpec] = &[BASE, ROUGH, DIFF_ROUGH, SPEC, IOR, ROUND, ROUND_OTHERS];
-static FABRIC: &[ParamSpec] = &[BASE, DIFF_ROUGH, FUZZ, FUZZ_COL, FUZZ_ROUGH, SPEC, ROUGH];
+static FABRIC: &[ParamSpec] = &[
+    BASE, DIFF_ROUGH, FUZZ, FUZZ_COL, FUZZ_ROUGH, SPEC, ROUGH, FIBRE_DENSITY, FIBRE_LENGTH, FIBRE_ROOT, FIBRE_TIP,
+    FIBRE_COMB, FIBRE_RANDOM, FIBRE_CURL, FIBRE_CLUMP, FIBRE_OWN, FIBRE_COL, FIBRE_ROUGH, FIBRE_RADIAL,
+];
 static CERAMIC: &[ParamSpec] = &[BASE, ROUGH, COAT, COAT_ROUGH, COAT_IOR, ROUND, ROUND_OTHERS];
 static DIFFUSE: &[ParamSpec] = &[BASE, DIFF_ROUGH, ROUND, ROUND_OTHERS];
 static EMISSIVE: &[ParamSpec] = &[EMIT_COL, LUM, BASE, OPACITY];

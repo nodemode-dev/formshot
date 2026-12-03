@@ -273,6 +273,59 @@ pub(crate) fn sample_segment(c: &MediumCoefficients, length: f32, throughput: Rg
     }
 }
 
+/// Most null collisions spectral tracking takes on one segment before it counts the path as absorbed.
+const MAX_NULL_COLLISIONS: u32 = 4096;
+
+/// What spectral tracking found along one segment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Track {
+    Pass,
+    Scatter(f32),
+    Absorb,
+}
+
+fn max3(v: Rgb) -> f32 {
+    v.r.max(v.g).max(v.b)
+}
+
+/// Spectral tracking along a segment of `length` (Kutz, Habel, Li and Novak, Spectral and Decomposition Tracking
+/// for Rendering Heterogeneous Volumes, 2017): flights at the largest extinction of the three channels, then at
+/// each collision absorption, scattering or a null collision with history-aware probabilities (the largest
+/// throughput-weighted coefficient of each event), updating the throughput `t` in place. Unlike per-channel distance
+/// sampling, the weight of the strongest channel never grows over a long walk, so chromatic walks do not break up
+/// into coloured speckles.
+fn track(c: &MediumCoefficients, length: f32, t: &mut Rgb, media: &mut PathMedia, sp: &PixelSampler) -> Track {
+    let st = c.sigma_t();
+    let majorant = max3(st);
+    if !(majorant > 0.0 && majorant.is_finite()) {
+        return Track::Pass;
+    }
+    let sn = (Rgb::splat(majorant) - st).non_negative();
+    let mut x = 0.0f32;
+    for _ in 0..MAX_NULL_COLLISIONS {
+        x += -(1.0 - media.draw(sp)).max(f32::MIN_POSITIVE).ln() / majorant;
+        if x >= length {
+            return Track::Pass;
+        }
+        let tt = t.non_negative();
+        let (pa, ps, pn) = (max3(tt * c.sigma_a), max3(tt * c.sigma_s), max3(tt * sn));
+        let total = pa + ps + pn;
+        if !(total > 0.0 && total.is_finite()) {
+            return Track::Absorb;
+        }
+        let u = media.draw(sp) * total;
+        if u < pa {
+            return Track::Absorb;
+        }
+        if u < pa + ps {
+            *t *= c.sigma_s * (total / (majorant * ps));
+            return Track::Scatter(x);
+        }
+        *t *= sn * (total / (majorant * pn));
+    }
+    Track::Absorb
+}
+
 /// What scatters light at a surface point: the layered BSDF, its subsurface variant, or the exit of a walk.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Closure {
@@ -401,9 +454,9 @@ impl Closure {
     }
 }
 
-/// A random walk inside a subsurface medium from `ray` (whose closest hit is `first`): free flights with spectral
-/// MIS and Henyey-Greenstein turns until the walk reaches a surface, which it returns with the last segment and the
-/// walk's throughput weight. `None` when the walk escapes, dies or takes more than `max_steps` scattering events
+/// A random walk inside a subsurface medium from `ray` (whose closest hit is `first`): spectral tracking and
+/// Henyey-Greenstein turns, updating the path throughput `t`, until the walk reaches a surface, which it returns
+/// with the last segment. `None` when the walk escapes, is absorbed or takes more than `max_steps` scattering events
 /// (the path ends there: what it carried is dropped).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walk(
@@ -411,25 +464,21 @@ pub(crate) fn walk(
     ray: Ray,
     first: Option<Hit>,
     c: &MediumCoefficients,
-    throughput: Rgb,
+    t: &mut Rgb,
     media: &mut PathMedia,
     sp: &PixelSampler,
     max_steps: u32,
     rays: &mut u64,
-) -> Option<(Hit, Ray, Rgb)> {
+) -> Option<(Hit, Ray)> {
     let mut r = ray;
     let mut hit = first;
-    let mut w = Rgb::WHITE;
     for _ in 0..=max_steps {
         let len = hit.map_or(f32::INFINITY, |h| h.t) * r.direction.length();
-        match sample_segment(c, len, throughput * w, media, sp) {
-            Segment::Pass(x) => {
-                w *= x;
-                return hit.filter(|_| w.is_finite() && !w.is_black()).map(|h| (h, r, w));
-            }
-            Segment::Scatter { distance, weight } => {
-                w *= weight;
-                if !w.is_finite() || w.is_black() {
+        match track(c, len, t, media, sp) {
+            Track::Absorb => return None,
+            Track::Pass => return hit.filter(|_| t.is_finite() && !t.is_black()).map(|h| (h, r)),
+            Track::Scatter(distance) => {
+                if !t.is_finite() || t.is_black() {
                     return None;
                 }
                 let d = r.direction.normalize();

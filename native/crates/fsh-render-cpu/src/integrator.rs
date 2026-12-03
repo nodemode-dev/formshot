@@ -419,9 +419,8 @@ impl Ctx<'_> {
                 }
             };
             let hit = match media.stack.walk() {
-                Some((_, c)) => match walk(&self.geo.scene, ray, hit, &c, t, &mut media, &sp, s.max_subsurface_steps, rays) {
-                    Some((h, r, w)) => {
-                        t *= w;
+                Some((_, c)) => match walk(&self.geo.scene, ray, hit, &c, &mut t, &mut media, &sp, s.max_subsurface_steps, rays) {
+                    Some((h, r)) => {
                         ray = r;
                         media.exiting = true;
                         Some(h)

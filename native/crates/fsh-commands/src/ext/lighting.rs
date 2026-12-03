@@ -64,6 +64,7 @@ fn studio_apply_args() -> Value {
 fn capture_args() -> Value {
     json!({"type": "object", "properties": {
         "name": {"type": "string", "description": "Name of the captured preset"},
+        "path": {"type": "string", "description": "Also write the preset as a JSON file here (relative paths start at the document's folder)"},
         "nodes": {"type": "array", "items": {"type": ["integer", "string"]}, "description": "The product: these nodes' parts (default every visible part)"}
     }, "additionalProperties": false})
 }
@@ -111,10 +112,10 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "studio.capture",
-        description: "The current lights, environment, ground, cameras, image style and render settings as a studio preset normalised to the product's radius, with notes on what was left out.",
+        description: "The current lights, environment, ground, cameras, image style and render settings as a studio preset normalised to the product's radius, with notes on what was left out; with path, also written as a preset file. The document is not changed.",
         level: ChangeLevel::None,
         mutates: false,
-        read_only: true,
+        read_only: false,
         schema: capture_args,
     },
 ];
@@ -348,7 +349,15 @@ fn studio_capture(st: &State, args: &Value) -> Result<Value> {
         None => Vec::new(),
     };
     let (preset, notes) = capture_studio(st.editor.document(), name, &nodes)?;
-    Ok(json!({"preset": preset, "notes": notes}))
+    let mut reply = json!({"preset": preset, "notes": notes});
+    if let Some(path) = get_str(args, "path").filter(|p| !p.trim().is_empty()) {
+        let at = texture_location(path, base(st));
+        let mut text = serde_json::to_string_pretty(&reply["preset"]).map_err(|e| EngineError::state(e.to_string()))?;
+        text.push('\n');
+        fsh_format::atomic_write(&at, text.as_bytes())?;
+        reply["path"] = json!(at.to_string_lossy());
+    }
+    Ok(reply)
 }
 
 pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {

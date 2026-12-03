@@ -1,4 +1,6 @@
-use crate::animation::rigs::commands::{apply_plan, AnimAddRig, AnimRigRef, AnimSetRig, AnimTurntable};
+use crate::animation::rigs::commands::{
+    apply_plan, AnimAddRig, AnimCameraPath, AnimOrbit, AnimRigRef, AnimSetRig, AnimTurntable,
+};
 use crate::compile::{compile_material, TextureTable};
 use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
@@ -758,6 +760,8 @@ commands! {
     AnimSetRig(AnimSetRig) = "anim.set_rig", Full, "Change a rig; give only the fields to change (null clears an optional one); its id and kind stay.";
     AnimRemoveRig(AnimRigRef) = "anim.remove_rig", Full, "Remove a rig.";
     AnimTurntable(AnimTurntable) = "anim.turntable", Full, "Turn the product (or one node) about its centre as a seamless loop over the animation's range; frames or seconds set the range to exactly that many frames, the turn spanning one frame more so no frame repeats.";
+    AnimOrbit(AnimOrbit) = "anim.orbit", Full, "Circle a camera (the active one by default) around the product at its current distance and height, looking at the product's centre, as a loop over the animation's range.";
+    AnimCameraPath(AnimCameraPath) = "anim.camera_path", Full, "Move a camera (the active one by default) along a smooth curve through points at constant speed over the animation's range, looking at a point, a node or the product's centre.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1118,6 +1122,8 @@ impl Command {
             Command::AnimAddRig(a) => a.resolve(doc)?,
             Command::AnimSetRig(a) => a.resolve(doc)?,
             Command::AnimTurntable(a) => a.resolve(doc)?,
+            Command::AnimOrbit(a) => a.resolve(doc)?,
+            Command::AnimCameraPath(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1581,6 +1587,8 @@ impl Command {
             Command::AnimSetRig(a) => a.apply(tx).map(Applied::at),
             Command::AnimRemoveRig(a) => a.apply(tx).map(Applied::at),
             Command::AnimTurntable(a) => apply_plan(tx, &a.plan).map(Applied::at),
+            Command::AnimOrbit(a) => apply_plan(tx, &a.plan).map(Applied::at),
+            Command::AnimCameraPath(a) => apply_plan(tx, &a.plan).map(Applied::at),
         }
     }
 }

@@ -2,8 +2,104 @@
 //! passes) with per-image metadata. Integer formats take display-referred values (0..1, already developed); OpenEXR
 //! and 32-bit float TIFF take scene-linear values. Nothing here colour-manages: values are written as given.
 
+mod png;
+mod zlib;
+
 use crate::error::{IoError, Result};
 use std::path::Path;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(items.len());
+    if threads <= 1 {
+        return items.iter().map(&f).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut done: Vec<(usize, R)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(i) else { break };
+                        mine.push((i, f(item)));
+                    }
+                    mine
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    done.sort_unstable_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    items.iter().map(f).collect()
+}
+
+pub(crate) fn with_alpha(layer: &Layer, given: Alpha, want: Alpha) -> std::borrow::Cow<'_, [f32]> {
+    let Some(a) = layer.channel("A") else { return std::borrow::Cow::Borrowed(&layer.data) };
+    if given == want {
+        return std::borrow::Cow::Borrowed(&layer.data);
+    }
+    let n = layer.channels.len();
+    let mut out = layer.data.clone();
+    for px in out.chunks_exact_mut(n) {
+        let alpha = px[a];
+        for (c, v) in px.iter_mut().enumerate() {
+            if c != a {
+                *v = match want {
+                    Alpha::Premultiplied => *v * alpha,
+                    Alpha::Straight if alpha > 0.0 => *v / alpha,
+                    Alpha::Straight => 0.0,
+                };
+            }
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+pub(crate) struct ChannelMap {
+    pub(crate) colour: Vec<Option<usize>>,
+    pub(crate) alpha: Option<usize>,
+}
+
+impl ChannelMap {
+    pub(crate) fn of(layer: &Layer, keep_alpha: bool) -> ChannelMap {
+        let alpha = layer.channel("A");
+        let mut colour: Vec<Option<usize>> = (0..layer.channels.len()).filter(|&i| Some(i) != alpha).take(3).map(Some).collect();
+        if colour.len() == 2 {
+            colour.push(None);
+        }
+        ChannelMap { colour, alpha: alpha.filter(|_| keep_alpha) }
+    }
+
+    pub(crate) fn all(&self) -> Vec<Option<usize>> {
+        let mut v = self.colour.clone();
+        if let Some(a) = self.alpha {
+            v.push(Some(a));
+        }
+        v
+    }
+
+    pub(crate) fn grey(&self) -> bool {
+        self.colour.len() == 1
+    }
+}
+
+#[inline]
+pub(crate) fn to_u8(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
+
+#[inline]
+pub(crate) fn to_u16(v: f32) -> u16 {
+    (v.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16
+}
 
 /// One layer: named channels with f32 samples interleaved, row-major, top row first.
 #[derive(Clone, Debug, PartialEq)]
@@ -133,7 +229,7 @@ pub struct LayeredImage {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    /// The beauty: channels `R`, `G`, `B` and optionally `A` (or a single `Y`, or `Y` and `A`).
+    /// The beauty: normally `R`, `G`, `B` and optionally `A`; any 1 to 3 colour channels plus an optional `A`.
     pub beauty: Layer,
     /// Further layers, written as EXR layers, PSD layers or TIFF pages; ignored by PNG and JPEG.
     pub passes: Vec<Layer>,
@@ -193,9 +289,9 @@ impl LayeredImage {
                 return bad(format!("layer \"{}\" needs {} samples, has {}", l.name, px * l.channels.len() as u64, l.data.len()));
             }
         }
-        let b: Vec<&str> = self.beauty.channels.iter().map(String::as_str).collect();
-        if !matches!(b.as_slice(), ["R", "G", "B"] | ["R", "G", "B", "A"] | ["Y"] | ["Y", "A"]) {
-            return bad(format!("the beauty's channels are {b:?}; R G B, R G B A, Y or Y A are written"));
+        let b = &self.beauty;
+        if b.channels.len() - usize::from(b.channel("A").is_some()) == 0 || b.channels.len() > 4 {
+            return bad(format!("the beauty \"{}\" has channels {:?}; 1 to 3 colour channels and an optional A are written", b.name, b.channels));
         }
         Ok(())
     }
@@ -452,7 +548,10 @@ impl WriteOptions {
 /// Encodes the image in the format of `options` and returns the file's bytes.
 pub fn encode(image: &LayeredImage, options: &WriteOptions) -> Result<Vec<u8>> {
     image.check()?;
-    Err(IoError::Unsupported(format!("{} writing is not built yet", options.format().extension())))
+    match options {
+        WriteOptions::Png(o) => png::encode(image, o),
+        _ => Err(IoError::Unsupported(format!("{} writing is not built yet", options.format().extension()))),
+    }
 }
 
 /// Encodes the image and writes it to `path` (the folder must exist).

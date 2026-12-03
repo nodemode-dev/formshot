@@ -20,6 +20,10 @@ const XYZ_TO_ACESCG: [[f64; 3]; 3] = [
 const TWILIGHT_DEG: [f64; 2] = [-6.0, -12.0];
 const TWILIGHT_LUX: [f64; 2] = [2.75, 0.008];
 const NIGHT_DEG: f64 = -18.0;
+const OZONE_CROSS_SECTION: [f64; BANDS] =
+    [0.0, 0.0, 1.2e-23, 1.12e-22, 6.84e-22, 1.82e-21, 3.94e-21, 5.11e-21, 2.96e-21, 1.36e-21, 6.1e-22];
+const OZONE_COLUMN: f64 = 300.0 * 2.687e16;
+const TWILIGHT_OZONE_AIR_MASS: f64 = 40.0;
 const DOME_ROWS: usize = 64;
 const DOME_COLS: usize = 192;
 
@@ -172,7 +176,16 @@ impl PhysicalSky {
             configs[k] = cook::<9>(&SKY_CONFIG[k], turbidity, albedo, h);
             radiances[k] = cook::<1>(&SKY_RADIANCE[k], turbidity, albedo, h)[0];
         }
-        let weights = band_weights();
+        let mut weights = band_weights();
+        if elevation < 0.0 {
+            let air_mass = TWILIGHT_OZONE_AIR_MASS * (elevation.to_degrees() / TWILIGHT_DEG[0]).min(1.0);
+            for (w, sigma) in weights.iter_mut().zip(OZONE_CROSS_SECTION.iter()) {
+                let t = (-sigma * OZONE_COLUMN * air_mass).exp();
+                for c in w.iter_mut() {
+                    *c *= t;
+                }
+            }
+        }
         let (sa, ca) = azimuth.sin_cos();
         let (sh, ch) = h.sin_cos();
         let sun_dir = [sa * ch, sh, -ca * ch];

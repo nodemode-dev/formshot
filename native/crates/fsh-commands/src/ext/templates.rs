@@ -1,6 +1,7 @@
 //! Material templates: rules that put library materials on imported parts by name (0.9.0).
 
 mod model;
+mod plan;
 mod store;
 
 use super::library::preset::GraphMode;
@@ -45,6 +46,17 @@ fn save_args() -> Value {
     }, "required": ["name", "rules"], "additionalProperties": false})
 }
 
+fn parts_args(what: &str) -> Value {
+    json!({"type": "object", "properties": {
+        "id": id_arg("Template id"),
+        "parts": {"type": "array", "items": {"type": ["integer", "string"]}, "description": what}
+    }, "required": ["id"], "additionalProperties": false})
+}
+
+fn preview_args() -> Value {
+    parts_args("Parts or groups whose parts to look at (every part when absent)")
+}
+
 fn remove_args() -> Value {
     json!({"type": "object", "properties": {"id": id_arg("Id of one of the user's own templates (user/...)")}, "required": ["id"], "additionalProperties": false})
 }
@@ -81,6 +93,14 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         mutates: false,
         read_only: false,
         schema: remove_args,
+    },
+    ExtCommand {
+        name: "template.preview",
+        description: "Which material a template would put on each part without changing anything: per part its source material name, current material, the first rule matching it and the target, with counts of matched, unmatched and changing parts and the parts per rule.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: preview_args,
     },
 ];
 
@@ -258,8 +278,18 @@ fn remove(args: &Value) -> Result<Value> {
     Ok(json!({"id": id, "removed": true, "file": file.to_string_lossy()}))
 }
 
-pub(super) fn dispatch(_engine: &Engine, _st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
+fn preview(st: &State, args: &Value) -> Result<Value> {
+    let (t, _) = load(id_of(args)?)?;
+    let doc = st.editor.document();
+    let nodes = plan::parts_arg(doc, args)?;
+    let parts = plan::parts_of(doc, nodes.as_deref());
+    let p = plan::plan(doc, &t, &parts)?;
+    Ok(plan::preview_json(doc, &t, &p))
+}
+
+pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     Some(match name {
+        "template.preview" => preview(st, args),
         "template.list" => list(),
         "template.get" => get(args),
         "template.save" => save(args),

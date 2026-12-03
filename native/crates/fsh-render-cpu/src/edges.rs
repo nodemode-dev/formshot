@@ -4,7 +4,7 @@
 use fsh_accel::{Hit, Intersector};
 use fsh_core::math::PI;
 use fsh_core::{orthonormal_basis, PixelSampler, Ray, Vec3};
-use fsh_scene::{RenderMaterial, RenderSnapshot, SurfaceParams};
+use fsh_scene::{RayVisibility, RenderMaterial, RenderSnapshot, SurfaceParams};
 
 use crate::geometry::{SurfacePoint, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::integrator::Ctx;
@@ -69,6 +69,14 @@ fn kernel(d2: f32, r2: f32) -> f32 {
 }
 
 impl Ctx<'_> {
+    /// True when another part may lend its surface to a rounding: the camera sees it and it is not fully clear.
+    fn blends(&self, instance: u32) -> bool {
+        self.geo
+            .instances
+            .get(instance as usize)
+            .is_some_and(|i| i.rays & RayVisibility::CAMERA != 0 && i.inputs.opacity > 0.0)
+    }
+
     /// Sign that turns the normals `surface` reports for an instance into outward normals: interpolated normals
     /// already are, winding normals of a mirrored instance point in.
     fn outward_sign(&self, instance: u32) -> f32 {
@@ -140,7 +148,7 @@ impl Ctx<'_> {
                 *rays += 1;
                 let Some(h) = self.geo.scene.closest_hit(&ray, ANY_RAY) else { break };
                 ray.tmin = h.t;
-                if !round.other_parts && h.instance_id != hit.instance_id {
+                if h.instance_id != hit.instance_id && !(round.other_parts && self.blends(h.instance_id)) {
                     continue;
                 }
                 let Some(x) = self.geo.surface(&h) else { continue };

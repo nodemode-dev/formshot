@@ -271,3 +271,39 @@ impl Default for Session {
         Self::new()
     }
 }
+
+#[wasm_bindgen]
+impl Session {
+    /// Gives the window's engine the text of the OpenColorIO config that lives at `path` (the path the document's
+    /// display transform names). Returns its displays, views, looks, ACEScg space and `files`, the paths its file
+    /// transforms may read: give the ones that exist with `ocio_file`. The viewport and the develop step use it at once.
+    pub fn ocio_config(&mut self, path: &str, text: &str) -> Result<String, JsError> {
+        crate::ocio_window::install();
+        crate::ocio_window::put_config(path, text).map(|v| v.to_string()).map_err(err)
+    }
+
+    /// Gives the config at `path` the bytes of a file it reads, named by one of its listed `files` or relative to the
+    /// config's folder.
+    pub fn ocio_file(&mut self, path: &str, file: &str, bytes: &[u8]) -> Result<(), JsError> {
+        crate::ocio_window::put_file(path, file, bytes).map_err(err)
+    }
+
+    /// Forgets the config at `path`; true when it was held.
+    pub fn ocio_forget(&mut self, path: &str) -> bool {
+        crate::ocio_window::forget(path)
+    }
+
+    /// The config path the document's display transform names when the window does not hold its text yet, else
+    /// undefined: the window hands that config over with `ocio_config`.
+    pub fn ocio_wanted(&self) -> Option<String> {
+        match self.engine.document().image_style().tone_map {
+            fsh_scene::ToneMap::Ocio(v) => Some(v.spec().config.clone()).filter(|p| !crate::ocio_window::holds(p)),
+            _ => None,
+        }
+    }
+
+    /// The image style of the document as JSON (every field), for the window to compare with the service's.
+    pub fn image_style(&self) -> String {
+        serde_json::to_value(self.engine.document().image_style()).map_or_else(|_| "null".into(), |v| v.to_string())
+    }
+}

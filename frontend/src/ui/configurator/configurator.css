@@ -50,4 +50,39 @@
 .fsh-cfg-rule-add { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; }
 .fsh-cfg-page .fsh-icon-btn:disabled, .fsh-cfg-page .fsh-btn:disabled { opacity: 0.5; cursor: default; }
 
+.fsh-cfg-opt-input { flex: 1; min-width: 0; height: var(--ctl-md); padding: 0 var(--space-2); font-size: var(--fs-12); font-weight: var(--fw-semibold); }
+.fsh-cfg-opt-tools { display: inline-flex; flex: none; gap: 2px; }
+.fsh-cfg-opt-tools .fsh-icon-btn { width: var(--ctl-md); height: var(--ctl-md); }
+.fsh-cfg-chips-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.fsh-cfg-chip.is-add { border-style: dashed; color: var(--text-muted); }
+.fsh-cfg-page.is-editing .fsh-cfg-chips .fsh-cfg-chip { cursor: pointer; }
+.fsh-cfg-add-option { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; margin-top: var(--space-2); }
+
+.fsh-cfg-sheet { position: fixed; top: 56px; right: var(--fsh-cfg-sheet-right, 8px); z-index: var(--z-popover); display: flex; flex-direction: column; width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 72px); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); background: var(--glass-bg); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); }
+.fsh-cfg-sheet[hidden] { display: none; }
+.fsh-cfg-sheet-head { display: flex; align-items: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--line-1); }
+.fsh-cfg-sheet-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--text-primary); font-size: var(--fs-13); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cfg-sheet-body { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; padding: var(--space-3); overflow-y: auto; }
+.fsh-cfg-sheet-row, .fsh-cfg-act-field { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--fs-12); }
+.fsh-cfg-sheet-row .fsh-input, .fsh-cfg-act-field .fsh-input { height: var(--ctl-md); min-width: 0; font-size: var(--fs-12); }
+.fsh-cfg-sheet-order { display: flex; align-items: center; gap: var(--space-1); }
+.fsh-cfg-sheet-label { width: 96px; margin-right: var(--space-1); color: var(--text-muted); font-size: var(--fs-12); }
+.fsh-cfg-sheet-order .fsh-btn, .fsh-cfg-sheet-add .fsh-btn, .fsh-cfg-act-nodes .fsh-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
+.fsh-cfg-sheet-sub { margin: var(--space-2) 0 0; color: var(--text-faint); font-size: var(--fs-10); font-weight: var(--fw-semibold); letter-spacing: 0.06em; text-transform: uppercase; }
+.fsh-cfg-actions { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.fsh-cfg-actions:empty { display: none; }
+.fsh-cfg-act { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--line-1); border-radius: var(--radius-md); background: var(--surface-2); }
+.fsh-cfg-act-head { display: flex; align-items: center; gap: 2px; }
+.fsh-cfg-act-kind { flex: 1; color: var(--text-primary); font-size: var(--fs-12); font-weight: var(--fw-semibold); }
+.fsh-cfg-act-head .fsh-icon-btn { width: var(--ctl-sm); height: var(--ctl-sm); }
+.fsh-cfg-act-nodes { display: flex; align-items: center; gap: var(--space-2); }
+.fsh-cfg-act-node-names { flex: 1; min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--fs-12); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cfg-act-link { align-self: flex-start; }
+.fsh-cfg-sheet-add { display: flex; gap: var(--space-1); }
+.fsh-cfg-sheet-add select { flex: 1; min-width: 0; height: var(--ctl-md); font-size: var(--fs-12); }
+.fsh-cfg-sheet-note { min-height: calc(var(--fs-11) * 1.45); margin: 0; color: var(--warn); font-size: var(--fs-11); line-height: 1.45; }
+.fsh-cfg-sheet-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line-1); }
+.fsh-cfg-gap { flex: 1; }
+.fsh-cfg-sheet .fsh-btn:disabled, .fsh-cfg-sheet .fsh-icon-btn:disabled { opacity: 0.5; cursor: default; }
+
 .fsh-cfg-opt.is-skeleton .fsh-cfg-opt-name { width: 96px; height: 10px; border-radius: var(--radius-sm); background: var(--bg-hover); }

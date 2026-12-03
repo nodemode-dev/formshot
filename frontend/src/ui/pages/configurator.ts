@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import { choiceOf, movedOptions, optionOf, type Moved } from '../configurator/model';
 import { mountOptions } from '../configurator/options';
 import { mountRules, problemList } from '../configurator/rules';
+import { ChoiceSheet } from '../configurator/sheet';
 import { CONFIG_CMD, ConfigStore } from '../configurator/store';
 import { engineNote, pageHead, section, type PageMount } from './page';
 
@@ -34,21 +35,27 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
     setClass(host, 'is-editing', on);
     setPressed(editBtn, on);
     setTitle(editBtn, on ? t('Stop editing the options and rules') : t('Edit the options, choices and rules'));
+    if (!on) sheet.close();
+    options.update();
   };
   editBtn.addEventListener('click', () => setEditing(!editing));
-  setEditing(false);
 
   let moved: Moved[] = [];
   let said = '';
   let busy = false;
 
   const optionsHost = section(host, 'Options');
+  const sheet = new ChoiceSheet(ws, store, send);
   const options = mountOptions(optionsHost, ws, store, {
     moved: () => moved,
     picked: (option, choice) => { void pick(option, choice); },
+    editing: () => editing,
+    editChoice: (option, choice) => sheet.open(option, choice, host),
+    send,
   });
 
   const rules = mountRules(section(host, 'Rules'), ws, store, send);
+  setEditing(false);
 
   const movedText =(list: readonly Moved[]): string => {
     const s = store.state;
@@ -101,5 +108,5 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
   const offs = [store.onChange(paint), ws.client.onState(paint)];
   visible();
   paint();
-  return () => { watch.disconnect(); offLayout(); offNote(); options.dispose(); rules.dispose(); for (const off of offs) off(); store.dispose(); };
+  return () => { watch.disconnect(); offLayout(); offNote(); options.dispose(); rules.dispose(); sheet.dispose(); for (const off of offs) off(); store.dispose(); };
 };

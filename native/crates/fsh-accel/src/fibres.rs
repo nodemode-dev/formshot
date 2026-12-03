@@ -5,7 +5,7 @@ use fsh_core::{Aabb, Ray, Vec3};
 
 use crate::build::Node;
 use crate::curve::CurveBvh;
-use crate::error::{AccelError, Result};
+use crate::error::Result;
 use crate::scene::{ray_is_valid, Hit, Intersector, Scene};
 use crate::tri::RayPre;
 
@@ -81,15 +81,13 @@ impl FibreScene {
         Self { scene, placed: Vec::new() }
     }
 
-    /// Places each layer on the scene instance with its caller id; layers whose instance is missing are dropped.
+    /// Places each layer on the scene instance with its caller id; empty layers, layers without segments per fibre and
+    /// layers whose instance is missing are dropped, so one bad layer never fails the scene.
     pub fn new(scene: Scene, layers: Vec<FibreLayer>) -> Result<Self> {
         let mut placed = Vec::with_capacity(layers.len());
         for layer in layers {
-            if layer.curves.is_empty() {
+            if layer.curves.is_empty() || layer.segments_per_fibre == 0 {
                 continue;
-            }
-            if layer.segments_per_fibre == 0 {
-                return Err(AccelError::TooLarge(0));
             }
             let Some(k) = scene.instances().iter().position(|i| i.id() == layer.instance_id) else { continue };
             let bounds = scene.instances()[k].transform().aabb(&layer.curves.bounds());

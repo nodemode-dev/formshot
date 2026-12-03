@@ -133,7 +133,19 @@ pub(crate) fn engine_schema(name: &str) -> Value {
                 ("threads", int("Worker threads (0 = all cores)", 0)),
                 ("denoise", b("Denoise; the document's setting when absent")),
                 ("exposure", json!({"type": "number", "description": "Exposure in stops"})),
-                ("tone_map", json!({"type": "string", "enum": ["neutral", "agx", "aces", "srgb", "raw"]})),
+                ("tone_map", json!({
+                    "anyOf": [
+                        {"type": "string", "enum": ["neutral", "agx", "aces", "srgb", "raw"], "description": "Built-in display transform"},
+                        {"type": "string", "pattern": "^ocio:", "description": format!("An OpenColorIO display and view as text: {}; empty parts take the config's defaults", crate::engine::OCIO_TONE_MAP_FORM)},
+                        {"type": "object", "properties": {"ocio": {"type": "object", "properties": {
+                            "config": {"type": "string", "description": "Path of the config.ocio file"},
+                            "display": {"type": "string", "description": "Display; the config's default when empty"},
+                            "view": {"type": "string", "description": "View; the display's default when empty"},
+                            "looks": {"type": "array", "items": {"type": "string"}, "description": "Looks applied in order"}
+                        }, "required": ["config"], "additionalProperties": false}}, "required": ["ocio"], "additionalProperties": false, "description": "An OpenColorIO display and view, as image.set takes it"}
+                    ],
+                    "description": "Display transform for this render only; the document's when absent"
+                })),
                 ("transparent", b("Transparent background")),
             ],
             &["path"],

@@ -1386,16 +1386,48 @@ pub fn still_json(r: &StillReport) -> Value {
     })
 }
 
-/// Parses a tone map name as the CLI and `render.still` accept it.
+/// The text form of an OpenColorIO display transform that `parse_tone_map` reads.
+pub const OCIO_TONE_MAP_FORM: &str = "ocio:<config.ocio>[#<display>[#<view>[#<look>,<look>...]]]";
+
+/// Parses a tone map name as the CLI and `render.still` accept it: a built-in name, `ocio:` followed by a config path
+/// and optionally `#display`, `#view` and `#look,look` (empty parts take the config's defaults), or the JSON object
+/// form `{"ocio": {"config", "display", "view", "looks"}}`.
 pub fn parse_tone_map(s: &str) -> Result<ToneMap> {
+    if s.trim_start().starts_with('{') {
+        let v: Value = serde_json::from_str(s).map_err(|e| EngineError::args(format!("tone map: not JSON: {e}")))?;
+        return tone_map_value(&v);
+    }
+    if let Some(rest) = s.strip_prefix("ocio:") {
+        let mut parts = rest.splitn(4, '#');
+        let config = parts.next().unwrap_or_default();
+        let display = parts.next().unwrap_or_default();
+        let view = parts.next().unwrap_or_default();
+        let looks: Vec<&str> = parts.next().map(|l| l.split(',').map(str::trim).filter(|l| !l.is_empty()).collect()).unwrap_or_default();
+        return tone_map_value(&json!({"ocio": {"config": config, "display": display, "view": view, "looks": looks}}));
+    }
     Ok(match s {
         "neutral" | "pbr_neutral" => ToneMap::Neutral,
         "agx" => ToneMap::Agx,
         "aces" => ToneMap::Aces,
         "srgb" | "standard" | "clamp" => ToneMap::Srgb,
         "raw" | "linear" => ToneMap::Raw,
-        other => return Err(EngineError::args(format!("unknown tone map \"{other}\" (neutral, agx, aces, srgb, raw)"))),
+        other => return Err(EngineError::args(format!("unknown tone map \"{other}\" (neutral, agx, aces, srgb, raw or {OCIO_TONE_MAP_FORM})"))),
     })
+}
+
+/// A `tone_map` argument: a string `parse_tone_map` reads or the `{"ocio": {...}}` object `image.set` takes.
+pub fn tone_map_value(v: &Value) -> Result<ToneMap> {
+    let t = match v {
+        Value::String(s) => return parse_tone_map(s),
+        Value::Object(_) => serde_json::from_value::<ToneMap>(v.clone()).map_err(|e| EngineError::args(format!("tone map: {e}")))?,
+        _ => return Err(EngineError::args("tone_map must be a name or an {\"ocio\": {...}} object")),
+    };
+    if let ToneMap::Ocio(o) = t {
+        if o.spec().config.trim().is_empty() {
+            return Err(EngineError::args(format!("an OpenColorIO tone map must name a config file ({OCIO_TONE_MAP_FORM})")));
+        }
+    }
+    Ok(t)
 }
 
 fn still_options(args: &Value) -> Result<StillOptions> {
@@ -1409,7 +1441,7 @@ fn still_options(args: &Value) -> Result<StillOptions> {
         threads: get_u32(args, "threads")?.map(|t| t as usize),
         denoise: get_bool(args, "denoise"),
         exposure: get_f32(args, "exposure")?,
-        tone_map: get_str(args, "tone_map").map(parse_tone_map).transpose()?,
+        tone_map: args.get("tone_map").filter(|v| !v.is_null()).map(tone_map_value).transpose()?,
         transparent: get_bool(args, "transparent").unwrap_or(false),
     })
 }

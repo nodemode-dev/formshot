@@ -16,7 +16,7 @@ Usage:
       --threads T      worker threads, 0 for every core (default 0)
       --seed S         sampler seed
       --exposure E     exposure in stops
-      --tonemap T      neutral, agx, aces, srgb or raw
+      --tonemap T      neutral, agx, aces, srgb, raw or ocio:<config.ocio>[#<display>[#<view>[#<looks>]]]
       --denoise        run the denoiser on the result
       --environment E  studio or sky
       --transparent    transparent background (straight alpha)

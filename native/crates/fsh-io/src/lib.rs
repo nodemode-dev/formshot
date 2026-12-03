@@ -12,6 +12,7 @@ pub mod family;
 mod glb_write;
 mod gltf;
 mod hdr;
+pub mod ies;
 mod jpeg;
 mod obj;
 mod paths;

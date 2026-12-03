@@ -41,6 +41,12 @@ impl IesTable {
         Ok(Self { horizontal, values, peak_candela, flux_per_peak })
     }
 
+    /// The same intensity in every direction (D = 1, 1 cd peak, 4 pi steradians): the stand-in for a profile that
+    /// cannot be loaded, which leaves a lumen or candela light exactly as bright as without a profile.
+    pub fn uniform() -> Self {
+        Self { horizontal: 1, values: vec![1.0; IES_VERTICAL as usize], peak_candela: 1.0, flux_per_peak: 4.0 * PI }
+    }
+
     /// `sum_v omega_v * mean_h D[h][v]`, where `omega_v = 2 pi (cos a - cos b)` is the solid angle of the band from
     /// `a = max(0, gamma_v - step/2)` to `b = min(pi, gamma_v + step/2)`.
     pub fn integrate(horizontal: u32, values: &[f32]) -> f32 {

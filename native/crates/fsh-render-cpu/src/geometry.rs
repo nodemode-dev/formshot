@@ -140,6 +140,7 @@ pub(crate) struct InstanceData {
     pub program: Option<Arc<Program>>,
     pub tint: Option<Rgb>,
     pub medium: crate::media::Medium,
+    pub edges: crate::edges::EdgeRounding,
     pub motion: Option<MotionPath>,
 }
 
@@ -204,6 +205,7 @@ impl Geometry {
                 program: instance_program(snap, idx),
                 tint: inst.tint,
                 medium: crate::media::instance_medium(snap, idx),
+                edges: crate::edges::EdgeRounding::instance(snap, idx),
                 motion: MotionPath::new(&inst.motion),
             });
             let Some(cm) = meshes.get(mi) else { continue };
@@ -239,6 +241,7 @@ impl Geometry {
             inst.program = instance_program(snap, idx);
             inst.tint = snap.instances.get(idx).and_then(|i| i.tint);
             inst.medium = crate::media::instance_medium(snap, idx);
+            inst.edges = crate::edges::EdgeRounding::instance(snap, idx);
         }
     }
 

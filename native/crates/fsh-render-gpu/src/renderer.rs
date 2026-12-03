@@ -59,6 +59,10 @@ pub struct Features {
     pub motion: bool,
     /// Spectral rendering is on (the transport block holds the spectral tables): `USE_SPECTRAL`.
     pub spectral: bool,
+    /// The snapshot has a cutaway the GPU draws: `USE_CUTAWAYS`.
+    pub cutaways: bool,
+    /// Some part wears a material that rounds edges: `USE_EDGES`.
+    pub edges: bool,
 }
 
 impl Features {
@@ -73,6 +77,8 @@ impl Features {
         media: true,
         motion: true,
         spectral: true,
+        cutaways: true,
+        edges: true,
     };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
@@ -86,6 +92,8 @@ impl Features {
         media: false,
         motion: false,
         spectral: false,
+        cutaways: false,
+        edges: false,
     };
 
     /// The features a host scene uses.
@@ -100,6 +108,8 @@ impl Features {
             media: crate::media::uses_media(&host.materials, &host.instances),
             motion: host.transport.moves(),
             spectral: host.transport.spectral,
+            cutaways: host.geo.offset != crate::layout::NONE && host.geo.cuts > 0,
+            edges: host.geo.offset != crate::layout::NONE && host.geo.edges,
         }
     }
 
@@ -114,6 +124,8 @@ impl Features {
             && (self.media || !need.media)
             && (self.motion || !need.motion)
             && (self.spectral || !need.spectral)
+            && (self.cutaways || !need.cutaways)
+            && (self.edges || !need.edges)
     }
 
     /// The features on in either.
@@ -128,6 +140,8 @@ impl Features {
             media: self.media || other.media,
             motion: self.motion || other.motion,
             spectral: self.spectral || other.spectral,
+            cutaways: self.cutaways || other.cutaways,
+            edges: self.edges || other.edges,
         }
     }
 
@@ -144,6 +158,8 @@ impl Features {
             ("USE_MEDIA", b(self.media)),
             ("USE_MOTION", b(self.motion)),
             ("USE_SPECTRAL", b(self.spectral)),
+            ("USE_CUTAWAYS", b(self.cutaways)),
+            ("USE_EDGES", b(self.edges)),
         ]
     }
 }

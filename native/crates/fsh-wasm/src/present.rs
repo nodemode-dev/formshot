@@ -72,6 +72,7 @@ pub struct Present {
     work: Option<Work>,
     group: Option<wgpu::BindGroup>,
     lut_key: Option<(u32, u64)>,
+    written: Option<(Look, Vec<u8>)>,
     premultiply: bool,
 }
 
@@ -185,7 +186,7 @@ impl Present {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        Self { resolve, resolve_layout, stages, blit, blit_layout, uniform, spaces, sampler, picture: None, work: None, group: None, lut_key: None, premultiply }
+        Self { resolve, resolve_layout, stages, blit, blit_layout, uniform, spaces, sampler, picture: None, work: None, group: None, lut_key: None, written: None, premultiply }
     }
 
     /// Grows the working buffers to hold `img` and `tmp` pixels, `pyr` pyramid elements, `lut` table floats and
@@ -211,6 +212,9 @@ impl Present {
             self.group = None;
             if w.as_ref().is_some_and(|o| o.lut != next.lut) {
                 self.lut_key = None;
+            }
+            if w.as_ref().is_none_or(|o| o.steps != next.steps) {
+                self.written = None;
             }
         }
         self.work = Some(next);
@@ -315,13 +319,19 @@ impl Present {
             ctx.queue().write_buffer(&work.lut, 0, bytemuck::cast_slice(&b.data));
             self.lut_key = Some(b.key);
         }
-        ctx.queue().write_buffer(&self.uniform, 0, bytemuck::bytes_of(&look));
         let mut steps = vec![0u8; plan.dispatches.len() * STEP_STRIDE as usize];
         for (i, d) in plan.dispatches.iter().enumerate() {
             let at = i * STEP_STRIDE as usize;
             steps[at..at + std::mem::size_of::<Step>()].copy_from_slice(bytemuck::bytes_of(&d.step));
         }
-        ctx.queue().write_buffer(&work.steps, 0, &steps);
+        let (look_same, steps_same) = self.written.as_ref().map_or((false, false), |(l, s)| (bytemuck::bytes_of(l) == bytemuck::bytes_of(&look), *s == steps));
+        if !look_same {
+            ctx.queue().write_buffer(&self.uniform, 0, bytemuck::bytes_of(&look));
+        }
+        if !steps_same {
+            ctx.queue().write_buffer(&work.steps, 0, &steps);
+        }
+        self.written = Some((look, steps));
         {
             let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("present develop"), timestamp_writes: None });
             pass.set_pipeline(&self.resolve);

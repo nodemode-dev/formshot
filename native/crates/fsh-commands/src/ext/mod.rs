@@ -22,6 +22,7 @@ pub(crate) mod output;
 pub(crate) mod shots;
 pub(crate) mod templates;
 pub(crate) mod transport;
+pub(crate) mod variants;
 pub(crate) mod video;
 
 /// One command of a group: catalogue fields and a function giving its argument schema.
@@ -48,6 +49,7 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(output::COMMANDS.iter())
         .chain(denoise::COMMANDS.iter())
         .chain(shots::COMMANDS.iter())
+        .chain(variants::COMMANDS.iter())
         .chain(configurator::COMMANDS.iter())
         .chain(templates::COMMANDS.iter())
         .chain(measure::COMMANDS.iter())
@@ -89,6 +91,9 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
         return Some(r);
     }
     if let Some(r) = shots::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = variants::dispatch(engine, st, name, args) {
         return Some(r);
     }
     if let Some(r) = configurator::dispatch(engine, st, name, args) {

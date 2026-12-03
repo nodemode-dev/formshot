@@ -280,7 +280,7 @@ pub(super) fn render_sequence(engine: &Engine, st: &mut State, args: &Value) -> 
     let mut ids: Vec<u64> = Vec::new();
     for f in (first..=last).step_by(step) {
         q["frame"] = serde_json::json!(f);
-        let item = super::output::Queued { doc: doc.clone(), label: format!("{label} frame {f:04}"), tokens: Default::default(), time: Some(times[f - 1]) };
+        let item = super::output::Queued { doc: doc.clone(), label: format!("{label} frame {f:04}"), tokens: Default::default(), time: Some(times[f - 1]), measure: None };
         let r = super::output::queue_documents(engine, st, &q, vec![item])?;
         ids.extend(r["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64));
     }

@@ -18,8 +18,6 @@ use std::collections::BTreeMap;
 
 /// Snap radius in viewport pixels when measure.pick is asked to snap and gives none.
 const SNAP_RADIUS: f32 = 12.0;
-/// The file name token that carries a job's measurement drawing to the file writer.
-const TOKEN: &str = "measure";
 
 /// A line in picture pixels with its width.
 type Segment = ((f32, f32), (f32, f32), f32);
@@ -70,7 +68,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "measure.render",
-        description: "Queue final renders of the document with its visible measurements drawn into the beauty (lines, end ticks and labels in a plain built-in style); render.queue_add never draws them. Takes render.queue_add's output, size, samples, passes, camera and device arguments.",
+        description: "Queue final renders of the document with its visible measurements drawn into the beauty (lines, end ticks and labels in a plain built-in style); render.queue_add (and shot, configurator and frame renders) draw them with measurements true. Takes render.queue_add's output, size, samples, passes, camera and device arguments.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -220,7 +218,9 @@ fn pick(st: &mut State, args: &Value) -> Result<Value> {
     Ok(hit)
 }
 
-fn drawing(doc: &Document) -> Value {
+/// The visible measurements of `doc` as world-space shapes for `draw_into` (JSON text); `None` when there is none to
+/// draw.
+pub(crate) fn drawing(doc: &Document) -> Option<String> {
     let all = &doc.data().measurements;
     let unit = unit_of(doc);
     let items: Vec<Value> = all
@@ -239,7 +239,7 @@ fn drawing(doc: &Document) -> Value {
             Some(json!({"kind": m.kind_name(), "points": pts, "texts": texts}))
         })
         .collect();
-    json!({"items": items})
+    (!items.is_empty()).then(|| json!({"items": items}).to_string())
 }
 
 fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
@@ -247,18 +247,15 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         return Err(EngineError::args("measure.render renders the open document; it takes no project"));
     }
     let doc = st.editor.document().clone();
-    let shapes = drawing(&doc);
-    if shapes["items"].as_array().is_none_or(|a| a.is_empty()) {
+    let Some(shapes) = drawing(&doc) else {
         return Err(EngineError::args("there is no visible measurement to draw (measure.add_distance adds one)"));
-    }
+    };
     let label = get_str(args, "label").filter(|l| !l.trim().is_empty()).unwrap_or("Measured").to_string();
-    let mut tokens = BTreeMap::new();
-    tokens.insert(TOKEN, shapes.to_string());
     let mut a = args.clone();
     if let Some(o) = a.as_object_mut() {
         o.remove("label");
     }
-    queue_documents(engine, st, &a, vec![Queued { doc, label, tokens, time: None }])
+    queue_documents(engine, st, &a, vec![Queued { doc, label, tokens: BTreeMap::new(), time: None, measure: Some(shapes) }])
 }
 
 fn point(v: &Value) -> Option<Vec3> {
@@ -267,7 +264,7 @@ fn point(v: &Value) -> Option<Vec3> {
     Some(Vec3::new(f(0)?, f(1)?, f(2)?))
 }
 
-/// Draws the measurements a job carries (put there by measure.render) into its scene-linear beauty, projected
+/// Draws the measurements a job carries (`Output::measure`, from measure.render or `measurements: true`) into its scene-linear beauty, projected
 /// through the job's camera; jobs without them, and projections other than pinhole and orthographic, are untouched.
 pub(crate) fn draw_into(token: Option<&str>, snapshot: &RenderSnapshot, radiance: &mut [Rgb], alpha: &mut [f32], width: u32, height: u32) {
     let Some(shapes) = token.and_then(|t| serde_json::from_str::<Value>(t).ok()) else { return };

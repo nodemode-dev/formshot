@@ -80,7 +80,7 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         let mut tokens = BTreeMap::new();
         tokens.insert("shot", shot.name.clone());
         let label = label.map_or_else(|| format!("Shot: {}", shot.name), str::to_string);
-        items.push(Queued { doc: shot_document(doc, id)?, label, tokens, time: None });
+        items.push(Queued { doc: shot_document(doc, id)?, label, tokens, time: None, measure: None });
     }
     let mut a = args.clone();
     if let Some(o) = a.as_object_mut() {

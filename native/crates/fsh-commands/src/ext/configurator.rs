@@ -200,7 +200,7 @@ fn render_all(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             tokens.insert("variant", variants.join(" - "));
         }
         let label = if label.is_empty() { name.clone() } else { format!("{label}: {name}") };
-        items.push(Queued { doc: copy, label, tokens, time: None });
+        items.push(Queued { doc: copy, label, tokens, time: None, measure: None });
         names.push(name);
     }
     let mut args = args.clone();

@@ -43,6 +43,8 @@ pub(crate) struct Output {
     pub name: String,
     pub frame: u32,
     pub tokens: BTreeMap<&'static str, String>,
+    /// Measurements drawn into the beauty: world-space shapes as `ext::measure::drawing` makes them.
+    pub measure: Option<String>,
 }
 
 /// A scene ready to render: snapshot with the job's camera and settings, its pictures, and what the list shows.
@@ -165,6 +167,7 @@ pub(crate) fn output(args: &Value) -> Result<Output> {
         name,
         frame: get_u32(args, "frame")?.unwrap_or(1),
         tokens: BTreeMap::new(),
+        measure: None,
     })
 }
 

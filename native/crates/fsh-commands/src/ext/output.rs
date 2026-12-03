@@ -73,6 +73,7 @@ pub(crate) fn add_schema() -> Value {
         "precision": {"type": "string", "enum": ["half", "float"], "default": "half", "description": "exr colour precision (depth, position, ids and Cryptomatte are always float)"},
         "overwrite": b("Replace existing files; otherwise _2, _3, ... is added"),
         "frame": {"type": "integer", "minimum": 0, "default": 1, "description": "Value of the {frame} token (4 digits)"},
+        "measurements": {"type": "boolean", "default": false, "description": "Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)"},
         "label": s("Free text shown in the list")
     }, "required": ["folder"], "additionalProperties": false})
 }
@@ -95,7 +96,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "render.queue_add",
-        description: "Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass). Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.",
+        description: "Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass); measurements true draws the visible measurements into the beauty. Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -339,15 +340,17 @@ fn add(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             let (project, _) = fsh_format::load_file(&path)?;
             let doc = &project.document;
             let title = if doc.info().name.trim().is_empty() { crate::engine::title_from(&path) } else { doc.info().name.clone() };
+            let measure = get_bool(args, "measurements").unwrap_or(false).then(|| crate::ext::measure::drawing(doc)).flatten();
             for (k, i) in spec::cameras(doc, &pick)?.into_iter().enumerate() {
                 let (snapshot, samples, denoise, name) = spec::scene(doc, i, &overrides)?;
                 let shown = spec::Prepared { snapshot, env: None, textures: None, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: Vec::new() };
-                let s = spec_for(k, spec::Source::Project(path.clone()), spec::Pick::Index(i));
+                let mut s = spec_for(k, spec::Source::Project(path.clone()), spec::Pick::Index(i));
+                s.output.measure = measure.clone();
                 jobs.push(new_job(s, label, Some(&shown), &title, Some(path.to_string_lossy().into_owned()), (i, name)));
             }
         } else {
             let doc = st.editor.document().clone();
-            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new(), time: None }]);
+            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new(), time: None, measure: None }]);
         }
         pushed(engine, jobs)
     }
@@ -355,12 +358,15 @@ fn add(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
 
 /// One document for `queue_documents`: rendered once per camera the arguments pick, under its own label, filling
 /// the file name tokens it carries (`shot`, `config`, `variant`), at an animation time when one is given (the
-/// document evaluated there, with motion blur when its render settings turn it on).
+/// document evaluated there, with motion blur when its render settings turn it on). `measure` is a measurement
+/// drawing (`ext::measure::drawing`) put into the beauty; when absent, the arguments' `measurements: true` draws the
+/// document's visible measurements (at the item's time).
 pub(crate) struct Queued {
     pub doc: Document,
     pub label: String,
     pub tokens: BTreeMap<&'static str, String>,
     pub time: Option<f32>,
+    pub measure: Option<String>,
 }
 
 /// Queues jobs for documents prepared by a command (the current document as it is, or a copy with a shot, a
@@ -376,10 +382,17 @@ pub(crate) fn queue_documents(engine: &Engine, st: &mut State, args: &Value, ite
     let device = device_arg(args, st)?;
     let failed = engine.failed_devices();
     let threads = st.threads;
+    let measured = get_bool(args, "measurements").unwrap_or(false);
     let mut jobs = Vec::new();
     let mut k = 0u32;
     for item in items {
         let doc = item.doc;
+        let measure = item.measure.or_else(|| {
+            measured.then(|| match item.time {
+                Some(t) => crate::ext::measure::drawing(&fsh_scene::animation::evaluate(&doc, t)),
+                None => crate::ext::measure::drawing(&doc),
+            })?
+        });
         let title = match doc.info().name.trim() {
             "" => st.path.as_deref().map(crate::engine::title_from).unwrap_or_else(|| "Untitled".into()),
             t => t.to_string(),
@@ -394,6 +407,7 @@ pub(crate) fn queue_documents(engine: &Engine, st: &mut State, args: &Value, ite
             let mut out = output.clone();
             out.frame = output.frame + k;
             out.tokens = item.tokens.clone();
+            out.measure = measure.clone();
             k += 1;
             let s = queue::Spec {
                 source: spec::Source::Ready(Box::new(p.clone())),

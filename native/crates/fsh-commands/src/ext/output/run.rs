@@ -141,7 +141,7 @@ fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result
     });
     let beauty = final_beauty(&p.snapshot, &means, w, h, r.samples(), p.denoise);
     let mut beauty = beauty;
-    crate::ext::measure::draw_into(spec.output.tokens.get("measure").map(String::as_str), &p.snapshot, &mut beauty.radiance, &mut beauty.alpha, w, h);
+    crate::ext::measure::draw_into(spec.output.measure.as_deref(), &p.snapshot, &mut beauty.radiance, &mut beauty.alpha, w, h);
     drop(means);
     let samples = r.samples();
     drop(r);

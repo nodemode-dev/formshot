@@ -371,6 +371,7 @@ fn movie_spec(movie: &crate::ext::video::Movie) -> Spec {
             name,
             frame: 1,
             tokens: Default::default(),
+            measure: None,
         },
     }
 }

@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use fsh_core::{Rgb, Vec3};
+use fsh_core::{Rgb, Vec2, Vec3};
 use fsh_materials::{SurfaceInputs, TextureSet};
 use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, RenderCamera, RenderSnapshot};
 use rayon::prelude::*;
@@ -540,6 +540,7 @@ impl Renderer {
         self.height
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn ctx<'a>(
         snapshot: &'a RenderSnapshot,
         geometry: &'a Geometry,
@@ -548,6 +549,7 @@ impl Renderer {
         camera: &'a CameraModel,
         settings: &'a IntegratorSettings,
         textures: &'a TextureSet,
+        output: (u32, u32),
     ) -> Ctx<'a> {
         let g = &snapshot.ground;
         let ground = g.shadow_catcher.then(|| GroundCtx {
@@ -573,6 +575,11 @@ impl Renderer {
             background_colour: snapshot.environment.background_colour,
             textures,
             lighting: &snapshot.lighting,
+            film: {
+                let c = camera.export();
+                Vec2::new(c.film_width, c.film_height)
+            },
+            output: Vec2::new(output.0.max(1) as f32, output.1.max(1) as f32),
         }
     }
 
@@ -581,7 +588,8 @@ impl Renderer {
         let start = (self.clock)();
         let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures);
+        let output = (self.width, self.height);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output);
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums]| -> (u64, u32) {
             if cancel.load(Ordering::Relaxed) {

@@ -1,5 +1,6 @@
 use fsh_core::math::{dir_from_equirect_uv, PI};
 use fsh_core::{Rgb, Vec2, Vec3};
+use fsh_materials::{Filter, Wrap};
 use fsh_scene::lighting::eval::pins_radiance;
 use fsh_scene::lighting::RenderPin;
 
@@ -130,6 +131,18 @@ impl Ctx<'_> {
         } else {
             base + pins_radiance(&self.lighting.pins, d, false)
         }
+    }
+
+    /// The backplate at film position `f` (0..1, x right, y down), when it covers it: bilinear at picture position
+    /// `(x, y)` (from the top-left texel as stored), sampled at `(x, 1 - y)` because fsh-materials' sampler has v
+    /// up with row 0 at v = 1, clamped at the edges, level 0 only.
+    pub(crate) fn backplate(&self, f: Vec2) -> Option<Rgb> {
+        let bp = self.lighting.backplate?;
+        let img = self.textures.get(bp.texture)?;
+        let lv = img.levels.first().filter(|l| l.is_valid())?;
+        let (x, y) = bp.picture_position(f.x, f.y, self.output.x, self.output.y, lv.width as f32, lv.height as f32)?;
+        let v = img.sample(Vec2::new(x, 1.0 - y), 0.0, Wrap::Clamp, Filter::Bilinear)?;
+        Some(Rgb::new(v[0], v[1], v[2]) * bp.intensity)
     }
 
     /// What a ray of the camera chain (the primary ray when `from_camera`, else after delta bounces only) sees

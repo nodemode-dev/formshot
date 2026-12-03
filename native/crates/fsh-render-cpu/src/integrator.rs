@@ -81,6 +81,8 @@ pub(crate) struct Ctx<'a> {
     pub background_colour: Rgb,
     pub textures: &'a TextureSet,
     pub lighting: &'a RenderLighting,
+    pub film: Vec2,
+    pub output: Vec2,
 }
 
 /// Smallest |cos| between the ray and the geometric normal used to stretch the footprint at grazing hits.
@@ -133,13 +135,19 @@ pub(crate) struct SampleOut {
 
 
 impl Ctx<'_> {
-    fn background(&self, o: Vec3, d: Vec3, from_camera: bool) -> Rgb {
-        match self.background {
+    fn background(&self, o: Vec3, d: Vec3, from_camera: bool, film: Vec2) -> (Rgb, bool) {
+        if from_camera && self.background != BackgroundMode::Transparent {
+            if let Some(c) = self.backplate(film) {
+                return (c, true);
+            }
+        }
+        let c = match self.background {
             BackgroundMode::Environment => self.seen_environment(o, d, from_camera),
             BackgroundMode::Colour => self.background_colour,
             BackgroundMode::Transparent if from_camera => Rgb::BLACK,
             BackgroundMode::Transparent => self.seen_environment(o, d, false),
-        }
+        };
+        (c, false)
     }
 
     fn add(&self, l: &mut Rgb, c: Rgb, direct: bool, rr_scale: f32) {
@@ -282,6 +290,7 @@ impl Ctx<'_> {
         let Some(mut ray) = self.cam.ray(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS)) else {
             return SampleOut::default();
         };
+        let film_pos = Vec2::new((x as f32 + 0.5 + j.x) / self.film.x, (y as f32 + 0.5 + j.y) / self.film.y);
         let mut out = SampleOut::default();
         let mut l = Rgb::BLACK;
         let mut t = Rgb::WHITE;
@@ -348,7 +357,7 @@ impl Ctx<'_> {
                 let p = ray.origin + ray.direction * t_ground;
                 let p = Vec3::new(p.x, g.height, p.z);
                 let d = ray.direction.normalize();
-                let b = self.background(ray.origin, d, vertex == 0);
+                let (b, _) = self.background(ray.origin, d, vertex == 0, film_pos);
                 let f = self.catcher_ratio(&sp, vertex, p, rays);
                 if first {
                     out.albedo = Rgb::WHITE;
@@ -396,7 +405,11 @@ impl Ctx<'_> {
 
             let Some(h) = hit else {
                 if camera_chain {
-                    self.add(&mut l, t * self.background(ray.origin, ray.direction.normalize(), vertex == 0), true, rr_scale);
+                    let (b, plate) = self.background(ray.origin, ray.direction.normalize(), vertex == 0, film_pos);
+                    if plate && first {
+                        out.alpha = 1.0;
+                    }
+                    self.add(&mut l, t * b, true, rr_scale);
                 } else if !self.env.is_black() || self.env_extras() {
                     let d = ray.direction.normalize();
                     let le = if self.env_extras() { self.env_radiance(ray.origin, d) } else { self.env.eval(d) };

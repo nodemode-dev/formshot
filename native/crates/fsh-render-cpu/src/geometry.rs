@@ -6,6 +6,7 @@ use fsh_materials::{Bsdf, HitContext, Optics, Program, SurfaceInputs, TextureSet
 use fsh_scene::{Mesh, RayVisibility, RenderSnapshot, SurfaceParams, SCENE_UNITS_PER_NIT};
 use rayon::prelude::*;
 
+use crate::cutaway::{is_cap, CutScene};
 use crate::error::Result;
 
 pub(crate) const M_CAMERA: u32 = 1;
@@ -152,7 +153,7 @@ pub(crate) struct Shading {
 }
 
 pub(crate) struct Geometry {
-    pub scene: Scene,
+    pub scene: CutScene,
     pub meshes: Vec<CachedMesh>,
     pub instances: Vec<InstanceData>,
     pub moving: bool,
@@ -212,7 +213,7 @@ impl Geometry {
             let Ok(a) = Instance::with_motion(cm.bvh.clone(), inst.transform, &inst.motion, idx as u32, accel_mask(inst.rays)) else { continue };
             accel.push(a);
         }
-        let scene = Scene::new(accel)?;
+        let scene = CutScene::new(Scene::new(accel)?, snap, &meshes, previous.map(|g| &g.scene));
         let moving = instances.iter().any(|i| i.motion.is_some());
         Ok(Self { scene, meshes, instances, moving })
     }
@@ -230,6 +231,7 @@ impl Geometry {
                 .iter()
                 .zip(&snap.instances)
                 .all(|(a, b)| a.mesh == b.mesh.index() && a.transform == b.transform && a.rays == b.rays && a.motion_keys() == &b.motion[..])
+            && self.scene.same_cuts(snap)
     }
 
     /// Re-reads every instance's material from `snap` (same layout), keeping the acceleration structures.
@@ -251,6 +253,9 @@ impl Geometry {
     /// orthogonal to `ns`, and the footprint width.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn hit_context(&self, instance: u32, prim: u32, b1: f32, b2: f32, p: Vec3, ng: Vec3, ns: Vec3, footprint: f32, time: Option<f32>) -> Option<HitContext> {
+        if is_cap(prim) {
+            return self.cap_context(instance, p, ng, ns, footprint);
+        }
         let inst = self.instances.get(instance as usize)?;
         let xf = inst.placed(time);
         let mesh = &self.meshes.get(inst.mesh)?.mesh;
@@ -347,8 +352,12 @@ impl Geometry {
         Some(Shading { eta: Bsdf::relative_ior(&inputs, 1.0), inputs, ns: s.normal })
     }
 
-    /// The surface a ray at shutter time `time` hit (moving parts are placed at that time).
+    /// The surface a ray at shutter time `time` hit (moving parts are placed at that time; a cap is where the ray
+    /// crossed the cutaway).
     pub(crate) fn surface(&self, hit: &Hit, time: f32) -> Option<SurfacePoint> {
+        if let Some(cap) = self.cap_surface(hit) {
+            return Some(cap);
+        }
         let corners = self.scene.hit_corners_at(hit, time)?;
         let p = hit.point_from_corners(&corners);
         let ng = hit.ng;

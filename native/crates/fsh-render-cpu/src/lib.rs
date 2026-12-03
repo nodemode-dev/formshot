@@ -2,6 +2,7 @@
 
 mod camera;
 mod clock;
+mod cutaway;
 mod denoise;
 mod develop;
 pub mod edges;

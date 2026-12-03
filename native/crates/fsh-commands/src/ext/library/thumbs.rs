@@ -160,7 +160,7 @@ pub(crate) fn render(preset: &Preset, size: u32) -> Result<Vec<u8>, String> {
         let n = (SAMPLES - r.stats().samples).min(8);
         r.render_pass(n, &never);
     }
-    let image = r.develop(Some(1.0));
+    let image = r.develop(Some(fsh_denoise::DenoiseOptions { quality: fsh_render_cpu::DEFAULT_QUALITY, strength: 1.0 }));
     fsh_io::write_png_rgba8(image.width, image.height, &image.rgba8).map_err(|e| e.to_string())
 }
 

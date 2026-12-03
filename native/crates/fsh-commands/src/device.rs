@@ -1,5 +1,6 @@
 use crate::error::Result;
 use crate::gpu;
+use fsh_denoise::DenoiseOptions;
 use fsh_render_cpu::{AdaptiveSettings, EnvImage, Image, PassReport, Renderer, Stats};
 use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
 use std::collections::BTreeMap;
@@ -49,8 +50,8 @@ pub(crate) trait PreviewRenderer: Send {
     /// Adds `samples` to every pixel unless `cancel` is raised between tiles. An error from a GPU engine means the
     /// worker must fall back to the CPU with `inputs()`.
     fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Result<PassReport>;
-    /// Develops the accumulated samples, optionally denoised.
-    fn develop(&mut self, denoise: Option<f32>) -> Result<Image>;
+    /// Develops the accumulated samples, optionally denoised with these options (quality and strength).
+    fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<Image>;
     /// Running totals since the last reset.
     fn stats(&self) -> Stats;
     /// Full image width.
@@ -338,10 +339,10 @@ impl PreviewRenderer for CpuPreview {
         Ok(self.r.render_pass(samples, cancel))
     }
 
-    fn develop(&mut self, denoise: Option<f32>) -> Result<Image> {
-        if let Some(s) = denoise.filter(|s| *s > 0.0) {
+    fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<Image> {
+        if denoise.is_some_and(|o| o.strength > 0.0) {
             let r = &self.r;
-            let routed = crate::ext::denoise::develop_routed(r.snapshot(), s, || {
+            let routed = crate::ext::denoise::develop_routed(r.snapshot(), 1.0, || {
                 Ok(crate::ext::denoise::Film {
                     means: r.means(),
                     film: r.film_size(),

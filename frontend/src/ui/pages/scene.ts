@@ -6,6 +6,7 @@ import type { Workspace } from '../context';
 import { setGlyph, type GlyphName } from '../glyphs';
 import type { IconName } from '../../shell/icons';
 import { engineNote, pageHead, type PageMount } from './page';
+import { mountCutaways } from '../transport/cutaways';
 
 export const SCENE_COMMANDS = {
   select: 'selection.set',
@@ -191,6 +192,7 @@ export const mountScenePage: PageMount = (host, ws) => {
   });
 
   update();
-  const offs = [client.onSummary(update), client.onState(update), client.onCatalogue(update)];
+  const offCutaways = mountCutaways(host, ws);
+  const offs = [client.onSummary(update), client.onState(update), client.onCatalogue(update), offCutaways];
   return () => { offNote(); for (const off of offs) off(); };
 };

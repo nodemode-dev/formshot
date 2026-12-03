@@ -9,6 +9,8 @@
 .fsh-tr-error { margin: 0; color: var(--danger-text); font-size: var(--fs-12); }
 .fsh-tr-error[hidden] { display: none; }
 
+.fsh-tr-typehint { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: var(--fs-12); line-height: var(--lh); }
+.fsh-tr-typehint[hidden] { display: none; }
 .fsh-tr-groups { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
 .fsh-tr-groups:empty { display: none; }
 .fsh-tr-group { border-top: 1px solid var(--line-1); }

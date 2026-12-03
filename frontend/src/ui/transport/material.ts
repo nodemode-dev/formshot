@@ -1,5 +1,5 @@
 import './transport.css';
-import { el, escapeHtml, q, setAttr, setClass, setHidden } from '../../shell/dom';
+import { el, escapeHtml, q, setAttr, setClass, setHidden, setText } from '../../shell/dom';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import type { Edits } from '../material/edits';
@@ -48,6 +48,11 @@ function uses(feature: string, p: Record<string, unknown>): boolean {
   }
 }
 
+const TYPE_HINTS: Readonly<Record<string, string>> = {
+  volume: 'Fills the part with a medium such as smoke, fog or tinted liquid. White light that travels the transmission depth takes on the transmission colour; the scatter amount makes it cloudy.',
+  translucent: 'Light enters the part, wanders beneath the surface and leaves elsewhere, as in wax, soap or marble. The subsurface radius sets how far it travels; the radius scale sets it per colour.',
+};
+
 const FIELD_FEATURE: Readonly<Record<string, string>> = { medium_priority: 'nested_media', edge_radius: 'rounded_edges', fibre_density: 'fibres' };
 
 interface Row {
@@ -68,7 +73,8 @@ interface Group {
 
 export function mountTransportParams(after: HTMLElement, ws: Workspace, store: MaterialStore, edits: Edits, page: TransportParamsHost): TransportParams {
   const wrap = el('<div class="fsh-tr-groups"></div>');
-  after.after(wrap);
+  const hint = el('<p class="fsh-tr-typehint" hidden></p>');
+  after.after(hint, wrap);
   useWhileVisible(wrap);
   const groups = new Map<string, Group>();
   const opened = new Map<string, boolean>();
@@ -233,6 +239,9 @@ export function mountTransportParams(after: HTMLElement, ws: Workspace, store: M
   let openedFor = '';
   const update = (type: MaterialType | null, d: MaterialDoc | null): void => {
     lastType = type;
+    const about = type ? TYPE_HINTS[type.id] ?? '' : '';
+    setText(hint, about ? t(about) : '');
+    setHidden(hint, about === '');
     lastDoc = d;
     const key = page.current() ?? '';
     const used = new Set<string>();

@@ -40,6 +40,10 @@ pub(crate) trait PreviewRenderer: Send {
     fn set_textures(&mut self, textures: Option<fsh_scene::fsh_materials::TextureSet>) {
         let _ = textures;
     }
+    /// Supplies the IES tables of the snapshot's lamps in `RenderLighting::ies` order; resets accumulation.
+    fn set_ies(&mut self, tables: Vec<Arc<fsh_scene::lighting::IesTable>>) {
+        let _ = tables;
+    }
     /// Asks for passes at a fraction of the full resolution (1 is full); returns the scale the engine uses.
     fn set_resolution_scale(&mut self, scale: f32) -> f32;
     /// Adds `samples` to every pixel unless `cancel` is raised between tiles. An error from a GPU engine means the
@@ -314,6 +318,11 @@ impl PreviewRenderer for CpuPreview {
     fn set_textures(&mut self, textures: Option<fsh_scene::fsh_materials::TextureSet>) {
         self.base = 0;
         self.r.set_textures(textures);
+    }
+
+    fn set_ies(&mut self, tables: Vec<Arc<fsh_scene::lighting::IesTable>>) {
+        self.base = 0;
+        self.r.set_ies(tables);
     }
 
     fn set_resolution_scale(&mut self, scale: f32) -> f32 {

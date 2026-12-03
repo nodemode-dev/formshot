@@ -13,7 +13,7 @@ mod handoff;
 mod image;
 pub(crate) mod import;
 mod library;
-mod lighting;
+pub(crate) mod lighting;
 mod materials;
 mod output;
 

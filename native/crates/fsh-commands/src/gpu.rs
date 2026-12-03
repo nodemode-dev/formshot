@@ -266,6 +266,16 @@ mod native {
             }
         }
 
+        fn set_ies(&mut self, tables: Vec<std::sync::Arc<fsh_scene::lighting::IesTable>>) {
+            if self.stop.as_ref().is_some_and(|(code, _)| *code == FAILED) {
+                return;
+            }
+            match catch_unwind(AssertUnwindSafe(|| self.r.set_ies(tables))) {
+                Ok(_) => self.stop = describe(&effective(self.r.refusals().list.clone())).map(|why| (REFUSED, why)),
+                Err(_) => self.stop = Some((FAILED, "the GPU driver stopped with an internal error".into())),
+            }
+        }
+
         fn set_resolution_scale(&mut self, scale: f32) -> f32 {
             if self.stop.is_none() {
                 let _ = self.guarded(|r| r.set_resolution_scale(scale));

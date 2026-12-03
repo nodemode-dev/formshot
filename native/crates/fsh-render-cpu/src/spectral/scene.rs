@@ -7,7 +7,7 @@ use fsh_materials::SurfaceInputs;
 use super::{reflectance, uplift_lookup, Blackbody, Emitter, Sigmoid, Wavelengths};
 use crate::geometry::Geometry;
 use crate::integrator::Ctx;
-use crate::lights::LightChoice;
+use crate::lights::{LightChoice, Shape};
 
 /// The spectra of every colour of a shading point's inputs.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -121,7 +121,11 @@ impl Ctx<'_> {
     /// Lamp `i`'s radiance `le` at the path's wavelengths; unchanged in RGB mode.
     pub(crate) fn spectral_lamp(&self, wl: Option<&Wavelengths>, i: usize, le: Rgb) -> Rgb {
         let Some(w) = wl else { return le };
-        match self.lights.lamps.get(i).map(|l| l.spectrum) {
+        let lamp = self.lights.lamps.get(i);
+        if lamp.is_some_and(|l| matches!(l.shape, Shape::Sun { limb, .. } if limb > 0.0)) {
+            return w.emitter(&Emitter::lookup(le));
+        }
+        match lamp.map(|l| l.spectrum) {
             Some(LampSpectrum::Blackbody(b)) => w.blackbody(&b, le.luminance()),
             Some(LampSpectrum::Emitter(e)) => w.emitter(&e) * le.luminance(),
             Some(LampSpectrum::Unset) | None => w.emitter(&Emitter::lookup(le)),

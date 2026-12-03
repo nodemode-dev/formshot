@@ -5,6 +5,7 @@
 mod exr;
 mod jpeg;
 mod png;
+mod tiff;
 mod zlib;
 
 use crate::error::{IoError, Result};
@@ -554,6 +555,7 @@ pub fn encode(image: &LayeredImage, options: &WriteOptions) -> Result<Vec<u8>> {
         WriteOptions::Png(o) => png::encode(image, o),
         WriteOptions::Exr(o) => exr::encode(image, o),
         WriteOptions::Jpeg(o) => jpeg::encode(image, o),
+        WriteOptions::Tiff(o) => tiff::encode(image, o),
         _ => Err(IoError::Unsupported(format!("{} writing is not built yet", options.format().extension()))),
     }
 }

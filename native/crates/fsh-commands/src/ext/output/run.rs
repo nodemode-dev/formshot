@@ -154,6 +154,9 @@ fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result
     tokens.insert("width", w.to_string());
     tokens.insert("height", h.to_string());
     tokens.insert("samples", p.samples.to_string());
+    for (k, v) in &spec.output.tokens {
+        tokens.entry(k).or_insert_with(|| naming::safe(v));
+    }
     let cx = Context { snapshot: &p.snapshot, output: &spec.output, tokens, samples, camera: p.camera_name.clone(), title: p.title.clone() };
     let planned = files::plan(&cx, &beauty, &passes, w, h).map_err(|e| Stop::Failed(e, "write_failed"))?;
     drop(passes);

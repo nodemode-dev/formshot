@@ -6,7 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const DEFAULT_NAME: &str = "{project}_{camera}_{pass}";
 
-pub(crate) const TOKENS: [&str; 10] = ["project", "camera", "pass", "date", "time", "frame", "job", "width", "height", "samples"];
+pub(crate) const TOKENS: [&str; 13] =
+    ["project", "camera", "pass", "date", "time", "frame", "job", "width", "height", "samples", "shot", "config", "variant"];
 
 const MAX_NAME: usize = 200;
 

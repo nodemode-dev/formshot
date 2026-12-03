@@ -13,6 +13,7 @@ use fsh_render_cpu::{EnvImage, STUDIO_PATH};
 use fsh_scene::fsh_materials::TextureSet;
 use fsh_scene::{BackgroundMode, Document, Editor, EnvironmentSource, RenderSnapshot};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -41,6 +42,7 @@ pub(crate) struct Output {
     pub folder: PathBuf,
     pub name: String,
     pub frame: u32,
+    pub tokens: BTreeMap<&'static str, String>,
 }
 
 /// A scene ready to render: snapshot with the job's camera and settings, its pictures, and what the list shows.
@@ -162,6 +164,7 @@ pub(crate) fn output(args: &Value) -> Result<Output> {
         folder,
         name,
         frame: get_u32(args, "frame")?.unwrap_or(1),
+        tokens: BTreeMap::new(),
     })
 }
 

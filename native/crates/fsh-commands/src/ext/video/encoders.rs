@@ -36,6 +36,15 @@ impl Format {
     fn even(self) -> bool {
         !matches!(self, Format::Gif)
     }
+
+    /// The movie's size for frames of `width` x `height` (the odd row and column cropped where the codec needs it).
+    pub(crate) fn size(self, width: u32, height: u32) -> (u32, u32) {
+        if self.even() {
+            (width & !1, height & !1)
+        } else {
+            (width, height)
+        }
+    }
 }
 
 /// The hardware H.264 encoders tried for MP4, in order, when ffmpeg lists them.

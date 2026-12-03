@@ -56,6 +56,17 @@ pub(crate) fn free_path(path: &Path, overwrite: bool) -> PathBuf {
         .unwrap_or_else(|| path.to_path_buf())
 }
 
+/// The width and height of a PNG file, read from its header.
+pub(crate) fn png_size(path: &Path) -> Option<(u32, u32)> {
+    let mut head = [0u8; 24];
+    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if &head[..8] != b"\x89PNG\r\n\x1a\n" || &head[12..16] != b"IHDR" {
+        return None;
+    }
+    let be = |i: usize| u32::from_be_bytes([head[i], head[i + 1], head[i + 2], head[i + 3]]);
+    Some((be(16), be(20)))
+}
+
 fn frame_extension(frames: &[PathBuf]) -> Result<String, Stop> {
     let ext = |p: &PathBuf| p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     let first = frames.first().map(ext).ok_or_else(|| Stop::Failed("there are no frames to encode".into(), "no_frames"))?;

@@ -217,6 +217,9 @@ fn movie_job(shared: &Shared, id: u64, movie: &crate::ext::video::Movie, cancel:
         MovieFrames::Files(f) => (f.clone(), Vec::new()),
         MovieFrames::Jobs(ids) => movie_frames(shared, ids, &mut s)?,
     };
+    if s.width == 0 {
+        (s.width, s.height) = frames.first().and_then(|f| encode::png_size(f)).unwrap_or((0, 0));
+    }
     let path = encode::free_path(&movie.path, movie.overwrite);
     let out = encode::encode(&frames, &path, s, cancel, &mut |f| {
         update(shared, id, |j| {
@@ -229,15 +232,15 @@ fn movie_job(shared: &Shared, id: u64, movie: &crate::ext::video::Movie, cancel:
         encode::Stop::Cancelled => Stop::Cancelled,
         encode::Stop::Failed(m, code) => Stop::Failed(m, code),
     })?;
+    let (w, h) = s.format.size(s.width, s.height);
     let mut note = format!(
-        "{} ({}) in {}, {} frames at {} fps, {}x{}; ffmpeg {} ({}, found through {})",
+        "{} ({}) in {}, {} frames at {} fps, {}; ffmpeg {} ({}, found through {})",
         e.codec,
         e.encoder,
         s.format.name(),
         e.frames,
         crate::ext::video::encoders::rate(s.fps),
-        s.width,
-        s.height,
+        if w > 0 { format!("{w}x{h}") } else { "size unknown".into() },
         e.version,
         e.ffmpeg.display(),
         e.source
@@ -253,7 +256,6 @@ fn movie_job(shared: &Shared, id: u64, movie: &crate::ext::video::Movie, cancel:
             let _ = std::fs::remove_dir(dir);
         }
     }
-    let (w, h) = (s.width, s.height);
     update(shared, id, |j| {
         j.backend = Some(e.encoder.clone());
         j.note = Some(note);

@@ -13,8 +13,8 @@ use serde_json::{json, Value};
 /// Grid points per axis of the baked display table.
 pub const LUT_SIZE: u32 = 65;
 /// Shaper: u = (log2(max(x, 0) + SHAPER_OFFSET) - log2(SHAPER_OFFSET)) / (log2(SHAPER_TOP + SHAPER_OFFSET) - log2(SHAPER_OFFSET)).
-pub const SHAPER_OFFSET: f64 = 1.0 / 16384.0;
-pub const SHAPER_TOP: f64 = 1024.0;
+pub const SHAPER_OFFSET: f64 = 1.0 / 1024.0;
+pub const SHAPER_TOP: f64 = 128.0;
 
 static CONFIGS: Mutex<BTreeMap<String, Config>> = Mutex::new(BTreeMap::new());
 static GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -167,7 +167,7 @@ pub fn bake(p: &dyn OcioProcessor, size: u32, key: (u32, u64)) -> Baked {
             }
             p.apply(&mut row);
             for c in &row {
-                data.extend_from_slice(c);
+                data.extend(c.iter().map(|v| if v.is_finite() { *v } else { 0.0 }));
             }
         }
     }

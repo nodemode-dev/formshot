@@ -39,7 +39,7 @@
 .fsh-img-ocio[hidden] { display: none; }
 .fsh-img-config { display: flex; flex-direction: column; gap: var(--space-1); }
 .fsh-img-config-ctl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-1); }
-.fsh-img.can-pick .fsh-img-config-ctl, .fsh-img-display.can-pick .fsh-img-config-ctl { grid-template-columns: auto minmax(0, 1fr) auto; }
+.fsh-img-display.can-pick .fsh-img-config-ctl { grid-template-columns: auto minmax(0, 1fr) auto; }
 .fsh-img-config-icon { display: inline-grid; place-items: center; color: var(--text-faint); }
 .fsh-img-path { width: 100%; font-family: var(--mono); font-size: var(--fs-11); }
 .fsh-img-path:disabled { opacity: 0.5; }

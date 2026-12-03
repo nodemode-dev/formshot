@@ -22,8 +22,8 @@ pub(crate) fn apply_model_set(_tx: &mut Tx, _id: &str) -> Result<ChangeLevel> {
 }
 
 /// Applies the shot `id` through the transaction.
-pub(crate) fn apply_shot(_tx: &mut Tx, _id: &str) -> Result<ChangeLevel> {
-    Err(unavailable("shots"))
+pub(crate) fn apply_shot(tx: &mut Tx, id: &str) -> Result<ChangeLevel> {
+    crate::shots::apply_shot(tx, id)
 }
 
 /// Whether a variant exists: `None` while variants are not connected.
@@ -36,9 +36,9 @@ pub(crate) fn has_model_set(_doc: &Document, _id: &str) -> Option<bool> {
     None
 }
 
-/// Whether a shot exists: `None` while shots are not connected.
-pub(crate) fn has_shot(_doc: &Document, _id: &str) -> Option<bool> {
-    None
+/// Whether a shot exists.
+pub(crate) fn has_shot(doc: &Document, id: &str) -> Option<bool> {
+    Some(doc.d.shots.get(id).is_some())
 }
 
 /// Names of the active variants, one per variant set in set order, for the `{variant}` file name token.

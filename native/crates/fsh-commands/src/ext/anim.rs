@@ -2,13 +2,189 @@
 
 use super::ExtCommand;
 use crate::engine::{Engine, State};
-use crate::error::Result;
-use serde_json::Value;
+use crate::error::{EngineError, Result};
+use crate::util::{get_f32, num};
+use fsh_scene::animation::{frame_times, sample_target, schema::target_schema, KeyValue, Target, ValueKind};
+use fsh_scene::ChangeLevel;
+use serde_json::{json, Value};
 
-pub(super) static COMMANDS: &[ExtCommand] = &[];
+/// Most times one `anim.sample` answers.
+const MAX_SAMPLES: usize = 10_000;
 
-pub(super) fn dispatch(_engine: &Engine, _st: &mut State, _name: &str, _args: &Value) -> Option<Result<Value>> {
-    None
+fn seek_args() -> Value {
+    json!({"type": "object", "properties": {
+        "time": {"anyOf": [{"type": "number"}, {"type": "null"}], "description": "Seconds; null shows the stored values again"},
+        "frame": {"type": "integer", "minimum": 0, "description": "Frame number counted from the timeline's start (instead of time)"}
+    }, "additionalProperties": false})
+}
+
+fn no_args() -> Value {
+    json!({"type": "object", "properties": {}, "additionalProperties": false})
+}
+
+fn sample_args() -> Value {
+    json!({"type": "object", "properties": {
+        "target": target_schema(),
+        "times": {"type": "array", "items": {"type": "number"}, "maxItems": MAX_SAMPLES, "description": "Seconds; every frame of the timeline when absent"}
+    }, "required": ["target"], "additionalProperties": false})
+}
+
+pub(super) static COMMANDS: &[ExtCommand] = &[
+    ExtCommand {
+        name: "anim.seek",
+        description: "Show the animation at a time (seconds) or a frame number: the viewport restarts at that time and renders use it; time null shows the document's stored values again. The document does not change.",
+        level: ChangeLevel::Full,
+        mutates: false,
+        read_only: false,
+        schema: seek_args,
+    },
+    ExtCommand {
+        name: "anim.status",
+        description: "The animation's timeline and the time shown: time and frame, start, end, fps, frame count, each track with its target and key times, values and interpolations, and the number of rigs.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: no_args,
+    },
+    ExtCommand {
+        name: "anim.sample",
+        description: "Values of one target over a list of times (every frame when times is absent), as the renderer would see them; rotations also as Euler degrees. For drawing curves in a timeline.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: true,
+        schema: sample_args,
+    },
+];
+
+pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
+    match name {
+        "anim.seek" => Some(seek(engine, st, args)),
+        "anim.status" => Some(Ok(status(st))),
+        "anim.sample" => Some(sample(st, args)),
+        _ => None,
+    }
+}
+
+fn seek(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
+    let a = &st.editor.document().data().animation;
+    let t = match (args.get("frame").filter(|v| !v.is_null()), get_f32(args, "time")?) {
+        (Some(f), _) => {
+            let f = f.as_f64().filter(|f| *f >= 0.0 && f.is_finite()).ok_or_else(|| EngineError::args("frame must be a frame number of 0 or more"))?;
+            Some(a.frame_time(f as f32))
+        }
+        (None, Some(t)) if t.is_finite() => Some(t),
+        (None, Some(_)) => return Err(EngineError::args("time must be a finite number of seconds")),
+        (None, None) => None,
+    };
+    let mut reply = engine.time_changed(st, t);
+    reply["time"] = st.editor.time().map(num).unwrap_or(Value::Null);
+    reply["frame"] = frame_of(st);
+    Ok(reply)
+}
+
+fn frame_of(st: &State) -> Value {
+    let a = &st.editor.document().data().animation;
+    match st.editor.time() {
+        Some(t) => json!(((t - a.start) * a.rate()).round() as i64),
+        None => Value::Null,
+    }
+}
+
+fn value_json(v: &KeyValue) -> Value {
+    match v.0.as_slice() {
+        [x] => num(*x),
+        xs => Value::Array(xs.iter().map(|x| num(*x)).collect()),
+    }
+}
+
+fn euler_deg(v: &KeyValue) -> Value {
+    let [x, y, z, w] = v.0.as_slice() else { return Value::Null };
+    let (x, y, z, w) = (*x, *y, *z, *w);
+    let r20 = 2.0 * (x * z - w * y);
+    let r21 = 2.0 * (y * z + w * x);
+    let r22 = 1.0 - 2.0 * (x * x + y * y);
+    let r10 = 2.0 * (x * y + w * z);
+    let r00 = 1.0 - 2.0 * (y * y + z * z);
+    let ry = (-r20).clamp(-1.0, 1.0).asin();
+    json!([num(r21.atan2(r22).to_degrees()), num(ry.to_degrees()), num(r10.atan2(r00).to_degrees())])
+}
+
+fn status(st: &State) -> Value {
+    let doc = st.editor.document();
+    let a = &doc.data().animation;
+    let tracks: Vec<Value> = a
+        .tracks
+        .iter()
+        .map(|t| {
+            let keys: Vec<Value> = t
+                .keys
+                .iter()
+                .map(|k| json!({"id": k.id, "time": num(k.time), "value": value_json(&k.value), "interpolation": k.interpolation}))
+                .collect();
+            json!({
+                "id": t.id,
+                "target": t.target,
+                "label": t.target.label(),
+                "kind": t.target.kind().ok(),
+                "valid": t.target.check(doc.data()).is_ok(),
+                "times": t.keys.iter().map(|k| num(k.time)).collect::<Vec<_>>(),
+                "keys": keys,
+            })
+        })
+        .collect();
+    json!({
+        "time": st.editor.time().map(num).unwrap_or(Value::Null),
+        "frame": frame_of(st),
+        "start": num(a.start),
+        "end": num(a.end),
+        "fps": num(a.fps),
+        "frames": a.frame_count(),
+        "duration": num(a.end - a.start),
+        "moves": a.moves(),
+        "tracks": tracks,
+        "rigs": a.rigs.len(),
+    })
+}
+
+fn sample(st: &State, args: &Value) -> Result<Value> {
+    let target: Target = serde_json::from_value(args.get("target").cloned().unwrap_or(Value::Null))
+        .map_err(|e| EngineError::args(format!("anim.sample target: {e}")))?;
+    let doc = st.editor.document();
+    let times: Vec<f32> = match args.get("times") {
+        None | Some(Value::Null) => frame_times(doc),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|v| v.as_f64().map(|f| f as f32).filter(|f| f.is_finite()))
+            .collect::<Option<Vec<f32>>>()
+            .ok_or_else(|| EngineError::args("times must be a list of numbers"))?,
+        Some(_) => return Err(EngineError::args("times must be a list of numbers")),
+    };
+    if times.len() > MAX_SAMPLES {
+        return Err(EngineError::args(format!("anim.sample answers at most {MAX_SAMPLES} times")));
+    }
+    let kind = target.kind()?;
+    let mut values = Vec::with_capacity(times.len());
+    let mut euler = Vec::new();
+    for t in &times {
+        let v = sample_target(doc, &target, *t)?;
+        if kind == ValueKind::Rotation {
+            euler.push(euler_deg(&v));
+        }
+        values.push(value_json(&v));
+    }
+    let a = &doc.data().animation;
+    let mut reply = json!({
+        "target": target,
+        "label": target.label(),
+        "kind": kind,
+        "keyed": a.track_for(&target).is_some(),
+        "times": times.iter().map(|t| num(*t)).collect::<Vec<_>>(),
+        "values": values,
+    });
+    if kind == ValueKind::Rotation {
+        reply["euler_deg"] = Value::Array(euler);
+    }
+    Ok(reply)
 }
 
 const SEQUENCE_NAME: &str = "{project}_{camera}_{frame}";

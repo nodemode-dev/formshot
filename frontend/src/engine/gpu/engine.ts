@@ -5,6 +5,7 @@ import { ServiceMirror } from './mirror';
 import { TextureFeed, type TextureReport } from './textures';
 import { guardMs, maxSide, parseRefusals, preference, refusalText, rememberFailure } from './probe';
 import { needsCheck, runCheck, type CheckOutcome } from './selfcheck';
+import { SET_DEVICE_COMMAND } from '../devices';
 import type { WasmEngine, WasmSession, WasmViewport } from './wasm';
 
 export const GPU_KIND = 'webgpu';
@@ -90,6 +91,11 @@ export class GpuEngine implements ViewportEngine {
   constructor(private readonly engine: WasmEngine, private readonly adapterName: string) {
     this.info = this.blank('idle');
     if (new URLSearchParams(window.location.search).has(DEBUG_PARAM)) (window as unknown as Record<string, unknown>)[DEBUG_HANDLE] = this;
+    events.on('ui.dispatched', (e) => {
+      if (e.name === SET_DEVICE_COMMAND && !this.fallback && (this.viewport || this.starting)) {
+        this.fallBack(t('The render device was chosen in the Device and Quality menu; the window shows streamed frames'), false);
+      }
+    });
   }
 
   async picture(): Promise<ImageData | null> {
@@ -402,12 +408,12 @@ export class GpuEngine implements ViewportEngine {
     if (this.wanted && !this.fallback) this.schedulePoll(POLL_MS);
   }
 
-  private fallBack(reason: string): void {
+  private fallBack(reason: string, remember = true): void {
     if (this.fallback) return;
     this.halt();
     window.clearTimeout(this.stillTimer);
     this.fallbackReason = reason;
-    if (this.gpuStarted) rememberFailure(reason);
+    if (this.gpuStarted && remember) rememberFailure(reason);
     this.textures?.close();
     try { this.viewport?.free(); } catch { this.viewport = null; }
     this.viewport = null;

@@ -1,4 +1,5 @@
 import { api, ApiError, type CatalogueEntry } from '../shell/api';
+import { events } from '../shell/events';
 import { parseSummary, type ChangeLevel, type SceneSummary } from './types';
 
 export type EngineState = 'connecting' | 'ready' | 'unavailable' | 'offline';
@@ -107,6 +108,7 @@ export class EngineClient {
     const change = levelOf(reply.change) ?? levelOf(reply.change_level) ?? entryChange(this.entries.get(name));
     if (this.state !== 'ready') this.setState('ready', '');
     for (const fn of this.dispatchFns) fn({ name, args, change, result });
+    events.emit({ type: 'ui.dispatched', name });
     if (change !== 'none' && name !== SUMMARY_COMMAND) this.scheduleRefresh(REFRESH_DELAY_MS);
     return result as T;
   }

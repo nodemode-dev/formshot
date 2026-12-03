@@ -205,5 +205,6 @@
   "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Перетягніть прямокутник у в'юпорті, щоб обмежити path tracer цією ділянкою. Потрібна команда рушія render.region.",
   "The GPU path tracer drew a test view {percent}% away from the reference renderer": "The GPU path tracer drew a test view {percent}% away from the reference renderer",
   "The GPU self-check did not finish: {reason}": "The GPU self-check did not finish: {reason}",
-  "WebGPU in the window is off on this computer: {reason}": "WebGPU in the window is off on this computer: {reason}"
+  "WebGPU in the window is off on this computer: {reason}": "WebGPU in the window is off on this computer: {reason}",
+  "The render device was chosen in the Device and Quality menu; the window shows streamed frames": "The render device was chosen in the Device and Quality menu; the window shows streamed frames"
 }

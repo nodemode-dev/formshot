@@ -175,6 +175,7 @@
   "The engine is not available",
   "The engine is not available. Values show their defaults and cannot change yet.",
   "The raster scene could not load",
+  "The render device was chosen in the Device and Quality menu; the window shows streamed frames",
   "The render stopped",
   "The scene is empty",
   "The selection is locked",

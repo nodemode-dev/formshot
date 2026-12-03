@@ -43,7 +43,8 @@ pub struct FibreHit {
     pub along: f32,
     /// Position across the fibre as the ray saw it, -1..1.
     pub across: f32,
-    /// Unit world tangent, root to tip.
+    /// Unit world tangent, root to tip, blended with the neighbouring segment's toward each joint so highlights run
+    /// smoothly along a bent fibre.
     pub tangent: Vec3,
     /// Unit world normal: outward from the axis, perpendicular to it.
     pub normal: Vec3,
@@ -132,12 +133,23 @@ impl FibreScene {
         let seg = p.layer.curves.segment(segment)?;
         let inst = self.scene.instance(hit.instance)?;
         let tr = inst.transform();
-        let tangent = tr.vector(seg.p1 - seg.p0).try_normalize()?;
+        let per = p.layer.segments_per_fibre;
+        let k = segment % per;
+        let dir = |s: u32| p.layer.curves.segment(s).and_then(|c| (c.p1 - c.p0).try_normalize());
+        let own = (seg.p1 - seg.p0).try_normalize()?;
+        let neighbour = if hit.u < 0.5 && k > 0 {
+            dir(segment - 1).map(|d| (d, 0.5 - hit.u))
+        } else if hit.u >= 0.5 && k + 1 < per {
+            dir(segment + 1).map(|d| (d, hit.u - 0.5))
+        } else {
+            None
+        };
+        let local_t = neighbour.map_or(own, |(d, w)| (own * (1.0 - w) + d * w).normalize_or(own));
+        let tangent = tr.vector(local_t).try_normalize()?;
         let local_n = tr.m.transform_vector_transposed(hit.ng).try_normalize()?;
         let scale = (tr.vector(Vec3::X).length() + tr.vector(Vec3::Y).length() + tr.vector(Vec3::Z).length()) / 3.0;
         let r = seg.radius(hit.u);
         let point = tr.point(seg.axis_point(hit.u) + local_n * r);
-        let per = p.layer.segments_per_fibre;
         let fibre = segment / per;
         let along = ((segment % per) as f32 + hit.u) / per as f32;
         Some(FibreHit {

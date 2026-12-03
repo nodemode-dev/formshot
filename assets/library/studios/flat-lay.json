@@ -1,0 +1,31 @@
+{
+  "format": "formshot.studio",
+  "version": 1,
+  "id": "flat-lay",
+  "name": "Flat lay",
+  "description": "Top-down view for products laid on a surface: a wide window-like softbox above the top edge of the frame casts short shadows away from the viewer, and a large fill overhead keeps them light. The camera looks straight down with the studio's back at the top of the frame.",
+  "framing": {"reference_radius": 0.5, "scale_mode": "everything", "fill": 0.7},
+  "product": {"centre": false, "stand": false, "front": "+z"},
+  "lights": [
+    {
+      "name": "Window softbox",
+      "transform": {"translation": [-0.8, 2.4, -1.4], "rotation": [-0.12071, -0.85295, -0.45452, 0.22651], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_rect", "width": 2.4, "height": 1.2}, "power": 2600, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 5600}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+    },
+    {
+      "name": "Overhead fill",
+      "transform": {"translation": [1.0, 2.6, 1.0], "rotation": [-0.47208, 0.32895, 0.19554, 0.79417], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_rect", "width": 2.0, "height": 2.0}, "power": 800, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 5600}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+    }
+  ],
+  "environment": {"source": {"kind": "uniform", "colour": [0.3, 0.3, 0.3]}, "rotation": 0, "brightness": 1, "background": "colour", "background_colour": [0.85, 0.84, 0.82]},
+  "ground": {"shadow_catcher": true, "reflection": 0, "roughness": 0.3, "height": 0},
+  "cameras": [
+    {"name": "Overhead", "position": [0, 3.5, 0], "target": [0, 0, 0], "up": [0, 0, -1], "focal_length_mm": 50, "sensor_width_mm": 36, "depth_of_field": false, "f_number": 8, "focus_distance": 0, "projection": "perspective", "ortho_height": 2}
+  ],
+  "views": [
+    {"name": "Square overhead", "camera": 0, "width": 2000, "height": 2000}
+  ],
+  "image_style": {"exposure": 0, "tone_map": "neutral"},
+  "render": {"samples": 256, "max_bounces": 8, "denoise": true}
+}

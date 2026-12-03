@@ -1,6 +1,8 @@
 //! WebAssembly binding (wasm-bindgen): the engine session (document, commands, undo) and the WebGPU viewport that
 //! draws it into a canvas through fsh-render-gpu.
 
+#[cfg(target_arch = "wasm32")]
+mod check;
 mod mirror;
 #[cfg(target_arch = "wasm32")]
 mod present;
@@ -12,6 +14,8 @@ mod tracer;
 mod viewport;
 
 pub use session::{decode_texture, Scene, Session};
+#[cfg(target_arch = "wasm32")]
+pub use check::{scene_check_class, CpuCheck};
 #[cfg(target_arch = "wasm32")]
 pub use viewport::{create_viewport, scene_refusals, GpuViewport};
 use wasm_bindgen::prelude::*;

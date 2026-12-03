@@ -19,7 +19,7 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
   const store = new ConfigStore(ws);
   host.classList.add('fsh-cfg-page');
   const head = pageHead(host, 'Configurator');
-  const editBtn = el<HTMLButtonElement>(`<button type="button" class="fsh-btn is-sm fsh-cfg-edit" aria-pressed="false">${icon('sliders', 14)}<span>${escapeHtml(t('Edit'))}</span></button>`);
+  const editBtn = el<HTMLButtonElement>(`<button type="button" class="fsh-btn is-sm fsh-cfg-edit" aria-pressed="false">${icon('sliders', 14)}<span>${escapeHtml(t('Edit options'))}</span></button>`);
   head.appendChild(editBtn);
   const offNote = engineNote(host, ws);
   const status = el('<p class="fsh-cfg-status" role="status" data-no-i18n></p>');

@@ -134,7 +134,7 @@ export function mountOptions(host: HTMLElement, ws: Workspace, store: ConfigStor
       },
       update: paintOption,
     });
-    const msg = s.options.length ? '' : t('No options yet. Turn on Edit to add the options a customer chooses from, such as Colour or Size.');
+    const msg = s.options.length ? '' : t('No options yet. Turn on Edit options to add the options a customer chooses from, such as Colour or Size.');
     setText(empty, msg);
     setHidden(empty, msg === '');
     setDisabled(addBtn, !ws.canRun(CONFIG_CMD.addOption));

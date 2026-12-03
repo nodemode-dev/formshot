@@ -65,9 +65,9 @@ export class ChoiceSheet {
 <header class="fsh-cfg-sheet-head"><h2 class="fsh-cfg-sheet-title"></h2><button type="button" class="fsh-icon-btn fsh-cfg-sheet-x">${icon('close', 16)}</button></header>
 <div class="fsh-cfg-sheet-body">
 <label class="fsh-cfg-sheet-row"><span>${escapeHtml(t('Choice name'))}</span><input class="fsh-input fsh-cfg-sheet-name" type="text" maxlength="120" spellcheck="false" autocomplete="off" data-no-i18n></label>
-<div class="fsh-cfg-sheet-order"><span class="fsh-cfg-sheet-label">${escapeHtml(t('Position'))}</span>
-<button type="button" class="fsh-btn is-sm" data-move="-1">${icon('chevronLeft', 14)}<span>${escapeHtml(t('Earlier'))}</span></button>
-<button type="button" class="fsh-btn is-sm" data-move="1"><span>${escapeHtml(t('Later'))}</span>${icon('chevronRight', 14)}</button></div>
+<div class="fsh-cfg-sheet-order"><span class="fsh-cfg-sheet-label">${escapeHtml(t('Order'))}</span>
+<button type="button" class="fsh-btn is-sm" data-move="-1">${icon('chevronLeft', 14)}<span>${escapeHtml(t('Move earlier'))}</span></button>
+<button type="button" class="fsh-btn is-sm" data-move="1"><span>${escapeHtml(t('Move later'))}</span>${icon('chevronRight', 14)}</button></div>
 <h3 class="fsh-cfg-sheet-sub">${escapeHtml(t('What choosing it does'))}</h3>
 <ol class="fsh-cfg-actions"></ol>
 <p class="fsh-cfg-empty fsh-cfg-actions-empty"></p>

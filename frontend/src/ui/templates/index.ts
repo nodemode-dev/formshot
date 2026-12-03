@@ -24,7 +24,7 @@ function keepChoice(id: string): void {
 
 function importRow(host: HTMLElement): void {
   if (host.querySelector('[data-o="template"]')) return;
-  const row = el(`<label class="fsh-imp-row fsh-tpl-import"><span>${escapeHtml(t('Template'))}</span><select class="fsh-input" data-o="template"><option value="">${escapeHtml(t('No template'))}</option></select></label>`);
+  const row = el(`<label class="fsh-imp-row fsh-tpl-import"><span>${escapeHtml(t('Material template'))}</span><select class="fsh-input" data-o="template"><option value="">${escapeHtml(t('No template'))}</option></select></label>`);
   host.insertBefore(row, host.querySelector('.fsh-imp-cad'));
   const select = q<HTMLSelectElement>(row, 'select');
   select.title = t('Dress the imported parts with a material template, in the same undo step as the import.');

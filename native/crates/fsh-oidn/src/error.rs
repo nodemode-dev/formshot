@@ -51,7 +51,7 @@ impl fmt::Display for OidnError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             OidnError::Missing { searched } => {
-                write!(f, "Open Image Denoise is not installed (run ./formshot oidn, or Download in Preferences); searched ")?;
+                write!(f, "Open Image Denoise is not installed (./formshot oidn or POST /api/denoise/oidn/fetch installs it); searched ")?;
                 let list: Vec<String> = searched.iter().map(|p| p.display().to_string()).collect();
                 write!(f, "{}", if list.is_empty() { "nothing".to_string() } else { list.join(", ") })
             }

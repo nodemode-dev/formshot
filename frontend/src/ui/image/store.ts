@@ -82,8 +82,8 @@ export class ImageStore {
   emit(): void { for (const fn of this.fns) fn(); }
 
   private summaryChanged(): void {
-    const img = this.ws.client.summary?.image;
-    const key = img ? JSON.stringify([img.exposure_ev, img.tone_map]) : '';
+    const s = this.ws.client.summary;
+    const key = s ? JSON.stringify([s.revision, s.image?.exposure_ev, s.image?.tone_map]) : '';
     if (key === this.seen) return;
     this.seen = key;
     this.markStale();

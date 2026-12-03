@@ -328,6 +328,8 @@ pub struct RenderSnapshot {
     pub bounds: Aabb,
     /// IES profiles, link sets, pins, the dome, the backplate and the background image.
     pub lighting: RenderLighting,
+    /// Fibres grown on instances whose material asks for them, in instance order; empty when none do.
+    pub fibres: Vec<crate::fibres::RenderFibres>,
 }
 
 const _: fn() = || {
@@ -635,6 +637,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
     } else {
         Vec::new()
     };
+    let fibres = crate::fibres::build(&meshes, &instances, &materials, default_material.index());
 
     Arc::new(RenderSnapshot {
         meshes,
@@ -653,5 +656,6 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
         image: *doc.image_style(),
         bounds,
         lighting,
+        fibres,
     })
 }

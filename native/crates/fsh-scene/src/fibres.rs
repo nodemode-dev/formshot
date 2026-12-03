@@ -174,6 +174,33 @@ impl PartialEq for RenderFibres {
     }
 }
 
+/// Totals over a snapshot's fibres.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FibreTotals {
+    /// Instances wearing fibres.
+    pub instances: usize,
+    /// Fibres grown.
+    pub fibres: u64,
+    /// Fibres the densities asked for.
+    pub requested: u64,
+    /// Segments grown.
+    pub segments: u64,
+    /// Heap bytes of the curves.
+    pub bytes: u64,
+}
+
+/// Totals over `fibres`.
+pub fn totals(fibres: &[RenderFibres]) -> FibreTotals {
+    let mut t = FibreTotals { instances: fibres.len(), ..FibreTotals::default() };
+    for f in fibres {
+        t.fibres += f.curves.fibre_count() as u64;
+        t.requested += f.requested;
+        t.segments += f.curves.segment_count() as u64;
+        t.bytes += f.curves.memory_bytes() as u64;
+    }
+    t
+}
+
 /// Segments per fibre for the settings: more when the fibres curl.
 pub fn segments_for(p: &SurfaceParams) -> u32 {
     3 + (p.fibre_curl.clamp(0.0, 1.0) * 6.0).ceil() as u32

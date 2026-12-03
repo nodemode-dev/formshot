@@ -57,9 +57,9 @@ ${INTERPS.map((i) => `<button type="button" role="menuitemradio" class="fsh-tl-m
     const node = el(`<div class="fsh-tl-row fsh-tl-lane">
 <div class="fsh-tl-lanehead">
   <span class="fsh-tl-lane-name"><span class="fsh-tl-lane-obj" data-no-i18n></span><span class="fsh-tl-lane-field"></span></span>
-  <span class="fsh-tl-lane-tools"><button type="button" class="fsh-tl-mini" data-act="remove-track" title="Remove this track" aria-label="Remove this track">${glyph('remove', 14)}</button></span>
+  <span class="fsh-tl-lane-tools"><button type="button" class="fsh-tl-mini" data-act="curve" aria-pressed="false" title="Show the curve" aria-label="Show the curve">${glyph('curve', 14)}</button><button type="button" class="fsh-tl-mini" data-act="remove-track" title="Remove this track" aria-label="Remove this track">${glyph('remove', 14)}</button></span>
 </div>
-<div class="fsh-tl-track"><div class="fsh-tl-keys"></div></div>
+<div class="fsh-tl-track"><canvas class="fsh-tl-curve" aria-hidden="true" hidden></canvas><div class="fsh-tl-keys"></div></div>
 </div>`);
     node.dataset.track = tr.id;
     this.updateLane(node, tr);

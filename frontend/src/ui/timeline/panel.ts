@@ -3,6 +3,7 @@ import { refreshState } from '../../shell/registry';
 import { t } from '../../i18n';
 import { NumberField } from '../number-field';
 import type { Workspace } from '../context';
+import { Curves } from './curves';
 import { TimelineEdits } from './edits';
 import { glyph } from './glyphs';
 import { Lanes } from './lanes';
@@ -65,6 +66,7 @@ export class Timeline {
     for (const f of [this.fps, this.from, this.to]) fields.appendChild(f.root);
     this.view = new TrackView(this);
     this.lanes = new Lanes(this);
+    new Curves(this);
     this.listen();
     this.store.onChange(() => this.paint());
     this.player.onChange(() => this.paint());

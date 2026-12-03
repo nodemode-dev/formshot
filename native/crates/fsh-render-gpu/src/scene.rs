@@ -281,7 +281,8 @@ impl GpuScene {
         let materials_same =
             old.materials == snapshot.materials && old.default_material == snapshot.default_material && old.ground.roughness == snapshot.ground.roughness;
         let env_same = old.environment == snapshot.environment;
-        let lights_same = old.lights == snapshot.lights && old.bounds == snapshot.bounds && old.lighting == snapshot.lighting;
+        let lights_same =
+            old.lights == snapshot.lights && old.bounds == snapshot.bounds && old.lighting == snapshot.lighting && old.cutaways == snapshot.cutaways;
         let mut full = !geometry_same;
         if !full && !instances_same {
             full = !self.host.update_instances(&snapshot)?;

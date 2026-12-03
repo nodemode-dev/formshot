@@ -38,8 +38,8 @@ impl PickCache {
 }
 
 /// The primary ray through viewport position (`x`, `y`) in pixels from the top-left, for a `width` by `height`
-/// viewport, as the CPU tracer builds it (pinhole, no lens sample).
-pub(crate) fn camera_ray(cam: &RenderCamera, x: f32, y: f32, width: f32, height: f32) -> Ray {
+/// viewport, as the CPU tracer builds it (pinhole, no lens sample); `None` outside a circular fisheye's image.
+pub(crate) fn camera_ray(cam: &RenderCamera, x: f32, y: f32, width: f32, height: f32) -> Option<Ray> {
     let aspect = width / height;
     let sx = 2.0 * x / width - 1.0;
     let sy = 1.0 - 2.0 * y / height;
@@ -47,13 +47,17 @@ pub(crate) fn camera_ray(cam: &RenderCamera, x: f32, y: f32, width: f32, height:
         Projection::Orthographic => {
             let half_h = cam.ortho_height.max(1.0e-6) * 0.5;
             let o = cam.position + cam.right * (sx * half_h * aspect) + cam.up * (sy * half_h);
-            Ray::new(o, cam.forward)
+            Some(Ray::new(o, cam.forward))
         }
         Projection::Perspective => {
             let tan_x = (cam.sensor_width.max(1.0e-5) / (2.0 * cam.focal_length.max(1.0e-5))).min(1.0e4);
             let tan_y = tan_x / aspect;
             let d = (cam.right * (sx * tan_x) + cam.up * (sy * tan_y) + cam.forward).normalize();
-            Ray::new(cam.position, d)
+            Some(Ray::new(cam.position, d))
+        }
+        _ => {
+            let d = cam.image_direction(sx, sy, aspect)?;
+            Some(Ray::new(cam.position, (cam.right * d.x + cam.up * d.y - cam.forward * d.z).normalize()))
         }
     }
 }
@@ -64,8 +68,8 @@ pub(crate) fn pick(doc: &Document, snap: &RenderSnapshot, cache: &mut PickCache,
         return Err(EngineError::args("view.pick needs x, y and a viewport width and height of at least 1"));
     }
     let scene = cache.scene(snap)?;
-    let ray = camera_ray(&snap.camera, x, y, width, height);
     let miss = json!({"node": null, "distance": null, "point": null, "normal": null, "locked": false});
+    let Some(ray) = camera_ray(&snap.camera, x, y, width, height) else { return Ok(miss) };
     let Some(hit) = scene.closest_hit(&ray, MASK_ALL) else { return Ok(miss) };
     let Some(inst) = snap.instances.get(hit.instance as usize) else { return Ok(miss) };
     let point: Vec3 = scene.hit_point(&hit, &ray);
@@ -126,7 +130,11 @@ pub(crate) fn frame_values(cam: &fsh_scene::Camera, b: &Aabb, fill: f32, aspect:
     let r = radius(b);
     let dir = (cam.position - cam.target).try_normalize().unwrap_or(Vec3::new(0.45, 0.35, 0.82).normalize());
     match cam.projection {
-        Projection::Perspective => {
+        Projection::Perspective
+        | Projection::ShiftedPerspective
+        | Projection::Fisheye
+        | Projection::Equirectangular
+        | Projection::Cylindrical => {
             let half = 0.5 * cam.horizontal_fov().min(cam.vertical_fov(aspect.max(1.0e-3)));
             let alpha = (fill * half.tan()).atan();
             let dist = r / alpha.sin().max(1.0e-4);

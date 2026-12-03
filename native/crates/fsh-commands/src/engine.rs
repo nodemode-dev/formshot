@@ -99,7 +99,7 @@ pub(crate) struct State {
     renderer_env: Option<String>,
     pub(crate) textures: crate::textures::Textures,
     png_cache: Option<(u64, Arc<String>)>,
-    picks: view::PickCache,
+    pub(crate) picks: view::PickCache,
     mesh_view: MeshView,
     device: String,
     last_reset: &'static str,
@@ -134,7 +134,7 @@ impl State {
         }
     }
 
-    fn note_barrier(&mut self) {
+    pub(crate) fn note_barrier(&mut self) {
         if let Some(j) = self.journal.as_mut() {
             j.barrier(&self.editor);
         }

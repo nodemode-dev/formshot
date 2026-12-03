@@ -195,13 +195,6 @@ impl Refusals {
                 message: "spectral rendering is on, and only the CPU engine renders it".into(),
             });
         }
-        if s.has_motion() {
-            list.push(Refusal {
-                kind: RefusalKind::Feature,
-                code: "motion_blur",
-                message: "parts or the camera move while the shutter is open, and the GPU engine does not render motion blur yet".into(),
-            });
-        }
         cutaway_refusal(s, &mut list);
         if !s.fibres.is_empty() {
             list.push(Refusal {

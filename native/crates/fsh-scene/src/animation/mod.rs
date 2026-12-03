@@ -4,6 +4,7 @@
 pub mod commands;
 mod curve;
 pub mod rigs;
+pub mod schema;
 mod target;
 
 pub use target::{material_params, CameraField, LightField, Target, TransformField, ValueKind};

@@ -3,3 +3,40 @@
 .fsh-render-motion .fsh-render-line { min-height: calc(var(--fs-12) * var(--lh) * 2); white-space: normal; text-overflow: clip; }
 .fsh-render-motion .fsh-render-line[data-error="true"] { color: var(--danger-text); }
 .fsh-render-motion[data-off="true"] .fsh-movie-pair .fsh-render-label { color: var(--text-faint); }
+
+.fsh-movie-dlg { width: min(720px, calc(100vw - 48px)); height: min(760px, calc(100vh - 64px)); max-height: none; grid-template-rows: 44px minmax(0, 1fr) auto; color: var(--text-primary); font-size: var(--fs-12); }
+.fsh-movie-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-1) var(--space-4) var(--space-3); }
+.fsh-movie-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line-1); }
+.fsh-movie-foot .fsh-btn { height: 32px; min-width: 12ch; padding: 0 var(--space-4); border-radius: 9px; font-size: var(--fs-13); }
+.fsh-movie-go { min-width: 20ch; }
+.fsh-movie-plan { display: grid; grid-template-rows: auto auto; gap: 2px; min-width: 0; }
+.fsh-movie-plan p { height: calc(var(--fs-12) * var(--lh)); margin: 0; overflow: hidden; line-height: var(--lh); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-movie-plan-main { color: var(--text-primary); font-weight: var(--fw-medium); }
+.fsh-movie-plan-main.is-error { color: var(--danger-text); font-weight: var(--fw-regular); white-space: normal; height: auto; min-height: calc(var(--fs-12) * var(--lh)); max-height: calc(var(--fs-12) * var(--lh) * 2); }
+.fsh-movie-plan-more { color: var(--text-muted); font-size: var(--fs-11); }
+.fsh-movie-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); }
+.fsh-movie-trio .fsh-render-row { grid-template-columns: auto minmax(0, 1fr); }
+.fsh-movie-warn { min-height: calc(var(--fs-12) * var(--lh) * 2); margin: 0; color: var(--warn); line-height: var(--lh); }
+.fsh-movie-wrap { white-space: normal; min-height: calc(var(--fs-12) * var(--lh) * 2); }
+.fsh-movie-movie[data-off="true"] .fsh-movie-movie-fields .fsh-render-label { color: var(--text-faint); }
+.fsh-movie-movie-fields { display: grid; gap: var(--space-2); }
+.fsh-movie-movie-fields > .fsh-render-check { margin-left: calc(14ch + var(--space-2)); }
+
+.fsh-movie-ff { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--surface-1); }
+.fsh-movie-ff-state { display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: var(--ctl-md); }
+.fsh-movie-ff-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-movie-ff-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+.fsh-movie-ff-get { min-width: 20ch; }
+.fsh-movie-ff.is-found .fsh-movie-ff-get { visibility: hidden; }
+.fsh-movie-ff p { grid-column: 1 / -1; margin: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); line-height: var(--lh); }
+.fsh-movie-ff-where, .fsh-movie-ff-enc { height: calc(var(--fs-11) * var(--lh)); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-movie-ff-licence { height: calc(var(--fs-11) * var(--lh) * 3); overflow-wrap: anywhere; }
+
+.fsh-movie-seq-row .fsh-render-job-actions { justify-content: flex-end; width: calc(var(--ctl-sm) * 5); }
+.fsh-movie-seq-chev { display: inline-grid; transition: transform var(--dur-fast); }
+.fsh-movie-seq-row.is-open .fsh-movie-seq-chev { transform: rotate(180deg); }
+.fsh-render-job.is-in-seq { padding-left: var(--space-6); background: var(--surface-1); }
+.fsh-render-job.is-in-seq .fsh-render-thumb { width: 54px; height: 36px; }
+.fsh-movie-row .fsh-render-job-detail { display: none; }
+.fsh-movie-detail { overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-movie-row[data-state="failed"] .fsh-movie-detail { color: var(--danger-text); }

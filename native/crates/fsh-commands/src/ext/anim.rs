@@ -40,7 +40,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "anim.status",
-        description: "The animation's timeline and the time shown: time and frame, start, end, fps, frame count, each track with its target, key times, values and interpolations and the key sitting at the time shown (key_at_time), and the number of rigs.",
+        description: "The animation's timeline and the time shown: time and frame, start, end, fps, frame count, each track with its target, key times, values and interpolations and the key sitting at the time shown (key_at_time), and the rigs (each with id, kind, name, start, end, node or camera and its other fields; rig_count counts them).",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,
@@ -150,8 +150,23 @@ fn status(st: &State) -> Value {
         "duration": num(a.end - a.start),
         "moves": a.moves(),
         "tracks": tracks,
-        "rigs": a.rigs.len(),
+        "rigs": a.rigs.iter().map(rig_json).collect::<Vec<_>>(),
+        "rig_count": a.rigs.len(),
     })
+}
+
+/// A rig as `anim.add_rig` takes it (id, kind and every field set), with the fields a timeline draws always
+/// present: `name`, `start`, `end`, and `node` (turntables; null for the whole product) or `camera` (orbits and
+/// camera paths).
+fn rig_json(r: &fsh_scene::animation::rigs::Rig) -> Value {
+    let mut v = serde_json::to_value(r).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.entry("name").or_insert(Value::String(String::new()));
+        if o.get("kind").and_then(Value::as_str) == Some("turntable") {
+            o.entry("node").or_insert(Value::Null);
+        }
+    }
+    v
 }
 
 fn sample(st: &State, args: &Value) -> Result<Value> {

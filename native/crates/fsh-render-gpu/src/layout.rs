@@ -377,7 +377,10 @@ pub struct Light {
 
 /// Which rows of the film one dispatch covers; one 256-byte slot per band in the band uniform buffer. With
 /// `row_step` > 1 a dispatch covers band rows `row_phase, row_phase + row_step, ...` only. The `adapt_*` words carry
-/// the adaptive sampling rule for the retire kernel (`adapt_on` 0 clears every retired flag).
+/// the adaptive sampling rule for the retire kernel (`adapt_on` 0 clears every retired flag). `pass_mask` holds the
+/// `PASS_GROUP_*` bits of fsh_render_cpu's `PassLayout` (0 for the beauty alone), `pass_stride` the accumulation
+/// records per pixel (1 for the beauty alone; pass floats follow the beauty record in the CPU's layout) and
+/// `ao_distance` the ambient occlusion ray length.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Band {
@@ -392,7 +395,11 @@ pub struct Band {
     pub adapt_threshold: f32,
     pub adapt_revive: f32,
     pub adapt_floor: f32,
-    pub pad: u32,
+    pub pass_mask: u32,
+    pub pass_stride: u32,
+    pub ao_distance: f32,
+    pub pad0: u32,
+    pub pad1: u32,
 }
 
 /// Running sums of one pixel (64 bytes), the fields of fsh_render_cpu::PixelSums.
@@ -420,7 +427,7 @@ const _: () = {
     assert!(std::mem::size_of::<Instance>() == 128);
     assert!(std::mem::size_of::<Material>() == 160);
     assert!(std::mem::size_of::<Light>() == 96);
-    assert!(std::mem::size_of::<Band>() == 48);
+    assert!(std::mem::size_of::<Band>() == 64);
     assert!(std::mem::size_of::<AccumPixel>() == 64);
     assert!(std::mem::offset_of!(Frame, samples) as u64 == FRAME_SAMPLES_OFFSET);
     assert!(std::mem::offset_of!(Frame, emissive) as u64 == FRAME_CAMERA_BYTES);

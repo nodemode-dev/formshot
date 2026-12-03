@@ -123,7 +123,7 @@ fn host_layouts() -> Vec<HostLayout> {
             opacity, thin_walled, eta, program, flags, film_weight, film_thickness, film_ior, dispersion),
         fields!(Light, kind, flags, prob, cdf, emission, area, p, radius, u, cos_inner, v, cos_outer, n, importance),
         fields!(Band, y0, rows, width, first_pixel, row_step, row_phase, adapt_warmup, adapt_on, adapt_threshold,
-            adapt_revive, adapt_floor, pad),
+            adapt_revive, adapt_floor, pass_mask, pass_stride, ao_distance, pad0, pad1),
         fields!(AccumPixel, radiance, alpha, albedo, lum_sq, normal, depth, hits, count, spare0, spare1),
     ]
 }

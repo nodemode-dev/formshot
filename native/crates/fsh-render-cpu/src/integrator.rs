@@ -418,6 +418,12 @@ impl Ctx<'_> {
                     self.geo.scene.closest_hit(&ray, mask)
                 }
             };
+            if media.exiting {
+                media.exiting = false;
+                if let Some((w, _)) = media.stack.walk() {
+                    media.stack.remove(w);
+                }
+            }
             let hit = match media.stack.walk() {
                 Some((_, c)) => match walk(&self.geo.scene, ray, hit, &c, &mut t, &mut media, &sp, s.max_subsurface_steps, rays) {
                     Some((h, r)) => {

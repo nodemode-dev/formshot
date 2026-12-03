@@ -6,7 +6,7 @@ use crate::command::{editable, fresh, full_value, patched, unresolved, ChangeLev
 use crate::document::Document;
 use crate::error::{Result, SceneError};
 use crate::material::{TextureRef, TextureRole};
-use crate::node::{Light, NodeKind};
+use crate::node::{Light, LightShape, NodeKind};
 use crate::ser;
 use crate::tx::Tx;
 use fsh_core::{DocKey, NodeId, TextureKey};
@@ -214,6 +214,9 @@ impl LightSetIes {
         if self.clear {
             light.ies = None;
         } else {
+            if !matches!(light.shape, LightShape::Point { .. } | LightShape::Spot { .. }) {
+                return Err(SceneError::value("light.ies", "IES profiles shape point and spot lights only"));
+            }
             let made = add_texture(tx, &self.path, self.texture_key, None)?;
             created.extend(made.map(|k| k.raw()));
             let texture = made.or(self.texture).ok_or_else(unresolved)?;

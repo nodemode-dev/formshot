@@ -5,6 +5,7 @@ import { NumberField } from '../number-field';
 import type { Workspace } from '../context';
 import { TimelineEdits } from './edits';
 import { glyph } from './glyphs';
+import { Lanes } from './lanes';
 import { CMD, frameOf, hasAnimation, lastFrame, seconds } from './model';
 import { Player } from './player';
 import { TimelineStore } from './store';
@@ -20,6 +21,7 @@ export class Timeline {
   readonly edits: TimelineEdits;
   readonly root: HTMLElement;
   readonly view: TrackView;
+  readonly lanes: Lanes;
   open: boolean;
   private slot: HTMLElement | null = null;
   private readonly fps: NumberField;
@@ -62,6 +64,7 @@ export class Timeline {
     const fields = q(this.root, '.fsh-tl-fields');
     for (const f of [this.fps, this.from, this.to]) fields.appendChild(f.root);
     this.view = new TrackView(this);
+    this.lanes = new Lanes(this);
     this.listen();
     this.store.onChange(() => this.paint());
     this.player.onChange(() => this.paint());
@@ -159,6 +162,8 @@ export class Timeline {
       else if (e.key === 'ArrowRight' && has) this.player.step(e.shiftKey ? 10 : 1);
       else if (e.key === 'Home' && has) this.player.toStart();
       else if (e.key === 'End' && has) this.player.toEnd();
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && this.lanes.selected.size) void this.lanes.deleteSelected();
+      else if (e.key === 'Escape' && this.lanes.selected.size) { this.lanes.selected.clear(); this.lanes.paintNow(); }
       else handled = false;
       if (!handled) return;
       e.preventDefault();

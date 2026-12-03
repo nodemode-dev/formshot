@@ -41,3 +41,42 @@
 .fsh-tl-empty { display: flex; align-items: center; justify-content: center; height: 140px; padding: 0 var(--space-6); color: var(--text-muted); text-align: center; }
 .fsh-tl-empty[hidden] { display: none; }
 .fsh-tl-empty p { max-width: 520px; margin: 0; line-height: var(--lh); }
+
+.fsh-tl-lane { height: 26px; border-bottom: 1px solid var(--line-0); }
+.fsh-tl-lane.is-curve { height: 84px; }
+.fsh-tl-lanehead { display: flex; align-items: center; gap: var(--space-1); min-width: 0; padding: 0 var(--space-1) 0 var(--space-3); border-right: 1px solid var(--line-1); }
+.fsh-tl-lane-name { display: flex; flex: 1 1 auto; gap: var(--space-1); min-width: 0; overflow: hidden; white-space: nowrap; }
+.fsh-tl-lane-obj { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; }
+.fsh-tl-lane-field { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; }
+.fsh-tl-lane.is-invalid .fsh-tl-lane-name { opacity: 0.5; text-decoration: line-through; }
+.fsh-tl-lane-tools { display: flex; flex: none; gap: 1px; opacity: 0.6; }
+.fsh-tl-lane:hover .fsh-tl-lane-tools, .fsh-tl-lane-tools:focus-within { opacity: 1; }
+.fsh-tl-mini { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
+.fsh-tl-mini:hover { background: var(--bg-hover); color: var(--text-primary); }
+.fsh-tl-mini[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-color); }
+.fsh-tl-mini:disabled { opacity: 0.4; cursor: default; }
+.fsh-tl-track { position: relative; min-width: 0; overflow: hidden; }
+.fsh-tl-keys { position: absolute; inset: 0; }
+.fsh-tl-key { position: absolute; top: 50%; left: calc(var(--fsh-tl-pad) + var(--f, 0) * (100% - 2 * var(--fsh-tl-pad))); width: 10px; height: 10px; margin: -5px 0 0 -5px; transform: rotate(45deg); border: 1px solid var(--line-3); border-radius: 1px; background: var(--text-muted); cursor: grab; touch-action: none; }
+.fsh-tl-key[data-interp="step"] { transform: none; border-radius: 0; }
+.fsh-tl-key[data-interp="smooth"] { transform: none; border-radius: 50%; }
+.fsh-tl-key[data-interp="ease"] { border-radius: 4px; }
+.fsh-tl-key:hover { background: var(--text-primary); }
+.fsh-tl-key.is-now { border-color: var(--accent-color); }
+.fsh-tl-key.is-sel { background: var(--accent-color); border-color: var(--accent-contrast); }
+.fsh-tl-key.is-drag { cursor: grabbing; box-shadow: 0 0 0 3px var(--accent-soft); }
+.fsh-tl-key:focus-visible { outline: 1px solid var(--accent-color); outline-offset: 2px; }
+
+.fsh-tl-pop { position: fixed; top: var(--fsh-tl-pop-y, 0); left: var(--fsh-tl-pop-x, 0); z-index: var(--z-menu); display: flex; flex-direction: column; min-width: 200px; max-width: 360px; padding: var(--space-1); border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-lg); color: var(--text-secondary); font-size: var(--fs-12); }
+.fsh-tl-pop[hidden] { display: none; }
+.fsh-tl-menu-title { margin: var(--space-1) var(--space-2); color: var(--text-faint); font-size: var(--fs-11); }
+.fsh-tl-menu-item { display: flex; align-items: center; gap: var(--space-2); height: 28px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); font-size: var(--fs-12); text-align: left; cursor: pointer; }
+.fsh-tl-menu-item:hover, .fsh-tl-menu-item:focus-visible { background: var(--bg-hover); outline: none; }
+.fsh-tl-menu-item:disabled { opacity: 0.45; cursor: default; }
+.fsh-tl-menu-item[aria-checked="true"] { color: var(--accent-color); }
+.fsh-tl-menu-sep { height: 1px; margin: var(--space-1) 0; background: var(--line-1); }
+.fsh-tl-shape { flex: none; width: 9px; height: 9px; margin: 0 3px; transform: rotate(45deg); background: currentColor; }
+.fsh-tl-shape[data-interp="step"] { transform: none; }
+.fsh-tl-shape[data-interp="smooth"] { transform: none; border-radius: 50%; }
+.fsh-tl-shape[data-interp="ease"] { border-radius: 3px; }
+.fsh-tl-shape.is-blank { background: transparent; }

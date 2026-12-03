@@ -197,7 +197,7 @@ fn weld(positions: &[Vec3], bounds: Aabb) -> Vec<u32> {
 
 /// True when the mesh is closed: with nearby corners welded, every edge is used as often in one direction as in the
 /// other.
-fn is_closed(mesh: &Mesh) -> bool {
+pub fn is_closed(mesh: &Mesh) -> bool {
     let weld = weld(&mesh.positions, mesh.bounds());
     let mut edges: HashMap<(u32, u32), i32> = HashMap::with_capacity(mesh.indices.len());
     for tri in mesh.indices.as_chunks::<3>().0 {

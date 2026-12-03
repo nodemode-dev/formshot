@@ -237,6 +237,54 @@ impl Camera {
         }
     }
 
+    /// Angle the picture covers (horizontal, vertical) in radians for an image aspect, per projection; `None` for
+    /// orthographic. Shifted perspective covers what perspective does; a circular fisheye covers its field of view
+    /// across the circle both ways; a full-frame one maps the image half-diagonal to half the field of view.
+    pub fn coverage(&self, aspect: f32) -> Option<(f32, f32)> {
+        let a = aspect.max(1.0e-6);
+        let half = 0.5 * self.fisheye_fov_deg.to_radians();
+        let fish = |rho: f32| match self.fisheye_mapping {
+            FisheyeMapping::Equidistant => rho * half,
+            FisheyeMapping::Equisolid => 2.0 * (rho * (0.5 * half).sin()).clamp(-1.0, 1.0).asin(),
+        };
+        match self.projection {
+            Projection::Orthographic => None,
+            Projection::Perspective | Projection::ShiftedPerspective => Some((self.horizontal_fov(), self.vertical_fov(a))),
+            Projection::Fisheye => match self.fisheye_crop {
+                FisheyeCrop::Circular => Some((2.0 * fish(a.min(1.0)), 2.0 * fish(1.0))),
+                FisheyeCrop::FullFrame => {
+                    let e = (a * a + 1.0).sqrt();
+                    Some((2.0 * fish(a / e), 2.0 * fish(1.0 / e)))
+                }
+            },
+            Projection::Equirectangular => Some((std::f32::consts::TAU, std::f32::consts::PI)),
+            Projection::Cylindrical => Some((std::f32::consts::TAU, self.vertical_fov(a))),
+        }
+    }
+
+    /// The camera as JSON with every field, the lens fields included even at their defaults.
+    pub fn to_full_json(&self) -> serde_json::Value {
+        let mut v = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
+        let lens = serde_json::json!({
+            "shift_x": self.shift_x,
+            "shift_y": self.shift_y,
+            "fisheye_mapping": self.fisheye_mapping,
+            "fisheye_fov_deg": self.fisheye_fov_deg,
+            "fisheye_crop": self.fisheye_crop,
+            "aperture_shape": self.aperture_shape,
+            "aperture_blades": self.aperture_blades,
+            "aperture_rotation_deg": self.aperture_rotation_deg,
+            "anamorphic_squeeze": self.anamorphic_squeeze,
+            "keep_focus": self.keep_focus,
+        });
+        if let (serde_json::Value::Object(m), serde_json::Value::Object(l)) = (&mut v, lens) {
+            for (k, x) in l {
+                m.entry(k).or_insert(x);
+            }
+        }
+        v
+    }
+
     /// Thin-lens aperture radius in metres (0 without depth of field, and on projections without a lens).
     pub fn aperture_radius(&self) -> f32 {
         if self.depth_of_field && self.projection.has_lens() {

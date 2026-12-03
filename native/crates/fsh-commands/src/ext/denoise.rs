@@ -196,6 +196,7 @@ pub(crate) fn status_note() -> Value {
 }
 
 /// A film ready to develop: means at film size, output size and display.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) struct Film {
     pub means: Vec<PixelMean>,
     pub film: (u32, u32),

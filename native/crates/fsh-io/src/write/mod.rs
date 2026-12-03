@@ -151,6 +151,32 @@ impl Layer {
     pub fn channel(&self, name: &str) -> Option<usize> {
         self.channels.iter().position(|c| c == name)
     }
+
+    /// Splits interleaved samples whose channels are named `<group>.<channel>` into one layer per group, named
+    /// `<prefix><group>`, in first-seen order; channels without a dot go to a layer named `prefix`. The Cryptomatte
+    /// buffer (`00.R` .. `02.A`) with prefix `CryptoObject` gives `CryptoObject00` .. `CryptoObject02`, each R G B A.
+    pub fn split_groups(prefix: &str, channels: &[&str], data: &[f32], full_float: bool) -> Vec<Layer> {
+        let n = channels.len().max(1);
+        let mut groups: Vec<(String, Vec<(String, usize)>)> = Vec::new();
+        for (i, c) in channels.iter().enumerate() {
+            let (g, ch) = c.rsplit_once('.').map_or(("", *c), |(g, ch)| (g, ch));
+            let name = format!("{prefix}{g}");
+            match groups.iter_mut().find(|e| e.0 == name) {
+                Some(e) => e.1.push((ch.to_string(), i)),
+                None => groups.push((name, vec![(ch.to_string(), i)])),
+            }
+        }
+        groups
+            .into_iter()
+            .map(|(name, chans)| {
+                let mut out = Vec::with_capacity(data.len() / n * chans.len());
+                for px in data.chunks_exact(n) {
+                    out.extend(chans.iter().map(|&(_, i)| px[i]));
+                }
+                Layer { name, channels: chans.into_iter().map(|c| c.0).collect(), data: out, full_float }
+            })
+            .collect()
+    }
 }
 
 /// How alpha relates to colour in the samples.

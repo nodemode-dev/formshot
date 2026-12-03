@@ -3,6 +3,7 @@
 //! tracers sample, and studio presets.
 
 pub mod commands;
+pub mod eval;
 mod ies;
 pub(crate) mod schema;
 pub(crate) mod snapshot;

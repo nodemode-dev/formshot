@@ -4,6 +4,7 @@ use crate::material::{Material, TextureRef};
 use crate::mesh::Mesh;
 use crate::node::Node;
 use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
+use crate::variants::Variants;
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, TextureKey};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -25,6 +26,7 @@ pub(crate) enum UndoOp {
     Rigs(Vec<crate::animation::rigs::Rig>),
     Configurator(Box<crate::configurator::Configurator>),
     Shots(crate::shots::Shots),
+    Variants(Variants),
 }
 
 /// What a command overwrote, kept beside it in history so it can be undone.
@@ -87,6 +89,7 @@ impl Document {
                 UndoOp::Rigs(r) => self.d.animation.rigs = r,
                 UndoOp::Configurator(c) => self.d.configurator = *c,
                 UndoOp::Shots(s) => self.d.shots = s,
+                UndoOp::Variants(v) => self.d.variants = v,
             }
         }
     }
@@ -103,6 +106,7 @@ const F_INFO: u32 = 128;
 const F_CONFIGURATOR: u32 = 256;
 const F_RIGS: u32 = 512;
 const F_SHOTS: u32 = 1024;
+const F_VARIANTS: u32 = 2048;
 
 /// A recording transaction: every mutation stores the previous value once.
 pub(crate) struct Tx<'a> {
@@ -282,6 +286,13 @@ impl<'a> Tx<'a> {
             self.rec.ops.push(UndoOp::Shots(self.doc.d.shots.clone()));
         }
         &mut self.doc.d.shots
+    }
+
+    pub(crate) fn variants_mut(&mut self) -> &mut Variants {
+        if self.flag(F_VARIANTS) {
+            self.rec.ops.push(UndoOp::Variants(self.doc.d.variants.clone()));
+        }
+        &mut self.doc.d.variants
     }
 
     pub(crate) fn detach(&mut self, id: NodeId) -> Result<(Option<NodeId>, usize)> {

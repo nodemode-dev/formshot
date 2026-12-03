@@ -866,7 +866,6 @@ pub enum PassKind {
 }
 
 const RGB: &[&str] = &["R", "G", "B"];
-const XYZ: &[&str] = &["X", "Y", "Z"];
 const CRYPTO_CHANNELS: &[&str] =
     &["00.R", "00.G", "00.B", "00.A", "01.R", "01.G", "01.B", "01.A", "02.R", "02.G", "02.B", "02.A"];
 
@@ -950,7 +949,8 @@ impl PassKind {
         PassKind::ALL.into_iter().find(|k| k.name() == name)
     }
 
-    /// Channel names in storage order (interleaved per pixel in every pass buffer).
+    /// Channel names in storage order (interleaved per pixel in every pass buffer); vector passes (normal, position)
+    /// name their x, y and z channels R, G and B so files open them as one layer.
     pub fn channels(self) -> &'static [&'static str] {
         match self.class() {
             PassClass::Light => RGB,
@@ -958,8 +958,7 @@ impl PassKind {
             PassClass::Id => &["id"],
             PassClass::Data => match self {
                 PassKind::Depth => &["Z"],
-                PassKind::Normal | PassKind::Position => XYZ,
-                PassKind::Albedo => RGB,
+                PassKind::Normal | PassKind::Position | PassKind::Albedo => RGB,
                 PassKind::Uv => &["U", "V"],
                 PassKind::Alpha => &["A"],
                 _ => &["Y"],

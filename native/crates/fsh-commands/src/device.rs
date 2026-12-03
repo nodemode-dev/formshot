@@ -213,9 +213,9 @@ fn emits(m: Option<&fsh_scene::RenderMaterial>) -> bool {
 }
 
 /// Snapshot instance indices whose material or part colour changed, when nothing else did; `None` when the change
-/// reaches further (lights, environment, ground, geometry, an emitting material) and the whole film must reset. A
-/// material added or removed (applying a preset makes one) is not by itself a reason: parts whose material index
-/// moved count as changed.
+/// reaches further (lights, environment, ground, geometry or its motion keys, an emitting material) and the whole
+/// film must reset. A material added or removed (applying a preset makes one) is not by itself a reason: parts
+/// whose material index moved count as changed.
 pub(crate) fn changed_instances(old: &RenderSnapshot, new: &RenderSnapshot) -> Option<Vec<u32>> {
     if old.lights != new.lights
         || old.environment != new.environment
@@ -229,7 +229,7 @@ pub(crate) fn changed_instances(old: &RenderSnapshot, new: &RenderSnapshot) -> O
     }
     let mut out = Vec::new();
     for (i, (a, b)) in old.instances.iter().zip(&new.instances).enumerate() {
-        if a.mesh != b.mesh || a.transform != b.transform || a.rays != b.rays || a.flips_winding != b.flips_winding {
+        if a.mesh != b.mesh || a.transform != b.transform || a.motion != b.motion || a.rays != b.rays || a.flips_winding != b.flips_winding {
             return None;
         }
         let (ma, mb) = (old.materials.get(a.material.index()), new.materials.get(b.material.index()));

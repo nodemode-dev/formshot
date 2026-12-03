@@ -3,12 +3,206 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::range::{self, Range};
-use super::Rig;
+use fsh_core::NodeId;
+
+use super::range::{self, check_fps, Range};
+use super::{Direction, Rig, Turntable};
 use crate::command::{full_value, ChangeLevel};
 use crate::document::Document;
 use crate::error::{Result, SceneError};
+use crate::ser;
 use crate::tx::Tx;
+
+/// What a one-step helper adds and the frame rate and range it sets, worked out when the command is resolved so
+/// redo and journal replay repeat it exactly.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HelperPlan {
+    /// The rig added.
+    pub rig: Rig,
+    /// The animation's new frame rate and range, when the helper sets them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<Range>,
+}
+
+/// `anim.turntable` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnimTurntable {
+    /// The node to turn; the whole product when absent.
+    #[serde(default, with = "ser::key_opt", skip_serializing_if = "Option::is_none")]
+    pub node: Option<NodeId>,
+    /// Full turns over the loop; 1 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<f32>,
+    /// Frames in the loop: the range becomes exactly this many frames and the turn spans one frame more, so the
+    /// frame after the last would repeat the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames: Option<u32>,
+    /// Frames per second; the animation's when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fps: Option<f32>,
+    /// Loop length in seconds, used when `frames` is absent (rounded to whole frames).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f32>,
+    /// Turning direction seen from above; counterclockwise when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
+    /// Id of the new rig; the lowest free `turntable<n>` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Filled in when resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<HelperPlan>,
+}
+
+const MAX_FRAMES: u32 = 1_000_000;
+
+impl AnimTurntable {
+    pub(crate) fn resolve(&mut self, doc: &mut Document) -> Result<()> {
+        let cur = range::current(doc);
+        let fps = self.fps.unwrap_or(cur.fps);
+        check_fps(fps)?;
+        let frames = match (self.frames, self.seconds) {
+            (Some(n), _) => Some(n),
+            (None, Some(s)) if s.is_finite() && s > 0.0 => Some((s as f64 * fps as f64).round().max(2.0).min(MAX_FRAMES as f64) as u32),
+            (None, Some(_)) => return Err(SceneError::value("seconds", "must be a positive number")),
+            (None, None) => None,
+        };
+        if frames.is_some_and(|n| n > MAX_FRAMES) {
+            return Err(SceneError::value("frames", format!("must be at most {MAX_FRAMES}")));
+        }
+        let (new_range, start, end) = match frames {
+            Some(n) => {
+                let (r, end) = Range::looping(fps, cur.start, n)?;
+                (Some(r), cur.start, end)
+            }
+            None => {
+                let r = Range { fps, ..cur };
+                let (start, end) = default_times(&r, true);
+                (self.fps.map(|_| r), start, end)
+            }
+        };
+        let rig = Turntable {
+            id: self.id.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| fresh_id(doc, "turntable")),
+            name: default_name("turntable").into(),
+            node: self.node,
+            turns: self.turns.unwrap_or(1.0),
+            start,
+            end,
+            direction: self.direction.unwrap_or_default(),
+            ..Turntable::default()
+        };
+        self.plan = Some(HelperPlan { rig: Rig::Turntable(rig), range: new_range });
+        Ok(())
+    }
+}
+
+/// `anim.orbit` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnimOrbit {
+    /// Camera index; the active camera when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<usize>,
+    /// Full turns; 1 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<f32>,
+    /// Direction the camera travels seen from above; counterclockwise when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
+    /// Start time in seconds; the range's start when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<f32>,
+    /// End time in seconds; one frame past the range's end when absent, so the orbit loops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<f32>,
+    /// Fraction 0..1 of the run spent speeding up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ease_in: Option<f32>,
+    /// Fraction 0..1 of the run spent slowing down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ease_out: Option<f32>,
+    /// Id of the new rig; the lowest free `orbit<n>` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Filled in when resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<HelperPlan>,
+}
+
+/// `anim.camera_path` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnimCameraPath {
+    /// Camera index; the active camera when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<usize>,
+    /// Control points in metres.
+    #[serde(default)]
+    pub points: Vec<[f32; 3]>,
+    /// What the camera looks at, `{"point": [x, y, z]}` or `{"node": id}`; the product's centre when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look_at: Option<super::LookAt>,
+    /// The curve returns to its first point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed: Option<bool>,
+    /// Roll in degrees; positive banks to the right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roll: Option<f32>,
+    /// Start time in seconds; the range's start when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<f32>,
+    /// End time in seconds; the range's end when absent (one frame past it for a closed path).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<f32>,
+    /// Fraction 0..1 of the run spent speeding up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ease_in: Option<f32>,
+    /// Fraction 0..1 of the run spent slowing down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ease_out: Option<f32>,
+    /// Id of the new rig; the lowest free `path<n>` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Filled in when resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<HelperPlan>,
+}
+
+fn helper_plan<T: Serialize>(doc: &Document, args: &T, kind: &str) -> Result<HelperPlan> {
+    let mut v = full_value(args)?;
+    let obj = v.as_object_mut().ok_or_else(|| invalid("arguments must be an object"))?;
+    obj.remove("plan");
+    obj.insert("kind".into(), kind.into());
+    Ok(HelperPlan { rig: complete(doc, &v)?, range: None })
+}
+
+impl AnimOrbit {
+    pub(crate) fn resolve(&mut self, doc: &mut Document) -> Result<()> {
+        self.plan = None;
+        self.plan = Some(helper_plan(doc, self, "orbit")?);
+        Ok(())
+    }
+}
+
+impl AnimCameraPath {
+    pub(crate) fn resolve(&mut self, doc: &mut Document) -> Result<()> {
+        self.plan = None;
+        self.plan = Some(helper_plan(doc, self, "camera_path")?);
+        Ok(())
+    }
+}
+
+/// Adds a helper's planned rig and sets its range in the step.
+pub(crate) fn apply_plan(tx: &mut Tx, plan: &Option<HelperPlan>) -> Result<ChangeLevel> {
+    let plan = plan.as_ref().ok_or_else(crate::command::unresolved)?;
+    insert(tx, plan.rig.clone(), None)?;
+    if let Some(r) = plan.range {
+        check_fps(r.fps)?;
+        range::set(tx, r);
+    }
+    Ok(ChangeLevel::Full)
+}
 
 /// `anim.add_rig` arguments.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

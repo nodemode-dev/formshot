@@ -1,4 +1,4 @@
-use crate::animation::rigs::commands::{AnimAddRig, AnimRigRef, AnimSetRig};
+use crate::animation::rigs::commands::{apply_plan, AnimAddRig, AnimRigRef, AnimSetRig, AnimTurntable};
 use crate::compile::{compile_material, TextureTable};
 use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
@@ -757,6 +757,7 @@ commands! {
     AnimAddRig(AnimAddRig) = "anim.add_rig", Full, "Add a rig (turntable, orbit or camera_path): motion made from a few settings; fields left out take their defaults and the animation's range.";
     AnimSetRig(AnimSetRig) = "anim.set_rig", Full, "Change a rig; give only the fields to change (null clears an optional one); its id and kind stay.";
     AnimRemoveRig(AnimRigRef) = "anim.remove_rig", Full, "Remove a rig.";
+    AnimTurntable(AnimTurntable) = "anim.turntable", Full, "Turn the product (or one node) about its centre as a seamless loop over the animation's range; frames or seconds set the range to exactly that many frames, the turn spanning one frame more so no frame repeats.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1116,6 +1117,7 @@ impl Command {
             Command::StudioApplyPreset(a) => a.resolve(doc)?,
             Command::AnimAddRig(a) => a.resolve(doc)?,
             Command::AnimSetRig(a) => a.resolve(doc)?,
+            Command::AnimTurntable(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1578,6 +1580,7 @@ impl Command {
             Command::AnimAddRig(a) => a.apply(tx).map(Applied::at),
             Command::AnimSetRig(a) => a.apply(tx).map(Applied::at),
             Command::AnimRemoveRig(a) => a.apply(tx).map(Applied::at),
+            Command::AnimTurntable(a) => apply_plan(tx, &a.plan).map(Applied::at),
         }
     }
 }

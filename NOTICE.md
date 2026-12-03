@@ -63,6 +63,15 @@ FormShot 0.8.0 is unreleased. Licences marked "to confirm" below were not read f
 | FormCAD kernel worker `formcad-kernel` (release occt-8.0.1, built on OpenCascade by nodemode-ai) | as listed in its release record `occt-licence.json`, which is pinned by SHA-256 and checked before install | opens STEP and IGES files; downloaded into the user cache folder only when the person asks (`./formshot cad fetch` or Preferences > CAD Import), run as a separate process and never linked into FormShot |
 | Intel Open Image Denoise 2.5.1 (the upstream release archives of RenderKit/oidn, unchanged) with oneTBB | Apache-2.0 (OIDN and oneTBB); its third-party notices list PyTorch (BSD-3-Clause), pytorch-msssim (MIT), CUTLASS (BSD-3-Clause), Catch2 (BSL-1.0, tests only) and oneTBB's own BSD and MIT notices | the optional denoiser; downloaded into the user cache only when the person asks (the Final Render window or `./formshot oidn fetch`), every archive and unpacked file checked against SHA-256 pins carried in `backend/app/routers/denoise.py`; the three licence files (`LICENSE.txt`, `third-party-programs.txt`, `third-party-programs-oneTBB.txt`) are unpacked beside the libraries; loaded at run time, never linked or shipped |
 
+## ffmpeg
+
+FormShot encodes movies (MP4, WebM, MOV, GIF) from rendered frames by running ffmpeg as a separate program. ffmpeg is never linked into FormShot and is not shipped in its installer. The engine runs the program named by `FORMSHOT_FFMPEG`, else the Form family's build in the shared install folder (`formcut-binaries/ffmpeg-<release>` in the user data folder), else `ffmpeg` on the PATH; it never downloads anything.
+
+| Program | License | Notes |
+| --- | --- | --- |
+| FFmpeg 7.1.5, the Form family's build (release `ffmpeg-7.1.5-2` of nodemode-dev/formai-binaries), with libvpx 1.17.0 and libopus 1.6.1 built in, and libva and libdrm (Linux) beside it | FFmpeg: LGPL-2.1-or-later (configured with `--disable-gpl --disable-nonfree`, no libx264 or libx265); libvpx and libopus: BSD-3-Clause; libva, libdrm, nv-codec-headers and AMF: MIT | downloaded by the service only when the person asks (`POST /api/video/ffmpeg/fetch`), every file checked against the SHA-256 pins carried in `backend/app/ffmpeg_fetch.py` before anything is installed; the shared libraries sit beside the program and can be replaced, as the LGPL requires. The exact source (`ffmpeg-7.1.5.tar.xz`, libvpx and libopus) is published with that release, and `LGPL-2.1.txt` and `THIRD-PARTY-NOTICES.txt` are installed beside the program |
+| an ffmpeg the person installed | the licence it was built under (an ffmpeg built with `--enable-gpl` is GPL) | used when found; `video.ffmpeg` reports whether it is a GPL build. FormShot only runs it and never redistributes it |
+
 ## Data in the material library
 
 The presets in `assets/library/` are our own work under Apache-2.0. Their numbers come from these sources, cited in each preset's `source` field and in `assets/library/README.md`:

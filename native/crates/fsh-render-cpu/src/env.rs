@@ -198,6 +198,12 @@ impl EnvMap {
 
     /// Importance-samples a direction from `u`.
     pub(crate) fn sample(&self, u: Vec2) -> Option<EnvSample> {
+        let (wi, pdf) = self.sample_direction(u)?;
+        Some(EnvSample { wi, radiance: self.eval(wi), pdf })
+    }
+
+    /// Importance-samples a direction from `u` without looking up its radiance: (world direction, pdf).
+    pub(crate) fn sample_direction(&self, u: Vec2) -> Option<(Vec3, f32)> {
         if self.is_black() {
             return None;
         }
@@ -212,7 +218,6 @@ impl EnvMap {
             return None;
         }
         let pdf = f / self.total / (2.0 * PI * PI * st);
-        let wi = self.to_world(local).normalize();
-        Some(EnvSample { wi, radiance: self.eval(wi), pdf })
+        Some((self.to_world(local).normalize(), pdf))
     }
 }

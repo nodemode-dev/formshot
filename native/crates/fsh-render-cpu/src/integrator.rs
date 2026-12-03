@@ -167,9 +167,9 @@ impl Ctx<'_> {
 
     fn sample_light(&self, choice: LightChoice, p: Vec3, u: Vec2) -> Option<LightSample> {
         match choice {
-            LightChoice::Env => self.env.sample(u).map(|es| LightSample {
+            LightChoice::Env => self.sample_env(p, u).map(|es| LightSample {
                 wi: es.wi,
-                radiance: if self.env_extras() { self.env_radiance(p, es.wi) } else { es.radiance },
+                radiance: es.radiance,
                 pdf: es.pdf,
                 delta: false,
                 target: None,
@@ -222,11 +222,10 @@ impl Ctx<'_> {
         let up = Vec3::Y;
         let mut lit = 0.0f32;
         let mut total = 0.0f32;
-        if let Some(es) = self.env.sample(sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) {
+        if let Some(es) = self.sample_env(p, sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) {
             let cos = es.wi.y;
             if cos > 0.0 && es.pdf > 0.0 {
-                let radiance = if self.env_extras() { self.env_radiance(p, es.wi) } else { es.radiance };
-                let c = radiance.luminance() * cos / es.pdf;
+                let c = es.radiance.luminance() * cos / es.pdf;
                 if c.is_finite() && c > 0.0 {
                     total += c;
                     *rays += 1;

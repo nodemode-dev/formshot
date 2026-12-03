@@ -4,6 +4,7 @@ use fsh_materials::{Filter, TextureImage, Wrap};
 use fsh_scene::lighting::eval::pins_radiance;
 use fsh_scene::lighting::RenderPin;
 
+use crate::env::EnvSample;
 use crate::integrator::Ctx;
 
 /// Sub-samples per side used to measure a pin's mean weight over one table texel.
@@ -151,6 +152,16 @@ impl Ctx<'_> {
     /// True when misses need more than the plain environment lookup (pins or the dome).
     pub(crate) fn env_extras(&self) -> bool {
         self.lighting.dome.is_some() || !self.lighting.pins.is_empty()
+    }
+
+    /// An environment light sample seen from `p`: a direction from the table with its pdf, and the radiance through
+    /// the dome plus every pin when they are present (looked up once).
+    pub(crate) fn sample_env(&self, p: Vec3, u: Vec2) -> Option<EnvSample> {
+        if !self.env_extras() {
+            return self.env.sample(u);
+        }
+        let (wi, pdf) = self.env.sample_direction(u)?;
+        Some(EnvSample { wi, radiance: self.env_radiance(p, wi), pdf })
     }
 
     fn env_through_dome(&self, o: Vec3, d: Vec3) -> Rgb {

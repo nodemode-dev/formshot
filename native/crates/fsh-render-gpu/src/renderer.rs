@@ -6,9 +6,10 @@ use fsh_render_cpu::{
     scaled_size, AdaptiveSettings, EnvImage, IntegratorSettings, PassReport, PixelMean, PixelRect, Stats, Upscale,
     MIN_RESOLUTION_SCALE,
 };
-use fsh_scene::{ImageStyle, RenderCamera, RenderSnapshot};
+use fsh_render_cpu::{PassBuffer, PassLayout};
+use fsh_scene::{ImageStyle, PassKind, Passes, RenderCamera, RenderSnapshot, DEFAULT_AO_DISTANCE};
 
-use crate::accum::{Accumulator, GpuFramebuffer};
+use crate::accum::{accumulation_fits, Accumulator, GpuFramebuffer};
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
 use crate::host::HostScene;
@@ -146,6 +147,31 @@ pub struct GpuRenderer {
     budget: f64,
     region: Option<PixelRect>,
     rebase: bool,
+    passes: Passes,
+    ao_distance: f32,
+}
+
+/// Refusal code of a pass set whose accumulation records do not fit the device's buffer or binding limits.
+pub const PASS_MEMORY: &str = "pass_memory";
+
+fn ao_for(passes: Passes, distance: f32) -> f32 {
+    if passes.contains(PassKind::AmbientOcclusion) {
+        distance
+    } else {
+        0.0
+    }
+}
+
+fn pass_refusal(ctx: &GpuContext, width: u32, height: u32, passes: Passes) -> Option<Refusal> {
+    let (bytes, fits) = accumulation_fits(ctx, width, height, &PassLayout::new(passes));
+    (!fits).then(|| Refusal {
+        kind: RefusalKind::Limit,
+        code: PASS_MEMORY,
+        message: format!(
+            "{} passes on a {width} x {height} film need {bytes} bytes of accumulation, more than the device holds or binds",
+            passes.len()
+        ),
+    })
 }
 
 /// Kernels kept compiled per renderer, most recent first.
@@ -230,7 +256,11 @@ impl GpuRenderer {
         if !blocking.is_empty() {
             return Err(GpuError::Refused(blocking));
         }
-        let accum = Accumulator::new(&ctx, width, height)?;
+        let (passes, ao_distance) = (snapshot.render.passes, snapshot.render.ao_distance);
+        if let Some(r) = pass_refusal(&ctx, width, height, passes) {
+            return Err(GpuError::Refused(vec![r]));
+        }
+        let accum = Accumulator::with_passes(&ctx, width, height, PassLayout::new(passes), ao_for(passes, ao_distance))?;
         let adaptive = AdaptiveSettings::default();
         let features = Features::of(scene.host(), &snapshot);
         let layouts = [scene.layout(), accum.layout()];
@@ -264,6 +294,8 @@ impl GpuRenderer {
             budget: DEFAULT_TIME_BUDGET,
             region: None,
             rebase: false,
+            passes,
+            ao_distance,
         };
         r.settle_traversal(None);
         let variant = match r.opts.features {
@@ -549,10 +581,52 @@ impl GpuRenderer {
             self.width = w;
             self.height = h;
         }
+        let (passes, ao) = (self.scene.snapshot().render.passes, self.scene.snapshot().render.ao_distance);
+        if passes != self.passes || ao != self.ao_distance {
+            self.set_passes(passes, ao)?;
+        }
         self.refit_film()?;
         self.specialise()?;
         self.refresh_refusals();
         Ok(changes)
+    }
+
+    /// Asks for `passes` beside the beauty (empty for the beauty alone) with ambient occlusion rays of `ao_distance`
+    /// metres: reallocates the film with the pass records and resets. A set whose records would not fit the device is
+    /// refused with Limit code `pass_memory` (kept in `refusals()`), and the renderer keeps its current passes.
+    pub fn set_passes(&mut self, passes: Passes, ao_distance: f32) -> Result<()> {
+        let ao = if ao_distance.is_finite() && ao_distance > 0.0 { ao_distance } else { DEFAULT_AO_DISTANCE };
+        self.refusals.list.retain(|r| r.code != PASS_MEMORY);
+        let (fw, fh) = scaled_size(self.width, self.height, self.scale);
+        if let Some(r) = pass_refusal(&self.ctx, fw, fh, passes) {
+            self.refusals.list.push(r.clone());
+            return Err(GpuError::Refused(vec![r]));
+        }
+        self.accum = Accumulator::with_passes(&self.ctx, fw, fh, PassLayout::new(passes), ao_for(passes, ao))?;
+        self.passes = passes;
+        self.ao_distance = ao;
+        self.refresh_refusals();
+        self.reset();
+        Ok(())
+    }
+
+    /// Passes asked for.
+    pub fn passes(&self) -> Passes {
+        self.passes
+    }
+
+    /// Every asked pass at film size in `PassKind::ALL` order, read back from the device (blocks; native); the same
+    /// shapes as the CPU renderer's `pass_buffers`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pass_buffers(&mut self) -> Result<Vec<PassBuffer>> {
+        let snap = self.scene.snapshot().clone();
+        Ok(self.framebuffer()?.pass_buffers(&snap))
+    }
+
+    /// One asked pass at film size, `None` when it was not asked for (blocks; native).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pass_buffer(&mut self, kind: PassKind) -> Result<Option<PassBuffer>> {
+        Ok(self.pass_buffers()?.into_iter().find(|b| b.kind == kind))
     }
 
     /// Supplies the pixels of an image environment; rebuilds its tables and resets. An image whose tables would not fit
@@ -667,7 +741,8 @@ impl GpuRenderer {
         let (fw, fh) = scaled_size(self.width, self.height, self.scale);
         let changed = fw != self.accum.width() || fh != self.accum.height();
         if changed {
-            self.accum = Accumulator::new(&self.ctx, fw, fh)?;
+            let layout = PassLayout::new(self.passes);
+            self.accum = Accumulator::with_passes(&self.ctx, fw, fh, layout, ao_for(self.passes, self.ao_distance))?;
         }
         let cam = self.camera;
         let aspect = self.film_aspect();

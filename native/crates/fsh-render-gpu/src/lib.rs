@@ -24,7 +24,9 @@ mod traversal;
 #[cfg(feature = "validate")]
 pub mod validate;
 
-pub use accum::{film_layout_entries, rows_per_band, Accumulator, GpuFramebuffer, RETIRED_BIT};
+pub use accum::{
+    accumulation_fits, film_layout_entries, pass_records, rows_per_band, rows_per_band_records, Accumulator, GpuFramebuffer, RETIRED_BIT,
+};
 pub use bsdf_tables::BsdfTables;
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
 pub use emissive::{instance_inputs, EmissiveTable};
@@ -38,7 +40,9 @@ pub use pipeline::{cache_file, CacheStatus, Constants, Kernel};
 pub use refusals::{
     program_refusal, Refusal, RefusalKind, Refusals, SizeEstimate, GPU_OPCODES, GPU_PROCEDURALS, MAX_SIDE, OP_LABEL,
 };
-pub use renderer::{develop_means, Features, GpuRenderer, RendererOptions, ADAPTIVE_ENTRY, DEFAULT_TIME_BUDGET, KERNEL_ENTRY};
+pub use renderer::{
+    develop_means, Features, GpuRenderer, RendererOptions, ADAPTIVE_ENTRY, DEFAULT_TIME_BUDGET, KERNEL_ENTRY, PASS_MEMORY,
+};
 pub use scene::{scene_layout_entries, Changes, GpuScene, TEXTURE_MEMORY};
 pub use traversal::{AccelReport, GpuStats, Traversal, TraversalMode, TraversalReport, TRAVERSAL_ENV};
 

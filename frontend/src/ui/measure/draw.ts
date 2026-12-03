@@ -177,7 +177,7 @@ export function paintMeasurements(ctx: CanvasRenderingContext2D, overlay: Overla
     if (!it.visible || it.id === scene.highlight) continue;
     paintItem(ctx, pr, it, scene.accent, false);
   }
-  const lit = scene.items.find((it) => it.id === scene.highlight);
+  const lit = scene.items.find((it) => it.id === scene.highlight && it.visible);
   if (lit) paintItem(ctx, pr, lit, scene.accent, true);
   if (!scene.mode) return;
   const pend = scene.pending.map((p) => pr.point(p)).filter((p): p is Screen => p !== null);

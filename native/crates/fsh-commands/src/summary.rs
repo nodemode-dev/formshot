@@ -1,5 +1,6 @@
 use crate::util::{num, rgb_json, vec3_json};
-use fsh_core::NodeId;
+use fsh_core::{NodeId, TextureKey};
+use fsh_scene::lighting::{env_to_world, PinDirection};
 use fsh_scene::{BackgroundMode, Camera, Editor, EnvironmentSource, LightShape, NodeKind, ToneMap};
 use serde_json::{json, Map, Value};
 
@@ -138,6 +139,34 @@ fn environment(ed: &Editor) -> Value {
         EnvironmentSource::Uniform { colour } => e["uniform_colour"] = rgb_json(*colour),
         EnvironmentSource::Studio => {}
     }
+    let doc = ed.document();
+    let pins: Vec<Value> = env
+        .pins
+        .iter()
+        .map(|p| {
+            let mut v = serde_json::to_value(p).unwrap_or(Value::Null);
+            let d = match p.direction {
+                PinDirection::LatLong { .. } => env_to_world(p.unit_direction(), env.rotation),
+                PinDirection::World { .. } => p.unit_direction(),
+            };
+            v["world_direction"] = vec3_json(d);
+            v
+        })
+        .collect();
+    let picture = |v: Value, key: TextureKey| {
+        let mut v = v;
+        v["path"] = doc.textures().get(&key).map(|t| json!(t.path)).unwrap_or(Value::Null);
+        v
+    };
+    e["pins"] = Value::Array(pins);
+    e["dome"] = env.dome.map(|d| serde_json::to_value(d).unwrap_or(Value::Null)).unwrap_or(Value::Null);
+    e["backplate"] =
+        env.backplate.as_ref().map(|b| picture(serde_json::to_value(b).unwrap_or(Value::Null), b.texture)).unwrap_or(Value::Null);
+    e["background_image"] = env
+        .background_image
+        .as_ref()
+        .map(|b| picture(serde_json::to_value(b).unwrap_or(Value::Null), b.texture))
+        .unwrap_or(Value::Null);
     e
 }
 

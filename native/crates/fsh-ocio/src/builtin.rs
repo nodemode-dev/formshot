@@ -433,8 +433,10 @@ fn pieces(style: &str) -> Result<Vec<Piece>> {
             }
             let spec = aces::output_spec(name).ok_or_else(|| OcioError::Unsupported(format!("unknown built-in transform {s:?}")))?;
             let t = Arc::new(OutputTransform::new(spec));
+            let ti = t.clone();
             let f: PixelFn = Arc::new(move |p: [f32; 3]| t.eval(p.map(f64::from)).map(|v| v as f32));
-            vec![Piece::Func("aces_output", f, None)]
+            let i: PixelFn = Arc::new(move |p: [f32; 3]| ti.eval_inverse(p.map(f64::from)).map(|v| v as f32));
+            vec![Piece::Func("aces_output", f, Some(i))]
         }
         "APPLE_LOG_to_ACES2065-1" => {
             vec![per_channel("apple_log_decode", apple_decode, apple_encode), matrix(to_ap0(&cm::REC2020, &cm::BRADFORD))]

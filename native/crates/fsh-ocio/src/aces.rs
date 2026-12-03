@@ -291,6 +291,57 @@ fn roll_white(v: f64, new_white: f64, width: f64) -> f64 {
     }
 }
 
+fn roll_white_rev(v: f64, new_white: f64, width: f64) -> f64 {
+    let x0 = -1.0;
+    let x1 = x0 + width;
+    let y0 = -new_white;
+    let y1 = x1;
+    let m1 = x1 - x0;
+    let a = y0 - y1 + m1;
+    let b = 2.0 * (y1 - y0) - m1;
+    if -v < y0 {
+        -x0
+    } else if -v > y1 {
+        v
+    } else {
+        let c = y0 + v;
+        let d = (b * b - 4.0 * a * c).max(0.0).sqrt();
+        let t = (2.0 * c) / (-d - b);
+        -(t * (x1 - x0) + x0)
+    }
+}
+
+fn glow_inv(yc_out: f64, gain: f64, mid: f64) -> f64 {
+    if yc_out <= (1.0 + gain) * 2.0 / 3.0 * mid {
+        -gain / (1.0 + gain)
+    } else if yc_out >= 2.0 * mid {
+        0.0
+    } else {
+        gain * (mid / yc_out - 0.5) / (gain / 2.0 - 1.0)
+    }
+}
+
+/// The inverse of `rrt_sweeteners`: AP1 after the RRT saturation back to ACES2065-1.
+pub fn inv_rrt_sweeteners(m: &AcesMatrices, pre: [f64; 3]) -> [f64; 3] {
+    let inv_sat = cm::invert(&m.rrt_sat).unwrap_or(cm::IDENTITY);
+    let post = cm::apply(&inv_sat, pre).map(|v| v.clamp(0.0, HALF_MAX));
+    let mut aces = cm::apply(&m.ap1_to_ap0, post).map(|v| v.clamp(0.0, HALF_MAX));
+    if let Some(h) = hue(aces) {
+        let centred = if h > 180.0 { h - 360.0 } else { h };
+        let w = cubic_basis_shaper(centred, 135.0);
+        let min_chan = if centred < 0.0 { aces[1] } else { aces[2] };
+        let k = 1.0 - 0.82;
+        let a = w * k - 1.0;
+        let b = aces[0] - w * (0.03 + min_chan) * k;
+        let c = w * 0.03 * min_chan * k;
+        aces[0] = (-b - (b * b - 4.0 * a * c).max(0.0).sqrt()) / (2.0 * a);
+    }
+    let sat = saturation_of(aces);
+    let s = sigmoid_shaper((sat - 0.4) / 0.2);
+    let glow = 1.0 + glow_inv(yc(aces), 0.05 * s, 0.08);
+    aces.map(|v| v * glow)
+}
+
 /// How the ACES 1.x output transform ends: its tone scale, surround, white simulation and limiting gamut.
 #[derive(Clone, Debug)]
 pub struct OutputSpec {
@@ -372,6 +423,7 @@ impl ToneTable {
 pub struct OutputTransform {
     m: AcesMatrices,
     tone: ToneTable,
+    splines: (Spline, Option<Spline>),
     spec: OutputSpec,
     lin_range: (f64, f64),
     out_scale: f64,
@@ -383,14 +435,14 @@ impl OutputTransform {
     pub fn new(spec: OutputSpec) -> Self {
         let m = AcesMatrices::new();
         let rrt = rrt_spline();
-        let (tone, lin_range, out_scale) = match spec.hdr {
+        let (tone, splines, lin_range, out_scale) = match spec.hdr {
             Some((lo, mid, hi)) => {
                 let s = ssts(lo, mid, hi);
-                (ToneTable::new(|x| s.eval(x)), (lo, hi), hi / 100.0)
+                (ToneTable::new(|x| s.eval(x)), (s, None), (lo, hi), hi / 100.0)
             }
             None => {
                 let odt = odt48_spline(&rrt);
-                (ToneTable::new(|x| odt.eval(rrt.eval(x))), (0.02, 48.0), 1.0)
+                (ToneTable::new(|x| odt.eval(rrt.eval(x))), (odt, Some(rrt)), (0.02, 48.0), 1.0)
             }
         };
         let limit = spec.limit.map(|p| (cm::xyz_to_rgb(&p), cm::rgb_to_xyz(&p)));
@@ -401,7 +453,31 @@ impl OutputTransform {
         if spec.dci_display {
             final_m = cm::mul(&cm::adaptation(cm::WHITE_DCI, cm::WHITE_D65, &cm::BRADFORD), &final_m);
         }
-        Self { m, tone, spec, lin_range, out_scale, limit, final_m }
+        Self { m, tone, splines, spec, lin_range, out_scale, limit, final_m }
+    }
+
+    /// Undoes the transform as the ACES inverse output transforms do: limiting and clipping are not undone.
+    pub fn eval_inverse(&self, xyz_in: [f64; 3]) -> [f64; 3] {
+        let xyz = xyz_in.map(|v| v / self.out_scale);
+        let xyz = cm::apply(&cm::invert(&self.final_m).unwrap_or(cm::IDENTITY), xyz);
+        let mut lin = cm::apply(&self.m.xyz_to_ap1, xyz);
+        if self.spec.dim {
+            let inv_sat = cm::invert(&self.m.odt_sat).unwrap_or(cm::IDENTITY);
+            lin = dark_to_dim(&self.m, cm::apply(&inv_sat, lin), 1.0 / 0.9811);
+        }
+        if let Some((scale, roll)) = self.spec.white_sim {
+            lin = match roll {
+                Some(w) => lin.map(|v| roll_white_rev(v / scale, w, 0.5)),
+                None => lin.map(|v| v / scale),
+            };
+        }
+        let (lo, hi) = self.lin_range;
+        let post = lin.map(|v| v * (hi - lo) + lo);
+        let pre = match &self.splines {
+            (s, None) => post.map(|v| s.inverse(v)),
+            (odt, Some(rrt)) => post.map(|v| rrt.inverse(odt.inverse(v))),
+        };
+        inv_rrt_sweeteners(&self.m, pre)
     }
 
     fn limit(&self, xyz: [f64; 3]) -> [f64; 3] {

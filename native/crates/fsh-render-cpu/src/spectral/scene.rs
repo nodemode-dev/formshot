@@ -4,10 +4,14 @@ use fsh_core::sampler::DIM_WAVELENGTH;
 use fsh_core::{PixelSampler, Rgb};
 use fsh_materials::SurfaceInputs;
 
+use fsh_scene::RenderSnapshot;
+
+use super::media::MediumSpectra;
 use super::{reflectance, uplift_lookup, Blackbody, Emitter, Sigmoid, Wavelengths};
 use crate::geometry::Geometry;
 use crate::integrator::Ctx;
 use crate::lights::{LightChoice, Shape};
+use crate::media::Medium;
 
 /// The spectra of every colour of a shading point's inputs.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,13 +73,24 @@ impl LampSpectrum {
 }
 
 /// The spectral state of a renderer, built with its snapshot: the solved uplift of the colours of every instance
-/// without a material program (shared between instances of equal colours).
+/// without a material program (shared between instances of equal colours), and of every instance's media.
 pub(crate) struct SpectralScene {
     inputs: Vec<Option<InputSpectra>>,
+    media: Vec<Option<MediumSpectra>>,
 }
 
 impl SpectralScene {
-    pub(crate) fn build(geo: &Geometry) -> Self {
+    pub(crate) fn build(geo: &Geometry, snap: &RenderSnapshot) -> Self {
+        let media = geo
+            .instances
+            .iter()
+            .enumerate()
+            .map(|(i, inst)| {
+                let k = snap.instances.get(i).map_or(snap.default_material.index(), |s| s.material.index());
+                let m = snap.materials.get(k).or_else(|| snap.materials.get(snap.default_material.index()))?;
+                MediumSpectra::of(&m.params, &inst.medium)
+            })
+            .collect();
         let mut memo: HashMap<[u32; 18], InputSpectra> = HashMap::new();
         let inputs = geo
             .instances
@@ -93,7 +108,7 @@ impl SpectralScene {
                 Some(*memo.entry(key).or_insert_with(|| InputSpectra::of(i, true)))
             })
             .collect();
-        Self { inputs }
+        Self { inputs, media }
     }
 }
 
@@ -101,6 +116,16 @@ impl Ctx<'_> {
     /// The path's wavelengths in spectral mode, from `DIM_WAVELENGTH`.
     pub(crate) fn wavelengths(&self, sp: &PixelSampler) -> Option<Wavelengths> {
         self.spectral.map(|_| Wavelengths::sample(sp.get_1d(DIM_WAVELENGTH)))
+    }
+
+    /// `base`, the media of instance `instance`, with their coefficients at the path's wavelengths; unchanged in RGB
+    /// mode.
+    pub(crate) fn path_medium(&self, wl: Option<&Wavelengths>, instance: u32, base: &Medium) -> Medium {
+        let spectra = self.spectral.and_then(|s| s.media.get(instance as usize).copied().flatten());
+        match (wl, spectra) {
+            (Some(w), Some(m)) => m.at(w, base),
+            _ => *base,
+        }
     }
 
     /// Replaces the colours of a shading point's inputs by their values at the path's wavelengths.

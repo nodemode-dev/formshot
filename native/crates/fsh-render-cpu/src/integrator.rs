@@ -14,7 +14,7 @@ use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANS
 use crate::lights::{LightChoice, LightSet};
 use crate::media::{sample_segment, transmittance, walk, Closure, MediumStack, PathMedia, Segment, DEFAULT_WALK_STEPS};
 use crate::spec::{catcher_dim, MAX_PASS_THROUGH, ROULETTE_MAX_Q};
-use crate::spectral::SpectralScene;
+use crate::spectral::{SpectralScene, Wavelengths};
 
 #[derive(Clone, Copy, Debug)]
 struct LightSample {
@@ -456,7 +456,7 @@ impl Ctx<'_> {
                             }
                             let d = ray.direction.normalize();
                             let p = ray.origin + d * distance;
-                            let lit = self.medium_light(&sp, &media.stack, p, d, c.g, vertex, rays);
+                            let lit = self.medium_light(&sp, wl.as_ref(), &media.stack, p, d, c.g, vertex, rays);
                             if !lit.is_black() {
                                 let added = self.add(&mut l, t * lit, direct, rr_scale);
                                 if let Some(a) = aux.as_deref_mut() {
@@ -633,7 +633,7 @@ impl Ctx<'_> {
             let wo = -dir;
             let dist = h.t * ray.direction.length();
             if !media.exiting && inst.medium.nests() && media.stack.is_false_hit(h.instance_id, inst.medium.priority) {
-                media.stack.cross(h.instance_id, &inst.medium, dir.dot(surf.ng) < 0.0);
+                media.stack.cross(h.instance_id, &self.path_medium(wl.as_ref(), h.instance_id, &inst.medium), dir.dot(surf.ng) < 0.0);
                 media.skips += 1;
                 if media.skips > MAX_PASS_THROUGH {
                     break;
@@ -719,7 +719,7 @@ impl Ctx<'_> {
             } else if let Some(f) = fibre {
                 Closure::Surface(fsh_materials::Scatter::Fibre(f.bsdf(&inputs)))
             } else {
-                match inst.medium.subsurface.filter(|_| !inputs.thin_walled) {
+                match self.path_medium(wl.as_ref(), h.instance_id, &inst.medium).subsurface.filter(|_| !inputs.thin_walled) {
                     Some(sss) if media.draw(&sp) < sss.weight => Closure::subsurface(&inputs, &inst.optics, &frame, eta, wo, &sss),
                     _ => Closure::Surface(fsh_materials::Scatter::Surface(bsdf)),
                 }
@@ -827,7 +827,7 @@ impl Ctx<'_> {
             if let Some(c) = bsdf.subsurface_entry(&bs) {
                 media.stack.enter_walk(h.instance_id, c);
             } else if is_trans && inst.medium.tracked() {
-                media.stack.cross(h.instance_id, &inst.medium, wo.dot(surf.ng) > 0.0);
+                media.stack.cross(h.instance_id, &self.path_medium(wl.as_ref(), h.instance_id, &inst.medium), wo.dot(surf.ng) > 0.0);
             }
             let keep_mis = (media.scattered && is_trans && spec && inst.medium.null_boundary).then_some((prev_delta, prev_pdf));
             media.scattered = keep_mis.is_some();
@@ -906,9 +906,10 @@ impl Ctx<'_> {
     /// the light's radiance times the Henyey-Greenstein phase value and the transmittance to the light, MIS-weighted
     /// against phase sampling.
     #[allow(clippy::too_many_arguments)]
-    fn medium_light(&self, sp: &PixelSampler, stack: &MediumStack, p: Vec3, d: Vec3, g: f32, vertex: u32, rays: &mut u64) -> Rgb {
+    fn medium_light(&self, sp: &PixelSampler, wl: Option<&Wavelengths>, stack: &MediumStack, p: Vec3, d: Vec3, g: f32, vertex: u32, rays: &mut u64) -> Rgb {
         let Some((choice, psel)) = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT))) else { return Rgb::BLACK };
-        let Some(ls) = self.sample_light(choice, p, sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) else { return Rgb::BLACK };
+        let Some(mut ls) = self.sample_light(choice, p, sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) else { return Rgb::BLACK };
+        ls.radiance = self.spectral_light(wl, choice, ls.radiance);
         let pdf_l = ls.pdf * psel;
         if !(pdf_l > 0.0 && pdf_l.is_finite()) || ls.radiance.is_black() {
             return Rgb::BLACK;
@@ -922,7 +923,7 @@ impl Ctx<'_> {
             Some(q) => Ray::spawn_to(p, ls.wi, q),
             None => Ray::spawn(p, ls.wi, ls.wi),
         };
-        let tr = self.medium_shadow(stack, r, ls.lamp, ls.shadows, rays);
+        let tr = self.medium_shadow(wl, stack, r, ls.lamp, ls.shadows, rays);
         if tr.is_black() {
             return Rgb::BLACK;
         }
@@ -933,7 +934,7 @@ impl Ctx<'_> {
     /// Transmittance of a shadow ray leaving a medium: attenuated by every medium it crosses, passing index-matched
     /// boundaries (updating a copy of the stack) and the instances a shadow-linked lamp does not cast from; any other
     /// surface, a refracting one included, blocks it.
-    fn medium_shadow(&self, stack: &MediumStack, ray: Ray, lamp: Option<usize>, shadows: bool, rays: &mut u64) -> Rgb {
+    fn medium_shadow(&self, wl: Option<&Wavelengths>, stack: &MediumStack, ray: Ray, lamp: Option<usize>, shadows: bool, rays: &mut u64) -> Rgb {
         let mut stack = *stack;
         let mut r = ray;
         let mut tr = Rgb::WHITE;
@@ -948,7 +949,7 @@ impl Ctx<'_> {
             let Some(h) = h else { return tr };
             let m = self.geo.instances.get(h.instance_id as usize).map(|i| i.medium).unwrap_or_default();
             if m.null_boundary {
-                stack.cross(h.instance_id, &m, r.direction.dot(h.ng) < 0.0);
+                stack.cross(h.instance_id, &self.path_medium(wl, h.instance_id, &m), r.direction.dot(h.ng) < 0.0);
             } else if shadows && linked.is_none_or(|i| self.lights.casts(i, h.instance_id)) {
                 return Rgb::BLACK;
             }

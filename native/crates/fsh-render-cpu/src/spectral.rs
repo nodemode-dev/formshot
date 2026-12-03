@@ -2,6 +2,7 @@
 //! and blackbody spectra, and the film's conversion of three spectral samples back to ACEScg.
 
 mod cie;
+mod media;
 mod observer;
 mod scene;
 mod table;

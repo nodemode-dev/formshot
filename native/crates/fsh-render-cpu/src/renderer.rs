@@ -301,7 +301,7 @@ impl Renderer {
         })?;
         let settings = IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() };
         let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun, &[]);
-        let spectral = snapshot.render.transport.spectral.enabled.then(|| SpectralScene::build(&geometry));
+        let spectral = snapshot.render.transport.spectral.enabled.then(|| SpectralScene::build(&geometry, &snapshot));
         Ok(Self {
             spectral,
             camera: CameraModel::new(&snapshot.camera, width, height),
@@ -337,7 +337,7 @@ impl Renderer {
         self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun, &self.ies);
         self.env = env;
         self.sun = sun;
-        self.spectral = snapshot.render.transport.spectral.enabled.then(|| SpectralScene::build(&geometry));
+        self.spectral = snapshot.render.transport.spectral.enabled.then(|| SpectralScene::build(&geometry, &snapshot));
         self.geometry = geometry;
         self.style = snapshot.image;
         self.settings.max_bounces = snapshot.render.max_bounces;
@@ -570,6 +570,9 @@ impl Renderer {
             return Ok(false);
         }
         self.geometry.refresh_materials(&snapshot);
+        if self.spectral.is_some() {
+            self.spectral = Some(SpectralScene::build(&self.geometry, &snapshot));
+        }
         self.snapshot = snapshot;
         self.rebuild_lights();
         Ok(true)

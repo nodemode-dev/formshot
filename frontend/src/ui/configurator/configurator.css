@@ -20,4 +20,34 @@
 .fsh-cfg-chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .fsh-cfg-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fsh-cfg-chip.is-skeleton { width: 64px; border-color: transparent; background: var(--bg-hover); cursor: default; }
+.fsh-cfg-chip.is-problem { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.fsh-cfg-chip.is-sm { height: var(--ctl-sm); padding: 0 var(--space-2); font-size: var(--fs-11); }
+.fsh-cfg-chip[role="checkbox"][aria-checked="true"] { border-color: var(--accent-line); background: var(--accent-tint-strong); color: var(--text-primary); }
+
+.fsh-cfg-edit { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; }
+.fsh-cfg-edit[aria-pressed="true"] { border-color: var(--accent-line); color: var(--accent-ink); }
+.fsh-cfg-page:not(.is-editing) .fsh-cfg-edit-only { display: none; }
+.fsh-cfg-page.is-editing .fsh-cfg-view-only { display: none; }
+
+.fsh-cfg-problems { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.fsh-cfg-problems[hidden] { display: none; }
+.fsh-cfg-general { margin: var(--space-2) var(--space-3) 0; }
+.fsh-cfg-problem { display: flex; align-items: flex-start; gap: var(--space-1); color: var(--warn); font-size: var(--fs-11); line-height: 1.45; }
+.fsh-cfg-problem .fsh-icon { flex: none; margin-top: 2px; }
+.fsh-cfg-problem-text { min-width: 0; overflow-wrap: anywhere; }
+
+.fsh-cfg-rules { display: flex; flex-direction: column; gap: var(--space-2); }
+.fsh-cfg-rule-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.fsh-cfg-rule-list:empty { display: none; }
+.fsh-cfg-rule { display: flex; flex-direction: column; gap: 2px; }
+.fsh-cfg-rule-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--ctl-md); }
+.fsh-cfg-rule-text { flex: 1; min-width: 0; color: var(--text-primary); font-size: var(--fs-12); line-height: 1.45; }
+.fsh-cfg-rule-remove { flex: none; width: var(--ctl-md); height: var(--ctl-md); }
+.fsh-cfg-rule-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: var(--space-2); border: 1px dashed var(--line-2); border-radius: var(--radius-md); }
+.fsh-cfg-rule-word { color: var(--text-muted); font-size: var(--fs-12); }
+.fsh-cfg-rule-select { max-width: 132px; height: var(--ctl-md); font-size: var(--fs-12); }
+.fsh-cfg-rule-targets { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.fsh-cfg-rule-add { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; }
+.fsh-cfg-page .fsh-icon-btn:disabled, .fsh-cfg-page .fsh-btn:disabled { opacity: 0.5; cursor: default; }
+
 .fsh-cfg-opt.is-skeleton .fsh-cfg-opt-name { width: 96px; height: 10px; border-radius: var(--radius-sm); background: var(--bg-hover); }

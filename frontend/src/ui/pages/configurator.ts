@@ -1,8 +1,10 @@
 import '../configurator/configurator.css';
-import { el, setClass, setHidden, setText } from '../../shell/dom';
+import { el, escapeHtml, setClass, setHidden, setPressed, setText, setTitle } from '../../shell/dom';
+import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import { choiceOf, movedOptions, optionOf, type Moved } from '../configurator/model';
 import { mountOptions } from '../configurator/options';
+import { mountRules, problemList } from '../configurator/rules';
 import { CONFIG_CMD, ConfigStore } from '../configurator/store';
 import { engineNote, pageHead, section, type PageMount } from './page';
 
@@ -10,11 +12,31 @@ const BARRIER = 'history.barrier';
 
 export const mountConfiguratorPage: PageMount = (host, ws) => {
   const store = new ConfigStore(ws);
-  pageHead(host, 'Configurator');
+  host.classList.add('fsh-cfg-page');
+  const head = pageHead(host, 'Configurator');
+  const editBtn = el<HTMLButtonElement>(`<button type="button" class="fsh-btn is-sm fsh-cfg-edit" aria-pressed="false">${icon('sliders', 14)}<span>${escapeHtml(t('Edit'))}</span></button>`);
+  head.appendChild(editBtn);
   const offNote = engineNote(host, ws);
   const status = el('<p class="fsh-cfg-status" role="status" data-no-i18n></p>');
   const error = el('<p class="fsh-ws-note fsh-cfg-error" role="alert" hidden></p>');
-  host.append(status, error);
+  const general = el('<ul class="fsh-cfg-problems fsh-cfg-general" hidden></ul>');
+  host.append(status, error, general);
+
+  const send = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
+    const out = await ws.run(name, args);
+    if (out !== undefined && ws.canRun(BARRIER)) await ws.client.dispatch(BARRIER, {}).catch(() => undefined);
+    return out;
+  };
+
+  let editing = false;
+  const setEditing = (on: boolean): void => {
+    editing = on;
+    setClass(host, 'is-editing', on);
+    setPressed(editBtn, on);
+    setTitle(editBtn, on ? t('Stop editing the options and rules') : t('Edit the options, choices and rules'));
+  };
+  editBtn.addEventListener('click', () => setEditing(!editing));
+  setEditing(false);
 
   let moved: Moved[] = [];
   let said = '';
@@ -26,7 +48,9 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
     picked: (option, choice) => { void pick(option, choice); },
   });
 
-  const movedText = (list: readonly Moved[]): string => {
+  const rules = mountRules(section(host, 'Rules'), ws, store, send);
+
+  const movedText =(list: readonly Moved[]): string => {
     const s = store.state;
     return list.map((m) => t('{option} to {choice}', { option: optionOf(s, m.option)?.name ?? m.option, choice: (m.to && choiceOf(s, m.option, m.to)?.name) || '' })).join(', ');
   };
@@ -63,7 +87,12 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
     }
   };
 
-  const paint = (): void => { paintStatus(); options.update(); };
+  const paint = (): void => {
+    paintStatus();
+    options.update();
+    rules.update();
+    problemList(general, store.problems.filter((p) => p.option === null && p.rule === null));
+  };
 
   const visible = (): void => store.setVisible(!host.hidden && ws.ctx.shell.isOpen('inspector'));
   const watch = new MutationObserver(visible);
@@ -72,5 +101,5 @@ export const mountConfiguratorPage: PageMount = (host, ws) => {
   const offs = [store.onChange(paint), ws.client.onState(paint)];
   visible();
   paint();
-  return () => { watch.disconnect(); offLayout(); offNote(); options.dispose(); for (const off of offs) off(); store.dispose(); };
+  return () => { watch.disconnect(); offLayout(); offNote(); options.dispose(); rules.dispose(); for (const off of offs) off(); store.dispose(); };
 };

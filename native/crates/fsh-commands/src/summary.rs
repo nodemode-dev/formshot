@@ -21,6 +21,7 @@ pub fn tone_map_name(t: ToneMap) -> &'static str {
         ToneMap::Aces => "aces",
         ToneMap::Srgb => "standard",
         ToneMap::Raw => "raw",
+        ToneMap::Ocio(_) => "ocio",
     }
 }
 

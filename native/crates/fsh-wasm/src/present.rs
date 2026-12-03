@@ -15,7 +15,7 @@ struct DisplayUniform {
 
 fn tone_index(t: ToneMap) -> u32 {
     match t {
-        ToneMap::Neutral => 0,
+        ToneMap::Neutral | ToneMap::Ocio(_) => 0,
         ToneMap::Agx => 1,
         ToneMap::Aces => 2,
         ToneMap::Srgb => 3,

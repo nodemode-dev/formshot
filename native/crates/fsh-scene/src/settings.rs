@@ -302,43 +302,278 @@ impl Ground {
     }
 }
 
-/// Tone mapping curve.
+/// Display transform: how graded scene-linear light becomes display values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToneMap {
-    /// Neutral filmic curve that keeps hues.
+    /// Khronos PBR Neutral.
     #[default]
     Neutral,
-    /// AgX-style curve.
+    /// AgX base: Rec.2020 inset, log2 encoding of -10 to +6.5 stops about mid grey, the tunable sigmoid, outset.
     Agx,
-    /// ACES-style filmic curve.
+    /// ACES 1.3 output transform: the RRT and the sRGB 100 nit dim-surround ODT.
     Aces,
     /// Plain sRGB clamp.
     Srgb,
     /// Linear output, no curve.
     Raw,
+    /// An OpenColorIO display and view, from the config's ACEScg space.
+    Ocio(OcioView),
 }
 
-/// How the linear image is developed for display.
+/// Fields of an OpenColorIO display transform choice. Empty display or view mean the config's defaults.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OcioSpec {
+    /// Path of the config.ocio file.
+    pub config: String,
+    /// Display name.
+    pub display: String,
+    /// View name.
+    pub view: String,
+    /// Looks applied in order.
+    pub looks: Vec<String>,
+}
+
+/// An interned `OcioSpec`, so `ToneMap` and `ImageStyle` stay `Copy`; equal specs share one id for the process.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OcioView(u32);
+
+static OCIO_SPECS: std::sync::Mutex<Vec<std::sync::Arc<OcioSpec>>> = std::sync::Mutex::new(Vec::new());
+
+impl OcioView {
+    /// Interns a spec.
+    pub fn new(spec: OcioSpec) -> Self {
+        let mut t = OCIO_SPECS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = t.iter().position(|s| **s == spec) {
+            return Self(i as u32);
+        }
+        t.push(std::sync::Arc::new(spec));
+        Self(t.len() as u32 - 1)
+    }
+
+    /// The spec behind this id.
+    pub fn spec(&self) -> std::sync::Arc<OcioSpec> {
+        let t = OCIO_SPECS.lock().unwrap_or_else(|e| e.into_inner());
+        t.get(self.0 as usize).cloned().unwrap_or_default()
+    }
+
+    /// Process-wide id, stable while the process runs (for caches).
+    pub fn id(&self) -> u32 {
+        self.0
+    }
+}
+
+impl std::fmt::Debug for OcioView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.spec().fmt(f)
+    }
+}
+
+impl Serialize for OcioView {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        self.spec().serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for OcioView {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        OcioSpec::deserialize(d).map(OcioView::new)
+    }
+}
+
+impl ToneMap {
+    /// Stable name: neutral, agx, aces, srgb, raw or ocio.
+    pub fn name(&self) -> &'static str {
+        match self {
+            ToneMap::Neutral => "neutral",
+            ToneMap::Agx => "agx",
+            ToneMap::Aces => "aces",
+            ToneMap::Srgb => "srgb",
+            ToneMap::Raw => "raw",
+            ToneMap::Ocio(_) => "ocio",
+        }
+    }
+}
+
+/// How the linear image is developed for display: grade, spatial effects, display transform. Fields at their
+/// defaults change nothing and are left out of the JSON.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ImageStyle {
     /// Exposure in stops, -20..20.
     pub exposure: f32,
-    /// Tone map.
+    /// Display transform.
     pub tone_map: ToneMap,
+    /// White balance: colour temperature in kelvin of the white that becomes neutral, 1667..25000. Default 6000 (the ACES white).
+    #[serde(skip_serializing_if = "is_6000")]
+    pub temperature: f32,
+    /// White balance tint, -100..100; positive takes a greener white as neutral (the picture turns magenta).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tint: f32,
+    /// Highlights, -1..1: up to 1.25 stops on tones 2.5 to 3 stops over mid grey, fading to mid grey and to 7 over.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub highlights: f32,
+    /// Shadows, -1..1: up to 1.25 stops on tones 2.5 to 4 stops under mid grey, fading to mid grey and to 8 under.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub shadows: f32,
+    /// Whites, -1..1: up to 1.25 stops on tones from 3 stops over mid grey, full from 7 over.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub whites: f32,
+    /// Blacks, -1..1: up to 1.25 stops on tones under 4 stops below mid grey, full from 8 under.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub blacks: f32,
+    /// Saturation about ACEScg luminance, 0..4. Default 1.
+    #[serde(skip_serializing_if = "is_one")]
+    pub saturation: f32,
+    /// Contrast: power about mid grey 0.18, 0.25..4. Default 1.
+    #[serde(skip_serializing_if = "is_one")]
+    pub contrast: f32,
+    /// Bloom: share of the light above the threshold spread by the glow, 0..1. Default 0 (off).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub bloom: f32,
+    /// Bloom threshold in stops above mid grey, -4..16. Default 3.
+    #[serde(skip_serializing_if = "is_3")]
+    pub bloom_threshold: f32,
+    /// Bloom soft knee as a fraction of the threshold, 0..1. Default 0.5.
+    #[serde(skip_serializing_if = "is_half")]
+    pub bloom_knee: f32,
+    /// Bloom Gaussian standard deviation as a fraction of the image's short side, 0.001..0.25. Default 0.03.
+    #[serde(skip_serializing_if = "is_bloom_size")]
+    pub bloom_size: f32,
+    /// Sharpening amount (unsharp mask on log luminance), 0..4. Default 0 (off).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub sharpen: f32,
+    /// Sharpening Gaussian standard deviation in output pixels, 0.3..10. Default 1.
+    #[serde(skip_serializing_if = "is_one")]
+    pub sharpen_radius: f32,
+    /// Lateral chromatic aberration: red scales outward and blue inward by this fraction, -0.05..0.05. Default 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub chromatic_aberration: f32,
+    /// Vignette: light lost in the corners, 0..0.95. Default 0 (off).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub vignette: f32,
+    /// Vignette roundness, 0 (follows the frame's aspect) ..1 (circular). Default 1.
+    #[serde(skip_serializing_if = "is_one")]
+    pub vignette_roundness: f32,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
+
+fn is_half(v: &f32) -> bool {
+    *v == 0.5
+}
+
+fn is_3(v: &f32) -> bool {
+    *v == 3.0
+}
+
+fn is_6000(v: &f32) -> bool {
+    *v == 6000.0
+}
+
+fn is_bloom_size(v: &f32) -> bool {
+    *v == 0.03
 }
 
 impl Default for ImageStyle {
     fn default() -> Self {
-        Self { exposure: 0.0, tone_map: ToneMap::Neutral }
+        Self {
+            exposure: 0.0,
+            tone_map: ToneMap::Neutral,
+            temperature: 6000.0,
+            tint: 0.0,
+            highlights: 0.0,
+            shadows: 0.0,
+            whites: 0.0,
+            blacks: 0.0,
+            saturation: 1.0,
+            contrast: 1.0,
+            bloom: 0.0,
+            bloom_threshold: 3.0,
+            bloom_knee: 0.5,
+            bloom_size: 0.03,
+            sharpen: 0.0,
+            sharpen_radius: 1.0,
+            chromatic_aberration: 0.0,
+            vignette: 0.0,
+            vignette_roundness: 1.0,
+        }
     }
 }
 
 impl ImageStyle {
+    /// Every field name, in order.
+    pub const FIELDS: &'static [&'static str] = &[
+        "exposure",
+        "tone_map",
+        "temperature",
+        "tint",
+        "highlights",
+        "shadows",
+        "whites",
+        "blacks",
+        "saturation",
+        "contrast",
+        "bloom",
+        "bloom_threshold",
+        "bloom_knee",
+        "bloom_size",
+        "sharpen",
+        "sharpen_radius",
+        "chromatic_aberration",
+        "vignette",
+        "vignette_roundness",
+    ];
+
     /// Checks every value.
     pub fn validate(&self) -> Result<()> {
-        range("image.exposure", self.exposure, -20.0, 20.0)
+        range("image.exposure", self.exposure, -20.0, 20.0)?;
+        range("image.temperature", self.temperature, 1667.0, 25000.0)?;
+        range("image.tint", self.tint, -100.0, 100.0)?;
+        for (f, v) in [("image.highlights", self.highlights), ("image.shadows", self.shadows), ("image.whites", self.whites), ("image.blacks", self.blacks)] {
+            range(f, v, -1.0, 1.0)?;
+        }
+        range("image.saturation", self.saturation, 0.0, 4.0)?;
+        range("image.contrast", self.contrast, 0.25, 4.0)?;
+        range("image.bloom", self.bloom, 0.0, 1.0)?;
+        range("image.bloom_threshold", self.bloom_threshold, -4.0, 16.0)?;
+        range("image.bloom_knee", self.bloom_knee, 0.0, 1.0)?;
+        range("image.bloom_size", self.bloom_size, 0.001, 0.25)?;
+        range("image.sharpen", self.sharpen, 0.0, 4.0)?;
+        range("image.sharpen_radius", self.sharpen_radius, 0.3, 10.0)?;
+        range("image.chromatic_aberration", self.chromatic_aberration, -0.05, 0.05)?;
+        range("image.vignette", self.vignette, 0.0, 0.95)?;
+        range("image.vignette_roundness", self.vignette_roundness, 0.0, 1.0)?;
+        if let ToneMap::Ocio(v) = self.tone_map {
+            if v.spec().config.trim().is_empty() {
+                return Err(SceneError::value("image.tone_map.ocio.config", "must name a config file"));
+            }
+        }
+        Ok(())
+    }
+
+    /// True when the grade (white balance, tones, saturation, contrast; not exposure) changes nothing.
+    pub fn grade_is_identity(&self) -> bool {
+        self.temperature == 6000.0
+            && self.tint == 0.0
+            && self.highlights == 0.0
+            && self.shadows == 0.0
+            && self.whites == 0.0
+            && self.blacks == 0.0
+            && self.saturation == 1.0
+            && self.contrast == 1.0
+    }
+
+    /// True when every spatial effect is off.
+    pub fn effects_off(&self) -> bool {
+        self.bloom == 0.0 && self.sharpen == 0.0 && self.chromatic_aberration == 0.0 && self.vignette == 0.0
     }
 }
 

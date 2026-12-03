@@ -18,7 +18,7 @@ pub mod spec;
 pub use camera::PixelFilter;
 pub use clock::{default_clock, Clock};
 pub use denoise::{denoise, denoise_with};
-pub use develop::{aces_fitted, agx, develop, display, pbr_neutral, upscale, Image, Upscale};
+pub use develop::*;
 pub use emissive::EmissiveTriangle;
 pub use env::EnvImage;
 pub use error::{RenderError, Result};

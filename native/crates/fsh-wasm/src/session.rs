@@ -279,13 +279,23 @@ impl Session {
     /// transforms may read: give the ones that exist with `ocio_file`. The viewport and the develop step use it at once.
     pub fn ocio_config(&mut self, path: &str, text: &str) -> Result<String, JsError> {
         crate::ocio_window::install();
-        crate::ocio_window::put_config(path, text).map(|v| v.to_string()).map_err(err)
+        let mut v = crate::ocio_window::put_config(path, text).map_err(err)?;
+        v["ready"] = serde_json::json!(self.ocio_prepare());
+        Ok(v.to_string())
     }
 
     /// Gives the config at `path` the bytes of a file it reads, named by one of its listed `files` or relative to the
-    /// config's folder.
-    pub fn ocio_file(&mut self, path: &str, file: &str, bytes: &[u8]) -> Result<(), JsError> {
-        crate::ocio_window::put_file(path, file, bytes).map_err(err)
+    /// config's folder. Returns whether the document's OpenColorIO view can now be shown.
+    pub fn ocio_file(&mut self, path: &str, file: &str, bytes: &[u8]) -> Result<bool, JsError> {
+        crate::ocio_window::put_file(path, file, bytes).map_err(err)?;
+        Ok(self.ocio_prepare())
+    }
+
+    /// Bakes the GPU table of the document's OpenColorIO view now rather than in the next frame; true when the view
+    /// has a processor (false also when the document shows no OpenColorIO view).
+    pub fn ocio_prepare(&self) -> bool {
+        let tone = self.engine.document().image_style().tone_map;
+        matches!(tone, fsh_scene::ToneMap::Ocio(_)) && crate::ocio_window::baked(tone).is_some()
     }
 
     /// Forgets the config at `path`; true when it was held.

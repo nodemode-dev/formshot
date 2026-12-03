@@ -2,9 +2,11 @@
 
 use super::ExtCommand;
 use crate::engine::{Engine, State};
-use crate::error::Result;
+use crate::error::{EngineError, Result};
 use fsh_core::{MaterialKey, NodeId};
-use fsh_scene::variants::{covered_parts, model_set_matches, part_skip, variant_matches, Variant, VariantSet};
+use fsh_scene::variants::{
+    covered_parts, model_set_matches, part_skip, variant_diff, variant_matches, Variant, VariantSet,
+};
 use fsh_scene::{ChangeLevel, Document, Material};
 use serde_json::{json, Value};
 
@@ -26,12 +28,66 @@ pub(super) static COMMANDS: &[ExtCommand] = &[ExtCommand {
     mutates: false,
     read_only: true,
     schema: no_args,
+}, ExtCommand {
+    name: "variant.diff",
+    description: "What choosing a variant would change, without changing anything: the parts whose material would change (from and to), the parts already wearing theirs, and the entries variant.select would skip with the reason (missing_part, not_a_part, locked, missing_material).",
+    level: ChangeLevel::None,
+    mutates: false,
+    read_only: true,
+    schema: diff_args,
 }];
 
-pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, _args: &Value) -> Option<Result<Value>> {
+fn diff_args() -> Value {
+    json!({"type": "object", "properties": {
+        "set": {"type": ["string", "integer"], "description": "Variant set id"},
+        "variant": {"type": ["string", "integer"], "description": "Variant id"}
+    }, "required": ["set", "variant"], "additionalProperties": false})
+}
+
+fn text_arg(args: &Value, k: &str) -> Result<String> {
+    match args.get(k) {
+        Some(Value::String(s)) => Ok(s.clone()),
+        Some(Value::Number(n)) => Ok(n.to_string()),
+        _ => Err(EngineError::args(format!("variant.diff needs {k}"))),
+    }
+}
+
+fn variant_diff_json(doc: &Document, args: &Value) -> Result<Value> {
+    let set = text_arg(args, "set")?;
+    let variant = text_arg(args, "variant")?;
+    let d = variant_diff(doc, &set, &variant)?;
+    let side = |k: Option<MaterialKey>| material_json(doc, k);
+    let changes: Vec<Value> = d
+        .changes
+        .iter()
+        .map(|c| json!({"part": id_str(c.part.raw()), "name": node_name(doc, c.part), "from": side(c.from), "to": side(c.to)}))
+        .collect();
+    let skipped: Vec<Value> = d
+        .skipped
+        .iter()
+        .map(|(pm, why)| {
+            let mut e = material_json(doc, pm.material);
+            e["part"] = id_str(pm.part.raw());
+            e["name"] = node_name(doc, pm.part);
+            e["reason"] = Value::from(*why);
+            e
+        })
+        .collect();
+    Ok(json!({
+        "set": set,
+        "variant": variant,
+        "change": if changes.is_empty() { "none" } else { "region" },
+        "changes": changes,
+        "unchanged": d.unchanged.iter().map(|p| id_str(p.raw())).collect::<Vec<_>>(),
+        "skipped": skipped,
+    }))
+}
+
+pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     Some(match name {
         "variant.list" => Ok(variant_list(st.editor.document())),
         "model_set.list" => Ok(model_set_list(st.editor.document())),
+        "variant.diff" => variant_diff_json(st.editor.document(), args),
         _ => return None,
     })
 }

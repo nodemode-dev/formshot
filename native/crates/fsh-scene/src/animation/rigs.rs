@@ -1,12 +1,15 @@
 //! Rigs: motion made from a few settings instead of keys (turntables, camera paths).
 
+mod orbit;
 mod scene;
 mod timing;
 mod turntable;
 
+pub use orbit::Orbit;
 pub use timing::{progress, Direction};
 pub use turntable::Turntable;
 
+use fsh_core::Vec3;
 use serde::{Deserialize, Serialize};
 
 use crate::document::{Document, DocumentData};
@@ -18,6 +21,8 @@ use crate::error::Result;
 pub enum Rig {
     /// A node, or the whole product, turning about the up axis through its centre.
     Turntable(Turntable),
+    /// A camera circling the product.
+    Orbit(Orbit),
 }
 
 impl Rig {
@@ -25,6 +30,7 @@ impl Rig {
     pub fn id(&self) -> &str {
         match self {
             Rig::Turntable(r) => &r.id,
+            Rig::Orbit(r) => &r.id,
         }
     }
 
@@ -32,6 +38,7 @@ impl Rig {
     pub fn kind(&self) -> &'static str {
         match self {
             Rig::Turntable(_) => "turntable",
+            Rig::Orbit(_) => "orbit",
         }
     }
 
@@ -39,12 +46,14 @@ impl Rig {
     pub fn validate(&self, doc: &Document) -> Result<()> {
         match self {
             Rig::Turntable(r) => r.validate(doc),
+            Rig::Orbit(r) => r.validate(doc),
         }
     }
 }
 
 enum Prepared {
     Turn(Vec<turntable::Target>),
+    Centre(Option<Vec3>),
 }
 
 /// Applies every rig at `time` seconds to the document data, after the keyed tracks. Centres are read from the data
@@ -55,15 +64,22 @@ pub fn apply(rigs: &[Rig], d: &mut DocumentData, time: f32) {
         return;
     }
     let prepared: Vec<Prepared> = scene::view(d, |doc| {
+        let product = rigs.iter().any(|r| !matches!(r, Rig::Turntable(_))).then(|| scene::product_centre(doc)).flatten();
         rigs.iter()
             .map(|r| match r {
                 Rig::Turntable(t) => Prepared::Turn(t.prepare(doc)),
+                Rig::Orbit(_) => Prepared::Centre(product),
             })
             .collect()
     });
     for (r, p) in rigs.iter().zip(&prepared) {
-        match (r, p) {
-            (Rig::Turntable(t), Prepared::Turn(targets)) => t.apply(targets, d, time),
+        if let (Rig::Turntable(t), Prepared::Turn(targets)) = (r, p) {
+            t.apply(targets, d, time);
+        }
+    }
+    for (r, p) in rigs.iter().zip(&prepared) {
+        if let (Rig::Orbit(o), Prepared::Centre(c)) = (r, p) {
+            o.apply(*c, d, time);
         }
     }
 }

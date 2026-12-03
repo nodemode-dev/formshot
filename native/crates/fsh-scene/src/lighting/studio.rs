@@ -494,7 +494,7 @@ impl StudioApply {
         }
         for r in &plan.roots {
             let n = tx.node_mut(*r)?;
-            n.transform.translation = n.transform.translation + plan.shift;
+            n.transform.translation += plan.shift;
             n.transform.validate()?;
         }
         if !self.keep_lights {

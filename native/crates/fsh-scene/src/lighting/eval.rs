@@ -51,7 +51,7 @@ pub fn pins_radiance(pins: &[RenderPin], w: Vec3, camera: bool) -> Rgb {
         if camera && !p.camera {
             continue;
         }
-        sum = sum + p.eval(w);
+        sum += p.eval(w);
     }
     sum
 }

@@ -302,12 +302,12 @@ pub fn parse(bytes: &[u8]) -> Result<IesFile, IesError> {
     if nv * nh > MAX_VALUES {
         return err(format!("{nv} by {nh} candela values is more than {MAX_VALUES}"));
     }
-    let photometric_type = match nums.next("the photometric type")? {
-        t if t == 1.0 => PhotometricType::C,
-        t if t == 2.0 => PhotometricType::B,
-        t if t == 3.0 => PhotometricType::A,
-        t => return err(format!("photometric type {t} is not 1 (C), 2 (B) or 3 (A)")),
-    };
+    let t = nums.next("the photometric type")?;
+    let photometric_type = [(1.0, PhotometricType::C), (2.0, PhotometricType::B), (3.0, PhotometricType::A)]
+        .into_iter()
+        .find(|(v, _)| *v == t)
+        .map(|(_, p)| p)
+        .ok_or_else(|| IesError(format!("photometric type {t} is not 1 (C), 2 (B) or 3 (A)")))?;
     let units = nums.next("the units type")?;
     let units = if units == 1.0 || units == 2.0 {
         units as u32

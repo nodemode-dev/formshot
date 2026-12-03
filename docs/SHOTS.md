@@ -60,6 +60,21 @@ Lights and nodes that no longer exist are skipped, never an error: `shot.list` r
 
 With shots "Hero front" and "Detail top" in a project named Bottle this writes `Bottle_Hero front_beauty.png` and `Bottle_Detail top_beauty.png`.
 
+## Stored form
+
+The document's scene member holds `"shots": {"list": [...]}`, one object per shot in list order, and leaves `shots` out entirely when the list is empty. Each shot has `id`, `name`, `include` (all seven flags), `camera`, `image_style`, `environment`, `ground` and `render` in the same layout as the document's own blocks, `lights` (node id as a decimal string to `{visible, power, unit, colour}`), `visibility` (node id to a boolean) and `variants` (`{variants: {set id: variant id}, model_set}`, left out when nothing is chosen). Reading a project checks every shot as the document checks its own values and refuses two shots with one id.
+
+```json
+{"id": "shot3", "name": "Camera and lights",
+ "include": {"camera": true, "environment": false, "image": false, "lights": true, "render": false, "variants": false, "visibility": false},
+ "camera": {"name": "Camera", "position": [0.0, 1.6, 0.3], "target": [0.0, 0.2, 0.0], "focal_length_mm": 85.0, "...": "..."},
+ "lights": {"13": {"visible": true, "power": 3000.0, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 3200.0}}},
+ "visibility": {"4": true, "5": true, "7": false, "9": true, "11": true, "13": true},
+ "image_style": {"...": "..."}, "environment": {"...": "..."}, "ground": {"...": "..."}, "render": {"...": "..."}}
+```
+
+Commands in the history and the crash journal hold their resolved form: `shot.add` and `shot.update` carry the whole captured shot under `shot`, `shot.set` the full name and flags, `shot.duplicate` the new id and name, and `shot.apply` the nodes it skipped under `skipped`.
+
 ## See also
 
 Material variants and model sets, and the configurator that combines variants, model sets and shots into options, are described in their own sections as they arrive.

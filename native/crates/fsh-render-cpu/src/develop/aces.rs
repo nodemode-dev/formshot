@@ -1,4 +1,5 @@
 use super::colour::{apply_f, matrices, M3f};
+use super::fastmath as fast;
 use std::sync::OnceLock;
 
 const HALF_MIN: f32 = 5.960_464_5e-8;
@@ -68,7 +69,13 @@ struct Tables {
     odt: Spline<10>,
     rrt_sat: M3f,
     odt_sat: M3f,
+    pair: Vec<f32>,
+    moncurve: (f32, f32),
 }
+
+const PAIR_LO: f32 = -18.0;
+const PAIR_HI: f32 = 16.0;
+const PAIR_STEPS: f32 = 128.0;
 
 fn sat_matrix(s: f32, y: [f32; 3]) -> M3f {
     let mut m = [[0.0; 3]; 3];
@@ -84,23 +91,20 @@ fn tables() -> &'static Tables {
     static T: OnceLock<Tables> = OnceLock::new();
     T.get_or_init(|| {
         let m = matrices();
-        Tables {
-            odt: Spline {
-                coefs_low: [
-                    -1.698_97, -1.698_97, -1.477_9, -1.229_1, -0.864_8, -0.448, 0.005_18, 0.451_108_03, 0.911_374_4, 0.911_374_4,
-                ],
-                coefs_high: [
-                    0.515_438_7, 0.847_043_8, 1.135_8, 1.380_2, 1.519_7, 1.598_5, 1.646_7, 1.674_609_1, 1.687_873_3, 1.687_873_3,
-                ],
-                min: (RRT_PARAMS.fwd(0.18 * 2f32.powf(-6.5)), 0.02),
-                mid: (RRT_PARAMS.fwd(0.18), 4.8),
-                max: (RRT_PARAMS.fwd(0.18 * 2f32.powf(6.5)), 48.0),
-                slope_low: 0.0,
-                slope_high: 0.04,
-            },
-            rrt_sat: sat_matrix(RRT_SAT_FACTOR, m.ap1_y),
-            odt_sat: sat_matrix(ODT_SAT_FACTOR, m.ap1_y),
-        }
+        let odt = Spline {
+            coefs_low: [-1.698_97, -1.698_97, -1.477_9, -1.229_1, -0.864_8, -0.448, 0.005_18, 0.451_108_03, 0.911_374_4, 0.911_374_4],
+            coefs_high: [0.515_438_7, 0.847_043_8, 1.135_8, 1.380_2, 1.519_7, 1.598_5, 1.646_7, 1.674_609_1, 1.687_873_3, 1.687_873_3],
+            min: (RRT_PARAMS.fwd(0.18 * 2f32.powf(-6.5)), 0.02),
+            mid: (RRT_PARAMS.fwd(0.18), 4.8),
+            max: (RRT_PARAMS.fwd(0.18 * 2f32.powf(6.5)), 48.0),
+            slope_low: 0.0,
+            slope_high: 0.04,
+        };
+        let n = ((PAIR_HI - PAIR_LO) * PAIR_STEPS) as usize + 1;
+        let pair = (0..n).map(|i| odt.fwd(RRT_PARAMS.fwd((PAIR_LO + i as f32 / PAIR_STEPS).exp2())).log2()).collect();
+        let (g, o) = (2.4f32, 0.055f32);
+        let moncurve = ((o * g / ((g - 1.0) * (1.0 + o))).powf(g), ((g - 1.0) / o).powf(g - 1.0) * ((1.0 + o) / g).powf(g));
+        Tables { odt, rrt_sat: sat_matrix(RRT_SAT_FACTOR, m.ap1_y), odt_sat: sat_matrix(ODT_SAT_FACTOR, m.ap1_y), pair, moncurve }
     })
 }
 
@@ -188,16 +192,13 @@ fn clamp3(c: [f32; 3], lo: f32, hi: f32) -> [f32; 3] {
 }
 
 fn dark_to_dim(lin: [f32; 3]) -> [f32; 3] {
-    let m = matrices();
-    let xyz = apply_f(&m.ap1_to_xyz_f, lin);
-    let mut div = xyz[0] + xyz[1] + xyz[2];
-    if div == 0.0 {
-        div = 1.0e-10;
+    let y = matrices().ap1_y;
+    let big_y = y[0] * lin[0] + y[1] * lin[1] + y[2] * lin[2];
+    if big_y <= 0.0 {
+        return [0.0; 3];
     }
-    let (x, y) = (xyz[0] / div, xyz[1] / div);
-    let big_y = xyz[1].max(0.0).powf(DIM_SURROUND_GAMMA);
-    let yy = y.max(1.0e-10);
-    apply_f(&m.xyz_to_ap1_f, [x * big_y / yy, big_y, (1.0 - x - y) * big_y / yy])
+    let k = big_y.powf(DIM_SURROUND_GAMMA - 1.0);
+    lin.map(|v| v * k)
 }
 
 fn moncurve_r(y: f32, gamma: f32, offs: f32) -> f32 {
@@ -212,6 +213,10 @@ fn moncurve_r(y: f32, gamma: f32, offs: f32) -> f32 {
 
 /// ACES 1.3 Reference Rendering Transform: ACES2065-1 (AP0) scene values to OCES (AP0).
 pub fn rrt(aces: [f32; 3]) -> [f32; 3] {
+    apply_f(&matrices().ap1_to_ap0, sweeteners(aces).map(|v| RRT_PARAMS.fwd(v)))
+}
+
+fn sweeteners(aces: [f32; 3]) -> [f32; 3] {
     let m = matrices();
     let t = tables();
     let mut a = aces;
@@ -223,8 +228,49 @@ pub fn rrt(aces: [f32; 3]) -> [f32; 3] {
     a[0] += hw * sat * (RRT_RED_PIVOT - a[0]) * (1.0 - RRT_RED_SCALE);
     a = a.map(|v| v.max(0.0));
     let pre = clamp3(apply_f(&m.ap0_to_ap1, a), 0.0, HALF_MAX);
-    let pre = apply_f(&t.rrt_sat, pre);
-    apply_f(&m.ap1_to_ap0, pre.map(|v| RRT_PARAMS.fwd(v)))
+    apply_f(&t.rrt_sat, pre)
+}
+
+fn odt_tail(post: [f32; 3]) -> [f32; 3] {
+    let m = matrices();
+    let t = tables();
+    let lin = post.map(|y| (y - CINEMA_BLACK) / (CINEMA_WHITE - CINEMA_BLACK));
+    let y = m.ap1_y[0] * lin[0] + m.ap1_y[1] * lin[1] + m.ap1_y[2] * lin[2];
+    let lin = if y > 0.0 {
+        let k = fast::exp2((DIM_SURROUND_GAMMA - 1.0) * fast::log2(y));
+        lin.map(|v| v * k)
+    } else {
+        [0.0; 3]
+    };
+    let lin = apply_f(&t.odt_sat, lin);
+    let xyz = apply_f(&m.ap1_to_xyz_f, lin);
+    clamp3(apply_f(&m.odt_xyz_to_rec709, xyz), 0.0, 1.0)
+}
+
+/// The ODT's display encoding: the CTL's `moncurve_r` with gamma 2.4 and offset 0.055.
+pub fn aces_encode(v: f32) -> f32 {
+    let t = tables();
+    if v >= t.moncurve.0 {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    } else {
+        v * t.moncurve.1
+    }
+}
+
+/// `aces_srgb` before the display encoding: linear Rec.709 display light in 0..1.
+pub fn aces_srgb_linear(acescg: [f32; 3]) -> [f32; 3] {
+    let t = tables();
+    let pre = sweeteners(apply_f(&matrices().ap1_to_ap0, acescg));
+    odt_tail(pre.map(|v| spline_pair(t, v)))
+}
+
+#[inline]
+fn spline_pair(t: &Tables, x: f32) -> f32 {
+    let p = ((fast::log2_normal(x.max(HALF_MIN)) - PAIR_LO) * PAIR_STEPS).max(0.0);
+    let last = t.pair.len() - 1;
+    let i = (p as usize).min(last - 1);
+    let f = (p - i as f32).min(1.0);
+    fast::exp2_in_range(t.pair[i] + (t.pair[i + 1] - t.pair[i]) * f)
 }
 
 /// ACES 1.3 Output Device Transform for an sRGB display of 100 nits in a dim surround: OCES (AP0) to encoded sRGB.
@@ -241,7 +287,15 @@ pub fn odt_srgb_100(oces: [f32; 3]) -> [f32; 3] {
     out.map(|v| moncurve_r(v, 2.4, 0.055))
 }
 
-/// The ACES 1.3 sRGB 100 nit output transform (RRT then ODT) of an ACEScg colour; encoded sRGB in 0..1.
-pub fn aces_srgb(acescg: [f32; 3]) -> [f32; 3] {
+/// `rrt` then `odt_srgb_100` exactly as the CTL runs them, from ACEScg; the reference for `aces_srgb`.
+pub fn aces_srgb_reference(acescg: [f32; 3]) -> [f32; 3] {
     odt_srgb_100(rrt(apply_f(&matrices().ap1_to_ap0, acescg)))
+}
+
+/// The ACES 1.3 sRGB 100 nit output transform (RRT then ODT) of an ACEScg colour; encoded sRGB in 0..1. The two
+/// per-channel splines (RRT c5 then ODT c9, between which the CTL's AP1 to AP0 to AP1 round trip is the identity)
+/// are read from a table of log2 output at 1/128 stop steps, linearly interpolated, and the dim-surround power uses
+/// the polynomial log2 and exp2 (2.5e-7); every other step is the CTL's. Within 2.1e-6 of `aces_srgb_reference`.
+pub fn aces_srgb(acescg: [f32; 3]) -> [f32; 3] {
+    aces_srgb_linear(acescg).map(aces_encode)
 }

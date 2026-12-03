@@ -1,4 +1,5 @@
 //! The movie formats, the encoder each one prefers from what ffmpeg lists, and the ffmpeg arguments of each encoder.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 /// A movie container and the codec family it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

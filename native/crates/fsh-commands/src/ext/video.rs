@@ -1,5 +1,6 @@
 //! Video: finding ffmpeg and encoding rendered frames into a movie (0.9.0). ffmpeg is run as a separate program,
 //! never linked; the engine never downloads it (the service does, on request).
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 use super::ExtCommand;
 use crate::engine::{Engine, State};

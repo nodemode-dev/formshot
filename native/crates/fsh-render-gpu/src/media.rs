@@ -1,7 +1,7 @@
 use fsh_materials::medium::{subsurface_medium, transmission_medium};
 use fsh_scene::{RenderSnapshot, SurfaceParams};
 
-use crate::layout::{Material, MEDIUM_STACK, MED_INTERIOR, MED_NESTS, MED_NULL, MED_SCATTERS, MED_SOLID, MED_SSS};
+use crate::layout::{Instance, Material, MEDIUM_STACK, MED_INTERIOR, MED_NESTS, MED_NULL, MED_SCATTERS, MED_SOLID, MED_SSS};
 
 /// Index of refraction within which a transmissive boundary counts as index-matched, as on the CPU.
 const NULL_IOR: f32 = 1e-3;
@@ -43,9 +43,13 @@ pub fn set_medium(r: &mut Material, p: &SurfaceParams) {
     r.medium_flags = flags;
 }
 
-/// True when some material record puts a medium, nesting or a subsurface walk into the scene (`USE_MEDIA`).
-pub fn uses_media(records: &[Material]) -> bool {
-    records.iter().any(|m| m.medium_flags & (MED_NESTS | MED_INTERIOR | MED_SSS) != 0)
+/// True when a placed instance wears a material record that puts a medium, nesting or a subsurface walk into the
+/// scene (`USE_MEDIA`); materials the document holds but no part wears do not switch the kernel variant.
+pub fn uses_media(records: &[Material], instances: &[Instance]) -> bool {
+    instances
+        .iter()
+        .filter_map(|i| records.get(i.material as usize))
+        .any(|m| m.medium_flags & (MED_NESTS | MED_INTERIOR | MED_SSS) != 0)
 }
 
 fn pushes(p: &SurfaceParams) -> bool {

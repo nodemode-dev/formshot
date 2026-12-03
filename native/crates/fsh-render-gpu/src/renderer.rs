@@ -74,7 +74,7 @@ impl Features {
             programs: host.materials.iter().any(|m| m.flags & MAT_PROGRAM != 0),
             passes: !snapshot.render.passes.is_empty(),
             lighting: host.lighting_offset != crate::layout::NONE,
-            media: crate::media::uses_media(&host.materials),
+            media: crate::media::uses_media(&host.materials, &host.instances),
         }
     }
 

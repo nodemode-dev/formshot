@@ -243,7 +243,7 @@ impl Ctx<'_> {
             return 1.0;
         }
         let d =Frame::from_normal(n).to_world(cosine_hemisphere(sp.get_2d(AO_DIM)));
-        let mut r = Ray::spawn(p, n, d);
+        let mut r = Ray::spawn(p, n, d).at_time(self.path_time(sp));
         r.tmax = distance;
         *rays += 1;
         if self.geo.scene.occluded(&r, M_SHADOW) {
@@ -308,6 +308,7 @@ impl Ctx<'_> {
 
     fn catcher_ratio(&self, sp: &PixelSampler, vertex: u32, p: Vec3, rays: &mut u64) -> f32 {
         let up = Vec3::Y;
+        let time = self.path_time(sp);
         let mut lit = 0.0f32;
         let mut total = 0.0f32;
         if let Some(es) = self.sample_env(p, sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) {
@@ -317,7 +318,7 @@ impl Ctx<'_> {
                 if c.is_finite() && c > 0.0 {
                     total += c;
                     *rays += 1;
-                    if !self.geo.scene.occluded(&Ray::spawn(p, up, es.wi), M_SHADOW) {
+                    if !self.geo.scene.occluded(&Ray::spawn(p, up, es.wi).at_time(time), M_SHADOW) {
                         lit += c;
                     }
                 }
@@ -335,7 +336,8 @@ impl Ctx<'_> {
                             let r = match ls.target {
                                 Some(q) => Ray::spawn_to(p, up, q),
                                 None => Ray::spawn(p, up, ls.wi),
-                            };
+                            }
+                            .at_time(time);
                             !self.blocked(&r, ls.lamp, rays)
                         } else {
                             true
@@ -356,7 +358,7 @@ impl Ctx<'_> {
 
     /// Instance index hit first by the pinhole ray through the pixel centre, or `NO_INSTANCE` (nothing, or the catcher nearer).
     pub(crate) fn centre_instance(&self, x: u32, y: u32, rays: &mut u64) -> u32 {
-        let Some(ray) = self.cam.ray(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5)) else { return NO_INSTANCE };
+        let Some(ray) = self.cam.ray_at(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5), 0.5) else { return NO_INSTANCE };
         *rays += 1;
         let Some(h) = self.geo.scene.closest_hit(&ray, M_CAMERA) else { return NO_INSTANCE };
         if let Some(g) = &self.ground {
@@ -374,7 +376,8 @@ impl Ctx<'_> {
         let s = self.settings;
         let sp = PixelSampler::new(pixel, sample, s.seed);
         let j = s.pixel_filter.offset(sp.get_2d(DIM_PIXEL));
-        let Some(mut ray) = self.cam.ray(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS)) else {
+        let time = self.path_time(&sp);
+        let Some(mut ray) = self.cam.ray_at(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS), time) else {
             return SampleOut::default();
         };
         let film_pos = Vec2::new((x as f32 + 0.5 + j.x) / self.film.x, (y as f32 + 0.5 + j.y) / self.film.y);
@@ -468,7 +471,7 @@ impl Ctx<'_> {
                     let bsdf = Bsdf::new(&g.inputs, &frame, 1.5);
                     let bs = bsdf.sample(-d, sp.get_1d(bounce_dim(vertex, BOUNCE_LOBE)), sp.get_2d(bounce_dim(vertex, BOUNCE_BSDF)));
                     if let Some(bs) = bs {
-                        let r2 = Ray::spawn(p, Vec3::Y, bs.wi);
+                        let r2 = Ray::spawn(p, Vec3::Y, bs.wi).at_time(time);
                         *rays += 1;
                         let h2 = self.geo.scene.closest_hit(&r2, M_GLOSSY);
                         if h2.is_some() {
@@ -571,7 +574,7 @@ impl Ctx<'_> {
                         out.alpha = 0.0;
                         out.hit = false;
                     }
-                    ray = Ray::spawn(surf.p, surf.ng, dir);
+                    ray = Ray::spawn(surf.p, surf.ng, dir).at_time(time);
                     vertex += 1;
                     continue;
                 }
@@ -651,7 +654,8 @@ impl Ctx<'_> {
                                     let r = match target {
                                         Some(q) => Ray::spawn_to(surf.p, surf.ng, q),
                                         None => Ray::spawn(surf.p, surf.ng, wi),
-                                    };
+                                    }
+                                    .at_time(time);
                                     !self.blocked(&r, lamp, rays)
                                 } else {
                                     true
@@ -726,7 +730,7 @@ impl Ctx<'_> {
                 t /= q;
                 rr_scale /= q;
             }
-            ray = Ray::spawn(surf.p, surf.ng, bs.wi);
+            ray = Ray::spawn(surf.p, surf.ng, bs.wi).at_time(time);
             origin = Some(h.instance_id);
             primary = false;
             vertex += 1;

@@ -8,6 +8,7 @@ use fsh_core::sampler::DIM_TIME;
 use fsh_core::{PixelSampler, Transform};
 
 use crate::geometry::InstanceData;
+use crate::integrator::Ctx;
 
 impl InstanceData {
     /// The object-to-world transform at shutter time `time`; the still transform without a time or motion.
@@ -24,12 +25,16 @@ impl InstanceData {
     }
 }
 
-/// The shutter time of the path of sample `sp`: its `DIM_TIME` draw when anything moves, else 0 without a draw.
-#[inline]
-pub(crate) fn shutter_time(sp: &PixelSampler, moving: bool) -> f32 {
-    if moving {
-        sp.get_1d(DIM_TIME)
-    } else {
-        0.0
+impl Ctx<'_> {
+    /// The shutter time of the path of sample `sp`: its `DIM_TIME` draw when a part or the camera moves, else 0
+    /// without a draw. A pure function of the sample, so every ray of the path (and each helper that only holds the
+    /// sampler) finds the same time.
+    #[inline]
+    pub(crate) fn path_time(&self, sp: &PixelSampler) -> f32 {
+        if self.geo.moving || self.cam.moves() {
+            sp.get_1d(DIM_TIME)
+        } else {
+            0.0
+        }
     }
 }

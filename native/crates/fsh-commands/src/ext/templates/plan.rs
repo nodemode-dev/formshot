@@ -185,6 +185,9 @@ pub(crate) fn preview_json(doc: &Document, t: &Template, p: &Plan) -> Value {
     })
 }
 
+/// The last assignment, then the assigned groups, the materials made and the materials reused.
+type Applied = (Outcome, Vec<Value>, Vec<u64>, Vec<u64>);
+
 /// Applies a plan as one undo step: each distinct material is made once (or an identical document material reused)
 /// and assigned to the parts that do not wear it yet; each changed part keeps the name of the material it came in
 /// with in `source.material`, so the template (or another) matches it again later.
@@ -213,7 +216,7 @@ pub(crate) fn apply(engine: &Engine, st: &mut State, t: &Template, p: &Plan) -> 
     let label = format!("Apply template {}", t.name);
     st.editor.begin_group(&label);
     st.note_begin(&label);
-    let result = (|| -> Result<(Outcome, Vec<Value>, Vec<u64>, Vec<u64>)> {
+    let result = (|| -> Result<Applied> {
         let mut last = None;
         for k in &changing {
             let has = st.editor.document().node(k.part).is_some_and(|n| n.metadata.contains_key(SOURCE_MATERIAL));

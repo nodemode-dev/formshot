@@ -280,7 +280,7 @@ pub(crate) fn save_template(name: &str, description: &str, rules: Vec<model::Rul
     };
     let t = Template { id, name: name.to_string(), description: description.to_string(), rules };
     check(&t)?;
-    let file = store::write(&t).map_err(|e| EngineError::File(e))?;
+    let file = store::write(&t).map_err(EngineError::File)?;
     Ok(json!({"id": t.id, "name": t.name, "rules": t.rules.len(), "file": file.to_string_lossy(), "replaced": replace.is_some()}))
 }
 

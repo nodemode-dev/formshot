@@ -55,15 +55,38 @@ pub struct Features {
     /// Some material puts a medium, nesting or a subsurface walk into the scene: `USE_MEDIA`. Like programs, a
     /// material edit that starts using media compiles a kernel once.
     pub media: bool,
+    /// Parts or the camera move within the shutter (the transport block holds motion keys): `USE_MOTION`.
+    pub motion: bool,
+    /// Spectral rendering is on (the transport block holds the spectral tables): `USE_SPECTRAL`.
+    pub spectral: bool,
 }
 
 impl Features {
     /// Every feature on: the kernel that runs any scene.
-    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true, passes: true, lighting: true, media: true };
+    pub const ALL: Self = Self {
+        lamps: true,
+        catcher: true,
+        normals: true,
+        programs: true,
+        passes: true,
+        lighting: true,
+        media: true,
+        motion: true,
+        spectral: true,
+    };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
-    pub const NONE: Self =
-        Self { lamps: false, catcher: false, normals: false, programs: false, passes: false, lighting: false, media: false };
+    pub const NONE: Self = Self {
+        lamps: false,
+        catcher: false,
+        normals: false,
+        programs: false,
+        passes: false,
+        lighting: false,
+        media: false,
+        motion: false,
+        spectral: false,
+    };
 
     /// The features a host scene uses.
     pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
@@ -75,6 +98,8 @@ impl Features {
             passes: !snapshot.render.passes.is_empty(),
             lighting: host.lighting_offset != crate::layout::NONE,
             media: crate::media::uses_media(&host.materials, &host.instances),
+            motion: host.transport.moves(),
+            spectral: host.transport.spectral,
         }
     }
 
@@ -87,6 +112,8 @@ impl Features {
             && (self.passes || !need.passes)
             && (self.lighting || !need.lighting)
             && (self.media || !need.media)
+            && (self.motion || !need.motion)
+            && (self.spectral || !need.spectral)
     }
 
     /// The features on in either.
@@ -99,6 +126,8 @@ impl Features {
             passes: self.passes || other.passes,
             lighting: self.lighting || other.lighting,
             media: self.media || other.media,
+            motion: self.motion || other.motion,
+            spectral: self.spectral || other.spectral,
         }
     }
 
@@ -113,6 +142,8 @@ impl Features {
             ("USE_PASSES", b(self.passes)),
             ("USE_LIGHTING", b(self.lighting)),
             ("USE_MEDIA", b(self.media)),
+            ("USE_MOTION", b(self.motion)),
+            ("USE_SPECTRAL", b(self.spectral)),
         ]
     }
 }
@@ -479,6 +510,12 @@ impl GpuRenderer {
             self.hw = None;
             report.fallback = true;
             report.reason = format!("hardware traversal unavailable: {why}; the software traversal runs");
+        } else if want && self.scene.host().transport.instances {
+            self.hw = None;
+            report.fallback = true;
+            report.reason = "hardware traversal unavailable: parts move within the shutter and ray-query structures hold \
+                             still instances; the software traversal runs"
+                .to_string();
         } else if !want {
             self.hw = None;
             report.reason = match mode {
@@ -752,6 +789,9 @@ impl GpuRenderer {
         self.camera = *camera;
         let aspect = self.film_aspect();
         let c = self.scene.update_camera_block(camera, aspect);
+        if c.bytes > crate::layout::FRAME_CAMERA_BYTES {
+            let _ = self.specialise();
+        }
         self.reset();
         c
     }

@@ -61,6 +61,14 @@ fn apply_args() -> Value {
     parts_args("Parts or groups whose parts the template dresses (every part when absent)")
 }
 
+fn capture_args() -> Value {
+    json!({"type": "object", "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": model::MAX_NAME, "description": "Name of the captured template"},
+        "description": {"type": "string", "maxLength": 500, "description": "What the template is for"},
+        "save": {"type": "boolean", "default": false, "description": "Also save it as one of the user's templates (otherwise only answered, ready for template.save)"}
+    }, "required": ["name"], "additionalProperties": false})
+}
+
 fn remove_args() -> Value {
     json!({"type": "object", "properties": {"id": id_arg("Id of one of the user's own templates (user/...)")}, "required": ["id"], "additionalProperties": false})
 }
@@ -113,6 +121,14 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         mutates: true,
         read_only: false,
         schema: apply_args,
+    },
+    ExtCommand {
+        name: "template.capture",
+        description: "A material template from the current document: one rule per distinct source material name on parts, applying the material those parts wear now, stored in the template (textures left out); answered with notes, and saved as a user template when save is true.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: false,
+        schema: capture_args,
     },
 ];
 
@@ -312,8 +328,29 @@ fn apply(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     dress(engine, st, &t, nodes.as_deref())
 }
 
+fn capture(st: &State, args: &Value) -> Result<Value> {
+    let name = get_str(args, "name").map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| EngineError::args("needs name"))?;
+    let description = get_str(args, "description").unwrap_or("");
+    model::check_words(name, description).map_err(EngineError::args)?;
+    let (rules, notes) = plan::capture(st.editor.document());
+    if rules.is_empty() {
+        return Err(EngineError::state("no part wears a named material, so there is nothing to capture"));
+    }
+    let mut reply = json!({
+        "name": name,
+        "description": description,
+        "rules": rules.iter().map(model::Rule::json).collect::<Vec<_>>(),
+        "notes": notes,
+    });
+    if crate::util::get_bool(args, "save").unwrap_or(false) {
+        reply["saved"] = save_template(name, description, rules, None)?;
+    }
+    Ok(reply)
+}
+
 pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     Some(match name {
+        "template.capture" => capture(st, args),
         "template.preview" => preview(st, args),
         "template.apply" => apply(engine, st, args),
         "template.list" => list(),

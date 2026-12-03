@@ -370,11 +370,18 @@ pub struct Cutaway {
     /// Nodes (with descendants) the cut affects; empty means every part.
     #[serde(with = "ser::key_vec")]
     pub targets: Vec<NodeId>,
+    /// Removes the outside of the shape instead of its inside (for a plane, the half space behind it).
+    #[serde(skip_serializing_if = "is_false")]
+    pub invert: bool,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 impl Default for Cutaway {
     fn default() -> Self {
-        Self { shape: CutawayShape::Plane, cap: CapMode::PartMaterial, enabled: true, targets: Vec::new() }
+        Self { shape: CutawayShape::Plane, cap: CapMode::PartMaterial, enabled: true, targets: Vec::new(), invert: false }
     }
 }
 

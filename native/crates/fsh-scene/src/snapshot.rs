@@ -124,6 +124,15 @@ pub struct RenderCutaway {
     pub instances: Vec<u32>,
     /// Source node.
     pub node: NodeId,
+    /// Removes the outside of the shape instead of its inside.
+    pub invert: bool,
+}
+
+impl RenderCutaway {
+    /// True when the cut removes something from instance `instance`.
+    pub fn cuts(&self, instance: u32) -> bool {
+        self.instances.is_empty() || self.instances.binary_search(&instance).is_ok()
+    }
 }
 
 /// The active camera, resolved.
@@ -617,7 +626,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
         if !c.targets.is_empty() && affected.is_empty() {
             continue;
         }
-        cutaways.push(RenderCutaway { transform, shape: c.shape, cap: c.cap, instances: affected, node });
+        cutaways.push(RenderCutaway { transform, shape: c.shape, cap: c.cap, instances: affected, node, invert: c.invert });
     }
 
     let lighting = crate::lighting::snapshot::build(doc, &mut lights, &light_docs, &instances, &mut textures);

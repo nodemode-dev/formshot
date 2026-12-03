@@ -254,6 +254,7 @@ fn cutaway_schema() -> Value {
             ),
             ("enabled", boolean("Cut is active")),
             ("targets", keys("Nodes it cuts (with descendants); empty cuts every part")),
+            ("invert", boolean("Remove the outside of the shape instead of its inside (a plane removes the side behind it); default false")),
         ],
         &[],
     )

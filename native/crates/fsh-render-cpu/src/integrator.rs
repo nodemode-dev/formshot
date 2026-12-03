@@ -603,7 +603,17 @@ impl Ctx<'_> {
             let dir = ray.direction.normalize();
             let wo = -dir;
             let dist = h.t * ray.direction.length();
-            let shaded = inst.program.as_ref().and_then(|_| {
+            if !media.exiting && inst.medium.nests() && media.stack.is_false_hit(h.instance_id, inst.medium.priority) {
+                media.stack.cross(h.instance_id, &inst.medium, dir.dot(surf.ng) < 0.0);
+                media.skips += 1;
+                if media.skips > MAX_PASS_THROUGH {
+                    break;
+                }
+                ray = Ray::spawn(surf.p, surf.ng, dir);
+                vertex += 1;
+                continue;
+            }
+            let shaded =inst.program.as_ref().and_then(|_| {
                 let cos = surf.ng.dot(dir).abs().max(CONE_MIN_COS);
                 let footprint = (cone_width + cone_spread * dist).abs() / cos;
                 self.geo.shade_at(h.instance_id, h.prim, h.u, h.v, surf.p, surf.ng, surf.ns, footprint, self.textures, Some(ray.time))
@@ -651,6 +661,9 @@ impl Ctx<'_> {
             }
             if inst.medium.interior.is_some() {
                 inputs.transmission_color = Rgb::WHITE;
+            }
+            if let Some(n) = inst.medium.nests().then(|| media.stack.exterior_ior(h.instance_id)).flatten() {
+                eta /= n;
             }
             let bsdf = if inst.optics.has_film() {
                 Bsdf::new_optics(&inputs, &inst.optics, &frame, eta)

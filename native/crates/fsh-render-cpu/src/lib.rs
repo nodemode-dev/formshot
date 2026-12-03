@@ -21,6 +21,7 @@ mod motion;
 mod renderer;
 mod sky;
 pub mod spec;
+pub mod spectral;
 
 pub use camera::PixelFilter;
 pub use clock::{default_clock, Clock};

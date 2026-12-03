@@ -1,3 +1,4 @@
+import './page.css';
 import { el, escapeHtml, q, setHidden, setText } from '../../shell/dom';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
@@ -18,7 +19,9 @@ export function section(host: HTMLElement, title: string): HTMLElement {
 
 export function engineNote(host: HTMLElement, ws: Workspace): () => void {
   const note = el('<p class="fsh-ws-note" role="status" hidden></p>');
-  host.appendChild(note);
+  const head = host.querySelector<HTMLElement>(':scope > .fsh-ws-page-head');
+  if (head) { note.classList.add('fsh-ws-page-note'); head.appendChild(note); }
+  else host.appendChild(note);
   const client = ws.client;
   const paint = (): void => {
     const text = client.state === 'offline' ? t('The FormShot service is not reachable')

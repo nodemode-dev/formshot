@@ -70,9 +70,10 @@
 .fsh-render-opt-group .fsh-render-num { max-width: 12ch; }
 .fsh-render-format-note { white-space: normal; height: calc(var(--fs-12) * var(--lh) * 2); }
 
-.fsh-render-tokens { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: calc(14ch + var(--space-2)); }
+.fsh-render-tokens { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.fsh-render-row.is-under { min-height: 0; }
 .fsh-render-token { color: var(--text-muted); }
-.fsh-render-preview { margin-left: calc(14ch + var(--space-2)); font-family: var(--font-mono); font-size: var(--fs-11); direction: ltr; }
+.fsh-render-preview { font-family: var(--font-mono); font-size: var(--fs-11); direction: ltr; }
 .fsh-render-folder { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-2); }
 .fsh-render-folder .fsh-btn[hidden] { display: none; }
 .fsh-render-name { width: 100%; font-family: var(--font-mono); font-size: var(--fs-11); }

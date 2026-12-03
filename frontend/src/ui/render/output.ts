@@ -225,7 +225,8 @@ export function mountNaming(host: HTMLElement, hooks: NameHooks): { paint: () =>
   folder.addEventListener('change', () => output.set({ folder: folder.value.trim() }));
   choose.addEventListener('click', () => void pickFolder().then((p) => { if (p) output.set({ folder: p }); }));
   open.addEventListener('click', () => hooks.openFolder(output.value.folder || hooks.defaultFolder()));
-  sec.append(row, tokens, preview, folderRow);
+  const under = (node: HTMLElement): HTMLElement => { const r = el('<div class="fsh-render-row is-wide is-under"><span></span></div>'); r.appendChild(node); return r; };
+  sec.append(row, under(tokens), under(preview), folderRow);
   host.appendChild(sec);
 
   const paint = (): void => {

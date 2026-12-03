@@ -3,11 +3,13 @@
 
 mod cie;
 mod observer;
+mod scene;
 mod table;
 mod uplift;
 
 use fsh_core::Rgb;
 
+pub(crate) use scene::{LampSpectrum, SpectralScene};
 pub use observer::{ACES_WHITE_XY, AP1_XY};
 pub use table::{uplift_lookup, uplift_table_z, UPLIFT_TABLE_RES};
 pub use uplift::{sigmoid_rgb, solve_sigmoid, Sigmoid, SIGMOID_LIMIT};

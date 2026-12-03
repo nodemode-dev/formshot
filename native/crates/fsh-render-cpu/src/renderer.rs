@@ -26,6 +26,7 @@ use crate::lights::{Lamp, LightSet};
 use fsh_scene::lighting::IesTable;
 use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV_TABLE_SIZE};
 use crate::sky::{studio_radiance, SkyModel};
+use crate::spectral::SpectralScene;
 
 /// Environment path that selects the built-in studio sweep.
 pub const STUDIO_PATH: &str = "builtin:studio";
@@ -143,6 +144,7 @@ pub struct Renderer {
     stats: Stats,
     passes: Passes,
     ao_distance: f32,
+    spectral: Option<SpectralScene>,
 }
 
 fn make_pool(threads: usize) -> Result<rayon::ThreadPool> {
@@ -294,7 +296,9 @@ impl Renderer {
         })?;
         let settings = IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() };
         let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun, &[]);
+        let spectral = snapshot.render.transport.spectral.enabled.then(|| SpectralScene::build(&geometry));
         Ok(Self {
+            spectral,
             camera: CameraModel::new(&snapshot.camera, width, height),
             style: snapshot.image,
             film: Framebuffer::with_passes(width, height, PassLayout::new(snapshot.render.passes)),
@@ -328,6 +332,7 @@ impl Renderer {
         self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun, &self.ies);
         self.env = env;
         self.sun = sun;
+        self.spectral = snapshot.render.transport.spectral.enabled.then(|| SpectralScene::build(&geometry));
         self.geometry = geometry;
         self.style = snapshot.image;
         self.settings.max_bounces = snapshot.render.max_bounces;
@@ -610,6 +615,7 @@ impl Renderer {
         settings: &'a IntegratorSettings,
         textures: &'a TextureSet,
         output: (u32, u32),
+        spectral: Option<&'a SpectralScene>,
     ) -> Ctx<'a> {
         let g = &snapshot.ground;
         let ground = g.shadow_catcher.then(|| GroundCtx {
@@ -640,6 +646,7 @@ impl Renderer {
                 Vec2::new(c.film_width, c.film_height)
             },
             output: Vec2::new(output.0.max(1) as f32, output.1.max(1) as f32),
+            spectral,
         }
     }
 
@@ -652,7 +659,7 @@ impl Renderer {
         let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
         let output = (self.width, self.height);
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output, self.spectral.as_ref());
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums]| -> (u64, u32) {
             if cancel.load(Ordering::Relaxed) {
@@ -726,7 +733,7 @@ impl Renderer {
         let layout = *self.film.layout();
         let ao = if self.passes.contains(PassKind::AmbientOcclusion) { self.ao_distance } else { 0.0 };
         let output = (self.width, self.height);
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output, self.spectral.as_ref());
         let snap: &RenderSnapshot = &self.snapshot;
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums], extra: &mut [f32]| -> (u64, u32) {

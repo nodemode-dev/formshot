@@ -7,6 +7,7 @@ use crate::emissive::EmissiveSet;
 use crate::hosek::sun_limb;
 use crate::lamp_extras::{ies_mean, LampExtras, LampTables};
 use crate::spec::{lamp_flags, LampKind, LampRecord, LightTable, ENV_SHARE_MAX, ENV_SHARE_MIN};
+use crate::spectral::LampSpectrum;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Shape {
@@ -30,6 +31,7 @@ pub(crate) struct Lamp {
     pub shadows: bool,
     pub two_sided: bool,
     pub extras: LampExtras,
+    pub spectrum: LampSpectrum,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -86,6 +88,7 @@ impl Lamp {
             shadows: l.shadows,
             two_sided: l.two_sided,
             extras: LampExtras::of(l),
+            spectrum: LampSpectrum::of(emission),
         })
     }
 
@@ -109,6 +112,7 @@ impl Lamp {
             shadows: l.shadows,
             two_sided: false,
             extras: LampExtras::default(),
+            spectrum: LampSpectrum::of(emission),
         }
     }
 
@@ -126,6 +130,7 @@ impl Lamp {
             shadows: true,
             two_sided: false,
             extras: LampExtras::default(),
+            spectrum: LampSpectrum::of(irradiance),
         }
     }
 

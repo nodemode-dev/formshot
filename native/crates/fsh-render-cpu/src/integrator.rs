@@ -14,6 +14,7 @@ use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANS
 use crate::lights::{LightChoice, LightSet};
 use crate::media::{sample_segment, transmittance, walk, Closure, MediumStack, PathMedia, Segment, DEFAULT_WALK_STEPS};
 use crate::spec::{catcher_dim, MAX_PASS_THROUGH, ROULETTE_MAX_Q};
+use crate::spectral::SpectralScene;
 
 #[derive(Clone, Copy, Debug)]
 struct LightSample {
@@ -88,6 +89,7 @@ pub(crate) struct Ctx<'a> {
     pub lighting: &'a RenderLighting,
     pub film: Vec2,
     pub output: Vec2,
+    pub spectral: Option<&'a SpectralScene>,
 }
 
 /// Smallest |cos| between the ray and the geometric normal used to stretch the footprint at grazing hits.
@@ -409,6 +411,7 @@ impl Ctx<'_> {
         let mut hero = false;
         let mut origin: Option<u32> = None;
         let mut media = PathMedia::default();
+        let wl = self.wavelengths(&sp);
 
         loop {
             let hit = match pending.take() {
@@ -519,6 +522,7 @@ impl Ctx<'_> {
                     continue;
                 }
                 if let Some((_, le, pdf_solid)) = self.lights.intersect_lamp(i, &ray, t_near) {
+                    let le = self.spectral_lamp(wl.as_ref(), i, le);
                     let w = if prev_delta { 1.0 } else { power_heuristic(1.0, prev_pdf, 1.0, self.lights.lamp_prob(i) * pdf_solid) };
                     let c = self.add(&mut l, t * le * w, arrive_direct, rr_scale);
                     if let Some(a) = aux.as_deref_mut() {
@@ -533,6 +537,7 @@ impl Ctx<'_> {
                 let p = Vec3::new(p.x, g.height, p.z);
                 let d = ray.direction.normalize();
                 let (b, _) = self.background(ray.origin, d, vertex == 0, primary, film_pos);
+                let b = Self::spectral_emitted(wl.as_ref(), b);
                 let f = self.catcher_ratio(&sp, vertex, p, rays);
                 if first {
                     out.albedo = Rgb::WHITE;
@@ -598,6 +603,7 @@ impl Ctx<'_> {
                     if plate && first {
                         out.alpha = 1.0;
                     }
+                    let b = Self::spectral_emitted(wl.as_ref(), b);
                     let c = self.add(&mut l, t * b, true, rr_scale);
                     if let Some(a) = aux.as_deref_mut() {
                         a.put(LP_ENVIRONMENT, 0, c);
@@ -605,6 +611,7 @@ impl Ctx<'_> {
                 } else if !self.env.is_black() || self.env_extras() {
                     let d = ray.direction.normalize();
                     let le = if self.env_extras() { self.env_radiance(ray.origin, d) } else { self.env.eval(d) };
+                    let le = Self::spectral_emitted(wl.as_ref(), le);
                     let w = if prev_delta {
                         1.0
                     } else {
@@ -674,11 +681,21 @@ impl Ctx<'_> {
             let frame = ShadingFrame { shading_normal: ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
             let mut eta = eta;
             let mut channel = None;
+            let rgb_inputs = wl.map(|_| inputs);
+            if let Some(w) = &wl {
+                self.spectral_inputs(w, h.instance_id, &mut inputs);
+            }
             if inst.optics.is_dispersive() && inputs.transmission_weight > 0.0 && !inputs.thin_walled {
-                let c = dispersion_channel(sp.get_1d(DIM_WAVELENGTH));
-                inputs.specular_ior = inst.optics.channel_ior(inputs.specular_ior, c).clamp(1.0, 4.0);
-                eta = inputs.specular_ior;
-                channel = Some(c);
+                if let Some(w) = &wl {
+                    inputs.specular_ior = inst.optics.wavelength_ior(inputs.specular_ior, w.lambda[0]).clamp(1.0, 4.0);
+                    eta = inputs.specular_ior;
+                    channel = Some(0);
+                } else {
+                    let c = dispersion_channel(sp.get_1d(DIM_WAVELENGTH));
+                    inputs.specular_ior = inst.optics.channel_ior(inputs.specular_ior, c).clamp(1.0, 4.0);
+                    eta = inputs.specular_ior;
+                    channel = Some(c);
+                }
             }
             if inst.medium.interior.is_some() {
                 inputs.transmission_color = Rgb::WHITE;
@@ -705,7 +722,14 @@ impl Ctx<'_> {
             };
             let at_first = first;
             if first {
-                out.albedo = bsdf.albedo(wo);
+                out.albedo = match rgb_inputs {
+                    Some(mut ri) => {
+                        ri.specular_ior = inputs.specular_ior;
+                        let b = if inst.optics.has_film() { Bsdf::new_optics(&ri, &inst.optics, &frame, eta) } else { Bsdf::new(&ri, &frame, eta) };
+                        b.albedo(wo)
+                    }
+                    None => bsdf.albedo(wo),
+                };
                 first = false;
                 if let Some(a) = aux.as_deref_mut() {
                     a.depth = dist;
@@ -752,6 +776,7 @@ impl Ctx<'_> {
                     let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows, ls.lamp));
                     if let Some((wi, li, pdf_l, delta, target, shadows, lamp)) = sampled {
                         if pdf_l > 0.0 && !li.is_black() {
+                            let li = self.spectral_light(wl.as_ref(), choice, li);
                             let (mut f, pdf_b) = bsdf.eval(wo, wi);
                             if let Some(c) = channel.filter(|_| !hero && wi.dot(surf.ng) * wo.dot(surf.ng) < 0.0) {
                                 let mut one = Rgb::BLACK;
@@ -857,6 +882,14 @@ impl Ctx<'_> {
             vertex += 1;
         }
 
+        if let Some(w) = &wl {
+            l = w.film(l);
+            if let Some(a) = aux {
+                for c in a.light.iter_mut() {
+                    *c = w.film(*c);
+                }
+            }
+        }
         if l.is_finite() {
             out.radiance = l;
         }

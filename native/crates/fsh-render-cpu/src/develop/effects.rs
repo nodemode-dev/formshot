@@ -106,14 +106,15 @@ pub(crate) fn sample<T: Px>(src: &[T], w: usize, h: usize, fx: f32, fy: f32) -> 
         .mad(src[y1 * w + x1], tx * ty)
 }
 
-/// Gaussian blur of standard deviation `sigma` pixels with clamped edges. Above 6 pixels the image is halved `L`
-/// times (2x2 box, which adds a variance of (4^L - 1) / 12 square pixels), blurred there with the remaining
-/// deviation and enlarged bilinearly, so the cost stays near constant for any size.
+/// Gaussian blur of standard deviation `sigma` pixels with clamped edges. From 4 pixels the image is halved
+/// L = floor(log2(sigma / 2)) times (2x2 box, which adds a variance of (4^L - 1) / 12 square pixels), blurred there
+/// with the remaining deviation (2 to 4 pixels of that level) and enlarged bilinearly, so the cost stays near
+/// constant for any size.
 pub(crate) fn gaussian<T: Px>(src: &[T], w: usize, h: usize, sigma: f32) -> Vec<T> {
-    if sigma <= 6.0 || w < 16 || h < 16 {
+    if sigma < 4.0 || w < 16 || h < 16 {
         return blur_direct(src, w, h, sigma);
     }
-    let mut levels = (sigma / 4.0).log2().floor().max(0.0) as u32;
+    let mut levels = (sigma / 2.0).log2().floor().max(0.0) as u32;
     while levels > 0 && (w >> levels < 4 || h >> levels < 4) {
         levels -= 1;
     }
@@ -214,45 +215,54 @@ pub fn bloom_weight(y: f32, t: f32, knee: f32) -> f32 {
     (soft.max(hard) / y).clamp(0.0, 1.0)
 }
 
-/// Bloom: the light above the threshold, `amount` of it spread by a Gaussian (out = c + amount (G * b - b)), so the
-/// image's total light is kept.
+/// Bloom: the light above the threshold, `amount` of it spread by a Gaussian (out = c + amount (k G * b - b)), with
+/// k per channel the sum of b over the sum of G * b, so the image's total light is kept exactly (clamped edges would
+/// otherwise gain or lose some near the borders).
 pub fn bloom(img: &mut [[f32; 3]], w: usize, h: usize, style: &ImageStyle) {
     if style.bloom <= 0.0 || w == 0 || h == 0 {
         return;
     }
     let t = MID_GREY * style.bloom_threshold.exp2();
     let knee = t * style.bloom_knee;
-    let bright: Vec<[f32; 3]> = img
-        .iter()
-        .map(|c| {
+    let mut bright = vec![[0.0f32; 3]; w * h];
+    rows_mut(&mut bright, w, |y, row| {
+        for (o, c) in row.iter_mut().zip(&img[y * w..(y + 1) * w]) {
             let k = bloom_weight(lum(*c), t, knee);
-            c.map(|v| v * k)
-        })
-        .collect();
+            *o = c.map(|v| v * k);
+        }
+    });
     let sigma = style.bloom_size * w.min(h) as f32;
     let glow = gaussian(&bright, w, h, sigma);
+    let sum = |v: &[[f32; 3]]| v.iter().fold([0.0f64; 3], |s, c| [s[0] + c[0] as f64, s[1] + c[1] as f64, s[2] + c[2] as f64]);
+    let (sb, sg) = (sum(&bright), sum(&glow));
+    let keep: [f32; 3] = std::array::from_fn(|c| if sg[c] > 0.0 { (sb[c] / sg[c]) as f32 } else { 0.0 });
     let a = style.bloom;
     rows_mut(img, w, |y, row| {
         for (x, o) in row.iter_mut().enumerate() {
             let i = y * w + x;
             for c in 0..3 {
-                o[c] += a * (glow[i][c] - bright[i][c]);
+                o[c] += a * (glow[i][c] * keep[c] - bright[i][c]);
             }
         }
     });
 }
 
-/// Unsharp mask on log luminance: c times exp(amount (ln Y - G * ln Y)), the gain held to 1/4..4.
+/// Unsharp mask on log luminance: c times 2^(amount (log2 Y - G * log2 Y)), the gain held to 1/4..4.
 pub fn sharpen(img: &mut [[f32; 3]], w: usize, h: usize, amount: f32, radius: f32) {
     if amount <= 0.0 || w == 0 || h == 0 {
         return;
     }
-    let l: Vec<f32> = img.iter().map(|c| lum(*c).max(1.0e-6).ln()).collect();
+    let mut l = vec![0.0f32; w * h];
+    rows_mut(&mut l, w, |y, row| {
+        for (o, c) in row.iter_mut().zip(&img[y * w..(y + 1) * w]) {
+            *o = super::fastmath::log2_normal(lum(*c).max(1.0e-6));
+        }
+    });
     let b = gaussian(&l, w, h, radius);
     rows_mut(img, w, |y, row| {
         for (x, o) in row.iter_mut().enumerate() {
             let i = y * w + x;
-            let g = (amount * (l[i] - b[i])).exp().clamp(0.25, 4.0);
+            let g = super::fastmath::exp2_in_range((amount * (l[i] - b[i])).clamp(-2.0, 2.0));
             *o = o.map(|v| v * g);
         }
     });

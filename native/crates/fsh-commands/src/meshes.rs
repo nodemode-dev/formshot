@@ -39,8 +39,7 @@ fn display_colour(c: Rgb) -> Value {
     Value::Array(s.iter().map(|x| num(x.clamp(0.0, 1.0))).collect())
 }
 
-fn walk(ed: &Editor, id: NodeId, out: &mut Vec<Value>, used: &mut BTreeMap<u64, Arc<Mesh>>) {
-    let doc = ed.document();
+fn walk(ed: &Editor, doc: &Document, id: NodeId, out: &mut Vec<Value>, used: &mut BTreeMap<u64, Arc<Mesh>>) {
     let Some(n) = doc.node(id) else { return };
     if let NodeKind::Part { mesh, material } = &n.kind {
         if let Some(m) = doc.mesh(*mesh) {
@@ -67,7 +66,7 @@ fn walk(ed: &Editor, id: NodeId, out: &mut Vec<Value>, used: &mut BTreeMap<u64, 
         }
     }
     for c in &n.children {
-        walk(ed, *c, out, used);
+        walk(ed, doc, *c, out, used);
     }
 }
 
@@ -112,12 +111,15 @@ pub(crate) fn mesh_data(doc: &Document, key: u64) -> Result<Value> {
 }
 
 impl MeshView {
-    /// `{meshes, instances, revision}` for every part, hidden ones included with `visible: false`.
+    /// `{meshes, instances, revision}` for every part, hidden ones included with `visible: false`. Instances (world
+    /// transform, colour, visibility) are posed at the editor's time when one is set (`Editor::evaluated`), as the
+    /// rendered picture is; the document is not changed. Material revisions follow the stored materials.
     pub(crate) fn listing(&mut self, ed: &Editor) -> Value {
         let mut instances = Vec::new();
         let mut used = BTreeMap::new();
-        for r in ed.document().roots() {
-            walk(ed, *r, &mut instances, &mut used);
+        let posed = ed.evaluated();
+        for r in posed.roots() {
+            walk(ed, &posed, *r, &mut instances, &mut used);
         }
         let instances = Value::Array(instances);
         let print = hash_bytes(instances.to_string().as_bytes());

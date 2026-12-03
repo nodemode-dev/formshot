@@ -1,7 +1,7 @@
 use crate::util::{num, rgb_json, vec3_json};
 use fsh_core::{NodeId, TextureKey};
 use fsh_scene::lighting::{env_to_world, PinDirection};
-use fsh_scene::{BackgroundMode, Camera, Editor, EnvironmentSource, LightShape, NodeKind, ToneMap};
+use fsh_scene::{BackgroundMode, Camera, Document, Editor, EnvironmentSource, LightShape, NodeKind, ToneMap};
 use serde_json::{json, Map, Value};
 
 /// Document identity the engine keeps beside the editor.
@@ -78,7 +78,10 @@ fn camera_entry(c: &Camera, index: usize, active: bool, aspect: f32) -> Value {
     })
 }
 
-fn node_entry(ed: &Editor, nid: NodeId, depth: usize, out: &mut Vec<Value>) {
+/// One node; `posed` is the document at the editor's time (`Editor::evaluated`), which gives `world`, so the
+/// window's outline, gizmo and raster views draw what the picture shows. `transform` and `trs` stay the stored values
+/// that edits change.
+fn node_entry(ed: &Editor, posed: &Document, nid: NodeId, depth: usize, out: &mut Vec<Value>) {
     let doc = ed.document();
     let Some(n) = doc.node(nid) else { return };
     let mut e = Map::new();
@@ -92,7 +95,7 @@ fn node_entry(ed: &Editor, nid: NodeId, depth: usize, out: &mut Vec<Value>) {
     e.insert("depth".into(), json!(depth));
     e.insert("children".into(), Value::Array(n.children.iter().map(|c| id(*c)).collect()));
     e.insert("transform".into(), n.transform.to_transform().map(|t| matrix(&t.m.m)).unwrap_or(Value::Null));
-    e.insert("world".into(), doc.world_transform(nid).map(|t| matrix(&t.m.m)).unwrap_or(Value::Null));
+    e.insert("world".into(), posed.world_transform(nid).map(|t| matrix(&t.m.m)).unwrap_or(Value::Null));
     let t = &n.transform;
     e.insert(
         "trs".into(),
@@ -120,7 +123,7 @@ fn node_entry(ed: &Editor, nid: NodeId, depth: usize, out: &mut Vec<Value>) {
     }
     out.push(Value::Object(e));
     for c in &n.children {
-        node_entry(ed, *c, depth + 1, out);
+        node_entry(ed, posed, *c, depth + 1, out);
     }
 }
 
@@ -187,14 +190,15 @@ fn environment(ed: &Editor) -> Value {
 pub fn summary(ed: &Editor, info: &DocInfo) -> Value {
     let doc = ed.document();
     let mut nodes = Vec::new();
+    let posed = ed.evaluated();
     for r in doc.roots() {
-        node_entry(ed, *r, 0, &mut nodes);
+        node_entry(ed, &posed, *r, 0, &mut nodes);
     }
     let cam = doc.active_camera();
     let aspect = doc.render_settings().aspect();
     let cameras: Vec<Value> =
         doc.cameras().iter().enumerate().map(|(i, c)| camera_entry(c, i, i == doc.active_camera_index(), aspect)).collect();
-    let snap = fsh_scene::flatten(doc);
+    let snap = fsh_scene::flatten(&posed);
     let bounds = if snap.bounds.is_empty() {
         Value::Null
     } else {

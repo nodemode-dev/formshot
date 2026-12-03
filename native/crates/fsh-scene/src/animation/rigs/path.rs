@@ -137,11 +137,13 @@ impl CameraPath {
             Look::Own => None,
         };
         let Some(cam) = d.cameras.get_mut(self.camera) else { return };
+        let before = cam.clone();
         let p = progress(self.start, self.end, self.ease_in, self.ease_out, time);
         cam.position = spline.at_fraction(p as f64);
         if let Some(t) = target {
             cam.target = t;
         }
+        cam.focus_distance = cam.kept_focus(&before);
         let Some(f) = (cam.target - cam.position).try_normalize() else { return };
         let up0 = Vec3::Y - f * f.dot(Vec3::Y);
         let Some(up0) = up0.try_normalize() else { return };

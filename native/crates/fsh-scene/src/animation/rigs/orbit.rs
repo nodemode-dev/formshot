@@ -68,6 +68,7 @@ impl Orbit {
 
     pub(super) fn apply(&self, centre: Option<Vec3>, d: &mut DocumentData, time: f32) {
         let Some(cam) = d.cameras.get_mut(self.camera) else { return };
+        let before = cam.clone();
         let c = centre.unwrap_or(cam.target);
         let o = cam.position - c;
         let r = (o.x * o.x + o.z * o.z).sqrt();
@@ -76,5 +77,6 @@ impl Orbit {
         cam.position = c + Vec3::new(r * s, o.y, r * k);
         cam.target = c;
         cam.up = Vec3::Y;
+        cam.focus_distance = cam.kept_focus(&before);
     }
 }

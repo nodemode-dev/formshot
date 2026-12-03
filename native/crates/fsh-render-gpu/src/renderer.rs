@@ -7,6 +7,7 @@ use fsh_render_cpu::{
     MIN_RESOLUTION_SCALE,
 };
 use fsh_render_cpu::PassLayout;
+use fsh_denoise::DenoiseOptions;
 use fsh_scene::{ImageStyle, PassKind, Passes, RenderCamera, RenderSnapshot, DEFAULT_AO_DISTANCE};
 
 use crate::accum::{accumulation_fits, Accumulator, GpuFramebuffer};
@@ -199,9 +200,9 @@ fn check_side(width: u32, height: u32) -> Result<()> {
     Ok(())
 }
 
-/// Develops film means (film size `fw` x `fh`) to an output image of `w` x `h`: optional denoise at film size, then the
-/// upscale filter, then the display transform, exactly as fsh-render-cpu's `Renderer::develop` (usable on WebAssembly
-/// after `framebuffer_async`).
+/// Develops film means (film size `fw` x `fh`) to an output image of `w` x `h`: optional denoise at film size on the
+/// CPU (the coverage too when `transparent`), then the upscale filter, then the display transform, exactly as
+/// fsh-render-cpu's `Renderer::develop` (usable on WebAssembly after `framebuffer_async`).
 #[allow(clippy::too_many_arguments)]
 pub fn develop_means(
     means: &[PixelMean],
@@ -211,18 +212,37 @@ pub fn develop_means(
     h: u32,
     style: &ImageStyle,
     transparent: bool,
-    denoise: Option<f32>,
+    denoise: Option<DenoiseOptions>,
     upscale: Upscale,
 ) -> fsh_render_cpu::Image {
-    let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
-    let radiance: Vec<fsh_core::Rgb> = match denoise {
-        Some(s) if s > 0.0 => fsh_render_cpu::denoise(means, fw, fh, s),
-        _ => means.iter().map(|m| m.radiance).collect(),
+    let (radiance, alpha): (Vec<fsh_core::Rgb>, Vec<f32>) = match denoise {
+        Some(o) if o.strength > 0.0 => {
+            let par = !cfg!(target_arch = "wasm32");
+            let radiance = fsh_render_cpu::denoise_options(means, fw, fh, &o, par);
+            let alpha = if transparent { fsh_render_cpu::denoise_alpha(means, fw, fh, &o, par) } else { means.iter().map(|m| m.alpha).collect() };
+            (radiance, alpha)
+        }
+        _ => (means.iter().map(|m| m.radiance).collect(), means.iter().map(|m| m.alpha).collect()),
     };
+    develop_planes(&radiance, &alpha, fw, fh, w, h, style, transparent, upscale)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn develop_planes(
+    radiance: &[fsh_core::Rgb],
+    alpha: &[f32],
+    fw: u32,
+    fh: u32,
+    w: u32,
+    h: u32,
+    style: &ImageStyle,
+    transparent: bool,
+    upscale: Upscale,
+) -> fsh_render_cpu::Image {
     if (fw, fh) == (w, h) {
-        return fsh_render_cpu::develop(&radiance, &alpha, w, h, style, transparent);
+        return fsh_render_cpu::develop(radiance, alpha, w, h, style, transparent);
     }
-    let (radiance, alpha) = fsh_render_cpu::upscale(&radiance, &alpha, fw, fh, w, h, upscale);
+    let (radiance, alpha) = fsh_render_cpu::upscale(radiance, alpha, fw, fh, w, h, upscale);
     fsh_render_cpu::develop(&radiance, &alpha, w, h, style, transparent)
 }
 
@@ -1104,7 +1124,7 @@ impl GpuRenderer {
     /// Develops the current accumulation at the output size with the display style, optionally denoised (at film
     /// size, guided by the card's albedo and normal), then enlarged with the upscale filter, as fsh-render-cpu does.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn develop(&mut self, denoise: Option<f32>) -> Result<fsh_render_cpu::Image> {
+    pub fn develop(&mut self, denoise: Option<DenoiseOptions>) -> Result<fsh_render_cpu::Image> {
         let (w, h, style) = (self.width, self.height, self.style);
         let (fw, fh) = self.film_size();
         let transparent = self.scene.snapshot().environment.background == fsh_scene::BackgroundMode::Transparent;

@@ -24,7 +24,7 @@ fn err(e: impl std::fmt::Display) -> JsError {
 }
 
 fn now_ms() -> f64 {
-    js_sys::Date::now()
+    crate::host_seconds() * 1000.0
 }
 
 /// The path tracer drawing into a canvas through WebGPU: progressive passes scheduled by `frame()` (call it from
@@ -47,6 +47,7 @@ pub struct GpuViewport {
     timed: bool,
     pass_ms: f64,
     spp: u32,
+    fixed_spp: u32,
     target: u32,
     frames: u64,
     passes: u64,
@@ -175,6 +176,7 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
         timed: true,
         pass_ms: 0.0,
         spp: 1,
+        fixed_spp: 0,
         target,
         frames: 0,
         passes: 0,
@@ -264,7 +266,8 @@ impl GpuViewport {
             other => return Err(self.fail(format!("the canvas gave no texture: {other:?}"))),
         };
         if more {
-            let n = if self.moving { 1 } else { self.spp.min(self.target.saturating_sub(self.tracer.requested())).max(1) };
+            let want = if self.fixed_spp > 0 { self.fixed_spp } else { self.spp };
+            let n = if self.moving { 1 } else { want.min(self.target.saturating_sub(self.tracer.requested())).max(1) };
             self.spp = n.max(1);
             if let Err(e) = self.tracer.submit(n) {
                 return Err(self.fail(e.to_string()));
@@ -389,6 +392,27 @@ impl GpuViewport {
     /// Samples per pixel to stop at (the document's sample count by default).
     pub fn set_target(&mut self, samples: u32) {
         self.target = samples.max(1);
+    }
+
+    /// Samples every still pass adds (clamped to 1..=16); 0 returns to the timed choice.
+    pub fn set_pass_samples(&mut self, samples: u32) {
+        self.fixed_spp = if samples == 0 { 0 } else { samples.clamp(1, MAX_SPP_PER_PASS) };
+    }
+
+    /// The GPU half of the self-check: traces `scene` at `width` x `height` with `samples` per pixel and the check
+    /// seed on this viewport's device, in a pass of 1 and then passes of 16 like a fast device's viewport. Resolves
+    /// to a Float32Array of row-major RGB means; rejects with the reason when the device errs or drops samples.
+    pub fn self_check(&self, scene: &Scene, width: u32, height: u32, samples: u32) -> js_sys::Promise {
+        let ctx = self.ctx.clone();
+        let snapshot = scene.snapshot.clone();
+        let textures = (!scene.textures.tag.is_empty()).then(|| scene.textures.set.clone());
+        let environment = scene.environment.as_ref().map(|(_, img)| (**img).clone());
+        wasm_bindgen_futures::future_to_promise(async move {
+            let means = crate::check::gpu_means(ctx, &snapshot, textures, environment, (width, height, samples, MAX_SPP_PER_PASS))
+                .await
+                .map_err(|e| JsValue::from_str(&e))?;
+            Ok(js_sys::Float32Array::from(means.as_slice()).into())
+        })
     }
 
     /// Stops scheduling passes; the last picture stays on the canvas.

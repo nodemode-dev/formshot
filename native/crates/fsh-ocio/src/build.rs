@@ -250,6 +250,72 @@ impl<'a> Builder<'a> {
         self.space_from_ref(target)
     }
 
+    fn looks_end(&self, expr: &str, start: &str) -> String {
+        let cfg: &'a Config = self.cfg;
+        let option = expr
+            .split('|')
+            .find(|o| Self::look_tokens(o).iter().all(|(n, _)| cfg.look(n).is_some()))
+            .unwrap_or_else(|| expr.split('|').next().unwrap_or(""));
+        let mut end = start.to_string();
+        for (name, _) in Self::look_tokens(option) {
+            if let Some(l) = cfg.look(&name) {
+                if !l.process_space.is_empty() {
+                    end = l.process_space.clone();
+                }
+            }
+        }
+        end
+    }
+
+    /// The display and view chain run backwards: from the display colour space to `src`.
+    pub fn display_view_inverse(&mut self, src: &str, display: &str, view: &View, looks_bypass: bool, data_bypass: bool) -> Result<()> {
+        let src_cs = self.space(src)?;
+        let target_name = match (&view.view_transform, &view.display_colour_space, &view.colour_space) {
+            (Some(_), Some(d), _) | (None, Some(d), None) => d.clone(),
+            (_, _, Some(c)) => c.clone(),
+            _ => return Err(OcioError::Config { line: 0, message: format!("view {:?} has no colour space", view.name) }),
+        };
+        let target_name = if target_name == USE_DISPLAY_NAME { display.to_string() } else { target_name };
+        let target = self.space(&target_name)?;
+        if data_bypass && (src_cs.is_data || target.is_data) {
+            return Ok(());
+        }
+        let expr = if looks_bypass { String::new() } else { view.looks.clone() };
+        let current = if expr.trim().is_empty() { src_cs.name.clone() } else { self.looks_end(&expr, &src_cs.name) };
+        match &view.view_transform {
+            None => self.spaces(&target.name, &current, data_bypass)?,
+            Some(vt_name) => {
+                let cfg: &'a Config = self.cfg;
+                let vt = cfg.view_transform(vt_name).ok_or_else(|| OcioError::UnknownViewTransform(vt_name.clone()))?;
+                let cur = self.space(&current)?;
+                let has_scene = vt.from_scene.is_some() || vt.to_scene.is_some();
+                let has_display = vt.from_display.is_some() || vt.to_display.is_some();
+                let kind = match cur.reference {
+                    ReferenceKind::Scene if !has_scene && has_display => ReferenceKind::Display,
+                    ReferenceKind::Display if !has_display && has_scene => ReferenceKind::Scene,
+                    k => k,
+                };
+                self.space_to_ref(target)?;
+                self.reference_change(target.reference, ReferenceKind::Display)?;
+                self.enter(&vt.name)?;
+                let (from, to) = match kind {
+                    ReferenceKind::Scene => (&vt.from_scene, &vt.to_scene),
+                    ReferenceKind::Display => (&vt.from_display, &vt.to_display),
+                };
+                match (from, to) {
+                    (Some(t), _) => self.transform(t, Direction::Inverse)?,
+                    (None, Some(t)) => self.transform(t, Direction::Forward)?,
+                    _ => {}
+                }
+                self.depth -= 1;
+                self.reference_change(kind, cur.reference)?;
+                self.space_from_ref(cur)?;
+            }
+        }
+        let end = if expr.trim().is_empty() { current } else { self.looks(&expr, &current, true)? };
+        self.spaces(&end, &src_cs.name, data_bypass)
+    }
+
     /// Compiles one transform, run in direction `outer` on top of its own direction.
     pub fn transform(&mut self, t: &Transform, outer: Direction) -> Result<()> {
         let dir = t.direction().combine(outer);
@@ -322,12 +388,13 @@ impl<'a> Builder<'a> {
                 self.depth -= 1;
             }
             Transform::DisplayView { src, display, view, looks_bypass, data_bypass, .. } => {
-                if !fwd {
-                    return Err(OcioError::Unsupported("an inverted DisplayViewTransform".into()));
-                }
                 let v = self.cfg.find_view(display, view)?;
                 self.enter(display)?;
-                self.display_view(src, display, &v, &[], *looks_bypass, *data_bypass)?;
+                if fwd {
+                    self.display_view(src, display, &v, &[], *looks_bypass, *data_bypass)?;
+                } else {
+                    self.display_view_inverse(src, display, &v, *looks_bypass, *data_bypass)?;
+                }
                 self.depth -= 1;
             }
             Transform::Look { src, dst, looks, skip_conversion, .. } => {

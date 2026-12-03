@@ -5,6 +5,7 @@ import {
 } from './model';
 
 const READ_DELAY_MS = 90;
+const STALE_INDEX = /no camera at index|unknown_camera/i;
 
 export class CameraStore {
   kinds: LensKinds = FALLBACK_KINDS;
@@ -139,8 +140,9 @@ export class CameraStore {
         if (this.error) { this.error = ''; this.emit(); } else if (changed) this.emit();
       } else this.stale = true;
     } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
-      this.emit();
+      const text = err instanceof Error ? err.message : String(err);
+      if (STALE_INDEX.test(text)) client.scheduleRefresh(0);
+      else { this.error = text; this.emit(); }
     } finally {
       this.reading = false;
       if (this.again || this.stale) { this.again = false; this.schedule(); }

@@ -1,6 +1,7 @@
 use crate::animation::rigs::commands::{
     apply_plan, AnimAddRig, AnimCameraPath, AnimOrbit, AnimRigRef, AnimSetRig, AnimTurntable,
 };
+use crate::animation::commands::{AnimClear, AnimKey, AnimKeyRef, AnimMoveKey, AnimSet, AnimSetKey, AnimTrackRef};
 use crate::compile::{compile_material, TextureTable};
 use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
@@ -802,6 +803,13 @@ commands! {
     ModelSetMove(ModelSetMove) = "model_set.move", None, "Move a model set among the model sets.";
     ModelSetSelect(ModelSetRef) = "model_set.select", Full, "Choose a model set as one step: show its nodes and hide the nodes of the other model sets; nodes in no model set are left alone.";
     VariantApplyChoice(VariantChoice) = "variant.apply_choice", Full, "Apply a stored choice as one step: a variant per set (in the document's set order), then a model set; sets, variants and model sets that no longer exist are skipped.";
+    AnimSet(AnimSet) = "anim.set", Full, "Change the animation timeline: frames per second, start and end in seconds; give only the fields to change.";
+    AnimKey(AnimKey) = "anim.key", Full, "Key a target (a node's translation, rotation or scale, a camera field, a material parameter, a light field or a node's visibility) at a time; without a value it keys the value the target has at that time. Replaces a key already at that time.";
+    AnimSetKey(AnimSetKey) = "anim.set_key", Full, "Change one key's time, value or interpolation (step, linear, smooth, ease); name the track or its target, and the key or its time.";
+    AnimRemoveKey(AnimKeyRef) = "anim.remove_key", Full, "Remove one key; a track left without keys is removed.";
+    AnimMoveKey(AnimMoveKey) = "anim.move_key", Full, "Move one key to another time; drags of the same key merge into one undo step.";
+    AnimRemoveTrack(AnimTrackRef) = "anim.remove_track", Full, "Remove a track with all its keys; the target keeps its stored value.";
+    AnimClear(AnimClear) = "anim.clear", Full, "Remove every keyed track; with all true also remove the rigs and reset the timeline, leaving no animation.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1058,6 +1066,10 @@ impl Command {
             Command::EnvironmentSetImage(a) if a.path.is_none() && !a.clear => k(a.role as u64),
             Command::ImageSet(_) => k(0),
             Command::AnimSetRig(a) => k(crate::animation::rigs::commands::merge_target(&a.id)),
+            Command::AnimSet(a) => a.merge_key(),
+            Command::AnimKey(a) => a.merge_key(),
+            Command::AnimSetKey(a) => a.merge_key(),
+            Command::AnimMoveKey(a) => a.merge_key(),
             _ => None,
         }
     }
@@ -1209,6 +1221,12 @@ impl Command {
             Command::VariantAdd(a) => a.resolve(doc)?,
             Command::VariantSet(a) => a.resolve(doc)?,
             Command::ModelSetAdd(a) => a.resolve(doc)?,
+            Command::AnimSet(a) => a.resolve(doc),
+            Command::AnimKey(a) => a.resolve(doc)?,
+            Command::AnimSetKey(a) => a.resolve(doc)?,
+            Command::AnimRemoveKey(a) => a.resolve(doc)?,
+            Command::AnimMoveKey(a) => a.resolve(doc)?,
+            Command::AnimRemoveTrack(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1708,6 +1726,13 @@ impl Command {
             Command::ModelSetMove(a) => a.apply(tx).map(Applied::at),
             Command::ModelSetSelect(a) => a.apply_select(tx).map(Applied::at),
             Command::VariantApplyChoice(a) => crate::variants::apply_choice(tx, a).map(Applied::at),
+            Command::AnimSet(a) => a.apply(tx).map(Applied::at),
+            Command::AnimKey(a) => a.apply(tx).map(Applied::at),
+            Command::AnimSetKey(a) => a.apply(tx).map(Applied::at),
+            Command::AnimRemoveKey(a) => a.apply(tx).map(Applied::at),
+            Command::AnimMoveKey(a) => a.apply(tx).map(Applied::at),
+            Command::AnimRemoveTrack(a) => a.apply(tx).map(Applied::at),
+            Command::AnimClear(a) => a.apply(tx).map(Applied::at),
         }
     }
 }

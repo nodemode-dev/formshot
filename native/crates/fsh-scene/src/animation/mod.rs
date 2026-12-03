@@ -1,6 +1,7 @@
 //! Keyed animation: the timeline, tracks of keys on transforms, cameras, materials and lights, and rigs such as
 //! turntables and camera paths, evaluated into the document at a time.
 
+pub mod commands;
 mod curve;
 pub mod rigs;
 mod target;

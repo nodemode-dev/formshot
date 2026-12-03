@@ -1,5 +1,6 @@
 //! FormShot's own edge-aware denoiser, guided by albedo and normal: the specification the graphics card's port matches.
 
+mod alpha;
 mod atrous;
 mod exec;
 mod params;
@@ -105,7 +106,10 @@ pub fn denoise_with(input: &DenoiseInput, film: &FilmStats, options: &DenoiseOpt
 
 /// Denoises a coverage channel on its own, without guides; pixels at exactly 0 or 1 keep their value.
 pub fn denoise_alpha(alpha: &[f32], width: u32, height: u32, options: &DenoiseOptions) -> Vec<f32> {
-    let n = width as usize * height as usize;
-    let _ = options;
-    alpha.iter().take(n).copied().collect()
+    alpha::filter(alpha, width, height, options, true)
+}
+
+/// `denoise_alpha` on rayon rows when `parallel` (ignored on wasm32) or on the calling thread; same bytes either way.
+pub fn denoise_alpha_with(alpha: &[f32], width: u32, height: u32, options: &DenoiseOptions, parallel: bool) -> Vec<f32> {
+    alpha::filter(alpha, width, height, options, parallel)
 }

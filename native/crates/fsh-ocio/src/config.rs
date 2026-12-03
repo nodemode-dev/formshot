@@ -400,14 +400,15 @@ impl Config {
     }
 
     pub(crate) fn display_views(&self, display: &Display) -> Vec<View> {
-        display
-            .views
-            .iter()
-            .filter_map(|e| match e {
-                ViewEntry::Own(v) => Some(v.clone()),
-                ViewEntry::Shared(n) => self.shared_views.iter().find(|v| eq_name(&v.name, n)).cloned(),
-            })
-            .collect()
+        let own = display.views.iter().filter_map(|e| match e {
+            ViewEntry::Own(v) => Some(v.clone()),
+            ViewEntry::Shared(_) => None,
+        });
+        let shared = display.views.iter().filter_map(|e| match e {
+            ViewEntry::Shared(n) => self.shared_views.iter().find(|v| eq_name(&v.name, n)).cloned(),
+            ViewEntry::Own(_) => None,
+        });
+        own.chain(shared).collect()
     }
 
     /// The active views of a display: in `active_views` order when that list is set, else in file order.

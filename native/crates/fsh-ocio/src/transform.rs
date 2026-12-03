@@ -164,8 +164,8 @@ impl Transform {
             }
             "CDLTransform" => {
                 let clamp = match r.string("style").as_deref() {
-                    None | Some("asc") | Some("Fwd") | Some("ASC") | Some("v1.2") => true,
-                    Some("noclamp") | Some("FwdNoClamp") | Some("noClamp") => false,
+                    Some("asc") | Some("Fwd") | Some("ASC") | Some("v1.2") => true,
+                    None | Some("noclamp") | Some("FwdNoClamp") | Some("noClamp") => false,
                     Some(s) => return config_err(node.line, format!("unknown CDL style {s:?}")),
                 };
                 Self::Cdl {

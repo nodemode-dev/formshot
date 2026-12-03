@@ -485,7 +485,7 @@ impl<'a> Builder<'a> {
                     entries.iter().find(|e| e.id == cccid).or_else(|| cccid.parse::<usize>().ok().and_then(|i| entries.get(i)))
                 };
                 let e = e.ok_or_else(|| OcioError::File { path: src.to_string(), message: format!("no colour correction {cccid:?}") })?;
-                self.cdl(e.slope, e.offset, e.power, e.sat, true, !fwd);
+                self.cdl(e.slope, e.offset, e.power, e.sat, false, !fwd);
             }
         }
         Ok(())

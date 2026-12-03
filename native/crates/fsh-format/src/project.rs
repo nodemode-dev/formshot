@@ -237,6 +237,7 @@ fn scene_known() -> BTreeSet<String> {
     let mut k = keys_of(&DocumentData::default());
     k.remove("meshes");
     k.remove("materials");
+    k.insert("configurator".into());
     k
 }
 

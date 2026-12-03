@@ -26,3 +26,18 @@
 .fsh-tl-menus { display: flex; flex: none; align-items: center; gap: 2px; }
 .fsh-tl-body { position: relative; min-height: 0; border-top: 1px solid var(--line-1); }
 .fsh-tl[data-open="false"] .fsh-tl-body { visibility: hidden; }
+
+.fsh-tl-scroll { --fsh-tl-head-w: 184px; position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.fsh-tl-row { display: grid; grid-template-columns: var(--fsh-tl-head-w) minmax(0, 1fr); min-width: 0; }
+.fsh-tl-rulerrow { position: sticky; top: 0; z-index: var(--z-raised); height: 22px; border-bottom: 1px solid var(--line-1); background: var(--surface-1); }
+.fsh-tl-corner { border-right: 1px solid var(--line-1); }
+.fsh-tl-ruler { position: relative; cursor: ew-resize; outline: none; touch-action: none; }
+.fsh-tl-ruler:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.fsh-tl-ticks { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fsh-tl-cursor { position: absolute; top: 0; left: calc(var(--fsh-tl-pad) + var(--fsh-tl-now, 0) * (100% - 2 * var(--fsh-tl-pad))); width: 1px; height: var(--fsh-tl-view-h, 200px); background: var(--accent-color); pointer-events: none; }
+.fsh-tl-cursor.is-out { visibility: hidden; }
+.fsh-tl-cursor-cap { position: absolute; top: 0; left: -5px; width: 11px; height: 8px; border-radius: 0 0 3px 3px; background: var(--accent-color); }
+.fsh-tl.is-empty .fsh-tl-cursor { visibility: hidden; }
+.fsh-tl-empty { display: flex; align-items: center; justify-content: center; height: 140px; padding: 0 var(--space-6); color: var(--text-muted); text-align: center; }
+.fsh-tl-empty[hidden] { display: none; }
+.fsh-tl-empty p { max-width: 520px; margin: 0; line-height: var(--lh); }

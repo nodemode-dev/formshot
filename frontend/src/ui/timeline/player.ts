@@ -44,6 +44,11 @@ export class Player {
     for (const fn of this.fns) fn();
   }
 
+  displayTime(): number {
+    const shown = shownTime(this.store.status);
+    return (this.inflight || this.wanted) && this.lastWanted !== null ? this.lastWanted : shown;
+  }
+
   get canPlay(): boolean { return this.ws.canRun(CMD.seek) && hasAnimation(this.store.status); }
 
   setLoop(on: boolean): void {

@@ -5,9 +5,10 @@ import { NumberField } from '../number-field';
 import type { Workspace } from '../context';
 import { TimelineEdits } from './edits';
 import { glyph } from './glyphs';
-import { CMD, frameOf, hasAnimation, lastFrame, seconds, shownTime } from './model';
+import { CMD, frameOf, hasAnimation, lastFrame, seconds } from './model';
 import { Player } from './player';
 import { TimelineStore } from './store';
+import { TrackView } from './view';
 
 const OPEN_KEY = 'formshot.timeline.open';
 const HEAD_PX = 34;
@@ -18,6 +19,7 @@ export class Timeline {
   readonly player: Player;
   readonly edits: TimelineEdits;
   readonly root: HTMLElement;
+  readonly view: TrackView;
   open: boolean;
   private slot: HTMLElement | null = null;
   private readonly fps: NumberField;
@@ -59,6 +61,7 @@ export class Timeline {
     this.to = new NumberField({ label: 'To', unit: 's', step: 0.01, onInput: (v) => this.setRange('end', v, false), onCommit: (v) => this.setRange('end', v, true) });
     const fields = q(this.root, '.fsh-tl-fields');
     for (const f of [this.fps, this.from, this.to]) fields.appendChild(f.root);
+    this.view = new TrackView(this);
     this.listen();
     this.store.onChange(() => this.paint());
     this.player.onChange(() => this.paint());
@@ -122,7 +125,7 @@ export class Timeline {
     setAttr(q(this.root, '[data-act="loop"]'), 'aria-pressed', this.player.loop ? 'true' : 'false');
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.fsh-tl-transport button')) setDisabled(b, !can || !has);
     setDisabled(q<HTMLButtonElement>(this.root, '.fsh-tl-animate'), !can);
-    const time = shownTime(s);
+    const time = this.player.displayTime();
     setText(q(this.root, '.fsh-tl-frame'), `${frameOf(s, time)} / ${lastFrame(s)}`);
     setText(q(this.root, '.fsh-tl-time'), seconds(time));
     this.fps.set(s.fps);

@@ -57,6 +57,7 @@ pub struct GpuViewport {
     textures_wired: bool,
     environment: Option<String>,
     ies_tag: Vec<(String, bool)>,
+    kept: u64,
 }
 
 type MapResult = std::result::Result<(), String>;
@@ -191,6 +192,7 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
         textures_wired,
         environment,
         ies_tag,
+        kept: 0,
     })
 }
 
@@ -282,9 +284,9 @@ impl GpuViewport {
         }
         let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut enc = self.ctx.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("viewport frame") });
-        let snap = self.tracer.snapshot().clone();
-        let transparent = snap.environment.background == BackgroundMode::Transparent;
-        self.present.encode(&self.ctx, &mut enc, self.tracer.accum(), &snap.image, transparent, &view);
+        let transparent = self.tracer.snapshot().environment.background == BackgroundMode::Transparent;
+        let style = *self.tracer.display_style();
+        self.present.encode(&self.ctx, &mut enc, self.tracer.accum(), &style, transparent, &view);
         self.in_flight.fetch_add(1, Ordering::AcqRel);
         self.ctx.queue().submit([enc.finish()]);
         self.submitted_at = now_ms();
@@ -302,8 +304,20 @@ impl GpuViewport {
         Ok(true)
     }
 
-    /// Moves to a new render view of the document (partial uploads; accumulation restarts).
+    /// Moves to a new render view of the document (partial uploads; accumulation restarts). A view that differs only
+    /// in the image style keeps the samples and presents them with the new style (`display: true` in the answer).
     pub fn set_scene(&mut self, scene: Scene) -> Result<String, JsError> {
+        let same_inputs = scene.textures.tag == self.texture_tag
+            && scene.environment.as_ref().map(|(p, _)| p) == self.environment.as_ref()
+            && scene.ies_tag == self.ies_tag;
+        if same_inputs && crate::session::display_only(self.tracer.snapshot(), &scene.snapshot, self.tracer.camera()) {
+            self.tracer.update_display(scene.snapshot.image);
+            self.target = scene.snapshot.render.samples.max(1);
+            self.revision = scene.revision;
+            self.needs_present = true;
+            self.kept += 1;
+            return Ok(json!({"display": true, "frame": false, "geometry": false, "instances": false, "materials": false, "lights": false, "environment": false, "textures": false, "ies": false, "bytes": 0}).to_string());
+        }
         let textures = scene.textures.tag != self.texture_tag;
         if textures {
             self.texture_tag = scene.textures.tag;
@@ -482,6 +496,7 @@ impl GpuViewport {
             "textures_wired": self.textures_wired,
             "ies": self.ies_tag.len(),
             "ies_ready": self.ies_tag.iter().filter(|(_, ready)| *ready).count(),
+            "display_kept": self.kept,
             "format": format!("{:?}", self.config.format),
             "alpha_mode": format!("{:?}", self.config.alpha_mode),
             "stopped": self.stopped,

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use fsh_commands::textures::{environment_image, EnvImage};
 use fsh_commands::{Engine, EngineOptions};
 use fsh_scene::lighting::IesTable;
-use fsh_scene::{Editor, EnvironmentSource, RenderSnapshot};
+use fsh_scene::{Editor, EnvironmentSource, RenderCamera, RenderSnapshot};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -66,6 +66,36 @@ impl Scene {
             "ies_ready": self.ies_tag.iter().filter(|(_, ready)| *ready).count(),
         })
         .to_string()
+    }
+}
+
+/// True when `new` differs from `old` at most in the image style (exposure, grade, effects, display transform), the
+/// change the native engine develops again without clearing its film (`image.set`, change level display), given that
+/// `camera` is the camera the tracer draws now. The output size is not compared, since the viewport traces at its own
+/// size, nor the sample count (a new target, as natively); the camera is compared with `camera` because `set_camera`
+/// moves it without a new snapshot.
+pub(crate) fn display_only(old: &RenderSnapshot, new: &RenderSnapshot, camera: &RenderCamera) -> bool {
+    if new.camera != *camera || old.meshes.len() != new.meshes.len() || !old.meshes.iter().zip(&new.meshes).all(|(a, b)| Arc::ptr_eq(a, b)) {
+        return false;
+    }
+    let mut a = RenderSnapshot { meshes: Vec::new(), ..old.clone() };
+    let mut b = RenderSnapshot { meshes: Vec::new(), ..new.clone() };
+    a.image = b.image;
+    a.camera = b.camera;
+    b.render.width = a.render.width;
+    b.render.height = a.render.height;
+    b.render.samples = a.render.samples;
+    a == b
+}
+
+impl Scene {
+    /// True when this scene differs from `earlier` only in the image style: a viewport showing `earlier` keeps its
+    /// samples and only presents again.
+    pub fn display_only_since(&self, earlier: &Scene) -> bool {
+        self.ies_tag == earlier.ies_tag
+            && self.textures.tag == earlier.textures.tag
+            && self.environment.as_ref().map(|(p, _)| p) == earlier.environment.as_ref().map(|(p, _)| p)
+            && display_only(&earlier.snapshot, &self.snapshot, &earlier.snapshot.camera)
     }
 }
 

@@ -26,7 +26,7 @@ use crate::lights::{Lamp, LightSet};
 use fsh_scene::lighting::IesTable;
 use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV_TABLE_SIZE};
 use crate::sky::{studio_radiance, SkyModel};
-use crate::spectral::{LampSpectrum, SpectralScene};
+use crate::spectral::{Blackbody, LampSpectrum, SpectralScene};
 
 /// Environment path that selects the built-in studio sweep.
 pub const STUDIO_PATH: &str = "builtin:studio";
@@ -255,13 +255,17 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
 }
 
 fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>, ies: &[Arc<IesTable>]) -> LightSet {
-    let mut lamps: Vec<Lamp> = snap.lights.iter().filter_map(Lamp::from_render).collect();
+    let (mut lamps, mut kelvins): (Vec<Lamp>, Vec<Option<f32>>) = snap.lights.iter().filter_map(|l| Lamp::from_render(l).map(|m| (m, l.kelvin))).unzip();
     if let Some(s) = sun {
         lamps.push(s);
+        kelvins.push(None);
     }
     if snap.render.transport.spectral.enabled {
-        for l in lamps.iter_mut() {
-            l.spectrum = LampSpectrum::of(l.emission);
+        for (l, k) in lamps.iter_mut().zip(kelvins) {
+            l.spectrum = match k {
+                Some(k) => LampSpectrum::Blackbody(Blackbody::new(k)),
+                None => LampSpectrum::of(l.emission),
+            };
         }
     }
     let (centre, radius) = if snap.bounds.is_empty() || !snap.bounds.min.is_finite() || !snap.bounds.max.is_finite() {

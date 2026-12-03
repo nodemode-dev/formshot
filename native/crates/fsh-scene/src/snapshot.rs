@@ -5,7 +5,7 @@ use crate::lighting::{edge_mean_disc, edge_mean_rect, spread_exponent, spread_fl
 use crate::material::SurfaceParams;
 use crate::mesh::Mesh;
 use crate::motion::CameraMotion;
-use crate::node::{CapMode, CutawayShape, Light, LightShape, NodeKind, PowerUnit, RayVisibility};
+use crate::node::{CapMode, CutawayShape, Light, LightColour, LightShape, NodeKind, PowerUnit, RayVisibility};
 use crate::settings::{Environment, Ground, ImageStyle, Projection, RenderSettings};
 use crate::settings::{ApertureShape, FisheyeCrop, FisheyeMapping};
 use fsh_core::math::PI;
@@ -109,6 +109,9 @@ pub struct RenderLight {
     pub ies: Option<RenderIes>,
     /// Index into `RenderSnapshot::lighting.links`; `None` lights every instance and lets every instance cast.
     pub links: Option<u32>,
+    /// Colour temperature of a Kelvin light (clamped to 1667..25000 K, the range `Rgb::from_kelvin` follows), so
+    /// spectral rendering emits that blackbody; `None` for a light given an RGB colour. `emission` holds the colour.
+    pub kelvin: Option<f32>,
 }
 
 /// A cutaway in world space.
@@ -506,6 +509,10 @@ fn light(world: &Transform, l: &Light, node: NodeId, with_ies: bool) -> Option<R
         edge_softness,
         ies,
         links: None,
+        kelvin: match l.colour {
+            LightColour::Kelvin { kelvin } => Some(kelvin.clamp(1667.0, 25000.0)),
+            LightColour::Rgb { .. } => None,
+        },
     })
 }
 

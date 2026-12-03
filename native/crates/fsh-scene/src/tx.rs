@@ -22,6 +22,7 @@ pub(crate) enum UndoOp {
     Render(RenderSettings),
     Unit(LengthUnit),
     Info(DocumentInfo),
+    Rigs(Vec<crate::animation::rigs::Rig>),
 }
 
 /// What a command overwrote, kept beside it in history so it can be undone.
@@ -81,6 +82,7 @@ impl Document {
                 UndoOp::Render(r) => self.d.render = r,
                 UndoOp::Unit(u) => self.d.display_unit = u,
                 UndoOp::Info(i) => self.d.info = i,
+                UndoOp::Rigs(r) => self.d.animation.rigs = r,
             }
         }
     }
@@ -252,6 +254,13 @@ impl<'a> Tx<'a> {
             self.rec.ops.push(UndoOp::Info(self.doc.d.info.clone()));
         }
         self.doc.d.info = i;
+    }
+
+    pub(crate) fn rigs_mut(&mut self) -> &mut Vec<crate::animation::rigs::Rig> {
+        if self.flag(1 << 8) {
+            self.rec.ops.push(UndoOp::Rigs(self.doc.d.animation.rigs.clone()));
+        }
+        &mut self.doc.d.animation.rigs
     }
 
     pub(crate) fn detach(&mut self, id: NodeId) -> Result<(Option<NodeId>, usize)> {

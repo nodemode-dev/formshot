@@ -4,7 +4,10 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 
 use fsh_materials::Op;
 
-use crate::layout::{AccumPixel, Band, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex};
+use crate::layout::{
+    AccumPixel, Band, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex, MEDIUM_STACK, MED_INTERIOR, MED_NESTS,
+    MED_NULL, MED_SCATTERS, MED_SOLID, MED_SSS,
+};
 use crate::refusals::{GPU_OPCODES, OP_LABEL};
 use crate::shaders::{assemble, assemble_variant, SOURCES};
 
@@ -169,6 +172,43 @@ pub fn layout_report() -> (bool, Vec<String>) {
         } else {
             ok = false;
             lines.push(format!("{name}: MISMATCH {}", bad.join(", ")));
+        }
+    }
+    (ok, lines)
+}
+
+/// Checks the medium constants the host and media.wgsl (with bindings.wgsl) must share: the `MED_*` material flags
+/// and the stack depth the `media_depth` refusal assumes. Returns one line per constant.
+pub fn media_report() -> (bool, Vec<String>) {
+    let module = match assemble("media.wgsl").map_err(|e| e.to_string()).and_then(|t| parse(&t)) {
+        Ok(m) => m,
+        Err(e) => return (false, vec![e]),
+    };
+    let value = |name: &str| -> Option<u32> {
+        let (_, c) = module.constants.iter().find(|(_, c)| c.name.as_deref() == Some(name))?;
+        match module.global_expressions[c.init] {
+            naga::Expression::Literal(naga::Literal::U32(v)) => Some(v),
+            _ => None,
+        }
+    };
+    let host = [
+        ("MED_SOLID", MED_SOLID),
+        ("MED_NESTS", MED_NESTS),
+        ("MED_INTERIOR", MED_INTERIOR),
+        ("MED_SCATTERS", MED_SCATTERS),
+        ("MED_NULL", MED_NULL),
+        ("MED_SSS", MED_SSS),
+        ("MEDIUM_STACK", MEDIUM_STACK),
+    ];
+    let mut ok = true;
+    let mut lines = Vec::new();
+    for (name, v) in host {
+        match value(name) {
+            Some(w) if w == v => lines.push(format!("{name}: {v}, match")),
+            found => {
+                ok = false;
+                lines.push(format!("{name}: MISMATCH host {v}, wgsl {found:?}"));
+            }
         }
     }
     (ok, lines)

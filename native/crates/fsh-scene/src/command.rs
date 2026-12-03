@@ -21,7 +21,7 @@ use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, Ren
 use crate::shots::commands::{ShotAdd, ShotApply, ShotDuplicate, ShotMove, ShotRef, ShotSet, ShotUpdate};
 use crate::tx::Tx;
 use crate::variants::commands::{
-    VariantAdd, VariantAddSet, VariantCapture, VariantChange, VariantMove, VariantRef, VariantSelect, VariantSetRef,
+    ModelSetAdd, ModelSetChange, ModelSetMove, ModelSetRef, VariantAdd, VariantAddSet, VariantCapture, VariantChange, VariantMove, VariantRef, VariantSelect, VariantSetRef,
     VariantSetSet,
 };
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
@@ -795,6 +795,10 @@ commands! {
     VariantRemove(VariantRef) = "variant.remove", None, "Remove a variant from its set; the parts keep the materials they wear.";
     VariantMove(VariantMove) = "variant.move", None, "Move a variant within its set, or the set among the sets when no variant id is given.";
     VariantSelect(VariantSelect) = "variant.select", Region, "Choose a set's variant: its parts put on the variant's materials as one step; missing parts and materials are skipped (variant.diff lists them).";
+    ModelSetAdd(ModelSetAdd) = "model_set.add", None, "Add a model set (such as Open lid) listing the nodes it shows; without nodes, the product nodes visible now under the roots.";
+    ModelSetSet(ModelSetChange) = "model_set.set", None, "Rename a model set or replace the nodes it shows; give only the fields to change.";
+    ModelSetRemove(ModelSetRef) = "model_set.remove", None, "Remove a model set; every node keeps its visibility.";
+    ModelSetMove(ModelSetMove) = "model_set.move", None, "Move a model set among the model sets.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1171,6 +1175,7 @@ impl Command {
             Command::VariantCapture(a) => a.resolve(doc)?,
             Command::VariantAdd(a) => a.resolve(doc)?,
             Command::VariantSet(a) => a.resolve(doc)?,
+            Command::ModelSetAdd(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1664,6 +1669,10 @@ impl Command {
             Command::VariantRemove(a) => a.apply_remove(tx).map(Applied::at),
             Command::VariantMove(a) => a.apply(tx).map(Applied::at),
             Command::VariantSelect(a) => a.apply(tx).map(Applied::at),
+            Command::ModelSetAdd(a) => a.apply(tx).map(Applied::at),
+            Command::ModelSetSet(a) => a.apply(tx).map(Applied::at),
+            Command::ModelSetRemove(a) => a.apply_remove(tx).map(Applied::at),
+            Command::ModelSetMove(a) => a.apply(tx).map(Applied::at),
         }
     }
 }

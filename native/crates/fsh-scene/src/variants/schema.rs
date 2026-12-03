@@ -37,6 +37,7 @@ fn materials(desc: &str) -> Value {
 }
 
 const SET: &str = "Variant set id";
+const MODEL: &str = "Model set id";
 const PARTS: &str = "Covered nodes (ids as numbers or decimal strings); a group stands for its descendant parts";
 
 /// The schema of one variant or model set command, or `None` for any other name.
@@ -98,6 +99,21 @@ pub(crate) fn command_schema(command: &str) -> Option<Value> {
             ],
             &["set", "index"],
         ),
+        "model_set.add" => obj(
+            vec![
+                ("id", id("Id of the new model set; model1, model2, ... when absent")),
+                ("name", name("Name, such as Open lid")),
+                ("nodes", nodes("Nodes it shows; when absent, the visible part and group children of each visible root (a part root itself), leaving lights and cutaways out")),
+                ("index", index("Position among the model sets; last when absent")),
+            ],
+            &["name"],
+        ),
+        "model_set.set" => obj(
+            vec![("id", id(MODEL)), ("name", name("New name")), ("nodes", nodes("New list of nodes it shows"))],
+            &["id"],
+        ),
+        "model_set.remove" => obj(vec![("id", id(MODEL))], &["id"]),
+        "model_set.move" => obj(vec![("id", id(MODEL)), ("index", index("New position"))], &["id", "index"]),
         _ => return None,
     })
 }

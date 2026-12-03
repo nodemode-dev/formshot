@@ -1,11 +1,12 @@
 //! Arguments, resolve and apply of the variant and model set commands (`variant.*`, `model_set.*`); the command
 //! table in command.rs names them.
 
-use super::{covered_parts, free_id, lenient_id, lenient_id_opt, PartMaterial, Variant, VariantSet};
+use super::{covered_parts, free_id, lenient_id, lenient_id_opt, ModelSet, PartMaterial, Variant, VariantSet};
 use crate::command::ChangeLevel;
 use crate::document::Document;
 use crate::error::{Result, SceneError};
 use crate::lighting::lenient_keys;
+use crate::node::NodeKind;
 use crate::tx::Tx;
 use fsh_core::{MaterialKey, NodeId};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -202,6 +203,145 @@ pub struct VariantSelect {
 impl VariantSelect {
     pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
         super::apply_variant(tx, &self.set, &self.variant)
+    }
+}
+
+/// `model_set.add` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSetAdd {
+    /// Id of the new model set; `model1`, `model2`, ... when absent.
+    #[serde(default, deserialize_with = "lenient_id_opt", skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Name.
+    pub name: String,
+    /// Nodes it shows; when absent, the visible product nodes now (see [`default_model_nodes`]).
+    #[serde(default, with = "keys_opt", skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<Vec<NodeId>>,
+    /// Position among the model sets; last when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+}
+
+/// `model_set.set` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSetChange {
+    /// Model set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub id: String,
+    /// New name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// New list of nodes it shows.
+    #[serde(default, with = "keys_opt", skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<Vec<NodeId>>,
+}
+
+/// `model_set.remove` and `model_set.select` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSetRef {
+    /// Model set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub id: String,
+}
+
+/// `model_set.move` arguments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSetMove {
+    /// Model set id.
+    #[serde(deserialize_with = "lenient_id")]
+    pub id: String,
+    /// New position.
+    pub index: usize,
+}
+
+/// The nodes a new model set shows by default: for each visible root, a part root itself, or a group root's
+/// visible part and group children; lights, cutaways and hidden nodes are left out, so a studio's lights group adds
+/// nothing.
+pub fn default_model_nodes(doc: &Document) -> Vec<NodeId> {
+    let product = |id: &NodeId| doc.node(*id).is_some_and(|n| n.visible && matches!(n.kind, NodeKind::Group | NodeKind::Part { .. }));
+    let mut out = Vec::new();
+    for r in doc.roots().iter().filter(|r| product(r)) {
+        match doc.node(*r).map(|n| &n.kind) {
+            Some(NodeKind::Part { .. }) => out.push(*r),
+            _ => out.extend(doc.children_of(Some(*r)).iter().filter(|c| product(c))),
+        }
+    }
+    out
+}
+
+fn model_index(doc: &Document, id: &str) -> Result<usize> {
+    doc.d.variants.model_sets.iter().position(|m| m.id == id).ok_or_else(|| SceneError::value("id", format!("no model set {id:?}")))
+}
+
+impl ModelSetAdd {
+    pub(crate) fn resolve(&mut self, doc: &mut Document) -> Result<()> {
+        if self.id.is_none() {
+            self.id = Some(free_id("model", doc.d.variants.model_sets.iter().map(|m| m.id.as_str())));
+        }
+        if self.nodes.is_none() {
+            self.nodes = Some(default_model_nodes(doc));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let id = self.id.clone().ok_or_else(crate::command::unresolved)?;
+        clean_id(&id)?;
+        if tx.doc.d.variants.model_set(&id).is_some() {
+            return Err(SceneError::value("id", format!("a model set {id:?} already exists")));
+        }
+        let nodes = existing_nodes(tx.doc, self.nodes.as_deref().ok_or_else(crate::command::unresolved)?)?;
+        let ms = ModelSet { id, name: clean_name(&self.name, "name")?, nodes };
+        let list = &mut tx.variants_mut().model_sets;
+        let at = self.index.unwrap_or(list.len()).min(list.len());
+        list.insert(at, ms);
+        Ok(ChangeLevel::None)
+    }
+}
+
+impl ModelSetChange {
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let i = model_index(tx.doc, &self.id)?;
+        let mut ms = tx.doc.d.variants.model_sets[i].clone();
+        if let Some(n) = &self.name {
+            ms.name = clean_name(n, "name")?;
+        }
+        if let Some(n) = &self.nodes {
+            ms.nodes = existing_nodes(tx.doc, n)?;
+        }
+        tx.variants_mut().model_sets[i] = ms;
+        Ok(ChangeLevel::None)
+    }
+}
+
+impl ModelSetRef {
+    pub(crate) fn apply_remove(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let i = model_index(tx.doc, &self.id)?;
+        let vs = tx.variants_mut();
+        vs.model_sets.remove(i);
+        if vs.active_model_set.as_deref() == Some(self.id.as_str()) {
+            vs.active_model_set = None;
+        }
+        Ok(ChangeLevel::None)
+    }
+
+    pub(crate) fn apply_select(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        super::apply_model_set(tx, &self.id)
+    }
+}
+
+impl ModelSetMove {
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let i = model_index(tx.doc, &self.id)?;
+        let list = &mut tx.variants_mut().model_sets;
+        let ms = list.remove(i);
+        let at = self.index.min(list.len());
+        list.insert(at, ms);
+        Ok(ChangeLevel::None)
     }
 }
 

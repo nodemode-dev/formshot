@@ -16,8 +16,10 @@
 .fsh-movie-plan-more { color: var(--text-muted); font-size: var(--fs-11); }
 .fsh-movie-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); }
 .fsh-movie-trio .fsh-render-row { grid-template-columns: auto minmax(0, 1fr); }
-.fsh-movie-warn { min-height: calc(var(--fs-12) * var(--lh) * 2); margin: 0; color: var(--warn); line-height: var(--lh); }
-.fsh-movie-wrap { white-space: normal; min-height: calc(var(--fs-12) * var(--lh) * 2); }
+.fsh-movie-warn { height: calc(var(--fs-12) * var(--lh) * 2); margin: 0; overflow: hidden; color: var(--warn); font-size: var(--fs-12); line-height: var(--lh); }
+.fsh-movie-wrap { height: calc(var(--fs-12) * var(--lh) * 2); white-space: normal; }
+.fsh-movie-dlg .fsh-render-line { height: calc(var(--fs-12) * var(--lh)); font-size: var(--fs-12); line-height: var(--lh); }
+.fsh-movie-dlg .fsh-render-line.fsh-movie-wrap { height: calc(var(--fs-12) * var(--lh) * 2); }
 .fsh-movie-movie[data-off="true"] .fsh-movie-movie-fields .fsh-render-label { color: var(--text-faint); }
 .fsh-movie-movie-fields { display: grid; gap: var(--space-2); }
 .fsh-movie-movie-fields > .fsh-render-check { margin-left: calc(14ch + var(--space-2)); }

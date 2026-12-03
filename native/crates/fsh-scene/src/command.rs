@@ -799,6 +799,7 @@ commands! {
     ModelSetSet(ModelSetChange) = "model_set.set", None, "Rename a model set or replace the nodes it shows; give only the fields to change.";
     ModelSetRemove(ModelSetRef) = "model_set.remove", None, "Remove a model set; every node keeps its visibility.";
     ModelSetMove(ModelSetMove) = "model_set.move", None, "Move a model set among the model sets.";
+    ModelSetSelect(ModelSetRef) = "model_set.select", Full, "Choose a model set as one step: show its nodes and hide the nodes of the other model sets; nodes in no model set are left alone.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1673,6 +1674,7 @@ impl Command {
             Command::ModelSetSet(a) => a.apply(tx).map(Applied::at),
             Command::ModelSetRemove(a) => a.apply_remove(tx).map(Applied::at),
             Command::ModelSetMove(a) => a.apply(tx).map(Applied::at),
+            Command::ModelSetSelect(a) => a.apply_select(tx).map(Applied::at),
         }
     }
 }

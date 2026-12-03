@@ -113,6 +113,7 @@ pub(crate) fn command_schema(command: &str) -> Option<Value> {
             &["id"],
         ),
         "model_set.remove" => obj(vec![("id", id(MODEL))], &["id"]),
+        "model_set.select" => obj(vec![("id", id(MODEL))], &["id"]),
         "model_set.move" => obj(vec![("id", id(MODEL)), ("index", index("New position"))], &["id", "index"]),
         _ => return None,
     })

@@ -49,8 +49,10 @@ pub fn pin_reach(pin: &RenderPin) -> f32 {
 
 /// The environment sampling table of a `w` by `h` map (`pixels` before brightness `scale`, rotation as cosine and
 /// sine) with every pin painted in conservatively: each texel whose centre lies within the pin's bounding cone
-/// widened by half a texel diagonal gets the pin's luminance times its mean weight over a 4 by 4 grid of the texel,
-/// and at least `PIN_PAINT_FLOOR` of it. Radiance stays analytic, so any painting keeps the estimate unbiased.
+/// widened by half a texel diagonal gets the pin's luminance times its mean weight (the mean of its four corner
+/// weights, shared with its neighbours, when all four are inside the outline; else over a 4 by 4 grid of the
+/// texel), and at least `PIN_PAINT_FLOOR` of it. Radiance stays analytic, so any painting keeps the estimate
+/// unbiased.
 pub fn paint_pins(w: usize, h: usize, pixels: &[Rgb], scale: f32, cos_r: f32, sin_r: f32, pins: &[RenderPin]) -> PaintedTable {
     let mut extra = vec![0.0f32; w * h];
     let texel = 0.5 * ((PI / h as f32).powi(2) + (2.0 * PI / w as f32).powi(2)).sqrt();
@@ -66,25 +68,36 @@ pub fn paint_pins(w: usize, h: usize, pixels: &[Rgb], scale: f32, cos_r: f32, si
         let theta = pl.y.clamp(-1.0, 1.0).acos();
         let j0 = (((theta - reach) / PI * h as f32).floor().max(0.0) as usize).min(h - 1);
         let j1 = (((theta + reach) / PI * h as f32).ceil().max(0.0) as usize).min(h - 1);
+        let corners = |j: usize| -> Vec<f32> {
+            (0..=w).map(|i| pin.weight(to_world(dir_from_equirect_uv(Vec2::new(i as f32 / w as f32, j as f32 / h as f32)), cos_r, sin_r))).collect()
+        };
+        let mut top = corners(j0);
         for j in j0..=j1 {
+            let bottom = corners(j + 1);
             for i in 0..w {
                 let c = dir_from_equirect_uv(Vec2::new((i as f32 + 0.5) / w as f32, (j as f32 + 0.5) / h as f32));
                 if c.dot(pl) < cos_reach {
                     continue;
                 }
-                let mut sum = 0.0f32;
-                for b in 0..g {
-                    for a in 0..g {
-                        let uv = Vec2::new(
-                            (i as f32 + (a as f32 + 0.5) / g as f32) / w as f32,
-                            (j as f32 + (b as f32 + 0.5) / g as f32) / h as f32,
-                        );
-                        sum += pin.weight(to_world(dir_from_equirect_uv(uv), cos_r, sin_r));
+                let k = [top[i], top[i + 1], bottom[i], bottom[i + 1]];
+                let mean = if k.iter().all(|&v| v > 0.0) {
+                    (k[0] + k[1] + k[2] + k[3]) * 0.25
+                } else {
+                    let mut sum = 0.0f32;
+                    for b in 0..g {
+                        for a in 0..g {
+                            let uv = Vec2::new(
+                                (i as f32 + (a as f32 + 0.5) / g as f32) / w as f32,
+                                (j as f32 + (b as f32 + 0.5) / g as f32) / h as f32,
+                            );
+                            sum += pin.weight(to_world(dir_from_equirect_uv(uv), cos_r, sin_r));
+                        }
                     }
-                }
-                let mean = sum / (g * g) as f32;
+                    sum / (g * g) as f32
+                };
                 extra[j * w + i] += lum * mean.max(PIN_PAINT_FLOOR);
             }
+            top = bottom;
         }
     }
     let mut func = vec![0.0f32; w * h];

@@ -140,7 +140,7 @@ export function mountQueue(host: HTMLElement, hooks: QueueHooks): { paint: () =>
     const l = jobs.list;
     const paintRow = (node: HTMLElement, r: QueueRow): void => {
       if (r.kind === 'seq') updateSequence(node, r.seq);
-      else { update(node, r.job); decorateJob(node, r); }
+      else { update(node, r.movie ? { ...r.job, files: [] } : r.job); decorateJob(node, r); }
     };
     patchList(list, sequenceRows(l.jobs), {
       key: (r) => r.key,

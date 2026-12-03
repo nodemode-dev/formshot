@@ -181,7 +181,8 @@ export function updateSequence(row: HTMLElement, seq: Sequence): void {
   setDisabled(q<HTMLButtonElement>(row, '[data-s="folder"]'), !f[0].folder || !jobs.available);
   const latest = [...f].reverse().find((j) => j.state === 'done' && j.files.length);
   const path = latest ? (latest.files.find((x) => x.pass === 'beauty') ?? latest.files[0]).path : '';
-  if (thumbs.get(row) !== path) {
+  const encoded = seq.movie?.state === 'done' || seq.movie?.state === 'running';
+  if (thumbs.get(row) !== path && !(encoded && thumbs.has(row))) {
     thumbs.set(row, path);
     const img = q<HTMLImageElement>(row, 'img');
     if (!path) setClass(row, 'has-thumb', false);

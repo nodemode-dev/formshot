@@ -1,6 +1,7 @@
 use crate::error::{finite, non_negative, positive, range, Result, SceneError};
+use crate::lighting::{validate_pins, Backplate, BackgroundImage, Dome, EnvPin};
 use crate::ser;
-use fsh_core::{Rgb, Vec3};
+use fsh_core::{Rgb, TextureKey, Vec3};
 use serde::{Deserialize, Serialize};
 
 /// Camera projection.
@@ -159,7 +160,8 @@ pub enum EnvironmentSource {
     },
 }
 
-/// What the camera sees behind the scene.
+/// What the camera sees behind the scene where no backplate covers the frame (see `Environment::backplate` and
+/// `Environment::background_image` for the full order).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BackgroundMode {
@@ -172,7 +174,10 @@ pub enum BackgroundMode {
     Transparent,
 }
 
-/// Environment lighting and background.
+/// Environment lighting and background. The fields after `background_colour` are left out of the JSON at their
+/// defaults, so documents that do not use them keep their bytes. A camera ray that leaves the scene sees, in order:
+/// nothing (alpha 0) in `Transparent` mode; else the backplate where it covers the frame; else the background colour
+/// in `Colour` mode; else the background image; else the environment with its camera-visible pins.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Environment {
@@ -187,6 +192,18 @@ pub struct Environment {
     /// Background colour for `BackgroundMode::Colour`.
     #[serde(with = "ser::rgb")]
     pub background_colour: Rgb,
+    /// Studio lights painted into the environment, added to its radiance (not scaled by `brightness`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<EnvPin>,
+    /// Projects the environment onto a finite dome with a flat floor instead of infinity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dome: Option<Dome>,
+    /// A picture placed in the frame behind the product, seen only by camera rays.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backplate: Option<Backplate>,
+    /// An equirectangular image the camera sees instead of the lighting environment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_image: Option<BackgroundImage>,
 }
 
 impl Default for Environment {
@@ -197,17 +214,39 @@ impl Default for Environment {
             brightness: 1.0,
             background: BackgroundMode::Environment,
             background_colour: Rgb::new(0.9, 0.9, 0.9),
+            pins: Vec::new(),
+            dome: None,
+            backplate: None,
+            background_image: None,
         }
     }
 }
 
 impl Environment {
+    /// Texture keys the backplate and the background image name.
+    pub fn texture_keys(&self) -> Vec<TextureKey> {
+        let mut out = Vec::new();
+        out.extend(self.backplate.map(|b| b.texture));
+        out.extend(self.background_image.map(|b| b.texture));
+        out
+    }
+
     /// Checks every value.
     pub fn validate(&self) -> Result<()> {
         finite("environment.rotation", self.rotation)?;
         range("environment.brightness", self.brightness, 0.0, 100.0)?;
         for v in [self.background_colour.r, self.background_colour.g, self.background_colour.b] {
             non_negative("environment.background_colour", v)?;
+        }
+        validate_pins(&self.pins)?;
+        if let Some(d) = &self.dome {
+            d.validate()?;
+        }
+        if let Some(b) = &self.backplate {
+            b.validate()?;
+        }
+        if let Some(b) = &self.background_image {
+            b.validate()?;
         }
         match &self.source {
             EnvironmentSource::Sky { sky } => {

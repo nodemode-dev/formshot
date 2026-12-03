@@ -11,6 +11,7 @@ mod denoise_settings;
 mod document;
 mod editor;
 mod error;
+pub mod fibres;
 mod graph;
 mod history;
 mod labels;

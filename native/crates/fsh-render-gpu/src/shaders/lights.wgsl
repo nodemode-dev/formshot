@@ -2,6 +2,7 @@
 #include "math.wgsl"
 #include "env.wgsl"
 #include "surface.wgsl"
+#include "lighting.wgsl"
 
 const CHOICE_NONE: u32 = 0u;
 const CHOICE_ENV: u32 = 1u;

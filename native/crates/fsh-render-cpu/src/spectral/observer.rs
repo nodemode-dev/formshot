@@ -18,6 +18,7 @@ pub(crate) struct Observer {
     pub adapt: Vec<f64>,
     pub white_xyz: [f64; 3],
     pub rgb_to_xyz: [[f64; 3]; 3],
+    pub unit: f32,
     pub cmf32: Vec<[f32; 3]>,
     pub white32: Vec<f32>,
     pub xyz_to_rgb32: [[f32; 3]; 3],
@@ -80,6 +81,7 @@ fn build() -> Observer {
     let xyz_to_rgb = invert(&rgb_to_xyz).unwrap_or(identity);
     let adapt = daylight(ACES_WHITE_XY).iter().zip(daylight(D65_XY)).map(|(a, b)| if b > 0.0 { a / b } else { 1.0 }).collect();
     Observer {
+        unit: cmf.iter().map(|c| c[1]).sum::<f64>() as f32,
         adapt,
         cmf32: CMF.to_vec(),
         white32: white.iter().map(|&w| w as f32).collect(),

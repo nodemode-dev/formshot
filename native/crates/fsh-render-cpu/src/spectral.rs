@@ -67,11 +67,12 @@ impl Wavelengths {
         let pdf = lambda.map(visible_wavelength_pdf);
         let film = [0, 1, 2].map(|i| {
             let m = o.cmf_at(lambda[i]);
-            let w = if pdf[i] > 0.0 { 1.0 / (3.0 * pdf[i]) } else { 0.0 };
+            let w = if pdf[i] > 0.0 { 1.0 / (3.0 * pdf[i] * o.unit) } else { 0.0 };
             let x = &o.xyz_to_rgb32;
             [0, 1, 2].map(|r| (x[r][0] * m[0] + x[r][1] * m[1] + x[r][2] * m[2]) * w)
         });
-        Self { lambda, pdf, t: lambda.map(|l| (l - LAMBDA_MIN) / LAMBDA_SPAN), white: lambda.map(|l| o.white_at(l)), film }
+        let white = lambda.map(|l| o.white_at(l) * o.unit);
+        Self { lambda, pdf, t: lambda.map(|l| (l - LAMBDA_MIN) / LAMBDA_SPAN), white, film }
     }
 
     /// A reflectance at the three wavelengths.
@@ -90,11 +91,13 @@ impl Wavelengths {
 
     /// A blackbody's radiance at the three wavelengths, of luminance `luminance`.
     pub fn blackbody(&self, b: &Blackbody, luminance: f32) -> Rgb {
-        Rgb::new(b.eval(self.lambda[0]), b.eval(self.lambda[1]), b.eval(self.lambda[2])) * luminance
+        Rgb::new(b.eval(self.lambda[0]), b.eval(self.lambda[1]), b.eval(self.lambda[2])) * (luminance * observer().unit)
     }
 
     /// ACEScg of spectral radiance samples at the three wavelengths: CIE XYZ estimated as the mean over the samples of
     /// the matching functions times the value over the density, then the XYZ to AP1 matrix of the working white.
+    /// Spectral radiance is carried times the width of y-bar (its integral, about 106.9 nm), so values sit at the
+    /// scale of ACEScg values and the integrator's indirect clamp acts alike in both modes.
     pub fn film(&self, l: Rgb) -> Rgb {
         let f = &self.film;
         Rgb::new(

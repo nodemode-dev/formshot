@@ -11,7 +11,14 @@ This page describes FormShot's lights, the environment around a scene and studio
 | Studio presets (seven built in, user presets, capture) | yes | the presets use only features rendered everywhere | same |
 | Environment pins, finite dome, backplate, background image | yes (stored, journalled, saved) | see below | packed into the lighting block, not yet evaluated |
 
-**Pins, dome, backplate and background image: to be filled in at the env-render merge.** The env-render branch, still being finished when this page was written, evaluates them on the CPU (env.rs, a new env_extras.rs, the integrator's camera-ray and miss regions) and on the GPU (env_extras.wgsl over the accessors of lighting.wgsl), lists them in `scene.summary`'s environment, and paints pins into the environment's sampling table. Until it merges, both tracers ignore these four fields: a document holding them renders as if they were absent. The formulas below are the contract that branch implements, and `fsh_scene::lighting::eval` is their reference code.
+**Pins, dome, backplate and background image: pending the env-render merge.** In the tree this page describes, both tracers ignore these four fields: a document holding them renders as if they were absent, and `scene.summary` does not list them. The env-render branch (complete when this page was written, not yet merged) evaluates them on the CPU (`env_extras.rs`, `env.rs`, the integrator's camera-ray and miss regions) and on the GPU (`env_extras.wgsl` over the accessors of lighting.wgsl), lists them in `scene.summary`'s environment, and paints pins into the environment's sampling table. Its part file reports, and the merge should confirm:
+
+- Radiance is always evaluated analytically from `fsh_scene::lighting::eval`; the sampling table only guides, so the result is unbiased. Pins are painted into the table (each texel a pin's outline reaches gets at least a sixteenth of the pin's luminance), which cut the noise of one small bright pin from an RMSE of 0.184 to 0.0070 against a reference. A uniform environment with pins uses the full 1024 by 512 table. The dome does not change the table, so it is unbiased but noisier when its projection centre is far from the product.
+- The camera rule uses the camera ray including its passes through cutout (opacity) surfaces, not only vertex 0 as the first wording of the contract said: otherwise a cutout showed the environment and camera-hidden pins through its holes.
+- The shadow catcher seen by the camera composites over the backplate and the background image, so shadows land on the plate.
+- CPU against GPU on lavapipe: every case within 0.000022; scenes without these fields byte-identical to the previous engine.
+
+The formulas below are the contract, and `fsh_scene::lighting::eval` is their reference code.
 
 ## Lights
 

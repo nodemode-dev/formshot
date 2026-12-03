@@ -191,18 +191,52 @@ impl CurveBvh {
     }
 
     /// Builds over polylines that share a point count: polyline k owns `points[k * per .. (k + 1) * per]`, and point j
-    /// of each has radius `radius(j)`. Segment `k * (per - 1) + j` joins points j and j + 1 of polyline k.
+    /// of each has radius `radius(j)`. Segment `k * (per - 1) + j` joins points j and j + 1 of polyline k. The tree is
+    /// built over whole polylines (one per leaf, its segments tested together), which needs far fewer nodes than one
+    /// reference per segment; polylines with no valid segment are left out.
     pub fn from_polylines(points: &[Vec3], per: usize, radius: impl Fn(usize) -> f32) -> Result<Self> {
         if per < 2 {
             return Self::build(&[]);
         }
-        let mut segs = Vec::with_capacity(points.len() / per * (per - 1));
+        let n = per - 1;
+        let lines = points.len() / per;
+        if lines * n >= NO_SLOT as usize {
+            return Err(AccelError::TooLarge(lines * n));
+        }
+        let mut src = Vec::with_capacity(lines * n);
         for line in points.chunks_exact(per) {
-            for j in 0..per - 1 {
-                segs.push(CurveSegment { p0: line[j], r0: radius(j), p1: line[j + 1], r1: radius(j + 1) });
+            for j in 0..n {
+                src.push(CurveSegment { p0: line[j], r0: radius(j), p1: line[j + 1], r1: radius(j + 1) });
             }
         }
-        Self::build(&segs)
+        let mut refs: Vec<PrimRef> = src
+            .chunks_exact(n)
+            .enumerate()
+            .filter_map(|(k, s)| {
+                let b = s.iter().filter(|s| s.is_valid()).fold(Aabb::EMPTY, |b, s| b.union(&s.bounds()));
+                (!b.is_empty()).then(|| PrimRef::new(b, k as u32))
+            })
+            .collect();
+        let mut built = build::build(&mut refs, 1);
+        for node in built.nodes.iter_mut().filter(|x| x.meta != 0) {
+            node.data *= n as u32;
+            node.meta *= n as u32;
+        }
+        let mut segs = Vec::with_capacity(refs.len() * n);
+        let mut ids = Vec::with_capacity(refs.len() * n);
+        for r in &refs {
+            for j in 0..n {
+                let id = r.id as usize * n + j;
+                segs.push(src[id]);
+                ids.push(id as u32);
+            }
+        }
+        let mut slots = vec![NO_SLOT; src.len()];
+        for (s, &id) in ids.iter().enumerate() {
+            slots[id as usize] = s as u32;
+        }
+        let bounds = built.nodes.first().map_or(Aabb::EMPTY, Node::bounds);
+        Ok(Self { nodes: built.nodes, segs, ids, slots, bounds, depth: built.depth })
     }
 
     /// Segments in the source list.

@@ -3,6 +3,7 @@ import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { glyph } from './glyphs';
+import { inlineName, type InlineName } from './rename';
 import { createdString, SHOT_CMD, type ShotView } from './model';
 import type { ShotsStore } from './store';
 
@@ -42,6 +43,19 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
   setClass(list, 'is-reserved', store.remembered.shots > 0);
 
   const selected = new Set<string>();
+  const names = new WeakMap<HTMLElement, InlineName>();
+  const rowFor = (id: string): HTMLElement | null => list.querySelector<HTMLElement>(`:scope > [data-key="${CSS.escape(id)}"]`);
+  const rename = (id: string): void => {
+    const row = rowFor(id);
+    const s = byId(id);
+    if (!row || !s || !ws.canRun(SHOT_CMD.set)) return;
+    row.dataset.editing = 'true';
+    names.get(row)?.begin(store.shown(`shot.name.${id}`, s.name));
+  };
+  const commitName = (id: string, name: string): void => {
+    store.hold(`shot.name.${id}`, name);
+    void store.act(SHOT_CMD.set, { id, name });
+  };
   let pendingTimer: number | undefined;
   let adding = false;
 
@@ -84,12 +98,13 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
     selected.clear();
     selected.add(id);
     update();
-    list.querySelector<HTMLElement>(`:scope > [data-key="${CSS.escape(id)}"]`)?.focus();
+    rowFor(id)?.focus();
+    rename(id);
   };
 
   const paintRow = (row: HTMLElement, s: ShotView): void => {
     setAttr(row, 'aria-selected', selected.has(s.id) ? 'true' : 'false');
-    setText(q(row, '.fsh-shots-name'), s.name);
+    setText(q(row, '.fsh-shots-name'), store.shown(`shot.name.${s.id}`, s.name));
     const sub = s.missing.length ? `${t('{n} nodes it names are gone', { n: s.missing.length })} · ${s.summary}` : s.summary;
     setText(q(row, '.fsh-shots-sub'), sub);
     setTitle(q(row, '.fsh-shots-text'), sub);
@@ -104,11 +119,15 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
   const createRow = (s: ShotView): HTMLElement => {
     const row = el(`<div class="fsh-shots-row" role="option" tabindex="-1">
 <span class="fsh-shots-grip">${glyph('grip', 14)}</span>
-<span class="fsh-shots-text"><span class="fsh-shots-name" data-no-i18n></span><span class="fsh-shots-sub" data-no-i18n></span></span>
+<span class="fsh-shots-text"><span class="fsh-shots-name" data-no-i18n></span><input class="fsh-input fsh-shots-name-input" type="text" maxlength="120" spellcheck="false" hidden><span class="fsh-shots-sub" data-no-i18n></span></span>
 <span class="fsh-shots-mark" role="img">${glyph('current', 14)}</span>
 <button type="button" class="fsh-icon-btn fsh-shots-apply">${glyph('apply', 16)}</button>
 </div>`);
     setAttr(q(row, '.fsh-shots-mark'), 'aria-label', t('Current'));
+    const input = q<HTMLInputElement>(row, '.fsh-shots-name-input');
+    setAttr(input, 'aria-label', t('Shot name'));
+    names.set(row, inlineName(q(row, '.fsh-shots-name'), input, (v) => commitName(s.id, v)));
+    input.addEventListener('blur', () => { delete row.dataset.editing; });
     paintRow(row, s);
     return row;
   };
@@ -170,6 +189,8 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const next = (e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null;
       if (next?.dataset.key) { next.focus(); pick(next.dataset.key, e); }
+    } else if (e.key === 'F2') {
+      rename(id);
     } else if (e.key === 'Enter') {
       void apply(id);
     } else if (e.key === ' ') {

@@ -516,7 +516,7 @@ fn render_sequence(engine: &Engine, p: &Parsed, output: &str, ext: &str, selecte
         if (done, encoding) != shown {
             if encoding >= 0 {
                 eprintln!("formshot-engine: encoding the movie, {}%, {:.1} s", encoding * 10, start.elapsed().as_secs_f64());
-            } else {
+            } else if done < ids.len() || movie_id.is_none() {
                 eprintln!("formshot-engine: {done}/{} frames, {:.1} s", ids.len(), start.elapsed().as_secs_f64());
             }
             shown = (done, encoding);

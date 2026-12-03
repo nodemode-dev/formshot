@@ -3,8 +3,13 @@
 //! tracers sample, and studio presets.
 
 mod ies;
+pub(crate) mod snapshot;
 
 pub use ies::{IesTable, IES_HORIZONTAL, IES_VERTICAL};
+pub use snapshot::{
+    resolve_links, InstanceMask, RenderBackgroundImage, RenderBackplate, RenderDome, RenderIes, RenderIesProfile,
+    RenderIesScale, RenderLightLinks, RenderLighting, RenderPin,
+};
 
 use crate::error::{finite, non_negative, range, Result, SceneError};
 use crate::node::LightColour;

@@ -1,5 +1,7 @@
 use crate::compile::{base_inputs, compile_material, TextureTable};
 use crate::document::Document;
+use crate::lighting::snapshot::{ies_applies, ies_axes, RenderIes, RenderIesScale, RenderLighting};
+use crate::lighting::{edge_mean_disc, edge_mean_rect, spread_exponent, spread_flux_factor, IesIntensity};
 use crate::material::SurfaceParams;
 use crate::mesh::Mesh;
 use crate::node::{CapMode, CutawayShape, Light, LightShape, NodeKind, PowerUnit, RayVisibility};
@@ -94,6 +96,14 @@ pub struct RenderLight {
     pub two_sided: bool,
     /// Source node.
     pub node: NodeId,
+    /// Rect and disc: exponent n of the `cos^n` spread profile (0 is Lambertian); 0 for other shapes.
+    pub spread_exponent: f32,
+    /// Rect and disc: edge softness 0..1 (`lighting::edge_weight_rect`, `edge_weight_disc`); 0 for other shapes.
+    pub edge_softness: f32,
+    /// Point and spot: the IES profile shaping the intensity.
+    pub ies: Option<RenderIes>,
+    /// Index into `RenderSnapshot::lighting.links`; `None` lights every instance and lets every instance cast.
+    pub links: Option<u32>,
 }
 
 /// A cutaway in world space.
@@ -175,6 +185,8 @@ pub struct RenderSnapshot {
     pub image: ImageStyle,
     /// World bounds of all instances.
     pub bounds: Aabb,
+    /// IES profiles, link sets, pins, the dome, the backplate and the background image.
+    pub lighting: RenderLighting,
 }
 
 const _: fn() = || {
@@ -220,19 +232,51 @@ fn camera(doc: &Document) -> RenderCamera {
     }
 }
 
-fn light(world: &Transform, l: &Light, node: NodeId) -> Option<RenderLight> {
+fn area_profile(l: &Light, nits: f32, disc: bool) -> (f32, f32, f32) {
+    let n = spread_exponent(l.spread);
+    let e = l.edge_softness.clamp(0.0, 1.0);
+    if n == 0.0 && e == 0.0 {
+        return (nits, 0.0, 0.0);
+    }
+    let mean = if disc { edge_mean_disc(e) } else { edge_mean_rect(e) };
+    let nits = match l.unit {
+        PowerUnit::Nit => nits,
+        PowerUnit::Candela => nits / mean,
+        PowerUnit::Lumen | PowerUnit::Lux => nits * PI / (spread_flux_factor(n) * mean),
+    };
+    (nits, n, e)
+}
+
+fn ies_amount(l: &Light, value: f32, r: f32) -> Option<(f32, RenderIesScale)> {
+    let ies = l.ies?;
+    let (amount, scale) = match (ies.intensity, l.unit) {
+        (IesIntensity::File, _) => (1.0, RenderIesScale::File),
+        (IesIntensity::Power, PowerUnit::Candela) => (value, RenderIesScale::Peak),
+        (IesIntensity::Power, PowerUnit::Nit) if r > 0.0 => (value * PI * r * r, RenderIesScale::Peak),
+        (IesIntensity::Power, PowerUnit::Nit) => (value, RenderIesScale::Peak),
+        (IesIntensity::Power, PowerUnit::Lumen | PowerUnit::Lux) => (value, RenderIesScale::Flux),
+    };
+    Some((amount * ies.multiplier.max(0.0), scale))
+}
+
+fn light(world: &Transform, l: &Light, node: NodeId, with_ies: bool) -> Option<RenderLight> {
     let colour = l.colour.normalised();
     let value = l.power.max(0.0);
     let back = world.vector(Vec3::new(0.0, 0.0, -1.0));
     let dir = back.normalize_or(Vec3::new(0.0, -1.0, 0.0));
     let sides = if l.two_sided { 2.0 } else { 1.0 };
     let mean_scale = (world.vector(Vec3::X).length() + world.vector(Vec3::Y).length() + world.vector(Vec3::Z).length()) / 3.0;
+    let mut spread_exponent = 0.0;
+    let mut edge_softness = 0.0;
+    let mut ies_scale = None;
     let (shape, amount) = match l.shape {
         LightShape::AreaRect { width, height } => {
             let u = world.vector(Vec3::X * width);
             let v = world.vector(Vec3::Y * height);
             let area = u.cross(v).length();
             let nits = area_nits(l.unit, value, area * sides);
+            let (nits, n, e) = area_profile(l, nits, false);
+            (spread_exponent, edge_softness) = (n, e);
             (RenderLightShape::Rect { centre: world.point(Vec3::ZERO), u, v, normal: dir, area }, nits)
         }
         LightShape::AreaDisc { radius } => {
@@ -240,6 +284,8 @@ fn light(world: &Transform, l: &Light, node: NodeId) -> Option<RenderLight> {
             let v = world.vector(Vec3::Y * radius);
             let area = PI * u.cross(v).length();
             let nits = area_nits(l.unit, value, area * sides);
+            let (nits, n, e) = area_profile(l, nits, true);
+            (spread_exponent, edge_softness) = (n, e);
             (RenderLightShape::Disc { centre: world.point(Vec3::ZERO), u, v, normal: dir, area }, nits)
         }
         LightShape::Point { radius } => {
@@ -249,6 +295,13 @@ fn light(world: &Transform, l: &Light, node: NodeId) -> Option<RenderLight> {
                 PowerUnit::Nit if r > 0.0 => value * PI * r * r,
                 PowerUnit::Nit => value,
                 PowerUnit::Lumen | PowerUnit::Lux => value / (4.0 * PI),
+            };
+            let cd = match with_ies.then(|| ies_amount(l, value, r)).flatten() {
+                Some((amount, scale)) => {
+                    ies_scale = Some(scale);
+                    amount
+                }
+                None => cd,
             };
             (RenderLightShape::Sphere { centre: world.point(Vec3::ZERO), radius: r }, cd)
         }
@@ -262,6 +315,13 @@ fn light(world: &Transform, l: &Light, node: NodeId) -> Option<RenderLight> {
                 PowerUnit::Nit if r > 0.0 => value * PI * r * r,
                 PowerUnit::Nit => value,
                 PowerUnit::Lumen | PowerUnit::Lux => value / (2.0 * PI * (1.0 - cos_outer)).max(1.0e-6),
+            };
+            let cd = match with_ies.then(|| ies_amount(l, value, r)).flatten() {
+                Some((amount, scale)) => {
+                    ies_scale = Some(scale);
+                    amount
+                }
+                None => cd,
             };
             (RenderLightShape::Spot { position: world.point(Vec3::ZERO), direction: dir, radius: r, cos_inner, cos_outer }, cd)
         }
@@ -277,6 +337,10 @@ fn light(world: &Transform, l: &Light, node: NodeId) -> Option<RenderLight> {
     if !amount.is_finite() || amount <= 0.0 || colour.is_black() {
         return None;
     }
+    let ies = ies_scale.zip(l.ies).map(|(scale, r)| {
+        let (x, y, z) = ies_axes(world);
+        RenderIes { profile: 0, scale, rotation: r.rotation, x, y, z }
+    });
     Some(RenderLight {
         shape,
         emission: colour * (amount * SCENE_UNITS_PER_NIT),
@@ -286,6 +350,10 @@ fn light(world: &Transform, l: &Light, node: NodeId) -> Option<RenderLight> {
         shadows: l.shadows,
         two_sided: l.two_sided,
         node,
+        spread_exponent,
+        edge_softness,
+        ies,
+        links: None,
     })
 }
 
@@ -312,7 +380,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
         let program = compile_material(m, &mut table).unwrap_or_else(|_| Program::constant(base_inputs(&m.params)));
         materials.push(RenderMaterial { key: *k, name: m.name.clone(), params: m.params, program: Arc::new(program) });
     }
-    let textures = table.list;
+    let mut textures = table.list;
     let default_material = MaterialId::from_index(materials.len());
     let params = SurfaceParams::default();
     let program = Arc::new(Program::constant(base_inputs(&params)));
@@ -320,6 +388,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
 
     let mut parts: Vec<PartItem> = Vec::new();
     let mut lights = Vec::new();
+    let mut light_docs: Vec<Light> = Vec::new();
     let mut cut_nodes = Vec::new();
     let mut stack: Vec<(NodeId, Transform, u8)> =
         doc.roots().iter().rev().map(|r| (*r, Transform::IDENTITY, RayVisibility::MASK_ALL)).collect();
@@ -340,8 +409,9 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
             NodeKind::Group => {}
             NodeKind::Part { mesh, material } => parts.push((*mesh, *material, world, mask, node.colour, id)),
             NodeKind::Light { light: l } => {
-                if let Some(rl) = light(&world, l, id) {
+                if let Some(rl) = light(&world, l, id, ies_applies(doc, l)) {
                     lights.push(rl);
+                    light_docs.push(l.clone());
                 }
             }
             NodeKind::Cutaway { cutaway } => {
@@ -408,6 +478,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
         cutaways.push(RenderCutaway { transform, shape: c.shape, cap: c.cap, instances: affected, node });
     }
 
+    let lighting = crate::lighting::snapshot::build(doc, &mut lights, &light_docs, &instances, &mut textures);
     Arc::new(RenderSnapshot {
         meshes,
         mesh_keys,
@@ -423,5 +494,6 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
         render: *doc.render_settings(),
         image: *doc.image_style(),
         bounds,
+        lighting,
     })
 }

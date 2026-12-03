@@ -8,7 +8,7 @@ use serde_json::Value;
 
 pub(crate) mod cad;
 mod camera;
-mod denoise;
+pub(crate) mod denoise;
 mod handoff;
 mod image;
 pub(crate) mod import;

@@ -4,16 +4,23 @@
 #include "program.wgsl"
 #include "trace.wgsl"
 #include "features.wgsl"
+#include "cutaway.wgsl"
 
 var<private> traced_rays: u32;
 
 fn trace_closest_counted(ray: TraceRay, mask: u32) -> TraceHit {
     traced_rays += 1u;
+    if cut_count() > 0u {
+        return cut_closest(ray, mask);
+    }
     return trace_closest(ray, mask);
 }
 
 fn trace_occluded_counted(ray: TraceRay, mask: u32) -> bool {
     traced_rays += 1u;
+    if cut_count() > 0u {
+        return cut_occluded(ray, mask);
+    }
     return trace_occluded(ray, mask);
 }
 

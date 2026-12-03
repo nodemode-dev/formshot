@@ -44,7 +44,7 @@ fn pause_schema() -> Value {
     json!({"type": "object", "properties": {"paused": {"type": "boolean", "description": "True holds new jobs back; the running job finishes"}}, "required": ["paused"], "additionalProperties": false})
 }
 
-fn add_schema() -> Value {
+pub(crate) fn add_schema() -> Value {
     let mut passes: Vec<&str> = PassKind::ALL.iter().map(|k| k.name()).collect();
     passes.extend(Passes::GROUPS);
     let s = |d: &str| json!({"type": "string", "description": d});

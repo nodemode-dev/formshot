@@ -10,7 +10,7 @@ use fsh_core::{DocKey, NodeId, TextureKey};
 use fsh_scene::lighting::commands::{EnvironmentSetImage, ImageRole, LightSetIes};
 use fsh_scene::lighting::studio::{capture_studio, BUILTIN_STUDIOS_DIR};
 use fsh_scene::lighting::{IesIntensity, IesTable};
-use fsh_scene::{ChangeLevel, Command, RenderSnapshot};
+use fsh_scene::{ChangeLevel, Command, LightShape, NodeKind, RenderSnapshot};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -231,6 +231,11 @@ fn run(engine: &Engine, st: &mut State, cmd: Command, embedded: bool) -> Result<
 
 fn load_ies(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     let id = node_arg(args)?;
+    match st.editor.document().node(id).map(|n| &n.kind) {
+        Some(NodeKind::Light { light }) if matches!(light.shape, LightShape::Point { .. } | LightShape::Spot { .. }) => {}
+        Some(NodeKind::Light { .. }) => return Err(EngineError::args("IES profiles shape point and spot lights only")),
+        _ => return Err(EngineError::args(format!("{} is not a light node", id.raw()))),
+    }
     let path = get_str(args, "path").filter(|p| !p.trim().is_empty()).ok_or_else(|| EngineError::args("path must name an .ies file"))?;
     let bytes = file_bytes(st, path, fsh_io::ies::MAX_IES_BYTES as u64)?;
     let file = fsh_io::ies::parse(&bytes).map_err(ies_err)?;

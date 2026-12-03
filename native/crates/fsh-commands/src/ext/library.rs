@@ -3,11 +3,11 @@
 mod apply;
 mod ball;
 pub(super) mod locate;
-mod preset;
+pub(super) mod preset;
 mod search;
 mod sha256;
 mod state;
-mod store;
+pub(super) mod store;
 mod thumbs;
 
 use super::ExtCommand;

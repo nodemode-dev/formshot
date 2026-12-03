@@ -18,6 +18,9 @@
 .fsh-lit-item-sub { overflow: hidden; color: var(--text-faint); font-size: var(--fs-10); text-overflow: ellipsis; white-space: nowrap; }
 .fsh-lit-item-eye { width: var(--ctl-md); height: var(--ctl-md); }
 .fsh-lit-item-eye:disabled { opacity: 0.5; cursor: default; }
+.fsh-lit-item.is-pending { opacity: 0.55; cursor: default; pointer-events: none; }
+.fsh-lit-item.is-pending[hidden] { display: none; }
+.fsh-lit-list:not(:empty) + .fsh-lit-item.is-pending { margin-top: 1px; }
 .fsh-lit-empty, .fsh-lit-none { margin: var(--space-1) 0 0; color: var(--text-muted); font-size: var(--fs-12); line-height: var(--lh); }
 .fsh-lit-empty[hidden], .fsh-lit-none[hidden], .fsh-lit-fields[hidden], .fsh-lit-links[hidden], .fsh-lit-list[hidden], .fsh-lit-presets[hidden] { display: none; }
 

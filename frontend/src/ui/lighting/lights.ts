@@ -26,6 +26,7 @@ export const SHAPE_NAMES: Record<ShapeKind, string> = {
 };
 
 const UNIT_MARK: Record<string, string> = { lumen: 'lm', candela: 'cd', nit: 'nt', lux: 'lx' };
+const PENDING_MS = 6000;
 
 export interface LightHost {
   current(): LightView | null;
@@ -47,10 +48,28 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
 <button type="button" class="fsh-icon-btn fsh-lit-remove">${icon('trash', 16)}</button>
 </div>
 <div class="fsh-lit-list" role="listbox"></div>
+<div class="fsh-lit-item is-pending" aria-hidden="true" hidden><span class="fsh-lit-item-glyph"></span><span class="fsh-lit-item-text"><span class="fsh-lit-item-name"></span></span></div>
 <p class="fsh-lit-empty" hidden></p>
 </div>`);
   host.appendChild(root);
   const list = q(root, '.fsh-lit-list');
+  const pending = q(root, '.fsh-lit-item.is-pending');
+  let pendingKey: string | null = null;
+  let pendingTimer: number | undefined;
+  const endPending = (): void => {
+    window.clearTimeout(pendingTimer);
+    pendingKey = null;
+    setHidden(pending, true);
+  };
+  const beginPending = (kind: ShapeKind): void => {
+    setLitGlyph(q(pending, '.fsh-lit-item-glyph'), kind);
+    setText(q(pending, '.fsh-lit-item-name'), t(SHAPE_NAMES[kind]));
+    pendingKey = '';
+    setHidden(pending, false);
+    setHidden(empty, true);
+    window.clearTimeout(pendingTimer);
+    pendingTimer = window.setTimeout(() => { endPending(); update(); }, PENDING_MS);
+  };
   const empty = q(root, '.fsh-lit-empty');
   const addBtn = q<HTMLButtonElement>(root, '.fsh-lit-add');
   const removeBtn = q<HTMLButtonElement>(root, '.fsh-lit-remove');
@@ -75,9 +94,12 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
   const add = async (kind: ShapeKind): Promise<void> => {
     const s = ws.client.summary;
     const count = lightsOf(s).length;
+    beginPending(kind);
     const reply = await edits.once(LIGHT_CMD.add, newLight(kind, s, count, t(SHAPE_NAMES[kind])));
     const id = createdId(reply);
-    if (!id) return;
+    if (!id) { endPending(); update(); return; }
+    if (lightsOf(ws.client.summary).some((l) => l.key === id)) endPending();
+    else pendingKey = id;
     page.pick(id);
     selectNode(keyArg(id));
   };
@@ -123,8 +145,9 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
       },
       update: paintRow,
     });
+    if (pendingKey && lights.some((l) => l.key === pendingKey)) endPending();
     const ready = ws.client.state === 'ready' && ws.client.summary !== null;
-    const msg = !ready ? '' : lights.length ? '' : t('No lights yet. The environment lights the scene; add a light with Add light.');
+    const msg = !ready || pendingKey !== null ? '' : lights.length ? '' : t('No lights yet. The environment lights the scene; add a light with Add light.');
     setText(empty, msg);
     setHidden(empty, msg === '');
     const cur = page.current();
@@ -161,5 +184,5 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
   });
 
   update();
-  return { update, dispose: () => picker.dispose() };
+  return { update, dispose: () => { window.clearTimeout(pendingTimer); picker.dispose(); } };
 }

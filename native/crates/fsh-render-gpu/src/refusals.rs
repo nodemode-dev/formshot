@@ -173,6 +173,16 @@ fn media_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
     }
 }
 
+fn cutaway_refusal(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
+    if s.cutaways.iter().any(|c| !c.instances.is_empty() || !s.instances.is_empty()) {
+        list.push(Refusal {
+            kind: RefusalKind::Feature,
+            code: "cutaways",
+            message: "the GPU engine does not draw cutaways yet, the CPU engine does".into(),
+        });
+    }
+}
+
 impl Refusals {
     /// Checks a snapshot against what the GPU path runs and, when given, the device's limits.
     pub fn check(s: &RenderSnapshot, limits: Option<&LimitsReport>) -> Self {
@@ -200,6 +210,7 @@ impl Refusals {
                 message: "parts or the camera move while the shutter is open, and the GPU engine does not render motion blur yet".into(),
             });
         }
+        cutaway_refusal(s, &mut list);
         let limit = |code: &'static str, message: String| Refusal { kind: RefusalKind::Limit, code, message };
         let (w, h) = (s.render.width, s.render.height);
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {

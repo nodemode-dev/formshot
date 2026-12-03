@@ -1,6 +1,7 @@
 import './render.css';
 import type { ModuleContext } from '../../shell/app-shell';
-import { el } from '../../shell/dom';
+import { el, inTauri } from '../../shell/dom';
+import { mountFormat, mountNaming } from './output';
 import { mountSize } from './size';
 import { store } from './store';
 import { RenderWindow } from './window';
@@ -12,6 +13,15 @@ export function mount(ctx: ModuleContext): void {
   const { registry } = ctx;
   const win = new RenderWindow();
   mountSize(win.settings);
+  mountFormat(win.settings);
+  const naming = mountNaming(win.settings, {
+    vars: () => ({ project: 'Untitled', camera: 'Camera', width: store.values.width, height: store.values.height, samples: store.values.samples }),
+    defaultFolder: () => '',
+    openFolder: () => undefined,
+    canOpen: () => false,
+    inDesktop: inTauri(),
+  });
+  store.onChange(naming.paint);
 
   win.foot.append(el('<p class="fsh-render-status" role="status"></p>'));
 

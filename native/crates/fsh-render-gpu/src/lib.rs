@@ -71,7 +71,9 @@ pub fn refusals() -> Vec<&'static str> {
         "the megakernel has not run in a browser here: software WebGPU runs out of memory compiling it (P4 Live viewport)",
         "the GPU denoiser runs natively only; the browser engine and films split into several bands are denoised on \
          the CPU (P12 Denoise)",
-        "no GPU nested media, subsurface, volumes or spectral mode (P15 Advanced transport)",
+        "no GPU nested media, subsurface or volumes (P15 Advanced transport)",
+        "scenes with moving parts (motion blur) always trace with the software traversal: ray-query structures hold \
+         still instances (P14 Animation)",
     ]
 }
 

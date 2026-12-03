@@ -4,31 +4,31 @@
   "id": "dark-hero",
   "name": "Dark hero",
   "description": "High-contrast launch shot on black: a tall softbox low on the left models the form, two narrow strips behind the product draw bright rims on both edges and a small kicker overhead catches the top. A glossy black floor gives a soft reflection; shot from a low angle with a long lens.",
-  "framing": {"reference_radius": 0.5, "scale_mode": "everything", "fill": 0.7},
+  "framing": {"reference_radius": 0.5, "scale_mode": "everything", "fill": 0.8},
   "product": {"centre": false, "stand": false, "front": "+z"},
   "lights": [
     {
       "name": "Key softbox",
-      "transform": {"translation": [-1.5, 0.6, 1.0], "rotation": [-0.14103, -0.46578, -0.07548, 0.87032], "scale": [1, 1, 1]},
-      "light": {"shape": {"kind": "area_rect", "width": 0.6, "height": 1.4}, "power": 1600, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 5200}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+      "transform": {"translation": [-1.6, 0.5, 1.3], "rotation": [-0.10717, -0.42673, -0.05101, 0.89656], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_rect", "width": 0.6, "height": 1.4}, "power": 3600, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 5200}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
     },
     {
       "name": "Rim strip left",
-      "transform": {"translation": [-1.1, 0.4, -1.4], "rotation": [-0.02725, -0.94178, -0.07879, 0.32573], "scale": [1, 1, 1]},
-      "light": {"shape": {"kind": "area_rect", "width": 0.25, "height": 1.6}, "power": 1400, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 6500}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+      "transform": {"translation": [-1.0, 0.35, -1.6], "rotation": [-0.01815, -0.95916, -0.06327, 0.27508], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_rect", "width": 0.25, "height": 1.6}, "power": 3200, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 6500}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
     },
     {
       "name": "Rim strip right",
-      "transform": {"translation": [1.2, 0.4, -1.3], "rotation": [-0.03055, 0.92806, 0.07813, 0.36286], "scale": [1, 1, 1]},
-      "light": {"shape": {"kind": "area_rect", "width": 0.25, "height": 1.6}, "power": 1600, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 6500}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+      "transform": {"translation": [1.0, 0.35, -1.6], "rotation": [-0.01815, 0.95916, 0.06327, 0.27508], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "area_rect", "width": 0.25, "height": 1.6}, "power": 3200, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 6500}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
     },
     {
       "name": "Top kicker",
       "transform": {"translation": [0.3, 2.0, -0.6], "rotation": [-0.13416, 0.79007, 0.56833, 0.18651], "scale": [1, 1, 1]},
-      "light": {"shape": {"kind": "area_disc", "radius": 0.3}, "power": 500, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 6000}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+      "light": {"shape": {"kind": "area_disc", "radius": 0.3}, "power": 700, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 6000}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
     }
   ],
-  "environment": {"source": {"kind": "uniform", "colour": [0.01, 0.01, 0.01]}, "rotation": 0, "brightness": 1, "background": "colour", "background_colour": [0.012, 0.012, 0.014]},
+  "environment": {"source": {"kind": "uniform", "colour": [0.01, 0.01, 0.01]}, "rotation": 0, "brightness": 1, "background": "colour", "background_colour": [0.006, 0.006, 0.007]},
   "ground": {"shadow_catcher": true, "reflection": 0.35, "roughness": 0.08, "height": 0},
   "cameras": [
     {"name": "Low hero", "position": [0.5, 0.05, 3.4], "target": [0, 0, 0], "up": [0, 1, 0], "focal_length_mm": 85, "sensor_width_mm": 36, "depth_of_field": false, "f_number": 8, "focus_distance": 0, "projection": "perspective", "ortho_height": 2}

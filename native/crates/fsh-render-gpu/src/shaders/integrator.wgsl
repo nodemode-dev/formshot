@@ -117,6 +117,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     }
     var ray = camera_ray(fx, fy, lens);
     var out = SampleOut(vec3<f32>(0.0), 0.0, vec3<f32>(0.0), 0.0, vec3<f32>(0.0), false, NONE);
+    if ray.tmax < 0.0 {
+        return out;
+    }
     var l = vec3<f32>(0.0);
     var tp = vec3<f32>(1.0);
     var mask = M_CAMERA;

@@ -151,11 +151,34 @@ fn program_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
     }
 }
 
+fn media_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
+    let mut used: Vec<usize> = s.instances.iter().map(|i| i.material.index()).collect();
+    used.push(s.default_material.index());
+    used.sort_unstable();
+    used.dedup();
+    let materials: Vec<_> = used.iter().filter_map(|&k| s.materials.get(k)).collect();
+    let uses = |p: &fsh_scene::SurfaceParams| {
+        let solid = p.transmission_weight > 0.0 && !p.geometry_thin_walled;
+        [solid && p.medium_priority > 0, solid && p.transmission_depth > 0.0, p.subsurface_weight > 0.0 && !p.geometry_thin_walled]
+    };
+    let checks = [
+        ("nested_media", "nests transparent solids by medium priority, which the GPU engine does not trace yet"),
+        ("volume", "fills its part with an absorbing or scattering medium, which the GPU engine does not trace yet"),
+        ("subsurface", "scatters light beneath its surface, which the GPU engine does not trace yet"),
+    ];
+    for (k, (code, what)) in checks.into_iter().enumerate() {
+        if let Some(m) = materials.iter().find(|m| uses(&m.params)[k]) {
+            list.push(Refusal { kind: RefusalKind::Feature, code, message: format!("material \"{}\" {what}", m.name) });
+        }
+    }
+}
+
 impl Refusals {
     /// Checks a snapshot against what the GPU path runs and, when given, the device's limits.
     pub fn check(s: &RenderSnapshot, limits: Option<&LimitsReport>) -> Self {
         let mut list = Vec::new();
         program_refusals(s, &mut list);
+        media_refusals(s, &mut list);
         if s.has_motion() {
             list.push(Refusal {
                 kind: RefusalKind::Feature,

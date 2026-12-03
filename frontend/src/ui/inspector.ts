@@ -6,6 +6,7 @@ import {
 import { t } from '../i18n';
 import type { Workspace } from './context';
 import { mountCameraPage } from './pages/camera';
+import { mountConfiguratorPage } from './pages/configurator';
 import { mountEnvironmentPage } from './pages/environment';
 import { mountImagePage } from './pages/image';
 import { mountLightingPage } from './pages/lighting';
@@ -26,6 +27,7 @@ const PAGES: readonly OwnPage[] = [
   { id: 'camera', title: 'Camera', command: 'Camera Page', icon: 'camera', order: 50, mount: mountCameraPage },
   { id: 'image', title: 'Image', command: 'Image Page', icon: 'image', order: 60, mount: mountImagePage },
   { id: 'snapshots', title: 'Shots', command: 'Shots Page', icon: 'snapshot', order: 70, mount: mountShotsPage },
+  { id: 'configurator', title: 'Configurator', command: 'Configurator Page', icon: 'sliders', order: 75, mount: mountConfiguratorPage },
 ];
 
 function storedPage(): string {

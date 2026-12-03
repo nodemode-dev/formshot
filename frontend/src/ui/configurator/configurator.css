@@ -1,0 +1,23 @@
+.fsh-cfg-status { min-height: calc(var(--fs-12) * 1.5 * 2); margin: var(--space-3) var(--space-3) 0; color: var(--text-muted); font-size: var(--fs-12); line-height: 1.5; overflow-wrap: anywhere; }
+.fsh-cfg-status.is-moved { color: var(--text-primary); }
+.fsh-cfg-error[hidden], .fsh-cfg-empty[hidden] { display: none; }
+.fsh-cfg-empty { margin: var(--space-1) 0 0; color: var(--text-muted); font-size: var(--fs-12); line-height: var(--lh); }
+
+.fsh-cfg-options { display: flex; flex-direction: column; gap: var(--space-3); }
+.fsh-cfg-options:empty { display: none; }
+.fsh-cfg-opt { display: flex; flex-direction: column; gap: var(--space-1); }
+.fsh-cfg-opt-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--ctl-md); }
+.fsh-cfg-opt-name { overflow: hidden; color: var(--text-primary); font-size: var(--fs-12); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cfg-moved { flex: none; padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--accent-tint-strong); color: var(--accent-ink); font-size: var(--fs-10); line-height: 18px; white-space: nowrap; }
+.fsh-cfg-moved[hidden] { display: none; }
+
+.fsh-cfg-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.fsh-cfg-chip { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; height: var(--ctl-md); padding: 0 var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius-pill); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-12); cursor: pointer; }
+.fsh-cfg-chip:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.fsh-cfg-chip:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--accent-color); }
+.fsh-cfg-chip[aria-checked="true"] { border-color: var(--accent-line); background: var(--accent-tint-strong); color: var(--text-primary); }
+.fsh-cfg-chip.is-moves { border-style: dashed; }
+.fsh-cfg-chip:disabled { opacity: 0.45; cursor: not-allowed; }
+.fsh-cfg-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cfg-chip.is-skeleton { width: 64px; border-color: transparent; background: var(--bg-hover); cursor: default; }
+.fsh-cfg-opt.is-skeleton .fsh-cfg-opt-name { width: 96px; height: 10px; border-radius: var(--radius-sm); background: var(--bg-hover); }

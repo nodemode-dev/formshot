@@ -129,6 +129,10 @@ impl Space {
     /// The first valid configuration with the `fixed` positions on their choices, trying each other position's
     /// `prefer` choice before the rest in order. `Err(true)` when the budget ran out, `Err(false)` when none exists.
     pub fn first(&self, fixed: &[(usize, usize)], prefer: &[usize], budget: u64) -> Result<Vec<usize>, bool> {
+        self.first_counted(fixed, prefer, budget).0
+    }
+
+    fn first_counted(&self, fixed: &[(usize, usize)], prefer: &[usize], budget: u64) -> (Result<Vec<usize>, bool>, u64) {
         let order = (0..self.sizes.len())
             .map(|p| match fixed.iter().find(|f| f.0 == p) {
                 Some(&(_, c)) => vec![c],
@@ -145,20 +149,32 @@ impl Space {
             found = Some(a.to_vec());
             false
         });
-        found.ok_or(s.out_of_budget)
+        (found.ok_or(s.out_of_budget), s.steps)
     }
 
-    /// For each position and choice, whether some valid configuration uses it (`None` when the budget ran out before
-    /// that was known).
+    /// For each position and choice, whether some valid configuration uses it (`None` when the budget, shared by every
+    /// search this makes, ran out before that was known).
     pub fn reachable(&self, budget: u64) -> Vec<Vec<Option<bool>>> {
         let mut seen: Vec<Vec<Option<bool>>> = self.sizes.iter().map(|&n| vec![None; n]).collect();
         let prefer = vec![0; self.sizes.len()];
+        let (any, mut spent) = self.first_counted(&[], &prefer, budget);
+        match any {
+            Err(true) => return seen,
+            Err(false) => return self.sizes.iter().map(|&n| vec![Some(false); n]).collect(),
+            Ok(a) => {
+                for (q, &k) in a.iter().enumerate() {
+                    seen[q][k] = Some(true);
+                }
+            }
+        }
         for p in 0..self.sizes.len() {
             for c in 0..self.sizes[p] {
-                if seen[p][c].is_some() {
+                if seen[p][c].is_some() || spent >= budget {
                     continue;
                 }
-                match self.first(&[(p, c)], &prefer, budget) {
+                let (r, steps) = self.first_counted(&[(p, c)], &prefer, budget - spent);
+                spent += steps;
+                match r {
                     Ok(a) => {
                         for (q, &k) in a.iter().enumerate() {
                             seen[q][k] = Some(true);

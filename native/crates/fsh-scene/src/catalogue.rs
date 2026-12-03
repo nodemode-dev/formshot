@@ -40,6 +40,7 @@ const MERGEABLE: &[&str] = &[
     "light.set_ies",
     "environment.set_pin",
     "environment.set_image",
+    "anim.set_rig",
 ];
 
 /// Every command with its name, description, argument schema and change level.
@@ -713,6 +714,9 @@ fn schema(name: &str) -> Value {
             &["unit"],
         ),
         "document.set_info" => patch(block::<DocumentInfo>()),
+        "anim.add_rig" | "anim.set_rig" | "anim.remove_rig" | "anim.turntable" | "anim.orbit" | "anim.camera_path" => {
+            crate::animation::rigs::schema::command_schema(name).unwrap_or_else(|| obj(vec![], &[]))
+        }
         _ => crate::lighting::schema::command_schema(name, lighting_block).unwrap_or_else(|| obj(vec![], &[])),
     }
 }

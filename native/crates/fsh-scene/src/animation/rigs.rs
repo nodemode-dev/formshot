@@ -5,6 +5,7 @@ mod orbit;
 mod path;
 mod range;
 mod scene;
+pub(crate) mod schema;
 mod spline;
 mod timing;
 mod turntable;

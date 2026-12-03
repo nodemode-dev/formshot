@@ -1,5 +1,9 @@
 //! Rigs: motion made from a few settings instead of keys (turntables, camera paths).
 
+mod timing;
+
+pub use timing::{progress, Direction};
+
 use serde::{Deserialize, Serialize};
 
 use crate::document::DocumentData;

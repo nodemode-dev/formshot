@@ -11,16 +11,15 @@ use crate::integrator::Ctx;
 
 /// First sampler dimension of the rounded-edge probes (in the hashed range, apart from the catcher and AO draws).
 pub const EDGE_DIM_BASE: u32 = 1 << 18;
-/// Probes traced at one shading point.
-pub const EDGE_PROBES: u32 = 4;
-/// Dimensions per path vertex: one 2D disc position per probe.
-pub const EDGE_DIMS_PER_VERTEX: u32 = 2 * EDGE_PROBES;
-/// Axis of each probe: 0 the geometric normal, 1 and 2 the tangents of `orthonormal_basis(normal)`.
-pub const EDGE_PROBE_AXES: [usize; EDGE_PROBES as usize] = [0, 0, 1, 2];
+/// Probes traced at one shading point: an antithetic pair (a disc point and its mirror through the hit) on each of
+/// the three axes, the geometric normal and the two tangents of `orthonormal_basis(normal)`.
+pub const EDGE_PROBES: u32 = 6;
+/// Dimensions per path vertex: one 2D disc position per axis (offset `2 * axis`), shared by the pair.
+pub const EDGE_DIMS_PER_VERTEX: u32 = 6;
 /// Most surfaces one probe collects along its chord.
 pub const EDGE_MAX_HITS: u32 = 8;
 
-const AXIS_COUNT: [f32; 3] = [2.0, 1.0, 1.0];
+const PROBES_PER_AXIS: f32 = 2.0;
 const ANY_RAY: u32 = M_CAMERA | M_SHADOW | M_DIFFUSE | M_GLOSSY | M_TRANSMISSION;
 const SAME_NORMAL: f32 = 1.0 - 1.0e-6;
 
@@ -77,9 +76,9 @@ impl Ctx<'_> {
     /// or the probes found only surface parallel to the hit's own.
     ///
     /// Probes are chords of the sphere of the radius around the hit, through uniform points on discs perpendicular
-    /// to the geometric normal (two probes) and to the two tangents (one each). Every surface point a chord crosses
-    /// adds its outward shading normal weighted by `(1 - d^2 / r^2)^2` over the density with which the three disc
-    /// families find it (`sum_k n_k |ng . axis_k| / (pi r^2)`, the balance heuristic over the probes); surface
+    /// to the geometric normal and to the two tangents, two mirrored probes per disc. Every surface point a chord
+    /// crosses adds its outward shading normal weighted by `(1 - d^2 / r^2)^2` over the density with which the
+    /// three disc families find it (`2 sum_k |ng . axis_k| / (pi r^2)`, the balance heuristic over the probes); surface
     /// facing away from the hit (the far side of a sheet thinner than the radius) is skipped. The sum, normalised,
     /// replaces the normal; a normal a material program bent keeps its bend relative to it.
     #[allow(clippy::too_many_arguments)]
@@ -103,22 +102,23 @@ impl Ctx<'_> {
         let own = self.outward_sign(hit.instance_id);
         let base = surf.ns * own;
         let density = |ng: Vec3| -> f32 {
-            (AXIS_COUNT[0] * ng.dot(axes[0]).abs() + AXIS_COUNT[1] * ng.dot(axes[1]).abs() + AXIS_COUNT[2] * ng.dot(axes[2]).abs())
-                / (PI * r2)
+            PROBES_PER_AXIS * (ng.dot(axes[0]).abs() + ng.dot(axes[1]).abs() + ng.dot(axes[2]).abs()) / (PI * r2)
         };
         let mut sum = Vec3::ZERO;
         let mut bent = false;
-        for (k, &ai) in EDGE_PROBE_AXES.iter().enumerate() {
+        for k in 0..EDGE_PROBES as usize {
+            let ai = k / 2;
             let a = axes[ai];
             let (du, dv) = (axes[(ai + 1) % 3], axes[(ai + 2) % 3]);
-            let u = sp.get_2d(edge_dim(vertex, 2 * k as u32));
+            let u = sp.get_2d(edge_dim(vertex, 2 * ai as u32));
             let s = r * u.x.sqrt();
             let phi = 2.0 * PI * u.y;
             let half = (r2 - s * s).max(0.0).sqrt();
             if half <= 0.0 {
                 continue;
             }
-            let q = surf.p + du * (s * phi.cos()) + dv * (s * phi.sin());
+            let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+            let q = surf.p + (du * (s * phi.cos()) + dv * (s * phi.sin())) * side;
             let mut ray = Ray::with_range(q + a * half, -a, 0.0, 2.0 * half);
             for _ in 0..EDGE_MAX_HITS {
                 *rays += 1;

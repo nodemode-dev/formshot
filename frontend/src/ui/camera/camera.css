@@ -1,0 +1,50 @@
+.fsh-cam-glyph { display: block; flex: none; }
+
+.fsh-cam-tools { display: flex; align-items: center; gap: var(--space-1); height: var(--ctl-md); margin-bottom: var(--space-2); }
+.fsh-cam-tools-gap { flex: 1; }
+.fsh-cam-add { display: inline-flex; align-items: center; gap: var(--space-1); }
+
+.fsh-cam-list { display: flex; flex-direction: column; gap: 1px; }
+.fsh-cam-item { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-2); border-radius: var(--radius-md); cursor: pointer; outline: none; }
+.fsh-cam-item:hover { background: var(--bg-hover); }
+.fsh-cam-item:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-color); }
+.fsh-cam-item[aria-selected="true"] { background: var(--accent-tint); }
+.fsh-cam-item-mark { display: grid; place-items: center; width: 20px; height: 20px; color: var(--text-faint); }
+.fsh-cam-item[aria-selected="true"] .fsh-cam-item-mark { color: var(--accent-color); }
+.fsh-cam-item-text { display: flex; flex-direction: column; min-width: 0; line-height: var(--lh-tight); }
+.fsh-cam-item-name { overflow: hidden; color: var(--text-primary); font-size: var(--fs-12); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cam-item-kind { overflow: hidden; color: var(--text-faint); font-size: var(--fs-10); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cam-item.is-renaming .fsh-cam-item-text { visibility: hidden; }
+.fsh-cam-rename { position: absolute; left: calc(20px + var(--space-4)); right: var(--space-2); height: var(--ctl-sm); font-size: var(--fs-12); }
+.fsh-cam-rename[hidden] { display: none; }
+
+.fsh-cam-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: var(--space-1); min-height: var(--ctl-md); }
+.fsh-cam-row.has-extra { grid-template-columns: minmax(0, 1fr) var(--ctl-md); }
+.fsh-cam-row[hidden] { display: none; }
+.fsh-cam-ctl { min-width: 0; }
+.fsh-cam-ctl > .fsh-ws-num[hidden] { display: none; }
+.fsh-cam-extra { display: flex; justify-content: center; }
+.fsh-cam-row:not(.has-extra) > .fsh-cam-extra { display: none; }
+.fsh-cam-mini { width: var(--ctl-md); height: var(--ctl-md); }
+.fsh-cam-label { overflow: hidden; color: var(--text-secondary); font-size: var(--fs-12); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cam-toggle, .fsh-cam-select-row { display: grid; align-items: center; gap: var(--space-2); height: var(--ctl-md); }
+.fsh-cam-toggle { grid-template-columns: minmax(0, 1fr) auto; padding: 0 var(--space-2); cursor: pointer; }
+.fsh-cam-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent-color); cursor: pointer; }
+.fsh-cam-select-row { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); padding-left: var(--space-2); }
+.fsh-cam-select { width: 100%; height: var(--ctl-md); padding: 0 var(--space-1); cursor: pointer; }
+.fsh-cam-select:disabled { opacity: 0.5; cursor: default; }
+.fsh-cam-row.is-disabled .fsh-cam-toggle { opacity: 0.55; cursor: default; }
+.fsh-cam-row.is-disabled .fsh-cam-toggle input { cursor: default; }
+
+.fsh-cam-slot { display: flex; flex-direction: column; gap: var(--space-1); min-height: calc(var(--fsh-cam-slot-rows, 4) * var(--ctl-md) + (var(--fsh-cam-slot-rows, 4) - 1) * var(--space-1)); }
+.fsh-cam-blades { display: flex; flex-direction: column; gap: var(--space-1); min-height: calc(2 * var(--ctl-md) + var(--space-1)); }
+.fsh-cam-coverage { height: 18px; margin: 0; padding: 0 var(--space-2); overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cam-note { height: calc(2 * 1.4 * var(--fs-11)); margin: 0; padding: 0 var(--space-2); overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); line-height: 1.4; }
+.fsh-cam-note.is-empty { visibility: hidden; }
+
+.fsh-cam-pick { width: 100%; gap: var(--space-2); }
+.fsh-cam-pick-text { overflow: hidden; text-overflow: ellipsis; }
+.fsh-cam-status { height: 18px; margin: 0 var(--space-3); overflow: hidden; color: var(--danger-text); font-size: var(--fs-11); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-cam-status.is-empty { visibility: hidden; }
+
+html.fsh-cam-picking .fsh-ws-vp-frame { cursor: crosshair; }

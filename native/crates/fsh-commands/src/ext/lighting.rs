@@ -1,6 +1,8 @@
 //! Lights, environment pins, the finite dome, backplates and studio presets (0.7.0): IES files and pictures brought
 //! into the project, studio presets read from files and captured, and the IES loader the renderers are handed.
 
+mod studios;
+
 use super::ExtCommand;
 use crate::engine::{Engine, State};
 use crate::error::{EngineError, Result};
@@ -8,7 +10,7 @@ use crate::textures::texture_location;
 use crate::util::{get_str, key_of};
 use fsh_core::{DocKey, NodeId, TextureKey};
 use fsh_scene::lighting::commands::{EnvironmentSetImage, ImageRole, LightSetIes};
-use fsh_scene::lighting::studio::{capture_studio, BUILTIN_STUDIOS_DIR};
+use fsh_scene::lighting::studio::capture_studio;
 use fsh_scene::lighting::{IesIntensity, IesTable};
 use fsh_scene::{ChangeLevel, Command, LightShape, NodeKind, RenderSnapshot};
 use serde_json::{json, Value};
@@ -96,7 +98,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "studio.list",
-        description: "The studio presets that ship with the app (none yet).",
+        description: "The studio presets: the built-in ones from the app's library, then the user's own from the user library's studios folder, each with its id, name, description, lights, environment, views, image style, the file path studio.apply takes, and valid plus error (a preset that does not validate is listed with its error).",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,
@@ -370,7 +372,7 @@ pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
         "light.ies_info" => ies_info(st, args),
         "light.load_ies" => load_ies(engine, st, args),
         "environment.load_image" => load_image(engine, st, args),
-        "studio.list" => Ok(json!({"presets": [], "folder": BUILTIN_STUDIOS_DIR})),
+        "studio.list" => Ok(studios::list()),
         "studio.apply" => studio_apply(engine, st, args),
         "studio.capture" => studio_capture(st, args),
         _ => return None,

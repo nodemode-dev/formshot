@@ -3,6 +3,7 @@ use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELE
 use fsh_core::sampling::{cosine_hemisphere, power_heuristic};
 use fsh_core::{Frame, PixelSampler, Ray, Rgb, Vec2, Vec3};
 use fsh_materials::{dispersion_channel, Bsdf, LobeFlags, ShadingFrame, SurfaceInputs, TextureSet};
+use fsh_materials::phase::sample_henyey_greenstein;
 use fsh_scene::lighting::RenderLighting;
 use fsh_scene::BackgroundMode;
 
@@ -11,7 +12,7 @@ use crate::env::EnvMap;
 use crate::film::{AO_DIM, NO_INSTANCE};
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::lights::{LightChoice, LightSet};
-use crate::media::{transmittance, PathMedia};
+use crate::media::{sample_segment, PathMedia, Segment};
 use crate::spec::{catcher_dim, MAX_PASS_THROUGH, ROULETTE_MAX_Q};
 
 #[derive(Clone, Copy, Debug)]
@@ -417,11 +418,50 @@ impl Ctx<'_> {
             let hit = match media.stack.current() {
                 Some(c) => {
                     let len = hit.map_or(f32::INFINITY, |h| h.t) * ray.direction.length();
-                    t *= transmittance(&c, len);
-                    if t.is_black() {
-                        break;
+                    match sample_segment(&c, len, t, &mut media, &sp) {
+                        Segment::Pass(w) => {
+                            t *= w;
+                            if !t.is_finite() || t.is_black() {
+                                break;
+                            }
+                            hit
+                        }
+                        Segment::Scatter { distance, weight } => {
+                            t *= weight;
+                            if !t.is_finite() || t.is_black() || bounces >= s.max_bounces {
+                                break;
+                            }
+                            let d = ray.direction.normalize();
+                            let p = ray.origin + d * distance;
+                            if let Some(a) = aux.as_deref_mut() {
+                                a.scatter(Some(LobeFlags::DIFFUSE));
+                            }
+                            let ps = sample_henyey_greenstein(d, c.g, sp.get_2d(bounce_dim(vertex, BOUNCE_BSDF)));
+                            bounces += 1;
+                            arrive_direct = direct;
+                            direct = false;
+                            camera_chain = false;
+                            primary = false;
+                            prev_delta = false;
+                            prev_pdf = ps.pdf;
+                            regularize = true;
+                            origin = None;
+                            mask = M_DIFFUSE;
+                            cone_width += cone_spread * distance;
+                            cone_spread += 2.0;
+                            if bounces + trans >= s.roulette_start {
+                                let q = (t.max_element() * eta_scale).min(ROULETTE_MAX_Q);
+                                if q.is_nan() || q <= 0.0 || sp.get_1d(bounce_dim(vertex, BOUNCE_ROULETTE)) >= q {
+                                    break;
+                                }
+                                t /= q;
+                                rr_scale /= q;
+                            }
+                            ray = Ray::new(p, ps.wi);
+                            vertex += 1;
+                            continue;
+                        }
                     }
-                    hit
                 }
                 None => hit,
             };

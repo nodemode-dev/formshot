@@ -210,3 +210,57 @@ impl PathMedia {
 pub(crate) fn transmittance(c: &MediumCoefficients, distance: f32) -> Rgb {
     c.sigma_t().map(|s| if s > 0.0 { (-s * distance).exp() } else { 1.0 })
 }
+
+/// What happened along one segment inside a medium.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Segment {
+    /// The segment reached its end; multiply the throughput by the weight.
+    Pass(Rgb),
+    /// The path scatters `distance` along the segment; multiply the throughput by the weight.
+    Scatter { distance: f32, weight: Rgb },
+}
+
+/// Channel probabilities proportional to the path throughput (uniform when it carries nothing usable).
+fn channel_probabilities(throughput: Rgb) -> [f32; 3] {
+    let a = throughput.non_negative();
+    let s = a.r + a.g + a.b;
+    if s > 0.0 && s.is_finite() {
+        [a.r / s, a.g / s, a.b / s]
+    } else {
+        [1.0 / 3.0; 3]
+    }
+}
+
+/// Samples a free-flight distance along a segment of `length` in a homogeneous medium. A medium that only absorbs
+/// is attenuated exactly and draws nothing. Otherwise one channel, picked in proportion to the throughput, draws an
+/// exponential distance and the weight divides by the mixture pdf over the three channels (single-sample spectral
+/// MIS, the balance heuristic over channels, as in Wilkie et al. 2014 and Miller, Georgiev and Jarosz 2019).
+pub(crate) fn sample_segment(c: &MediumCoefficients, length: f32, throughput: Rgb, media: &mut PathMedia, sp: &PixelSampler) -> Segment {
+    if !c.scatters() {
+        return Segment::Pass(transmittance(c, length));
+    }
+    let st = c.sigma_t();
+    let p = channel_probabilities(throughput);
+    let u = media.draw(sp);
+    let ud = media.draw(sp);
+    let k = if u < p[0] {
+        0
+    } else if u < p[0] + p[1] {
+        1
+    } else {
+        2
+    };
+    let distance = if st[k] > 0.0 { -(1.0 - ud).max(f32::MIN_POSITIVE).ln() / st[k] } else { f32::INFINITY };
+    if distance < length {
+        let tr = transmittance(c, distance);
+        let pdf = p[0] * st.r * tr.r + p[1] * st.g * tr.g + p[2] * st.b * tr.b;
+        if !(pdf > 0.0 && pdf.is_finite()) {
+            return Segment::Pass(Rgb::BLACK);
+        }
+        Segment::Scatter { distance, weight: tr * c.sigma_s * (1.0 / pdf) }
+    } else {
+        let tr = transmittance(c, length);
+        let pdf = p[0] * tr.r + p[1] * tr.g + p[2] * tr.b;
+        Segment::Pass(if pdf > 0.0 && pdf.is_finite() { tr * (1.0 / pdf) } else { Rgb::BLACK })
+    }
+}

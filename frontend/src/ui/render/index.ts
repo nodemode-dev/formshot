@@ -1,6 +1,7 @@
 import './render.css';
 import type { ModuleContext } from '../../shell/app-shell';
 import { el } from '../../shell/dom';
+import { mountSize } from './size';
 import { store } from './store';
 import { RenderWindow } from './window';
 
@@ -10,6 +11,7 @@ const QUEUE = 'render.queue';
 export function mount(ctx: ModuleContext): void {
   const { registry } = ctx;
   const win = new RenderWindow();
+  mountSize(win.settings);
 
   win.foot.append(el('<p class="fsh-render-status" role="status"></p>'));
 

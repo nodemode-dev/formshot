@@ -188,9 +188,46 @@ impl Config {
         self.add_file_resolved(key, bytes);
     }
 
+    /// Gives the bytes of a file by one of the paths `file_candidates` lists.
+    pub fn add_file_at(&mut self, path: &str, bytes: &[u8]) {
+        self.add_file_resolved(normalise(Path::new(path)), bytes);
+    }
+
     fn add_file_resolved(&mut self, key: String, bytes: &[u8]) {
         let parsed = LutFile::parse(&key, bytes).map(Arc::new);
         self.files.insert(key, parsed);
+    }
+
+    /// The context variables (`$NAME` in file paths and search paths) and their current values.
+    pub fn environment(&self) -> Vec<(String, String)> {
+        self.environment.clone()
+    }
+
+    /// Sets a context variable. Files under a newly reachable path are not read: give them with `add_file`.
+    pub fn set_environment(&mut self, name: &str, value: &str) {
+        match self.environment.iter_mut().find(|(k, _)| k == name) {
+            Some(slot) => slot.1 = value.to_string(),
+            None => self.environment.push((name.to_string(), value.to_string())),
+        }
+    }
+
+    /// The search paths as written, before context variables are expanded.
+    pub fn search_paths(&self) -> Vec<String> {
+        self.search_paths.clone()
+    }
+
+    /// Every path its file transforms may read (the configuration's folder joined with each search path), in
+    /// search order; a caller without a filesystem fetches the ones that exist and gives them to `add_file_at`.
+    pub fn file_candidates(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for src in self.file_sources() {
+            for c in self.candidates(&src) {
+                if !out.contains(&c) {
+                    out.push(c);
+                }
+            }
+        }
+        out
     }
 
     /// The configuration's name.

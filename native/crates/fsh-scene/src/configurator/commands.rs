@@ -616,7 +616,11 @@ fn choose(tx: &mut Tx, fixed: &[(usize, usize)], all: bool) -> Result<ChangeLeve
     }
     let mut level = ChangeLevel::None;
     for &(o, ch) in &order {
-        level = level.max(run_actions(tx, &c.options[o].choices[ch].actions)?);
+        let choice = &c.options[o].choices[ch];
+        let l = run_actions(tx, &choice.actions).map_err(|e| {
+            SceneError::InvalidArguments(format!("choice {} of option {} could not be applied: {e}", choice.id, c.options[o].id))
+        })?;
+        level = level.max(l);
     }
     Ok(level)
 }

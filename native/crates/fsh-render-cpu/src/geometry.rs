@@ -139,6 +139,7 @@ pub(crate) struct InstanceData {
     pub rays: u8,
     pub program: Option<Arc<Program>>,
     pub tint: Option<Rgb>,
+    pub medium: crate::media::Medium,
     pub motion: Option<MotionPath>,
 }
 
@@ -202,6 +203,7 @@ impl Geometry {
                 rays: inst.rays,
                 program: instance_program(snap, idx),
                 tint: inst.tint,
+                medium: crate::media::instance_medium(snap, idx),
                 motion: MotionPath::new(&inst.motion),
             });
             let Some(cm) = meshes.get(mi) else { continue };
@@ -236,6 +238,7 @@ impl Geometry {
             inst.eta = Bsdf::relative_ior(&inst.inputs, 1.0);
             inst.program = instance_program(snap, idx);
             inst.tint = snap.instances.get(idx).and_then(|i| i.tint);
+            inst.medium = crate::media::instance_medium(snap, idx);
         }
     }
 

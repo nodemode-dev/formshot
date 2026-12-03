@@ -251,6 +251,7 @@ dependencies = [
  "fsh-core",
  "fsh-format",
  "fsh-io",
+ "fsh-oidn",
  "fsh-render-cpu",
  "fsh-render-gpu",
  "fsh-scene",
@@ -260,6 +261,10 @@ dependencies = [
 
 [[package]]
 name = "fsh-core"
+version = "0.6.0"
+
+[[package]]
+name = "fsh-denoise"
 version = "0.6.0"
 
 [[package]]
@@ -294,6 +299,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fsh-ocio"
+version = "0.6.0"
+
+[[package]]
+name = "fsh-oidn"
+version = "0.6.0"
+
+[[package]]
 name = "fsh-py"
 version = "0.6.0"
 dependencies = [
@@ -307,7 +320,9 @@ version = "0.6.0"
 dependencies = [
  "fsh-accel",
  "fsh-core",
+ "fsh-denoise",
  "fsh-materials",
+ "fsh-ocio",
  "fsh-scene",
  "rayon",
 ]

@@ -16,5 +16,6 @@ serde_json = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 fsh-cad = { path = "../fsh-cad" }
+fsh-oidn = { path = "../fsh-oidn" }
 fsh-render-gpu = { path = "../fsh-render-gpu" }
 pollster = "1"

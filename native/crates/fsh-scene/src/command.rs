@@ -1395,8 +1395,9 @@ impl Command {
                 };
                 let new: Cutaway = patched(cutaway, &a.values)?;
                 new.validate()?;
+                let level = crate::cutaway::cutaway_level(tx.doc, a.id, cutaway, &new);
                 tx.node_mut(a.id)?.kind = NodeKind::Cutaway { cutaway: new };
-                Ok(Applied::at(ChangeLevel::Full))
+                Ok(Applied::at(level))
             }
             Command::Reparent(a) => apply_reparent(tx, a),
             Command::Duplicate(a) => apply_duplicate(tx, a),

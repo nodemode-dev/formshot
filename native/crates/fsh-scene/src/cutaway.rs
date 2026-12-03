@@ -45,13 +45,24 @@ fn cutaway_of(doc: &Document, id: NodeId) -> Result<&Cutaway> {
     }
 }
 
+/// What changing a cutaway node from `old` to `new` does to the render: nothing when the settings are equal, the
+/// node is hidden or the cutaway is off before and after (the snapshot holds neither), else a full restart.
+pub(crate) fn cutaway_level(doc: &Document, id: NodeId, old: &Cutaway, new: &Cutaway) -> ChangeLevel {
+    if old == new || !doc.is_visible(id) || !(old.enabled || new.enabled) {
+        ChangeLevel::None
+    } else {
+        ChangeLevel::Full
+    }
+}
+
 fn store(tx: &mut Tx, id: NodeId, old: &Cutaway, new: Cutaway) -> Result<ChangeLevel> {
     if *old == new {
         return Ok(ChangeLevel::None);
     }
     new.validate()?;
+    let level = cutaway_level(tx.doc, id, old, &new);
     tx.node_mut(id)?.kind = NodeKind::Cutaway { cutaway: new };
-    Ok(ChangeLevel::Full)
+    Ok(level)
 }
 
 fn non_empty(ids: &[NodeId]) -> Result<()> {

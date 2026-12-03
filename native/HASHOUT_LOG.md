@@ -79,6 +79,12 @@ native/
   crates/fsh-format/src/                  zip, canonical json, meshbin, version, project save/load, journal, session and recovery, platform (wall clock, process id, file-system guard)
   crates/fsh-format/src/sha256.rs         FIPS 180-4 SHA-256 for texture member names
   crates/fsh-render-cpu/src/              geometry, env, sky, lights, emissive, camera, film, integrator, denoise, develop, renderer, clock, spec (the GPU port's specification)
+  crates/fsh-render-cpu/src/hosek.rs, hosek_data.rs  PhysicalSky (Hosek-Wilkie 1.4a, spectral) and its generated BSD-licensed tables
+  crates/fsh-render-cpu/src/lamp_extras.rs  LampExtras, LampTables: spread, edge softness, IES and link masks of the lamps
+  crates/fsh-render-cpu/src/develop/      colour.rs, grade.rs, effects.rs, aces.rs, agx.rs, quant.rs, fastmath.rs, ocio.rs (adapter), ocio_link.rs (fsh-ocio backend)
+  crates/fsh-ocio/src/                    FormShot's own OpenColorIO v2 evaluator: yaml.rs, config.rs, transform.rs, build.rs, processor.rs, ops.rs, lut.rs, colorimetry.rs, aces.rs, builtin.rs
+  crates/fsh-denoise/src/                 the own denoiser: lib.rs (API), params.rs, prepare.rs, variance.rs, atrous.rs, refine.rs, alpha.rs, exec.rs
+  crates/fsh-oidn/src/                    Open Image Denoise loaded at run time: locate.rs, ffi.rs, handles.rs, run.rs, status.rs, error.rs, contract.rs
   crates/fsh-commands/src/                engine session, dispatch, catalogue, alias table, background render, summary, samples, GLB export
   crates/fsh-commands/src/view.rs, meshes.rs  view.pick, view.frame, view.bounds, scene.meshes, scene.mesh_data
   crates/fsh-commands/src/device.rs, gpu.rs   PreviewRenderer, device list and choice, GpuPreview, the fallback ladder
@@ -130,6 +136,9 @@ native/
 - [fsh-format](#fsh-format)
 - [fsh-cad](#fsh-cad)
 - [fsh-render-cpu](#fsh-render-cpu)
+- [fsh-ocio](#fsh-ocio)
+- [fsh-denoise](#fsh-denoise)
+- [fsh-oidn](#fsh-oidn)
 - [fsh-commands](#fsh-commands)
 - [fsh-cli](#fsh-cli)
 - [fsh-py](#fsh-py)
@@ -817,6 +826,48 @@ Every contribution the beauty adds (after the indirect clamp, exactly the value 
 - kind: decision
 - logged: v0.8.0 · 2026-12-03
 The old in-crate a-trous filter is gone; `denoise(means, w, h, strength)` and `denoise_with` keep their signatures and delegate to fsh-denoise at `DEFAULT_QUALITY` (Balanced). `FilmGuides::new(&means)` turns film means into the shared input: colour, albedo and normal times the hit fraction (so a mostly missed pixel reads as background), the variance of the mean luminance, the mean first-hit depth, and `noisy` when any sampled pixel has fewer than 4 samples (`NOISY_GUIDE_SAMPLES`). `denoise_options` takes a `DenoiseOptions` (quality and strength), `denoise_alpha` filters coverage, `quality_of` maps the document's quality. In this tree `Renderer::develop` still takes `Option<f32>` (a strength) and so denoises at Balanced; the denoise-gpu branch, still being finished at this log's writing, changes `develop` on both renderers and the `PreviewRenderer` trait to take `Option<DenoiseOptions>` and denoises coverage on a transparent background.
+
+## fsh-ocio
+
+### crates/fsh-ocio · an OpenColorIO version 2 evaluator of our own
+- refers-to: src/lib.rs :: Config, Processor, OcioError, Result, Transform, Direction, Interpolation, NegativeStyle, ColourSpace, View, ViewTransform, Look, NamedTransform, FileRule, ViewingRule, ReferenceKind; src/config.rs :: Config::from_file, from_text, colour_spaces, displays, views, looks, default_display, default_view, scene_linear_ap1, processor, processor_spaces, file_candidates, add_file, add_file_at, views_for_space, colour_space_for_path; src/processor.rs :: Processor::apply, apply_one, is_identity
+- kind: rationale
+- logged: v0.7.0 · 2026-12-03
+std only, no dependency, compiles for wasm32 (the filesystem is touched only in `Config::from_file`; in the browser call `from_text`, then `file_candidates()`, hand each LUT over with `add_file_at`). Its own YAML subset parser (block and flow collections, quoted and block scalars, `!<Tag>` tags; anchors and aliases refused; every error with a line number) feeds a config model of roles, scene and display colour spaces with aliases, v1 and v2 reference transforms, named transforms, displays with shared views, view transforms, looks, active lists, file and viewing rules and context variables (from the config's `environment` and `set_environment`; the process environment is not read). `build.rs` compiles a display and view (source to reference, the view's looks and the given ones with process spaces, the view transform, the display space; data spaces bypass) into operations; `Processor` fuses adjacent matrices in f64, drops identities, applies per 512-pixel chunk and is `Send + Sync + Clone` (an `Arc` inside). Supported: Matrix, Exponent, ExponentWithLinear, Log, LogAffine, LogCamera, CDL, Range, ExposureContrast (linear, log), Allocation, Group, ColorSpace, DisplayView, Look, FileTransform (.cube, .spi1d, .spi3d, .spimtx, .3dl, .cc, .ccc, .cdl; 3D LUT inverse by a bucket grid plus damped Gauss-Newton), named transforms, and the ACES 1.x, camera log, display and curve BuiltinTransforms written from the published CTL and curve definitions. Unknown tags load and fail only when a processor needs them, so a config stays browsable.
+
+### crates/fsh-ocio · what is refused
+- refers-to: src/error.rs :: OcioError::Unsupported
+- kind: stub
+- logged: v0.7.0 · 2026-12-03
+Every ACES 2.0 output built-in (the CAM-based output transform is not implemented): the v3 and v4 ACES configs load and list, their Un-tone-mapped, colorimetric and Raw views work, and their ACES 2.0 views (the default view of those configs) are refused, so develop shows PBR Neutral there. Also refused: APPLE_LOG-APPLEWG, inverse ADX, the Grading transforms, inline Lut1D and Lut3D transforms, ExposureContrast style video, FixedFunction styles other than ACES_GamutComp13, ACES_DarkToDim10 and XYZ_TO_xyY, LUT formats other than the eight above, YAML anchors, regex file rules. No GPU path: the window bakes a processor into a 65^3 table (fsh-wasm ocio_window.rs).
+
+### crates/fsh-ocio · verification against PyOpenColorIO
+- refers-to: crates/fsh-ocio :: (crate)
+- kind: verification
+- logged: v0.7.0 · 2026-12-03
+Against PyOpenColorIO 2.6.0 in a throwaway venv (never in the repository) on nine configs (the ACES cg and studio configs v2.0.0, v3.0.0 and v4.0.0, BSD-3-Clause; three SPI v1 configs used only as test input; an own config exercising every supported transform): YAML parse equal to PyYAML's; displays, views (with order) and active colour spaces equal on all nine; `views_for_space` equal for all 834 pairs; every ACEScg display and view of the ACES 1.x configs within 2.2e-4 relative (most within 5e-5; HLG 1.4e-3); every colour space to and from ACEScg within 2.4e-5 in range; built-ins within 5e-5 except the HDR SSTS outputs (5e-4, where the reference approximates the CTL tone scale); an independent numpy port of the CTL agreed within 1.1e-6 on ACES 1.0 SDR Video. Speed, 1M pixels on one thread of the loaded machine: ACES SDR 1.1 s, Un-tone-mapped 0.11 s; config load 1 to 10 ms (spi-vfx with LUTs 250 ms). clippy and the wasm32 check clean.
+
+## fsh-denoise
+
+### crates/fsh-denoise · the own edge-aware denoiser
+- refers-to: src/lib.rs :: DenoiseInput, Quality, DenoiseOptions, denoise, denoise_alpha, FilmStats, denoise_with, denoise_alpha_with; src/params.rs :: exp_neg, normal_weight, the quality table; src/prepare.rs; src/variance.rs; src/atrous.rs; src/refine.rs; src/alpha.rs; src/exec.rs
+- kind: decision
+- logged: v0.8.0 · 2026-12-03
+An edge-avoiding a-trous wavelet filter (Dammertz et al., HPG 2010) with the spatial part of SVGF (Schied et al., HPG 2017: variance-steered luminance stopping, variance propagation, a 3x3 variance blur per level, the normal power 128 and a per-axis depth plane test) on albedo-demodulated light, a firefly clamp against the 8 neighbours, and a final guided pass of our own that restores the residual where its 3x3 mean is 2 to 4 standard errors from zero. Qualities: Fast (3x3 kernel, 3 levels, no depth, no firefly clamp, no final pass), Balanced (5x5, 4 levels, depth, clamp, final pass; the default), High (as Balanced, 5 levels from 720 px on the short side). Film variance and depth travel in `FilmStats` beside the seam's `DenoiseInput` (with them Balanced scored relMSE 0.00051 against 0.00113 for the spatial estimate). `exp_neg` is a fixed polynomial instead of libm exp in the colour path, so the result is the same on every platform and copyable to WGSL; rows run on rayon natively (rayon is a native-only dependency) and in order on wasm32, each row written by one call, so 1 thread, 2 threads, the serial path and wasm32 give the same bytes. Background pixels (no surface by the guides) return their input bits; strength blends with the input. The full step-by-step specification, which the GPU port matches within 1e-3, is in /home/claude/t4/parts/denoise.md and summarised in docs/DENOISE.md. Output never re-enters accumulation.
+
+### crates/fsh-denoise · quality and speed
+- refers-to: crates/fsh-denoise :: (crate)
+- kind: verification
+- logged: v0.8.0 · 2026-12-03
+Four scenes at 320 by 240 (sample, glass and metal, textured, a dark interior) at 16 and 64 spp against 512 spp references (the 4096 spp references could not finish on the loaded machine): Fast has lower relMSE than the old filter in all eight cases and higher SSIM in six; Balanced lower relMSE in seven and higher SSIM in seven, and wins clearly on the dark interior. Textures stay sharp, no fireflies are left at Balanced, floors are smooth after the depth and final-pass fixes; detail seen through glass and in mirrors is softened at 16 spp because the guides describe the first hit only. Speed on the shared, loaded box (serial CPU time): 960 by 540 Fast 334 ms, Balanced 1073 ms; 1920 by 1080 Balanced 4.0 s, about 2.1 times faster than the old filter. The viewport target (Fast under 150 ms at 960 by 540) was not demonstrated. Non-denoised CPU renders stayed byte-identical.
+
+## fsh-oidn
+
+### crates/fsh-oidn · Intel Open Image Denoise, loaded at run time
+- refers-to: src/lib.rs :: status, denoise, denoise_alpha, set_device_preference, release, last_run, locate, installed, cache_dir, oidn_dir, ENV_LIBRARY, LIBRARY, DevicePreference, PhysicalDevice, RunInfo, Status, Located, Origin; src/contract.rs; src/ffi.rs; src/handles.rs; src/run.rs; src/locate.rs; src/error.rs :: OidnError
+- kind: decision
+- logged: v0.8.0 · 2026-12-03
+Native only, never linked: one dependency, libloading 0.8 (ISC), and 20 hand-written bindings from oidn.h 2.5.1. Search without loading: `FORMSHOT_OIDN` alone when set (a library or a folder holding it directly, in `lib/` or in `bin/`), else beside the program (`<exe>`, `<exe>/lib`, `<exe>/../lib`, `<exe>/../Frameworks`), else the newest tag folder under `<user cache>/formshot/oidn/`. Nothing loads until the first `denoise`, `denoise_alpha` or `status(true)`; a failed search is retried, so a download made while the engine runs is picked up; once loaded the library stays (oneTBB threads) and `release()` drops only the device and filters. Images go through `OIDNBuffer`s so GPU devices work too; `oidnGetDeviceError` after every step becomes `OidnError::Library {code, message}`, and every public call is wrapped in `catch_unwind`. CPU device by default; with preference gpu each non-CPU physical device is tried on an 8 by 8 picture and the first that works is used, else the CPU with a note. `denoise`: the RT filter with `hdr`, colour clamped finite and non-negative, a normal guide only with an albedo, OIDN's prefilter of the guides when `guides_noisy`, quality Fast 4, Balanced 5, High 6; `denoise_alpha` runs coverage through its own filter without guides (opaque pixels stay exactly 1). Filter sets are cached per size, quality, guides and prefilter (three, least recently used dropped). The input types are fsh-denoise's (`contract.rs` re-exports them). Run: the upstream Linux 2.5.1 library on a 256 by 192 test picture (error 0.25 in, 0.0104 fast, 0.0055 high with prefiltered guides) and through the release CLI at 640 by 480; macOS, Windows and every GPU device were not run.
 
 ## fsh-commands
 

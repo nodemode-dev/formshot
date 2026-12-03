@@ -34,7 +34,7 @@ fn resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let y = band.y0 + gid.y;
-    let acc = accum[gid.y * band.width + gid.x];
+    let acc = accum[(gid.y * band.width + gid.x) * max(band.pass_stride, 1u)];
     var r = vec3<f32>(0.0);
     var a = 0.0;
     if acc.count > 0u {

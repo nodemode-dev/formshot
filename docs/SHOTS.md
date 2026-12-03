@@ -33,7 +33,7 @@ Every document command below is undoable, journalled and replayed exactly (add a
 | `shot.move` | `id`, `index` | Moves a shot within the list. |
 | `shot.duplicate` | `id`, `new_id?`, `name?` | Copies a shot right after it ("Hero front copy" unless named). |
 | `shot.apply` | `id` | Restores the included parts as one undo step. |
-| `shot.list` | none | Each shot's id, name, include flags, a one-line summary, whether the document matches it now, and the nodes it names that are gone. |
+| `shot.list` | `id?`, `full?` | Each shot's id, name, include flags, a one-line summary, whether the document matches it now, and the nodes it names that are gone; `id` lists one shot, `full` adds the captured state under `state`. |
 | `shot.render` | `ids?` and render.queue_add's arguments | Queues one render per shot. |
 
 `include` is either an object of the flags to change (`{"render": false}` keeps everything else on) or a list of the parts to include (`["camera", "environment"]` turns the rest off). The flag names are `camera`, `image`, `environment`, `render`, `lights`, `visibility` and `variants`.

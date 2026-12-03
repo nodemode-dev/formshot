@@ -4,14 +4,17 @@ use super::ExtCommand;
 use crate::engine::{Engine, State};
 use super::output::{queue_documents, Queued};
 use crate::error::{EngineError, Result};
-use crate::util::get_str;
+use crate::util::{get_bool, get_str};
 use fsh_scene::shots::shot_document;
 use fsh_scene::ChangeLevel;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 fn list_schema() -> Value {
-    json!({"type": "object", "properties": {}, "additionalProperties": false})
+    json!({"type": "object", "properties": {
+        "id": {"type": "string", "description": "Only this shot"},
+        "full": {"type": "boolean", "default": false, "description": "Add each shot's captured state (camera, image style, environment, ground, render settings, lights, visibility, variants) under state"}
+    }, "additionalProperties": false})
 }
 
 /// File name template of shot renders when the arguments give none.
@@ -37,7 +40,7 @@ fn render_schema() -> Value {
 pub(super) static COMMANDS: &[ExtCommand] = &[
     ExtCommand {
         name: "shot.list",
-        description: "The document's shots in order: each one's id, name, include flags, a short summary of what it restores, whether the document matches it now, and the nodes it names that are gone (skipped when applied).",
+        description: "The document's shots in order: each one's id, name, include flags, a short summary of what it restores, whether the document matches it now, and the nodes it names that are gone (skipped when applied). id lists one shot; full adds the captured state.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,
@@ -87,15 +90,21 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     queue_documents(engine, st, &a, items)
 }
 
-fn list(st: &State) -> Value {
+fn list(st: &State, args: &Value) -> Result<Value> {
     let doc = st.editor.document();
+    let only = get_str(args, "id");
+    if let Some(id) = only.filter(|id| doc.data().shots.get(id).is_none()) {
+        return Err(EngineError::args(format!("no shot has the id \"{id}\"")));
+    }
+    let full = get_bool(args, "full").unwrap_or(false);
     let shots: Vec<Value> = doc
         .data()
         .shots
         .list
         .iter()
+        .filter(|s| only.is_none_or(|id| s.id == id))
         .map(|s| {
-            json!({
+            let mut v = json!({
                 "id": s.id,
                 "name": s.name,
                 "include": s.include,
@@ -104,15 +113,19 @@ fn list(st: &State) -> Value {
                 "matches": s.matches(doc),
                 "missing": s.missing(doc).iter().map(|n| n.raw().to_string()).collect::<Vec<_>>(),
                 "camera": s.camera.name,
-            })
+            });
+            if full {
+                v["state"] = serde_json::to_value(s).unwrap_or(Value::Null);
+            }
+            v
         })
         .collect();
-    json!({"count": shots.len(), "shots": shots})
+    Ok(json!({"count": shots.len(), "shots": shots}))
 }
 
 pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     match name {
-        "shot.list" => Some(Ok(list(st))),
+        "shot.list" => Some(list(st, args)),
         "shot.render" => Some(render(engine, st, args)),
         _ => None,
     }

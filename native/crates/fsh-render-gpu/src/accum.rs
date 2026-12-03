@@ -4,7 +4,11 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 use fsh_core::{Rgb, Vec3};
-use fsh_render_cpu::{AdaptiveSettings, PixelMean, PixelRect, PixelSums, NO_INSTANCE};
+use fsh_render_cpu::{
+    resolve_passes, AdaptiveSettings, PassBuffer, PassLayout, PixelMean, PixelRect, PixelSums, CRYPTO_SLOTS, NO_INSTANCE,
+    PASS_GROUP_CRYPTO_OBJECT, PASS_GROUP_DATA, PD_INSTANCE,
+};
+use fsh_scene::RenderSnapshot;
 
 use crate::context::GpuContext;
 use crate::error::{GpuError, Result};
@@ -17,6 +21,8 @@ pub struct GpuFramebuffer {
     height: u32,
     pixels: Vec<PixelSums>,
     rays: u64,
+    layout: PassLayout,
+    extra: Vec<f32>,
 }
 
 /// `AccumPixel::spare1` bit marking a pixel retired by adaptive sampling; the low 31 bits count its rays.
@@ -129,6 +135,43 @@ impl GpuFramebuffer {
                 p.retired = false;
             }
         }
+        let s = self.layout.stride;
+        if s == 0 {
+            return;
+        }
+        let map = |v: &mut f32| {
+            if *v >= 1.0 {
+                *v = ids.get(*v as usize - 1).map_or(0.0, |k| (*k + 1) as f32);
+            }
+        };
+        for px in self.extra.chunks_mut(s) {
+            if self.layout.has(PASS_GROUP_DATA) {
+                map(&mut px[self.layout.data + PD_INSTANCE]);
+            }
+            if self.layout.has(PASS_GROUP_CRYPTO_OBJECT) {
+                for j in 0..CRYPTO_SLOTS {
+                    map(&mut px[self.layout.crypto_object + 2 * j]);
+                }
+            }
+        }
+    }
+
+    /// Pass layout of these sums.
+    pub fn layout(&self) -> &PassLayout {
+        &self.layout
+    }
+
+    /// Row-major pass sums, `layout().stride` floats per pixel, instance indices already snapshot indices.
+    pub fn pass_sums(&self) -> &[f32] {
+        &self.extra
+    }
+
+    /// Every asked pass, resolved against the snapshot that was rendered (the same shapes as the CPU renderer's).
+    pub fn pass_buffers(&self, snapshot: &RenderSnapshot) -> Vec<PassBuffer> {
+        if self.layout.is_empty() {
+            return Vec::new();
+        }
+        resolve_passes(&self.layout, self.width, self.height, &self.pixels, &self.extra, snapshot)
     }
 }
 
@@ -169,7 +212,12 @@ fn gcd(a: u64, b: u64) -> u64 {
 /// Rows per band so that each band's accumulation range fits one storage binding, starts on the device's offset
 /// alignment and stays within the workgroup-count limit.
 pub fn rows_per_band(width: u32, height: u32, max_binding: u64, offset_align: u64, max_groups: u32) -> Option<u32> {
-    let row = width as u64 * std::mem::size_of::<AccumPixel>() as u64;
+    rows_per_band_records(width, height, 1, max_binding, offset_align, max_groups)
+}
+
+/// `rows_per_band` for a film of `records` accumulation records per pixel (1 for the beauty alone).
+pub fn rows_per_band_records(width: u32, height: u32, records: u32, max_binding: u64, offset_align: u64, max_groups: u32) -> Option<u32> {
+    let row = width as u64 * records.max(1) as u64 * std::mem::size_of::<AccumPixel>() as u64;
     if row == 0 || row > max_binding {
         return None;
     }
@@ -191,20 +239,51 @@ pub struct Accumulator {
     band_buffer: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
     groups: Vec<wgpu::BindGroup>,
+    passes: PassLayout,
+    records: u32,
+}
+
+/// Accumulation records per pixel for a pass layout: the beauty record, then the pass floats 16 to a record.
+pub fn pass_records(layout: &PassLayout) -> u32 {
+    1 + layout.stride.div_ceil(16) as u32
+}
+
+/// Bytes an accumulator of `width` by `height` with `layout` holds, and whether the device can hold and bind it.
+pub fn accumulation_fits(ctx: &GpuContext, width: u32, height: u32, layout: &PassLayout) -> (u64, bool) {
+    let l = ctx.limits();
+    let records = pass_records(layout);
+    let total = width as u64 * height as u64 * records as u64 * std::mem::size_of::<AccumPixel>() as u64;
+    let rows = rows_per_band_records(
+        width,
+        height,
+        records,
+        l.max_storage_buffer_binding_size,
+        l.min_storage_buffer_offset_alignment as u64,
+        l.max_compute_workgroups_per_dimension,
+    );
+    (total, total <= l.max_buffer_size && rows.is_some())
 }
 
 impl Accumulator {
     /// Allocates a zeroed accumulator for `width` by `height`.
     pub fn new(ctx: &GpuContext, width: u32, height: u32) -> Result<Self> {
+        Self::with_passes(ctx, width, height, PassLayout::default(), fsh_scene::DEFAULT_AO_DISTANCE)
+    }
+
+    /// Allocates a zeroed accumulator holding the pass sums of `layout` beside the beauty (`pass_records` records per
+    /// pixel), with ambient occlusion rays of `ao_distance` metres.
+    pub fn with_passes(ctx: &GpuContext, width: u32, height: u32, passes: PassLayout, ao_distance: f32) -> Result<Self> {
         let l = ctx.limits();
-        let row = width as u64 * std::mem::size_of::<AccumPixel>() as u64;
+        let records = pass_records(&passes);
+        let row = width as u64 * records as u64 * std::mem::size_of::<AccumPixel>() as u64;
         let total = row * height as u64;
         if width == 0 || height == 0 || total > l.max_buffer_size {
             return Err(GpuError::InvalidResolution { width, height });
         }
-        let rows = rows_per_band(
+        let rows = rows_per_band_records(
             width,
             height,
+            records,
             l.max_storage_buffer_binding_size,
             l.min_storage_buffer_offset_alignment as u64,
             l.max_compute_workgroups_per_dimension,
@@ -221,7 +300,17 @@ impl Accumulator {
         let mut y0 = 0;
         while y0 < height {
             let r = rows.min(height - y0);
-            bands.push(Band { y0, rows: r, width, first_pixel: y0 * width, row_step: 1, ..Band::default() });
+            bands.push(Band {
+                y0,
+                rows: r,
+                width,
+                first_pixel: y0 * width,
+                row_step: 1,
+                pass_mask: passes.mask,
+                pass_stride: records,
+                ao_distance,
+                ..Band::default()
+            });
             y0 += r;
         }
         let band_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -262,7 +351,7 @@ impl Accumulator {
                 })
             })
             .collect();
-        let acc = Self { width, height, buffer, bands, band_buffer, layout, groups };
+        let acc = Self { width, height, buffer, bands, band_buffer, layout, groups, passes, records };
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("accum clear") });
         acc.reset(&mut enc);
         ctx.queue().submit([enc.finish()]);
@@ -304,8 +393,18 @@ impl Accumulator {
         self.buffer.size() + self.band_buffer.size()
     }
 
+    /// Pass layout held beside the beauty.
+    pub fn pass_layout(&self) -> &PassLayout {
+        &self.passes
+    }
+
+    /// Accumulation records per pixel (1 for the beauty alone).
+    pub fn records(&self) -> u32 {
+        self.records
+    }
+
     fn staging(&self, ctx: &GpuContext) -> (wgpu::Buffer, u64) {
-        let row = self.width as u64 * std::mem::size_of::<AccumPixel>() as u64;
+        let row = self.width as u64 * self.records as u64 * std::mem::size_of::<AccumPixel>() as u64;
         let most = self.bands.iter().map(|b| b.rows).max().unwrap_or(0) as u64 * row;
         let buf = ctx.device().create_buffer(&wgpu::BufferDescriptor {
             label: Some("accum readback"),
@@ -324,12 +423,23 @@ impl Accumulator {
         bytes
     }
 
-    fn take(staging: &wgpu::Buffer, bytes: u64, out: &mut Vec<PixelSums>, rays: &mut u64) -> Result<()> {
+    fn take(&self, staging: &wgpu::Buffer, bytes: u64, out: &mut Vec<PixelSums>, extra: &mut Vec<f32>, rays: &mut u64) -> Result<()> {
         {
             let view = staging.slice(..bytes).get_mapped_range().map_err(|e| GpuError::Readback(format!("{e:?}")))?;
             let px: &[AccumPixel] = bytemuck::cast_slice(&view);
-            out.extend(px.iter().map(sums));
-            *rays += px.iter().map(|p| (p.spare1 & !RETIRED_BIT) as u64).sum::<u64>();
+            if self.records == 1 {
+                out.extend(px.iter().map(sums));
+                *rays += px.iter().map(|p| (p.spare1 & !RETIRED_BIT) as u64).sum::<u64>();
+            } else {
+                let floats: &[f32] = bytemuck::cast_slice(&view);
+                let per = self.records as usize * 16;
+                let s = self.passes.stride;
+                for (k, rec) in px.chunks(self.records as usize).enumerate() {
+                    out.push(sums(&rec[0]));
+                    *rays += (rec[0].spare1 & !RETIRED_BIT) as u64;
+                    extra.extend_from_slice(&floats[k * per + 16..k * per + 16 + s]);
+                }
+            }
         }
         staging.unmap();
         Ok(())
@@ -353,7 +463,7 @@ impl Accumulator {
 
     /// Records a clear of the sums inside `rect` (clipped to the film); every other pixel keeps its bits.
     pub fn clear_region(&self, encoder: &mut wgpu::CommandEncoder, rect: PixelRect) {
-        let px = std::mem::size_of::<AccumPixel>() as u64;
+        let px = self.records as u64 * std::mem::size_of::<AccumPixel>() as u64;
         let x1 = rect.x1.min(self.width);
         let y1 = rect.y1.min(self.height);
         if x1 <= rect.x0 || y1 <= rect.y0 {
@@ -371,6 +481,7 @@ impl Accumulator {
         let (staging, row) = self.staging(ctx);
         let mut pixels = Vec::with_capacity(self.width as usize * self.height as usize);
         let mut rays = 0u64;
+        let mut extra = Vec::new();
         for b in &self.bands {
             let bytes = self.copy_band(ctx, &staging, row, b);
             let state = Arc::new(Mutex::new(None));
@@ -383,12 +494,12 @@ impl Accumulator {
             ctx.device().poll(wgpu::PollType::wait_indefinitely()).map_err(|e| GpuError::Readback(e.to_string()))?;
             ctx.check()?;
             match state.lock().ok().and_then(|g| g.clone()) {
-                Some(Ok(())) => Self::take(&staging, bytes, &mut pixels, &mut rays)?,
+                Some(Ok(())) => self.take(&staging, bytes, &mut pixels, &mut extra, &mut rays)?,
                 Some(Err(e)) => return Err(GpuError::Readback(e)),
                 None => return Err(GpuError::Readback("the mapping did not complete".into())),
             }
         }
-        Ok(GpuFramebuffer { width: self.width, height: self.height, pixels, rays })
+        Ok(GpuFramebuffer { width: self.width, height: self.height, pixels, rays, layout: self.passes, extra })
     }
 
     /// Copies every sum back, band by band, without blocking the thread (the way to read back on WebAssembly).
@@ -396,6 +507,7 @@ impl Accumulator {
         let (staging, row) = self.staging(ctx);
         let mut pixels = Vec::with_capacity(self.width as usize * self.height as usize);
         let mut rays = 0u64;
+        let mut extra = Vec::new();
         for b in &self.bands {
             let bytes = self.copy_band(ctx, &staging, row, b);
             let map = MapFuture::new(&staging, bytes);
@@ -403,9 +515,9 @@ impl Accumulator {
             ctx.device().poll(wgpu::PollType::wait_indefinitely()).map_err(|e| GpuError::Readback(e.to_string()))?;
             map.await.map_err(GpuError::Readback)?;
             ctx.check()?;
-            Self::take(&staging, bytes, &mut pixels, &mut rays)?;
+            self.take(&staging, bytes, &mut pixels, &mut extra, &mut rays)?;
         }
-        Ok(GpuFramebuffer { width: self.width, height: self.height, pixels, rays })
+        Ok(GpuFramebuffer { width: self.width, height: self.height, pixels, rays, layout: self.passes, extra })
     }
 }
 

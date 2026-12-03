@@ -102,7 +102,7 @@ const F_UNIT: u32 = 64;
 const F_INFO: u32 = 128;
 const F_CONFIGURATOR: u32 = 256;
 const F_RIGS: u32 = 512;
-const F_SHOTS: u32 = 1 << 16;
+const F_SHOTS: u32 = 1024;
 
 /// A recording transaction: every mutation stores the previous value once.
 pub(crate) struct Tx<'a> {

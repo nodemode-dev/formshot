@@ -81,10 +81,34 @@ function ticks(a: Screen, b: Screen): [Screen, Screen][] {
   return [a, b].map((e): [Screen, Screen] => [[e[0] - nx, e[1] - ny], [e[0] + nx, e[1] + ny]]);
 }
 
-function label(ctx: CanvasRenderingContext2D, text: string, at: Screen, accent: string | null): void {
-  if (!text) return;
+interface Plate { text: string; at: Screen; accent: string | null }
+
+const plates: Plate[] = [];
+
+function label(_ctx: CanvasRenderingContext2D, text: string, at: Screen, accent: string | null): void {
+  if (text) plates.push({ text, at, accent });
+}
+
+function flushLabels(ctx: CanvasRenderingContext2D): void {
+  const placed: [number, number, number, number][] = [];
   ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
-  const w = Math.ceil(ctx.measureText(text).width) + 12;
+  const lit = plates.filter((p) => p.accent);
+  const order = [...plates.filter((p) => !p.accent), ...lit];
+  plates.length = 0;
+  for (const p of order) {
+    const w = Math.ceil(ctx.measureText(p.text).width) + 12;
+    let cy = p.at[1];
+    for (let i = 0; i < 6; i++) {
+      const hit = placed.find((r) => Math.abs(p.at[0] - r[0]) < (w + r[2]) / 2 && Math.abs(cy - r[1]) < 20);
+      if (!hit) break;
+      cy = hit[1] + 21;
+    }
+    placed.push([p.at[0], cy, w, 18]);
+    drawLabel(ctx, p.text, [p.at[0], cy], w, p.accent);
+  }
+}
+
+function drawLabel(ctx: CanvasRenderingContext2D, text: string, at: Screen, w: number, accent: string | null): void {
   const h = 18;
   const x = Math.round(at[0] - w / 2), y = Math.round(at[1] - h / 2);
   ctx.fillStyle = PLATE;
@@ -179,6 +203,7 @@ export function paintMeasurements(ctx: CanvasRenderingContext2D, overlay: Overla
   }
   const lit = scene.items.find((it) => it.id === scene.highlight && it.visible);
   if (lit) paintItem(ctx, pr, lit, scene.accent, true);
+  flushLabels(ctx);
   if (!scene.mode) return;
   const pend = scene.pending.map((p) => pr.point(p)).filter((p): p is Screen => p !== null);
   const segs: [Screen, Screen][] = [];

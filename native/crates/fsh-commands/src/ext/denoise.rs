@@ -122,8 +122,7 @@ struct Route {
     asked: Denoiser,
     used: Denoiser,
     quality: Quality,
-    width: u32,
-    height: u32,
+    size: Option<(u32, u32)>,
     seconds: Option<f64>,
     prefiltered: bool,
     device: Option<String>,
@@ -143,7 +142,7 @@ fn remember(route: Route) {
 fn route_json(r: &Route) -> Value {
     json!({
         "asked": r.asked.as_str(), "used": r.used.as_str(), "quality": r.quality.as_str(),
-        "width": r.width, "height": r.height, "seconds": r.seconds, "prefiltered": r.prefiltered,
+        "width": r.size.map(|s| s.0), "height": r.size.map(|s| s.1), "seconds": r.seconds, "prefiltered": r.prefiltered,
         "device": r.device, "note": r.note,
     })
 }
@@ -192,7 +191,7 @@ pub(crate) struct Denoised {
 /// when Open Image Denoise is asked for.
 pub(crate) fn develop_routed(snapshot: &RenderSnapshot, strength: f32, make: impl FnOnce() -> std::result::Result<Film, String>) -> Option<Image> {
     let c = choice(snapshot);
-    let mut route = Route { asked: c.denoiser, used: Denoiser::Own, quality: c.quality, width: 0, height: 0, seconds: None, prefiltered: false, device: None, note: None };
+    let mut route = Route { asked: c.denoiser, used: Denoiser::Own, quality: c.quality, size: None, seconds: None, prefiltered: false, device: None, note: None };
     if c.denoiser == Denoiser::Own || strength <= 0.0 {
         remember(route);
         return None;
@@ -206,7 +205,7 @@ pub(crate) fn develop_routed(snapshot: &RenderSnapshot, strength: f32, make: imp
         }
     };
     let (fw, fh) = film.film;
-    (route.width, route.height) = (fw, fh);
+    route.size = Some((fw, fh));
     match native::denoise(&film, c, strength) {
         Ok(Denoised { radiance, alpha, seconds, prefiltered, device }) => {
             route.used = Denoiser::Oidn;

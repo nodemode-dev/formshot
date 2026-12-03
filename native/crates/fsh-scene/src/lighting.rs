@@ -4,6 +4,7 @@
 
 pub mod commands;
 mod ies;
+pub(crate) mod schema;
 pub(crate) mod snapshot;
 pub mod studio;
 

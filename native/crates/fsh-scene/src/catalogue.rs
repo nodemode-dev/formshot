@@ -35,6 +35,9 @@ const MERGEABLE: &[&str] = &[
     "ground.set",
     "image.set_style",
     "render.set_settings",
+    "light.set_ies",
+    "environment.set_pin",
+    "environment.set_image",
 ];
 
 /// Every command with its name, description, argument schema and change level.
@@ -183,6 +186,9 @@ fn light_schema() -> Value {
             {"type": "object", "properties": {"mode": {"const": "kelvin"}, "kelvin": {"type": "number", "minimum": 1000, "maximum": 40000}}, "required": ["mode", "kelvin"]}
         ], "description": "Colour as ACEScg rgb or a black-body temperature"}),
     );
+    for (k, v) in crate::lighting::schema::light_props() {
+        set_prop(&mut s, k, v);
+    }
     s
 }
 
@@ -231,6 +237,9 @@ fn environment_schema() -> Value {
         ], "description": "Procedural sky, equirectangular HDR image or uniform colour"}),
     );
     set_prop(&mut s, "background", str_enum(&["environment", "colour", "transparent"], "What the camera sees behind the scene"));
+    for (k, v) in crate::lighting::schema::environment_props() {
+        set_prop(&mut s, k, v);
+    }
     s
 }
 
@@ -606,6 +615,19 @@ fn schema(name: &str) -> Value {
             &["unit"],
         ),
         "document.set_info" => patch(block::<DocumentInfo>()),
-        _ => obj(vec![], &[]),
+        _ => crate::lighting::schema::command_schema(name, lighting_block).unwrap_or_else(|| obj(vec![], &[])),
+    }
+}
+
+fn lighting_block(name: &str) -> Value {
+    match name {
+        "light" => light_schema(),
+        "environment" => environment_schema(),
+        "ground" => block::<Ground>(),
+        "camera" => camera_schema(),
+        "image" => image_schema(),
+        "render" => describe(block::<RenderSettings>(), "Only the render settings to change"),
+        "transform" => trs(),
+        _ => json!({}),
     }
 }

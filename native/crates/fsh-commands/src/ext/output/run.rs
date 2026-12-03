@@ -138,6 +138,8 @@ fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result
     });
     let beauty = final_beauty(&p.snapshot, &means, w, h, r.samples(), p.denoise);
     drop(means);
+    let samples = r.samples();
+    drop(r);
     let route = beauty.route.as_ref().map(|r| r.json());
     update(shared, id, |j| j.denoiser = route);
     stopped(cancel)?;
@@ -152,7 +154,7 @@ fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result
     tokens.insert("width", w.to_string());
     tokens.insert("height", h.to_string());
     tokens.insert("samples", p.samples.to_string());
-    let cx = Context { snapshot: &p.snapshot, output: &spec.output, tokens, samples: r.samples(), camera: p.camera_name.clone(), title: p.title.clone() };
+    let cx = Context { snapshot: &p.snapshot, output: &spec.output, tokens, samples, camera: p.camera_name.clone(), title: p.title.clone() };
     let planned = files::plan(&cx, &beauty, &passes, w, h).map_err(|e| Stop::Failed(e, "write_failed"))?;
     drop(passes);
     let paths = files::name_files(&cx, &planned);

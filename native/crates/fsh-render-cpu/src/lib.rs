@@ -6,6 +6,7 @@ mod denoise;
 mod develop;
 mod emissive;
 mod env;
+mod env_extras;
 mod error;
 mod film;
 mod geometry;

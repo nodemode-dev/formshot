@@ -570,6 +570,7 @@ impl Renderer {
             background: snapshot.environment.background,
             background_colour: snapshot.environment.background_colour,
             textures,
+            lighting: &snapshot.lighting,
         }
     }
 

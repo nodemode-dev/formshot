@@ -3,6 +3,7 @@ use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELE
 use fsh_core::sampling::power_heuristic;
 use fsh_core::{PixelSampler, Ray, Rgb, Vec2, Vec3};
 use fsh_materials::{dispersion_channel, Bsdf, LobeFlags, ShadingFrame, SurfaceInputs, TextureSet};
+use fsh_scene::lighting::RenderLighting;
 use fsh_scene::BackgroundMode;
 
 use crate::camera::{CameraModel, PixelFilter};
@@ -79,6 +80,7 @@ pub(crate) struct Ctx<'a> {
     pub background: BackgroundMode,
     pub background_colour: Rgb,
     pub textures: &'a TextureSet,
+    pub lighting: &'a RenderLighting,
 }
 
 /// Smallest |cos| between the ray and the geometric normal used to stretch the footprint at grazing hits.
@@ -131,12 +133,12 @@ pub(crate) struct SampleOut {
 
 
 impl Ctx<'_> {
-    fn background(&self, d: Vec3, from_camera: bool) -> Rgb {
+    fn background(&self, o: Vec3, d: Vec3, from_camera: bool) -> Rgb {
         match self.background {
-            BackgroundMode::Environment => self.env.eval(d),
+            BackgroundMode::Environment => self.seen_environment(o, d, from_camera),
             BackgroundMode::Colour => self.background_colour,
             BackgroundMode::Transparent if from_camera => Rgb::BLACK,
-            BackgroundMode::Transparent => self.env.eval(d),
+            BackgroundMode::Transparent => self.seen_environment(o, d, false),
         }
     }
 
@@ -159,7 +161,7 @@ impl Ctx<'_> {
         match choice {
             LightChoice::Env => self.env.sample(u).map(|es| LightSample {
                 wi: es.wi,
-                radiance: es.radiance,
+                radiance: if self.env_extras() { self.env_radiance(p, es.wi) } else { es.radiance },
                 pdf: es.pdf,
                 delta: false,
                 target: None,
@@ -215,7 +217,8 @@ impl Ctx<'_> {
         if let Some(es) = self.env.sample(sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) {
             let cos = es.wi.y;
             if cos > 0.0 && es.pdf > 0.0 {
-                let c = es.radiance.luminance() * cos / es.pdf;
+                let radiance = if self.env_extras() { self.env_radiance(p, es.wi) } else { es.radiance };
+                let c = radiance.luminance() * cos / es.pdf;
                 if c.is_finite() && c > 0.0 {
                     total += c;
                     *rays += 1;
@@ -345,7 +348,7 @@ impl Ctx<'_> {
                 let p = ray.origin + ray.direction * t_ground;
                 let p = Vec3::new(p.x, g.height, p.z);
                 let d = ray.direction.normalize();
-                let b = self.background(d, vertex == 0);
+                let b = self.background(ray.origin, d, vertex == 0);
                 let f = self.catcher_ratio(&sp, vertex, p, rays);
                 if first {
                     out.albedo = Rgb::WHITE;
@@ -393,10 +396,10 @@ impl Ctx<'_> {
 
             let Some(h) = hit else {
                 if camera_chain {
-                    self.add(&mut l, t * self.background(ray.direction.normalize(), vertex == 0), true, rr_scale);
-                } else if !self.env.is_black() {
+                    self.add(&mut l, t * self.background(ray.origin, ray.direction.normalize(), vertex == 0), true, rr_scale);
+                } else if !self.env.is_black() || self.env_extras() {
                     let d = ray.direction.normalize();
-                    let le = self.env.eval(d);
+                    let le = if self.env_extras() { self.env_radiance(ray.origin, d) } else { self.env.eval(d) };
                     let w = if prev_delta {
                         1.0
                     } else {

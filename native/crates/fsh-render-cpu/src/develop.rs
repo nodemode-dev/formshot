@@ -14,7 +14,7 @@ pub use fastmath::{exp2 as fast_exp2, log2 as fast_log2};
 pub use quant::{srgb_quantizer, Quantizer};
 pub use effects::{apply_effects, bloom, bloom_weight, chromatic_aberration, sharpen, vignette, vignette_gain};
 pub use grade::{chosen_white, tone_masks, white_balance_matrix, Grade, MID_GREY, NEUTRAL_KELVIN, TINT_DUV, TONE_STOPS};
-pub use ocio::{ocio_available, ocio_forget, ocio_info, ocio_processor, set_ocio_backend, OcioBackend, OcioConfigInfo, OcioDisplay, OcioProcessor, NO_OCIO};
+pub use ocio::{ocio_available, ocio_forget, ocio_info, ocio_processor, ocio_refusal, set_ocio_backend, OcioBackend, OcioConfigInfo, OcioDisplay, OcioProcessor, NO_OCIO};
 pub use ocio_link::install_ocio;
 
 use fsh_core::{srgb_encode, Rgb};

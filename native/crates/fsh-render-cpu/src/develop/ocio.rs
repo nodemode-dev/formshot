@@ -76,6 +76,15 @@ pub fn ocio_info(config: &Path) -> Result<OcioConfigInfo, String> {
     backend()?.info(config)
 }
 
+/// Why the processor of `display` and `view` (the config's defaults when empty) through `looks` cannot be built, or
+/// `None` when it can. Nothing is cached: for listing which views of a config can be shown.
+pub fn ocio_refusal(config: &Path, display: &str, view: &str, looks: &[String]) -> Option<String> {
+    match backend() {
+        Ok(b) => b.processor(config, display, view, looks).err(),
+        Err(e) => Some(e),
+    }
+}
+
 /// The processor of an OpenColorIO display transform choice (`ToneMap::Ocio`), built once per choice and cached.
 pub fn ocio_processor(tone: ToneMap) -> Result<Arc<dyn OcioProcessor>, String> {
     let ToneMap::Ocio(view) = tone else {

@@ -190,6 +190,24 @@ impl CameraModel {
         }
     }
 
+    /// True when the camera moves within the shutter.
+    pub(crate) fn moves(&self) -> bool {
+        !self.cam.motion.is_still()
+    }
+
+    /// `ray` at shutter time `time`: a moving camera's eye and orientation are interpolated to that time (position
+    /// linearly, rotation by slerp; the lens and projection do not change), and the ray carries the time.
+    pub(crate) fn ray_at(&self, fx: f32, fy: f32, lens: Vec2, time: f32) -> Option<Ray> {
+        let Some(k) = self.cam.motion.at(time) else { return self.ray(fx, fy, lens).map(|r| r.at_time(time)) };
+        let (right, up, forward) = k.basis();
+        let mut moved = *self;
+        moved.cam.position = k.position;
+        moved.cam.right = right;
+        moved.cam.up = up;
+        moved.cam.forward = forward;
+        moved.ray(fx, fy, lens).map(|r| r.at_time(time))
+    }
+
     /// Ray through film position (`fx`, `fy`) in pixels from the top-left corner, with a lens sample; `None` where the
     /// projection sees nothing (outside a circular fisheye's image).
     pub(crate) fn ray(&self, fx: f32, fy: f32, lens: Vec2) -> Option<Ray> {

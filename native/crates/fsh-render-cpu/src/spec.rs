@@ -7,6 +7,7 @@ use fsh_core::sampler::{
 
 use fsh_core::math::{dir_from_equirect_uv, equirect_uv_from_dir, PI};
 use fsh_core::{Vec2, Vec3};
+use fsh_scene::{FisheyeCrop, FisheyeMapping, Projection};
 
 pub use crate::emissive::EmissiveTriangle;
 
@@ -281,4 +282,24 @@ pub struct CameraTable {
     pub aperture_radius: f32,
     /// Distance of the plane in focus along the view axis.
     pub focus_distance: f32,
+    /// Projection (`orthographic` above is `projection == Orthographic`).
+    pub projection: Projection,
+    /// Sensor shift as fractions of its width (shifted perspective).
+    pub shift_x: f32,
+    /// Sensor shift as fractions of its height.
+    pub shift_y: f32,
+    /// Fisheye mapping.
+    pub fisheye_mapping: FisheyeMapping,
+    /// Fisheye field of view across the image circle in radians.
+    pub fisheye_fov: f32,
+    /// Fisheye crop.
+    pub fisheye_crop: FisheyeCrop,
+    /// Blade count of the aperture polygon; 0 is a round aperture.
+    pub aperture_blades: u32,
+    /// Aperture polygon rotation in radians.
+    pub aperture_rotation: f32,
+    /// Lens opening height over width.
+    pub anamorphic_squeeze: f32,
+    /// Output width over height.
+    pub aspect: f32,
 }

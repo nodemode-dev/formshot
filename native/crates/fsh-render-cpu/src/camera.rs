@@ -156,6 +156,16 @@ impl CameraModel {
             film_height: self.height,
             aperture_radius: c.aperture_radius,
             focus_distance: c.focus_distance,
+            projection: c.projection,
+            shift_x: c.shift_x,
+            shift_y: c.shift_y,
+            fisheye_mapping: c.fisheye_mapping,
+            fisheye_fov: c.fisheye_fov,
+            fisheye_crop: c.fisheye_crop,
+            aperture_blades: c.aperture_blades,
+            aperture_rotation: c.aperture_rotation,
+            anamorphic_squeeze: c.anamorphic_squeeze,
+            aspect: self.aspect,
         }
     }
 

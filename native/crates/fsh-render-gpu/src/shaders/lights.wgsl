@@ -329,6 +329,42 @@ fn lt_shape_sample(l: Light, e: LampExtra, ls: LightSample, u: vec2<f32>) -> Lig
     return out;
 }
 
+fn lt_ies_row(offset: u32, h: u32, v0: u32, t: f32) -> f32 {
+    return lt_ies_value(offset, h, v0) * (1.0 - t) + lt_ies_value(offset, h, v0 + 1u) * t;
+}
+
+fn lt_ies_relative(offset: u32, gamma: f32, c: f32) -> f32 {
+    let fv = clampf(gamma, 0.0, PI) / PI * 360.0;
+    let v0 = min(u32(floor(fv)), 359u);
+    let t = clampf(fv - f32(v0), 0.0, 1.0);
+    if lt_ies_rows(offset) <= 1u {
+        return lt_ies_row(offset, 0u, v0, t);
+    }
+    let wrapped = c - TWO_PI * floor(c / TWO_PI);
+    let fc = wrapped / TWO_PI * 360.0;
+    let base = floor(fc);
+    let s = clampf(fc - base, 0.0, 1.0);
+    let h0 = u32(base) % 360u;
+    let h1 = (h0 + 1u) % 360u;
+    return lt_ies_row(offset, h0, v0, t) * (1.0 - s) + lt_ies_row(offset, h1, v0, t) * s;
+}
+
+fn lt_ies_factor(e: LampExtra, w: vec3<f32>) -> f32 {
+    let z = cross(e.x, e.y);
+    let d = vec3<f32>(dot3(w, e.x), dot3(w, e.y), dot3(w, z));
+    let gamma = acos_p(clampf(-d.z, -1.0, 1.0));
+    let c = atan2_p(d.y, d.x) - e.ies_rotation;
+    return lt_ies_relative(e.ies, gamma, c) * e.ies_scale;
+}
+
+fn lt_ies_toward(i: u32, origin: vec3<f32>, q: vec3<f32>) -> f32 {
+    let e = lt_lamp(i);
+    if (e.flags & LT_IES) == 0u {
+        return 1.0;
+    }
+    return lt_ies_factor(e, normalize_or(q - origin, vec3<f32>(0.0)));
+}
+
 fn lamp_sample(i: u32, p: vec3<f32>, u: vec2<f32>) -> LightSample {
     let l = lights[i];
     var out = no_light();
@@ -399,6 +435,13 @@ fn lamp_sample(i: u32, p: vec3<f32>, u: vec2<f32>) -> LightSample {
         }
         default: {}
     }
+    if lt_present() && out.valid && (l.kind == LIGHT_POINT || l.kind == LIGHT_SPOT || l.kind == LIGHT_SPHERE) {
+        let f = lt_ies_toward(i, l.p, p);
+        if f <= 0.0 {
+            return no_light();
+        }
+        out.radiance = out.radiance * f;
+    }
     out.shadows = (l.flags & LF_SHADOWS) != 0u;
     return out;
 }
@@ -464,7 +507,15 @@ fn lamp_intersect(i: u32, ray: TraceRay, tmax: f32) -> LampHit {
         let oc = l.p - o;
         let dist2 = dot3(oc, oc);
         let cos_max = sqrt(maxf(1.0 - l.radius * l.radius / dist2, 0.0));
-        return LampHit(t, uniform_cone_pdf(cos_max), l.emission, true);
+        var le = l.emission;
+        if lt_present() {
+            let f = lt_ies_toward(i, l.p, o);
+            if f <= 0.0 {
+                return out;
+            }
+            le = l.emission * f;
+        }
+        return LampHit(t, uniform_cone_pdf(cos_max), le, true);
     }
     if l.kind == LIGHT_SUN {
         if finite_f32(tmax) {

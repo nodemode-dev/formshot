@@ -275,6 +275,10 @@ pub(crate) fn sample_segment(c: &MediumCoefficients, length: f32, throughput: Rg
 
 /// Most null collisions spectral tracking takes on one segment before it counts the path as absorbed.
 const MAX_NULL_COLLISIONS: u32 = 4096;
+/// Spectral tracking's majorant over the largest channel extinction. Above 1 every channel keeps a null-collision
+/// coefficient, so a null collision never zeroes the densest channel (which broke near-grey marble into coloured
+/// speckles at exactly the largest extinction).
+const MAJORANT_SCALE: f32 = 2.0;
 
 /// What spectral tracking found along one segment.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -289,14 +293,14 @@ fn max3(v: Rgb) -> f32 {
 }
 
 /// Spectral tracking along a segment of `length` (Kutz, Habel, Li and Novak, Spectral and Decomposition Tracking
-/// for Rendering Heterogeneous Volumes, 2017): flights at the largest extinction of the three channels, then at
+/// for Rendering Heterogeneous Volumes, 2017): flights at a majorant above the largest channel extinction, then at
 /// each collision absorption, scattering or a null collision with history-aware probabilities (the largest
 /// throughput-weighted coefficient of each event), updating the throughput `t` in place. Unlike per-channel distance
 /// sampling, the weight of the strongest channel never grows over a long walk, so chromatic walks do not break up
 /// into coloured speckles.
 fn track(c: &MediumCoefficients, length: f32, t: &mut Rgb, media: &mut PathMedia, sp: &PixelSampler) -> Track {
     let st = c.sigma_t();
-    let majorant = max3(st);
+    let majorant = MAJORANT_SCALE * max3(st);
     if !(majorant > 0.0 && majorant.is_finite()) {
         return Track::Pass;
     }

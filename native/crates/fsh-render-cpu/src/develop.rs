@@ -2,11 +2,15 @@ mod aces;
 mod agx;
 mod colour;
 mod effects;
+mod fastmath;
 mod grade;
 mod ocio;
+mod quant;
 
-pub use aces::{aces_srgb, odt_srgb_100, rrt};
-pub use agx::{agx, agx_display, agx_rec2020, agx_sigmoid};
+pub use aces::{aces_encode, aces_srgb, aces_srgb_linear, aces_srgb_reference, odt_srgb_100, rrt};
+pub use agx::{agx, agx_display, agx_display_linear, agx_rec2020, agx_sigmoid};
+pub use fastmath::{exp2 as fast_exp2, log2 as fast_log2};
+pub use quant::{srgb_quantizer, Quantizer};
 pub use effects::{apply_effects, bloom, bloom_weight, chromatic_aberration, sharpen, vignette, vignette_gain};
 pub use grade::{chosen_white, tone_masks, white_balance_matrix, Grade, MID_GREY, NEUTRAL_KELVIN, TINT_DUV, TONE_STOPS};
 pub use ocio::{ocio_available, ocio_forget, ocio_info, ocio_processor, set_ocio_backend, OcioBackend, OcioConfigInfo, OcioDisplay, OcioProcessor, NO_OCIO};
@@ -222,9 +226,10 @@ pub fn develop(radiance: &[Rgb], alpha: &[f32], width: u32, height: u32, style: 
         _ => None,
     };
     let m = colour::matrices();
+    let (qs, qa) = (quant::srgb_quantizer(), aces_quantizer());
     let mut rgba8 = vec![0u8; n * 4];
     let mut linear = vec![0f32; n * 4];
-    let quant = |v: f32| (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+    let q = |v: f32| (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
     effects::rows_mut(&mut linear, w * 4, |y, row| {
         for (x, o) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let i = y * w + x;
@@ -234,25 +239,41 @@ pub fn develop(radiance: &[Rgb], alpha: &[f32], width: u32, height: u32, style: 
     });
     effects::rows_mut(&mut rgba8, w * 4, |y, row| {
         let line = &colour[y * w..(y + 1) * w];
+        let lin = &linear[y * w * 4..(y + 1) * w * 4];
         let shown: Option<Vec<[f32; 3]>> = ocio.as_ref().map(|p| {
             let mut v = line.to_vec();
             p.apply(&mut v);
             v
         });
         for (x, o) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let i = y * w + x;
-            let c = line[x];
-            let d = match (&shown, style.tone_map) {
-                (Some(v), _) => v[x].map(|e| if e.is_finite() { e.clamp(0.0, 1.0) } else { 0.0 }),
-                (None, ToneMap::Agx) => agx_display(colour::apply_f(&m.ap1_to_rec2020, c)),
-                (None, ToneMap::Aces) => aces_srgb(c),
-                (None, tone) => {
-                    let s = Rgb::from_array(c).to_linear_srgb();
-                    display([s[0].max(0.0), s[1].max(0.0), s[2].max(0.0)], tone)
+            let s = [lin[4 * x], lin[4 * x + 1], lin[4 * x + 2]];
+            let a = q(lin[4 * x + 3]);
+            *o = match (&shown, style.tone_map) {
+                (Some(v), _) => {
+                    let d = v[x];
+                    [q(d[0]), q(d[1]), q(d[2]), a]
+                }
+                (None, ToneMap::Agx) => {
+                    let d = agx_display_linear(colour::apply_f(&m.ap1_to_rec2020, line[x]));
+                    [qs.code(d[0]), qs.code(d[1]), qs.code(d[2]), a]
+                }
+                (None, ToneMap::Aces) => {
+                    let d = aces_srgb_linear(line[x]);
+                    [qa.code(d[0]), qa.code(d[1]), qa.code(d[2]), a]
+                }
+                (None, ToneMap::Srgb) => [qs.code(s[0]), qs.code(s[1]), qs.code(s[2]), a],
+                (None, ToneMap::Raw) => [q(s[0].min(1.0)), q(s[1].min(1.0)), q(s[2].min(1.0)), a],
+                (None, _) => {
+                    let d = pbr_neutral(s);
+                    [qs.code(d[0]), qs.code(d[1]), qs.code(d[2]), a]
                 }
             };
-            *o = [quant(d[0]), quant(d[1]), quant(d[2]), quant(cover[i])];
         }
     });
     Image { width, height, rgba8, linear }
+}
+
+fn aces_quantizer() -> &'static quant::Quantizer {
+    static Q: std::sync::OnceLock<quant::Quantizer> = std::sync::OnceLock::new();
+    Q.get_or_init(|| quant::Quantizer::new(aces_encode))
 }

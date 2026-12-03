@@ -11,6 +11,7 @@ use crate::env::EnvMap;
 use crate::film::{AO_DIM, NO_INSTANCE};
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::lights::{LightChoice, LightSet};
+use crate::media::{transmittance, PathMedia};
 use crate::spec::{catcher_dim, MAX_PASS_THROUGH, ROULETTE_MAX_Q};
 
 #[derive(Clone, Copy, Debug)]
@@ -403,6 +404,7 @@ impl Ctx<'_> {
         let (mut cone_width, mut cone_spread) = self.cam.pixel_cone();
         let mut hero = false;
         let mut origin: Option<u32> = None;
+        let mut media = PathMedia::default();
 
         loop {
             let hit = match pending.take() {
@@ -411,6 +413,17 @@ impl Ctx<'_> {
                     *rays += 1;
                     self.geo.scene.closest_hit(&ray, mask)
                 }
+            };
+            let hit = match media.stack.current() {
+                Some(c) => {
+                    let len = hit.map_or(f32::INFINITY, |h| h.t) * ray.direction.length();
+                    t *= transmittance(&c, len);
+                    if t.is_black() {
+                        break;
+                    }
+                    hit
+                }
+                None => hit,
             };
             let t_geo = hit.map_or(f32::INFINITY, |h| h.t);
             let mut t_ground = f32::INFINITY;
@@ -588,6 +601,9 @@ impl Ctx<'_> {
                 eta = inputs.specular_ior;
                 channel = Some(c);
             }
+            if inst.medium.interior.is_some() {
+                inputs.transmission_color = Rgb::WHITE;
+            }
             let bsdf = if inst.optics.has_film() {
                 Bsdf::new_optics(&inputs, &inst.optics, &frame, eta)
             } else {
@@ -685,6 +701,9 @@ impl Ctx<'_> {
             };
             let is_trans = bs.flags.contains(LobeFlags::TRANSMISSION);
             let spec = bs.flags.is_specular();
+            if is_trans && inst.medium.tracked() {
+                media.stack.cross(h.instance_id, &inst.medium, wo.dot(surf.ng) > 0.0);
+            }
             if is_trans {
                 trans += 1;
                 if trans > s.max_transmission_bounces {

@@ -188,9 +188,13 @@ export function mountMotion(host: HTMLElement): MotionSection {
   motion.onChange(paint);
   store.onChange(paint);
   timeline.onChange(paint);
+  let using = false;
   return {
     el: sec,
     focus: () => { sec.scrollIntoView({ block: 'nearest' }); on.input.focus(); },
-    setActive: (active: boolean) => { motion.setActive(active); timeline.use(active); },
+    setActive: (active: boolean) => {
+      motion.setActive(active);
+      if (active !== using) { using = active; timeline.use(active); }
+    },
   };
 }

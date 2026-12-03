@@ -25,6 +25,7 @@ mod tangents;
 mod threemf;
 mod triangulate;
 mod watch;
+pub mod write;
 mod zip;
 
 pub use clean::{clean, guess_unit, world_bounds, CleanOptions, CleanReport, UnitGuess};

@@ -3,6 +3,9 @@ use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
 use crate::graph::MaterialGraph;
 use crate::labels::{check_label_fields, Label, MaterialLabelAdd, MaterialLabelMove, MaterialLabelRef, MaterialLabelSet};
+use crate::lighting::commands::{
+    check_light_refs, EnvironmentAddPin, EnvironmentPinRef, EnvironmentSetImage, EnvironmentSetPin, LightSetIes, LightSetLinks,
+};
 use crate::material::{Material, SurfaceParams, TextureRef, TextureRole};
 use crate::slots::{MapProjection, MaterialInput, TextureSlot};
 use crate::types::material_type;
@@ -703,6 +706,12 @@ commands! {
     CameraRemove(CameraIndex) = "camera.remove", Full, "Remove a saved camera (the last one cannot be removed).";
     EnvironmentSet(PatchBlock) = "environment.set", Full, "Change the environment (sky or HDRI, rotation, brightness, background); give only the fields to change.";
     GroundSet(PatchBlock) = "ground.set", Full, "Change the ground (shadow catcher, reflection, roughness, height).";
+    LightSetIes(LightSetIes) = "light.set_ies", Full, "Give a point or spot light an IES profile (an existing texture or a new file path), change its multiplier, rotation or intensity source, or clear it.";
+    LightSetLinks(LightSetLinks) = "light.set_links", Full, "Set, add to, remove from or clear one link list (include, exclude, shadow_include, shadow_exclude) of lights; a group stands for its descendants.";
+    EnvironmentAddPin(EnvironmentAddPin) = "environment.add_pin", Full, "Paint a studio light (a pin) into the environment; give only the fields that differ from the defaults; answers the new pin id.";
+    EnvironmentSetPin(EnvironmentSetPin) = "environment.set_pin", Full, "Change an environment pin; give only the fields to change.";
+    EnvironmentRemovePin(EnvironmentPinRef) = "environment.remove_pin", Full, "Remove an environment pin.";
+    EnvironmentSetImage(EnvironmentSetImage) = "environment.set_image", Full, "Set the backplate or the background image (an existing texture or a new file path) and its placement, or clear it; neither lights the scene.";
     ImageSetStyle(PatchBlock) = "image.set_style", Display, "Change exposure and tone mapping; only re-develops the image.";
     RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
     UnitsSetDisplay(UnitsSetDisplay) = "units.set_display", None, "Change the unit lengths are shown in; nothing moves.";
@@ -732,7 +741,7 @@ fn deep_merge(base: &mut Value, patch: &Value) {
     }
 }
 
-fn patched<T: Serialize + DeserializeOwned>(current: &T, patch: &Value) -> Result<T> {
+pub(crate) fn patched<T: Serialize + DeserializeOwned>(current: &T, patch: &Value) -> Result<T> {
     if !patch.is_object() {
         return Err(SceneError::InvalidArguments("values must be an object".into()));
     }
@@ -741,15 +750,15 @@ fn patched<T: Serialize + DeserializeOwned>(current: &T, patch: &Value) -> Resul
     serde_json::from_value(base).map_err(|e| SceneError::InvalidArguments(e.to_string()))
 }
 
-fn full_value<T: Serialize>(v: &T) -> Result<Value> {
+pub(crate) fn full_value<T: Serialize>(v: &T) -> Result<Value> {
     serde_json::to_value(v).map_err(|e| SceneError::InvalidArguments(e.to_string()))
 }
 
-fn unresolved() -> SceneError {
+pub(crate) fn unresolved() -> SceneError {
     SceneError::InvalidArguments("the command was not resolved before applying".into())
 }
 
-fn fresh<K: fsh_core::DocKey>(doc: &mut Document, k: Option<K>) -> Result<K> {
+pub(crate) fn fresh<K: fsh_core::DocKey>(doc: &mut Document, k: Option<K>) -> Result<K> {
     match k {
         Some(k) => {
             doc.claim(k.raw())?;
@@ -777,7 +786,7 @@ fn top_level(doc: &Document, ids: &[NodeId]) -> Result<Vec<NodeId>> {
     Ok(out)
 }
 
-fn editable(doc: &Document, id: NodeId) -> Result<()> {
+pub(crate) fn editable(doc: &Document, id: NodeId) -> Result<()> {
     doc.get_node(id)?;
     if doc.is_locked(id) {
         Err(SceneError::Locked(id))
@@ -921,6 +930,9 @@ impl Command {
             Command::MaterialSetGraph(a) if a.merge => k(a.key.raw()),
             Command::CameraSet(a) => k(a.index as u64),
             Command::EnvironmentSet(_) | Command::GroundSet(_) | Command::ImageSetStyle(_) | Command::RenderSetSettings(_) => k(0),
+            Command::LightSetIes(a) if a.path.is_none() && !a.clear => k(a.id.raw()),
+            Command::EnvironmentSetPin(a) => k(a.id as u64),
+            Command::EnvironmentSetImage(a) if a.path.is_none() && !a.clear => k(a.role as u64),
             _ => None,
         }
     }
@@ -1027,6 +1039,10 @@ impl Command {
             Command::ImageSetStyle(a) => a.values = full_value(&patched(doc.image_style(), &a.values)?)?,
             Command::RenderSetSettings(a) => a.values = full_value(&patched(doc.render_settings(), &a.values)?)?,
             Command::DocumentSetInfo(a) => a.values = full_value(&patched(doc.info(), &a.values)?)?,
+            Command::LightSetIes(a) => a.resolve(doc)?,
+            Command::EnvironmentAddPin(a) => a.resolve(doc)?,
+            Command::EnvironmentSetPin(a) => a.resolve(doc)?,
+            Command::EnvironmentSetImage(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1057,6 +1073,7 @@ impl Command {
                 Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw(), key.raw()] })
             }
             Command::AddLight(a) => {
+                check_light_refs(tx.doc, &a.light)?;
                 let kind = NodeKind::Light { light: a.light.clone() };
                 let id = add_node(tx, a.id, default_name(&a.name, "Light"), kind, a.parent, a.index, a.transform)?;
                 Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw()] })
@@ -1168,6 +1185,7 @@ impl Command {
                 };
                 let new: Light = patched(light, &a.values)?;
                 new.validate()?;
+                check_light_refs(tx.doc, &new)?;
                 let level = if tx.doc.is_visible(a.id) { ChangeLevel::Region } else { ChangeLevel::None };
                 tx.node_mut(a.id)?.kind = NodeKind::Light { light: new };
                 Ok(Applied::at(level))
@@ -1443,6 +1461,12 @@ impl Command {
                 tx.set_info(new);
                 Ok(Applied::at(ChangeLevel::None))
             }
+            Command::LightSetIes(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
+            Command::LightSetLinks(a) => a.apply(tx).map(Applied::at),
+            Command::EnvironmentAddPin(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
+            Command::EnvironmentSetPin(a) => a.apply(tx).map(Applied::at),
+            Command::EnvironmentRemovePin(a) => a.apply(tx).map(Applied::at),
+            Command::EnvironmentSetImage(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
         }
     }
 }

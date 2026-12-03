@@ -2,6 +2,7 @@
 //! shadow linking, environment pins, the finite dome, the backplate and the background image, the IES table the
 //! tracers sample, and studio presets.
 
+pub mod commands;
 mod ies;
 pub(crate) mod snapshot;
 

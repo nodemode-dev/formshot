@@ -1,0 +1,54 @@
+use crate::Quality;
+
+/// The 3-tap kernel (B-spline of order 1).
+pub(crate) const KERNEL3: [f32; 3] = [0.25, 0.5, 0.25];
+/// The 5-tap kernel (cubic B-spline, as in Dammertz et al.).
+pub(crate) const KERNEL5: [f32; 5] = [1.0 / 16.0, 0.25, 0.375, 0.25, 1.0 / 16.0];
+
+/// Smallest albedo a channel is divided by.
+pub(crate) const ALBEDO_FLOOR: f32 = 0.03;
+/// Added to the luminance spread so a noise-free pixel still accepts identical neighbours.
+pub(crate) const EPS_LUM: f32 = 1.0e-4;
+/// Relative depth tolerance added to the depth plane test.
+pub(crate) const EPS_DEPTH: f32 = 1.0e-3;
+/// Normal length above which a pixel counts as a surface.
+pub(crate) const SURFACE_NORMAL: f32 = 0.5;
+
+/// Everything a quality level decides.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Params {
+    /// 5 x 5 taps per level when true, 3 x 3 otherwise.
+    pub wide: bool,
+    /// A-trous levels; level k spaces its taps 2^k pixels apart.
+    pub levels: u32,
+    /// Luminance edge-stopping: neighbours further than `sigma_l` standard deviations fade out.
+    pub sigma_l: f32,
+    /// The normal weight is max(n_i . n_j, 0) raised to 2^normal_squarings.
+    pub normal_squarings: u32,
+    /// Albedo edge-stopping scale (sum of absolute channel differences).
+    pub sigma_a: f32,
+    /// Depth edge-stopping scale, in units of the local depth gradient.
+    pub sigma_z: f32,
+    /// Half width of the window the variance is estimated over when the film gives none.
+    pub var_radius: usize,
+    /// A pixel brighter than `firefly` times its brightest 8-neighbour is scaled down to that; 0 turns it off.
+    pub firefly: f32,
+}
+
+impl Params {
+    pub(crate) fn of(q: Quality) -> Self {
+        match q {
+            Quality::Fast => Params { wide: false, levels: 4, sigma_l: 4.0, normal_squarings: 7, sigma_a: 0.1, sigma_z: 1.0, var_radius: 1, firefly: 0.0 },
+            Quality::Balanced => Params { wide: true, levels: 5, sigma_l: 4.0, normal_squarings: 7, sigma_a: 0.1, sigma_z: 1.0, var_radius: 2, firefly: 2.0 },
+            Quality::High => Params { wide: true, levels: 5, sigma_l: 4.0, normal_squarings: 7, sigma_a: 0.1, sigma_z: 1.0, var_radius: 3, firefly: 2.0 },
+        }
+    }
+
+    pub(crate) fn kernel(&self) -> &'static [f32] {
+        if self.wide {
+            &KERNEL5
+        } else {
+            &KERNEL3
+        }
+    }
+}

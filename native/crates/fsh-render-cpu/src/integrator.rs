@@ -8,6 +8,7 @@ use fsh_scene::lighting::RenderLighting;
 use fsh_scene::BackgroundMode;
 
 use crate::camera::{CameraModel, PixelFilter};
+use crate::caustics::{CausticPath, Class, PhotonMap};
 use crate::env::EnvMap;
 use crate::film::{AO_DIM, NO_INSTANCE};
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
@@ -90,6 +91,7 @@ pub(crate) struct Ctx<'a> {
     pub film: Vec2,
     pub output: Vec2,
     pub spectral: Option<&'a SpectralScene>,
+    pub caustics: Option<&'a PhotonMap>,
 }
 
 /// Smallest |cos| between the ray and the geometric normal used to stretch the footprint at grazing hits.
@@ -411,6 +413,7 @@ impl Ctx<'_> {
         let mut hero = false;
         let mut origin: Option<u32> = None;
         let mut media = PathMedia::default();
+        let mut cpath = CausticPath::default();
         let wl = self.wavelengths(&sp);
 
         loop {
@@ -476,6 +479,7 @@ impl Ctx<'_> {
                             prev_pdf = ps.pdf;
                             media.scattered = true;
                             regularize = true;
+                            cpath.reset();
                             origin = None;
                             mask = M_DIFFUSE;
                             cone_width += cone_spread * distance;
@@ -518,7 +522,7 @@ impl Ctx<'_> {
                 } else {
                     lamp.lights_surfaces
                 };
-                if !visible || origin.is_some_and(|o| !self.lights.lights_instance(i, o)) {
+                if !visible || origin.is_some_and(|o| !self.lights.lights_instance(i, o)) || cpath.drops_lamp(self.lights, i) {
                     continue;
                 }
                 if let Some((_, le, pdf_solid)) = self.lights.intersect_lamp(i, &ray, t_near) {
@@ -608,7 +612,7 @@ impl Ctx<'_> {
                     if let Some(a) = aux.as_deref_mut() {
                         a.put(LP_ENVIRONMENT, 0, c);
                     }
-                } else if !self.env.is_black() || self.env_extras() {
+                } else if (!self.env.is_black() || self.env_extras()) && !cpath.drops_env(self.lights) {
                     let d = ray.direction.normalize();
                     let le = if self.env_extras() { self.env_radiance(ray.origin, d) } else { self.env.eval(d) };
                     let le = Self::spectral_emitted(wl.as_ref(), le);
@@ -654,6 +658,7 @@ impl Ctx<'_> {
             };
             let ns = self.round_edges(&sp, vertex, &h, &surf, ns, ray.time, rays).map_or(ns, |n| clamp_bent_normal(n, surf.ng, wo));
             cone_width += cone_spread * dist;
+            let caustic = self.caustics.map(|m| (m, Class::of(&inputs, inst, fibre.is_some(), media.exiting)));
             if regularize && s.roughness_floor > 0.0 {
                 inputs.specular_roughness = inputs.specular_roughness.max(s.roughness_floor);
                 inputs.coat_roughness = inputs.coat_roughness.max(s.roughness_floor);
@@ -753,7 +758,7 @@ impl Ctx<'_> {
                 }
             }
             let e = bsdf.emission(wo);
-            if !e.is_black() {
+            if !e.is_black() && !cpath.drops_emissive(self.lights, h.instance_id, h.prim) {
                 let w = match self.lights.emissive.index_of(h.instance_id, h.prim) {
                     Some(k) if !prev_delta => {
                         let dist = (surf.p - ray.origin).length();
@@ -770,7 +775,18 @@ impl Ctx<'_> {
                 break;
             }
 
-            if !bsdf.is_delta_only() {
+            if let Some((map, class)) = caustic {
+                let rgb = rgb_inputs.map(|ri| SurfaceInputs { specular_ior: inputs.specular_ior, ..ri });
+                let g = self.caustic_vertex(map, &mut cpath, class, surf.p, surf.ng, wo, &bsdf, rgb, inst, &frame, eta, wl.as_ref());
+                if !g.is_black() {
+                    let c = self.add(&mut l, t * g, direct, rr_scale);
+                    if let Some(a) = aux.as_deref_mut() {
+                        a.put(0, 1, c);
+                    }
+                }
+            }
+
+            if !bsdf.is_delta_only() && !cpath.drops() {
                 let picked = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
                 let linked = |c: &(LightChoice, f32)| match c.0 {
                     LightChoice::Lamp(i) => self.lights.lights_instance(i, h.instance_id),
@@ -825,6 +841,7 @@ impl Ctx<'_> {
             };
             let is_trans = bs.flags.contains(LobeFlags::TRANSMISSION);
             let spec = bs.flags.is_specular();
+            cpath.scattered(spec, bsdf.subsurface_entry(&bs).is_some());
             if let Some(c) = bsdf.subsurface_entry(&bs) {
                 media.stack.enter_walk(h.instance_id, c);
             } else if is_trans && inst.medium.tracked() {

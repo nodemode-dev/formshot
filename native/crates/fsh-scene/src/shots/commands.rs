@@ -217,6 +217,9 @@ impl ShotUpdate {
 impl ShotSet {
     pub(crate) fn resolve(&mut self, doc: &mut Document) -> Result<()> {
         let cur = existing(doc, &self.id)?;
+        if self.name.is_none() && self.include.is_null() {
+            return Err(SceneError::InvalidArguments("shot.set needs name or include (shot.update recaptures the state)".into()));
+        }
         let name = match &self.name {
             Some(n) => clean_name(n)?,
             None => cur.name.clone(),

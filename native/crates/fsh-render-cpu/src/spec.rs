@@ -189,7 +189,9 @@ pub enum LampKind {
     Spot = 4,
     /// Distant delta light: `normal` toward the light.
     Directional = 5,
-    /// Distant disc: `normal` toward the light, `params[0]` cos of the half angle, `u` and `v` the frame tangents.
+    /// Distant disc: `normal` toward the light, `params[0]` cos of the half angle, `u` and `v` the frame tangents,
+    /// `params[1]` the squared sine of the half angle when the disc is limb-darkened (`sun_limb`, the
+    /// physical sky's sun; the GPU record's `cos_inner`), 0 for a uniform disc.
     Sun = 6,
 }
 

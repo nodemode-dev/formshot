@@ -17,6 +17,7 @@ pub mod lighting;
 mod material;
 pub mod measure;
 mod mesh;
+mod motion;
 mod node;
 mod preview;
 pub mod primitives;
@@ -26,6 +27,7 @@ mod settings;
 pub mod shots;
 mod slots;
 mod snapshot;
+pub mod transport;
 mod tx;
 mod types;
 pub mod variants;
@@ -53,6 +55,8 @@ pub use labels::{validate_labels, Label, MaterialLabelAdd, MaterialLabelMove, Ma
 pub use material::{Material, SurfaceParams, TextureRef, TextureRole, MATERIAL_FIELDS};
 pub use slots::{validate_projection, Channel, CoordSpace, MapProjection, MaterialInput, TextureSlot, UvTransform};
 pub use mesh::Mesh;
+pub use motion::MotionBlur;
+pub use transport::{Caustics, Spectral, Transport};
 pub use node::{
     CapMode, Cutaway, CutawayShape, Light, LightColour, LightShape, Node, NodeKind, PowerUnit, RayVisibility, Trs,
 };

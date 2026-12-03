@@ -205,12 +205,22 @@ impl Lamp {
         match self.shape {
             Shape::Rect { centre, u: eu, v: ev, normal, area } => {
                 let q = centre + eu * (u.x - 0.5) + ev * (u.y - 0.5);
-                self.area_sample(p, q, normal, area)
+                let ls = self.area_sample(p, q, normal, area)?;
+                if !self.extras.shaped() {
+                    return Some(ls);
+                }
+                let f = self.extras.rect_factor((u.x - 0.5) * 2.0, (u.y - 0.5) * 2.0, self.facing(normal, -ls.wi));
+                (f > 0.0).then(|| LampSample { radiance: ls.radiance * f, ..ls })
             }
             Shape::Disc { centre, u: eu, v: ev, normal, area } => {
                 let d = concentric_disk(u);
                 let q = centre + eu * d.x + ev * d.y;
-                self.area_sample(p, q, normal, area)
+                let ls = self.area_sample(p, q, normal, area)?;
+                if !self.extras.shaped() {
+                    return Some(ls);
+                }
+                let f = self.extras.disc_factor((d.x * d.x + d.y * d.y).sqrt(), self.facing(normal, -ls.wi));
+                (f > 0.0).then(|| LampSample { radiance: ls.radiance * f, ..ls })
             }
             Shape::Point { position } => {
                 let d = position - p;
@@ -314,7 +324,14 @@ impl Lamp {
                     return None;
                 }
                 let dist = t * dl;
-                Some((t, self.emission, dist * dist / (cos * area)))
+                if !self.extras.shaped() {
+                    return Some((t, self.emission, dist * dist / (cos * area)));
+                }
+                let f = match self.shape {
+                    Shape::Rect { .. } => self.extras.rect_factor(a * 2.0, b * 2.0, cos),
+                    _ => self.extras.disc_factor((a * a + b * b).sqrt(), cos),
+                };
+                (f > 0.0).then(|| (t, self.emission * f, dist * dist / (cos * area)))
             }
             Shape::Sphere { centre, radius } => {
                 let wd = d / dl;

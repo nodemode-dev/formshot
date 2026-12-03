@@ -17,6 +17,10 @@ FormShot 0.7.0 is unreleased. Licences marked "to confirm" below were not read f
 | formsurface and formsculpt desktop shell (nodemode-ai) | Apache-2.0 | `src-tauri/src/` (adapted) |
 | Form family window shell: tokens, themes, registry, menus, palette, toast, dialog, Home, Preferences, Chat pane and macOS menu (nodemode-ai) | Apache-2.0 | `frontend/src/shell/`, `frontend/src/styles/`, `frontend/index.html` (adapted) |
 | NodeMode design system tokens | MIT | `frontend/src/styles/tokens.css` (values) |
+| Hosek-Wilkie sky model 1.4a coefficient tables (`ArHosekSkyModelData_Spectral.h`: sky, radiance, solar radiance and limb darkening datasets), Copyright (c) 2012 - 2013 Lukas Hosek and Alexander Wilkie, converted to f32 | BSD-3-Clause (the notice is reproduced at the top of the file and in `THIRD-PARTY-NOTICES.txt`) | `native/crates/fsh-render-cpu/src/hosek_data.rs`; the evaluation in `hosek.rs` is our own code written from the papers (Hosek and Wilkie, ACM TOG 31(4) 2012 and IEEE CG&A 33(3) 2013) |
+| Academy Color Encoding System (ACES) 1.3 CTL transforms (RRT, the sRGB 100 nit dim ODT, ACESlib tone scales and colour utilities; the ACES 1.x output transforms and built-ins), Copyright 2015 Academy of Motion Picture Arts and Sciences, ported operation for operation with their constants | the A.M.P.A.S. ACES licence (permissive; copies must keep the copyright notice, conditions and disclaimer, reproduced in `THIRD-PARTY-NOTICES.txt`) | `native/crates/fsh-render-cpu/src/develop/aces.rs`, `native/crates/fsh-ocio/src/aces.rs`, `native/crates/fsh-wasm/src/develop.wgsl` |
+| AgX inset and outset matrices and sigmoid parameters (T. Sobotka's AgX as built for Blender by E. Chow, AgX_LUT_Gen), as published in Filament's `ToneMapper.cpp`, Copyright (C) 2021 The Android Open Source Project | Apache-2.0 (Filament's file header); the licence of the AgX_LUT_Gen repository itself was not read when this list was written and is to confirm | `native/crates/fsh-render-cpu/src/develop/agx.rs`, `native/crates/fsh-wasm/src/develop.wgsl` |
+| Studio presets (seven built-in studios) | Apache-2.0, our own work | `assets/library/studios/` |
 
 ## Distributed with the app
 
@@ -31,6 +35,7 @@ FormShot 0.7.0 is unreleased. Licences marked "to confirm" below were not read f
 | rayon 1.12.0 and rayon-core 1.13.0 | MIT OR Apache-2.0 | parallel BVH builds and render tiles |
 | roxmltree 0.21.2 | MIT OR Apache-2.0 | reads the XML inside 3MF files (fsh-io) |
 | bevy_mikktspace 1.0.0 | Zlib AND (MIT OR Apache-2.0) | MikkTSpace tangents for imported meshes (fsh-io); the package carries the MIT and Apache texts, its README names the Zlib licence of the original MikkTSpace code |
+| libloading 0.8.9 | ISC (read from the package's LICENSE and Cargo.toml in the cargo registry) | loads Intel Open Image Denoise at run time in native builds (fsh-oidn); it was already in the lock file through wgpu |
 | zune-jpeg 0.5.15 and zune-core 0.5.4 | MIT OR Apache-2.0 OR Zlib | decodes JPEG textures, baseline and progressive (fsh-io), in the engine and in the window's WebAssembly engine |
 | ufbx 0.11.5 (with the ufbx C library it compiles) | MIT OR Unlicense (used under MIT) | reads FBX files in native builds (fsh-io); the crate package carries no licence file: its Cargo.toml declares the licence and the upstream ufbx repository's LICENSE gives MIT or public domain |
 | crossbeam-deque, crossbeam-epoch, crossbeam-utils, either | MIT OR Apache-2.0 | pulled in by rayon |
@@ -56,6 +61,7 @@ FormShot 0.7.0 is unreleased. Licences marked "to confirm" below were not read f
 | Program | License | Notes |
 | --- | --- | --- |
 | FormCAD kernel worker `formcad-kernel` (release occt-8.0.1, built on OpenCascade by nodemode-ai) | as listed in its release record `occt-licence.json`, which is pinned by SHA-256 and checked before install | opens STEP and IGES files; downloaded into the user cache folder only when the person asks (`./formshot cad fetch` or Preferences > CAD Import), run as a separate process and never linked into FormShot |
+| Intel Open Image Denoise 2.5.1 (the upstream release archives of RenderKit/oidn, unchanged) with oneTBB | Apache-2.0 (OIDN and oneTBB); its third-party notices list PyTorch (BSD-3-Clause), pytorch-msssim (MIT), CUTLASS (BSD-3-Clause), Catch2 (BSL-1.0, tests only) and oneTBB's own BSD and MIT notices | the optional denoiser; downloaded into the user cache only when the person asks (the Final Render window or `./formshot oidn fetch`), every archive and unpacked file checked against SHA-256 pins carried in `backend/app/routers/denoise.py`; the three licence files (`LICENSE.txt`, `third-party-programs.txt`, `third-party-programs-oneTBB.txt`) are unpacked beside the libraries; loaded at run time, never linked or shipped |
 
 ## Data in the material library
 
@@ -67,6 +73,20 @@ The presets in `assets/library/` are our own work under Apache-2.0. Their number
 | CIE 1931 colour matching functions and illuminant D65, as tabulated in colour-science | CIE standard data; colour-science is BSD-3-Clause | spectra to colours at build time; nothing stored |
 | USDA AMS Sucrose Conversion Table (Appendix XV) | US government work | refractive index of sugar solutions |
 | MFA Boston CAMEO gemstone table, GIA Gem Encyclopedia, LibreTexts Gemology, orders of magnitude of luminance | facts cited, no text or tables copied | gem indices and dispersion, lamp and display luminance |
+
+## Published data and specifications used by the engine
+
+| Source | License or status | Used for |
+| --- | --- | --- |
+| Hosek-Wilkie sky model 1.4a (`HosekWilkie_SkylightModel_C_Source.1.4a.zip`, SHA-256 743e81a7fcbed06408490a303dcf1315083d7988a11fc69608e66f6e5417f9de) | BSD-3-Clause, see above | the physical sky's coefficient tables, solar radiance and the Neckel and Labs limb darkening coefficients shipped with it |
+| CIE 1931 2 degree observer as the multi-lobe Gaussian fit of Wyman, Sloan and Shirley (JCGT 2(2), 2013) | formulas from a paper; no CIE table is in the repository | integrating the sky's spectrum to colour |
+| IUPAC 2004 ozone absorption cross sections (Atkinson et al., ACP 4, 1461), from the MPI-Mainz UV/VIS Spectral Atlas file `O3_IUPAC(2004)_298K_410-700nm(rec).txt` | ten measured constants typed into `hosek.rs`; facts cited | the blue twilight sky |
+| AMS Glossary of Meteorology (civil and nautical twilight illuminance) | facts cited | the twilight fade's anchors |
+| ACES specification S-2014-004 (the AP1 primaries and the XYZ to AP1 matrix) and the ACES 1.3 CTL | A.M.P.A.S. licence for the CTL, see above | the working colour space and the ACES display transform |
+| Khronos PBR Neutral tone mapper specification (KhronosGroup/ToneMapping) | specification followed, unchanged from earlier versions; licence not re-read for this list | the default display transform |
+| OpenColorIO configuration format version 2 (the Academy Software Foundation's OpenColorIO) | format implemented from its documentation and published configs; no OpenColorIO code or configs are in the repository | `fsh-ocio` |
+| MurmurHash3 x86_32 (Austin Appleby) and the Cryptomatte specification (Psyop) | algorithm and format followed; no code copied | Cryptomatte ids and EXR attributes |
+| IES LM-63 photometric file format (1986 to 2019 editions) | format followed; the luminaire files used to check the reader (three.js examples) stay outside the repository | `fsh_io::ies` |
 
 ## Trademarks
 

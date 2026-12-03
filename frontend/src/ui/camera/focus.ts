@@ -2,7 +2,7 @@ import { el, q, setAttr, setClass, setDisabled, setHidden, setPressed, setText, 
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import type { CameraEdits } from './edits';
-import { glyph, setGlyph } from './glyphs';
+import { glyph } from './glyphs';
 import type { Section } from './list';
 import { bool, CMD, DEFAULTS, num, projectionOf, SHAPE_LABEL, str, uses, type Values } from './model';
 import type { FocusPicker } from './pick';
@@ -72,7 +72,6 @@ export function mountFocus(host: HTMLElement, ws: Workspace, store: CameraStore,
     setHidden(blades.root, !isBladed);
     setHidden(rotation.root, !isBladed);
 
-    setGlyph(follow, following ? 'target' : 'inactive');
     setPressed(follow, following);
     const followLabel = following ? t('Focus follows the target') : t('Focus on the target');
     setAttr(follow, 'aria-label', followLabel);

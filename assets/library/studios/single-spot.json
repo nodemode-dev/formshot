@@ -1,0 +1,26 @@
+{
+  "format": "formshot.studio",
+  "version": 1,
+  "id": "single-spot",
+  "name": "Single spot",
+  "description": "Theatrical one-light setup: a warm, tightly focused spot high on the front left carves the product out of darkness and lays a long shadow to the right. Only a faint ambient keeps detail in the shadow side; the dark floor holds a soft reflection.",
+  "framing": {"reference_radius": 0.5, "scale_mode": "everything", "fill": 0.65},
+  "product": {"centre": false, "stand": false, "front": "+z"},
+  "lights": [
+    {
+      "name": "Spot",
+      "transform": {"translation": [-1.2, 2.4, 1.2], "rotation": [-0.43253, -0.33815, -0.17916, 0.81638], "scale": [1, 1, 1]},
+      "light": {"shape": {"kind": "spot", "radius": 0.03, "cone_angle": 0.6, "blend": 0.35}, "power": 3000, "unit": "lumen", "colour": {"mode": "kelvin", "kelvin": 3400}, "camera": false, "diffuse": true, "specular": true, "shadows": true, "two_sided": false}
+    }
+  ],
+  "environment": {"source": {"kind": "uniform", "colour": [0.02, 0.02, 0.02]}, "rotation": 0, "brightness": 1, "background": "colour", "background_colour": [0.01, 0.01, 0.01]},
+  "ground": {"shadow_catcher": true, "reflection": 0.2, "roughness": 0.15, "height": 0},
+  "cameras": [
+    {"name": "Low front", "position": [0.9, 0.2, 3.0], "target": [0, 0, 0], "up": [0, 1, 0], "focal_length_mm": 85, "sensor_width_mm": 36, "depth_of_field": false, "f_number": 8, "focus_distance": 0, "projection": "perspective", "ortho_height": 2}
+  ],
+  "views": [
+    {"name": "Portrait", "camera": 0, "width": 1600, "height": 2000}
+  ],
+  "image_style": {"exposure": 0, "tone_map": "agx"},
+  "render": {"samples": 256, "max_bounces": 8, "denoise": true}
+}

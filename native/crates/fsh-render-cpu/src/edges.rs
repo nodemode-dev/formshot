@@ -84,10 +84,12 @@ impl Ctx<'_> {
     /// The rounded shading normal at a hit whose material has an edge radius, or `None` when the material has none
     /// or the probes found only surface parallel to the hit's own.
     ///
-    /// Probes are chords of the sphere of the radius around the hit, through uniform points on discs perpendicular
-    /// to the geometric normal and to the two tangents, two mirrored probes per disc. Every surface point a chord
-    /// crosses adds its outward shading normal weighted by `(1 - d^2 / r^2)^2` over the density with which the
-    /// three disc families find it (`2 sum_k |ng . axis_k| / (pi r^2)`, the balance heuristic over the probes); surface
+    /// Probes are chords of the sphere of the radius around the hit, through points on discs perpendicular to the
+    /// geometric normal and to the two tangents, two mirrored probes per disc. Disc points are drawn with density
+    /// `3 w(s) / (pi r^2)`, `w(s) = (1 - s^2 / r^2)^2` (`s^2 = r^2 (1 - (1 - u)^(1/3))`). Every surface point a chord
+    /// crosses adds its outward shading normal weighted by `w(d)` over the density with which the three disc
+    /// families find it (`2 sum_k 3 w(s_k) |ng . axis_k| / (pi r^2)`, `s_k` its distance from axis k through the hit:
+    /// the balance heuristic over the probes); surface
     /// facing away from the hit (the far side of a sheet thinner than the radius) is skipped. The sum, normalised,
     /// replaces the normal; a normal a material program bent keeps its bend relative to it.
     #[allow(clippy::too_many_arguments)]
@@ -110,8 +112,13 @@ impl Ctx<'_> {
         let axes = [surf.ng, t, b];
         let own = self.outward_sign(hit.instance_id);
         let base = surf.ns * own;
-        let density = |ng: Vec3| -> f32 {
-            PROBES_PER_AXIS * (ng.dot(axes[0]).abs() + ng.dot(axes[1]).abs() + ng.dot(axes[2]).abs()) / (PI * r2)
+        let density = |offset: Vec3, d2: f32, ng: Vec3| -> f32 {
+            let mut p = 0.0;
+            for a in axes {
+                let along = offset.dot(a);
+                p += kernel(d2 - along * along, r2) * ng.dot(a).abs();
+            }
+            PROBES_PER_AXIS * 3.0 * p / (PI * r2)
         };
         let mut sum = Vec3::ZERO;
         let mut bent = false;
@@ -120,7 +127,7 @@ impl Ctx<'_> {
             let a = axes[ai];
             let (du, dv) = (axes[(ai + 1) % 3], axes[(ai + 2) % 3]);
             let u = sp.get_2d(edge_dim(vertex, 2 * ai as u32));
-            let s = r * u.x.sqrt();
+            let s = r * (1.0 - (1.0 - u.x).cbrt()).max(0.0).sqrt();
             let phi = 2.0 * PI * u.y;
             let half = (r2 - s * s).max(0.0).sqrt();
             if half <= 0.0 {
@@ -137,8 +144,9 @@ impl Ctx<'_> {
                     continue;
                 }
                 let Some(x) = self.geo.surface(&h) else { continue };
-                let d2 = (x.p - surf.p).length_squared();
-                let pdf = density(h.ng);
+                let offset = x.p - surf.p;
+                let d2 = offset.length_squared();
+                let pdf = density(offset, d2, h.ng);
                 if d2 >= r2 || pdf <= 0.0 {
                     continue;
                 }

@@ -22,6 +22,9 @@ pub const EDGE_MAX_HITS: u32 = 8;
 const PROBES_PER_AXIS: f32 = 2.0;
 const ANY_RAY: u32 = M_CAMERA | M_SHADOW | M_DIFFUSE | M_GLOSSY | M_TRANSMISSION;
 const SAME_NORMAL: f32 = 1.0 - 1.0e-6;
+/// Smallest radius, relative to the hit's largest coordinate, whose probes still resolve in single precision
+/// (64 ulps: 76 micrometres for a hit 10 m from the origin); a smaller rounding is skipped.
+pub const MIN_RELATIVE_RADIUS: f32 = 64.0 * f32::EPSILON;
 
 /// Rounded-edge dimension `offset` at path vertex `vertex`.
 #[inline]
@@ -115,6 +118,9 @@ impl Ctx<'_> {
             return None;
         }
         let r = round.radius;
+        if r <= MIN_RELATIVE_RADIUS * surf.p.abs().max_element() {
+            return None;
+        }
         let r2 = r * r;
         let (t, b) = orthonormal_basis(surf.ng);
         let axes = [surf.ng, t, b];

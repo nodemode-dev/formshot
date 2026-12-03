@@ -47,5 +47,3 @@
 .fsh-cam-pick-text { overflow: hidden; text-overflow: ellipsis; }
 .fsh-cam-status { height: 18px; margin: var(--space-2) var(--space-3) 0; overflow: hidden; color: var(--danger-text); font-size: var(--fs-11); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .fsh-cam-status.is-empty { visibility: hidden; }
-
-html.fsh-cam-picking .fsh-ws-vp-frame { cursor: crosshair; }

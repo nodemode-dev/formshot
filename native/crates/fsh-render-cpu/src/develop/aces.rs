@@ -12,6 +12,8 @@ const RRT_RED_SCALE: f32 = 0.82;
 const RRT_RED_PIVOT: f32 = 0.03;
 const RRT_RED_WIDTH: f32 = 135.0;
 const RRT_SAT_FACTOR: f32 = 0.96;
+/// tan(67.5 degrees): outside +-67.5 degrees of red the red modifier's shaper is 0, so its hue (an atan2) is skipped.
+const RED_HALF_WIDTH_TAN: f32 = 2.414_213_6;
 const ODT_SAT_FACTOR: f32 = 0.93;
 const CINEMA_WHITE: f32 = 48.0;
 const CINEMA_BLACK: f32 = 0.02;
@@ -224,8 +226,11 @@ fn sweeteners(aces: [f32; 3]) -> [f32; 3] {
     let s = sigmoid_shaper((sat - 0.4) / 0.2);
     let glow = 1.0 + glow_fwd(yc(a), RRT_GLOW_GAIN * s, RRT_GLOW_MID);
     a = a.map(|v| v * glow);
-    let hw = cubic_basis_shaper(center_hue(hue(a)), RRT_RED_WIDTH);
-    a[0] += hw * sat * (RRT_RED_PIVOT - a[0]) * (1.0 - RRT_RED_SCALE);
+    let (u, v) = (2.0 * a[0] - a[1] - a[2], 3f32.sqrt() * (a[1] - a[2]));
+    if u > 0.0 && v.abs() < RED_HALF_WIDTH_TAN * u {
+        let hw = cubic_basis_shaper(center_hue(hue(a)), RRT_RED_WIDTH);
+        a[0] += hw * sat * (RRT_RED_PIVOT - a[0]) * (1.0 - RRT_RED_SCALE);
+    }
     a = a.map(|v| v.max(0.0));
     let pre = clamp3(apply_f(&m.ap0_to_ap1, a), 0.0, HALF_MAX);
     apply_f(&t.rrt_sat, pre)

@@ -159,7 +159,7 @@ pub struct Shot {
     #[serde(default, serialize_with = "ser::key_map::serialize", deserialize_with = "node_map", skip_serializing_if = "BTreeMap::is_empty")]
     pub visibility: BTreeMap<NodeId, bool>,
     /// The chosen variants and model set.
-    #[serde(default, skip_serializing_if = "VariantChoice::is_default")]
+    #[serde(default, skip_serializing_if = "VariantChoice::is_empty")]
     pub variants: VariantChoice,
 }
 
@@ -301,7 +301,7 @@ impl Shot {
         if inc.render {
             parts.push(format!("{}x{} at {} samples", self.render.width, self.render.height, self.render.samples));
         }
-        if inc.variants && !self.variants.is_default() {
+        if inc.variants && !self.variants.is_empty() {
             let n = self.variants.variants.len() + usize::from(self.variants.model_set.is_some());
             parts.push(format!("{n} variant choices"));
         }

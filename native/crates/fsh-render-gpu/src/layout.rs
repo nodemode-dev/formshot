@@ -183,8 +183,9 @@ pub const BSDF_NX: u32 = 16;
 pub const BSDF_NS: u32 = 16;
 
 /// Camera, integrator, environment, counts, the render region, the texture directory offset (`textures`, a float
-/// offset into `tables`, `NONE` without textures) and the lighting block offset (`lighting`, `NONE` when the lighting
-/// is neutral); uniform at group 0 binding 0 (336 bytes).
+/// offset into `tables`, `NONE` without textures), the lighting block offset (`lighting`, `NONE` when the lighting
+/// is neutral) and the most scattering events of one subsurface walk (`walk_steps`, the integrator settings'
+/// `max_subsurface_steps`); uniform at group 0 binding 0 (336 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Frame {

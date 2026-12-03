@@ -32,7 +32,8 @@ pub const DEFAULT_TIME_BUDGET: f64 = 0.1;
 const PROBE_INTERLEAVE: u32 = 16;
 
 /// Scene features the megakernel is specialised for through pipeline-overridable constants: code for a feature that is
-/// off is removed when the pipeline is built. Material edits never change these, so they never recompile; adaptive
+/// off is removed when the pipeline is built. Only a material edit that starts using a program or a medium changes
+/// these (and compiles a kernel once); adaptive
 /// sampling is a run-time frame flag (`FRAME_ADAPTIVE`), so turning it on or off never recompiles either.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Features {

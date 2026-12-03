@@ -361,6 +361,7 @@ dependencies = [
  "fsh-core",
  "fsh-format",
  "fsh-io",
+ "fsh-ocio",
  "fsh-render-cpu",
  "fsh-render-gpu",
  "fsh-scene",

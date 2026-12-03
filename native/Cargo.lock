@@ -266,6 +266,9 @@ version = "0.7.0"
 [[package]]
 name = "fsh-denoise"
 version = "0.7.0"
+dependencies = [
+ "rayon",
+]
 
 [[package]]
 name = "fsh-format"
@@ -305,6 +308,10 @@ version = "0.7.0"
 [[package]]
 name = "fsh-oidn"
 version = "0.7.0"
+dependencies = [
+ "fsh-denoise",
+ "libloading",
+]
 
 [[package]]
 name = "fsh-py"

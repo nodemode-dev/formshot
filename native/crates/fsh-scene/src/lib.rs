@@ -55,7 +55,7 @@ pub use labels::{validate_labels, Label, MaterialLabelAdd, MaterialLabelMove, Ma
 pub use material::{Material, SurfaceParams, TextureRef, TextureRole, MATERIAL_FIELDS};
 pub use slots::{validate_projection, Channel, CoordSpace, MapProjection, MaterialInput, TextureSlot, UvTransform};
 pub use mesh::Mesh;
-pub use motion::{MotionBlur, ShutterPosition, DEFAULT_SHUTTER};
+pub use motion::{CameraKey, CameraMotion, MotionBlur, ShutterPosition, DEFAULT_SHUTTER, MAX_MOTION_KEYS};
 pub use transport::{Caustics, Spectral, Transport};
 pub use node::{
     CapMode, Cutaway, CutawayShape, Light, LightColour, LightShape, Node, NodeKind, PowerUnit, RayVisibility, Trs,

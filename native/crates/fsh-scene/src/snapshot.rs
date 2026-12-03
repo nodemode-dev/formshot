@@ -4,6 +4,7 @@ use crate::lighting::snapshot::{ies_applies, ies_axes, RenderIes, RenderIesScale
 use crate::lighting::{edge_mean_disc, edge_mean_rect, spread_exponent, spread_flux_factor, IesIntensity};
 use crate::material::SurfaceParams;
 use crate::mesh::Mesh;
+use crate::motion::CameraMotion;
 use crate::node::{CapMode, CutawayShape, Light, LightShape, NodeKind, PowerUnit, RayVisibility};
 use crate::settings::{Environment, Ground, ImageStyle, Projection, RenderSettings};
 use crate::settings::{ApertureShape, FisheyeCrop, FisheyeMapping};
@@ -31,10 +32,13 @@ pub struct Instance {
     pub rays: u8,
     /// Per-part colour, if set.
     pub tint: Option<Rgb>,
-    /// World bounds.
+    /// World bounds (over the whole motion when the instance moves).
     pub bounds: Aabb,
     /// Source node, for picking.
     pub node: NodeId,
+    /// Object-to-world transforms evenly spaced over the open shutter (first at its opening, last at its closing);
+    /// empty when the instance stands still. `transform` is the one at the shutter's middle.
+    pub motion: Vec<Transform>,
 }
 
 /// One material, by value.
@@ -169,6 +173,9 @@ pub struct RenderCamera {
     pub aperture_rotation: f32,
     /// Lens opening height over width.
     pub anamorphic_squeeze: f32,
+    /// Eye and orientation keyed over the open shutter; still (no keys) unless the camera moves. The fields above
+    /// are the camera at the shutter's middle.
+    pub motion: CameraMotion,
 }
 
 impl RenderCamera {
@@ -362,6 +369,7 @@ fn camera(doc: &Document) -> RenderCamera {
         aperture_blades: if c.aperture_shape == ApertureShape::Bladed { c.aperture_blades } else { 0 },
         aperture_rotation: c.aperture_rotation_deg.to_radians(),
         anamorphic_squeeze: c.anamorphic_squeeze,
+        motion: CameraMotion::default(),
     }
 }
 
@@ -590,6 +598,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
             tint,
             bounds: b,
             node,
+            motion: Vec::new(),
         });
     }
 

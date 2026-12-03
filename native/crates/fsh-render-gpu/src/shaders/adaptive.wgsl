@@ -4,7 +4,8 @@
 
 const NOT_WARM: f32 = -1.0;
 
-fn pixel_error(q: u32, warm: u32) -> f32 {
+fn pixel_error(q0: u32, warm: u32) -> f32 {
+    let q = q0 * max(band.pass_stride, 1u);
     let count = accum[q].count;
     if count < warm {
         return NOT_WARM;
@@ -27,14 +28,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if gid.x >= band.width || gid.y >= band.rows {
         return;
     }
-    let p = gid.y * band.width + gid.x;
+    let p0 = gid.y * band.width + gid.x;
+    let p = p0 * max(band.pass_stride, 1u);
     let rays = accum[p].spare1 & RAY_COUNT_MASK;
     if band.adapt_on == 0u {
         accum[p].spare1 = rays;
         return;
     }
     let warm = max(band.adapt_warmup, 2u);
-    let e = pixel_error(p, warm);
+    let e = pixel_error(p0, warm);
     var keep = e == NOT_WARM || e >= band.adapt_threshold;
     if !keep {
         let revive = band.adapt_threshold * band.adapt_revive;

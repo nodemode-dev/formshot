@@ -15,7 +15,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (frame.flags & FRAME_REGION) != 0u && (x < frame.region_x0 || x >= frame.region_x1 || y < frame.region_y0 || y >= frame.region_y1) {
         return;
     }
-    var acc = accum[p];
+    let rec = p * max(band.pass_stride, 1u);
+    var acc = accum[rec];
     if (frame.flags & FRAME_ADAPTIVE) != 0u && (acc.spare1 & RETIRED_BIT) != 0u {
         return;
     }
@@ -24,11 +25,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let total = frame.samples + select(0u, 1u, centre);
     for (var s = 0u; s < total; s += 1u) {
         let first = centre && s == 0u;
+        pass_begin(rec + 1u, acc.count == 0u);
         let o = path_sample(x, y, pixel, acc.count, first);
         if first {
             acc.spare0 = o.instance;
             continue;
         }
+        pass_end();
         acc.radiance += o.radiance;
         acc.alpha += o.alpha;
         let lum = luminance(o.radiance);
@@ -42,5 +45,5 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         acc.count += 1u;
     }
     acc.spare1 = (acc.spare1 & RETIRED_BIT) | ((acc.spare1 + traced_rays) & RAY_COUNT_MASK);
-    accum[p] = acc;
+    accum[rec] = acc;
 }

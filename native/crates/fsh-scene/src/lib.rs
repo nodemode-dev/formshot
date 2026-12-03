@@ -58,6 +58,7 @@ pub use settings::{
     RenderSettings, Sky, ToneMap,
 };
 pub use settings::{ApertureShape, FisheyeCrop, FisheyeMapping};
+pub use settings::SkyModelKind;
 pub use snapshot::{
     flatten, Instance, RenderCamera, RenderCutaway, RenderLight, RenderLightShape, RenderMaterial, RenderSnapshot,
     RenderTexture, SCENE_UNITS_PER_NIT,

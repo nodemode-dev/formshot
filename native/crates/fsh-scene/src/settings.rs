@@ -299,11 +299,30 @@ impl Camera {
     }
 }
 
+/// Which model renders a `Sky`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkyModelKind {
+    /// The original single-scattering sky in relative units (about 5 scene units of horizontal irradiance at
+    /// noon); every document without a `model` field uses it.
+    #[default]
+    Simple,
+    /// Hosek and Wilkie's clear sky (2012) with their solar radiance function (2013), in absolute units:
+    /// radiance in nits times `SCENE_UNITS_PER_NIT`, so a clear noon gives about 1000 scene units (100 klux).
+    HosekWilkie,
+}
+
+impl SkyModelKind {
+    fn is_simple(&self) -> bool {
+        *self == Self::Simple
+    }
+}
+
 /// Procedural sky parameters.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Sky {
-    /// Sun height above the horizon in radians. Default 0.6.
+    /// Sun height above the horizon in radians, -pi/2..pi/2. Default 0.6.
     pub sun_elevation: f32,
     /// Sun direction around Y in radians, 0 toward -Z. Default 0.8.
     pub sun_azimuth: f32,
@@ -313,13 +332,32 @@ pub struct Sky {
     pub ground_albedo: f32,
     /// Multiplier of the sun disc, 0..10. Default 1.
     pub sun_intensity: f32,
-    /// Apparent sun diameter in radians. Default 0.0093.
+    /// Apparent sun diameter in radians. Default 0.0093. The physical model keeps the sun's irradiance and
+    /// spreads it over this disc.
     pub sun_size: f32,
+    /// The sky model; left out of the file when `Simple`, so documents made before keep their bytes.
+    #[serde(skip_serializing_if = "SkyModelKind::is_simple")]
+    pub model: SkyModelKind,
 }
 
 impl Default for Sky {
     fn default() -> Self {
-        Self { sun_elevation: 0.6, sun_azimuth: 0.8, turbidity: 2.5, ground_albedo: 0.3, sun_intensity: 1.0, sun_size: 0.0093 }
+        Self {
+            sun_elevation: 0.6,
+            sun_azimuth: 0.8,
+            turbidity: 2.5,
+            ground_albedo: 0.3,
+            sun_intensity: 1.0,
+            sun_size: 0.0093,
+            model: SkyModelKind::Simple,
+        }
+    }
+}
+
+impl Sky {
+    /// True for the physical (Hosek-Wilkie) sky.
+    pub fn is_physical(&self) -> bool {
+        self.model == SkyModelKind::HosekWilkie
     }
 }
 

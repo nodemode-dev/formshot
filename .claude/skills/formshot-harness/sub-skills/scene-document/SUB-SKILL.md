@@ -21,6 +21,8 @@ State at 0.2.0: built and checked; a scratch program ran 39 commands through `Ed
 4. Ids come from the one monotonic counter (`next_key`) and are never rewound. A caller-supplied id must be fresh.
 5. Report the actual change level in `Outcome.level` (none, display, region, full): the renderers decide what to throw away from it.
 6. Keep BTreeMap everywhere; no HashMap, so saves stay byte-identical.
+7. Skipped defaults: new fields carry `skip_serializing_if` at their default so older documents re-save byte for byte (docs/FILE-FORMAT.md lists them). That has two traps: `patched` merges onto the serialised current value, so a block command must build its value from `Default` (as the settings commands' `apply` does) or from a full form (`Camera::to_full_json`), or a field set back to its default keeps its old value; and an inferred catalogue schema leaves skipped fields out, so list them by hand in `catalogue.rs`.
+8. Lighting and studio: the types, the command arguments and the reference formulas live in `src/lighting.rs` and `src/lighting/` (`eval.rs` is what both tracers are checked against; `studio.rs` resolves `studio.apply_preset` to a stored `StudioPlan` so undo, redo and the journal replay one step). Files (IES, backplate, background) are document textures, never paths read by the document. docs/LIGHTING.md is the contract.
 
 ## Gate
 

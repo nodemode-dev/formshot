@@ -129,21 +129,29 @@ pub(crate) struct Choice {
     pub strength: f32,
 }
 
-impl Choice {
-    fn from_env() -> Self {
-        let denoiser = match std::env::var("FORMSHOT_DENOISER").map(|v| v.trim().to_ascii_lowercase()) {
-            Ok(v) if v == "oidn" => Denoiser::Oidn,
-            _ => Denoiser::Own,
-        };
-        let quality = std::env::var("FORMSHOT_DENOISE_QUALITY").ok().and_then(|v| Quality::parse(&v)).unwrap_or(Quality::High);
-        Choice { denoiser, quality, strength: 1.0 }
+/// The choice of the document behind `snapshot` (`render.denoising`, final quality); FORMSHOT_DENOISER and
+/// FORMSHOT_DENOISE_QUALITY override it when set.
+pub(crate) fn choice(snapshot: &RenderSnapshot) -> Choice {
+    let d = &snapshot.render.denoising;
+    let mut c = Choice {
+        denoiser: match d.denoiser {
+            fsh_scene::Denoiser::Oidn => Denoiser::Oidn,
+            fsh_scene::Denoiser::Own => Denoiser::Own,
+        },
+        quality: match d.quality_final {
+            fsh_scene::Quality::Fast => Quality::Fast,
+            fsh_scene::Quality::Balanced => Quality::Balanced,
+            fsh_scene::Quality::High => Quality::High,
+        },
+        strength: d.strength,
+    };
+    if let Ok(v) = std::env::var("FORMSHOT_DENOISER") {
+        c.denoiser = if v.trim().eq_ignore_ascii_case("oidn") { Denoiser::Oidn } else { Denoiser::Own };
     }
-}
-
-/// The choice of the document behind `snapshot`. Until fsh-scene carries `DenoiseSettings` the engine reads
-/// FORMSHOT_DENOISER and FORMSHOT_DENOISE_QUALITY; then this reads `snapshot.render.denoising`.
-pub(crate) fn choice(_snapshot: &RenderSnapshot) -> Choice {
-    Choice::from_env()
+    if let Some(q) = std::env::var("FORMSHOT_DENOISE_QUALITY").ok().and_then(|v| Quality::parse(&v)) {
+        c.quality = q;
+    }
+    c
 }
 
 /// What the last denoised development did.

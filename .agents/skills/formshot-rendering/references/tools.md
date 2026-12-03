@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.7.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.8.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -14,7 +14,7 @@ Generated from the engine's command catalogue (formshot 0.7.0) by `./formshot ag
 - Lighting: `light.set_ies`, `light.set_links`, `light.ies_info`, `light.load_ies`
 - Studio: `studio.apply_preset`, `studio.list`, `studio.apply`, `studio.capture`
 - Image: `image.set_style`, `image.set`, `image.display_transforms`, `image.ocio_info`
-- Rendering: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.region`, `render.viewport`
+- Rendering: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.region`, `render.viewport`, `render.passes`, `render.queue_add`, `render.queue_list`, `render.queue_cancel`, `render.queue_remove`, `render.queue_move`, `render.queue_clear`, `render.queue_pause`, `render.output_formats`, `render.output_thumbnail`
 - Units: `units.set_display`
 - Document: `document.set_info`, `document.new`, `document.open`, `document.import`, `document.save`, `document.close`
 - App: `app.version`, `app.catalogue`
@@ -26,6 +26,7 @@ Generated from the engine's command catalogue (formshot 0.7.0) by `./formshot ag
 - Cad: `cad.status`, `cad.parts`
 - Handoff: `handoff.inspect`, `handoff.open`
 - Library: `library.list`, `library.get`, `library.favorite`, `library.recent`, `library.apply`, `library.save`, `library.remove`, `library.thumbnail`, `library.thumbnails`
+- Denoise: `denoise.status`, `denoise.oidn_status`, `denoise.oidn_device`, `denoise.oidn_release`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
 - Redo: `redo`
@@ -478,7 +479,7 @@ Change the image style (exposure, white balance, tones, saturation, contrast, bl
 
 Change resolution, samples, bounces, seed and denoising.
 
-- `values`: object; required; Only the fields to change; fields denoise, height, max_bounces, samples, seed, width
+- `values`: object; required; Only the fields to change; fields ao_distance, denoise, denoising, height, max_bounces, passes, samples, seed, width
 
 ## units.set_display
 
@@ -676,7 +677,7 @@ Stop the background render, keeping its samples.
 
 ## render.still
 
-Render the document to a file at full settings and wait for it (png, hdr or exr).
+Render the document to a file at full settings and wait for it (png, hdr or exr, the beauty only). For passes, psd, tiff or jpeg, or to keep working while it renders, use render.queue_add.
 
 - `denoise`: boolean; Denoise; the document's setting when absent
 - `exposure`: number; Exposure in stops
@@ -686,7 +687,7 @@ Render the document to a file at full settings and wait for it (png, hdr or exr)
 - `samples`: integer; range 1 to inf; Samples per pixel
 - `seed`: integer; range 0 to inf; Sampler seed
 - `threads`: integer; range 0 to inf; Worker threads (0 = all cores)
-- `tone_map`: string (neutral | agx | aces | srgb | raw)
+- `tone_map`: value; Display transform for this render only; the document's when absent
 - `transparent`: boolean; Transparent background
 - `width`: integer; range 1 to inf; Width; the document's when absent
 
@@ -1092,7 +1093,7 @@ Note: read-only.
 
 ## image.display_transforms
 
-The built-in display transforms (name, label, description, source), whether OpenColorIO configs can be read, and the current image style with its display transform.
+The built-in display transforms (name, label, description, source), whether OpenColorIO configs can be read, and the current image style with its display transform; current_error says why an OpenColorIO choice cannot be built (the picture then shows PBR Neutral, named in shown).
 
 - no parameters
 
@@ -1100,11 +1101,131 @@ Note: read-only.
 
 ## image.ocio_info
 
-An OpenColorIO config's displays with their views and defaults, looks, colour spaces and its ACEScg space, for choosing an ocio display transform.
+An OpenColorIO config's displays with their views and defaults, looks, colour spaces and its ACEScg space, for choosing an ocio display transform; each display lists the views this engine can show (shown_views) and why the others are refused (refused_views, view to reason).
 
 - `path`: string; Path of a config.ocio file; the current style's config when absent
 
 Note: read-only.
+
+## render.passes
+
+The render passes the engine can write beside the beauty (name, class, channels, whether it is scene-linear, how it is sampled, description), which of them the document asks for, and the occlusion distance. Ask for passes with render.set_settings values.passes (a list of pass names or the group names all, light, data, id and cryptomatte).
+
+- no parameters
+
+Note: read-only.
+
+## render.queue_add
+
+Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass). Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.
+
+- `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
+- `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
+- `camera`: value; Camera index, camera name, active (the default: the document's camera as it is now) or all (one job per camera)
+- `compression`: string; exr: none, zips, zip (default), piz; tiff: none, deflate (default); psd: raw, rle, zip (default)
+- `denoise`: boolean; Denoise the beauty with the document's render.denoising (denoiser, quality_final, strength); the document's render.denoise when absent
+- `depth`: integer (8 | 16); default 8; Bits per channel of png, psd and integer tiff
+- `device`: string; cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent. A GPU that cannot render the scene falls back to the CPU with a note.
+- `float`: boolean; tiff only: 32-bit float scene-linear instead of display-referred integers
+- `folder`: string; required; Absolute output folder; created when missing. The engine writes nowhere else.
+- `format`: string (exr | psd | png | jpeg | tiff); default "png"; exr: one multi-layer OpenEXR (scene-linear ACEScg); psd: one layered Photoshop file; png, jpeg, tiff: one file per pass
+- `frame`: integer; default 1; range 0 to inf; Value of the {frame} token (4 digits)
+- `height`: integer; range 1 to 16384; Output height; the document's when absent
+- `label`: string; Free text shown in the list
+- `name`: string; File name template without extension; tokens {project} {camera} {pass} {date} {time} {frame} {job} {width} {height} {samples}; default {project}_{camera}_{pass}
+- `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
+- `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
+- `precision`: string (half | float); default "half"; exr colour precision (depth, position, ids and Cryptomatte are always float)
+- `project`: string; Path of a saved .fshot project to render instead of the current document (read when the job starts)
+- `quality`: integer; range 1 to 100; jpeg quality (default 90)
+- `samples`: integer; range 1 to 1048576; Samples per pixel; the document's when absent
+- `seed`: integer; range 0 to inf; Sampler seed; the document's when absent
+- `transparent`: boolean; Transparent background; the document's background when absent
+- `width`: integer; range 1 to 16384; Output width; the document's when absent
+
+## render.queue_list
+
+The render queue in run order: each job's state (queued, running, writing, done, failed, cancelled), progress, samples, device, files written and error, whether the queue is paused, and a revision that moves on every change (poll this for progress).
+
+- no parameters
+
+Note: read-only.
+
+## render.queue_cancel
+
+Cancel a queued job, or stop a running one between tiles; nothing is left under a final file name. Answers the job.
+
+- `id`: integer; required; range 1 to inf; Job id from render.queue_list
+
+## render.queue_remove
+
+Remove a job from the queue (a running job is cancelled first). Answers the queue.
+
+- `id`: integer; required; range 1 to inf; Job id from render.queue_list
+
+## render.queue_move
+
+Move a queued job to another position in the run order. Answers the queue.
+
+- `id`: integer; required; range 1 to inf; Job id from render.queue_list
+- `index`: integer; required; range 0 to inf; New position in the list (clamped)
+
+## render.queue_clear
+
+Remove every done, failed and cancelled job from the queue. Answers the queue.
+
+- no parameters
+
+## render.queue_pause
+
+Hold new jobs back (paused true; the running job finishes) or let the queue run again. Answers the queue.
+
+- `paused`: boolean; required; True holds new jobs back; the running job finishes
+
+## render.output_formats
+
+The output formats of render.queue_add with their options and defaults, the file name tokens, the default name template and the pass names.
+
+- no parameters
+
+Note: read-only.
+
+## render.output_thumbnail
+
+A small PNG (png_base64) of a finished output file (png, jpeg, single-part exr, psd composite, tiff first page), scene-linear files shown with the sRGB curve.
+
+- `path`: string; required; Absolute path of a finished output file (png, jpeg, exr, psd, tiff)
+- `size`: integer; default 256; range 16 to 1024; Longest side of the thumbnail
+
+Note: read-only.
+
+## denoise.status
+
+Which denoiser denoised developments use (own or Open Image Denoise) at which quality and strength, and what the last denoise did: the denoiser asked for, the one that ran, its time, and why the own denoiser ran when Open Image Denoise was asked for.
+
+- no parameters
+
+Note: read-only.
+
+## denoise.oidn_status
+
+Whether Intel Open Image Denoise is installed, where and which release; probe loads it once and reports its version and devices. The library is fetched by the service or ./formshot oidn, never by the engine.
+
+- `probe`: boolean; Load the library and make its device to report the version and devices
+
+Note: read-only.
+
+## denoise.oidn_device
+
+Choose the device Open Image Denoise runs on for this engine session: cpu (the default) or gpu, which is used only when the library reports a GPU and it passes a small test, else the CPU with a note. Answers denoise.oidn_status.
+
+- `device`: string (cpu | gpu); required; cpu or gpu
+
+## denoise.oidn_release
+
+Free Open Image Denoise's device and the filters it keeps per picture size (their memory stays held for the session otherwise); the next denoise makes them again. Answers denoise.oidn_status.
+
+- no parameters
 
 ## node.set_visible
 

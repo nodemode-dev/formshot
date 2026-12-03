@@ -2,6 +2,37 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. FormShot has not been released; these versions exist in the repository only.
 
+## 0.8.0 · 2026-12-03
+
+Output and denoising: 23 render passes on both path tracers, FormShot's own writers for PNG, JPEG, TIFF, multi-layer OpenEXR and layered PSD, the Final Render window and a render queue, FormShot's own denoiser on the processor and the graphics card, and Intel Open Image Denoise on request.
+
+### Added
+
+- Render passes on both tracers (`render.passes`, `RenderSettings.passes` and `ao_distance`): nine light passes (diffuse, specular and transmission, direct and indirect, emission, environment, the catcher's reflection) that add up to the beauty, depth, normal, position, albedo, roughness, uv, object and material ids, alpha, sample count, shadow, ambient occlusion, the catcher's shadow, and Cryptomatte object and material mattes with their manifests. Scenes that ask for no passes render and cost exactly as before; the GPU compiles the pass code out of its kernel when none is asked for.
+- `fsh_io::write`: FormShot's own image writers with no image library. PNG 8 and 16 bit, a baseline JPEG encoder, TIFF 8, 16 and 32-bit float with a page per pass, OpenEXR half or float with ZIP, ZIPS or PIZ in one multi-layer file, and PSD 8 or 16 bit with a layer per pass and a composite; display-referred for the integer formats, scene-linear for EXR and float TIFF; every file written through a part file and renamed when complete.
+- The render queue (`render.queue_add`, `queue_list`, `queue_cancel`, `queue_remove`, `queue_move`, `queue_pause`, `queue_clear`, `render.output_formats`, `render.output_thumbnail`): jobs for the current document or a saved project render one at a time on their own renderer while the viewport keeps rendering, with a file name template (project, camera, pass, date, time, frame, job, size, samples), one EXR or PSD for every pass or a file per pass, and thumbnails. `GET /api/output/files` lists a folder's outputs, `GET /api/output/thumbnail` serves their thumbnails and `POST /api/output/open` opens the folder in the file browser. The command line's `render` takes `--passes` and `--format`.
+- The Final Render window and the queue view: output size first with an aspect lock and presets, samples, camera, passes by group or one by one, format options, the file name template with a preview, the folder, the denoiser, Render Now and Add to Queue; the queue with state, progress, time, cancel, remove, reorder, pause, open folder and thumbnails; the running render in the status bar. The viewport's size chip and the status bar's size open it at the size fields.
+- fsh-denoise, FormShot's own denoiser: an edge-aware a-trous filter on albedo-demodulated light, guided by albedo, normal, depth and the film's variance, with Fast, Balanced and High qualities, a firefly clamp, a final pass that restores significant residual detail and a coverage filter for transparent renders. It is deterministic on every platform and replaces the older filter.
+- The denoiser on the graphics card: the same filter ported to WGSL as separate compute pipelines that read the film where it lives, used by the GPU viewport; the viewport uses the document's viewport quality and stills its final quality and strength (`render.denoising`).
+- Intel Open Image Denoise 2.5.1 on request: `./formshot oidn fetch` or the Final Render window downloads it from formai-binaries (then from Intel's release), checks each archive and each library against pinned SHA-256 values and keeps it in the user cache; the engine loads it at run time (`denoise.status`, `denoise.oidn_status`, `denoise.oidn_device`, `denoise.oidn_release`). When it is missing or fails, the own denoiser runs and the reason is shown.
+- `image.ocio_info` and `image.display_transforms` report views an OpenColorIO config's processor refuses (ACES 2.0 views), `render.still` takes an OpenColorIO display transform, `scene.summary` lists every camera lens field, new preview renderers and the window's WebGPU engine get their IES profiles, and display-only edits keep the samples of the window's WebGPU viewport.
+- The render window is translated into every interface language.
+
+### Fixed
+
+- Reading passes back no longer copies the whole film, and a queued job frees its renderer before writing: a 1920x1080 job with every pass peaks at 1.3 GB instead of 2.0 GB, and a 3840x2160 job with every pass now finishes in about 5 GB instead of running out of memory.
+- Choosing the render device that is already checked in the device menu now hands the viewport over from the window's WebGPU engine; a new project no longer logs a missing-file error; the OpenEXR reader takes alpha from the beauty layer only.
+- The window's WebGPU present step steps over the film's pass records.
+
+### Checked
+
+- With no passes, CPU pictures are byte-identical to 0.7.0 and the GPU's sums identical to its base; the nine light passes add up to the beauty within 5e-7; every Cryptomatte id matches MurmurHash3 of its name; CPU against GPU (software Vulkan) within 0.0004 per pass.
+- A queued 3840x2160 OpenEXR with every pass (73 channels in 28 layers, no non-finite value) opens in FormVis's own reader, all 23 of its layer groups; 2560x1440 with every pass matches its PNG within 6 of 65535 codes on average; PSD and per-pass PNGs open in psd-tools and Pillow; OpenEXR, libjpeg, OpenCV, tifffile and psd-tools read every writer's output, OpenEXR bit for bit.
+- A cancelled job, also with three part files on disk, leaves nothing behind; the viewport went from 0 to 89 samples while jobs ran.
+- On a 16-sample frame against a 1,024-sample reference, the own denoiser (Fast 0.00378 mean difference, from 0.01271 raw) and Open Image Denoise (High 0.00389), each from the same guides, give the same result on the processor and on software Vulkan within 1.1e-5; the GPU port matches the CPU filter bit for bit at Fast and within 8.4e-5 at its worst pixel otherwise.
+- Every step of the five CI jobs passes on a fresh clone.
+- Not yet: the GPU denoiser is not in the window's WebAssembly engine; Open Image Denoise has been fetched and run on Linux x86_64 only, and the formai-binaries release it prefers does not exist yet (the download falls back to Intel's); no physical graphics card.
+
 ## 0.7.0 · 2026-12-03
 
 Lighting, cameras and the picture: lights take shape, profiles and links, the environment takes pins, a dome and pictures, a physical sky joins the procedural one, seven studio presets apply in one step, cameras get every common lens, and the develop step grades, adds lens effects and shows the picture through AgX, ACES 1.3 or any OpenColorIO config.

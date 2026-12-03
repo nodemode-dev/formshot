@@ -1,6 +1,6 @@
 ---
 name: formshot-rendering
-description: Set up, dress, light and render 3D product scenes in formshot, the 3D product renderer, by asking in plain language through its MCP server. Use whenever the person wants a product shot, a model placed on a studio floor, a material put on a part, a light, sky or camera changed, exposure or tone mapping adjusted, render size or samples set, a step undone, or a picture rendered, and the formshot tools are available or the person mentions formshot. Covers reading the scene, the command names, partial updates, units and checking work. Also use when a formshot tool fails and the next step is unclear. Not for editing formshot's own source code (use formshot-harness for that).
+description: Set up, dress, light and render 3D product scenes in formshot, the 3D product renderer, by asking in plain language through its MCP server. Use whenever the person wants a product shot, a model placed on a studio floor, a material put on a part, a studio preset applied, a light, IES profile, sky or camera changed, exposure, colour grade or display transform (including OpenColorIO) adjusted, render size, samples, passes or denoising set, a step undone, or a picture rendered or queued to files, and the formshot tools are available or the person mentions formshot. Covers reading the scene, the command names, partial updates, units and checking work. Also use when a formshot tool fails and the next step is unclear. Not for editing formshot's own source code (use formshot-harness for that).
 ---
 
 # Rendering in formshot
@@ -14,7 +14,7 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 - Lengths are metres, Y is up, angles inside the engine are radians unless a field name says `_deg` or `_mm`.
 - Colours are scene-linear ACEScg triples. A display hex colour such as `#d9d9d9` is sRGB; give it only where a field asks for hex.
 - Ids are 64-bit document keys. Send them back exactly as the engine gave them (as decimal strings when they came as strings).
-- Partial updates: `material.set_params`, `camera.set`, `environment.set`, `ground.set`, `image.set_style`, `render.set_settings`, `scene.set_light` and `document.set_info` take `values`, a partial object merged onto the current block. Give only the fields to change. Changing a tagged choice (`kind`, `mode` or `type`) replaces that sub-object.
+- Partial updates: `material.set_params`, `camera.set`, `environment.set`, `environment.set_pin`, `ground.set`, `image.set_style`, `render.set_settings`, `scene.set_light` and `document.set_info` take `values`, a partial object merged onto the current block; `image.set` takes the style's fields at the top level. Give only the fields to change. Changing a tagged choice (`kind`, `mode` or `type`) replaces that sub-object. Setting a field of the environment, ground, image style, render settings or a camera back to its default works.
 
 ## Before anything
 
@@ -30,10 +30,11 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 
 ## Workflow 2: light and frame
 
-1. `environment.set` chooses the sky or a uniform colour, its rotation and brightness, and the background.
-2. `scene.add_light` adds an area rectangle, disc, point, spot or sun; `scene.set_light` changes it. Power units are lumen, candela, nit or lux.
-3. `camera.set` with `{index, values}` moves the saved camera (`position`, `target`, `up`, `focal_length_mm`, `f_number`, `focus_distance`, `depth_of_field`).
-4. `image.set_style` changes exposure (stops) and the tone map; it re-develops the picture and keeps the samples already gathered.
+1. The quickest studio is a preset: `studio.list` lists the built-in and the person's presets with a `path` each; `studio.apply {preset: <path>}` fits it to the product in one undo step (options: `nodes` for the product parts, `centre`, `stand`, `front` +z, -z, +x or -x, `keep_cameras`, `keep_lights`). Applying another preset replaces the previous studio's lights group. `studio.capture {name, path}` saves the current set-up as a preset file.
+2. `environment.set` chooses the sky (`{"source": {"kind": "sky", "sky": {"model": "hosek_wilkie", "sun_elevation": 0.5}}}` for the physical sky, which needs an exposure near -8 EV), an HDRI, a uniform colour or the studio sweep, its rotation and brightness, and the background. `environment.add_pin` paints a soft light into the environment (for reflections on glossy products); `environment.load_image {role: backplate|background, path}` adds a picture behind the product that lights nothing. In this build pins, the finite dome and these pictures are stored but not yet rendered; tell the person.
+3. `scene.add_light` adds an area rectangle, disc, point, spot or sun; `scene.set_light` changes it. Power units are lumen, candela, nit or lux. For area lights `spread` (degrees, 180 = plain soft box) narrows the beam and `edge_softness` (0 to 1) softens its edges. `light.load_ies {id, path}` gives a point or spot light a measured IES profile; `light.ies_info {path}` reads one first. `light.set_links {ids, list, op, nodes}` makes a light skip parts (`exclude`), light only some (`include`), or not be shadowed by some (`shadow_exclude`).
+4. `camera.set` with `{index, values}` moves the saved camera (`position`, `target`, `up`, `focal_length_mm`, `f_number`, `focus_distance`, `depth_of_field`; also `projection` shifted_perspective, fisheye, equirectangular or cylindrical, `shift_x`, `shift_y`, `aperture_shape` bladed with `aperture_blades`). `camera.get` reports the lens and what the picture covers, `camera.lens_kinds` which settings each projection reads, and `camera.pick_focus {x, y}` focuses on the part under a point of the image (fractions of the frame).
+5. `image.set` changes exposure (stops), white balance (`temperature`, `tint`), `highlights`, `shadows`, `whites`, `blacks`, `saturation`, `contrast`, `bloom`, `sharpen`, `chromatic_aberration`, `vignette` and the display transform (`tone_map` neutral, agx, aces, srgb, raw); it re-develops the picture and keeps the samples already gathered. For an OpenColorIO configuration, read it with `image.ocio_info {path}`, then set `tone_map` to `{"ocio": {"config": <path>, "display": "", "view": "", "looks": []}}` (empty display and view mean the config's defaults); ACES 2.0 views are not supported and show the default look instead.
 
 ## Workflow 3: render
 
@@ -42,6 +43,18 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 3. From a shell, `./formshot render model.glb out.png --samples 256` renders a file without the window; add `--device gpu` to use the graphics card.
 4. `render.devices` lists `cpu` and each `gpu:<n>` with whether it can render; `render.set_device {id}` chooses (`cpu`, `gpu` or `gpu:<n>`). When the graphics card cannot render the scene or fails, the processor renders instead and `render.status` carries a `note` saying why: report that note to the person rather than retrying.
 5. To frame the product, `view.frame` with `{nodes}` (or nothing, for everything) moves the active camera; `view.bounds` gives the scene's size and centre.
+
+## Workflow 4: final renders, passes and files
+
+1. Passes are document settings: `render.set_settings {values: {passes: ["light", "depth", "crypto_object"], ao_distance: 0.5}}` (pass names or the groups `all`, `light`, `data`, `id`, `cryptomatte`; `render.passes` lists them). The nine light passes add up to the picture.
+2. `render.queue_add {folder, format, ...}` queues a final render that writes files (the folder must be an absolute path; it is created). `format` is `exr` (one layered file with every pass), `psd` (layers), `png`, `jpeg` or `tiff` (one file per pass); `name` is a template such as `"{project}_{camera}_{pass}"`; `camera` may be `"all"`. Other options: `width`, `height`, `samples`, `denoise`, `transparent`, `device`, `depth` 8 or 16, `float`, `quality`, `compression`, `precision`, `overwrite`.
+3. Poll `render.queue_list` every half second while a job runs; a job's `files` lists what it wrote once `state` is `done`, and `error` says why it failed. `render.queue_cancel`, `render.queue_move`, `render.queue_pause` and `render.queue_clear` manage the queue. Editing the document does not change jobs already queued.
+4. From a shell: `./formshot render scene.fshot out.exr --passes all --denoise`.
+
+## Workflow 5: denoising
+
+1. `render.set_settings {values: {denoise: true, denoising: {denoiser: "own" or "oidn", quality_final: "fast", "balanced" or "high", strength: 1}}}` chooses the denoiser for final renders.
+2. Open Image Denoise is optional and downloaded once: check with `denoise.oidn_status {probe: true}`. If it is not installed, the person downloads it in the Final Render window or with `./formshot oidn fetch`; never download it yourself. Without it the engine uses its own denoiser and `denoise.status` and `render.status` say why.
 
 ## When something fails
 

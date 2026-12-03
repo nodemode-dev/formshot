@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.7.0" src="https://img.shields.io/badge/version-0.7.0-eef0f4?style=flat-square">
+  <img alt="version 0.8.0" src="https://img.shields.io/badge/version-0.8.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -65,7 +65,7 @@
 
 ## Features
 
-FormShot is at 0.7.0 and has not been released. This is what exists in the repository today:
+FormShot is at 0.8.0 and has not been released. This is what exists in the repository today:
 
 - **The window.** Home with recent projects, four starting templates and a Trash you can restore from; the workspace with the live viewport, a material library panel, an inspector (Scene, Camera, Environment, Image and more) and a status bar; menus, a command palette, Preferences with a shortcut editor, 29 themes and the interface in English and 23 more languages.
 - **The live viewport.** Rendered, Material preview, Solid and Wireframe modes (the last three drawn in the window with WebGL2); click and box selection with a selection outline; a move, rotate and scale gizmo in world or local space with snapping; navigation presets for mouse, trackpad and touch; Frame Selection, Frame All, the six views and composition guides; light and camera outlines. While you move the camera the path tracer drops to fast low-resolution passes and climbs back to full resolution when you stop. A chip says what is drawing, on which device, and why the window is not drawing itself when it is not; the island menu picks the device, the viewport quality and adaptive sampling.
@@ -82,7 +82,9 @@ FormShot is at 0.7.0 and has not been released. This is what exists in the repos
 - **Lighting.** Point, sphere, spot, rect, disc and sun lights with spread, edge softness, IES profiles and light and shadow linking; an environment with pins, a finite dome, a backplate and a background image; the procedural and physical skies; seven studio presets of FormShot's own and your saved ones, applied around the product at its size in one undo step. The Lighting and Environment pages edit them. See [`docs/LIGHTING.md`](docs/LIGHTING.md).
 - **Cameras.** Saved cameras; perspective, shifted perspective, orthographic, fisheye up to 360 degrees and equirectangular and cylindrical panoramas; depth of field with bladed apertures and an anamorphic squeeze; Pick focus with a click in the viewport. The Camera page edits them.
 - **The picture.** The develop step grades (exposure, white balance, highlights, shadows, whites, blacks, contrast, saturation), adds chromatic aberration, vignetting, bloom and sharpening, and shows the result through PBR Neutral, AgX, ACES 1.3, sRGB, raw or an OpenColorIO config's display, view and looks, read by FormShot's own OpenColorIO reader. Changing any of it keeps every sample. The Image page edits it. See [`docs/IMAGE.md`](docs/IMAGE.md).
-- **Pictures.** PNG and Radiance HDR read and written, OpenEXR read (scanline, uncompressed or RLE, ZIP, PIZ and PXR24) and written (uncompressed float), JPEG read.
+- **Pictures.** PNG and Radiance HDR read and written, OpenEXR read (scanline, uncompressed or RLE, ZIP, PIZ and PXR24), JPEG read; final pictures written by FormShot's own writers as PNG (8 and 16 bit), JPEG, TIFF (8, 16 and 32-bit float), multi-layer OpenEXR (half or float; ZIP, ZIPS or PIZ) and layered PSD (8 or 16 bit).
+- **Render passes and the queue.** 23 passes on both path tracers: nine light passes that add up to the beauty, depth, normal, position, albedo, roughness, uv, object and material ids, alpha, sample count, shadow, ambient occlusion, the catcher's shadow and reflection, and Cryptomatte object and material mattes. The Final Render window puts the output size first, then samples, camera, passes, format, file name template, folder and denoiser; the render queue renders jobs one after another in the background while the viewport keeps working, and writes each through a part file so a cancelled job leaves nothing half-written. See [`docs/OUTPUT.md`](docs/OUTPUT.md).
+- **Denoising.** FormShot's own edge-aware denoiser (Fast, Balanced and High, guided by the film's albedo, normal, depth and variance) on the processor and, for the viewport, on the graphics card; Intel Open Image Denoise downloaded on request, checked against its pinned SHA-256 and loaded at run time, with the own denoiser standing in and saying why when it is missing. See [`docs/DENOISE.md`](docs/DENOISE.md).
 - **The command line.** `./formshot render model.glb out.png --samples 256` renders a picture without the window. `./formshot cli` runs the engine's own program, `formshot-engine`, with `render`, `info`, `convert` (with import options), `probe`, `reimport`, `devices`, `bench`, `catalogue`, `dispatch`, `version` and `help`. Run so far: the sample scene renders byte-identical on 1 and 2 threads, a GLB and `.fshot` round trip renders the same picture from both files, and `bench` renders it on the processor, software Vulkan and software OpenGL within 0.00001 mean difference of each other.
 - **The agent dock.** A shell, Chat and tabs for Claude Code, Codex, Cursor and Antigravity, each connected to FormShot's MCP server.
 
@@ -106,37 +108,38 @@ The output names the device that drew the picture, and adds a `note:` line when 
 - Metal and Direct3D 12 have not been run.
 - Hardware ray queries have run only on a software implementation (lavapipe), never on ray-tracing hardware.
 - The path tracer in the window (WebGPU) drew corrupted 8 by 4 pixel blocks on an Apple Mac in the desktop app, a fault that was not reproduced here (the software WebGPU compiler runs out of memory on the kernel). Its self-check is meant to catch this and hand the viewport to streamed frames; it has not yet met a real faulty graphics card.
-- The develop step with every effect on takes about 130 ms per 1080p frame on two cores; ACES 2.0 views of OpenColorIO configs show PBR Neutral.
+- The develop step with every effect on takes about 130 ms per 1080p frame on two cores; ACES 2.0 views of OpenColorIO configs show PBR Neutral, and the engine reports them as refused.
+- A queued 3840x2160 render with every pass needs about 5 GB of memory on the processor; Open Image Denoise has been fetched and run on Linux x86_64 only; the window's own WebGPU engine shows the viewport without the graphics-card denoiser.
 - Region render works on the GPU engine only: on the processor `render.region` answers that regions are not supported on that device yet and the whole picture renders.
 - Edits made with the command line run in their own engine process and do not show in an open window; edits by agents through the service and MCP do.
 - Material preview shows texture slots, graphs and labels from small maps baked on a 1 m square, so projected and procedural materials are approximated there; the Rendered mode is exact.
 - Textured materials in the window's own WebGPU path tracer have run only against a stand-in viewport; dispersion stays within the three colour channels, and shadows through glass are opaque.
 - STEP and IGES through the CAD worker have run on Linux x86_64 only; the worker reports no progress inside one body.
 - FBX is read by the desktop engine, not by the engine in the browser.
-- The Tauri desktop build has not been run on any platform.
+- The Tauri desktop build has been built and run only by the owner, on macOS, at 0.6.0.
 
 ## Everything in the box
 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <h4>Today (0.7.0)</h4>
-      Home and projects · Scene tree · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Lights with spread, softness, IES and linking · Environment pins, dome, backplate and background image · Physical sky · Studio presets · Every common lens, bladed apertures and Pick focus · Grade, lens effects and display transforms · OpenColorIO configs · WebGPU self-check · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Command line render · MCP · Agent dock
+      <h4>Today (0.8.0)</h4>
+      Home and projects · Scene tree · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Lights with spread, softness, IES and linking · Environment pins, dome, backplate and background image · Physical sky · Studio presets · Every common lens, bladed apertures and Pick focus · Grade, lens effects and display transforms · OpenColorIO configs · WebGPU self-check · 23 render passes with Cryptomatte · The Final Render window and the render queue · PNG, JPEG, TIFF, OpenEXR and PSD output · Own denoiser on CPU and GPU · Open Image Denoise on request · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Command line render · MCP · Agent dock
     </td>
     <td width="33%" valign="top">
       <h4>Planned</h4>
-      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Render passes, the render queue, TIFF, JPEG and PSD output and denoising (0.8.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
+      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Shots, animation and advanced light transport (0.9.0 to 0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
     </td>
     <td width="33%" valign="top">
       <h4>Formats</h4>
-      Native: <code>.fshot</code> · Models in: glTF/GLB, OBJ, STL, PLY, 3MF, FBX, STEP, IGES · Pictures: PNG, HDR and EXR in and out, JPEG in; PNG, JPEG, HDR and EXR textures kept in projects · Planned: TIFF, JPEG, PSD, video, GLB, USD out
+      Native: <code>.fshot</code> · Models in: glTF/GLB, OBJ, STL, PLY, 3MF, FBX, STEP, IGES · Pictures: PNG, HDR and EXR in; PNG, JPEG, TIFF, HDR, multi-layer EXR and layered PSD out; PNG, JPEG, HDR and EXR textures kept in projects · Planned: video, GLB, USD out
     </td>
   </tr>
 </table>
 
 ## Built for agents
 
-The engine's 142 commands (53 document commands, 38 engine commands, 36 import, CAD, hand-off, material, library, lighting, camera and image commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
+The engine's 156 commands (53 document commands, 38 engine commands, 50 import, CAD, hand-off, material, library, lighting, camera, image, output and denoise commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
 ./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity

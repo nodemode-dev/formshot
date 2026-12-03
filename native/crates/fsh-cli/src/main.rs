@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "formshot-engine 0.7.0, the FormShot engine
+const USAGE: &str = "formshot-engine 0.8.0, the FormShot engine
 
 Usage:
   formshot-engine render <input> <output.png|.hdr|.exr|.jpg|.tif|.psd> [options]

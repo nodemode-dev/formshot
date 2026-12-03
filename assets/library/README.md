@@ -6,6 +6,23 @@ Material presets for the Library window. Every preset here is our own work, writ
 
 - `materials/<category>/<slug>.json`: one preset per file. Categories, in the window's order: Metal, Plastic, Glass, Paint, Rubber, Fabric, Wood, Stone, Ceramic, Liquid, Gem, Emissive. The folder is the category in lower case.
 - `materials/index.json`: every preset with its id, name, category, type, tags, file and the SHA-256 of the file.
+- `studios/<id>.json`: the built-in studio presets (lights, environment, ground, cameras, views, image style and render settings around a product), described below.
+
+## Studio presets
+
+Each file in `studios/` is one studio preset in the `formshot.studio` version 1 format (fsh-scene `lighting::studio::StudioPreset`, whose code documents every field and the apply rules). The file is named by the preset's `id`, which never changes once released. `studio.list` lists these files (found through the same locator as the materials), then the user's own presets in `<user data>/formshot/library/studios/`; a file that does not validate is listed with its error. `studio.apply` takes a listed `path`.
+
+| id | Name | Lights | Look |
+| --- | --- | --- | --- |
+| `bright-catalogue` | Bright catalogue | 3 area | Near-white seamless, soft open shadows, square frame |
+| `dark-hero` | Dark hero | 3 area, 1 disc | Black set, low key, rim strips behind, glossy floor, wide frame |
+| `flat-lay` | Flat lay | 2 area | Straight-down camera, window softbox past the top edge |
+| `single-spot` | Single spot | 1 spot | One warm focused spot on black, long shadow, portrait frame |
+| `strip-reflections` | Strip reflections | 3 area | Side strips and an overhead scrim for chrome, glass and gloss |
+| `turntable-even` | Turntable even | 1 disc, 3 area | Symmetric light that stays even as the product turns |
+| `warm-afternoon` | Warm afternoon | 1 sun, 1 area | Low warm sun, long crisp shadow, sand backdrop |
+
+Every studio preset is our own work, designed from common product-photography practice (key, fill, rim, strip and bounce placement) and tuned by rendering it on the CPU tracer; no preset, name or description comes from another renderer. Studio space puts the product's centre at the origin, Y up and the front toward +Z, sized for a product of `framing.reference_radius` (0.5 m in every built-in); lights, cameras and lumen powers scale with the real product. Presets use only light shapes, environments and ground settings every engine renders: no IES profiles, links, pins or dome.
 
 ## Preset format (version 1)
 

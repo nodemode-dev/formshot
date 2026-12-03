@@ -48,7 +48,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "anim.sample",
-        description: "Values of one target over a list of times (every frame when times is absent), as the renderer would see them; rotations also as Euler degrees. For drawing curves in a timeline.",
+        description: "Values of one target over a list of times (every frame when times is absent), as the renderer would see them, with the times of its keys; rotations also as Euler degrees. For drawing curves in a timeline.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: true,
@@ -106,6 +106,11 @@ fn euler_deg(v: &KeyValue) -> Value {
     let r10 = 2.0 * (x * y + w * z);
     let r00 = 1.0 - 2.0 * (y * y + z * z);
     let ry = (-r20).clamp(-1.0, 1.0).asin();
+    if r20.abs() > 0.999_999 {
+        let r01 = 2.0 * (x * y - w * z);
+        let r11 = 1.0 - 2.0 * (x * x + z * z);
+        return json!([0.0, num(ry.to_degrees()), num((-r01).atan2(r11).to_degrees())]);
+    }
     json!([num(r21.atan2(r22).to_degrees()), num(ry.to_degrees()), num(r10.atan2(r00).to_degrees())])
 }
 
@@ -178,6 +183,7 @@ fn sample(st: &State, args: &Value) -> Result<Value> {
         "label": target.label(),
         "kind": kind,
         "keyed": a.track_for(&target).is_some(),
+        "key_times": a.track_for(&target).map(|t| t.keys.iter().map(|k| num(k.time)).collect::<Vec<_>>()).unwrap_or_default(),
         "times": times.iter().map(|t| num(*t)).collect::<Vec<_>>(),
         "values": values,
     });

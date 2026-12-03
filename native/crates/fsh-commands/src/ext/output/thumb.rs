@@ -221,6 +221,35 @@ fn tiff(b: &[u8]) -> Result<Rgba, String> {
     Ok(Rgba { width, height, px: v.as_chunks::<4>().0.to_vec() })
 }
 
+/// Whether a single-part OpenEXR's channel list holds a bare `A` (fsh-io would otherwise take a pass layer's `.A`).
+fn exr_has_alpha(b: &[u8]) -> bool {
+    let cstr = |at: usize| b.get(at..).and_then(|s| s.iter().position(|c| *c == 0)).map(|n| (&b[at..at + n], at + n + 1));
+    let mut at = 8;
+    while let Some((name, next)) = cstr(at) {
+        if name.is_empty() {
+            return false;
+        }
+        let Some((kind, next)) = cstr(next) else { return false };
+        let Some(size) = b.get(next..next + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize) else { return false };
+        let value = next + 4;
+        if name == b"channels" && kind == b"chlist" {
+            let mut c = value;
+            while let Some((ch, after)) = cstr(c) {
+                if ch.is_empty() || after > value + size {
+                    return false;
+                }
+                if ch == b"A" {
+                    return true;
+                }
+                c = after + 16;
+            }
+            return false;
+        }
+        at = value + size;
+    }
+    false
+}
+
 fn decode(name: &str, bytes: &[u8]) -> Result<(Rgba, &'static str), String> {
     if bytes.starts_with(b"8BPS") {
         return Ok((psd(bytes)?, "psd"));
@@ -238,7 +267,12 @@ fn decode(name: &str, bytes: &[u8]) -> Result<(Rgba, &'static str), String> {
     let img = match d.pixels {
         ImagePixels::Rgba8(v) => Rgba { width: d.width, height: d.height, px: v.as_chunks::<4>().0.iter().map(|p| p.map(|c| c as f32 / 255.0)).collect() },
         ImagePixels::Rgba16(v) => Rgba { width: d.width, height: d.height, px: v.as_chunks::<4>().0.iter().map(|p| p.map(|c| c as f32 / 65535.0)).collect() },
-        ImagePixels::RgbaF32(v) => from_linear(d.width, d.height, &v),
+        ImagePixels::RgbaF32(mut v) => {
+            if matches!(d.format, fsh_io::ImageFormat::Exr) && !exr_has_alpha(bytes) {
+                v.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 1.0);
+            }
+            from_linear(d.width, d.height, &v)
+        }
     };
     Ok((img, format))
 }

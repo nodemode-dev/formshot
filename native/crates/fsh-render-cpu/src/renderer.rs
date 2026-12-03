@@ -26,7 +26,7 @@ use crate::lights::{Lamp, LightSet};
 use fsh_scene::lighting::IesTable;
 use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV_TABLE_SIZE};
 use crate::sky::{studio_radiance, SkyModel};
-use crate::spectral::SpectralScene;
+use crate::spectral::{LampSpectrum, SpectralScene};
 
 /// Environment path that selects the built-in studio sweep.
 pub const STUDIO_PATH: &str = "builtin:studio";
@@ -258,6 +258,11 @@ fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &Env
     let mut lamps: Vec<Lamp> = snap.lights.iter().filter_map(Lamp::from_render).collect();
     if let Some(s) = sun {
         lamps.push(s);
+    }
+    if snap.render.transport.spectral.enabled {
+        for l in lamps.iter_mut() {
+            l.spectrum = LampSpectrum::of(l.emission);
+        }
     }
     let (centre, radius) = if snap.bounds.is_empty() || !snap.bounds.min.is_finite() || !snap.bounds.max.is_finite() {
         (Vec3::ZERO, 1.0)

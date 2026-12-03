@@ -88,7 +88,7 @@ impl Lamp {
             shadows: l.shadows,
             two_sided: l.two_sided,
             extras: LampExtras::of(l),
-            spectrum: LampSpectrum::of(emission),
+            spectrum: LampSpectrum::Unset,
         })
     }
 
@@ -112,7 +112,7 @@ impl Lamp {
             shadows: l.shadows,
             two_sided: false,
             extras: LampExtras::default(),
-            spectrum: LampSpectrum::of(emission),
+            spectrum: LampSpectrum::Unset,
         }
     }
 
@@ -130,7 +130,7 @@ impl Lamp {
             shadows: true,
             two_sided: false,
             extras: LampExtras::default(),
-            spectrum: LampSpectrum::of(irradiance),
+            spectrum: LampSpectrum::Unset,
         }
     }
 

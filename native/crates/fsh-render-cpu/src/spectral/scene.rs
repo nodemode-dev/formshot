@@ -49,9 +49,10 @@ impl InputSpectra {
 }
 
 /// What a lamp emits in spectral mode, at luminance 1: the exact blackbody of a Kelvin light, else the uplift of its
-/// colour as an emitter.
+/// colour as an emitter; `Unset` (RGB mode, nothing solved) uplifts each radiance from the table.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum LampSpectrum {
+    Unset,
     Blackbody(Blackbody),
     Emitter(Emitter),
 }
@@ -123,7 +124,7 @@ impl Ctx<'_> {
         match self.lights.lamps.get(i).map(|l| l.spectrum) {
             Some(LampSpectrum::Blackbody(b)) => w.blackbody(&b, le.luminance()),
             Some(LampSpectrum::Emitter(e)) => w.emitter(&e) * le.luminance(),
-            None => w.emitter(&Emitter::lookup(le)),
+            Some(LampSpectrum::Unset) | None => w.emitter(&Emitter::lookup(le)),
         }
     }
 

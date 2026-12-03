@@ -188,13 +188,6 @@ impl Refusals {
                 message: format!("material \"{}\" rounds edges, which only the CPU engine renders so far", m.name),
             });
         }
-        if s.render.transport.spectral.enabled {
-            list.push(Refusal {
-                kind: RefusalKind::Feature,
-                code: "spectral",
-                message: "spectral rendering is on, and only the CPU engine renders it".into(),
-            });
-        }
         cutaway_refusal(s, &mut list);
         if !s.fibres.is_empty() {
             list.push(Refusal {

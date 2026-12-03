@@ -30,6 +30,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("kernel.wgsl", include_str!("shaders/kernel.wgsl")),
     ("adaptive.wgsl", include_str!("shaders/adaptive.wgsl")),
     ("motion.wgsl", include_str!("shaders/motion.wgsl")),
+    ("spectral.wgsl", include_str!("shaders/spectral.wgsl")),
 ];
 
 /// Entry modules: each assembles into one compute shader with entry point `main`.

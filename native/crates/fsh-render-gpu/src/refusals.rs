@@ -211,6 +211,13 @@ impl Refusals {
             });
         }
         cutaway_refusal(s, &mut list);
+        if !s.fibres.is_empty() {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "fibres",
+                message: "the scene has parts with grown fibres, which only the CPU engine renders".into(),
+            });
+        }
         let limit = |code: &'static str, message: String| Refusal { kind: RefusalKind::Limit, code, message };
         let (w, h) = (s.render.width, s.render.height);
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {

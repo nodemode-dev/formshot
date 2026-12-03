@@ -1,0 +1,5 @@
+.fsh-movie-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2) var(--space-4); }
+.fsh-movie-pair .fsh-render-row { grid-template-columns: 14ch minmax(0, 1fr); }
+.fsh-render-motion .fsh-render-line { min-height: calc(var(--fs-12) * var(--lh) * 2); white-space: normal; text-overflow: clip; }
+.fsh-render-motion .fsh-render-line[data-error="true"] { color: var(--danger-text); }
+.fsh-render-motion[data-off="true"] .fsh-movie-pair .fsh-render-label { color: var(--text-faint); }

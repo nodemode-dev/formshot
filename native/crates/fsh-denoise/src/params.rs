@@ -11,6 +11,8 @@ pub(crate) const ALBEDO_FLOOR: f32 = 0.03;
 pub(crate) const EPS_LUM: f32 = 1.0e-4;
 /// Relative depth tolerance added to the depth plane test.
 pub(crate) const EPS_DEPTH: f32 = 1.0e-3;
+/// Short side from which High runs five levels instead of four.
+pub(crate) const HIGH_FIFTH_LEVEL_SIDE: u32 = 720;
 /// Normal length above which a pixel counts as a surface.
 pub(crate) const SURFACE_NORMAL: f32 = 0.5;
 
@@ -71,11 +73,24 @@ pub(crate) struct Params {
 }
 
 impl Params {
-    pub(crate) fn of(q: Quality) -> Self {
+    /// The parameters of a quality for a `width` x `height` picture: High adds a fifth level when the short side is at
+    /// least `HIGH_FIFTH_LEVEL_SIDE` pixels, so its footprint grows with the picture.
+    pub(crate) fn of(q: Quality, width: u32, height: u32) -> Self {
+        let wide_picture = width.min(height) >= HIGH_FIFTH_LEVEL_SIDE;
         match q {
-            Quality::Fast => Params { wide: false, levels: 4, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 1, firefly: 0.0, refine_lo: 0.0, refine_hi: 0.0 },
+            Quality::Fast => Params { wide: false, levels: 3, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 1, firefly: 0.0, refine_lo: 0.0, refine_hi: 0.0 },
             Quality::Balanced => Params { wide: true, levels: 4, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 2, firefly: 2.0, refine_lo: 2.0, refine_hi: 4.0 },
-            Quality::High => Params { wide: true, levels: 5, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 3, firefly: 2.0, refine_lo: 2.0, refine_hi: 4.0 },
+            Quality::High => Params {
+                wide: true,
+                levels: if wide_picture { 5 } else { 4 },
+                sigma_l: 4.0,
+                sigma_a: 0.5,
+                sigma_z: 2.0,
+                var_radius: 3,
+                firefly: 2.0,
+                refine_lo: 2.0,
+                refine_hi: 4.0,
+            },
         }
     }
 

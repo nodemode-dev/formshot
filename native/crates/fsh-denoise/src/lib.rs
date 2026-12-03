@@ -73,7 +73,7 @@ pub fn denoise_with(input: &DenoiseInput, film: &FilmStats, options: &DenoiseOpt
     if n == 0 || s <= 0.0 {
         return raw;
     }
-    let params = Params::of(options.quality);
+    let params = Params::of(options.quality, input.width, input.height);
     let shaped = DenoiseInput { colour: &raw, ..*input };
     let p = prepare::planes(&shaped, film, input.guides_noisy, parallel);
     let mut light = prepare::demodulate(&raw, &p);

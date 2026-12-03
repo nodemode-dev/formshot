@@ -105,13 +105,17 @@ impl Wavelengths {
     }
 }
 
-/// An emitted spectrum from a working-space colour: the reflectance sigmoid of the colour over its largest channel,
-/// times the working white's illuminant, times that largest channel; a white emitter is the illuminant itself.
+/// Largest channel of the reflectance an emitter colour is uplifted as: half way up, where the uplift reaches
+/// more saturated colours than at 1 and the table stays clear of its flat-white corner.
+pub const EMITTER_PEAK: f32 = 0.5;
+
+/// An emitted spectrum from a working-space colour: the reflectance sigmoid of the colour scaled to a largest
+/// channel of `EMITTER_PEAK`, times the working white's illuminant, times `scale`; a white emitter is the illuminant.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Emitter {
     /// Shape.
     pub sigmoid: Sigmoid,
-    /// The colour's largest channel.
+    /// The colour's largest channel over `EMITTER_PEAK`.
     pub scale: f32,
 }
 
@@ -124,7 +128,7 @@ impl Emitter {
             return None;
         }
         let c = c.non_negative();
-        let m = c.r.max(c.g).max(c.b);
+        let m = c.r.max(c.g).max(c.b) / EMITTER_PEAK;
         (m > 0.0).then(|| (m, [c.r / m, c.g / m, c.b / m]))
     }
 

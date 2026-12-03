@@ -134,7 +134,7 @@ struct Frame {
     region_x1: u32,
     region_y1: u32,
     textures: u32,
-    pad0: u32,
+    lighting: u32,
     pad1: u32,
     pad2: u32,
 }

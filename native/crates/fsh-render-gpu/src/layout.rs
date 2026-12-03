@@ -165,8 +165,9 @@ pub const BSDF_NX: u32 = 16;
 /// BSDF table: sheen roughness rows.
 pub const BSDF_NS: u32 = 16;
 
-/// Camera, integrator, environment, counts, the render region and the texture directory offset (`textures`, a float
-/// offset into `tables`, `NONE` without textures); uniform at group 0 binding 0 (336 bytes).
+/// Camera, integrator, environment, counts, the render region, the texture directory offset (`textures`, a float
+/// offset into `tables`, `NONE` without textures) and the lighting block offset (`lighting`, `NONE` when the lighting
+/// is neutral); uniform at group 0 binding 0 (336 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Frame {
@@ -241,7 +242,7 @@ pub struct Frame {
     pub region_x1: u32,
     pub region_y1: u32,
     pub textures: u32,
-    pub pad0: u32,
+    pub lighting: u32,
     pub pad1: u32,
     pub pad2: u32,
 }

@@ -259,6 +259,15 @@ pub fn summary(ed: &Editor, info: &DocInfo) -> Value {
         "render": {
             "width": rs.width, "height": rs.height, "samples": rs.samples, "max_bounces": rs.max_bounces, "seed": rs.seed, "denoise": rs.denoise,
             "passes": rs.passes.iter().map(|k| k.name()).collect::<Vec<_>>(), "ao_distance": num(rs.ao_distance),
+            "motion_blur": {
+                "enabled": rs.motion_blur.enabled,
+                "shutter": num(rs.motion_blur.shutter),
+                "position": serde_json::to_value(rs.motion_blur.position).unwrap_or(Value::Null),
+            },
+            "transport": {
+                "spectral": {"enabled": rs.transport.spectral.enabled},
+                "caustics": serde_json::to_value(rs.transport.caustics).unwrap_or(Value::Null),
+            },
         },
         "materials": materials,
         "bounds": bounds,

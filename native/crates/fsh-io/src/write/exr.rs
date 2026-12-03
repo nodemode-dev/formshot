@@ -201,7 +201,7 @@ fn block(part: &Part, width: usize, y0: usize, y1: usize, comp: ExrCompression) 
     let packed = match comp {
         ExrCompression::None => return Ok(raw),
         ExrCompression::Zips | ExrCompression::Zip => zip_block(&raw),
-        ExrCompression::Piz => return Err(IoError::Unsupported("PIZ compression is not written yet".into())),
+        ExrCompression::Piz => super::piz::encode(&raw, width, y1 - y0, &part.channels.iter().map(|c| c.half).collect::<Vec<_>>())?,
     };
     Ok(if packed.len() < raw.len() { packed } else { raw })
 }

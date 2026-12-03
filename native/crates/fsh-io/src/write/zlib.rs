@@ -84,7 +84,7 @@ fn code_lengths(freq: &[u32], limit: u32) -> Vec<u8> {
     }
 }
 
-fn huffman(freq: &[u32], shift: u32) -> Vec<u8> {
+pub(super) fn huffman(freq: &[u32], shift: u32) -> Vec<u8> {
     let n = freq.len();
     let mut lens = vec![0u8; n];
     let mut leaves: Vec<(u64, usize)> =

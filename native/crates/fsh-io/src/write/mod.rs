@@ -4,6 +4,7 @@
 
 mod exr;
 mod jpeg;
+mod piz;
 mod png;
 mod psd;
 mod tiff;

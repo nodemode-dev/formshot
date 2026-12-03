@@ -2,6 +2,47 @@
 
 Versions follow `v*.*.*` with dots. Dates are UTC. FormShot has not been released; these versions exist in the repository only.
 
+## 0.7.0 · 2026-12-03
+
+Lighting, cameras and the picture: lights take shape, profiles and links, the environment takes pins, a dome and pictures, a physical sky joins the procedural one, seven studio presets apply in one step, cameras get every common lens, and the develop step grades, adds lens effects and shows the picture through AgX, ACES 1.3 or any OpenColorIO config.
+
+### Added
+
+- Lights gain spread (how widely a rect or disc throws its light), edge softness, IES photometric profiles on point, sphere and spot lights (`light.load_ies`, `light.set_ies`, `light.ies_info`; LM-63 files from 1986 to 2019), and light and shadow linking (`light.set_links`) that decides which parts a light lights and which cast its shadows. Lights without these render exactly as before.
+- The environment gains pins (soft or hard-edged patches of light painted into the sky, also painted into its sampling table so they render cleanly), a finite dome with a flat floor, a backplate seen only by the camera and a separate background image (`environment.add_pin`, `set_pin`, `remove_pin`, `environment.set_image`, `environment.load_image`). IES files and pictures are kept inside the project.
+- A physical sky: `Sky.model` may be `hosek_wilkie`, evaluated spectrally from the published Hosek-Wilkie model (BSD-3) with a limb-darkened sun, ozone twilight and true units; the procedural sky stays the default.
+- Seven built-in studio presets of FormShot's own design in the library's `studios` folder (bright catalogue, dark hero, strip reflections, warm afternoon, flat lay, turntable even, single spot). `studio.list` lists them and your own, `studio.apply` places the lights, environment, floor, camera, view, image style and render settings around the product at its size in one undo step, and `studio.capture` saves the current setup as a preset.
+- Both path tracers render all of the above: the processor first, the graphics card matching it through one lighting block in its existing buffers, compiled out of the kernel when a scene does not use it.
+- Cameras: shifted perspective that keeps verticals straight, equidistant and equisolid fisheyes up to 360 degrees (circular or full frame), equirectangular and cylindrical panoramas, bladed apertures with 3 to 16 blades and rotation, an anamorphic squeeze, keep focus on camera moves, and `camera.pick_focus`, `camera.duplicate`, `camera.rename`, `camera.get` and `camera.lens_kinds`, on both tracers.
+- The develop step: exposure, white balance with a Bradford adaptation, highlights, shadows, whites, blacks, contrast and saturation, then chromatic aberration, vignetting, an energy-keeping bloom and sharpening, then the display transform: PBR Neutral, AgX, ACES 1.3 (from the reference transforms), sRGB, raw, or an OpenColorIO config's display, view and looks (`image.set`, `image.display_transforms`, `image.ocio_info`). Display changes keep every sample.
+- fsh-ocio, FormShot's own reader for OpenColorIO 1 and 2 configs: its transforms, LUT files (cube, 3dl, spi1d, spi3d, spimtx, cdl), the ACES 1.x output transforms, looks, viewing rules and context variables, compiled into one processor, in the desktop engine and the window's engine.
+- The Lighting page: lights with add, select, shape, power, colour, spread, softness, IES profiles and links picked from the scene. The Environment page: the sky model, pins, the dome, the backplate and background image, and studio presets with apply options and capture.
+- The Camera page: the document's cameras with add, duplicate, rename and delete, the lens by projection, depth of field with blades and squeeze, and Pick focus with a click in the viewport.
+- The Image page: the grade and effects in sections with resets, the display transform list and OpenColorIO configs chosen from disk, or uploaded as a folder or zip in a browser (`POST /api/ocio`).
+- The window's own WebGPU engine develops the picture on the graphics card the way the processor does, OpenColorIO included through a baked table.
+- A self-check for the window's WebGPU engine: the first time it starts on a machine it renders a small view with its graphics card and with its processor and compares them, and when they disagree it turns itself off for that machine and the viewport uses the engine's streamed frames, with the reason in the device menu. Choosing a render device in the menu now really moves the viewport to it.
+- The lighting, camera and image pages are translated into every interface language, Mexican Spanish and Canadian French included.
+
+### Fixed
+
+- `./build_app` stopped on macOS because the window pinned the 2.12 Tauri npm packages while the desktop shell builds with Tauri 2.13; both npm packages are 2.13.0 now.
+- Returning a setting to its default (exposure 0, saturation 1, a reset section) now sticks: settings commands rebuild their block from the defaults instead of merging over the current one.
+- A settled streamed viewport shows display changes at once.
+- On the graphics card, infinity tests that fast-math compilers may drop now test the bits.
+- A studio capture with both a backplate and a background image no longer fails, and IES files upload in a browser.
+
+### Checked
+
+- Every new field is left out of the file at its default: older projects and journals load and resave byte for byte, and seven templates render byte-identically to 0.6.0 on the processor.
+- The graphics card agrees with the processor on software Vulkan: lamp extras within 0.0002, pins, dome and pictures within 0.00003, the physical sky within 0.0003, lenses within 0.0002 (the 360-degree equisolid fisheye) and 0.00003 otherwise.
+- IES profiles integrate to their rated flux within 0.3 percent; painting pins into the sampling table cut the error of a small bright pin from 0.184 to 0.007 at equal samples; the backplate never changes a pixel that hits a part.
+- Each studio preset applied, rendered and undid in one step on two products (28 checks), and every picture was looked at.
+- The physical sky matches an independent port of the reference model to about six digits; its illuminance is within or slightly below measured values from 10 to 90 degrees and 4 to 5 times too bright at sunset.
+- The develop step's defaults are byte-identical to 0.6.0; display edits kept the job and its samples ten times out of ten; the window's WebGPU develop is within 1 level of the processor's on 99.98 percent or more of the values, OpenColorIO within 2 levels.
+- fsh-ocio read the ACES CG and Studio configs (OCIO 2.1 to 2.5) and SPI configs and matched the OpenColorIO library's results on the transforms checked.
+- The pages ran in headless Chrome against the engine with no layout shift under 4x CPU throttling at load.
+- Not yet: the develop step with every effect on takes about 130 ms at 1080p on two cores (the aim was 100 ms); ACES 2.0 views of OpenColorIO configs fall back to PBR Neutral; the WebGPU self-check has not met a real faulty graphics card, and the Apple GPU fault the owner saw was not reproduced here.
+
 ## 0.6.0 · 2026-12-02
 
 Materials get types, texture maps, a node graph and labels, both path tracers render them, and a library of 249 presets made from measured and published data sits in the left panel.

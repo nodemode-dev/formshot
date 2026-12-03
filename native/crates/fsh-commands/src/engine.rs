@@ -142,7 +142,7 @@ impl State {
 
     /// Hands images a command embedded to the crash journal once no history group is open (inside a group the
     /// journal cannot snapshot yet, so the hand-over waits for the group's end).
-    fn journal_embedded(&mut self, embedded: bool) {
+    pub(crate) fn journal_embedded(&mut self, embedded: bool) {
         self.textures_unjournaled |= embedded;
         if self.textures_unjournaled && self.editor.history().group_depth() == 0 {
             crate::ext::import::textures::journal_textures(self);

@@ -224,9 +224,7 @@ fn keep_member(st: &mut State, bytes: Vec<u8>, ext: &str) -> Result<(String, boo
 fn run(engine: &Engine, st: &mut State, cmd: Command, embedded: bool) -> Result<Value> {
     let out = st.editor.execute(cmd)?;
     st.note(&out);
-    if embedded {
-        crate::ext::import::textures::journal_textures(st);
-    }
+    st.journal_embedded(embedded);
     Ok(engine.changed(st, &out, false))
 }
 
@@ -290,16 +288,49 @@ fn load_image(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     Ok(reply)
 }
 
+/// Keeps the HDRI a preset's environment names inside the project, as `environment.set` does: a relative path starts
+/// at the preset file's folder (or the document's for a preset object). True when a member new to the project was kept.
+fn embed_preset_hdri(st: &mut State, preset: &mut Value, folder: Option<&Path>) -> bool {
+    let Some(source) = preset.pointer_mut("/environment/source") else { return false };
+    if source.get("kind").and_then(Value::as_str) != Some("hdri") {
+        return false;
+    }
+    let Some(path) = source.get("path").and_then(Value::as_str).map(str::to_string) else { return false };
+    if path.starts_with(fsh_format::EMBED_SCHEME) || path.starts_with("builtin:") {
+        return false;
+    }
+    let at = match folder {
+        Some(f) if Path::new(&path).is_relative() => f.join(&path).to_string_lossy().into_owned(),
+        _ => path,
+    };
+    let mut probe = json!({"values": {"source": {"kind": "hdri", "path": at}}});
+    let new = crate::textures::embed_command_path(st, "environment.set", &mut probe);
+    source["path"] = probe["values"]["source"]["path"].clone();
+    new
+}
+
 fn studio_apply(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     let mut args = args.clone();
+    let mut folder = base(st).map(Path::to_path_buf);
     if let Some(path) = args.get("preset").and_then(Value::as_str).map(str::to_string) {
         let bytes = file_bytes(st, &path, MAX_PRESET_BYTES)?;
         let v: Value = serde_json::from_slice(&bytes).map_err(|e| EngineError::args(format!("{path} is not a studio preset: {e}")))?;
+        folder = texture_location(&path, base(st)).parent().map(Path::to_path_buf);
         args["preset"] = v;
     }
+    let embedded = match args.get_mut("preset") {
+        Some(p) => {
+            let mut p = std::mem::take(p);
+            let new = embed_preset_hdri(st, &mut p, folder.as_deref());
+            args["preset"] = p;
+            new
+        }
+        None => false,
+    };
     let cmd = Command::from_name_args("studio.apply_preset", args)?;
     let out = st.editor.execute(cmd)?;
     st.note(&out);
+    st.journal_embedded(embedded);
     let plan = match &out.command {
         Some(Command::StudioApplyPreset(a)) => a.plan.as_ref().map(|p| serde_json::to_value(p).unwrap_or(Value::Null)),
         _ => None,

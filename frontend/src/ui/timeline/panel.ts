@@ -158,7 +158,10 @@ export class Timeline {
         case 'forward': this.player.step(1); break;
         case 'end': this.player.toEnd(); break;
         case 'loop': this.player.setLoop(!this.player.loop); break;
-        case 'animate': this.setOpen(true); break;
+        case 'animate':
+          this.setOpen(true);
+          requestAnimationFrame(() => this.keying.toggle());
+          break;
       }
     });
     this.root.addEventListener('keydown', (e) => {

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use fsh_commands::textures::{environment_image, EnvImage};
 use fsh_commands::{Engine, EngineOptions};
+use fsh_scene::lighting::IesTable;
 use fsh_scene::{Editor, EnvironmentSource, RenderSnapshot};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
@@ -28,6 +29,8 @@ pub struct Scene {
     pub(crate) revision: u64,
     pub(crate) textures: SceneTextures,
     pub(crate) environment: Option<(String, Arc<EnvImage>)>,
+    pub(crate) ies: Vec<Arc<IesTable>>,
+    pub(crate) ies_tag: Vec<(String, bool)>,
 }
 
 #[wasm_bindgen]
@@ -59,6 +62,8 @@ impl Scene {
             "textures": s.textures.len(),
             "textures_ready": self.textures.set.images.iter().filter(|i| i.is_some()).count(),
             "environment_image": self.environment.as_ref().map(|(p, i)| json!({"path": p, "width": i.width, "height": i.height})),
+            "ies": self.ies.len(),
+            "ies_ready": self.ies_tag.iter().filter(|(_, ready)| *ready).count(),
         })
         .to_string()
     }
@@ -73,9 +78,27 @@ pub struct Session {
     embedded: BTreeMap<String, Vec<u8>>,
     store: TextureStore,
     environment: Option<(String, Arc<EnvImage>)>,
+    ies: BTreeMap<String, Arc<IesTable>>,
 }
 
 impl Session {
+    /// Reads the IES profiles the loaded project embeds (`fshot:` paths) while their bytes are still held, and forgets
+    /// tables the document no longer names.
+    fn keep_ies(&mut self) {
+        let snap = self.snapshot();
+        let wanted: Vec<String> = snap.lighting.ies.iter().map(|p| p.path.clone()).collect();
+        self.ies.retain(|p, _| wanted.contains(p));
+        for path in wanted {
+            if self.ies.contains_key(&path) {
+                continue;
+            }
+            let table = path.strip_prefix(EMBED_SCHEME).and_then(|m| self.embedded.get(m)).and_then(|b| fsh_io::ies::read_table(b).ok());
+            if let Some(t) = table {
+                self.ies.insert(path, Arc::new(t));
+            }
+        }
+    }
+
     /// Decodes the environment image the loaded project embeds (`fshot:` HDRI path), keeping the decoded one while
     /// the path stays the same; images outside the project are not read in the window.
     fn keep_environment(&mut self) {
@@ -122,6 +145,7 @@ impl Session {
             embedded: BTreeMap::new(),
             store: TextureStore::default(),
             environment: None,
+            ies: BTreeMap::new(),
         }
     }
 
@@ -146,6 +170,8 @@ impl Session {
         self.engine.set_document(project.document, None);
         self.embedded = project.textures;
         self.keep_environment();
+        self.ies.clear();
+        self.keep_ies();
         self.keep_pending_members();
         self.revision += 1;
         Ok(json!({"ok": true, "title": title, "format_version": report.version.to_string(), "warnings": report.warnings, "migrations": report.migrations}).to_string())
@@ -204,7 +230,28 @@ impl Session {
     pub fn scene(&self) -> Scene {
         let snapshot = self.snapshot();
         let textures = self.store.scene_textures(&snapshot);
-        Scene { snapshot, revision: self.revision, textures, environment: self.environment.clone() }
+        let found: Vec<Option<Arc<IesTable>>> = snapshot.lighting.ies.iter().map(|p| self.ies.get(&p.path).cloned()).collect();
+        let ies_tag = snapshot.lighting.ies.iter().zip(&found).map(|(p, t)| (p.path.clone(), t.is_some())).collect();
+        let ies = found.into_iter().map(|t| t.unwrap_or_else(|| Arc::new(IesTable::uniform()))).collect();
+        Scene { snapshot, revision: self.revision, textures, environment: self.environment.clone(), ies, ies_tag }
+    }
+
+    /// Gives the session the bytes of the IES profile a lamp names at `path` (a file the window read); the next
+    /// `scene()` hands its table to the viewport. Lamps whose profile was not given shine evenly, as the native engine
+    /// does for a profile it cannot read.
+    pub fn put_ies(&mut self, path: &str, bytes: &[u8]) -> Result<(), JsError> {
+        let table = fsh_io::ies::read_table(bytes).map_err(|e| err(format!("IES profile {path}: {e}")))?;
+        self.ies.insert(path.to_string(), Arc::new(table));
+        Ok(())
+    }
+
+    /// The IES profile paths the document's lamps name that the session holds no table for: the window reads them
+    /// and calls `put_ies`.
+    pub fn ies_wanted(&self) -> Vec<String> {
+        let snap = self.snapshot();
+        let mut out: Vec<String> = snap.lighting.ies.iter().map(|p| p.path.clone()).filter(|p| !self.ies.contains_key(p)).collect();
+        out.dedup();
+        out
     }
 
     /// The textures the current document samples, each `{index, key, path, colour_space, mipmaps, embedded, held,

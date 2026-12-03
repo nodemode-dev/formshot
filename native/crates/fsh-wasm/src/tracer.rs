@@ -35,6 +35,10 @@ impl Tracer {
         let _ = self.r.set_environment_image(image);
     }
 
+    pub fn set_ies(&mut self, tables: Vec<Arc<fsh_scene::lighting::IesTable>>) {
+        let _ = self.r.set_ies(tables);
+    }
+
     pub fn textures(&self) -> Option<&TextureSet> {
         self.textures.as_ref()
     }

@@ -56,6 +56,7 @@ pub struct GpuViewport {
     texture_tag: Vec<(Ident, u64)>,
     textures_wired: bool,
     environment: Option<String>,
+    ies_tag: Vec<(String, bool)>,
 }
 
 type MapResult = std::result::Result<(), String>;
@@ -157,6 +158,10 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
     if let Some((_, img)) = &scene.environment {
         tracer.set_environment_image(Some((**img).clone()));
     }
+    if !scene.ies.is_empty() {
+        tracer.set_ies(scene.ies.clone());
+    }
+    let ies_tag = scene.ies_tag.clone();
     let present = Present::new(&ctx, tracer.accum(), format, premultiply);
     let target = scene.snapshot.render.samples.max(1);
     Ok(GpuViewport {
@@ -185,6 +190,7 @@ pub async fn create_viewport(canvas: HtmlCanvasElement, scene: Scene, max_side: 
         texture_tag,
         textures_wired,
         environment,
+        ies_tag,
     })
 }
 
@@ -309,10 +315,15 @@ impl GpuViewport {
             self.environment = environment;
         }
         let c = self.tracer.set_scene(&scene.snapshot).map_err(|e| self.fail(e.to_string()))?;
+        let ies = scene.ies_tag != self.ies_tag;
+        if ies {
+            self.tracer.set_ies(scene.ies);
+            self.ies_tag = scene.ies_tag;
+        }
         self.target = scene.snapshot.render.samples.max(1);
         self.revision = scene.revision;
         self.needs_present = true;
-        Ok(json!({"frame": c.frame, "geometry": c.geometry, "instances": c.instances, "materials": c.materials, "lights": c.lights, "environment": c.environment, "textures": textures, "bytes": c.bytes}).to_string())
+        Ok(json!({"frame": c.frame, "geometry": c.geometry, "instances": c.instances, "materials": c.materials, "lights": c.lights || ies, "environment": c.environment, "textures": textures, "ies": ies, "bytes": c.bytes}).to_string())
     }
 
     /// Takes only the camera of a render view (one uniform write; accumulation restarts).
@@ -469,6 +480,8 @@ impl GpuViewport {
             "textures": self.tracer.textures().map_or(0, |s| s.images.len()),
             "textures_ready": self.tracer.textures().map_or(0, |s| s.images.iter().filter(|i| i.is_some()).count()),
             "textures_wired": self.textures_wired,
+            "ies": self.ies_tag.len(),
+            "ies_ready": self.ies_tag.iter().filter(|(_, ready)| *ready).count(),
             "format": format!("{:?}", self.config.format),
             "alpha_mode": format!("{:?}", self.config.alpha_mode),
             "stopped": self.stopped,

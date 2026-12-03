@@ -94,6 +94,23 @@ fn dispersion_ior(ior_d: f32, dispersion: f32, c: u32) -> f32 {
     return ior_d + (ior_d - 1.0) * dispersion * k[c];
 }
 
+const MAX_LINK_LAYERS: u32 = 64u;
+
+fn trace_occluded_linked(ray: TraceRay, mask_offset: u32) -> bool {
+    var r = ray;
+    for (var n = 0u; n < MAX_LINK_LAYERS; n += 1u) {
+        let h = trace_closest_counted(r, M_SHADOW);
+        if h.instance == NONE {
+            return false;
+        }
+        if lt_mask_contains(mask_offset, h.instance) {
+            return true;
+        }
+        r.tmin = h.t;
+    }
+    return true;
+}
+
 fn lamp_visible(flags: u32, vertex: u32, camera_chain: bool) -> bool {
     if vertex == 0u {
         return (flags & LF_CAMERA) != 0u;
@@ -142,6 +159,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var mirror_w = vec3<f32>(0.0);
     var cone = camera_cone();
     var hero = false;
+    var origin_inst = NONE;
 
     loop {
         let h = trace_closest_counted(ray, mask);
@@ -186,6 +204,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             let lamps = lamp_count();
             for (var i = 0u; i < lamps; i += 1u) {
                 if !lamp_visible(lights[i].flags, vertex, camera_chain) {
+                    continue;
+                }
+                if lt_present() && origin_inst != NONE && !lt_lights(lt_lamp(i), origin_inst) {
                     continue;
                 }
                 let lh = lamp_intersect(i, ray, t_near);
@@ -316,6 +337,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         } else if !bsdf_built_delta_only(bsdf) {
             choice = light_pick(sampler_1d(sp, bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
             lu = sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT));
+            if lt_present() && choice.kind == CHOICE_LAMP && !lt_lights(lt_lamp(choice.index), h.instance) {
+                choice.kind = CHOICE_NONE;
+            }
         }
         var ls = no_light();
         if choice.kind != CHOICE_NONE {
@@ -324,6 +348,14 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
 
         var shadow_rays: array<TraceRay, 2>;
         var shadow_value: array<vec3<f32>, 2>;
+        var shadow_link = array<u32, 2>(NONE, NONE);
+        var lamp_link = NONE;
+        if lt_present() && choice.kind == CHOICE_LAMP {
+            let e = lt_lamp(choice.index);
+            if (e.flags & LT_CAST) != 0u {
+                lamp_link = e.shadow;
+            }
+        }
         var shadows = 0u;
         var total = 0.0;
         var lit = 0.0;
@@ -347,6 +379,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     if ls.shadows {
                         shadow_rays[shadows] = shadow_ray(p, UP, ls.wi, ls.aim, ls.has_aim);
                         shadow_value[shadows] = vec3<f32>(c);
+                        shadow_link[shadows] = lamp_link;
                         shadows += 1u;
                     } else {
                         lit += c;
@@ -372,6 +405,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     if ls.shadows {
                         shadow_rays[0] = shadow_ray(p, ng, ls.wi, ls.aim, ls.has_aim);
                         shadow_value[0] = c;
+                        shadow_link[0] = lamp_link;
                         shadows = 1u;
                     } else {
                         add_light(&l, c, direct, rr_scale);
@@ -380,7 +414,13 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             }
         }
         for (var k = 0u; k < shadows; k += 1u) {
-            if !trace_occluded_counted(shadow_rays[k], M_SHADOW) {
+            var blocked = false;
+            if lt_present() && shadow_link[k] != NONE {
+                blocked = trace_occluded_linked(shadow_rays[k], shadow_link[k]);
+            } else {
+                blocked = trace_occluded_counted(shadow_rays[k], M_SHADOW);
+            }
+            if !blocked {
                 if catcher {
                     lit += shadow_value[k].x;
                 } else {
@@ -406,6 +446,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 mirror_f = f;
                 mirror_w = bs.weight;
                 ray = ray_spawn(p, UP, bs.wi);
+                origin_inst = NONE;
                 mask = M_GLOSSY;
                 continue;
             }
@@ -467,6 +508,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             rr_scale /= q;
         }
         ray = ray_spawn(p, ng, bs.wi);
+        origin_inst = h.instance;
         vertex += 1u;
     }
 

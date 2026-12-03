@@ -20,7 +20,7 @@ const CMD = {
 } as const;
 const BOUNDS = 'view.bounds';
 
-const SHAPES: ReadonlyArray<readonly [ShapeKind, string]> = [['plane', 'Plane'], ['box', 'Box'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder']];
+const SHAPES: ReadonlyArray<readonly [ShapeKind, string]> = [['plane', 'Plane cut'], ['box', 'Box cut'], ['sphere', 'Sphere cut'], ['cylinder', 'Cylinder cut']];
 const CAPS: ReadonlyArray<readonly [CapMode, string]> = [['none', 'No cap'], ['part_material', 'Part material'], ['colour', 'Flat colour']];
 
 const SVG = (d: string): string => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;

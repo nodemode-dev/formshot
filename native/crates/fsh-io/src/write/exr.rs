@@ -165,12 +165,14 @@ fn zip_block(raw: &[u8]) -> Vec<u8> {
     let n = raw.len();
     let mut t = vec![0u8; n];
     let half = n.div_ceil(2);
-    for (i, &b) in raw.iter().enumerate() {
-        if i % 2 == 0 {
-            t[i / 2] = b;
-        } else {
-            t[half + i / 2] = b;
-        }
+    let (lo, hi) = t.split_at_mut(half);
+    let pairs = raw.as_chunks::<2>().0;
+    for ((l, h), p) in lo.iter_mut().zip(hi.iter_mut()).zip(pairs) {
+        *l = p[0];
+        *h = p[1];
+    }
+    if n % 2 == 1 {
+        lo[half - 1] = raw[n - 1];
     }
     let mut p = t[0];
     for v in t.iter_mut().skip(1) {
@@ -183,18 +185,23 @@ fn zip_block(raw: &[u8]) -> Vec<u8> {
 
 fn block(part: &Part, width: usize, y0: usize, y1: usize, comp: ExrCompression) -> Result<Vec<u8>> {
     let line: usize = part.channels.iter().map(|c| if c.half { 2 } else { 4 }).sum::<usize>() * width;
-    let mut raw = Vec::with_capacity(line * (y1 - y0));
+    let mut raw = vec![0u8; line * (y1 - y0)];
+    let mut at = 0;
     for y in y0..y1 {
         for c in &part.channels {
-            let row = &c.data[y * width * c.stride..(y + 1) * width * c.stride];
+            let row = &c.data[y * width * c.stride + c.offset..(y + 1) * width * c.stride];
             if c.half {
-                for x in 0..width {
-                    raw.extend_from_slice(&f32_to_half(row[x * c.stride + c.offset]).to_le_bytes());
+                let dst = raw[at..at + 2 * width].as_chunks_mut::<2>().0;
+                for (d, s) in dst.iter_mut().zip(row.iter().step_by(c.stride)) {
+                    *d = f32_to_half(*s).to_le_bytes();
                 }
+                at += 2 * width;
             } else {
-                for x in 0..width {
-                    raw.extend_from_slice(&row[x * c.stride + c.offset].to_le_bytes());
+                let dst = raw[at..at + 4 * width].as_chunks_mut::<4>().0;
+                for (d, s) in dst.iter_mut().zip(row.iter().step_by(c.stride)) {
+                    *d = s.to_le_bytes();
                 }
+                at += 4 * width;
             }
         }
     }

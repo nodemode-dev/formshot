@@ -26,7 +26,23 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         read_only: true,
         schema: oidn_status_schema,
     },
+    ExtCommand {
+        name: "denoise.oidn_device",
+        description: "Choose the device Open Image Denoise runs on for this engine session: cpu (the default) or gpu, which is used only when the library reports a GPU and it passes a small test, else the CPU with a note. Answers denoise.oidn_status.",
+        level: ChangeLevel::None,
+        mutates: false,
+        read_only: false,
+        schema: oidn_device_schema,
+    },
 ];
+
+fn oidn_device_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {"device": {"type": "string", "enum": ["cpu", "gpu"], "description": "cpu or gpu"}},
+        "required": ["device"]
+    })
+}
 
 fn empty_schema() -> Value {
     json!({"type": "object", "properties": {}, "required": []})
@@ -44,6 +60,11 @@ pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Valu
     match name {
         "denoise.status" => Some(Ok(status(&st.editor.snapshot()))),
         "denoise.oidn_status" => Some(Ok(native::oidn_status(get_bool(args, "probe").unwrap_or(false)))),
+        "denoise.oidn_device" => Some(match crate::util::get_str(args, "device") {
+            Some("cpu") => Ok(native::oidn_device(false)),
+            Some("gpu") => Ok(native::oidn_device(true)),
+            _ => Err(crate::error::EngineError::args("device must be cpu or gpu")),
+        }),
         _ => None,
     }
 }
@@ -257,6 +278,11 @@ mod native {
         })
     }
 
+    pub(super) fn oidn_device(gpu: bool) -> Value {
+        fsh_oidn::set_device_preference(if gpu { fsh_oidn::DevicePreference::Gpu } else { fsh_oidn::DevicePreference::Cpu });
+        oidn_status(false)
+    }
+
     fn quality(q: Quality) -> fsh_oidn::Quality {
         match q {
             Quality::Fast => fsh_oidn::Quality::Fast,
@@ -315,6 +341,10 @@ mod native {
 
     pub(super) fn oidn_status(_probe: bool) -> Value {
         json!({"found": false, "loaded": false, "reason": NO_OIDN, "code": "oidn_unsupported"})
+    }
+
+    pub(super) fn oidn_device(_gpu: bool) -> Value {
+        oidn_status(false)
     }
 
     pub(super) fn denoise(_film: &Film, _c: Choice, _strength: f32) -> Result<Denoised, String> {

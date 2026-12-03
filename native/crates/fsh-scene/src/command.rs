@@ -1695,7 +1695,9 @@ impl Command {
                     || new.max_bounces != cur.max_bounces
                     || new.seed != cur.seed
                     || new.passes != cur.passes
-                    || new.ao_distance != cur.ao_distance;
+                    || new.ao_distance != cur.ao_distance
+                    || new.transport != cur.transport
+                    || (new.motion_blur != cur.motion_blur && !tx.doc.data().animation.is_empty());
                 tx.set_render(new);
                 Ok(Applied::at(if restart { ChangeLevel::Full } else { ChangeLevel::None }))
             }

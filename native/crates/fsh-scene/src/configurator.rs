@@ -6,11 +6,13 @@ use fsh_core::{MaterialKey, NodeId};
 use serde::{Deserialize, Serialize};
 
 mod bridge;
+mod check;
 pub mod commands;
 pub mod schema;
 pub mod solve;
 
 pub use bridge::active_variant_names;
+pub use check::{problems, Problem};
 pub use solve::{Listing, Space, SEARCH_BUDGET};
 
 /// The document's configurator: options in display order and the rules between their choices.

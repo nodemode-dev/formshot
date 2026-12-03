@@ -1,6 +1,13 @@
-use fsh_core::{PixelSampler, Rgb, Vec2};
+use fsh_accel::{Hit, Intersector, Scene};
+use fsh_core::math::{INV_PI, ONE_MINUS_EPSILON};
+use fsh_core::sampling::cosine_hemisphere;
+use fsh_core::{Frame, PixelSampler, Ray, Rgb, Vec2, Vec3};
 use fsh_materials::medium::{subsurface_medium, transmission_medium, MediumCoefficients};
+use fsh_materials::phase::sample_henyey_greenstein;
+use fsh_materials::{Bsdf, BsdfSample, LobeFlags, Optics, ShadingFrame, SurfaceInputs};
 use fsh_scene::{RenderSnapshot, SurfaceParams};
+
+use crate::geometry::M_TRANSMISSION;
 
 /// First sampler dimension of medium draws (distance, channel, closure choice, walk directions): far into the PCG
 /// range, past the catcher's dimensions, so paths that never meet a medium draw exactly what they drew before.
@@ -110,11 +117,6 @@ pub(crate) struct MediumStack {
 }
 
 impl MediumStack {
-    /// True when the path is inside nothing.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-
     fn entries(&self) -> &[Entry] {
         &self.items[..self.len]
     }
@@ -266,4 +268,174 @@ pub(crate) fn sample_segment(c: &MediumCoefficients, length: f32, throughput: Rg
         let pdf = p[0] * tr.r + p[1] * tr.g + p[2] * tr.b;
         Segment::Pass(if pdf > 0.0 && pdf.is_finite() { tr * (1.0 / pdf) } else { Rgb::BLACK })
     }
+}
+
+/// What scatters light at a surface point: the layered BSDF, its subsurface variant, or the exit of a walk.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Closure {
+    /// The material's BSDF, unchanged.
+    Surface(Bsdf),
+    /// The subsurface closure: the BSDF without its diffuse lobe, and an entry into the part carrying the energy the
+    /// diffuse lobe of a white base would reflect, chosen with probability `p_in`.
+    Subsurface { spec: Bsdf, entry: Rgb, p_in: f32, ng: Vec3, coefficients: MediumCoefficients },
+    /// Light leaving a walk: a white Lambertian lobe about the outward normal `n` (the path's own direction ignored).
+    Exit { bsdf: Bsdf, n: Vec3 },
+}
+
+fn build(inputs: &SurfaceInputs, optics: &Optics, frame: &ShadingFrame, eta: f32) -> Bsdf {
+    if optics.has_film() {
+        Bsdf::new_optics(inputs, optics, frame, eta)
+    } else {
+        Bsdf::new(inputs, frame, eta)
+    }
+}
+
+impl Closure {
+    /// The subsurface closure of a dielectric base at `wo` (base_metalness is not part of it).
+    pub(crate) fn subsurface(inputs: &SurfaceInputs, optics: &Optics, frame: &ShadingFrame, eta: f32, wo: Vec3, sss: &Subsurface) -> Self {
+        let dielectric = SurfaceInputs { base_metalness: 0.0, ..*inputs };
+        let spec = build(&SurfaceInputs { base_weight: 0.0, ..dielectric }, optics, frame, eta);
+        let white = build(&SurfaceInputs { base_weight: 1.0, base_color: Rgb::WHITE, ..dielectric }, optics, frame, eta);
+        let a_spec = spec.albedo(wo);
+        let entry = (white.albedo(wo) - a_spec).non_negative();
+        let (le, ls) = (entry.luminance(), a_spec.luminance());
+        let p_in = if le > 0.0 && (le + ls).is_finite() { le / (le + ls) } else { 0.0 };
+        let ng = frame.geometric_normal.normalize_or(Vec3::Z);
+        Self::Subsurface { spec, entry, p_in, ng: if ng.dot(wo) < 0.0 { -ng } else { ng }, coefficients: sss.coefficients }
+    }
+
+    /// The exit of a walk through a surface whose outward normal is `n`.
+    pub(crate) fn exit(n: Vec3) -> Self {
+        let inputs = SurfaceInputs {
+            base_color: Rgb::WHITE,
+            base_metalness: 0.0,
+            base_diffuse_roughness: 0.0,
+            specular_weight: 0.0,
+            transmission_weight: 0.0,
+            coat_weight: 0.0,
+            fuzz_weight: 0.0,
+            emission: Rgb::BLACK,
+            opacity: 1.0,
+            thin_walled: false,
+            ..SurfaceInputs::default()
+        };
+        let frame = ShadingFrame { shading_normal: n, geometric_normal: n, tangent: Vec3::ZERO };
+        Self::Exit { bsdf: Bsdf::new(&inputs, &frame, 1.0), n }
+    }
+
+    /// True when every lobe that light sampling could reach is a delta lobe.
+    pub(crate) fn is_delta_only(&self) -> bool {
+        match self {
+            Self::Surface(b) => b.is_delta_only(),
+            Self::Subsurface { spec, .. } => spec.is_delta_only(),
+            Self::Exit { .. } => false,
+        }
+    }
+
+    /// Emitted radiance toward `wo`.
+    pub(crate) fn emission(&self, wo: Vec3) -> Rgb {
+        match self {
+            Self::Surface(b) => b.emission(wo),
+            Self::Subsurface { spec, .. } => spec.emission(wo),
+            Self::Exit { .. } => Rgb::BLACK,
+        }
+    }
+
+    /// Directional albedo toward `wo`, for denoiser guides (the entry counts as white).
+    pub(crate) fn albedo(&self, wo: Vec3) -> Rgb {
+        match self {
+            Self::Surface(b) => b.albedo(wo),
+            Self::Subsurface { spec, entry, .. } => spec.albedo(wo) + *entry,
+            Self::Exit { bsdf, n } => bsdf.albedo(*n),
+        }
+    }
+
+    /// Value times cosine and pdf at `wi` over the lobes light sampling can reach.
+    pub(crate) fn eval(&self, wo: Vec3, wi: Vec3) -> (Rgb, f32) {
+        match self {
+            Self::Surface(b) => b.eval(wo, wi),
+            Self::Subsurface { spec, p_in, .. } => {
+                let (f, pdf) = spec.eval(wo, wi);
+                (f, pdf * (1.0 - p_in))
+            }
+            Self::Exit { bsdf, n } => bsdf.eval(*n, wi),
+        }
+    }
+
+    /// Samples a direction; the subsurface closure enters the part with probability `p_in` (a cosine-distributed
+    /// direction into it, flagged diffuse transmission) and otherwise samples the remaining lobes.
+    pub(crate) fn sample(&self, wo: Vec3, u_lobe: f32, u: Vec2) -> Option<BsdfSample> {
+        match self {
+            Self::Surface(b) => b.sample(wo, u_lobe, u),
+            Self::Subsurface { spec, entry, p_in, ng, .. } => {
+                let p_in = *p_in;
+                if u_lobe < p_in {
+                    let local = cosine_hemisphere(u);
+                    let wi = -Frame::from_normal(*ng).to_world(local).normalize_or(*ng);
+                    let pdf = p_in * local.z * INV_PI;
+                    if pdf.is_nan() || pdf <= 0.0 {
+                        return None;
+                    }
+                    let weight = *entry * (1.0 / p_in);
+                    return Some(BsdfSample { wi, value: weight * pdf, weight, pdf, flags: LobeFlags::DIFFUSE | LobeFlags::TRANSMISSION, eta: 1.0 });
+                }
+                let ur = ((u_lobe - p_in) / (1.0 - p_in)).clamp(0.0, ONE_MINUS_EPSILON);
+                let mut s = spec.sample(wo, ur, u)?;
+                s.weight *= 1.0 / (1.0 - p_in);
+                s.pdf *= 1.0 - p_in;
+                Some(s)
+            }
+            Self::Exit { bsdf, n } => bsdf.sample(*n, u_lobe, u),
+        }
+    }
+
+    /// The walk's medium when `bs` is this closure's entry into the part.
+    pub(crate) fn subsurface_entry(&self, bs: &BsdfSample) -> Option<MediumCoefficients> {
+        match self {
+            Self::Subsurface { coefficients, .. } if bs.flags == LobeFlags::DIFFUSE | LobeFlags::TRANSMISSION => Some(*coefficients),
+            _ => None,
+        }
+    }
+}
+
+/// A random walk inside a subsurface medium from `ray` (whose closest hit is `first`): free flights with spectral
+/// MIS and Henyey-Greenstein turns until the walk reaches a surface, which it returns with the last segment and the
+/// walk's throughput weight. `None` when the walk escapes, dies or takes more than `max_steps` scattering events
+/// (the path ends there: what it carried is dropped).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn walk(
+    scene: &Scene,
+    ray: Ray,
+    first: Option<Hit>,
+    c: &MediumCoefficients,
+    throughput: Rgb,
+    media: &mut PathMedia,
+    sp: &PixelSampler,
+    max_steps: u32,
+    rays: &mut u64,
+) -> Option<(Hit, Ray, Rgb)> {
+    let mut r = ray;
+    let mut hit = first;
+    let mut w = Rgb::WHITE;
+    for _ in 0..=max_steps {
+        let len = hit.map_or(f32::INFINITY, |h| h.t) * r.direction.length();
+        match sample_segment(c, len, throughput * w, media, sp) {
+            Segment::Pass(x) => {
+                w *= x;
+                return hit.filter(|_| w.is_finite() && !w.is_black()).map(|h| (h, r, w));
+            }
+            Segment::Scatter { distance, weight } => {
+                w *= weight;
+                if !w.is_finite() || w.is_black() {
+                    return None;
+                }
+                let d = r.direction.normalize();
+                let ps = sample_henyey_greenstein(d, c.g, media.draw2(sp));
+                r = Ray::new(r.origin + d * distance, ps.wi);
+                *rays += 1;
+                hit = scene.closest_hit(&r, M_TRANSMISSION);
+            }
+        }
+    }
+    None
 }

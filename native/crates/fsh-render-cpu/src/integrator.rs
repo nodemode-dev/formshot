@@ -12,7 +12,7 @@ use crate::env::EnvMap;
 use crate::film::{AO_DIM, NO_INSTANCE};
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::lights::{LightChoice, LightSet};
-use crate::media::{sample_segment, transmittance, MediumStack, PathMedia, Segment};
+use crate::media::{sample_segment, transmittance, walk, Closure, MediumStack, PathMedia, Segment, DEFAULT_WALK_STEPS};
 use crate::spec::{catcher_dim, MAX_PASS_THROUGH, ROULETTE_MAX_Q};
 
 #[derive(Clone, Copy, Debug)]
@@ -48,6 +48,8 @@ pub struct IntegratorSettings {
     pub seed: u32,
     /// Samples emissive triangles as lights (with MIS against BSDF sampling); off leaves them to BSDF sampling.
     pub emissive_lights: bool,
+    /// Most scattering events of one subsurface random walk; a walk that needs more ends the path.
+    pub max_subsurface_steps: u32,
 }
 
 impl Default for IntegratorSettings {
@@ -61,6 +63,7 @@ impl Default for IntegratorSettings {
             pixel_filter: PixelFilter::default(),
             seed: 0,
             emissive_lights: true,
+            max_subsurface_steps: DEFAULT_WALK_STEPS,
         }
     }
 }
@@ -415,7 +418,19 @@ impl Ctx<'_> {
                     self.geo.scene.closest_hit(&ray, mask)
                 }
             };
-            let hit = match media.stack.current() {
+            let hit = match media.stack.walk() {
+                Some((_, c)) => match walk(&self.geo.scene, ray, hit, &c, t, &mut media, &sp, s.max_subsurface_steps, rays) {
+                    Some((h, r, w)) => {
+                        t *= w;
+                        ray = r;
+                        media.exiting = true;
+                        Some(h)
+                    }
+                    None => break,
+                },
+                None => hit,
+            };
+            let hit = match media.stack.current().filter(|_| !media.exiting) {
                 Some(c) => {
                     let len = hit.map_or(f32::INFINITY, |h| h.t) * ray.direction.length();
                     match sample_segment(&c, len, t, &mut media, &sp) {
@@ -670,6 +685,18 @@ impl Ctx<'_> {
             } else {
                 Bsdf::new(&inputs, &frame, eta)
             };
+            let bsdf = if media.exiting {
+                media.exiting = false;
+                if let Some((w, _)) = media.stack.walk() {
+                    media.stack.remove(w);
+                }
+                Closure::exit(if dir.dot(surf.ng) > 0.0 { surf.ng } else { -surf.ng })
+            } else {
+                match inst.medium.subsurface.filter(|_| !inputs.thin_walled) {
+                    Some(sss) if media.draw(&sp) < sss.weight => Closure::subsurface(&inputs, &inst.optics, &frame, eta, wo, &sss),
+                    _ => Closure::Surface(bsdf),
+                }
+            };
             let at_first = first;
             if first {
                 out.albedo = bsdf.albedo(wo);
@@ -762,7 +789,9 @@ impl Ctx<'_> {
             };
             let is_trans = bs.flags.contains(LobeFlags::TRANSMISSION);
             let spec = bs.flags.is_specular();
-            if is_trans && inst.medium.tracked() {
+            if let Some(c) = bsdf.subsurface_entry(&bs) {
+                media.stack.enter_walk(h.instance_id, c);
+            } else if is_trans && inst.medium.tracked() {
                 media.stack.cross(h.instance_id, &inst.medium, wo.dot(surf.ng) > 0.0);
             }
             let keep_mis = (media.scattered && is_trans && spec && inst.medium.null_boundary).then_some((prev_delta, prev_pdf));
@@ -842,7 +871,7 @@ impl Ctx<'_> {
             return Rgb::BLACK;
         }
         let phase = henyey_greenstein(d.dot(ls.wi), g);
-        if !(phase > 0.0) {
+        if phase.is_nan() || phase <= 0.0 {
             return Rgb::BLACK;
         }
         *rays += 1;

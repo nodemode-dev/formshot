@@ -97,6 +97,14 @@ pub struct FileRule {
     pub regex: Option<String>,
 }
 
+/// A viewing rule: views naming it suit the listed colour spaces and encodings.
+#[derive(Clone, Debug)]
+pub struct ViewingRule {
+    pub name: String,
+    pub colour_spaces: Vec<String>,
+    pub encodings: Vec<String>,
+}
+
 /// An OpenColorIO configuration, read from YAML, with the LUT files it uses.
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -118,6 +126,7 @@ pub struct Config {
     pub(crate) active_views: Vec<String>,
     pub(crate) inactive_spaces: Vec<String>,
     pub(crate) file_rules: Vec<FileRule>,
+    pub(crate) viewing_rules: Vec<ViewingRule>,
     pub(crate) luma: [f64; 3],
     pub(crate) files: HashMap<String, core::result::Result<Arc<LutFile>, String>>,
 }
@@ -175,6 +184,7 @@ impl Config {
             active_views: Vec::new(),
             inactive_spaces: Vec::new(),
             file_rules: Vec::new(),
+            viewing_rules: Vec::new(),
             luma: [0.2126, 0.7152, 0.0722],
             files: HashMap::new(),
         };
@@ -357,6 +367,15 @@ impl Config {
         self.active_displays = name_list(root, "active_displays");
         self.active_views = name_list(root, "active_views");
         self.inactive_spaces = name_list(root, "inactive_colorspaces");
+        if let Some(list) = root.get("viewing_rules").and_then(|l| l.as_seq()) {
+            for item in list {
+                self.viewing_rules.push(ViewingRule {
+                    name: required(item, "name")?,
+                    colour_spaces: strings(item, "colorspaces"),
+                    encodings: strings(item, "encodings"),
+                });
+            }
+        }
         if let Some(list) = root.get("file_rules").and_then(|l| l.as_seq()) {
             for item in list {
                 let opt = |k: &str| item.get(k).and_then(|n| n.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
@@ -460,6 +479,26 @@ impl Config {
             .filter_map(|a| all.iter().find(|v| eq_name(&v.name, a)))
             .map(|v| v.name.clone())
             .collect()
+    }
+
+    /// The active views of a display that suit a colour space: views without a viewing rule, and views whose
+    /// rule names the colour space (or an alias or role of it) or its encoding.
+    pub fn views_for_space(&self, display: &str, colour_space: &str) -> Vec<String> {
+        let Some(d) = self.display(display) else { return Vec::new() };
+        let all = self.display_views(d);
+        let cs = self.colour_space(colour_space);
+        let suits = |name: &str| {
+            let Some(v) = all.iter().find(|v| eq_name(&v.name, name)) else { return false };
+            if v.rule.is_empty() {
+                return true;
+            }
+            let Some(rule) = self.viewing_rules.iter().find(|r| eq_name(&r.name, &v.rule)) else { return false };
+            let Some(cs) = cs else { return false };
+            let named = rule.colour_spaces.iter().any(|n| self.colour_space(n).is_some_and(|c| std::ptr::eq(c, cs)));
+            let encoded = !cs.encoding.is_empty() && rule.encodings.iter().any(|e| eq_name(e, &cs.encoding));
+            named || encoded
+        };
+        self.views(display).into_iter().filter(|v| suits(v)).collect()
     }
 
     /// Every view a display lists, active or not, in file order.

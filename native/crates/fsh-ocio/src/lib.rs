@@ -12,7 +12,7 @@ mod processor;
 pub mod transform;
 pub mod yaml;
 
-pub use config::{ColourSpace, Config, FileRule, Look, NamedTransform, ReferenceKind, View, ViewTransform};
+pub use config::{ColourSpace, Config, FileRule, Look, NamedTransform, ReferenceKind, View, ViewTransform, ViewingRule};
 pub use error::{OcioError, Result};
 pub use processor::Processor;
 pub use transform::{Direction, Interpolation, NegativeStyle, Transform};

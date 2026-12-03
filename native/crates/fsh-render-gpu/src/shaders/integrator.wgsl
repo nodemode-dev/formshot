@@ -256,6 +256,15 @@ fn pass_capture(sp: PixelSampler, depth: f32, p: vec3<f32>, n: vec3<f32>, rough:
     }
 }
 
+const CL_SURFACE: u32 = 0u;
+const CL_SSS: u32 = 1u;
+const CL_EXIT: u32 = 2u;
+
+fn exit_inputs() -> BsdfInputs {
+    let one = vec3<f32>(1.0);
+    return BsdfInputs(one, 1.0, one, 0.0, one, 0.0, one, 0.0, one, 0.3, vec3<f32>(0.0), 1.5, 0.0, 0.0, 0.0, 0.0, 1.6, 0.0, 0.5, 1.0, 0u, 1.0);
+}
+
 const CONE_MIN_COS: f32 = 0.05;
 const NORMAL_CLAMP_LIFT: f32 = 0.01;
 
@@ -354,6 +363,41 @@ fn trace_occluded_linked(ray: TraceRay, mask_offset: u32) -> bool {
     return true;
 }
 
+fn medium_shadow(ray: TraceRay, link: u32, shadows: bool, stack: MedStack) -> vec3<f32> {
+    var s = stack;
+    var r = ray;
+    var tr = vec3<f32>(1.0);
+    let len = length3(r.dir);
+    for (var n = 0u; n < MAX_LINK_LAYERS; n += 1u) {
+        let h = trace_closest_counted(r, M_SHADOW);
+        let hit = h.instance != NONE;
+        let c = med_current(&s);
+        if c.ok {
+            var d = f32_inf();
+            if hit {
+                d = maxf(h.t - r.tmin, 0.0) * len;
+            } else if !is_inf_pos(r.tmax) {
+                d = maxf(r.tmax - r.tmin, 0.0) * len;
+            }
+            tr *= med_transmittance(c, d);
+        }
+        if !hit {
+            return tr;
+        }
+        let mi = instances[h.instance].material;
+        if (materials[mi].medium_flags & MED_NULL) != 0u {
+            med_cross(&s, h.instance, mi, dot3(r.dir, h.ng) < 0.0);
+        } else if shadows && (link == NONE || lt_mask_contains(link, h.instance)) {
+            return vec3<f32>(0.0);
+        }
+        if is_black3(tr) {
+            return tr;
+        }
+        r.tmin = h.t;
+    }
+    return vec3<f32>(0.0);
+}
+
 fn lamp_visible(flags: u32, vertex: u32, camera_chain: bool) -> bool {
     if vertex == 0u {
         return (flags & LF_CAMERA) != 0u;
@@ -409,6 +453,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var med: MedStack;
     var med_draws = 0u;
     var med_skips = 0u;
+    var med_scattered = false;
+    var med_exiting = false;
+    var walk_steps = 0u;
 
     loop {
         let h = trace_closest_counted(ray, mask);
@@ -445,25 +492,69 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             bounces += 1u;
             vertex += 1u;
         }
+        var med_vertex = false;
+        var med_g = 0.0;
+        var med_dist = 0.0;
         if USE_MEDIA {
+            if med_exiting {
+                med_exiting = false;
+                let w = med_walk(&med);
+                if w != NONE {
+                    med_remove(&med, med.items[w].x);
+                }
+            }
+            let w = med_walk(&med);
+            if w != NONE {
+                let wc = med_coeffs(med.items[w]);
+                let len = select(f32_inf(), h.t * length3(ray.dir), hit_geo);
+                let tr = medium_track(wc, len, &tp, sp, &med_draws);
+                if tr.kind == TRACK_ABSORB {
+                    break;
+                }
+                if tr.kind == TRACK_SCATTER {
+                    walk_steps += 1u;
+                    if !finite_v3(tp) || is_black3(tp) || walk_steps > frame.walk_steps {
+                        break;
+                    }
+                    let d = normalize_or(ray.dir, vec3<f32>(0.0));
+                    let u0 = med_draw(sp, &med_draws);
+                    let u1 = med_draw(sp, &med_draws);
+                    let ps = hg_sample(d, wc.g, vec2<f32>(u0, u1));
+                    ray = TraceRay(ray.origin + d * tr.x, 0.0, ps.xyz, f32_inf());
+                    mask = M_TRANSMISSION;
+                    continue;
+                }
+                if !hit_geo || !finite_v3(tp) || is_black3(tp) {
+                    break;
+                }
+                med_exiting = true;
+            }
             let c = med_current(&med);
-            if c.ok {
+            if c.ok && !med_exiting {
                 let len = select(f32_inf(), h.t * length3(ray.dir), hit_geo);
                 let sg = medium_segment(c, len, tp, sp, &med_draws);
                 tp *= sg.weight;
                 if !finite_v3(tp) || is_black3(tp) {
                     break;
                 }
+                if sg.scatter {
+                    if bounces >= frame.max_bounces {
+                        break;
+                    }
+                    med_vertex = true;
+                    med_g = c.g;
+                    med_dist = sg.distance;
+                }
             }
         }
         let t_geo = select(f32_inf(), h.t, hit_geo);
         var t_ground = f32_inf();
-        if camera_chain {
+        if camera_chain && !med_vertex {
             t_ground = ground_distance(ray, t_geo);
         }
         let t_near = min(t_geo, t_ground);
 
-        if USE_LAMPS {
+        if USE_LAMPS && !med_vertex {
             let lamps = lamp_count();
             for (var i = 0u; i < lamps; i += 1u) {
                 if !lamp_visible(lights[i].flags, vertex, camera_chain) {
@@ -485,7 +576,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         }
 
         let catcher = !is_inf_pos(t_ground);
-        if !catcher && !hit_geo {
+        if !catcher && !hit_geo && !med_vertex {
             if camera_chain {
                 let bg = background(ray.origin, normalize_or(ray.dir, vec3<f32>(0.0)), vertex == 0u, primary, film_pos);
                 if bg.w > 0.0 && first {
@@ -512,7 +603,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         let at_first = first;
         let dir = normalize_or(ray.dir, vec3<f32>(0.0));
         let wo = -dir;
-        let seg = select(h.t, t_ground, catcher) * length3(ray.dir);
+        let seg = select(select(h.t, t_ground, catcher) * length3(ray.dir), med_dist, med_vertex);
         let footprint = abs(cone.x + cone.y * seg) / maxf(abs(dot3(h.ng, dir)), CONE_MIN_COS);
         var p: vec3<f32>;
         var ng = UP;
@@ -523,6 +614,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var film = vec3<f32>(0.0);
         var channel = NONE;
         var med_flags = 0u;
+        var closure = CL_SURFACE;
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
@@ -535,10 +627,12 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 out.hit = true;
                 pass_capture(sp, out.depth, p, UP, m.specular_roughness, h, false);
             }
+        } else if med_vertex {
+            p = ray.origin + dir * med_dist;
         } else {
             p = hit_point(h.instance, h.slot, h.u, h.v);
             ng = h.ng;
-            if USE_MEDIA {
+            if USE_MEDIA && !med_exiting {
                 let mi = instances[h.instance].material;
                 let mr = materials[mi];
                 if (mr.medium_flags & MED_NESTS) != 0u && med_is_false_hit(&med, h.instance, mr.medium_priority) {
@@ -602,16 +696,63 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                         eta /= n;
                     }
                 }
+                if med_exiting {
+                    med_exiting = false;
+                    let w = med_walk(&med);
+                    if w != NONE {
+                        med_remove(&med, med.items[w].x);
+                    }
+                    closure = CL_EXIT;
+                } else if (med_flags & MED_SSS) != 0u && m.thin_walled == 0u && med_draw(sp, &med_draws) < optics.sss_weight {
+                    closure = CL_SSS;
+                }
             }
             film = vec3<f32>(optics.film_weight, optics.film_thickness, optics.film_ior);
         }
         cone.x += cone.y * seg;
-        var bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
-        bsdf_add_film(&bsdf, m, eta, film.x, film.y, film.z);
-        var ctx = bsdf_prepare(bsdf, wo);
-        if !catcher {
+        var bsdf: Bsdf;
+        var ctx: BsdfCtx;
+        var sss_entry = vec3<f32>(0.0);
+        var sss_p = 0.0;
+        var sss_ng = UP;
+        if !med_vertex {
+            var mb = m;
+            var eb = eta;
+            var fb = make_shading_frame(ns, ng);
+            var wb = wo;
+            if USE_MEDIA && closure == CL_EXIT {
+                let n = select(-ng, ng, dot3(dir, ng) > 0.0);
+                mb = exit_inputs();
+                eb = 1.0;
+                film = vec3<f32>(0.0);
+                fb = make_shading_frame(n, n);
+                wb = n;
+            } else if USE_MEDIA && closure == CL_SSS {
+                mb.base_metalness = 0.0;
+                mb.base_weight = 0.0;
+            }
+            bsdf = bsdf_new(mb, fb, eb);
+            bsdf_add_film(&bsdf, mb, eb, film.x, film.y, film.z);
+            ctx = bsdf_prepare(bsdf, wb);
+            if USE_MEDIA && closure == CL_SSS {
+                if ctx.ok {
+                    sss_entry = non_negative3(ctx.w[L_DIFFUSE] * eon_albedo(vec3<f32>(1.0), bsdf.sigma, ctx.wo.z));
+                }
+                let le = luminance(sss_entry);
+                let ls_ = luminance(bsdf_albedo_ctx(&ctx));
+                if le > 0.0 && finite_f32(le + ls_) {
+                    sss_p = le / (le + ls_);
+                }
+                let gn = normalize_or(ng, vec3<f32>(0.0, 0.0, 1.0));
+                sss_ng = select(gn, -gn, dot3(gn, wo) < 0.0);
+            }
+        }
+        if !catcher && !med_vertex {
             if first {
                 out.albedo = bsdf_albedo_ctx(&ctx);
+                if USE_MEDIA && closure == CL_SSS {
+                    out.albedo += sss_entry;
+                }
                 first = false;
                 pass_capture(sp, h.t * length3(ray.dir), p, select(ng, -ng, dot3(ng, wo) < 0.0), m.specular_roughness, h, true);
             }
@@ -638,6 +779,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 choice = light_pick_lamp(sampler_1d(sp, catcher_dim(vertex, 0u)));
                 lu = sampler_2d(sp, catcher_dim(vertex, 1u));
             }
+        } else if med_vertex {
+            choice = light_pick(sampler_1d(sp, bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
+            lu = sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT));
         } else if !bsdf_built_delta_only(bsdf) {
             choice = light_pick(sampler_1d(sp, bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
             lu = sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT));
@@ -693,10 +837,29 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     }
                 }
             }
+        } else if med_vertex {
+            let pdf_l = ls.pdf * choice.prob;
+            if choice.kind != CHOICE_NONE && ls.valid && pdf_l > 0.0 && finite_f32(pdf_l) && !is_black3(ls.radiance) {
+                let phase = hg_eval(dot3(dir, ls.wi), med_g);
+                if !nan_f32(phase) && phase > 0.0 {
+                    var w = 1.0;
+                    if !ls.delta {
+                        w = power_heuristic(1.0, pdf_l, 1.0, phase);
+                    }
+                    shadow_rays[0] = shadow_ray(p, ls.wi, ls.wi, ls.aim, ls.has_aim);
+                    shadow_value[0] = tp * ls.radiance * (phase * w / pdf_l);
+                    shadow_link[0] = lamp_link;
+                    shadows = 1u;
+                }
+            }
         } else if choice.kind != CHOICE_NONE {
             let pdf_l = ls.pdf * choice.prob;
             if ls.valid && pdf_l > 0.0 && !is_black3(ls.radiance) {
                 let ev = bsdf_eval_ctx(bsdf, &ctx, ls.wi);
+                var ev_pdf = ev.pdf;
+                if USE_MEDIA && closure == CL_SSS {
+                    ev_pdf *= 1.0 - sss_p;
+                }
                 var f = ev.value;
                 if channel != NONE && !hero && dot3(ls.wi, ng) * dot3(wo, ng) < 0.0 {
                     var one = vec3<f32>(0.0);
@@ -706,7 +869,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 if !is_black3(f) {
                     var w = 1.0;
                     if !ls.delta {
-                        w = power_heuristic(1.0, pdf_l, 1.0, ev.pdf);
+                        w = power_heuristic(1.0, pdf_l, 1.0, ev_pdf);
                     }
                     let c = tp * f * ls.radiance * (w / pdf_l);
                     if ls.shadows {
@@ -722,6 +885,14 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             }
         }
         for (var k = 0u; k < shadows; k += 1u) {
+            if USE_MEDIA && med_vertex {
+                let tr = medium_shadow(shadow_rays[k], shadow_link[k], ls.shadows, med);
+                if !is_black3(tr) {
+                    let ca = add_light(&l, shadow_value[k] * tr, direct, rr_scale);
+                    lp_put(0u, 1u, ca);
+                }
+                continue;
+            }
             var blocked = false;
             if lt_present() && shadow_link[k] != NONE {
                 blocked = trace_occluded_linked(shadow_rays[k], shadow_link[k]);
@@ -735,15 +906,38 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     let ca = add_light(&l, shadow_value[k], direct, rr_scale);
                     lp_put(0u, 1u, ca);
                 }
-            } else if !catcher && at_first {
+            } else if !catcher && !med_vertex && at_first {
                 pass_shadow = 1.0;
             }
         }
 
         let refl = frame.ground_reflection;
         var bs = bsdf_no_sample();
-        if !catcher || refl > 0.0 {
-            bs = bsdf_sample_ctx(bsdf, &ctx, sampler_1d(sp, bounce_dim(vertex, BOUNCE_LOBE)), sampler_2d(sp, bounce_dim(vertex, BOUNCE_BSDF)));
+        var entered = false;
+        if med_vertex {
+            let ps = hg_sample(dir, med_g, sampler_2d(sp, bounce_dim(vertex, BOUNCE_BSDF)));
+            bs = BsdfSample(ps.xyz, vec3<f32>(1.0), ps.w, LOBE_DIFFUSE | LOBE_REFLECTION, 1.0, 1u);
+        } else if !catcher || refl > 0.0 {
+            var ul = sampler_1d(sp, bounce_dim(vertex, BOUNCE_LOBE));
+            let ub = sampler_2d(sp, bounce_dim(vertex, BOUNCE_BSDF));
+            if USE_MEDIA && closure == CL_SSS && ul < sss_p {
+                let local = cosine_hemisphere(ub);
+                let pdf = sss_p * local.z * INV_PI;
+                if !nan_f32(pdf) && pdf > 0.0 {
+                    let wi = -normalize_or(to_world(frame_from_normal(sss_ng), local), sss_ng);
+                    bs = BsdfSample(wi, sss_entry * (1.0 / sss_p), pdf, LOBE_DIFFUSE | LOBE_TRANSMISSION, 1.0, 1u);
+                    entered = true;
+                }
+            } else {
+                if USE_MEDIA && closure == CL_SSS {
+                    ul = clamp((ul - sss_p) / (1.0 - sss_p), 0.0, ONE_MINUS_EPSILON);
+                }
+                bs = bsdf_sample_ctx(bsdf, &ctx, ul, ub);
+                if USE_MEDIA && closure == CL_SSS && bs.valid != 0u {
+                    bs.weight *= 1.0 / (1.0 - sss_p);
+                    bs.pdf *= 1.0 - sss_p;
+                }
+            }
         }
         if catcher {
             var f = 1.0;
@@ -778,8 +972,18 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         let is_trans = (bs.flags & LOBE_TRANSMISSION) != 0u;
         let spec = (bs.flags & LOBE_DELTA) != 0u;
         let diffuse = (bs.flags & LOBE_DIFFUSE) != 0u;
-        if USE_MEDIA && is_trans && (med_flags & (MED_INTERIOR | MED_NESTS)) != 0u {
+        if USE_MEDIA && entered {
+            med_enter_walk(&med, h.instance, instances[h.instance].material);
+            walk_steps = 0u;
+        } else if USE_MEDIA && !med_vertex && is_trans && (med_flags & (MED_INTERIOR | MED_NESTS)) != 0u {
             med_cross(&med, h.instance, instances[h.instance].material, dot3(wo, ng) > 0.0);
+        }
+        var keep = false;
+        let keep_delta = prev_delta;
+        let keep_pdf = prev_pdf;
+        if USE_MEDIA {
+            keep = !med_vertex && med_scattered && is_trans && spec && (med_flags & MED_NULL) != 0u;
+            med_scattered = med_vertex || keep;
         }
         if is_trans {
             trans += 1u;
@@ -807,6 +1011,10 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         camera_chain = camera_chain && spec;
         prev_delta = spec;
         prev_pdf = bs.pdf;
+        if keep {
+            prev_delta = keep_delta;
+            prev_pdf = keep_pdf;
+        }
         cone.y += cone_widening(bs.flags, m);
         if diffuse {
             regularize = true;
@@ -826,8 +1034,13 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             tp /= q;
             rr_scale /= q;
         }
-        ray = ray_spawn(p, ng, bs.wi);
-        origin_inst = h.instance;
+        if med_vertex {
+            ray = TraceRay(p, 0.0, bs.wi, f32_inf());
+            origin_inst = NONE;
+        } else {
+            ray = ray_spawn(p, ng, bs.wi);
+            origin_inst = h.instance;
+        }
         primary = false;
         vertex += 1u;
     }

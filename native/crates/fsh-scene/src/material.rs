@@ -100,6 +100,14 @@ pub struct SurfaceParams {
     /// against air). Default 0 (left out of the JSON).
     #[serde(skip_serializing_if = "is_zero_u32")]
     pub medium_priority: u32,
+    /// Radius in metres of the rounding the shading gives edges and corners, 0..1; 0 is off. Shading only: the
+    /// geometry and its silhouette stay sharp. Default 0 (left out of the JSON).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub edge_radius: f32,
+    /// Rounding also blends in other parts within the radius, not only the same part. Default false (left out of
+    /// the JSON).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub edge_other_parts: bool,
 }
 
 fn is_black(c: &Rgb) -> bool {
@@ -156,6 +164,8 @@ impl Default for SurfaceParams {
             transmission_scatter_anisotropy: 0.0,
             subsurface_scatter_anisotropy: 0.0,
             medium_priority: 0,
+            edge_radius: 0.0,
+            edge_other_parts: false,
         }
     }
 }
@@ -200,6 +210,7 @@ impl SurfaceParams {
         non_negative("transmission_depth", self.transmission_depth)?;
         non_negative("subsurface_radius", self.subsurface_radius)?;
         non_negative("emission_luminance", self.emission_luminance)?;
+        range("edge_radius", self.edge_radius, 0.0, 1.0)?;
         colour("base_color", self.base_color, 1.0)?;
         colour("specular_color", self.specular_color, 1.0)?;
         colour("transmission_color", self.transmission_color, 1.0)?;

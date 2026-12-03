@@ -1,24 +1,19 @@
-//! The configurator's link to material variants, model sets and shots, written against the Turn 5 contract
-//! (`variants::apply_variant`, `variants::apply_model_set`, `shots::apply_shot`, `Variants::choice`). Until those land,
-//! each function answers that the feature is not available; connecting them changes only this file.
+//! The configurator's link to material variants, model sets and shots (`variants::apply_variant`,
+//! `variants::apply_model_set`, `shots::apply_shot`), so a choice changes them inside the configurator's own step.
 
 use crate::command::ChangeLevel;
 use crate::document::Document;
-use crate::error::{Result, SceneError};
+use crate::error::Result;
 use crate::tx::Tx;
 
-fn unavailable(what: &str) -> SceneError {
-    SceneError::InvalidArguments(format!("{what} are not available in this build yet, so a choice cannot apply them"))
-}
-
 /// Makes `variant` the active variant of `set` through the transaction.
-pub(crate) fn apply_variant(_tx: &mut Tx, _set: &str, _variant: &str) -> Result<ChangeLevel> {
-    Err(unavailable("material variants"))
+pub(crate) fn apply_variant(tx: &mut Tx, set: &str, variant: &str) -> Result<ChangeLevel> {
+    crate::variants::apply_variant(tx, set, variant)
 }
 
 /// Shows the model set `id` and hides the nodes of the other model sets through the transaction.
-pub(crate) fn apply_model_set(_tx: &mut Tx, _id: &str) -> Result<ChangeLevel> {
-    Err(unavailable("model sets"))
+pub(crate) fn apply_model_set(tx: &mut Tx, id: &str) -> Result<ChangeLevel> {
+    crate::variants::apply_model_set(tx, id)
 }
 
 /// Applies the shot `id` through the transaction.
@@ -26,14 +21,14 @@ pub(crate) fn apply_shot(tx: &mut Tx, id: &str) -> Result<ChangeLevel> {
     crate::shots::apply_shot(tx, id)
 }
 
-/// Whether a variant exists: `None` while variants are not connected.
-pub(crate) fn has_variant(_doc: &Document, _set: &str, _variant: &str) -> Option<bool> {
-    None
+/// Whether a variant exists.
+pub(crate) fn has_variant(doc: &Document, set: &str, variant: &str) -> Option<bool> {
+    Some(doc.d.variants.set(set).is_some_and(|s| s.variants.iter().any(|v| v.id == variant)))
 }
 
-/// Whether a model set exists: `None` while model sets are not connected.
-pub(crate) fn has_model_set(_doc: &Document, _id: &str) -> Option<bool> {
-    None
+/// Whether a model set exists.
+pub(crate) fn has_model_set(doc: &Document, id: &str) -> Option<bool> {
+    Some(doc.d.variants.model_set(id).is_some())
 }
 
 /// Whether a shot exists.
@@ -42,6 +37,11 @@ pub(crate) fn has_shot(doc: &Document, id: &str) -> Option<bool> {
 }
 
 /// Names of the active variants, one per variant set in set order, for the `{variant}` file name token.
-pub fn active_variant_names(_doc: &Document) -> Vec<String> {
-    Vec::new()
+pub fn active_variant_names(doc: &Document) -> Vec<String> {
+    doc.d
+        .variants
+        .sets
+        .iter()
+        .filter_map(|s| s.active.as_deref().and_then(|a| s.variants.iter().find(|v| v.id == a)).map(|v| v.name.clone()))
+        .collect()
 }

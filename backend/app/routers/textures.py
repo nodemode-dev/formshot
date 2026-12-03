@@ -122,3 +122,8 @@ def delete_texture(entry: str, request: Request):
     window_key.require(request)
     shutil.rmtree(folder_for(entry))
     return {"ok": True}
+
+
+from app.routers import ocio  # noqa: E402
+
+router.include_router(ocio.router)

@@ -593,7 +593,8 @@ impl GpuRenderer {
         }
     }
 
-    /// Moves the camera: writes only the camera block of the frame uniform (76 bytes); resets accumulation.
+    /// Moves the camera: writes only the camera block of the frame uniform (`FRAME_CAMERA_BYTES`, 108 bytes, lens
+    /// settings included); resets accumulation.
     pub fn update_camera(&mut self, camera: &RenderCamera) -> Changes {
         self.camera = *camera;
         let aspect = self.film_aspect();

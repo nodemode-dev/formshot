@@ -8,7 +8,8 @@ use rayon::prelude::*;
 
 use crate::camera::CameraModel;
 use crate::clock::{default_clock, Clock};
-use crate::denoise::denoise_with;
+use crate::denoise::{denoise_alpha, denoise_options, denoise_with};
+use fsh_denoise::DenoiseOptions;
 use crate::develop::{develop, upscale, Image, Upscale};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
@@ -858,17 +859,21 @@ impl Renderer {
         self.exec.run(|par| denoise_with(&means, w, h, strength, par))
     }
 
-    /// Develops the current accumulation at the output size with the display style, optionally denoised at
-    /// `denoise` strength; a scaled film is denoised at film size, then enlarged with the upscale filter.
-    pub fn develop(&self, denoise_strength: Option<f32>) -> Image {
+    /// Develops the current accumulation at the output size with the display style, optionally denoised with
+    /// `denoise` (quality and strength; the coverage too on a transparent background); a scaled film is denoised at
+    /// film size, then enlarged with the upscale filter.
+    pub fn develop(&self, denoise: Option<DenoiseOptions>) -> Image {
         let means = self.film.means();
         let (fw, fh) = self.film_size();
-        let alpha: Vec<f32> = means.iter().map(|m| m.alpha).collect();
-        let radiance: Vec<Rgb> = match denoise_strength {
-            Some(s) if s > 0.0 => self.exec.run(|par| denoise_with(&means, fw, fh, s, par)),
-            _ => means.iter().map(|m| m.radiance).collect(),
-        };
         let transparent = self.snapshot.environment.background == BackgroundMode::Transparent;
+        let (radiance, alpha): (Vec<Rgb>, Vec<f32>) = match denoise {
+            Some(o) if o.strength > 0.0 => self.exec.run(|par| {
+                let radiance = denoise_options(&means, fw, fh, &o, par);
+                let alpha = if transparent { denoise_alpha(&means, fw, fh, &o, par) } else { means.iter().map(|m| m.alpha).collect() };
+                (radiance, alpha)
+            }),
+            _ => (means.iter().map(|m| m.radiance).collect(), means.iter().map(|m| m.alpha).collect()),
+        };
         if (fw, fh) == (self.width, self.height) {
             return develop(&radiance, &alpha, self.width, self.height, &self.style, transparent);
         }

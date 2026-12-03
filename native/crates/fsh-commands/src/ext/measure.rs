@@ -258,7 +258,7 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     if let Some(o) = a.as_object_mut() {
         o.remove("label");
     }
-    queue_documents(engine, st, &a, vec![Queued { doc, label, tokens }])
+    queue_documents(engine, st, &a, vec![Queued { doc, label, tokens, time: None }])
 }
 
 fn point(v: &Value) -> Option<Vec3> {

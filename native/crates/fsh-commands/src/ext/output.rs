@@ -347,18 +347,20 @@ fn add(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             }
         } else {
             let doc = st.editor.document().clone();
-            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new() }]);
+            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new(), time: None }]);
         }
         pushed(engine, jobs)
     }
 }
 
 /// One document for `queue_documents`: rendered once per camera the arguments pick, under its own label, filling
-/// the file name tokens it carries (`shot`, `config`, `variant`).
+/// the file name tokens it carries (`shot`, `config`, `variant`), at an animation time when one is given (the
+/// document evaluated there, with motion blur when its render settings turn it on).
 pub(crate) struct Queued {
     pub doc: Document,
     pub label: String,
     pub tokens: BTreeMap<&'static str, String>,
+    pub time: Option<f32>,
 }
 
 /// Queues jobs for documents prepared by a command (the current document as it is, or a copy with a shot, a
@@ -385,7 +387,7 @@ pub(crate) fn queue_documents(engine: &Engine, st: &mut State, args: &Value, ite
         let mut warnings = Vec::new();
         let env = spec::environment(&doc, &st.kept, &mut warnings);
         for i in spec::cameras(&doc, &pick)? {
-            let (snapshot, samples, denoise, name) = spec::scene(&doc, i, &overrides)?;
+            let (snapshot, samples, denoise, name) = spec::scene_at(&doc, i, &overrides, item.time)?;
             let set = crate::textures::lookup(st, &snapshot.textures);
             let textures = (!set.images.is_empty()).then_some(set);
             let p = spec::Prepared { snapshot, env: env.clone(), textures, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: warnings.clone() };

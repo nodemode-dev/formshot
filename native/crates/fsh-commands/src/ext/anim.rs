@@ -248,12 +248,13 @@ fn sequence_range(args: &Value, count: usize) -> Result<(usize, usize, usize)> {
     Ok((first, last, step as usize))
 }
 
-/// anim.render: one queued job per frame (through `queue_documents`, the frame's document evaluated from the
-/// animation), then, with `video`, one movie job that encodes the frames' beauty files once they are all written.
+/// anim.render: one queued job per frame (through `queue_documents`, the document at the frame's time, blurred over
+/// the shutter when motion blur is on), then, with `video`, one movie job that encodes the frames' beauty files once
+/// they are all written.
 pub(super) fn render_sequence(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     use super::video::{self, Movie, MovieFrames};
     let doc = st.editor.document().clone();
-    let (fps, times, evaluate) = video::timeline(&doc);
+    let (fps, times, _) = video::timeline(&doc);
     let (first, last, step) = sequence_range(args, times.len())?;
     let mut q = args.clone();
     let o = q.as_object_mut().ok_or_else(|| crate::error::EngineError::args("anim.render takes an object of arguments"))?;
@@ -279,7 +280,7 @@ pub(super) fn render_sequence(engine: &Engine, st: &mut State, args: &Value) -> 
     let mut ids: Vec<u64> = Vec::new();
     for f in (first..=last).step_by(step) {
         q["frame"] = serde_json::json!(f);
-        let item = super::output::Queued { doc: evaluate(&doc, times[f - 1]), label: format!("{label} frame {f:04}"), tokens: Default::default() };
+        let item = super::output::Queued { doc: doc.clone(), label: format!("{label} frame {f:04}"), tokens: Default::default(), time: Some(times[f - 1]) };
         let r = super::output::queue_documents(engine, st, &q, vec![item])?;
         ids.extend(r["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64));
     }

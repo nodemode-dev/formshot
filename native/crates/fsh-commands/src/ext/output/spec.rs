@@ -261,7 +261,13 @@ pub(crate) fn environment(doc: &Document, project: &Project, warnings: &mut Vec<
 
 /// Applies the camera and the settings to a copy of `doc` and flattens it.
 pub(crate) fn scene(doc: &Document, camera: usize, o: &Overrides) -> Result<(Arc<RenderSnapshot>, u32, bool, String)> {
+    scene_at(doc, camera, o, None)
+}
+
+/// `scene` at an animation time (seconds): the document evaluated there, with motion blur when it is on.
+pub(crate) fn scene_at(doc: &Document, camera: usize, o: &Overrides, time: Option<f32>) -> Result<(Arc<RenderSnapshot>, u32, bool, String)> {
     let mut ed = Editor::new(doc.clone());
+    ed.set_time(time);
     if camera != doc.active_camera_index() {
         ed.dispatch("camera.set_active", json!({"index": camera}))?;
     }

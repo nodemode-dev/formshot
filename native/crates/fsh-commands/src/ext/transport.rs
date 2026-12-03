@@ -148,12 +148,21 @@ fn motion_used(s: &RenderSnapshot, doc: &Document) -> bool {
     s.has_motion() || (s.render.motion_blur.enabled && !doc.data().animation.is_empty())
 }
 
+fn caustics_on(s: &mut RenderSnapshot) -> bool {
+    s.render.transport.caustics.mode = fsh_scene::transport::CausticsMode::Photons;
+    true
+}
+
+fn caustics_used(s: &RenderSnapshot, _: &Document) -> bool {
+    s.render.transport.caustics.enabled()
+}
+
 static FEATURES: &[Feature] = &[
     Feature { name: "spectral", code: "spectral", cpu: true, probe: Some(spectral_on), used: Some(spectral_used) },
     Feature { name: "nested_media", code: "nested_media", cpu: true, probe: Some(nested_on), used: Some(nested_used) },
     Feature { name: "volume", code: "volume", cpu: true, probe: Some(volume_on), used: Some(volume_used) },
     Feature { name: "subsurface", code: "subsurface", cpu: true, probe: Some(subsurface_on), used: Some(subsurface_used) },
-    Feature { name: "caustics", code: "caustics", cpu: false, probe: None, used: None },
+    Feature { name: "caustics", code: "caustics", cpu: true, probe: Some(caustics_on), used: Some(caustics_used) },
     Feature { name: "cutaways", code: "cutaways", cpu: true, probe: Some(cutaways_on), used: Some(cutaways_used) },
     Feature { name: "rounded_edges", code: "rounded_edges", cpu: true, probe: Some(edges_on), used: Some(edges_used) },
     Feature { name: "fibres", code: "fibres", cpu: true, probe: Some(fibres_on), used: Some(fibres_used) },

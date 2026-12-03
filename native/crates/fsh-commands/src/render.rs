@@ -866,13 +866,19 @@ impl RenderControl {
         lock(&self.shared.error).clone()
     }
 
-    /// Denoised development of the current samples (holds the worker off while it runs).
-    pub fn denoised(&self) -> Result<Option<(Image, u32)>> {
+    /// Denoised development of the current samples with `options` (holds the worker off while it runs).
+    pub fn denoised(&self, options: fsh_denoise::DenoiseOptions) -> Result<Option<(Image, u32)>> {
         let mut held = self.hold();
         let Some(r) = held.renderer() else { return Ok(None) };
         let samples = r.stats().samples;
-        Ok(Some((r.develop(Some(1.0))?, samples)))
+        Ok(Some((r.develop(Some(options))?, samples)))
     }
+}
+
+/// The denoise options of the viewport: the document's viewport quality and strength.
+pub(crate) fn viewport_denoise(settings: &fsh_scene::RenderSettings) -> fsh_denoise::DenoiseOptions {
+    let d = &settings.denoising;
+    fsh_denoise::DenoiseOptions { quality: fsh_render_cpu::quality_of(d.quality_viewport), strength: d.strength }
 }
 
 impl Drop for RenderControl {

@@ -815,7 +815,7 @@ impl Engine {
                 let path = PathBuf::from(get_str(args, "path").ok_or_else(|| EngineError::args("file.export_image needs path"))?);
                 let format = picture_format(&path, get_str(args, "format"))?;
                 let (image, samples) = if get_bool(args, "denoise").unwrap_or(false) {
-                    self.render.denoised()?.ok_or_else(|| EngineError::state("nothing rendered yet: run render.start first"))?
+                    self.render.denoised(crate::render::viewport_denoise(st.editor.document().render_settings()))?.ok_or_else(|| EngineError::state("nothing rendered yet: run render.start first"))?
                 } else {
                     let f = self.render.frame().ok_or_else(|| EngineError::state("nothing rendered yet: run render.start first"))?;
                     ((*f.image).clone(), f.samples)
@@ -1174,7 +1174,8 @@ impl Engine {
             return Ok(none);
         };
         if denoise {
-            return match self.render.denoised()? {
+            let options = crate::render::viewport_denoise(st.editor.document().render_settings());
+            return match self.render.denoised(options)? {
                 Some((img, samples)) => {
                     let png = fsh_io::write_png_rgba8(img.width, img.height, &img.rgba8)?;
                     Ok(json!({"png_base64": base64(&png), "width": img.width, "height": img.height, "samples": samples, "denoised": true, "job": job}))

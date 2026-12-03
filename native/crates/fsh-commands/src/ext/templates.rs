@@ -57,6 +57,10 @@ fn preview_args() -> Value {
     parts_args("Parts or groups whose parts to look at (every part when absent)")
 }
 
+fn apply_args() -> Value {
+    parts_args("Parts or groups whose parts the template dresses (every part when absent)")
+}
+
 fn remove_args() -> Value {
     json!({"type": "object", "properties": {"id": id_arg("Id of one of the user's own templates (user/...)")}, "required": ["id"], "additionalProperties": false})
 }
@@ -101,6 +105,14 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
         mutates: false,
         read_only: true,
         schema: preview_args,
+    },
+    ExtCommand {
+        name: "template.apply",
+        description: "Apply a material template as one undo step: each part takes the material of the first rule matching it (a library preset built as library.apply builds it, or the template's stored material; an identical document material is reused), parts no rule matches keep theirs, and each changed part keeps its original material name in source.material.",
+        level: ChangeLevel::Region,
+        mutates: true,
+        read_only: false,
+        schema: apply_args,
     },
 ];
 
@@ -287,9 +299,23 @@ fn preview(st: &State, args: &Value) -> Result<Value> {
     Ok(plan::preview_json(doc, &t, &p))
 }
 
-pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
+/// Dresses parts with a template as one undo step (the import's `template` argument lands here too).
+pub(crate) fn dress(engine: &Engine, st: &mut State, t: &Template, nodes: Option<&[fsh_core::NodeId]>) -> Result<Value> {
+    let parts = plan::parts_of(st.editor.document(), nodes);
+    let p = plan::plan(st.editor.document(), t, &parts)?;
+    plan::apply(engine, st, t, &p)
+}
+
+fn apply(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
+    let (t, _) = load(id_of(args)?)?;
+    let nodes = plan::parts_arg(st.editor.document(), args)?;
+    dress(engine, st, &t, nodes.as_deref())
+}
+
+pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     Some(match name {
         "template.preview" => preview(st, args),
+        "template.apply" => apply(engine, st, args),
         "template.list" => list(),
         "template.get" => get(args),
         "template.save" => save(args),

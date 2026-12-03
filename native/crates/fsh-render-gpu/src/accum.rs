@@ -234,7 +234,7 @@ pub fn rows_per_band_records(width: u32, height: u32, records: u32, max_binding:
 pub struct Accumulator {
     width: u32,
     height: u32,
-    buffer: wgpu::Buffer,
+    pub(crate) buffer: wgpu::Buffer,
     bands: Vec<Band>,
     band_buffer: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,

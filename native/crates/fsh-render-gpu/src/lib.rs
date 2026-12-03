@@ -4,6 +4,8 @@
 mod accum;
 mod bsdf_tables;
 mod context;
+#[cfg(not(target_arch = "wasm32"))]
+mod denoise;
 mod emissive;
 mod env;
 mod error;
@@ -29,6 +31,8 @@ pub use accum::{
 };
 pub use bsdf_tables::BsdfTables;
 pub use context::{AdapterReport, ContextOptions, GpuContext, LimitsReport};
+#[cfg(not(target_arch = "wasm32"))]
+pub use denoise::{DenoiseTable, DeviceDenoise, GpuDenoiser, DENOISE_SOURCE};
 pub use emissive::{instance_inputs, EmissiveTable};
 pub use env::{build_environment, EnvTables};
 pub use error::{GpuError, Result};

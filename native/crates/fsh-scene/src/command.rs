@@ -1,3 +1,4 @@
+use crate::animation::rigs::commands::{AnimAddRig, AnimRigRef, AnimSetRig};
 use crate::compile::{compile_material, TextureTable};
 use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
@@ -753,6 +754,9 @@ commands! {
     RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
     UnitsSetDisplay(UnitsSetDisplay) = "units.set_display", None, "Change the unit lengths are shown in; nothing moves.";
     DocumentSetInfo(PatchBlock) = "document.set_info", None, "Change document metadata (name, author, description).";
+    AnimAddRig(AnimAddRig) = "anim.add_rig", Full, "Add a rig (turntable, orbit or camera_path): motion made from a few settings; fields left out take their defaults and the animation's range.";
+    AnimSetRig(AnimSetRig) = "anim.set_rig", Full, "Change a rig; give only the fields to change (null clears an optional one); its id and kind stay.";
+    AnimRemoveRig(AnimRigRef) = "anim.remove_rig", Full, "Remove a rig.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -978,6 +982,7 @@ impl Command {
             Command::EnvironmentSetPin(a) => k(a.id as u64),
             Command::EnvironmentSetImage(a) if a.path.is_none() && !a.clear => k(a.role as u64),
             Command::ImageSet(_) => k(0),
+            Command::AnimSetRig(a) => k(crate::animation::rigs::commands::merge_target(&a.id)),
             _ => None,
         }
     }
@@ -1109,6 +1114,8 @@ impl Command {
             Command::EnvironmentSetPin(a) => a.resolve(doc)?,
             Command::EnvironmentSetImage(a) => a.resolve(doc)?,
             Command::StudioApplyPreset(a) => a.resolve(doc)?,
+            Command::AnimAddRig(a) => a.resolve(doc)?,
+            Command::AnimSetRig(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1568,6 +1575,9 @@ impl Command {
             Command::EnvironmentRemovePin(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentSetImage(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
             Command::StudioApplyPreset(a) => a.apply(tx).map(|created| Applied { level: ChangeLevel::Full, created }),
+            Command::AnimAddRig(a) => a.apply(tx).map(Applied::at),
+            Command::AnimSetRig(a) => a.apply(tx).map(Applied::at),
+            Command::AnimRemoveRig(a) => a.apply(tx).map(Applied::at),
         }
     }
 }

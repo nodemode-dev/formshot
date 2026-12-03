@@ -1,7 +1,9 @@
 //! Rigs: motion made from a few settings instead of keys (turntables, camera orbits, camera paths).
 
+pub mod commands;
 mod orbit;
 mod path;
+mod range;
 mod scene;
 mod spline;
 mod timing;
@@ -9,6 +11,7 @@ mod turntable;
 
 pub use orbit::Orbit;
 pub use path::{CameraPath, LookAt};
+pub use range::{Range, DEFAULT_END, DEFAULT_FPS, DEFAULT_START};
 pub use spline::ArcSpline;
 pub use timing::{progress, Direction};
 pub use turntable::Turntable;

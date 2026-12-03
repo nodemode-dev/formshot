@@ -230,7 +230,10 @@ pub fn requested_count(mesh: &Mesh, t: &Transform, p: &SurfaceParams) -> u64 {
     if !has_fibres(p) {
         return 0;
     }
-    let area: f64 = world_areas(mesh, t).iter().sum();
+    count_for_area(p, world_areas(mesh, t).iter().sum())
+}
+
+fn count_for_area(p: &SurfaceParams, area: f64) -> u64 {
     let n = p.fibre_density as f64 * 1.0e4 * area;
     if n.is_finite() {
         n.round().min(u32::MAX as f64) as u64
@@ -260,6 +263,10 @@ fn basis(n: Vec3) -> (Vec3, Vec3) {
 /// roots spread over the surface in proportion to world area with stratified, area-weighted triangle sampling, each
 /// fibre a polyline of `segments_for(p)` segments. The same inputs give the same fibres on every platform.
 pub fn grow(mesh: &Mesh, t: &Transform, p: &SurfaceParams, count: u64) -> FibreCurves {
+    grow_over(mesh, t, p, count, world_areas(mesh, t))
+}
+
+fn grow_over(mesh: &Mesh, t: &Transform, p: &SurfaceParams, count: u64, areas: Vec<f64>) -> FibreCurves {
     let segs = segments_for(p);
     let s = mean_scale(t);
     let inv_s = if s > 0.0 && s.is_finite() { 1.0 / s } else { 1.0 };
@@ -270,7 +277,6 @@ pub fn grow(mesh: &Mesh, t: &Transform, p: &SurfaceParams, count: u64) -> FibreC
         tip_radius: 0.5 * p.fibre_tip_width * inv_s,
         roots: Vec::new(),
     };
-    let areas = world_areas(mesh, t);
     let total: f64 = areas.iter().sum();
     if count == 0 || total.is_nan() || total <= 0.0 {
         return out;
@@ -432,6 +438,10 @@ fn cache_key(mesh: &Arc<Mesh>, t: &Transform, p: &SurfaceParams, count: u64) -> 
 /// `grow`, remembering the last few results so a snapshot rebuilt without a change to the part, its scale (and, for
 /// combed fibres, its rotation) or the fibre settings reuses the same curves.
 pub fn grow_cached(mesh: &Arc<Mesh>, t: &Transform, p: &SurfaceParams, count: u64) -> Arc<FibreCurves> {
+    grow_cached_over(mesh, t, p, count, None)
+}
+
+fn grow_cached_over(mesh: &Arc<Mesh>, t: &Transform, p: &SurfaceParams, count: u64, areas: Option<Vec<f64>>) -> Arc<FibreCurves> {
     let key = cache_key(mesh, t, p, count);
     if let Ok(mut c) = cache().lock() {
         if let Some(i) = c.iter().position(|e| Arc::ptr_eq(&e.mesh, mesh) && e.key == key) {
@@ -441,7 +451,8 @@ pub fn grow_cached(mesh: &Arc<Mesh>, t: &Transform, p: &SurfaceParams, count: u6
             return curves;
         }
     }
-    let curves = Arc::new(grow(mesh, t, p, count));
+    let areas = areas.unwrap_or_else(|| world_areas(mesh, t));
+    let curves = Arc::new(grow_over(mesh, t, p, count, areas));
     if let Ok(mut c) = cache().lock() {
         if c.len() >= CACHE_ENTRIES {
             c.remove(0);
@@ -453,7 +464,7 @@ pub fn grow_cached(mesh: &Arc<Mesh>, t: &Transform, p: &SurfaceParams, count: u6
 
 /// The fibres of every instance whose material grows them, thinned evenly when the total would pass `MAX_SEGMENTS`.
 pub(crate) fn build(meshes: &[Arc<Mesh>], instances: &[Instance], materials: &[RenderMaterial], default_material: usize) -> Vec<RenderFibres> {
-    let mut wanted: Vec<(usize, &SurfaceParams, u64)> = Vec::new();
+    let mut wanted: Vec<(usize, &SurfaceParams, u64, Vec<f64>)> = Vec::new();
     let mut segments = 0u64;
     for (i, inst) in instances.iter().enumerate() {
         let Some(m) = materials.get(inst.material.index()).or_else(|| materials.get(default_material)) else { continue };
@@ -461,20 +472,21 @@ pub(crate) fn build(meshes: &[Arc<Mesh>], instances: &[Instance], materials: &[R
             continue;
         }
         let Some(mesh) = meshes.get(inst.mesh.index()) else { continue };
-        let n = requested_count(mesh, &inst.transform, &m.params);
+        let areas = world_areas(mesh, &inst.transform);
+        let n = count_for_area(&m.params, areas.iter().sum());
         if n > 0 {
             segments += n * u64::from(segments_for(&m.params));
-            wanted.push((i, &m.params, n));
+            wanted.push((i, &m.params, n, areas));
         }
     }
     let thin = if segments > MAX_SEGMENTS { MAX_SEGMENTS as f64 / segments as f64 } else { 1.0 };
     wanted
         .into_iter()
-        .filter_map(|(i, p, n)| {
+        .filter_map(|(i, p, n, areas)| {
             let inst = &instances[i];
             let mesh = meshes.get(inst.mesh.index())?;
             let count = (n as f64 * thin).floor() as u64;
-            let curves = grow_cached(mesh, &inst.transform, p, count);
+            let curves = grow_cached_over(mesh, &inst.transform, p, count, Some(areas));
             (curves.fibre_count() > 0).then_some(RenderFibres { instance: i as u32, curves, requested: n })
         })
         .collect()

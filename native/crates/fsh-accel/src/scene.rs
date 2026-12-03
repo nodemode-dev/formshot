@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fsh_core::{Aabb, Ray, Transform, Vec3};
+use fsh_core::{Aabb, MotionPath, Ray, Transform, Vec3};
 use rayon::prelude::*;
 
 use crate::build::{self, Node, PrimRef, STACK};
@@ -89,6 +89,7 @@ pub struct Instance {
     mask: u32,
     flip: bool,
     world_bounds: Aabb,
+    motion: Option<Arc<MotionPath>>,
 }
 
 impl Instance {
@@ -98,7 +99,36 @@ impl Instance {
             return Err(AccelError::NonFiniteTransform);
         }
         let world_bounds = transform.aabb(&mesh.bounds());
-        Ok(Self { flip: transform.swaps_handedness(), mesh, transform, id, mask, world_bounds })
+        Ok(Self { flip: transform.swaps_handedness(), mesh, transform, id, mask, world_bounds, motion: None })
+    }
+
+    /// Places `mesh` moving through `keys`, local-to-world transforms evenly spaced over the open shutter (the first
+    /// at ray time 0, the last at 1); `transform` stands for the instance where no time is given. Fewer than two
+    /// keys is a still instance. The world bounds cover the whole motion.
+    pub fn with_motion(mesh: Arc<MeshBvh>, transform: Transform, keys: &[Transform], id: u32, mask: u32) -> Result<Self> {
+        let mut inst = Self::new(mesh, transform, id, mask)?;
+        if !keys.iter().all(transform_is_finite) {
+            return Err(AccelError::NonFiniteTransform);
+        }
+        if let Some(path) = MotionPath::new(keys) {
+            inst.world_bounds = path.bounds(&inst.mesh.bounds());
+            inst.motion = Some(Arc::new(path));
+        }
+        Ok(inst)
+    }
+
+    /// The motion over the shutter, when the instance moves.
+    pub fn motion(&self) -> Option<&MotionPath> {
+        self.motion.as_deref()
+    }
+
+    /// Local-to-world transform at shutter time `time` (the still transform when the instance does not move).
+    #[inline]
+    pub fn transform_at(&self, time: f32) -> Transform {
+        match &self.motion {
+            Some(m) => m.at(time),
+            None => self.transform,
+        }
     }
 
     /// The shared mesh BVH.
@@ -130,6 +160,7 @@ impl Instance {
         self.transform = t;
         self.flip = t.swaps_handedness();
         self.world_bounds = t.aabb(&self.mesh.bounds());
+        self.motion = None;
     }
 
     fn world_normal(&self, tri: &[Vec3; 3]) -> Vec3 {
@@ -138,8 +169,26 @@ impl Instance {
         n.normalize()
     }
 
+    fn world_normal_at(&self, tri: &[Vec3; 3], time: f32) -> Vec3 {
+        if self.motion.is_none() {
+            return self.world_normal(tri);
+        }
+        let t = self.transform_at(time);
+        let n = t.normal((tri[1] - tri[0]).cross(tri[2] - tri[0]));
+        let n = if t.swaps_handedness() { -n } else { n };
+        n.normalize()
+    }
+
     fn world_triangle(&self, tri: &[Vec3; 3]) -> [Vec3; 3] {
         [self.transform.point(tri[0]), self.transform.point(tri[1]), self.transform.point(tri[2])]
+    }
+
+    fn world_triangle_at(&self, tri: &[Vec3; 3], time: f32) -> [Vec3; 3] {
+        if self.motion.is_none() {
+            return self.world_triangle(tri);
+        }
+        let t = self.transform_at(time);
+        [t.point(tri[0]), t.point(tri[1]), t.point(tri[2])]
     }
 }
 
@@ -269,6 +318,23 @@ impl Scene {
         self.world_triangle(hit.instance, hit.prim)
     }
 
+    /// World-space corners of source triangle `prim` of instance `instance` at shutter time `time` (as
+    /// `world_triangle` for a still instance).
+    pub fn world_triangle_at(&self, instance: u32, prim: u32, time: f32) -> Option<[Vec3; 3]> {
+        let inst = self.instances.get(instance as usize)?;
+        inst.mesh.triangle(prim).map(|t| inst.world_triangle_at(&t, time))
+    }
+
+    /// World-space corners of the triangle a hit by a ray at shutter time `time` landed on.
+    pub fn hit_corners_at(&self, hit: &Hit, time: f32) -> Option<[Vec3; 3]> {
+        self.world_triangle_at(hit.instance, hit.prim, time)
+    }
+
+    /// True when any instance moves over the shutter.
+    pub fn has_motion(&self) -> bool {
+        self.instances.iter().any(|i| i.motion.is_some())
+    }
+
     /// Hit point rebuilt from the world-space corners (falls back to the ray when the hit is stale).
     pub fn hit_point(&self, hit: &Hit, ray: &Ray) -> Vec3 {
         self.hit_corners(hit).map_or_else(|| ray.at(hit.t), |c| hit.point_from_corners(&c))
@@ -314,7 +380,14 @@ impl Scene {
             let n = &nodes[node];
             if n.meta != 0 {
                 let inst = &self.instances[n.data as usize];
-                let inv = &inst.transform.inv;
+                let moved;
+                let inv = match &inst.motion {
+                    None => &inst.transform.inv,
+                    Some(m) => {
+                        moved = m.at(ray.time);
+                        &moved.inv
+                    }
+                };
                 let r = RayPre::new(inv.transform_point(ray.origin), inv.transform_vector(ray.direction));
                 if let Some(h) = inst.mesh.traverse::<ANY>(&r, tmin, tmax) {
                     tmax = h.t;
@@ -374,7 +447,7 @@ impl Intersector for Scene {
             prim: inst.mesh.slot_prim(h.slot),
             u: h.u,
             v: h.v,
-            ng: inst.world_normal(&tri),
+            ng: inst.world_normal_at(&tri, ray.time),
         })
     }
 

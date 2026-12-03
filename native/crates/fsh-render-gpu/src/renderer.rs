@@ -1263,8 +1263,12 @@ impl GpuRenderer {
         self.kernel_entry().map(|(f, _, _)| *f)
     }
 
-    /// Bytes held on the device by the scene and the film.
+    /// Bytes held on the device by the scene, the film and the denoiser's planes (none before the first denoise).
     pub fn device_bytes(&self) -> u64 {
-        self.scene.device_bytes() + self.accum.device_bytes()
+        #[cfg(not(target_arch = "wasm32"))]
+        let planes = self.denoiser.as_ref().map_or(0, |d| d.device_bytes());
+        #[cfg(target_arch = "wasm32")]
+        let planes = 0;
+        self.scene.device_bytes() + self.accum.device_bytes() + planes
     }
 }

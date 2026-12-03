@@ -20,7 +20,8 @@ const RESERVED: [&str; 15] = [
     "view",
 ];
 
-/// f32 to IEEE half, rounding to nearest even; overflow gives infinity, NaN stays NaN.
+/// f32 to IEEE half, rounding to nearest even; finite values beyond the half range clamp to +-65504, infinities and
+/// NaN stay as they are.
 pub(crate) fn f32_to_half(v: f32) -> u16 {
     let x = v.to_bits();
     let sign = ((x >> 16) & 0x8000) as u16;
@@ -31,7 +32,7 @@ pub(crate) fn f32_to_half(v: f32) -> u16 {
     }
     let e = exp - 112;
     if e >= 31 {
-        return sign | 0x7c00;
+        return sign | 0x7bff;
     }
     if e <= 0 {
         if e < -10 {
@@ -48,7 +49,7 @@ pub(crate) fn f32_to_half(v: f32) -> u16 {
     let half = ((e as u32) << 10) | (man >> 13);
     let rem = man & 0x1fff;
     let r = if rem > 0x1000 || (rem == 0x1000 && half & 1 == 1) { half + 1 } else { half };
-    sign | r as u16
+    sign | r.min(0x7bff) as u16
 }
 
 struct Channel<'a> {

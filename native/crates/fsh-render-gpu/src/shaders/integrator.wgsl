@@ -141,6 +141,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     }
     var ray = camera_ray(fx, fy, lens);
     let film_pos = vec2<f32>(fx / frame.film_w, fy / frame.film_h);
+    let extras = env_extras_on();
     var out = SampleOut(vec3<f32>(0.0), 0.0, vec3<f32>(0.0), 0.0, vec3<f32>(0.0), false, NONE);
     if ray.tmax < 0.0 {
         return out;
@@ -236,10 +237,10 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     out.alpha = 1.0;
                 }
                 add_light(&l, tp * bg.xyz, true, rr_scale);
-            } else if !env_is_black() || env_extras_on() {
+            } else if !env_is_black() || extras {
                 let d = normalize_or(ray.dir, vec3<f32>(0.0));
                 var le = env_eval(d);
-                if env_extras_on() {
+                if extras {
                     le = env_radiance(ray.origin, d);
                 }
                 var w = 1.0;
@@ -357,8 +358,8 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             }
         }
         var ls = no_light();
-        if choice.kind == CHOICE_ENV && env_extras_on() {
-            let es = env_sample_from(p, lu);
+        if choice.kind == CHOICE_ENV && extras {
+            let es = env_sample_from(p, lu, true);
             ls = LightSample(es.wi, es.pdf, es.radiance, false, vec3<f32>(0.0), false, true, es.valid);
         } else if choice.kind != CHOICE_NONE {
             ls = sample_light(choice, p, lu);
@@ -379,7 +380,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var lit = 0.0;
         if catcher {
             if !env_is_black() {
-                let es = env_sample_from(p, sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT)));
+                let es = env_sample_from(p, sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT)), extras);
                 if es.valid && es.wi.y > 0.0 && es.pdf > 0.0 {
                     let c = luminance(es.radiance) * es.wi.y / es.pdf;
                     if finite_f32(c) && c > 0.0 {

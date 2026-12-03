@@ -85,8 +85,8 @@ fn env_radiance(o: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
     return base + pins_radiance(d, false);
 }
 
-fn env_sample_from(p: vec3<f32>, u: vec2<f32>) -> EnvSample {
-    if !env_extras_on() {
+fn env_sample_from(p: vec3<f32>, u: vec2<f32>, extras: bool) -> EnvSample {
+    if !extras {
         return env_sample(u);
     }
     var es = env_sample_direction(u);

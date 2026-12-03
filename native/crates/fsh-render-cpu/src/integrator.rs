@@ -534,7 +534,7 @@ impl Ctx<'_> {
                 break;
             };
 
-            let Some(surf) = self.geo.surface(&h) else { break };
+            let Some(surf) = self.geo.surface(&h, ray.time) else { break };
             let Some(inst) = self.geo.instances.get(h.instance_id as usize) else { break };
             let dir = ray.direction.normalize();
             let wo = -dir;
@@ -542,7 +542,7 @@ impl Ctx<'_> {
             let shaded = inst.program.as_ref().and_then(|_| {
                 let cos = surf.ng.dot(dir).abs().max(CONE_MIN_COS);
                 let footprint = (cone_width + cone_spread * dist).abs() / cos;
-                self.geo.shade(h.instance_id, h.prim, h.u, h.v, surf.p, surf.ng, surf.ns, footprint, self.textures)
+                self.geo.shade_at(h.instance_id, h.prim, h.u, h.v, surf.p, surf.ng, surf.ns, footprint, self.textures, Some(ray.time))
             });
             let (mut inputs, eta, ns) = match shaded {
                 Some(sh) if sh.ns != surf.ns => (sh.inputs, sh.eta, clamp_bent_normal(sh.ns, surf.ng, wo)),

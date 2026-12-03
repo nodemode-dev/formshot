@@ -17,7 +17,7 @@ Both take scene-linear light and run inside develop, before exposure and the dis
 
 `render.set_settings {values: {denoising: {...}}}` changes them; a block returned to its defaults is left out of the file again. The environment variables `FORMSHOT_DENOISER` (own or oidn) and `FORMSHOT_DENOISE_QUALITY` override the document for development.
 
-Where each setting applies today: the render queue's final pictures use `denoiser`, `quality_final` and `strength`; the Open Image Denoise route uses `quality_final` and `strength` for every development it handles. The own denoiser's other callers (`render.frame` with denoise, `render.still`, `file.export_image`, library thumbnails) still pass a bare strength of 1 through `develop` and run at Balanced in this tree; the denoise-gpu work, still being merged when this page was written, makes `develop` take the quality too, so the viewport follows `quality_viewport` and stills follow `quality_final`.
+Where each setting applies today: the render queue's final pictures use `denoiser`, `quality_final` and `strength`; the Open Image Denoise route uses `quality_final` and `strength` for every development it handles. `develop` takes the quality and strength: `render.frame` with denoise and `file.export_image` with denoise use `quality_viewport` and `strength` (`render::viewport_denoise`); `render.still` and the CLI's plain `render` use `quality_final` and `strength` (`ext::output::denoise::still_develop`); library thumbnails stay at Balanced with strength 1.
 
 ## The own denoiser
 
@@ -42,7 +42,7 @@ Coverage on a transparent background is filtered separately (exact 0 and 1 pixel
 
 Measured at 320 by 240 against 512-sample references on four scenes: Fast beat the previous filter's error in all eight cases, Balanced in seven, and Balanced was clearly best on a dark interior. Known weakness: detail seen through glass and in mirrors is softened at low sample counts, because the guides describe the first surface only. Speed on a loaded two-core machine (CPU time): 960 by 540 Fast 334 ms, Balanced 1.07 s; 1920 by 1080 Balanced 4.0 s, about twice as fast as the previous filter.
 
-**On the GPU (pending).** The denoise-gpu branch ports the filter to separate WGSL compute pipelines that read the GPU film where it lives (Fast bit-identical to the CPU filter on lavapipe, Balanced and High within 8.4e-5 relative), native only. Until it merges, the GPU renderer reads its film back and denoises on the CPU, and `fsh-render-gpu`'s refusal list still says there is no GPU denoiser. [`GPU-ENGINE.md`](GPU-ENGINE.md) has a section to fill at that merge.
+**On the GPU.** `fsh-render-gpu` ports the filter to separate WGSL compute pipelines that read the GPU film where it lives (Fast bit-identical to the CPU filter on lavapipe, Balanced and High within 8.4e-5 relative), native only; a film split into several bands, the WebAssembly engine and a device failure fall back to reading the film back and denoising on the CPU. [`GPU-ENGINE.md`](GPU-ENGINE.md) describes the pipelines under Denoise pipelines.
 
 ## Open Image Denoise
 

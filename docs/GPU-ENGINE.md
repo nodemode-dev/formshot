@@ -152,7 +152,7 @@ instance masks at lit_offset and cast_offset: mask_words floats, float k holding
         0..65535 (bit j = instance 16k + j), indexed by GPU instance; mask_words = ceil(instance_count / 16)
 ```
 
-`shaders/lighting.wgsl` holds the accessors (`lt_present`, `lt_lamp`, `lt_lights`, `lt_casts`, `lt_mask_contains`, `lt_ies_rows`, `lt_ies_value`, `lt_pin`, `lt_dome`, `lt_back`; the cast mask field is named `shadow` because `cast` is a WGSL keyword). `lt_present()` is `USE_LIGHTING && frame.lighting != NONE`. lights.wgsl shapes rect and disc lamps (`lt_rect_profile`, `lt_disc_profile`) and evaluates IES profiles with the polynomial `acos_p` and `atan2_p`; integrator.wgsl tests the lit mask on lamp hits and light picks and walks shadow rays of lamps with a cast mask through closest hits in `trace_occluded_linked` (64 layers at most). A block that does not fit the largest storage binding joins the `texture_memory` refusal. Pins, the dome and the pictures are packed and readable by the accessors but not yet evaluated by the kernel in this tree. **To be confirmed at the env-render merge:** that branch adds a 26th module, `env_extras.wgsl` (`pin_weight`, `pins_radiance`, `dome_lookup`, `env_radiance`, `env_sample_from`, `backplate_position`, `backplate_at`, `equirect_picture`, `seen_environment`), splits `env_sample_direction` out of `env_sample` in env.wgsl, and paints pins into the environment table on the host with the CPU's own `paint_pins`, so both tracers sample the same table (see LIGHTING.md).
+`shaders/lighting.wgsl` holds the accessors (`lt_present`, `lt_lamp`, `lt_lights`, `lt_casts`, `lt_mask_contains`, `lt_ies_rows`, `lt_ies_value`, `lt_pin`, `lt_dome`, `lt_back`; the cast mask field is named `shadow` because `cast` is a WGSL keyword). `lt_present()` is `USE_LIGHTING && frame.lighting != NONE`. lights.wgsl shapes rect and disc lamps (`lt_rect_profile`, `lt_disc_profile`) and evaluates IES profiles with the polynomial `acos_p` and `atan2_p`; integrator.wgsl tests the lit mask on lamp hits and light picks and walks shadow rays of lamps with a cast mask through closest hits in `trace_occluded_linked` (64 layers at most). A block that does not fit the largest storage binding joins the `texture_memory` refusal. Pins, the dome and the pictures are evaluated by `env_extras.wgsl` (`pin_weight`, `pins_radiance`, `dome_lookup`, `env_extras_on`, `env_through_dome`, `env_radiance`, `env_sample_from`, `backplate_position`, `backplate_at`, `equirect_picture`, `seen_environment`); env.wgsl's `env_sample_direction` is split out of `env_sample`, and the host paints pins into the environment table with the CPU's own `paint_pins` (`EnvTables::paint`), so both tracers sample the same table (see LIGHTING.md).
 
 ## Render passes
 
@@ -164,11 +164,11 @@ The window's WebAssembly viewport develops its film on the GPU (fsh-wasm `presen
 
 ## Denoise pipelines
 
-**To be filled in at the denoise-gpu merge.** That branch, still being finished when this page was written, adds `src/denoise.rs` and `shaders/denoise.wgsl`: separate compute pipelines beside the megakernel (entry points `unpack`, `prefilter`, `prepare`, `firefly`, `level`, `refine`, `output`, and `alpha_variance`, `alpha_level`, `alpha_output` for coverage), one bind group layout of a parameter uniform with a dynamic offset and 8 storage bindings (the accumulation buffer read-only, albedo with depth, normal with a surface flag, extras, two ping-pong work planes, light, four atomic words), all in one command buffer, with only 16 bytes per pixel read back. It runs natively only; a film split into several bands is still denoised on the CPU. In this tree the GPU renderer reads its film back and denoises on the CPU, and `refusals()` lists "no GPU denoiser (P12 Denoise)".
+`src/denoise.rs` (`GpuDenoiser`) and `shaders/denoise.wgsl` port fsh-denoise to separate compute pipelines beside the megakernel (entry points `unpack`, `prefilter`, `prepare`, `firefly`, `level`, `refine`, `output`, and `alpha_variance`, `alpha_level`, `alpha_output` for coverage), one bind group layout of a parameter uniform with a dynamic offset and 8 storage bindings (the accumulation buffer read-only, albedo with depth, normal with a surface flag, extras, two ping-pong work planes, light, four atomic words), all in one command buffer, with only 16 bytes per pixel read back. It runs natively only: `GpuRenderer::develop` and `denoised` call `denoise_on_device` first, which declines (and the film is read back and denoised on the CPU) when the film is split into several bands (`denoise::fits`), on WebAssembly, or when the device denoiser fails (`denoise_note` says why). Pipelines are compiled on the first denoised develop. On lavapipe a denoised 16-sample still of the sample scene at 320 by 240 from the GPU renderer differs from the CPU renderer's by at most 1.1e-5 mean absolute at every quality (the engine does not report which side denoised; `denoise_note` is not surfaced in `render.status`).
 
 ## Shader modules
 
-Twenty-five WGSL files live in `src/shaders/`, embedded into the binary and assembled by an `#include "file"` preprocessor (include once, `enable` lines hoisted to the top). During development `RendererOptions::shader_dir` loads them from a folder without rebuilding.
+Twenty-seven WGSL files live in `src/shaders/`, embedded into the binary; the twenty-six of the megakernel (`shaders.rs` `SOURCES`) are assembled by an `#include "file"` preprocessor (include once, `enable` lines hoisted to the top). During development `RendererOptions::shader_dir` loads them from a folder without rebuilding.
 
 | Module | Holds |
 | --- | --- |
@@ -184,6 +184,7 @@ Twenty-five WGSL files live in `src/shaders/`, embedded into the binary and asse
 | `camera.wgsl` | pixel filters and the rays of every projection (perspective, orthographic, shifted, two fisheye mappings, equirectangular, cylindrical), the thin lens with round or bladed apertures and the anamorphic squeeze, pixel cones |
 | `env.wgsl` | environment evaluation, pdf and sampling; the sun's limb darkening (`sun_limb`) |
 | `lighting.wgsl` | accessors of the lighting block: lamp extras, IES rows, instance masks, pins, dome, pictures |
+| `env_extras.wgsl` | pins, the finite dome lookup, backplate placement and the background image, and the environment seen by camera rays |
 | `surface.wgsl` | ray spawning, hit points, shading normals from the strided vertex slots, `hit_ctx` and `shade_inputs` (the program, then the tint), counted traces |
 | `texture.wgsl` | `tex_sample`: the texture directory, nearest, bilinear and trilinear filtering, repeat, clamp and mirror, the sRGB table, primaries to ACEScg |
 | `procedural.wgsl` | the ten procedural patterns, with the CPU's integer hashing |
@@ -195,6 +196,7 @@ Twenty-five WGSL files live in `src/shaders/`, embedded into the binary and asse
 | `kernel.wgsl` | the megakernel entry (about 4,350 lines once assembled for software traversal, 4,268 for ray queries) |
 | `adaptive.wgsl` | the adaptive-sampling pass that retires and revives pixels |
 | `plumbing.wgsl` | the first placeholder kernel, kept as a minimal smoke test |
+| `denoise.wgsl` | not part of the megakernel: the denoiser's own compute entry points (see Denoise pipelines), compiled alone by `denoise.rs` |
 
 The integrator gives every heavy routine (closest-hit trace, occlusion trace, BSDF build, BSDF sample) one call site per loop iteration. Shader compilers that inline every call, SwiftShader among them, otherwise needed more than 5.7 GB to compile the kernel; even so the browser compile still runs out of memory, which is why the window falls back to streamed frames (see [`VIEWPORT.md`](VIEWPORT.md)).
 

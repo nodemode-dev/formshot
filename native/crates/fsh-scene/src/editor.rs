@@ -29,17 +29,18 @@ pub struct Editor {
     doc: Document,
     history: History,
     selection: Selection,
+    time: Option<f32>,
 }
 
 impl Editor {
     /// Bus over a document with empty history.
     pub fn new(doc: Document) -> Self {
-        Self { doc, history: History::new(), selection: Selection::new() }
+        Self { doc, history: History::new(), selection: Selection::new(), time: None }
     }
 
     /// Bus over a document with an existing history (journal replay, recovery); the selection starts empty.
     pub fn from_parts(doc: Document, history: History) -> Self {
-        Self { doc, history, selection: Selection::new() }
+        Self { doc, history, selection: Selection::new(), time: None }
     }
 
     /// The document.
@@ -79,9 +80,31 @@ impl Editor {
         self.doc
     }
 
-    /// Immutable render view of the current document.
+    /// Immutable render view of the current document, evaluated at the editor's time when one is set and the
+    /// document moves.
     pub fn snapshot(&self) -> Arc<RenderSnapshot> {
-        flatten(&self.doc)
+        match self.time {
+            Some(t) if self.doc.d.animation.moves() => flatten(&crate::animation::evaluate(&self.doc, t)),
+            _ => flatten(&self.doc),
+        }
+    }
+
+    /// Sets the time, in seconds, the snapshot shows; `None` shows the stored values. The document is not changed.
+    pub fn set_time(&mut self, t: Option<f32>) {
+        self.time = t.filter(|t| t.is_finite());
+    }
+
+    /// The time the snapshot shows.
+    pub fn time(&self) -> Option<f32> {
+        self.time
+    }
+
+    /// The document as the snapshot shows it: evaluated at the editor's time when one is set and it moves.
+    pub fn evaluated(&self) -> std::borrow::Cow<'_, Document> {
+        match self.time {
+            Some(t) if self.doc.d.animation.moves() => std::borrow::Cow::Owned(crate::animation::evaluate(&self.doc, t)),
+            _ => std::borrow::Cow::Borrowed(&self.doc),
+        }
     }
 
     /// Validates, resolves and applies a command, recording it in history.

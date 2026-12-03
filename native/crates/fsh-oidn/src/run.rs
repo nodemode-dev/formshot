@@ -415,6 +415,7 @@ pub fn set_device_preference(preference: DevicePreference) {
 pub fn release() {
     let mut st = state();
     st.runtime = None;
+    st.note = None;
 }
 
 /// What the last successful denoise call did.

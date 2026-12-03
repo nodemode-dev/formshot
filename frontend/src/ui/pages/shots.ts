@@ -1,0 +1,27 @@
+import '../shots/shots.css';
+import { mountShots, type Section } from '../shots/shots';
+import { ShotsStore } from '../shots/store';
+import { engineNote, pageHead, section, type PageMount } from './page';
+
+export const mountShotsPage: PageMount = (host, ws) => {
+  pageHead(host, 'Shots');
+  const offNote = engineNote(host, ws);
+  const store = new ShotsStore(ws, () => !host.hidden && host.isConnected);
+
+  const shots = mountShots(section(host, 'Shots'), ws, store);
+  const parts: Section[] = [shots];
+  const paint = (): void => { for (const p of parts) p.update(); };
+
+  const follow = (): void => { store.follow(); paint(); };
+  const seen = new MutationObserver(() => store.wake());
+  seen.observe(host, { attributes: true, attributeFilter: ['hidden'] });
+  const offs = [store.onChange(paint), ws.client.onSummary(follow), ws.client.onState(follow), ws.client.onCatalogue(() => { store.schedule(0); paint(); })];
+  follow();
+  return () => {
+    offNote();
+    seen.disconnect();
+    for (const off of offs) off();
+    for (const p of parts) p.dispose();
+    store.dispose();
+  };
+};

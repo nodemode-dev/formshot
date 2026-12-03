@@ -10,8 +10,9 @@ import { mountEnvironmentPage } from './pages/environment';
 import { mountImagePage } from './pages/image';
 import { mountLightingPage } from './pages/lighting';
 import { mountMaterialPage } from './pages/material';
-import { emptyPage, type PageMount } from './pages/page';
+import type { PageMount } from './pages/page';
 import { mountScenePage } from './pages/scene';
+import { mountShotsPage } from './pages/shots';
 
 const PAGE_KEY = 'formshot.inspectorPage';
 
@@ -24,7 +25,7 @@ const PAGES: readonly OwnPage[] = [
   { id: 'lighting', title: 'Lighting', command: 'Lighting Page', icon: 'light', order: 40, mount: mountLightingPage },
   { id: 'camera', title: 'Camera', command: 'Camera Page', icon: 'camera', order: 50, mount: mountCameraPage },
   { id: 'image', title: 'Image', command: 'Image Page', icon: 'image', order: 60, mount: mountImagePage },
-  { id: 'snapshots', title: 'Snapshots', command: 'Snapshots Page', icon: 'snapshot', order: 70, mount: emptyPage('Snapshots', 'Snapshots, variants and turntables arrive in 0.9.0.') },
+  { id: 'snapshots', title: 'Shots', command: 'Shots Page', icon: 'snapshot', order: 70, mount: mountShotsPage },
 ];
 
 function storedPage(): string {

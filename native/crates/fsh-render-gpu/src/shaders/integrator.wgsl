@@ -6,6 +6,7 @@
 #include "env_extras.wgsl"
 #include "catcher.wgsl"
 #include "features.wgsl"
+#include "media.wgsl"
 
 const MAX_PASS_THROUGH: u32 = 64u;
 const ROULETTE_MAX_Q: f32 = 0.95;
@@ -405,6 +406,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var cone = camera_cone();
     var hero = false;
     var origin_inst = NONE;
+    var med: MedStack;
+    var med_draws = 0u;
+    var med_skips = 0u;
 
     loop {
         let h = trace_closest_counted(ray, mask);
@@ -440,6 +444,17 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             direct = true;
             bounces += 1u;
             vertex += 1u;
+        }
+        if USE_MEDIA {
+            let c = med_current(&med);
+            if c.ok {
+                let len = select(f32_inf(), h.t * length3(ray.dir), hit_geo);
+                let sg = medium_segment(c, len, tp, sp, &med_draws);
+                tp *= sg.weight;
+                if !finite_v3(tp) || is_black3(tp) {
+                    break;
+                }
+            }
         }
         let t_geo = select(f32_inf(), h.t, hit_geo);
         var t_ground = f32_inf();
@@ -499,7 +514,6 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         let wo = -dir;
         let seg = select(h.t, t_ground, catcher) * length3(ray.dir);
         let footprint = abs(cone.x + cone.y * seg) / maxf(abs(dot3(h.ng, dir)), CONE_MIN_COS);
-        cone.x += cone.y * seg;
         var p: vec3<f32>;
         var ng = UP;
         var ns = UP;
@@ -508,6 +522,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var b = vec3<f32>(0.0);
         var film = vec3<f32>(0.0);
         var channel = NONE;
+        var med_flags = 0u;
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
@@ -523,6 +538,20 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         } else {
             p = hit_point(h.instance, h.slot, h.u, h.v);
             ng = h.ng;
+            if USE_MEDIA {
+                let mi = instances[h.instance].material;
+                let mr = materials[mi];
+                if (mr.medium_flags & MED_NESTS) != 0u && med_is_false_hit(&med, h.instance, mr.medium_priority) {
+                    med_cross(&med, h.instance, mi, dot3(dir, ng) < 0.0);
+                    med_skips += 1u;
+                    if med_skips > MAX_PASS_THROUGH {
+                        break;
+                    }
+                    ray = ray_spawn(p, ng, dir);
+                    vertex += 1u;
+                    continue;
+                }
+            }
             let sn = shading_normal(h.instance, h.slot, h.u, h.v);
             ns = select(ng, sn.v, sn.ok);
             let ns0 = ns;
@@ -562,8 +591,21 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 m.specular_ior = clamp(dispersion_ior(m.specular_ior, optics.dispersion, channel), 1.0, 4.0);
                 eta = m.specular_ior;
             }
+            if USE_MEDIA {
+                med_flags = optics.medium_flags;
+                if (med_flags & MED_INTERIOR) != 0u {
+                    m.transmission_color = vec3<f32>(1.0);
+                }
+                if (med_flags & MED_NESTS) != 0u {
+                    let n = med_exterior_ior(&med, h.instance);
+                    if n > 0.0 {
+                        eta /= n;
+                    }
+                }
+            }
             film = vec3<f32>(optics.film_weight, optics.film_thickness, optics.film_ior);
         }
+        cone.x += cone.y * seg;
         var bsdf = bsdf_new(m, make_shading_frame(ns, ng), eta);
         bsdf_add_film(&bsdf, m, eta, film.x, film.y, film.z);
         var ctx = bsdf_prepare(bsdf, wo);
@@ -736,6 +778,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         let is_trans = (bs.flags & LOBE_TRANSMISSION) != 0u;
         let spec = (bs.flags & LOBE_DELTA) != 0u;
         let diffuse = (bs.flags & LOBE_DIFFUSE) != 0u;
+        if USE_MEDIA && is_trans && (med_flags & (MED_INTERIOR | MED_NESTS)) != 0u {
+            med_cross(&med, h.instance, instances[h.instance].material, dot3(wo, ng) > 0.0);
+        }
         if is_trans {
             trans += 1u;
             if trans > frame.max_transmission {

@@ -128,7 +128,9 @@ impl Ctx<'_> {
         }
     }
 
-    /// Replaces the colours of a shading point's inputs by their values at the path's wavelengths.
+    /// Replaces the colours of a shading point's inputs by their values at the path's wavelengths: the solved spectra
+    /// of `instance`, or the table's uplift of the inputs for an index without them (`u32::MAX` for a cutaway cap in
+    /// a flat colour, whose inputs are not the part's).
     pub(crate) fn spectral_inputs(&self, wl: &Wavelengths, instance: u32, inputs: &mut SurfaceInputs) {
         let solved = self.spectral.and_then(|s| s.inputs.get(instance as usize).copied().flatten());
         solved.unwrap_or_else(|| InputSpectra::of(inputs, false)).apply(wl, inputs);

@@ -685,7 +685,8 @@ impl Ctx<'_> {
             let mut channel = None;
             let rgb_inputs = wl.map(|_| inputs);
             if let Some(w) = &wl {
-                self.spectral_inputs(w, h.instance_id, &mut inputs);
+                let solved = if self.geo.cap_instance(&h).is_some() { u32::MAX } else { h.instance_id };
+                self.spectral_inputs(w, solved, &mut inputs);
             }
             if inst.optics.is_dispersive() && inputs.transmission_weight > 0.0 && !inputs.thin_walled {
                 if let Some(w) = &wl {

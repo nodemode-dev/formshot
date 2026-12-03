@@ -34,6 +34,7 @@ const MERGEABLE: &[&str] = &[
     "environment.set",
     "ground.set",
     "image.set_style",
+    "image.set",
     "render.set_settings",
     "light.set_ies",
     "environment.set_pin",
@@ -245,7 +246,39 @@ fn environment_schema() -> Value {
 
 fn image_schema() -> Value {
     let mut s = block::<ImageStyle>();
-    set_prop(&mut s, "tone_map", str_enum(&["neutral", "agx", "aces", "srgb", "raw"], "Tone map"));
+    let d = ImageStyle::default();
+    let num = |lo: f32, hi: f32, def: f32, desc: &str| json!({"type": "number", "minimum": lo, "maximum": hi, "default": def, "description": desc});
+    let ocio = json!({"type": "object", "properties": {"ocio": {"type": "object", "properties": {
+        "config": string("Path of the config.ocio file"),
+        "display": string("Display; the config's default when empty"),
+        "view": string("View; the display's default when empty"),
+        "looks": {"type": "array", "items": {"type": "string"}, "description": "Looks applied in order"}
+    }, "required": ["config"], "additionalProperties": false}}, "required": ["ocio"], "additionalProperties": false});
+    set_prop(
+        &mut s,
+        "tone_map",
+        json!({"anyOf": [str_enum(&["neutral", "agx", "aces", "srgb", "raw"], "Built-in display transform"), ocio],
+            "default": "neutral", "description": "Display transform: Khronos PBR Neutral, AgX, ACES 1.3 sRGB, clipped sRGB, raw, or an OpenColorIO display and view"}),
+    );
+    set_prop(&mut s, "exposure", num(-20.0, 20.0, d.exposure, "Exposure in stops"));
+    set_prop(&mut s, "temperature", num(1667.0, 25000.0, d.temperature, "White balance: kelvin of the white that becomes neutral (6000 is the ACES white)"));
+    set_prop(&mut s, "tint", num(-100.0, 100.0, d.tint, "White balance tint; positive turns the picture magenta"));
+    set_prop(&mut s, "highlights", num(-1.0, 1.0, d.highlights, "Highlights, up to 1.25 stops on tones 2.5 to 3 stops over mid grey"));
+    set_prop(&mut s, "shadows", num(-1.0, 1.0, d.shadows, "Shadows, up to 1.25 stops on tones 2.5 to 4 stops under mid grey"));
+    set_prop(&mut s, "whites", num(-1.0, 1.0, d.whites, "Whites, up to 1.25 stops on tones from 3 stops over mid grey"));
+    set_prop(&mut s, "blacks", num(-1.0, 1.0, d.blacks, "Blacks, up to 1.25 stops on tones under 4 stops below mid grey"));
+    set_prop(&mut s, "saturation", num(0.0, 4.0, d.saturation, "Saturation about ACEScg luminance"));
+    set_prop(&mut s, "contrast", num(0.25, 4.0, d.contrast, "Contrast: power about mid grey 0.18"));
+    set_prop(&mut s, "bloom", num(0.0, 1.0, d.bloom, "Bloom: share of the light above the threshold spread by the glow (0 is off)"));
+    set_prop(&mut s, "bloom_threshold", num(-4.0, 16.0, d.bloom_threshold, "Bloom threshold in stops above mid grey"));
+    set_prop(&mut s, "bloom_knee", num(0.0, 1.0, d.bloom_knee, "Bloom soft knee as a fraction of the threshold"));
+    set_prop(&mut s, "bloom_size", num(0.001, 0.25, d.bloom_size, "Bloom size: Gaussian standard deviation as a fraction of the short side"));
+    set_prop(&mut s, "sharpen", num(0.0, 4.0, d.sharpen, "Sharpening amount (0 is off)"));
+    set_prop(&mut s, "sharpen_radius", num(0.3, 10.0, d.sharpen_radius, "Sharpening radius in pixels"));
+    set_prop(&mut s, "chromatic_aberration", num(-0.05, 0.05, d.chromatic_aberration, "Lateral chromatic aberration: red scales out and blue in by this fraction"));
+    set_prop(&mut s, "vignette", num(0.0, 0.95, d.vignette, "Vignette: light lost in the corners (0 is off)"));
+    set_prop(&mut s, "vignette_roundness", num(0.0, 1.0, d.vignette_roundness, "Vignette roundness: 0 follows the frame, 1 is circular"));
+    s["additionalProperties"] = json!(false);
     s
 }
 
@@ -609,6 +642,7 @@ fn schema(name: &str) -> Value {
         "environment.set" => patch(environment_schema()),
         "ground.set" => patch(block::<Ground>()),
         "image.set_style" => patch(image_schema()),
+        "image.set" => image_schema(),
         "render.set_settings" => patch(block::<RenderSettings>()),
         "units.set_display" => obj(
             vec![("unit", str_enum(&["unspecified", "mm", "cm", "m", "in", "ft"], "Display unit"))],

@@ -619,6 +619,14 @@ pub struct PatchBlock {
     pub values: Value,
 }
 
+/// `image.set` arguments: the image style fields to change, at the top level (stored in history as the full style).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ImageSet {
+    /// Partial image style.
+    pub values: Value,
+}
+
 /// `units.set_display` arguments.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -715,6 +723,7 @@ commands! {
     EnvironmentSetImage(EnvironmentSetImage) = "environment.set_image", Full, "Set the backplate or the background image (an existing texture or a new file path) and its placement, or clear it; neither lights the scene.";
     StudioApplyPreset(StudioApply) = "studio.apply_preset", Full, "Apply a studio preset object as one step: fit it to the product's size, optionally centre and stand the product, replace the previous studio's lights group, set environment, ground, cameras, image style and render settings, and apply its first view.";
     ImageSetStyle(PatchBlock) = "image.set_style", Display, "Change exposure and tone mapping; only re-develops the image.";
+    ImageSet(ImageSet) = "image.set", Display, "Change the image style (exposure, white balance, tones, saturation, contrast, bloom, sharpening, chromatic aberration, vignette, display transform); give only the fields to change at the top level; keeps every sample.";
     RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
     UnitsSetDisplay(UnitsSetDisplay) = "units.set_display", None, "Change the unit lengths are shown in; nothing moves.";
     DocumentSetInfo(PatchBlock) = "document.set_info", None, "Change document metadata (name, author, description).";
@@ -935,6 +944,7 @@ impl Command {
             Command::LightSetIes(a) if a.path.is_none() && !a.clear => k(a.id.raw()),
             Command::EnvironmentSetPin(a) => k(a.id as u64),
             Command::EnvironmentSetImage(a) if a.path.is_none() && !a.clear => k(a.role as u64),
+            Command::ImageSet(_) => k(0),
             _ => None,
         }
     }
@@ -1039,6 +1049,17 @@ impl Command {
             Command::EnvironmentSet(a) => a.values = full_value(&patched(doc.environment(), &a.values)?)?,
             Command::GroundSet(a) => a.values = full_value(&patched(doc.ground(), &a.values)?)?,
             Command::ImageSetStyle(a) => a.values = full_value(&patched(doc.image_style(), &a.values)?)?,
+            Command::ImageSet(a) => {
+                let patch = match a.values.as_object() {
+                    Some(m) if m.len() == 1 && m.get("values").is_some_and(Value::is_object) => m["values"].clone(),
+                    Some(_) => a.values.clone(),
+                    None => return Err(SceneError::InvalidArguments("image.set takes an object of image style fields".into())),
+                };
+                if let Some(bad) = patch.as_object().and_then(|m| m.keys().find(|k| !ImageStyle::FIELDS.contains(&k.as_str()))) {
+                    return Err(SceneError::InvalidArguments(format!("image.set: unknown field \"{bad}\" (fields: {})", ImageStyle::FIELDS.join(", "))));
+                }
+                a.values = full_value(&patched(doc.image_style(), &patch)?)?;
+            }
             Command::RenderSetSettings(a) => a.values = full_value(&patched(doc.render_settings(), &a.values)?)?,
             Command::DocumentSetInfo(a) => a.values = full_value(&patched(doc.info(), &a.values)?)?,
             Command::LightSetIes(a) => a.resolve(doc)?,
@@ -1442,8 +1463,8 @@ impl Command {
                 tx.set_ground(new);
                 Ok(Applied::at(ChangeLevel::Full))
             }
-            Command::ImageSetStyle(a) => {
-                let new: ImageStyle = patched(tx.doc.image_style(), &a.values)?;
+            Command::ImageSetStyle(PatchBlock { values }) | Command::ImageSet(ImageSet { values }) => {
+                let new: ImageStyle = patched(tx.doc.image_style(), values)?;
                 new.validate()?;
                 tx.set_image_style(new);
                 Ok(Applied::at(ChangeLevel::Display))

@@ -28,6 +28,9 @@ use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV
 use crate::sky::{studio_radiance, SkyModel};
 use crate::spectral::{Blackbody, LampSpectrum, SpectralScene};
 
+#[path = "caustics/pass.rs"]
+mod caustic_pass;
+
 /// Environment path that selects the built-in studio sweep.
 pub const STUDIO_PATH: &str = "builtin:studio";
 const ENV_W: usize = ENV_TABLE_SIZE.0 as usize;
@@ -54,6 +57,10 @@ pub struct Stats {
     pub seconds: f64,
     /// Passes run since the last reset.
     pub passes: u32,
+    /// Photon passes run since the last reset (one before each sample pass with caustics on).
+    pub photon_passes: u32,
+    /// Photons stored by those passes.
+    pub photons: u64,
 }
 
 /// What one `render_pass` did.
@@ -145,6 +152,7 @@ pub struct Renderer {
     passes: Passes,
     ao_distance: f32,
     spectral: Option<SpectralScene>,
+    caustics: caustic_pass::PhotonPasses,
 }
 
 fn make_pool(threads: usize) -> Result<rayon::ThreadPool> {
@@ -331,6 +339,7 @@ impl Renderer {
             execution,
             clock: default_clock(),
             stats: Stats::default(),
+            caustics: Default::default(),
         })
     }
 
@@ -628,6 +637,7 @@ impl Renderer {
         textures: &'a TextureSet,
         output: (u32, u32),
         spectral: Option<&'a SpectralScene>,
+        caustics: Option<&'a crate::caustics::PhotonMap>,
     ) -> Ctx<'a> {
         let g = &snapshot.ground;
         let ground = g.shadow_catcher.then(|| GroundCtx {
@@ -659,11 +669,15 @@ impl Renderer {
             },
             output: Vec2::new(output.0.max(1) as f32, output.1.max(1) as f32),
             spectral,
+            caustics,
         }
     }
 
     /// Adds `samples` samples to every pixel over 16 x 16 tiles; tiles not started when `cancel` is set are skipped.
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
+        if let Some(r) = self.caustic_pass(samples, cancel) {
+            return r;
+        }
         if self.film.layout().stride > 0 {
             return self.render_pass_with_passes(samples, cancel);
         }
@@ -671,7 +685,7 @@ impl Renderer {
         let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
         let output = (self.width, self.height);
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output, self.spectral.as_ref());
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output, self.spectral.as_ref(), self.caustics.map());
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums]| -> (u64, u32) {
             if cancel.load(Ordering::Relaxed) {
@@ -745,7 +759,7 @@ impl Renderer {
         let layout = *self.film.layout();
         let ao = if self.passes.contains(PassKind::AmbientOcclusion) { self.ao_distance } else { 0.0 };
         let output = (self.width, self.height);
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output, self.spectral.as_ref());
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output, self.spectral.as_ref(), self.caustics.map());
         let snap: &RenderSnapshot = &self.snapshot;
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums], extra: &mut [f32]| -> (u64, u32) {

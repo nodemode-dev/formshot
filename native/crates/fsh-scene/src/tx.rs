@@ -1,3 +1,4 @@
+use crate::animation::Animation;
 use crate::document::Document;
 use crate::error::{Result, SceneError};
 use crate::material::{Material, TextureRef};
@@ -27,6 +28,7 @@ pub(crate) enum UndoOp {
     Configurator(Box<crate::configurator::Configurator>),
     Shots(crate::shots::Shots),
     Variants(Variants),
+    Animation(Box<Animation>),
 }
 
 /// What a command overwrote, kept beside it in history so it can be undone.
@@ -90,6 +92,7 @@ impl Document {
                 UndoOp::Configurator(c) => self.d.configurator = *c,
                 UndoOp::Shots(s) => self.d.shots = s,
                 UndoOp::Variants(v) => self.d.variants = v,
+                UndoOp::Animation(a) => self.d.animation = *a,
             }
         }
     }
@@ -107,6 +110,7 @@ const F_CONFIGURATOR: u32 = 256;
 const F_RIGS: u32 = 512;
 const F_SHOTS: u32 = 1024;
 const F_VARIANTS: u32 = 2048;
+const F_ANIMATION: u32 = 4096;
 
 /// A recording transaction: every mutation stores the previous value once.
 pub(crate) struct Tx<'a> {
@@ -293,6 +297,13 @@ impl<'a> Tx<'a> {
             self.rec.ops.push(UndoOp::Variants(self.doc.d.variants.clone()));
         }
         &mut self.doc.d.variants
+    }
+
+    pub(crate) fn animation_mut(&mut self) -> &mut Animation {
+        if self.flag(F_ANIMATION) {
+            self.rec.ops.push(UndoOp::Animation(Box::new(self.doc.d.animation.clone())));
+        }
+        &mut self.doc.d.animation
     }
 
     pub(crate) fn detach(&mut self, id: NodeId) -> Result<(Option<NodeId>, usize)> {

@@ -111,7 +111,7 @@ impl Lamp {
             lights_surfaces: l.diffuse || l.specular,
             shadows: l.shadows,
             two_sided: false,
-            extras: LampExtras::default(),
+            extras: LampExtras { links: l.links, ..LampExtras::default() },
             spectrum: LampSpectrum::Unset,
         }
     }

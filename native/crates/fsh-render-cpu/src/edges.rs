@@ -4,7 +4,7 @@
 use fsh_accel::{Hit, Intersector};
 use fsh_core::math::PI;
 use fsh_core::{orthonormal_basis, PixelSampler, Ray, Vec3};
-use fsh_scene::{RenderSnapshot, SurfaceParams};
+use fsh_scene::{RenderMaterial, RenderSnapshot, SurfaceParams};
 
 use crate::geometry::{SurfacePoint, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::integrator::Ctx;
@@ -50,6 +50,15 @@ impl EdgeRounding {
             .or_else(|| snap.materials.get(snap.default_material.index()))
             .map_or(Self::default(), |m| Self::of(&m.params))
     }
+}
+
+/// The first material worn by a part of the snapshot that rounds edges (the default material stands in for a
+/// missing one), or `None` when no part asks for rounding. `transport.features` and the GPU refusal read it.
+pub fn rounded_material(snap: &RenderSnapshot) -> Option<&RenderMaterial> {
+    snap.instances
+        .iter()
+        .filter_map(|i| snap.materials.get(i.material.index()).or_else(|| snap.materials.get(snap.default_material.index())))
+        .find(|m| EdgeRounding::of(&m.params).radius > 0.0)
 }
 
 /// Weight of a surface point at squared distance `d2` from the hit, for radius squared `r2`.

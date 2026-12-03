@@ -51,21 +51,23 @@ impl Range {
 }
 
 pub(crate) fn check_fps(fps: f32) -> Result<()> {
-    if fps.is_finite() && (1.0..=1000.0).contains(&fps) {
+    if fps.is_finite() && (1.0..=crate::animation::MAX_FPS).contains(&fps) {
         Ok(())
     } else {
-        Err(SceneError::value("fps", "must be between 1 and 1000"))
+        Err(SceneError::value("fps", format!("must be between 1 and {}", crate::animation::MAX_FPS)))
     }
 }
 
-/// The document's frame rate and range. The animation does not store them yet, so this answers the defaults.
+/// The document's frame rate and range.
 pub(crate) fn current(doc: &Document) -> Range {
-    let _ = doc;
-    Range::default()
+    let a = &doc.d.animation;
+    Range { fps: a.rate(), start: a.start, end: a.end }
 }
 
-/// Sets the document's frame rate and range in the step. The animation does not store them yet, so nothing is kept
-/// beyond the resolved command in history and the journal.
+/// Sets the document's frame rate and range in the step.
 pub(crate) fn set(tx: &mut Tx, r: Range) {
-    let _ = (tx, r);
+    let a = tx.animation_mut();
+    a.fps = r.fps;
+    a.start = r.start;
+    a.end = r.end;
 }

@@ -134,17 +134,26 @@ const SSS_RADIUS: ParamSpec = u("subsurface_radius", 0.0, 0.1, "m");
 const FILM: ParamSpec = f("thin_film_weight", 0.0, 1.0);
 const FILM_THICK: ParamSpec = u("thin_film_thickness", 0.0, 2.0, "um");
 const FILM_IOR: ParamSpec = f("thin_film_ior", 1.0, 3.0);
+const SCATTER: ParamSpec = ParamSpec { field: "transmission_scatter", kind: ParamKind::Colour, min: 0.0, max: 10.0, unit: "" };
+const SCATTER_ANISO: ParamSpec = f("transmission_scatter_anisotropy", -1.0, 1.0);
+const SSS_SCALE: ParamSpec = ParamSpec { field: "subsurface_radius_scale", kind: ParamKind::Colour, min: 0.0, max: 1.0, unit: "" };
+const SSS_ANISO: ParamSpec = f("subsurface_scatter_anisotropy", -1.0, 1.0);
+const PRIORITY: ParamSpec = f("medium_priority", 0.0, 10.0);
+const VOLUME_DEPTH: ParamSpec = u("transmission_depth", 0.0, 10.0, "m");
 
 static GENERIC: &[ParamSpec] = &[
     BASE, METAL, DIFF_ROUGH, SPEC, EDGE, ROUGH, IOR, ANISO, TRANS, TRANS_COL, TRANS_DEPTH, SSS, SSS_COL, SSS_RADIUS, COAT,
     COAT_COL, COAT_ROUGH, COAT_IOR, FUZZ, FUZZ_COL, FUZZ_ROUGH, FILM, FILM_THICK, FILM_IOR, LUM, EMIT_COL, OPACITY, THIN,
+    SCATTER, SCATTER_ANISO, SSS_ANISO, PRIORITY,
 ];
+static TRANSLUCENT: &[ParamSpec] = &[SSS_COL, SSS_RADIUS, SSS_SCALE, SSS_ANISO, SSS, BASE, ROUGH, IOR, COAT, COAT_ROUGH];
+static VOLUME: &[ParamSpec] = &[TRANS_COL, VOLUME_DEPTH, SCATTER, SCATTER_ANISO, IOR, PRIORITY];
 static PLASTIC: &[ParamSpec] = &[BASE, ROUGH, IOR, SPEC, COAT, COAT_ROUGH, OPACITY];
 static CLEAR: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, BASE, THIN, OPACITY];
 static METAL_PAGE: &[ParamSpec] = &[BASE, EDGE, ROUGH, ANISO, COAT, COAT_ROUGH];
 static PAINT: &[ParamSpec] = &[BASE, ROUGH, COAT, COAT_COL, COAT_ROUGH, COAT_IOR];
 static PAINT_METAL: &[ParamSpec] = &[BASE, METAL, ROUGH, EDGE, COAT, COAT_COL, COAT_ROUGH, COAT_IOR];
-static GLASS: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE, THIN];
+static GLASS: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE, THIN, PRIORITY];
 static GEM: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE];
 static RUBBER: &[ParamSpec] = &[BASE, ROUGH, DIFF_ROUGH, SPEC, IOR];
 static FABRIC: &[ParamSpec] = &[BASE, DIFF_ROUGH, FUZZ, FUZZ_COL, FUZZ_ROUGH, SPEC, ROUGH];
@@ -432,6 +441,38 @@ fn build() -> Vec<MaterialType> {
             SurfaceParams { specular_roughness: 0.5, base_diffuse_roughness: 0.5, ..d() },
             TEXTURED,
             Some(marble_graph()),
+        ),
+        t(
+            "translucent",
+            "Translucent",
+            "Generic",
+            SurfaceParams {
+                base_color: lin([0.85, 0.80, 0.70]),
+                specular_roughness: 0.35,
+                specular_ior: 1.45,
+                subsurface_weight: 1.0,
+                subsurface_color: lin([0.85, 0.80, 0.70]),
+                subsurface_radius: 0.005,
+                ..d()
+            },
+            TRANSLUCENT,
+            None,
+        ),
+        t(
+            "volume",
+            "Volume",
+            "Generic",
+            SurfaceParams {
+                base_color: Rgb::WHITE,
+                specular_roughness: 0.0,
+                specular_ior: 1.0,
+                transmission_weight: 1.0,
+                transmission_depth: 1.0,
+                transmission_scatter: Rgb::gray(0.5),
+                ..d()
+            },
+            VOLUME,
+            None,
         ),
     ]
 }

@@ -1,5 +1,7 @@
 """Open Image Denoise: whether it is here, and fetching it from formai-binaries (0.8.0)."""
 
+import hashlib
+import json
 import os
 import shutil
 import sys
@@ -18,6 +20,7 @@ TAG = f"oidn-{RELEASE}"
 BASE = "https://github.com/nodemode-dev/formai-binaries/releases/download"
 UPSTREAM = f"https://github.com/RenderKit/oidn/releases/download/v{RELEASE}"
 CHUNK = 1 << 20
+LIBRARIES = ("libOpenImageDenoise.so.2", "libOpenImageDenoise.2.dylib", "OpenImageDenoise.dll")
 
 RECORD = {
     "schema": 2,
@@ -178,3 +181,175 @@ def published() -> dict:
         minimum_os=target["minimum_os"],
     )
     return out
+
+
+def safe_rel(rel: str) -> str:
+    parts = Path(rel).parts
+    if not rel or rel.startswith(("/", "\\")) or ".." in parts or ":" in rel or "\\" in rel:
+        raise FetchError(f"The record names an unsafe path {rel!r}. Nothing was installed.")
+    return rel
+
+
+def fetch_archive(target: dict, work: Path, report) -> Path:
+    archive = target["archive"]
+    bundle = work / archive
+    reasons = []
+    for url in sources(archive):
+        report("download", 0.0, f"Downloading {archive}.")
+        try:
+            _, got = download(url, bundle, lambda done, total: report("download", done / total if total else 0.0, f"Downloading {archive}."), timeout=120.0)
+        except FetchError as error:
+            reasons.append(str(error))
+            report("download", 0.0, f"{error} Trying the next source.")
+            continue
+        if got == target["archive_sha256"] and bundle.stat().st_size == int(target["archive_bytes"]):
+            return bundle
+        reasons.append(f"{url} does not match the SHA-256 this FormShot pins for {archive}.")
+    bundle.unlink(missing_ok=True)
+    raise FetchError(" ".join(reasons) + " Nothing was installed.")
+
+
+def copy_member(source, dest: Path) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    size = 0
+    with dest.open("wb") as out:
+        for block in iter(lambda: source.read(CHUNK), b""):
+            digest.update(block)
+            size += len(block)
+            out.write(block)
+    return digest.hexdigest(), size
+
+
+def unpack(bundle: Path, target: dict, tree: Path, report) -> None:
+    folder = target["folder"]
+    files = target["files"]
+    wanted = {f"{folder}/{safe_rel(f['path'])}": f for f in files}
+    if bundle.name.endswith(".zip"):
+        with zipfile.ZipFile(bundle) as z:
+            members = {i.filename: i for i in z.infolist() if not i.is_dir()}
+            opener = lambda name: z.open(members[name])
+            kinds = {name: "file" for name in members}
+            links = {}
+            run_unpack(wanted, files, tree, members, kinds, links, opener, report)
+        return
+    with tarfile.open(bundle) as t:
+        members = {m.name: m for m in t.getmembers()}
+        kinds = {n: ("link" if m.issym() else "file" if m.isfile() else "other") for n, m in members.items()}
+        links = {n: m.linkname for n, m in members.items() if m.issym()}
+        opener = lambda name: t.extractfile(members[name])
+        run_unpack(wanted, files, tree, members, kinds, links, opener, report)
+
+
+def run_unpack(wanted: dict, files: list, tree: Path, members: dict, kinds: dict, links: dict, opener, report) -> None:
+    for i, (name, entry) in enumerate(wanted.items()):
+        report("unpack", i / len(wanted), f"Unpacking {entry['path']}.")
+        if name not in members:
+            raise FetchError(f"{entry['path']} is not in the archive. Nothing was installed.")
+        dest = tree / entry["path"]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        link = entry.get("link")
+        if link:
+            if kinds.get(name) != "link" or links.get(name) != link or "/" in link or "\\" in link:
+                raise FetchError(f"{entry['path']} is not the link the record describes. Nothing was installed.")
+            os.symlink(link, dest)
+            continue
+        if kinds.get(name) != "file":
+            raise FetchError(f"{entry['path']} is not a plain file in the archive. Nothing was installed.")
+        with opener(name) as source:
+            digest, size = copy_member(source, dest)
+        if digest != entry["sha256"] or size != int(entry["bytes"]):
+            raise FetchError(f"{entry['path']} does not match the SHA-256 in the record. Nothing was installed.")
+    verify_tree(tree, files)
+
+
+def verify_tree(tree: Path, files: list) -> None:
+    expected = {safe_rel(f["path"]): f for f in files}
+    present = {p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file() or p.is_symlink()}
+    extra = sorted(present - set(expected))
+    if extra:
+        raise FetchError(f"{extra[0]} is in the install but not in the record. Nothing was installed.")
+    for rel, entry in expected.items():
+        path = tree / rel
+        if rel not in present or not path.is_file():
+            raise FetchError(f"{rel} is missing from the install. Nothing was installed.")
+        if bool(entry.get("link")) != path.is_symlink():
+            raise FetchError(f"{rel} is not what the record describes. Nothing was installed.")
+        if path.is_symlink():
+            try:
+                path.resolve().relative_to(tree.resolve())
+            except (OSError, ValueError):
+                raise FetchError(f"{rel} points outside the install. Nothing was installed.") from None
+        if sha256_file(path) != entry["sha256"]:
+            raise FetchError(f"{rel} does not match the SHA-256 in the record. Nothing was installed.")
+
+
+def install(report=print) -> Path:
+    triple = host_triple()
+    report("record", 0.0, f"Checking the record of {TAG} for {triple}.")
+    target = target_of(triple)
+    root = oidn_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    for stale in root.glob(".fetch-*"):
+        if stale.is_dir() and time.time() - stale.stat().st_mtime > 3600:
+            shutil.rmtree(stale, ignore_errors=True)
+    work = Path(tempfile.mkdtemp(prefix=".fetch-", dir=root))
+    try:
+        bundle = fetch_archive(target, work, report)
+        tree = work / "t"
+        tree.mkdir()
+        try:
+            unpack(bundle, target, tree, report)
+        except (tarfile.TarError, zipfile.BadZipFile, OSError) as error:
+            raise FetchError(f"{target['archive']} could not be unpacked ({error}). Nothing was installed.") from None
+        bundle.unlink()
+        report("verify", 1.0, "Every file matches the record.")
+        destination = root / TAG
+        if destination.exists():
+            os.replace(destination, work / "old")
+        os.replace(tree, destination)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    report("done", 1.0, f"{TAG} is installed in {destination}.")
+    return destination
+
+
+def installed() -> list[dict]:
+    root = oidn_dir()
+    out = []
+    if root.is_dir():
+        for folder in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+            found = next((folder / sub / name for sub in ("lib", "bin") for name in LIBRARIES if (folder / sub / name).is_file()), None)
+            if found is not None:
+                out.append({"tag": folder.name, "path": str(found)})
+    return out
+
+
+def main(argv: list[str]) -> int:
+    command = argv[0] if argv else "fetch"
+    if command == "status":
+        print(json.dumps({"published": published(), "installed": installed(), "cache": str(oidn_dir())}, indent=2))
+        return 0
+    if command != "fetch":
+        print("usage: oidn [fetch|status]", file=sys.stderr)
+        return 2
+    shown = {"key": None}
+
+    def report(stage: str, fraction: float, message: str) -> None:
+        key = (stage, int(fraction * 10), message) if stage == "download" else (stage,)
+        if key == shown["key"]:
+            return
+        shown["key"] = key
+        print(f"[formshot] {stage:8} {fraction * 100:5.1f}%  {message}", flush=True)
+
+    try:
+        where = install(report)
+    except FetchError as error:
+        print(f"[formshot] error: {error}", file=sys.stderr)
+        return 1
+    library = target_of(host_triple())["library"]
+    print(f"[formshot] Open Image Denoise ready: {where / library}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

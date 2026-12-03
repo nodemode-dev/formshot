@@ -16,8 +16,20 @@ export function selectMode(m: Mods): SelectMode {
   return 'replace';
 }
 
+export interface PickHit {
+  node: string | null;
+  point: [number, number, number] | null;
+  normal: [number, number, number] | null;
+  distance: number | null;
+  locked: boolean;
+}
+
+const vec = (v: unknown): [number, number, number] | null =>
+  Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((n) => typeof n === 'number' && Number.isFinite(n)) ? [v[0], v[1], v[2]] : null;
+
 export interface Picker {
   available(): boolean;
+  hit(x: number, y: number, width: number, height: number): Promise<PickHit | null>;
   click(x: number, y: number, width: number, height: number, m: Mods, double: boolean): Promise<void>;
   box(x0: number, y0: number, x1: number, y1: number, m: Mods): void;
   clear(): Promise<void>;
@@ -48,6 +60,23 @@ export function createPicker(ws: Workspace, raster: () => RasterView | null, dpr
   return {
     available: () => ws.canRun(PICK) || (raster()?.usable ?? false),
     clear: () => apply([], 'replace', false),
+    async hit(x, y, width, height) {
+      if (ws.canRun(PICK)) {
+        try {
+          const r = await client.dispatch<Record<string, unknown>>(PICK, { x, y, width, height });
+          const n = r && typeof r === 'object' ? r.node : null;
+          return {
+            node: typeof n === 'string' || typeof n === 'number' ? String(n) : null,
+            point: vec(r?.point), normal: vec(r?.normal),
+            distance: typeof r?.distance === 'number' ? r.distance : null, locked: r?.locked === true,
+          };
+        } catch (err) {
+          client.message(err instanceof Error ? err.message : String(err), 'error');
+        }
+      }
+      const node = rasterPick(x, y);
+      return node === undefined ? null : { node, point: null, normal: null, distance: null, locked: false };
+    },
     async click(x, y, width, height, m, double) {
       let node: string | null | undefined;
       if (ws.canRun(PICK)) {

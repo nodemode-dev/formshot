@@ -1,3 +1,4 @@
+import './viewport-pick.css';
 import { el, q, setAttr, setClass, setDisabled, setHidden, setPressed, setStyleVar, setText, setTitle } from '../shell/dom';
 import { icon } from '../shell/icons';
 import { onCommandRun, refreshState, registerPanel } from '../shell/registry';
@@ -15,7 +16,7 @@ import { rayAt } from '../engine/raster/renderer';
 import { DEFAULT_POSE } from '../engine/camera-nav';
 
 const VIEW_FRAME = 'view.frame';
-import { createPicker } from './picking';
+import { createPicker, type PickHit } from './picking';
 import { attachInput } from './viewport-input';
 import { attachPresetDrop } from './library/drop';
 import { GizmoControl } from './gizmo-control';
@@ -55,6 +56,50 @@ export interface ViewportControls extends ViewportApi {
 }
 
 export type RegionMode = 'off' | 'armed' | 'on';
+
+export interface ViewportPick extends PickHit {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  part: string;
+}
+
+export interface PickRequest {
+  pick(hit: ViewportPick): void;
+  cancel?(): void;
+}
+
+let pickRequest: PickRequest | null = null;
+let pickRoot: HTMLElement | null = null;
+
+function paintPick(): void {
+  if (pickRoot) setClass(pickRoot, 'is-pick-armed', pickRequest !== null);
+  if (pickRequest) window.addEventListener('keydown', pickKey, true);
+  else window.removeEventListener('keydown', pickKey, true);
+}
+
+function takePick(): PickRequest | null {
+  const req = pickRequest;
+  pickRequest = null;
+  paintPick();
+  return req;
+}
+
+function pickKey(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || !pickRequest) return;
+  e.preventDefault();
+  e.stopPropagation();
+  takePick()?.cancel?.();
+}
+
+export function armViewportPick(req: PickRequest): () => void {
+  const before = pickRequest;
+  pickRequest = req;
+  paintPick();
+  if (before && before !== req) before.cancel?.();
+  return () => { if (pickRequest === req) takePick(); };
+}
 
 export type StandardView = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom' | 'home';
 const LOOKS: Record<StandardView, [number, number]> = {
@@ -227,6 +272,8 @@ export function mountViewport(ws: Workspace): ViewportControls {
 <div class="fsh-ws-island is-br"><span class="fsh-ws-chip fsh-ws-size fsh-tabular" data-no-i18n></span></div>
 </div>`);
       host.appendChild(root);
+      pickRoot = root;
+      paintPick();
       stage = q(root, '.fsh-ws-vp-stage');
       const frame = q(root, '.fsh-ws-vp-frame');
       engineCanvas = q<HTMLCanvasElement>(root, '.fsh-ws-vp-canvas.is-engine');
@@ -482,6 +529,18 @@ export function mountViewport(ws: Workspace): ViewportControls {
         const x1 = Math.min(w, Math.max(a.x, b.x)), y1 = Math.min(h, Math.max(a.y, b.y));
         if (w <= 0 || h <= 0 || x1 - x0 < 4 || y1 - y0 < 4) return;
         sendRegion({ x: x0 / w, y: y0 / h, width: (x1 - x0) / w, height: (y1 - y0) / h });
+      },
+      pickArmed: () => pickRequest !== null,
+      pick: (p) => {
+        const req = takePick();
+        if (!req) return;
+        const w = fitted.width, h = fitted.height;
+        if (w <= 0 || h <= 0 || p.x < 0 || p.y < 0 || p.x > w || p.y > h) { req.cancel?.(); return; }
+        void picker.hit(p.x, p.y, w, h).then((hit) => {
+          const found: PickHit = hit ?? { node: null, point: null, normal: null, distance: null, locked: false };
+          const part = found.node === null ? '' : client.summary?.nodes.find((n) => String(n.id) === found.node)?.name ?? '';
+          req.pick({ ...found, part, x: p.x / w, y: p.y / h, width: w, height: h });
+        });
       },
     });
     attachPresetDrop(ws, { frame: () => frame.getBoundingClientRect(), size: () => fitted, raster: () => raster, dpr });

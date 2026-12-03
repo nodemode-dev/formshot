@@ -202,5 +202,8 @@
   "Saved choices for this computer": "为此电脑保存的选择",
   "Drag a rectangle in the viewport": "在视口中拖出一个矩形",
   "Choose again to render the whole frame": "再次选择可渲染整个画面",
-  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "在视口中拖出一个矩形，将路径追踪器限制在该区域内。需要引擎命令 render.region。"
+  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "在视口中拖出一个矩形，将路径追踪器限制在该区域内。需要引擎命令 render.region。",
+  "The GPU path tracer drew a test view {percent}% away from the reference renderer": "The GPU path tracer drew a test view {percent}% away from the reference renderer",
+  "The GPU self-check did not finish: {reason}": "The GPU self-check did not finish: {reason}",
+  "WebGPU in the window is off on this computer: {reason}": "WebGPU in the window is off on this computer: {reason}"
 }

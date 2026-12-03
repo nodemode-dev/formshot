@@ -202,5 +202,8 @@
   "Saved choices for this computer": "Pilihan tersimpan untuk komputer ini",
   "Drag a rectangle in the viewport": "Seret persegi panjang di viewport",
   "Choose again to render the whole frame": "Pilih lagi untuk merender seluruh frame",
-  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Seret persegi panjang di viewport untuk membatasi path tracer pada area itu. Memerlukan perintah mesin render.region."
+  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Seret persegi panjang di viewport untuk membatasi path tracer pada area itu. Memerlukan perintah mesin render.region.",
+  "The GPU path tracer drew a test view {percent}% away from the reference renderer": "The GPU path tracer drew a test view {percent}% away from the reference renderer",
+  "The GPU self-check did not finish: {reason}": "The GPU self-check did not finish: {reason}",
+  "WebGPU in the window is off on this computer: {reason}": "WebGPU in the window is off on this computer: {reason}"
 }

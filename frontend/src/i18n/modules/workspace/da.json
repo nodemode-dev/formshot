@@ -202,5 +202,8 @@
   "Saved choices for this computer": "Gemte valg for denne computer",
   "Drag a rectangle in the viewport": "Træk et rektangel i viewporten",
   "Choose again to render the whole frame": "Vælg igen for at rendere hele billedet",
-  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Træk et rektangel i viewporten for at begrænse path traceren til det. Kræver motorkommandoen render.region."
+  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Træk et rektangel i viewporten for at begrænse path traceren til det. Kræver motorkommandoen render.region.",
+  "The GPU path tracer drew a test view {percent}% away from the reference renderer": "The GPU path tracer drew a test view {percent}% away from the reference renderer",
+  "The GPU self-check did not finish: {reason}": "The GPU self-check did not finish: {reason}",
+  "WebGPU in the window is off on this computer: {reason}": "WebGPU in the window is off on this computer: {reason}"
 }

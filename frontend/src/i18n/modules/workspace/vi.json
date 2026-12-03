@@ -202,5 +202,8 @@
   "Saved choices for this computer": "Lựa chọn đã lưu cho máy tính này",
   "Drag a rectangle in the viewport": "Kéo một hình chữ nhật trong khung nhìn",
   "Choose again to render the whole frame": "Chọn lại để render toàn bộ khung hình",
-  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Kéo một hình chữ nhật trong khung nhìn để giới hạn path tracer trong vùng đó. Cần lệnh công cụ render.region."
+  "Drag a rectangle in the viewport to limit the path tracer to it. Needs the engine command render.region.": "Kéo một hình chữ nhật trong khung nhìn để giới hạn path tracer trong vùng đó. Cần lệnh công cụ render.region.",
+  "The GPU path tracer drew a test view {percent}% away from the reference renderer": "The GPU path tracer drew a test view {percent}% away from the reference renderer",
+  "The GPU self-check did not finish: {reason}": "The GPU self-check did not finish: {reason}",
+  "WebGPU in the window is off on this computer: {reason}": "WebGPU in the window is off on this computer: {reason}"
 }

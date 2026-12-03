@@ -133,6 +133,24 @@ impl Pose {
         }
     }
 
+    /// The transform `T R S` with its inverse built from the parts (`S^-1 R^T` and the turned-back translation),
+    /// not by a general 4x4 inverse; `None` when the stretch is singular.
+    pub fn transform(&self) -> Option<Transform> {
+        let r = upper(&self.rotation.to_mat4());
+        let s_inv = transpose3(&inverse_transpose3(&self.stretch)?);
+        let l_inv = mul3(&s_inv, &transpose3(&r));
+        let t = apply3(&l_inv, self.translation);
+        let inv = Mat4::from_rows([
+            [l_inv[0][0], l_inv[0][1], l_inv[0][2], -t.x],
+            [l_inv[1][0], l_inv[1][1], l_inv[1][2], -t.y],
+            [l_inv[2][0], l_inv[2][1], l_inv[2][2], -t.z],
+            [0.0, 0.0, 0.0, 1.0],
+        ]);
+        let m = self.matrix();
+        let finite = m.m.iter().chain(inv.m.iter()).all(|row| row.iter().all(|v| v.is_finite()));
+        finite.then(|| Transform::from_parts(m, inv))
+    }
+
     /// The local-to-world matrix `T R S`.
     pub fn matrix(&self) -> Mat4 {
         let l = mul3(&upper(&self.rotation.to_mat4()), &self.stretch);
@@ -180,8 +198,7 @@ impl MotionPath {
     /// The transform at shutter time `time` (clamped to 0..1); the nearer key where the blend is singular.
     pub fn at(&self, time: f32) -> Transform {
         let (i, f) = self.segment(time);
-        let m = self.poses[i].lerp(&self.poses[i + 1], f).matrix();
-        Transform::from_matrix(m).unwrap_or(self.keys[if f < 0.5 { i } else { i + 1 }])
+        self.poses[i].lerp(&self.poses[i + 1], f).transform().unwrap_or(self.keys[if f < 0.5 { i } else { i + 1 }])
     }
 
     /// World bounds of the box `local` over the whole motion: boxes at substeps of every key interval, padded by the

@@ -1,6 +1,7 @@
 use fsh_core::math::{dir_from_equirect_uv, PI};
 use fsh_core::{Rgb, Vec2, Vec3};
-use fsh_render_cpu::{EnvImage, STUDIO_PATH};
+use fsh_render_cpu::{paint_pins, EnvImage, STUDIO_PATH};
+use fsh_scene::lighting::RenderPin;
 use fsh_scene::{EnvironmentSource, RenderSnapshot};
 
 use crate::lights::LampSpec;
@@ -34,6 +35,8 @@ pub struct EnvTables {
     pub sin_r: f32,
     /// Rough irradiance, used to weigh the environment against lamps.
     pub irradiance: f32,
+    /// The sampling table has pins painted in (`func` is then absolute luminance).
+    pub painted: bool,
 }
 
 impl EnvTables {
@@ -72,12 +75,26 @@ impl EnvTables {
         }
         let total = marg[h];
         let (sin_r, cos_r) = if rotation.is_finite() { rotation.sin_cos() } else { (0.0, 1.0) };
-        Self { w, h, pixels, func, cond, marg, total, scale, cos_r, sin_r, irradiance: (irr * 0.25) as f32 * scale }
+        Self { w, h, pixels, func, cond, marg, total, scale, cos_r, sin_r, irradiance: (irr * 0.25) as f32 * scale, painted: false }
+    }
+
+    /// Rebuilds the sampling table with the pins painted in, through the CPU engine's own `paint_pins`.
+    pub fn paint(&mut self, pins: &[RenderPin]) {
+        if pins.is_empty() {
+            return;
+        }
+        let t = paint_pins(self.w, self.h, &self.pixels, self.scale, self.cos_r, self.sin_r, pins);
+        self.func = t.func;
+        self.cond = t.cond;
+        self.marg = t.marg;
+        self.total = t.total;
+        self.irradiance = t.irradiance;
+        self.painted = true;
     }
 
     /// True when the environment gives no light (the CPU's `is_black`).
     pub fn is_black(&self) -> bool {
-        self.total.is_nan() || self.total <= 0.0 || self.scale <= 0.0
+        self.total.is_nan() || self.total <= 0.0 || (self.scale <= 0.0 && !self.painted)
     }
 
     /// Floats this map occupies in the tables buffer.
@@ -111,7 +128,7 @@ pub fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (En
     let e = &snap.environment;
     let scale = e.brightness;
     let rot = e.rotation;
-    match &e.source {
+    let (mut env, sun) = match &e.source {
         EnvironmentSource::Sky { sky } => {
             let model = SkyModel::new(sky);
             let env = EnvTables::from_fn(ENV_W, ENV_H, scale, rot, |d| model.radiance(d));
@@ -130,7 +147,10 @@ pub fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>) -> (En
         EnvironmentSource::Studio => (EnvTables::from_fn(ENV_W, ENV_H, scale, rot, studio_radiance), None),
         EnvironmentSource::Uniform { colour } => {
             let c = *colour;
-            (EnvTables::from_fn(64, 32, scale, rot, move |_| c), None)
+            let (w, h) = if snap.lighting.pins.is_empty() { (64, 32) } else { (ENV_W, ENV_H) };
+            (EnvTables::from_fn(w, h, scale, rot, move |_| c), None)
         }
-    }
+    };
+    env.paint(&snap.lighting.pins);
+    (env, sun)
 }

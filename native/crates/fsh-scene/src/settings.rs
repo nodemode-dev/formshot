@@ -1166,7 +1166,8 @@ impl RenderSettings {
         chk("render.samples", self.samples, 1, 1 << 20)?;
         chk("render.max_bounces", self.max_bounces, 1, 256)?;
         positive("render.ao_distance", self.ao_distance)?;
-        range("render.ao_distance", self.ao_distance, 0.0, 1000.0)
+        range("render.ao_distance", self.ao_distance, 0.0, 1000.0)?;
+        self.denoising.validate()
     }
 
     /// Width over height.

@@ -115,7 +115,8 @@ pub(super) fn encode(image: &LayeredImage, o: &TiffOptions) -> Result<Vec<u8>> {
     let layers: Vec<&Layer> = if o.pages { image.layers().collect() } else { vec![&image.beauty] };
     let pages: Vec<Page> = layers
         .iter()
-        .map(|l| Page { layer: l, data: with_alpha(l, image.alpha, o.alpha), map: ChannelMap::of(l, true) })
+        .enumerate()
+        .map(|(k, l)| Page { layer: l, data: with_alpha(l, if k == 0 { image.alpha } else { o.alpha }, o.alpha), map: ChannelMap::of(l, true) })
         .collect();
     let (w, h) = (image.width as usize, image.height as usize);
     let bps = match o.sample {

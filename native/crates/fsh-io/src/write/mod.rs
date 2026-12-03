@@ -251,7 +251,7 @@ pub struct LayeredImage {
     pub beauty: Layer,
     /// Further layers, written as EXR layers, PSD layers or TIFF pages; ignored by PNG and JPEG.
     pub passes: Vec<Layer>,
-    /// How alpha relates to colour in every layer that has an `A` channel.
+    /// How alpha relates to colour in the beauty; passes are data and are written as given, `A` included.
     pub alpha: Alpha,
     /// Metadata.
     pub metadata: Metadata,

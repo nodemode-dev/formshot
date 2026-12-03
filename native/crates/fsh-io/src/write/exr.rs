@@ -214,7 +214,7 @@ fn block(part: &Part, width: usize, y0: usize, y1: usize, comp: ExrCompression) 
 }
 
 pub(super) fn encode(image: &LayeredImage, o: &ExrOptions) -> Result<Vec<u8>> {
-    let converted: Vec<std::borrow::Cow<[f32]>> = image.layers().map(|l| with_alpha(l, image.alpha, o.alpha)).collect();
+    let converted: Vec<std::borrow::Cow<[f32]>> = image.layers().enumerate().map(|(k, l)| with_alpha(l, if k == 0 { image.alpha } else { o.alpha }, o.alpha)).collect();
     let mut parts: Vec<Part> = Vec::new();
     for (k, l) in image.layers().enumerate() {
         let half = o.precision == Precision::Half && !l.full_float;

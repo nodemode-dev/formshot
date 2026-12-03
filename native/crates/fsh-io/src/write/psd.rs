@@ -148,7 +148,8 @@ pub(super) fn encode(image: &LayeredImage, o: &PsdOptions) -> Result<Vec<u8>> {
     let (w, h) = (image.width as usize, image.height as usize);
     let merged_comp = if o.compression == PsdCompression::Raw { PsdCompression::Raw } else { PsdCompression::Rle };
     let layers: Vec<&Layer> = image.layers().collect();
-    let data: Vec<std::borrow::Cow<[f32]>> = layers.iter().map(|l| with_alpha(l, image.alpha, Alpha::Straight)).collect();
+    let data: Vec<std::borrow::Cow<[f32]>> =
+        layers.iter().enumerate().map(|(k, l)| with_alpha(l, if k == 0 { image.alpha } else { Alpha::Straight }, Alpha::Straight)).collect();
     let chans: Vec<Vec<(i16, Option<usize>)>> = layers.iter().map(|l| layer_channels(l)).collect();
     let beauty_alpha = ChannelMap::of(&image.beauty, true).alpha;
     let mut jobs: Vec<(usize, usize)> = Vec::new();

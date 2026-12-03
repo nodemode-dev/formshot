@@ -159,6 +159,7 @@ pub fn build_materials(snap: &RenderSnapshot) -> Vec<Material> {
             let s = m.program.base;
             let mut r = material_record(&s, fsh_materials::Bsdf::relative_ior(&s, 1.0));
             r.set_optics(&fsh_render_cpu::surface_optics(&m.params));
+            crate::media::set_medium(&mut r, &m.params);
             r
         })
         .collect();
@@ -665,6 +666,7 @@ pub fn set_settings(f: &mut Frame, s: &IntegratorSettings) {
     f.roulette_start = s.roulette_start;
     f.indirect_clamp = s.indirect_clamp;
     f.roughness_floor = s.roughness_floor;
+    f.walk_steps = s.max_subsurface_steps;
     let (kind, param) = match s.pixel_filter {
         PixelFilter::Box => (FILTER_BOX, 0.0),
         PixelFilter::Tent { radius } => (FILTER_TENT, radius),

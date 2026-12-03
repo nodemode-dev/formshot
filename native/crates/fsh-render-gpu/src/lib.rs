@@ -15,6 +15,7 @@ mod hwaccel;
 pub mod layout;
 pub mod lighting;
 mod lights;
+pub mod media;
 mod pipeline;
 mod refusals;
 mod renderer;

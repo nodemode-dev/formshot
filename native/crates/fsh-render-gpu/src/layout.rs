@@ -113,6 +113,23 @@ pub const MAX_GPU_UV_SETS: u32 = 4;
 /// `Material::flags`: the material runs the program at `Material::program` (a float offset into `tables`).
 pub const MAT_PROGRAM: u32 = 1 << 0;
 
+/// `Material::medium_flags`: a closed transmissive solid (transmission on, not thin-walled).
+pub const MED_SOLID: u32 = 1 << 0;
+/// `Material::medium_flags`: the solid takes part in nesting (priority above 0).
+pub const MED_NESTS: u32 = 1 << 1;
+/// `Material::medium_flags`: the solid's interior absorbs or scatters (`interior_*` hold its coefficients).
+pub const MED_INTERIOR: u32 = 1 << 2;
+/// `Material::medium_flags`: the interior scatters in some channel.
+pub const MED_SCATTERS: u32 = 1 << 3;
+/// `Material::medium_flags`: an index-matched, fully transmissive, uncoated boundary that shadow rays leaving a
+/// medium pass.
+pub const MED_NULL: u32 = 1 << 4;
+/// `Material::medium_flags`: subsurface random walk (`sss_*` hold its coefficients and mix weight).
+pub const MED_SSS: u32 = 1 << 5;
+/// Entries of the per-path medium stack in the kernel; a scene that could put a path inside more media (walks
+/// included) at once is refused (`media_depth`).
+pub const MEDIUM_STACK: u32 = 4;
+
 /// Visibility bit: camera rays.
 pub const M_CAMERA: u32 = 1;
 /// Visibility bit: shadow rays.
@@ -243,7 +260,7 @@ pub struct Frame {
     pub region_y1: u32,
     pub textures: u32,
     pub lighting: u32,
-    pub pad1: u32,
+    pub walk_steps: u32,
     pub pad2: u32,
 }
 
@@ -310,8 +327,9 @@ pub struct Instance {
     pub flags: u32,
 }
 
-/// Sanitized surface inputs of one material (160 bytes), mirroring fsh_materials::SurfaceInputs, then the thin film
-/// and dispersion of fsh_materials::Optics.
+/// Sanitized surface inputs of one material (240 bytes), mirroring fsh_materials::SurfaceInputs, then the thin film
+/// and dispersion of fsh_materials::Optics, then the medium the material's part encloses (fsh_render_cpu's `Medium`):
+/// interior and subsurface coefficients, the medium's index of refraction, its nesting priority and `MED_*` flags.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Material {
@@ -343,6 +361,18 @@ pub struct Material {
     pub film_thickness: f32,
     pub film_ior: f32,
     pub dispersion: f32,
+    pub interior_a: [f32; 3],
+    pub interior_g: f32,
+    pub interior_s: [f32; 3],
+    pub medium_ior: f32,
+    pub sss_a: [f32; 3],
+    pub sss_g: f32,
+    pub sss_s: [f32; 3],
+    pub sss_weight: f32,
+    pub medium_flags: u32,
+    pub medium_priority: u32,
+    pub medium_pad0: u32,
+    pub medium_pad1: u32,
 }
 
 impl Material {
@@ -425,7 +455,7 @@ const _: () = {
     assert!(std::mem::size_of::<Triangle>() == 48);
     assert!(std::mem::size_of::<Vertex>() == 16);
     assert!(std::mem::size_of::<Instance>() == 128);
-    assert!(std::mem::size_of::<Material>() == 160);
+    assert!(std::mem::size_of::<Material>() == 240);
     assert!(std::mem::size_of::<Light>() == 96);
     assert!(std::mem::size_of::<Band>() == 64);
     assert!(std::mem::size_of::<AccumPixel>() == 64);

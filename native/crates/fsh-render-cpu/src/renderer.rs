@@ -14,7 +14,7 @@ use crate::develop::{develop, upscale, Image, Upscale};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
 use crate::film::{
-    develop_pass, instance_rect, resolve_passes, AdaptiveSettings, Framebuffer, PassBuffer, PassLayout, PixelMean, PixelRect, PixelSums, CRYPTO_SLOTS,
+    develop_pass, instance_rect, AdaptiveSettings, Framebuffer, PassBuffer, PassLayout, PixelMean, PixelRect, PixelSums, CRYPTO_SLOTS,
     PASS_CRYPTO_FLOATS, PASS_GROUP_CRYPTO_MATERIAL, PASS_GROUP_CRYPTO_OBJECT, PASS_GROUP_DATA, PASS_GROUP_LIGHT, PD_AO, PD_BARY, PD_DEPTH,
     PD_INSTANCE, PD_POSITION, PD_ROUGHNESS, PD_SHADOW, PD_VERTS, TILE,
 };
@@ -837,8 +837,7 @@ impl Renderer {
             return None;
         }
         let layout = PassLayout { passes: Passes::of(&[kind]), ..*self.film.layout() };
-        let (w, h) = self.film_size();
-        resolve_passes(&layout, w, h, &self.film.row_sums(), &self.film.pass_sums(), &self.snapshot).pop()
+        self.film.resolve(&layout, &self.snapshot).pop()
     }
 
     /// `set_resolution_scale(scale)` then `render_pass(samples)`: the interaction regime calls this with 1 sample

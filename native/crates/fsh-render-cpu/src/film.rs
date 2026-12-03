@@ -225,7 +225,14 @@ impl Framebuffer {
         if self.layout.is_empty() {
             return Vec::new();
         }
-        resolve_passes(&self.layout, self.width as u32, self.height as u32, &self.row_sums(), &self.pass_sums(), snapshot)
+        self.resolve(&self.layout, snapshot)
+    }
+
+    /// The passes of `layout` (the film's stride) resolved straight from the tiled sums, without row-major copies.
+    pub(crate) fn resolve(&self, layout: &PassLayout, snapshot: &RenderSnapshot) -> Vec<PassBuffer> {
+        let w = self.width.max(1);
+        let at = |i: usize| self.index(i % w, i / w);
+        resolve_passes_mapped(layout, self.width as u32, self.height as u32, &self.pixels, &self.extra, snapshot, &at)
     }
 
     /// Width in pixels.
@@ -675,9 +682,25 @@ pub fn resolve_passes(
     extra: &[f32],
     snapshot: &RenderSnapshot,
 ) -> Vec<PassBuffer> {
+    resolve_passes_mapped(layout, width, height, sums, extra, snapshot, &|i| i)
+}
+
+/// `resolve_passes` over sums stored in another order: `at(i)` is the storage index of row-major pixel `i`, so a
+/// tiled film resolves without row-major copies of its sums.
+pub(crate) fn resolve_passes_mapped(
+    layout: &PassLayout,
+    width: u32,
+    height: u32,
+    sums: &[PixelSums],
+    extra: &[f32],
+    snapshot: &RenderSnapshot,
+    at: &dyn Fn(usize) -> usize,
+) -> Vec<PassBuffer> {
     let n = width as usize * height as usize;
     let s = layout.stride;
-    let ex = |i: usize, k: usize| extra.get(i * s + k).copied().unwrap_or(0.0);
+    let ex = |i: usize, k: usize| extra.get(at(i) * s + k).copied().unwrap_or(0.0);
+    let empty = PixelSums::default();
+    let sum = |i: usize| sums.get(at(i)).unwrap_or(&empty);
     let first_instance = |i: usize| {
         let v = ex(i, layout.data + PD_INSTANCE);
         (v >= 1.0).then(|| v as usize - 1).filter(|k| *k < snapshot.instances.len())
@@ -693,7 +716,8 @@ pub fn resolve_passes(
             let hashes: Vec<u32> = names.iter().map(|nm| crypto_hash(nm)).collect();
             let base = if kind == PassKind::CryptoObject { layout.crypto_object } else { layout.crypto_material };
             let mut ranks: Vec<(u32, f32)> = Vec::with_capacity(CRYPTO_SLOTS);
-            for (i, p) in sums.iter().enumerate().take(n) {
+            for i in 0..n {
+                let p = sum(i);
                 if p.count == 0 {
                     continue;
                 }
@@ -720,7 +744,8 @@ pub fn resolve_passes(
             let layer = if kind == PassKind::CryptoObject { "CryptoObject" } else { "CryptoMaterial" };
             crypto = Some(crypto_meta(layer, &names));
         } else {
-            for (i, p) in sums.iter().enumerate().take(n) {
+            for i in 0..n {
+                let p = sum(i);
                 let o = &mut data[i * c..(i + 1) * c];
                 let cnt = p.count as f32;
                 let mean = |v: f32| if p.count > 0 { v / cnt } else { 0.0 };

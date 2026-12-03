@@ -219,7 +219,7 @@ export function mountDisplay(host: HTMLElement, ws: Workspace, store: ImageStore
     else if (loading && loading === shown) text = t('Reading {name}...', { name: fileName(loading) });
     else if (shown && errors.has(shown)) { text = errors.get(shown) ?? ''; kind = 'error'; }
     else if (info && !info.sceneLinear) { text = t('This config names no ACEScg colour space, so its views cannot be used; the picture shows PBR Neutral.'); kind = 'warn'; }
-    else if (info) text = t('{displays} displays, {looks} looks, {spaces} colour spaces. Scene colour space: {space}.', { displays: info.displays.length, looks: info.looks.length, spaces: info.spaces, space: info.sceneLinear ?? '' });
+    else if (info) text = t('Displays: {displays} · Looks: {looks} · Colour spaces: {spaces} · Scene space: {space}', { displays: info.displays.length, looks: info.looks.length, spaces: info.spaces, space: info.sceneLinear ?? '' });
     else if (!shown) text = canPick() ? t('Choose a config file, or type its path and press Enter.') : t('Type the path of a config.ocio file on this computer and press Enter.');
     setText(status, text);
     setAttr(status, 'data-kind', kind || null);

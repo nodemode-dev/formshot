@@ -282,6 +282,10 @@ fn f32_inf() -> f32 {
     return bitcast<f32>(F32_INF_BITS | (frame.flags & 0u));
 }
 
+fn is_inf_pos(x: f32) -> bool {
+    return bitcast<u32>(x) == F32_INF_BITS;
+}
+
 fn node_count(n: BvhNode) -> u32 {
     return n.info & COUNT_MASK;
 }

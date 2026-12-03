@@ -4,6 +4,9 @@
 //! material every covered part wears in that look; one variant per set is active. A model set lists nodes it shows;
 //! choosing one shows its nodes and hides the nodes of the other model sets, leaving nodes in no model set alone.
 
+pub mod commands;
+pub(crate) mod schema;
+
 use crate::command::ChangeLevel;
 use crate::document::Document;
 use crate::error::{Result, SceneError};

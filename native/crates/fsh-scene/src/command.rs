@@ -20,6 +20,7 @@ use crate::ser;
 use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
 use crate::shots::commands::{ShotAdd, ShotApply, ShotDuplicate, ShotMove, ShotRef, ShotSet, ShotUpdate};
 use crate::tx::Tx;
+use crate::variants::commands::{VariantAddSet, VariantSetRef, VariantSetSet};
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -782,6 +783,9 @@ commands! {
     ShotMove(ShotMove) = "shot.move", None, "Move a shot to another position in the list.";
     ShotDuplicate(ShotDuplicate) = "shot.duplicate", None, "Copy a shot; the copy goes right after it with a new id.";
     ShotApply(ShotApply) = "shot.apply", Full, "Restore the parts of a shot its include flags name, as one undo step; lights and nodes that no longer exist are skipped and listed.";
+    VariantAddSet(VariantAddSet) = "variant.add_set", None, "Add a material variant set (such as Colourway) covering parts; a group stands for its descendant parts.";
+    VariantSetSet(VariantSetSet) = "variant.set_set", None, "Rename a variant set or change the parts it covers; give only the fields to change.";
+    VariantRemoveSet(VariantSetRef) = "variant.remove_set", None, "Remove a variant set with its variants; the parts keep the materials they wear.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -1154,6 +1158,7 @@ impl Command {
             Command::ShotSet(a) => a.resolve(doc)?,
             Command::ShotDuplicate(a) => a.resolve(doc)?,
             Command::ShotApply(a) => a.resolve(doc)?,
+            Command::VariantAddSet(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1638,6 +1643,9 @@ impl Command {
             Command::ShotMove(a) => a.apply(tx).map(Applied::at),
             Command::ShotDuplicate(a) => a.apply(tx).map(Applied::at),
             Command::ShotApply(a) => a.apply(tx).map(Applied::at),
+            Command::VariantAddSet(a) => a.apply(tx).map(Applied::at),
+            Command::VariantSetSet(a) => a.apply(tx).map(Applied::at),
+            Command::VariantRemoveSet(a) => a.apply_remove(tx).map(Applied::at),
         }
     }
 }

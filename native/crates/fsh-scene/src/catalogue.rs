@@ -719,6 +719,9 @@ fn schema(name: &str) -> Value {
         }
         n if n.starts_with("config.") => crate::configurator::schema::command_schema(n).unwrap_or_else(|| obj(vec![], &[])),
         "shot.add" | "shot.update" | "shot.set" | "shot.remove" | "shot.move" | "shot.duplicate" | "shot.apply" => shot_schema(name),
+        n if n.starts_with("variant.") || n.starts_with("model_set.") => {
+            crate::variants::schema::command_schema(n).unwrap_or_else(|| obj(vec![], &[]))
+        }
         _ => crate::lighting::schema::command_schema(name, lighting_block).unwrap_or_else(|| obj(vec![], &[])),
     }
 }

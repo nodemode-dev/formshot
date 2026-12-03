@@ -267,6 +267,7 @@ export function mountVariants(host: HTMLElement, ws: Workspace, store: ShotsStor
       : t('No variant sets yet. Select the parts that change between looks, then Add set from selection.');
     setText(empty, msg);
     setHidden(empty, msg === '');
+    setHidden(hint, store.sets.length === 0);
     const parts = selectedParts();
     action(addBtn, 'Add set from selection', parts.length > 0 && ws.canRun(VARIANT_CMD.addSet),
       parts.length ? ws.why(VARIANT_CMD.addSet) : t('Select one or more parts or groups first'));

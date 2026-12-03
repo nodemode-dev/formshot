@@ -146,9 +146,6 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
     const reply = await store.act(SHOT_CMD.duplicate, { id });
     const made = createdString(reply) || store.shots.find((s) => !before.has(s.id))?.id || '';
     if (!made) return;
-    selected.clear();
-    selected.add(made);
-    update();
     rowFor(made)?.focus();
   };
   menu.root.addEventListener('click', (e) => {
@@ -211,9 +208,6 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
     const id = createdString(reply) || store.shots.find((s) => !before.has(s.id))?.id || '';
     update();
     if (!id) return;
-    selected.clear();
-    selected.add(id);
-    update();
     rowFor(id)?.focus();
     rename(id);
   };

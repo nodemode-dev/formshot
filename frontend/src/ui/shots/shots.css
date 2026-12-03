@@ -60,6 +60,7 @@
 .fsh-var-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fsh-var-chip-input { width: 12ch; height: 18px; padding: 0 var(--space-1); border-radius: var(--radius-pill); font-size: var(--fs-11); }
 .fsh-var-hint { min-height: calc(var(--fs-11) * 1.5); margin: var(--space-1) 0 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-var-hint[hidden] { display: none; }
 .fsh-var-none { margin: 0 var(--space-1); color: var(--text-muted); font-size: var(--fs-11); }
 .fsh-var-none[hidden] { display: none; }
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use fsh_core::{Rgb, Vec2, Vec3};
 use fsh_materials::{SurfaceInputs, TextureSet};
-use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, RenderCamera, RenderSnapshot};
+use fsh_scene::{BackgroundMode, EnvironmentSource, ImageStyle, PassKind, Passes, RenderCamera, RenderSnapshot, DEFAULT_AO_DISTANCE};
 use rayon::prelude::*;
 
 use crate::camera::CameraModel;
@@ -12,9 +12,13 @@ use crate::denoise::denoise_with;
 use crate::develop::{develop, upscale, Image, Upscale};
 use crate::env::{EnvImage, EnvMap};
 use crate::error::{RenderError, Result};
-use crate::film::{instance_rect, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, TILE};
+use crate::film::{
+    instance_rect, resolve_passes, AdaptiveSettings, Framebuffer, PassBuffer, PassLayout, PixelMean, PixelRect, PixelSums, CRYPTO_SLOTS,
+    PASS_CRYPTO_FLOATS, PASS_GROUP_CRYPTO_MATERIAL, PASS_GROUP_CRYPTO_OBJECT, PASS_GROUP_DATA, PASS_GROUP_LIGHT, PD_AO, PD_BARY, PD_DEPTH,
+    PD_INSTANCE, PD_POSITION, PD_ROUGHNESS, PD_SHADOW, PD_VERTS, TILE,
+};
 use crate::geometry::Geometry;
-use crate::integrator::{Ctx, GroundCtx, IntegratorSettings};
+use crate::integrator::{Ctx, GroundCtx, IntegratorSettings, PassSample};
 use crate::emissive::EmissiveSet;
 use crate::lamp_extras::LampTables;
 use crate::lights::{Lamp, LightSet};
@@ -136,6 +140,8 @@ pub struct Renderer {
     execution: Execution,
     clock: Clock,
     stats: Stats,
+    passes: Passes,
+    ao_distance: f32,
 }
 
 fn make_pool(threads: usize) -> Result<rayon::ThreadPool> {
@@ -161,6 +167,54 @@ fn check_size(width: u32, height: u32) -> Result<()> {
         return Err(RenderError::InvalidResolution { width, height });
     }
     Ok(())
+}
+
+fn crypto_add(slots: &mut [f32], id: f32) {
+    for j in 0..CRYPTO_SLOTS {
+        if slots[2 * j] == id {
+            slots[2 * j + 1] += 1.0;
+            return;
+        }
+        if slots[2 * j] == 0.0 {
+            slots[2 * j] = id;
+            slots[2 * j + 1] = 1.0;
+            return;
+        }
+    }
+}
+
+fn accumulate_passes(l: &PassLayout, e: &mut [f32], a: &PassSample, first: bool, snap: &RenderSnapshot) {
+    if l.has(PASS_GROUP_LIGHT) {
+        for (k, c) in a.light.iter().enumerate() {
+            let o = l.light + 3 * k;
+            e[o] += c.r;
+            e[o + 1] += c.g;
+            e[o + 2] += c.b;
+        }
+    }
+    if l.has(PASS_GROUP_DATA) {
+        let d = l.data;
+        e[d + PD_AO] += a.ao;
+        e[d + PD_SHADOW] += a.shadow;
+        if first {
+            e[d + PD_DEPTH] = a.depth;
+            e[d + PD_ROUGHNESS] = a.roughness;
+            e[d + PD_POSITION..d + PD_POSITION + 3].copy_from_slice(&[a.position.x, a.position.y, a.position.z]);
+            e[d + PD_INSTANCE] = a.instance as f32;
+            e[d + PD_VERTS..d + PD_VERTS + 3].copy_from_slice(&[a.verts[0] as f32, a.verts[1] as f32, a.verts[2] as f32]);
+            e[d + PD_BARY..d + PD_BARY + 2].copy_from_slice(&a.bary);
+        }
+    }
+    if a.instance > 0 {
+        if l.has(PASS_GROUP_CRYPTO_OBJECT) {
+            crypto_add(&mut e[l.crypto_object..l.crypto_object + PASS_CRYPTO_FLOATS], a.instance as f32);
+        }
+        if l.has(PASS_GROUP_CRYPTO_MATERIAL) {
+            if let Some(i) = snap.instances.get(a.instance as usize - 1) {
+                crypto_add(&mut e[l.crypto_material..l.crypto_material + PASS_CRYPTO_FLOATS], (i.material.index() + 1) as f32);
+            }
+        }
+    }
 }
 
 fn rotate_to_world(d: Vec3, rotation: f32) -> Vec3 {
@@ -242,7 +296,9 @@ impl Renderer {
         Ok(Self {
             camera: CameraModel::new(&snapshot.camera, width, height),
             style: snapshot.image,
-            film: Framebuffer::new(width, height),
+            film: Framebuffer::with_passes(width, height, PassLayout::new(snapshot.render.passes)),
+            passes: snapshot.render.passes,
+            ao_distance: snapshot.render.ao_distance,
             snapshot,
             geometry,
             lights,
@@ -282,6 +338,9 @@ impl Renderer {
         }
         self.camera = self.camera_for(&snapshot.camera);
         self.refit_film();
+        if snapshot.render.passes != self.passes || snapshot.render.ao_distance != self.ao_distance {
+            self.set_passes(snapshot.render.passes, snapshot.render.ao_distance);
+        }
         self.snapshot = snapshot;
         self.reset();
         Ok(())
@@ -435,7 +494,7 @@ impl Renderer {
         if self.film.width() == fw && self.film.height() == fh {
             return false;
         }
-        self.film = Framebuffer::new(fw, fh);
+        self.film = Framebuffer::with_passes(fw, fh, PassLayout::new(self.passes));
         true
     }
 
@@ -585,6 +644,9 @@ impl Renderer {
 
     /// Adds `samples` samples to every pixel over 16 x 16 tiles; tiles not started when `cancel` is set are skipped.
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
+        if self.film.layout().stride > 0 {
+            return self.render_pass_with_passes(samples, cancel);
+        }
         let start = (self.clock)();
         let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
@@ -616,7 +678,7 @@ impl Renderer {
                     }
                     let pixel = (y * w + x) as u32;
                     for _ in 0..samples {
-                        let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays);
+                        let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays, None);
                         px.radiance += o.radiance;
                         px.alpha += o.alpha;
                         let lum = o.radiance.luminance();
@@ -654,6 +716,121 @@ impl Renderer {
         }
         self.refresh_progress();
         PassReport { samples, complete: skipped == 0, rays, seconds }
+    }
+
+    fn render_pass_with_passes(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
+        let start = (self.clock)();
+        let (w, h) = (self.film.width() as usize, self.film.height() as usize);
+        let tiles_x = self.film.tiles_x();
+        let layout = *self.film.layout();
+        let ao = if self.passes.contains(PassKind::AmbientOcclusion) { self.ao_distance } else { 0.0 };
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures);
+        let snap: &RenderSnapshot = &self.snapshot;
+        let film = &mut self.film;
+        let kernel = |ti: usize, tile: &mut [PixelSums], extra: &mut [f32]| -> (u64, u32) {
+            if cancel.load(Ordering::Relaxed) {
+                return (0, 1);
+            }
+            let (tx, ty) = (ti % tiles_x, ti / tiles_x);
+            let mut rays = 0u64;
+            for ly in 0..TILE {
+                let y = ty * TILE + ly;
+                if y >= h {
+                    break;
+                }
+                for lx in 0..TILE {
+                    let x = tx * TILE + lx;
+                    if x >= w {
+                        break;
+                    }
+                    let k = ly * TILE + lx;
+                    let px = &mut tile[k];
+                    if px.retired {
+                        continue;
+                    }
+                    if px.count == 0 && samples > 0 {
+                        px.instance = ctx.centre_instance(x as u32, y as u32, &mut rays);
+                    }
+                    let pixel = (y * w + x) as u32;
+                    let ex = &mut extra[k * layout.stride..(k + 1) * layout.stride];
+                    for _ in 0..samples {
+                        let mut a = PassSample::new(ao);
+                        let o = ctx.sample(x as u32, y as u32, pixel, px.count, &mut rays, Some(&mut a));
+                        accumulate_passes(&layout, ex, &a, px.count == 0, snap);
+                        px.radiance += o.radiance;
+                        px.alpha += o.alpha;
+                        let lum = o.radiance.luminance();
+                        px.lum_sq += lum * lum;
+                        if o.hit {
+                            px.albedo += o.albedo;
+                            px.normal += o.normal;
+                            px.depth += o.depth;
+                            px.hits += 1;
+                        }
+                        px.count += 1;
+                    }
+                }
+            }
+            (rays, 0)
+        };
+        let (rays, skipped) = self.exec.run(|parallel| {
+            let (pixels, extra, stride) = film.split_mut();
+            if parallel {
+                pixels
+                    .par_chunks_mut(TILE * TILE)
+                    .zip(extra.par_chunks_mut(TILE * TILE * stride))
+                    .enumerate()
+                    .map(|(ti, (tile, ex))| kernel(ti, tile, ex))
+                    .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            } else {
+                pixels
+                    .chunks_mut(TILE * TILE)
+                    .zip(extra.chunks_mut(TILE * TILE * stride))
+                    .enumerate()
+                    .map(|(ti, (tile, ex))| kernel(ti, tile, ex))
+                    .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            }
+        });
+        let seconds = ((self.clock)() - start).max(0.0);
+        self.stats.rays += rays;
+        self.stats.seconds += seconds;
+        self.stats.passes += 1;
+        if skipped == 0 {
+            self.stats.requested = self.stats.requested.saturating_add(samples);
+        }
+        self.refresh_progress();
+        PassReport { samples, complete: skipped == 0, rays, seconds }
+    }
+
+    /// Asks for `passes` beside the beauty (empty for the beauty alone) with ambient occlusion rays of `ao_distance`
+    /// metres; resets accumulation. `set_snapshot` takes both from the snapshot's render settings.
+    pub fn set_passes(&mut self, passes: Passes, ao_distance: f32) {
+        self.passes = passes;
+        self.ao_distance = if ao_distance.is_finite() && ao_distance > 0.0 { ao_distance } else { DEFAULT_AO_DISTANCE };
+        if *self.film.layout() != PassLayout::new(passes) {
+            self.film.set_layout(PassLayout::new(passes));
+        }
+        self.reset();
+    }
+
+    /// Passes asked for.
+    pub fn passes(&self) -> Passes {
+        self.passes
+    }
+
+    /// Every asked pass at film size, in `PassKind::ALL` order (empty for the beauty alone).
+    pub fn pass_buffers(&self) -> Vec<PassBuffer> {
+        self.film.pass_buffers(&self.snapshot)
+    }
+
+    /// One asked pass at film size, `None` when it was not asked for.
+    pub fn pass_buffer(&self, kind: PassKind) -> Option<PassBuffer> {
+        if !self.passes.contains(kind) {
+            return None;
+        }
+        let layout = PassLayout { passes: Passes::of(&[kind]), ..*self.film.layout() };
+        let (w, h) = self.film_size();
+        resolve_passes(&layout, w, h, &self.film.row_sums(), &self.film.pass_sums(), &self.snapshot).pop()
     }
 
     /// `set_resolution_scale(scale)` then `render_pass(samples)`: the interaction regime calls this with 1 sample

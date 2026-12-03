@@ -127,11 +127,23 @@ impl Ctx<'_> {
         }
     }
 
-    /// A light sample's radiance at the path's wavelengths; unchanged in RGB mode.
+    /// A light sample's radiance at the path's wavelengths; unchanged in RGB mode. An emissive triangle of a constant
+    /// material takes the emission spectrum its instance's hits use, scaled to the sample's luminance.
     pub(crate) fn spectral_light(&self, wl: Option<&Wavelengths>, choice: LightChoice, li: Rgb) -> Rgb {
         match choice {
             LightChoice::Lamp(i) => self.spectral_lamp(wl, i, li),
-            _ => Self::spectral_emitted(wl, li),
+            LightChoice::Emissive(k) => {
+                let Some(w) = wl else { return li };
+                let instance = self.lights.emissive.tris.get(k).map(|t| t.instance as usize);
+                let solved = instance.and_then(|i| Some((self.spectral?.inputs.get(i).copied().flatten()?, self.geo.instances.get(i)?)));
+                match solved {
+                    Some((s, inst)) if inst.inputs.emission.luminance() > 0.0 => {
+                        w.emitter(&s.emission) * (li.luminance() / inst.inputs.emission.luminance())
+                    }
+                    _ => Self::spectral_emitted(wl, li),
+                }
+            }
+            LightChoice::Env => Self::spectral_emitted(wl, li),
         }
     }
 }

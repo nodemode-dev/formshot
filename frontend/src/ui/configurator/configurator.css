@@ -68,6 +68,9 @@
 .fsh-cfg-sheet-order { display: flex; align-items: center; gap: var(--space-1); }
 .fsh-cfg-sheet-label { width: 96px; margin-right: var(--space-1); color: var(--text-muted); font-size: var(--fs-12); }
 .fsh-cfg-sheet-order .fsh-btn, .fsh-cfg-sheet-add .fsh-btn, .fsh-cfg-act-nodes .fsh-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
+.fsh-cfg-sheet-check { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--fs-12); cursor: pointer; }
+.fsh-cfg-sheet-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent-color); }
+.fsh-cfg-sheet-check input:disabled + span { opacity: 0.6; }
 .fsh-cfg-sheet-sub { margin: var(--space-2) 0 0; color: var(--text-faint); font-size: var(--fs-10); font-weight: var(--fw-semibold); letter-spacing: 0.06em; text-transform: uppercase; }
 .fsh-cfg-actions { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .fsh-cfg-actions:empty { display: none; }

@@ -25,6 +25,7 @@
  "Could not queue the renders: {reason}",
  "Current configuration: {name}",
  "Current configuration: {name} (breaks a rule)",
+ "Default choice of this option",
  "Default material",
  "Dress parts by their material or part names with saved rules: preview, apply, capture and edit templates.",
  "Dress the imported parts with a material template, in the same undo step as the import.",

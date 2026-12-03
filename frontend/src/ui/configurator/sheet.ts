@@ -1,4 +1,4 @@
-import { el, escapeHtml, patchList, q, setAttr, setDisabled, setHidden, setStyleVar, setText, setTitle, setValue } from '../../shell/dom';
+import { el, escapeHtml, patchList, q, setAttr, setChecked, setDisabled, setHidden, setStyleVar, setText, setTitle } from '../../shell/dom';
 import { icon } from '../../shell/icons';
 import { runCommand } from '../../shell/registry';
 import { events } from '../../shell/events';
@@ -70,6 +70,7 @@ export class ChoiceSheet {
 <div class="fsh-cfg-sheet-order"><span class="fsh-cfg-sheet-label">${escapeHtml(t('Order'))}</span>
 <button type="button" class="fsh-btn is-sm" data-move="-1">${icon('chevronLeft', 14)}<span>${escapeHtml(t('Move earlier'))}</span></button>
 <button type="button" class="fsh-btn is-sm" data-move="1"><span>${escapeHtml(t('Move later'))}</span>${icon('chevronRight', 14)}</button></div>
+<label class="fsh-cfg-sheet-check"><input type="checkbox" class="fsh-cfg-default"><span>${escapeHtml(t('Default choice of this option'))}</span></label>
 <h3 class="fsh-cfg-sheet-sub">${escapeHtml(t('What choosing it does'))}</h3>
 <ol class="fsh-cfg-actions"></ol>
 <p class="fsh-cfg-empty fsh-cfg-actions-empty"></p>
@@ -91,6 +92,8 @@ export class ChoiceSheet {
     q(this.root, '.fsh-cfg-remove-choice').addEventListener('click', () => void this.remove());
     q(this.root, '.fsh-cfg-add-action').addEventListener('click', () => this.addAction(this.kindSelect.value as ActionKind));
     for (const b of Array.from(this.root.querySelectorAll<HTMLButtonElement>('[data-move]'))) b.addEventListener('click', () => void this.move(Number(b.dataset.move)));
+    const def = q<HTMLInputElement>(this.root, '.fsh-cfg-default');
+    def.addEventListener('change', () => void this.send(CONFIG_CMD.setOption, { option: this.option, default: def.checked ? this.choice : null }));
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); this.close(); }
       if (e.key === 'Enter' && e.target === this.nameInput) { e.preventDefault(); void this.save(); }
@@ -237,6 +240,10 @@ export class ChoiceSheet {
     setText(empty, this.drafts.length ? '' : t('No actions: choosing it changes nothing in the scene.'));
     setHidden(empty, this.drafts.length > 0);
     const at = o.choices.findIndex((x) => x.id === c.id);
+    const def = q<HTMLInputElement>(this.root, '.fsh-cfg-default');
+    const implicit = !o.default && at === 0;
+    setChecked(def, o.default === c.id || implicit);
+    setDisabled(def, implicit || !this.ws.canRun(CONFIG_CMD.setOption));
     const move = (d: number): HTMLButtonElement => q<HTMLButtonElement>(this.root, `[data-move="${d}"]`);
     setDisabled(move(-1), at <= 0 || !this.ws.canRun(CONFIG_CMD.moveChoice));
     setDisabled(move(1), at >= o.choices.length - 1 || !this.ws.canRun(CONFIG_CMD.moveChoice));

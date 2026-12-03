@@ -157,15 +157,8 @@ fn media_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
     used.sort_unstable();
     used.dedup();
     let materials: Vec<_> = used.iter().filter_map(|&k| s.materials.get(k)).collect();
-    let uses = |p: &fsh_scene::SurfaceParams| {
-        let solid = p.transmission_weight > 0.0 && !p.geometry_thin_walled;
-        let scatters = solid
-            && fsh_materials::medium::transmission_medium(p.transmission_color, p.transmission_depth, p.transmission_scatter, 0.0)
-                .is_some_and(|c| c.scatters());
-        [scatters, p.subsurface_weight > 0.0 && !p.geometry_thin_walled]
-    };
+    let uses = |p: &fsh_scene::SurfaceParams| [p.subsurface_weight > 0.0 && !p.geometry_thin_walled];
     let checks = [
-        ("volume", "fills its part with a scattering medium, which the GPU engine does not trace yet"),
         ("subsurface", "scatters light beneath its surface, which the GPU engine does not trace yet"),
     ];
     for (k, (code, what)) in checks.into_iter().enumerate() {

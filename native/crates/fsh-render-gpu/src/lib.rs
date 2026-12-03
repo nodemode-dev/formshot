@@ -9,6 +9,7 @@ mod denoise;
 mod emissive;
 mod env;
 mod error;
+pub mod geo;
 mod host;
 #[cfg(not(target_arch = "wasm32"))]
 mod hwaccel;

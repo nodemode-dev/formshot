@@ -67,6 +67,13 @@ pub fn agx_sigmoid(x: f32) -> f32 {
     }
 }
 
+/// `agx_sigmoid(x)^2.4` (the formed value, linear) at 4096 even steps of the normalised log2 value, interpolated
+/// linearly by `agx_rec2020`.
+fn formed_table() -> &'static [f32] {
+    static T: OnceLock<Vec<f32>> = OnceLock::new();
+    T.get_or_init(|| (0..=4096).map(|i| agx_sigmoid(i as f32 / 4096.0).clamp(0.0, 1.0).powf(2.4)).collect())
+}
+
 fn hue(c: [f32; 3]) -> Option<f32> {
     let mx = c[0].max(c[1]).max(c[2]);
     let d = mx - c[0].min(c[1]).min(c[2]);
@@ -80,7 +87,7 @@ fn hue(c: [f32; 3]) -> Option<f32> {
     } else {
         4.0 + (c[0] - c[1]) / d
     };
-    Some((h / 6.0).rem_euclid(1.0))
+    Some(if h < 0.0 { h + 6.0 } else { h } / 6.0)
 }
 
 fn with_hue(c: [f32; 3], h: f32) -> [f32; 3] {
@@ -90,9 +97,13 @@ fn with_hue(c: [f32; 3], h: f32) -> [f32; 3] {
         return c;
     }
     let s = (v - mn) / v;
-    let h6 = h.rem_euclid(1.0) * 6.0;
-    let i = (h6.floor() as i32).rem_euclid(6);
-    let f = h6 - h6.floor();
+    let mut h = h - (h as i32) as f32;
+    if h < 0.0 {
+        h += 1.0;
+    }
+    let h6 = h * 6.0;
+    let i = (h6 as i32).min(5);
+    let f = h6 - i as f32;
     let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
     match i {
         0 => [v, t, p],
@@ -110,9 +121,12 @@ pub fn agx_rec2020(c: [f32; 3]) -> [f32; 3] {
     let inset = apply_f(&p.inset, c.map(|v| v.max(0.0)));
     let pre_hue = hue(inset);
     let range = LOG2_MAX - LOG2_MIN;
+    let table = formed_table();
+    let last = (table.len() - 1) as f32;
     let formed = inset.map(|v| {
-        let log = (((v.max(1.0e-10) / MID_GREY).log2() - LOG2_MIN) / range).clamp(0.0, 1.0);
-        agx_sigmoid(log).clamp(0.0, 1.0).powf(2.4)
+        let p = ((super::fastmath::log2_normal(v.max(1.0e-10) * (1.0 / MID_GREY)) - LOG2_MIN) / range).clamp(0.0, 1.0) * last;
+        let i = (p as usize).min(table.len() - 2);
+        table[i] + (table[i + 1] - table[i]) * (p - i as f32)
     });
     let mixed = match (pre_hue, hue(formed)) {
         (Some(h1), Some(h2)) => {
@@ -136,6 +150,10 @@ pub fn agx(c: [f32; 3]) -> [f32; 3] {
 
 /// AgX for an sRGB display from linear Rec.2020.
 pub fn agx_display(rec2020: [f32; 3]) -> [f32; 3] {
-    let lin = apply_f(&matrices().rec2020_to_rec709, agx_rec2020(rec2020));
-    lin.map(|v| srgb_encode(v.clamp(0.0, 1.0)))
+    agx_display_linear(rec2020).map(srgb_encode)
+}
+
+/// `agx_display` before the sRGB encoding: linear Rec.709 display light in 0..1.
+pub fn agx_display_linear(rec2020: [f32; 3]) -> [f32; 3] {
+    apply_f(&matrices().rec2020_to_rec709, agx_rec2020(rec2020)).map(|v| v.clamp(0.0, 1.0))
 }

@@ -143,6 +143,10 @@ struct Frame {
     lighting: u32,
     walk_steps: u32,
     transport: u32,
+    geometry: u32,
+    pad3: u32,
+    pad4: u32,
+    pad5: u32,
 }
 
 struct Sobol {

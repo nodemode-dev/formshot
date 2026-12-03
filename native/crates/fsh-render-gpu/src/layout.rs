@@ -185,7 +185,8 @@ pub const BSDF_NS: u32 = 16;
 /// Camera, integrator, environment, counts, the render region, the texture directory offset (`textures`, a float
 /// offset into `tables`, `NONE` without textures), the lighting block offset (`lighting`, `NONE` when the lighting
 /// is neutral), the most scattering events of one subsurface walk (`walk_steps`, the integrator settings'
-/// `max_subsurface_steps`) and the transport word (motion and spectral); uniform at group 0 binding 0 (336 bytes).
+/// `max_subsurface_steps`), the transport word (motion and spectral) and the geometry block offset (cutaways and
+/// edge radii); uniform at group 0 binding 0 (352 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Frame {
@@ -263,6 +264,10 @@ pub struct Frame {
     pub lighting: u32,
     pub walk_steps: u32,
     pub transport: u32,
+    pub geometry: u32,
+    pub pad3: u32,
+    pub pad4: u32,
+    pub pad5: u32,
 }
 
 /// `Instance::flags`: the instance moves within the shutter; its motion keys are in the transport block.
@@ -453,7 +458,7 @@ pub struct AccumPixel {
 }
 
 const _: () = {
-    assert!(std::mem::size_of::<Frame>() == 336);
+    assert!(std::mem::size_of::<Frame>() == 352);
     assert!(std::mem::size_of::<Sobol>() == 8192);
     assert!(std::mem::size_of::<BvhNode>() == 32);
     assert!(std::mem::size_of::<Triangle>() == 48);

@@ -2,6 +2,7 @@ import './render.css';
 import type { ModuleContext } from '../../shell/app-shell';
 import { el, inTauri } from '../../shell/dom';
 import { mountFormat, mountNaming } from './output';
+import { mountPasses } from './passes';
 import { mountSize } from './size';
 import { store } from './store';
 import { RenderWindow } from './window';
@@ -21,6 +22,7 @@ export function mount(ctx: ModuleContext): void {
     canOpen: () => false,
     inDesktop: inTauri(),
   });
+  mountPasses(win.settings);
   store.onChange(naming.paint);
 
   win.foot.append(el('<p class="fsh-render-status" role="status"></p>'));

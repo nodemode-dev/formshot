@@ -239,6 +239,9 @@ impl StudioPreset {
         if self.version != STUDIO_VERSION {
             return Err(SceneError::value("studio.version", format!("{} is not {STUDIO_VERSION}, the version this engine reads", self.version)));
         }
+        if self.id.len() > 64 || !self.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
+            return Err(SceneError::value("studio.id", format!("{:?} is not lower-case letters, digits and - (at most 64)", self.id)));
+        }
         range("studio.framing.reference_radius", self.framing.reference_radius, 1.0e-4, 1.0e6)?;
         if let Some(f) = self.framing.fill {
             range("studio.framing.fill", f, 1.0e-3, 1.0)?;

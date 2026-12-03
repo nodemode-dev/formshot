@@ -22,6 +22,7 @@ pub mod spec;
 pub use camera::PixelFilter;
 pub use clock::{default_clock, Clock};
 pub use denoise::{denoise, denoise_alpha, denoise_options, denoise_with, quality_of, FilmGuides, DEFAULT_QUALITY, NOISY_GUIDE_SAMPLES};
+pub use fsh_denoise::DenoiseOptions;
 pub use develop::*;
 pub use emissive::EmissiveTriangle;
 pub use env::EnvImage;

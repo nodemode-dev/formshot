@@ -4,7 +4,7 @@
 mod caustics;
 mod spectral;
 
-pub use caustics::Caustics;
+pub use caustics::{Caustics, CausticsMode, DEFAULT_PHOTONS, DEFAULT_SHRINK, MAX_PHOTONS, MAX_RADIUS, MIN_PHOTONS};
 pub use spectral::Spectral;
 
 use serde::{Deserialize, Serialize};

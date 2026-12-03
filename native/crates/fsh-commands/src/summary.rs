@@ -229,7 +229,10 @@ pub fn summary(ed: &Editor, info: &DocInfo) -> Value {
         "environment": environment(ed),
         "ground": serde_json::to_value(doc.ground()).unwrap_or(Value::Null),
         "image": {"exposure_ev": num(style.exposure), "tone_map": tone_map_name(style.tone_map)},
-        "render": {"width": rs.width, "height": rs.height, "samples": rs.samples, "max_bounces": rs.max_bounces, "seed": rs.seed, "denoise": rs.denoise},
+        "render": {
+            "width": rs.width, "height": rs.height, "samples": rs.samples, "max_bounces": rs.max_bounces, "seed": rs.seed, "denoise": rs.denoise,
+            "passes": rs.passes.iter().map(|k| k.name()).collect::<Vec<_>>(), "ao_distance": num(rs.ao_distance),
+        },
         "materials": materials,
         "bounds": bounds,
         "counts": {"nodes": doc.nodes().len(), "parts": parts, "meshes": doc.meshes().len(), "materials": doc.materials().len(), "triangles": snap.triangle_count()},

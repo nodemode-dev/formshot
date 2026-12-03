@@ -238,7 +238,7 @@ fn pass_capture(sp: PixelSampler, depth: f32, p: vec3<f32>, n: vec3<f32>, rough:
             pass_set(d + PD_POSITION + 1u, p.y);
             pass_set(d + PD_POSITION + 2u, p.z);
             if has_inst {
-                let t = tris[h.slot];
+                let t = pass_triangle(h);
                 pass_set(d + PD_INSTANCE, f32(h.instance + 1u));
                 pass_set(d + PD_VERTS, f32(t.i0));
                 pass_set(d + PD_VERTS + 1u, f32(t.i1));
@@ -636,9 +636,14 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         } else if med_vertex {
             p = ray.origin + dir * med_dist;
         } else {
-            p = hit_point(h.instance, h.slot, h.u, h.v);
             ng = h.ng;
-            if USE_MEDIA && !med_exiting {
+            let cap = USE_CUTAWAYS && cut_is_cap(h.slot);
+            if cap {
+                p = ray.origin + ray.dir * h.t;
+            } else {
+                p = hit_point(h.instance, h.slot, h.u, h.v);
+            }
+            if USE_MEDIA && !med_exiting && !cap {
                 let mi = instances[h.instance].material;
                 let mr = materials[mi];
                 if (mr.medium_flags & MED_NESTS) != 0u && med_is_false_hit(&med, h.instance, mr.medium_priority) {
@@ -652,10 +657,18 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     continue;
                 }
             }
-            let sn = shading_normal(h.instance, h.slot, h.u, h.v);
-            ns = select(ng, sn.v, sn.ok);
+            if cap {
+                ns = ng;
+            } else {
+                let sn = shading_normal(h.instance, h.slot, h.u, h.v);
+                ns = select(ng, sn.v, sn.ok);
+            }
             let ns0 = ns;
-            m = shade_inputs(h.instance, h.slot, h.u, h.v, p, ng, &ns, footprint);
+            if cap {
+                m = cap_shade_inputs(h, p, &ns, footprint);
+            } else {
+                m = shade_inputs(h.instance, h.slot, h.u, h.v, p, ng, &ns, footprint);
+            }
             if any(ns != ns0) {
                 ns = clamp_bent_normal(ns, ng, wo);
             }

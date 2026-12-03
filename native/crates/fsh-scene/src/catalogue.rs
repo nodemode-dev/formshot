@@ -717,6 +717,7 @@ fn schema(name: &str) -> Value {
         "anim.add_rig" | "anim.set_rig" | "anim.remove_rig" | "anim.turntable" | "anim.orbit" | "anim.camera_path" => {
             crate::animation::rigs::schema::command_schema(name).unwrap_or_else(|| obj(vec![], &[]))
         }
+        n if n.starts_with("config.") => crate::configurator::schema::command_schema(n).unwrap_or_else(|| obj(vec![], &[])),
         _ => crate::lighting::schema::command_schema(name, lighting_block).unwrap_or_else(|| obj(vec![], &[])),
     }
 }

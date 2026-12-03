@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 mod bridge;
 pub mod commands;
+pub mod schema;
 pub mod solve;
 
 pub use bridge::active_variant_names;

@@ -1,4 +1,4 @@
-//! FormShot acceleration: binned-SAH BVH over triangle meshes, a two-level instance scene and ray queries.
+//! FormShot acceleration: binned-SAH BVH over triangle meshes, a two-level instance scene (instances may move over a shutter, placed at each ray's time) and ray queries.
 
 mod build;
 mod error;

@@ -1,4 +1,4 @@
-//! FormShot CPU path tracer, the specification engine: tiles on rayon, next-event estimation with MIS, environment importance sampling, procedural sky and studio, analytic lamps, shadow-catcher ground, thin lens, progressive framebuffer, develop and an a-trous denoiser.
+//! FormShot CPU path tracer, the specification engine: tiles on rayon, next-event estimation with MIS, environment importance sampling, procedural sky and studio, analytic lamps, shadow-catcher ground, thin lens, motion blur of moving parts and a moving camera (one shutter time per path), progressive framebuffer, develop and an a-trous denoiser.
 
 mod camera;
 mod clock;

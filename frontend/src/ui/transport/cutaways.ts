@@ -17,6 +17,7 @@ const CMD = {
   targets: 'cutaway.set_targets',
   select: 'selection.set',
   barrier: 'history.barrier',
+  remove: 'scene.remove',
 } as const;
 const BOUNDS = 'view.bounds';
 
@@ -59,6 +60,7 @@ export function mountCutaways(host: HTMLElement, ws: Workspace): () => void {
 <button type="button" class="fsh-btn is-sm" data-targets="set">Cut the selected parts</button>
 <button type="button" class="fsh-btn is-sm" data-targets="add">Add the selected parts</button>
 <button type="button" class="fsh-btn is-sm" data-targets="clear">Cut every part</button>
+<button type="button" class="fsh-btn is-sm fsh-tr-cut-remove">Remove cutaway</button>
 </div>
 </div>
 </div>`);
@@ -242,9 +244,35 @@ export function mountCutaways(host: HTMLElement, ws: Workspace): () => void {
       once(CMD.enable, { ids: [idArg(id)], enabled: sw.checked });
       return;
     }
+    choose(id);
+  });
+  const choose = (id: string): void => {
     current = id;
     paint();
     if (ws.canRun(CMD.select)) void ws.run(CMD.select, { ids: [idArg(id)] }).then(() => client.scheduleRefresh(0));
+  };
+  list.addEventListener('keydown', (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('.fsh-tr-cut-row');
+    if (!row || (e.target as HTMLElement).closest('input')) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const next = (e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null;
+      if (next) { next.focus(); choose(next.dataset.key ?? ''); }
+    } else if (e.key === 'Enter') choose(row.dataset.key ?? '');
+    else if (e.key === ' ') {
+      const sw = q<HTMLInputElement>(row, 'input[data-role="on"]');
+      if (!sw.disabled) sw.click();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  q(root, '.fsh-tr-cut-remove').addEventListener('click', () => {
+    const c = cur();
+    if (!c || !ws.canRun(CMD.remove)) return;
+    infos.delete(c.id);
+    current = null;
+    epoch++;
+    once(CMD.remove, { ids: [idArg(c.id)] });
+    paint();
   });
 
   const read = async (): Promise<void> => {
@@ -294,6 +322,7 @@ export function mountCutaways(host: HTMLElement, ws: Workspace): () => void {
     setChecked(sw, c?.enabled ?? true);
     setDisabled(sw, !c || !ws.canRun(CMD.enable));
     setAttr(row, 'aria-selected', id === current ? 'true' : 'false');
+    setAttr(row, 'tabindex', id === current ? '0' : '-1');
     setClass(row, 'is-off', c?.enabled === false || !n.visible);
     badges.get(id)?.set(features.refused('cutaways') && c?.enabled !== false && n.visible);
   };
@@ -348,6 +377,9 @@ export function mountCutaways(host: HTMLElement, ws: Workspace): () => void {
     invert.setDisabled(!can, '');
     const byId = new Map(nodes().map((n) => [key(n.id), n.name]));
     setText(targetsList, !c ? '' : c.targets.length ? c.targets.map((id) => byId.get(id) ?? id).join(', ') : t('every part'));
+    const removeBtn = q<HTMLButtonElement>(root, '.fsh-tr-cut-remove');
+    setDisabled(removeBtn, !c || !ws.canRun(CMD.remove));
+    setTitle(removeBtn, c && !ws.canRun(CMD.remove) ? ws.why(CMD.remove) : '');
     const picked = selectedParts().length > 0;
     const canT = !!c && ws.canRun(CMD.targets);
     for (const b of root.querySelectorAll<HTMLButtonElement>('button[data-targets]')) {

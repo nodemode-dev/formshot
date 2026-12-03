@@ -1119,12 +1119,16 @@ impl GpuRenderer {
         Ok(fsh_render_cpu::instance_rect(&self.framebuffer()?.instance_ids(), w, instances))
     }
 
-    /// Denoised copy of the mean radiance at film size, guided by the card's albedo and normal sums.
+    /// Denoised copy of the mean radiance at film size with `options`, on the device when the film is one band,
+    /// otherwise on the CPU from the read-back means.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn denoised(&mut self, strength: f32) -> Result<Vec<fsh_core::Rgb>> {
+    pub fn denoised(&mut self, options: &DenoiseOptions) -> Result<Vec<fsh_core::Rgb>> {
+        if let Some(d) = self.denoise_on_device(options, false)? {
+            return Ok(d.pixels.iter().map(|p| fsh_core::Rgb::new(p[0], p[1], p[2])).collect());
+        }
         let (w, h) = self.film_size();
         let means = self.framebuffer()?.means();
-        Ok(fsh_render_cpu::denoise(&means, w, h, strength))
+        Ok(fsh_render_cpu::denoise_options(&means, w, h, options, true))
     }
 
     /// Denoises the film where it lives with the WGSL port of fsh-denoise (the coverage too when `alpha`) and reads

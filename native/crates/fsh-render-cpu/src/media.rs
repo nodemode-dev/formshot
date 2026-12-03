@@ -225,12 +225,15 @@ pub(crate) enum Segment {
     Scatter { distance: f32, weight: Rgb },
 }
 
-/// Channel probabilities proportional to the path throughput (uniform when it carries nothing usable).
+/// Channel probabilities: half uniform, half proportional to the path throughput (all uniform when it carries
+/// nothing usable). The uniform half keeps every channel's pdf at least a sixth of its own, which bounds the
+/// weights of channels the throughput has left behind.
 fn channel_probabilities(throughput: Rgb) -> [f32; 3] {
     let a = throughput.non_negative();
     let s = a.r + a.g + a.b;
     if s > 0.0 && s.is_finite() {
-        [a.r / s, a.g / s, a.b / s]
+        let u = 1.0 / 6.0;
+        [u + 0.5 * a.r / s, u + 0.5 * a.g / s, u + 0.5 * a.b / s]
     } else {
         [1.0 / 3.0; 3]
     }

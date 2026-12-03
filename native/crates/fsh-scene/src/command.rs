@@ -1004,6 +1004,36 @@ impl Command {
         serde_json::to_value(self).unwrap_or(Value::Null)
     }
 
+    /// Reply fields beyond the numeric keys a command created: the string id of an item it made (shots, variant
+    /// sets, variants, model sets, configurator options, choices and rules, rigs), and what `shot.apply` skipped.
+    pub fn answer(&self) -> Option<Value> {
+        if let Some(v) = crate::shots::commands::answer(self) {
+            return Some(v);
+        }
+        let makes = matches!(
+            self.name(),
+            "variant.add_set"
+                | "variant.add"
+                | "variant.capture"
+                | "model_set.add"
+                | "config.add_option"
+                | "config.add_choice"
+                | "config.add_rule"
+                | "anim.add_rig"
+                | "anim.turntable"
+                | "anim.orbit"
+                | "anim.camera_path"
+        );
+        if !makes {
+            return None;
+        }
+        let json = self.to_json();
+        let args = json.get("args")?;
+        let rig = args.get("plan").and_then(|p| p.get("rig")).or_else(|| args.get("rig"));
+        let id = args.get("id").or_else(|| rig.and_then(|r| r.get("id"))).filter(|v| v.is_string())?;
+        Some(serde_json::json!({ "id": id }))
+    }
+
     /// The level the catalogue lists for this command (the applied level may be lower).
     pub fn catalogue_level(&self) -> ChangeLevel {
         let n = self.name();

@@ -425,6 +425,11 @@ impl Engine {
         if !warnings.is_empty() {
             reply["warnings"] = json!(warnings);
         }
+        if let (Some(Value::Object(extra)), Some(r)) = (out.command.as_ref().and_then(|c| c.answer()), reply.as_object_mut()) {
+            for (k, v) in extra {
+                r.entry(k).or_insert(v);
+            }
+        }
         reply
     }
 

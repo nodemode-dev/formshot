@@ -2,7 +2,8 @@ use crate::command::{ChangeLevel, TABLE};
 use crate::material::{SurfaceParams, TextureRef};
 use crate::slots::MaterialInput;
 use crate::node::{Light, RayVisibility};
-use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
+use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, PassKind, Passes, RenderSettings, DEFAULT_AO_DISTANCE};
+use crate::DenoiseSettings;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -143,6 +144,39 @@ fn set_prop(schema: &mut Value, name: &str, v: Value) {
 
 fn describe(mut s: Value, desc: &str) -> Value {
     s["description"] = Value::String(desc.to_string());
+    s
+}
+
+fn render_settings_schema() -> Value {
+    let mut s = block::<RenderSettings>();
+    let mut names: Vec<&str> = PassKind::ALL.iter().map(|k| k.name()).collect();
+    names.extend(Passes::GROUPS);
+    set_prop(
+        &mut s,
+        "passes",
+        json!({"type": "array", "items": {"type": "string", "enum": names}, "uniqueItems": true, "default": [],
+            "description": "Render passes written beside the beauty: pass names, or the groups all, light, data, id and cryptomatte (render.passes lists them); empty for the beauty alone"}),
+    );
+    set_prop(
+        &mut s,
+        "ao_distance",
+        json!({"type": "number", "exclusiveMinimum": 0, "maximum": 1000, "default": DEFAULT_AO_DISTANCE, "description": "Reach of the ambient_occlusion pass in metres"}),
+    );
+    let q = |desc: &str, def: &str| json!({"type": "string", "enum": ["fast", "balanced", "high"], "default": def, "description": desc});
+    let d = DenoiseSettings::default();
+    set_prop(
+        &mut s,
+        "denoising",
+        obj(
+            vec![
+                ("denoiser", json!({"type": "string", "enum": ["own", "oidn"], "default": "own", "description": "own (FormShot's filter, everywhere) or oidn (Open Image Denoise, where installed; the own filter runs otherwise)"})),
+                ("quality_viewport", q("Denoise quality while the viewport refines", "fast")),
+                ("quality_final", q("Denoise quality of stills and queued renders", "high")),
+                ("strength", json!({"type": "number", "minimum": 0, "maximum": 1, "default": d.strength, "description": "Blend with the raw picture, 0 raw to 1 fully denoised"})),
+            ],
+            &[],
+        ),
+    );
     s
 }
 
@@ -673,7 +707,7 @@ fn schema(name: &str) -> Value {
         "ground.set" => patch(block::<Ground>()),
         "image.set_style" => patch(image_schema()),
         "image.set" => image_schema(),
-        "render.set_settings" => patch(block::<RenderSettings>()),
+        "render.set_settings" => patch(render_settings_schema()),
         "units.set_display" => obj(
             vec![("unit", str_enum(&["unspecified", "mm", "cm", "m", "in", "ft"], "Display unit"))],
             &["unit"],

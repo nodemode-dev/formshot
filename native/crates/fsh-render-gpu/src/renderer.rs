@@ -159,6 +159,7 @@ pub struct GpuRenderer {
     ao_distance: f32,
     #[cfg(not(target_arch = "wasm32"))]
     denoiser: Option<crate::denoise::GpuDenoiser>,
+    denoise_note: Option<String>,
 }
 
 /// Refusal code of a pass set whose accumulation records do not fit the device's buffer or binding limits.
@@ -327,6 +328,7 @@ impl GpuRenderer {
             ao_distance,
             #[cfg(not(target_arch = "wasm32"))]
             denoiser: None,
+            denoise_note: None,
         };
         r.settle_traversal(None);
         let variant = match r.opts.features {
@@ -1154,14 +1156,29 @@ impl GpuRenderer {
         let (fw, fh) = self.film_size();
         let transparent = self.scene.snapshot().environment.background == fsh_scene::BackgroundMode::Transparent;
         if let Some(o) = denoise.filter(|o| o.strength > 0.0) {
-            if let Some(d) = self.denoise_on_device(&o, transparent)? {
-                let radiance: Vec<fsh_core::Rgb> = d.pixels.iter().map(|p| fsh_core::Rgb::new(p[0], p[1], p[2])).collect();
-                let alpha: Vec<f32> = d.pixels.iter().map(|p| p[3]).collect();
-                return Ok(develop_planes(&radiance, &alpha, fw, fh, w, h, &style, transparent, self.upscale));
+            match self.denoise_on_device(&o, transparent) {
+                Ok(Some(d)) => {
+                    self.denoise_note = None;
+                    let radiance: Vec<fsh_core::Rgb> = d.pixels.iter().map(|p| fsh_core::Rgb::new(p[0], p[1], p[2])).collect();
+                    let alpha: Vec<f32> = d.pixels.iter().map(|p| p[3]).collect();
+                    return Ok(develop_planes(&radiance, &alpha, fw, fh, w, h, &style, transparent, self.upscale));
+                }
+                Ok(None) => {}
+                Err(e @ GpuError::DeviceLost(_)) => return Err(e),
+                Err(e) => {
+                    self.denoiser = None;
+                    self.denoise_note = Some(format!("the device denoiser failed ({}); the CPU denoiser ran", one_line(&e.to_string())));
+                }
             }
         }
         let means = self.framebuffer()?.means();
         Ok(develop_means(&means, fw, fh, w, h, &style, transparent, denoise, self.upscale))
+    }
+
+    /// Why the last denoised develop ran on the CPU instead of the device, when it did because the device denoiser
+    /// failed (a film split into bands is not a failure and leaves no note).
+    pub fn denoise_note(&self) -> Option<&str> {
+        self.denoise_note.as_deref()
     }
 
     /// The film on the device (accumulation buffer, bands and their bind groups), for presenting it without readback.

@@ -19,7 +19,7 @@ export interface ShotsSection extends Section {
   renderAll(): Promise<void>;
 }
 
-function action(b: HTMLButtonElement, label: string, ok: boolean, why: string): void {
+export function action(b: HTMLButtonElement, label: string, ok: boolean, why: string): void {
   setDisabled(b, !ok);
   const text = t(label);
   setAttr(b, 'aria-label', text);

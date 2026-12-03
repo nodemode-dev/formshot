@@ -1,6 +1,7 @@
 import '../shots/shots.css';
 import { mountShots, type Section } from '../shots/shots';
 import { ShotsStore } from '../shots/store';
+import { mountVariants } from '../shots/variants';
 import { engineNote, pageHead, section, type PageMount } from './page';
 
 export const mountShotsPage: PageMount = (host, ws) => {
@@ -9,7 +10,8 @@ export const mountShotsPage: PageMount = (host, ws) => {
   const store = new ShotsStore(ws, () => !host.hidden && host.isConnected);
 
   const shots = mountShots(section(host, 'Shots'), ws, store);
-  const parts: Section[] = [shots];
+  const variants = mountVariants(section(host, 'Material variants'), ws, store);
+  const parts: Section[] = [shots, variants];
   const paint = (): void => { for (const p of parts) p.update(); };
 
   const follow = (): void => { store.follow(); paint(); };

@@ -279,16 +279,78 @@ fn area_sample(l: Light, p: vec3<f32>, q: vec3<f32>) -> LightSample {
     return out;
 }
 
+fn lt_shaped(e: LampExtra) -> bool {
+    return e.spread != 0.0 || e.softness != 0.0;
+}
+
+fn lt_spread_factor(cos_t: f32, n: f32) -> f32 {
+    if n == 0.0 {
+        return 1.0;
+    }
+    return pow(maxf(cos_t, 0.0), n);
+}
+
+fn lt_rect_profile(e: LampExtra, s: f32, t: f32, cos_t: f32) -> f32 {
+    if cos_t <= 0.0 {
+        return 0.0;
+    }
+    var w = 1.0;
+    if e.softness > 0.0 {
+        w = smooth_step(0.0, e.softness, 1.0 - abs(s)) * smooth_step(0.0, e.softness, 1.0 - abs(t));
+    }
+    return w * lt_spread_factor(cos_t, e.spread);
+}
+
+fn lt_disc_profile(e: LampExtra, r: f32, cos_t: f32) -> f32 {
+    if cos_t <= 0.0 {
+        return 0.0;
+    }
+    var w = 1.0;
+    if e.softness > 0.0 {
+        w = smooth_step(0.0, e.softness, 1.0 - r);
+    }
+    return w * lt_spread_factor(cos_t, e.spread);
+}
+
+fn lt_shape_sample(l: Light, e: LampExtra, ls: LightSample, u: vec2<f32>) -> LightSample {
+    var out = ls;
+    let cs = facing(l, l.n, -ls.wi);
+    var f = 0.0;
+    if l.kind == LIGHT_RECT {
+        f = lt_rect_profile(e, (u.x - 0.5) * 2.0, (u.y - 0.5) * 2.0, cs);
+    } else {
+        let dd = concentric_disk(u);
+        f = lt_disc_profile(e, sqrt(dd.x * dd.x + dd.y * dd.y), cs);
+    }
+    if f <= 0.0 {
+        return no_light();
+    }
+    out.radiance = ls.radiance * f;
+    return out;
+}
+
 fn lamp_sample(i: u32, p: vec3<f32>, u: vec2<f32>) -> LightSample {
     let l = lights[i];
     var out = no_light();
     switch l.kind {
         case LIGHT_RECT: {
             out = area_sample(l, p, l.p + l.u * (u.x - 0.5) + l.v * (u.y - 0.5));
+            if lt_present() && out.valid {
+                let e = lt_lamp(i);
+                if lt_shaped(e) {
+                    out = lt_shape_sample(l, e, out, u);
+                }
+            }
         }
         case LIGHT_DISC: {
             let dd = concentric_disk(u);
             out = area_sample(l, p, l.p + l.u * dd.x + l.v * dd.y);
+            if lt_present() && out.valid {
+                let e = lt_lamp(i);
+                if lt_shaped(e) {
+                    out = lt_shape_sample(l, e, out, u);
+                }
+            }
         }
         case LIGHT_POINT, LIGHT_SPOT: {
             let d = l.p - p;
@@ -374,7 +436,21 @@ fn lamp_intersect(i: u32, ray: TraceRay, tmax: f32) -> LampHit {
             return out;
         }
         let dist = t * dl;
-        return LampHit(t, dist * dist / (cs * l.area), l.emission, true);
+        var le = l.emission;
+        if lt_present() {
+            let e = lt_lamp(i);
+            if lt_shaped(e) {
+                var f = lt_disc_profile(e, sqrt(a * a + b * b), cs);
+                if l.kind == LIGHT_RECT {
+                    f = lt_rect_profile(e, a * 2.0, b * 2.0, cs);
+                }
+                if f <= 0.0 {
+                    return out;
+                }
+                le = l.emission * f;
+            }
+        }
+        return LampHit(t, dist * dist / (cs * l.area), le, true);
     }
     if l.kind == LIGHT_SPHERE {
         let ts = sphere_hit(o, d / dl, l.p, l.radius);

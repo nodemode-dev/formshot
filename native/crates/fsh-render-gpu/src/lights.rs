@@ -2,6 +2,11 @@ use fsh_core::math::PI;
 use fsh_core::{Frame, Rgb, Vec3};
 use fsh_scene::{RenderLight, RenderLightShape, RenderSnapshot};
 
+use std::sync::Arc;
+
+use fsh_render_cpu::lamp_extras::{ies_mean, LampExtras};
+use fsh_scene::lighting::IesTable;
+
 use crate::env::EnvTables;
 use crate::layout::{
     Light, LF_CAMERA, LF_LIGHTS_SURFACES, LF_SHADOWS, LF_SPECULAR, LF_TWO_SIDED, LIGHT_DIRECTIONAL, LIGHT_DISC,
@@ -123,6 +128,18 @@ impl LampSpec {
         }
     }
 
+    fn flux_weight(&self, extras: &LampExtras, ies: &[Arc<IesTable>]) -> f32 {
+        match self.shape {
+            Shape::Rect { .. } => extras.area_weight(true),
+            Shape::Disc { .. } => extras.area_weight(false),
+            Shape::Point { .. } | Shape::Sphere { .. } | Shape::Spot { .. } => {
+                let uniform = IesTable::uniform();
+                extras.ies.map_or(1.0, |r| ies_mean(&r, crate::lighting::ies_table(ies, r.profile, &uniform)))
+            }
+            _ => 1.0,
+        }
+    }
+
     fn record(&self, prob: f32, cdf: f32, importance: f32) -> Light {
         let mut flags = 0;
         for (on, bit) in [
@@ -211,16 +228,20 @@ impl LightTable {
 
     /// Builds the table from the snapshot's lights, the sky's sun, the environment and the emissive group's weight
     /// (`None` when no triangle emits), as fsh-render-cpu does; the group, when present, is the last record.
-    pub fn build(snap: &RenderSnapshot, env: &EnvTables, sun: Option<LampSpec>, emissive: Option<f32>) -> Self {
+    pub fn build(snap: &RenderSnapshot, env: &EnvTables, sun: Option<LampSpec>, emissive: Option<f32>, ies: &[Arc<IesTable>]) -> Self {
         let mut lamps: Vec<LampSpec> = snap.lights.iter().filter_map(LampSpec::from_render).collect();
+        let mut weights: Vec<f32> =
+            snap.lights.iter().filter_map(|l| LampSpec::from_render(l).map(|s| s.flux_weight(&LampExtras::of(l), ies))).collect();
         if let Some(s) = sun {
             lamps.push(s);
+            weights.push(1.0);
         }
         let (centre, radius) = Self::bounds_sphere(snap);
         let env_power = (!env.is_black()).then_some(env.irradiance);
         let mut raw: Vec<f32> = lamps
             .iter()
-            .map(|l| if l.lights_surfaces { l.importance(centre, radius).max(0.0) } else { 0.0 })
+            .zip(&weights)
+            .map(|(l, w)| if l.lights_surfaces { (l.importance(centre, radius) * w).max(0.0) } else { 0.0 })
             .map(|x| if x.is_finite() { x } else { 0.0 })
             .collect();
         raw.push(emissive.map_or(0.0, |e| e.max(0.0)));

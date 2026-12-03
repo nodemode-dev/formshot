@@ -416,7 +416,7 @@ impl HostScene {
         let (centre, radius) = LightTable::bounds_sphere(snap);
         self.emissive = EmissiveTable::build(snap, &self.accel, &self.bvh, centre, radius, self.emissive_lights);
         let group = (!self.emissive.is_empty()).then_some(self.emissive.importance);
-        self.lights = LightTable::build(snap, &self.env, self.sun, group);
+        self.lights = LightTable::build(snap, &self.env, self.sun, group, &self.ies);
         self.tables.truncate(self.tables_fixed);
         self.emissive_offset = if self.emissive.is_empty() { NONE } else { self.emissive.append(&mut self.tables, &self.bvh) };
         let sources = lamp_sources(snap, self.lights.records.len());

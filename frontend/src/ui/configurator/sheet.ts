@@ -5,6 +5,7 @@ import { events } from '../../shell/events';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { ACTION_KINDS, choiceOf, obj, optionOf, str, type Action, type ActionKind, type NodeRef } from './model';
+import { problemList } from './rules';
 import { CONFIG_CMD, type ConfigStore } from './store';
 
 const LISTS = { variants: 'variant.list', modelSets: 'model_set.list', shots: 'shot.list' } as const;
@@ -64,6 +65,7 @@ export class ChoiceSheet {
     this.root = el(`<section class="fsh-cfg-sheet" role="dialog" aria-modal="false" hidden>
 <header class="fsh-cfg-sheet-head"><h2 class="fsh-cfg-sheet-title"></h2><button type="button" class="fsh-icon-btn fsh-cfg-sheet-x">${icon('close', 16)}</button></header>
 <div class="fsh-cfg-sheet-body">
+<ul class="fsh-cfg-problems fsh-cfg-sheet-problems" hidden></ul>
 <label class="fsh-cfg-sheet-row"><span>${escapeHtml(t('Choice name'))}</span><input class="fsh-input fsh-cfg-sheet-name" type="text" maxlength="120" spellcheck="false" autocomplete="off" data-no-i18n></label>
 <div class="fsh-cfg-sheet-order"><span class="fsh-cfg-sheet-label">${escapeHtml(t('Order'))}</span>
 <button type="button" class="fsh-btn is-sm" data-move="-1">${icon('chevronLeft', 14)}<span>${escapeHtml(t('Move earlier'))}</span></button>
@@ -224,6 +226,7 @@ export class ChoiceSheet {
     const c = choiceOf(s, this.option, this.choice);
     if (!o || !c) { this.close(); return; }
     setText(q(this.root, '.fsh-cfg-sheet-title'), t('{option}: {choice}', { option: o.name, choice: c.name }));
+    problemList(q(this.root, '.fsh-cfg-sheet-problems'), this.store.problems.filter((p) => p.option === this.option && p.choice === this.choice));
     patchList(this.list, this.drafts, {
       key: (d) => String(d.uid),
       create: (d) => { const li = el(this.rowHtml(d.action)); return li; },

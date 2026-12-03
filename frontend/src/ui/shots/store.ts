@@ -57,9 +57,10 @@ export class ShotsStore {
   }
 
   async reload(): Promise<void> {
+    const client = this.ws.client;
+    if (client.state !== 'ready' || !client.catalogue().length || !client.summary) { this.stale = true; return; }
     const seq = ++this.seq;
     this.stale = false;
-    const client = this.ws.client;
     const read = (name: string): Promise<unknown> => (client.has(name) ? client.dispatch(name, {}) : Promise.resolve(null));
     try {
       const [shots, sets, models] = await Promise.all([read(SHOT_CMD.list), read(VARIANT_CMD.list), read(MODEL_CMD.list)]);
@@ -69,7 +70,7 @@ export class ShotsStore {
       this.models = modelSetsOf(models);
       this.error = '';
       this.loaded = true;
-      this.remember();
+      if (client.has(SHOT_CMD.list)) this.remember();
     } catch (err) {
       if (seq !== this.seq) return;
       this.error = err instanceof Error ? err.message : String(err);

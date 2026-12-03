@@ -1,6 +1,6 @@
-use fsh_core::math::{dir_from_equirect_uv, PI};
+use fsh_core::math::{dir_from_equirect_uv, equirect_uv_from_dir, PI};
 use fsh_core::{Rgb, Vec2, Vec3};
-use fsh_materials::{Filter, Wrap};
+use fsh_materials::{Filter, TextureImage, Wrap};
 use fsh_scene::lighting::eval::pins_radiance;
 use fsh_scene::lighting::RenderPin;
 
@@ -109,6 +109,31 @@ pub fn paint_pins(w: usize, h: usize, pixels: &[Rgb], scale: f32, cos_r: f32, si
     PaintedTable { func, cond, marg, total, irradiance: (irr * 0.25) as f32 }
 }
 
+/// Bilinear radiance of an equirectangular picture toward world direction `d` turned by `cos_r`, `sin_r` the way the
+/// environment turns (u = 0.5 toward -Z, row 0 at the zenith; repeat across, clamped at the poles; level 0,
+/// converted to ACEScg), the environment map's own lookup arithmetic.
+pub fn equirect_picture(img: &TextureImage, d: Vec3, cos_r: f32, sin_r: f32) -> Option<Rgb> {
+    let lv = img.levels.first().filter(|l| l.is_valid())?;
+    let (w, h) = (lv.width as usize, lv.height as usize);
+    let uv = equirect_uv_from_dir(to_local(d, cos_r, sin_r));
+    if !uv.x.is_finite() || !uv.y.is_finite() {
+        return None;
+    }
+    let srgb = img.stores_srgb();
+    let x = uv.x * w as f32 - 0.5;
+    let y = (uv.y * h as f32 - 0.5).clamp(0.0, (h - 1) as f32);
+    let (xf, yf) = (x.floor(), y.floor());
+    let (fx, fy) = (x - xf, y - yf);
+    let i0 = (xf as i64).rem_euclid(w as i64) as usize;
+    let i1 = (i0 + 1) % w;
+    let j0 = (yf as usize).min(h - 1);
+    let j1 = (j0 + 1).min(h - 1);
+    let (a, b, c, e) = (lv.texel(i0, j0, srgb), lv.texel(i1, j0, srgb), lv.texel(i0, j1, srgb), lv.texel(i1, j1, srgb));
+    let v = [0, 1, 2, 3].map(|k| (a[k] * (1.0 - fx) + b[k] * fx) * (1.0 - fy) + (c[k] * (1.0 - fx) + e[k] * fx) * fy);
+    let s = img.colour_space.to_shading(v);
+    Some(Rgb::new(s[0], s[1], s[2]))
+}
+
 impl Ctx<'_> {
     /// True when misses need more than the plain environment lookup (pins or the dome).
     pub(crate) fn env_extras(&self) -> bool {
@@ -146,9 +171,19 @@ impl Ctx<'_> {
     }
 
     /// What a ray of the camera chain (the primary ray when `from_camera`, else after delta bounces only) sees
-    /// when it leaves the scene in environment or transparent mode: the environment through the dome plus the pins
-    /// (only camera-visible pins for the primary ray).
+    /// when it leaves the scene in environment or transparent mode: the background image (through the dome) for
+    /// the primary ray, and after delta bounces when it has `reflections`; otherwise the environment through the
+    /// dome plus the pins (only camera-visible pins for the primary ray).
     pub(crate) fn seen_environment(&self, o: Vec3, d: Vec3, from_camera: bool) -> Rgb {
+        if let Some(bg) = self.lighting.background_image.as_ref().filter(|b| from_camera || b.reflections) {
+            let look = self.lighting.dome.as_ref().map_or(d, |dome| dome.lookup(o, d));
+            if let Some(img) = self.textures.get(bg.texture) {
+                let (s, c) = bg.rotation.sin_cos();
+                if let Some(v) = equirect_picture(img, look, c, s) {
+                    return v * bg.intensity;
+                }
+            }
+        }
         let base = self.env_through_dome(o, d);
         if self.lighting.pins.is_empty() {
             base

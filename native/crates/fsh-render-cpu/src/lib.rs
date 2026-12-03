@@ -25,7 +25,7 @@ pub use denoise::{denoise, denoise_with};
 pub use develop::*;
 pub use emissive::EmissiveTriangle;
 pub use env::EnvImage;
-pub use env_extras::{paint_pins, pin_reach, PaintedTable, PIN_PAINT_FLOOR, PIN_PAINT_GRID};
+pub use env_extras::{equirect_picture, paint_pins, pin_reach, PaintedTable, PIN_PAINT_FLOOR, PIN_PAINT_GRID};
 pub use error::{RenderError, Result};
 pub use film::{
     instance_rect, relative_error, AdaptiveSettings, Framebuffer, PixelMean, PixelRect, PixelSums, ADAPTIVE_LUM_FLOOR, NO_INSTANCE, TILE,

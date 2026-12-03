@@ -51,14 +51,18 @@ pub struct Features {
     /// The snapshot has a lighting block (lamp spread, softness, IES or links, pins, dome or pictures):
     /// `USE_LIGHTING`.
     pub lighting: bool,
+    /// Some material puts a medium, nesting or a subsurface walk into the scene: `USE_MEDIA`. Like programs, a
+    /// material edit that starts using media compiles a kernel once.
+    pub media: bool,
 }
 
 impl Features {
     /// Every feature on: the kernel that runs any scene.
-    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true, passes: true, lighting: true };
+    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true, passes: true, lighting: true, media: true };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
-    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false, passes: false, lighting: false };
+    pub const NONE: Self =
+        Self { lamps: false, catcher: false, normals: false, programs: false, passes: false, lighting: false, media: false };
 
     /// The features a host scene uses.
     pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
@@ -69,6 +73,7 @@ impl Features {
             programs: host.materials.iter().any(|m| m.flags & MAT_PROGRAM != 0),
             passes: !snapshot.render.passes.is_empty(),
             lighting: host.lighting_offset != crate::layout::NONE,
+            media: crate::media::uses_media(&host.materials),
         }
     }
 
@@ -80,6 +85,7 @@ impl Features {
             && (self.programs || !need.programs)
             && (self.passes || !need.passes)
             && (self.lighting || !need.lighting)
+            && (self.media || !need.media)
     }
 
     /// The features on in either.
@@ -91,6 +97,7 @@ impl Features {
             programs: self.programs || other.programs,
             passes: self.passes || other.passes,
             lighting: self.lighting || other.lighting,
+            media: self.media || other.media,
         }
     }
 
@@ -104,6 +111,7 @@ impl Features {
             ("USE_PROGRAMS", b(self.programs)),
             ("USE_PASSES", b(self.passes)),
             ("USE_LIGHTING", b(self.lighting)),
+            ("USE_MEDIA", b(self.media)),
         ]
     }
 }

@@ -14,6 +14,8 @@
 .fsh-shots-row:hover { background: var(--bg-hover); }
 .fsh-shots-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-color); }
 .fsh-shots-row[aria-selected="true"] { background: var(--accent-tint); color: var(--text-primary); }
+.fsh-shots-row.fsh-models-row { grid-template-columns: 14px minmax(0, 1fr) 16px var(--ctl-md); height: 40px; }
+.fsh-shots-row.is-stale .fsh-shots-mark { opacity: 0.5; }
 .fsh-shots-row.is-pending { opacity: 0.55; cursor: default; pointer-events: none; }
 .fsh-shots-row.is-pending[hidden] { display: none; }
 .fsh-shots-list:not(:empty) + .fsh-shots-row.is-pending { margin-top: 1px; }

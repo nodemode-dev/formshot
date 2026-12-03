@@ -1,4 +1,5 @@
 import '../shots/shots.css';
+import { mountModelSets } from '../shots/models';
 import { mountShots, type Section } from '../shots/shots';
 import { ShotsStore } from '../shots/store';
 import { mountVariants } from '../shots/variants';
@@ -11,7 +12,8 @@ export const mountShotsPage: PageMount = (host, ws) => {
 
   const shots = mountShots(section(host, 'Shots'), ws, store);
   const variants = mountVariants(section(host, 'Material variants'), ws, store);
-  const parts: Section[] = [shots, variants];
+  const models = mountModelSets(section(host, 'Model sets'), ws, store);
+  const parts: Section[] = [shots, variants, models];
   const paint = (): void => { for (const p of parts) p.update(); };
 
   const follow = (): void => { store.follow(); paint(); };

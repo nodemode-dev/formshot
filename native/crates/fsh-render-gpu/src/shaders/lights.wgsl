@@ -328,7 +328,11 @@ fn lamp_sample(i: u32, p: vec3<f32>, u: vec2<f32>) -> LightSample {
         }
         case LIGHT_SUN: {
             let wi = normalize_or(to_world(LocalFrame(l.u, l.v, l.n), uniform_cone(u, l.cos_outer)), vec3<f32>(0.0));
-            out = LightSample(wi, uniform_cone_pdf(l.cos_outer), l.emission, false, vec3<f32>(0.0), false, false, true);
+            var radiance = l.emission;
+            if l.cos_inner > 0.0 {
+                radiance = l.emission * sun_limb(wi, l.n, l.cos_inner);
+            }
+            out = LightSample(wi, uniform_cone_pdf(l.cos_outer), radiance, false, vec3<f32>(0.0), false, false, true);
         }
         default: {}
     }
@@ -390,7 +394,11 @@ fn lamp_intersect(i: u32, ray: TraceRay, tmax: f32) -> LampHit {
             return out;
         }
         if dot3(d / dl, l.n) >= l.cos_outer {
-            return LampHit(f32_inf(), uniform_cone_pdf(l.cos_outer), l.emission, true);
+            var radiance = l.emission;
+            if l.cos_inner > 0.0 {
+                radiance = l.emission * sun_limb(d / dl, l.n, l.cos_inner);
+            }
+            return LampHit(f32_inf(), uniform_cone_pdf(l.cos_outer), radiance, true);
         }
     }
     return out;

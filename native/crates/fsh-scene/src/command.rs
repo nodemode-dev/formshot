@@ -611,6 +611,30 @@ pub struct CameraIndex {
     pub index: usize,
 }
 
+/// `camera.duplicate` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraDuplicate {
+    /// Camera to copy.
+    pub index: usize,
+    /// Name of the copy; the original's name with " copy" when absent.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Make the copy the active camera.
+    #[serde(default)]
+    pub activate: bool,
+}
+
+/// `camera.rename` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraRename {
+    /// Camera index.
+    pub index: usize,
+    /// New name.
+    pub name: String,
+}
+
 /// Arguments that patch a document-wide block.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -713,6 +737,8 @@ commands! {
     CameraSet(CameraSet) = "camera.set", Full, "Change a saved camera; give only the fields to change.";
     CameraSetActive(CameraIndex) = "camera.set_active", Full, "Choose the camera that renders.";
     CameraRemove(CameraIndex) = "camera.remove", Full, "Remove a saved camera (the last one cannot be removed).";
+    CameraDuplicate(CameraDuplicate) = "camera.duplicate", Full, "Copy a saved camera with all its lens settings; the copy goes right after it, optionally made active.";
+    CameraRename(CameraRename) = "camera.rename", None, "Rename a saved camera.";
     EnvironmentSet(PatchBlock) = "environment.set", Full, "Change the environment (sky or HDRI, rotation, brightness, background); give only the fields to change.";
     GroundSet(PatchBlock) = "ground.set", Full, "Change the ground (shadow catcher, reflection, roughness, height).";
     LightSetIes(LightSetIes) = "light.set_ies", Full, "Give a point or spot light an IES profile (an existing texture or a new file path), change its multiplier, rotation or intensity source, or clear it.";
@@ -763,6 +789,28 @@ pub(crate) fn patched<T: Serialize + DeserializeOwned>(current: &T, patch: &Valu
 
 pub(crate) fn full_value<T: Serialize>(v: &T) -> Result<Value> {
     serde_json::to_value(v).map_err(|e| SceneError::InvalidArguments(e.to_string()))
+}
+
+fn camera_value(c: &Camera) -> Result<Value> {
+    let mut v = full_value(c)?;
+    let lens = serde_json::json!({
+        "shift_x": c.shift_x,
+        "shift_y": c.shift_y,
+        "fisheye_mapping": c.fisheye_mapping,
+        "fisheye_fov_deg": c.fisheye_fov_deg,
+        "fisheye_crop": c.fisheye_crop,
+        "aperture_shape": c.aperture_shape,
+        "aperture_blades": c.aperture_blades,
+        "aperture_rotation_deg": c.aperture_rotation_deg,
+        "anamorphic_squeeze": c.anamorphic_squeeze,
+        "keep_focus": c.keep_focus,
+    });
+    if let (Value::Object(m), Value::Object(l)) = (&mut v, lens) {
+        for (k, x) in l {
+            m.entry(k).or_insert(x);
+        }
+    }
+    Ok(v)
 }
 
 pub(crate) fn unresolved() -> SceneError {
@@ -1044,7 +1092,12 @@ impl Command {
             }
             Command::CameraSet(a) => {
                 let cur = doc.cameras().get(a.index).ok_or(SceneError::UnknownCamera(a.index))?.clone();
-                a.values = full_value(&patched(&cur, &a.values)?)?;
+                let explicit = a.values.get("focus_distance").is_some();
+                let mut new: Camera = patched(&cur, &a.values)?;
+                if !explicit {
+                    new.focus_distance = new.kept_focus(&cur);
+                }
+                a.values = camera_value(&new)?;
             }
             Command::EnvironmentSet(a) => a.values = full_value(&patched(doc.environment(), &a.values)?)?,
             Command::GroundSet(a) => a.values = full_value(&patched(doc.ground(), &a.values)?)?,
@@ -1447,6 +1500,34 @@ impl Command {
                     *active = active.saturating_sub(1);
                 }
                 Ok(Applied::at(if was_active { ChangeLevel::Full } else { ChangeLevel::None }))
+            }
+            Command::CameraDuplicate(a) => {
+                let src = tx.doc.cameras().get(a.index).ok_or(SceneError::UnknownCamera(a.index))?;
+                let mut copy = src.clone();
+                copy.name = match &a.name {
+                    Some(n) if !n.trim().is_empty() => n.clone(),
+                    _ => format!("{} copy", src.name),
+                };
+                let at = a.index + 1;
+                let (cams, active) = tx.cameras_mut();
+                cams.insert(at, copy);
+                if a.activate {
+                    *active = at;
+                } else if *active >= at {
+                    *active += 1;
+                }
+                Ok(Applied { level: if a.activate { ChangeLevel::Full } else { ChangeLevel::None }, created: vec![at as u64] })
+            }
+            Command::CameraRename(a) => {
+                if a.name.trim().is_empty() {
+                    return Err(SceneError::value("camera.name", "must not be empty"));
+                }
+                if a.index >= tx.doc.cameras().len() {
+                    return Err(SceneError::UnknownCamera(a.index));
+                }
+                let (cams, _) = tx.cameras_mut();
+                cams[a.index].name = a.name.clone();
+                Ok(Applied::at(ChangeLevel::None))
             }
             Command::EnvironmentSet(a) => {
                 let new: Environment = patched(tx.doc.environment(), &a.values)?;

@@ -222,7 +222,25 @@ fn cutaway_schema() -> Value {
 
 fn camera_schema() -> Value {
     let mut s = block::<Camera>();
-    set_prop(&mut s, "projection", str_enum(&["perspective", "orthographic"], "Projection"));
+    set_prop(
+        &mut s,
+        "projection",
+        str_enum(
+            &["perspective", "orthographic", "shifted_perspective", "fisheye", "equirectangular", "cylindrical"],
+            "Projection; depth of field applies to perspective and shifted_perspective only",
+        ),
+    );
+    let n = |lo: f32, hi: f32, d: f32, desc: &str| json!({"type": "number", "minimum": lo, "maximum": hi, "default": d, "description": desc});
+    set_prop(&mut s, "shift_x", n(-2.0, 2.0, 0.0, "Shifted perspective: sensor shift to the right as a fraction of its width"));
+    set_prop(&mut s, "shift_y", n(-2.0, 2.0, 0.0, "Shifted perspective: sensor shift upward as a fraction of its height"));
+    set_prop(&mut s, "fisheye_mapping", str_enum(&["equidistant", "equisolid"], "Fisheye mapping (default equidistant)"));
+    set_prop(&mut s, "fisheye_fov_deg", n(1.0, 360.0, 180.0, "Fisheye field of view across the image circle in degrees"));
+    set_prop(&mut s, "fisheye_crop", str_enum(&["circular", "full_frame"], "Circular image or the circle filling the frame (default circular)"));
+    set_prop(&mut s, "aperture_shape", str_enum(&["round", "bladed"], "Aperture outline (default round)"));
+    set_prop(&mut s, "aperture_blades", json!({"type": "integer", "minimum": 3, "maximum": 16, "default": 6, "description": "Blade count of a bladed aperture"}));
+    set_prop(&mut s, "aperture_rotation_deg", n(-360.0, 360.0, 0.0, "Rotation of a bladed aperture in degrees"));
+    set_prop(&mut s, "anamorphic_squeeze", n(0.25, 4.0, 1.0, "Lens opening height over width (oval bokeh); the framing is unchanged"));
+    set_prop(&mut s, "keep_focus", json!({"type": "boolean", "default": false, "description": "Camera moves change an explicit focus distance by as much as the distance to the target"}));
     s
 }
 
@@ -639,6 +657,18 @@ fn schema(name: &str) -> Value {
             &["index", "values"],
         ),
         "camera.set_active" | "camera.remove" => obj(vec![("index", index("Camera index"))], &["index"]),
+        "camera.duplicate" => obj(
+            vec![
+                ("index", index("Camera to copy")),
+                ("name", json!({"type": "string", "description": "Name of the copy; the original's name with \" copy\" when absent"})),
+                ("activate", boolean("Make the copy the active camera")),
+            ],
+            &["index"],
+        ),
+        "camera.rename" => obj(
+            vec![("index", index("Camera index")), ("name", json!({"type": "string", "minLength": 1, "description": "New name"}))],
+            &["index", "name"],
+        ),
         "environment.set" => patch(environment_schema()),
         "ground.set" => patch(block::<Ground>()),
         "image.set_style" => patch(image_schema()),

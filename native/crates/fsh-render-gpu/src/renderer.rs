@@ -630,6 +630,14 @@ impl GpuRenderer {
         Ok(self.framebuffer()?.pass_buffers(&snap))
     }
 
+    /// Every asked pass at film size developed for viewing with the display style (`develop_pass`), in
+    /// `PassKind::ALL` order (blocks; native); the same images as the CPU renderer's `developed_passes`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn developed_passes(&mut self) -> Result<Vec<(PassKind, fsh_render_cpu::Image)>> {
+        let style = self.style;
+        Ok(self.pass_buffers()?.iter().map(|b| (b.kind, fsh_render_cpu::develop_pass(b, &style))).collect())
+    }
+
     /// One asked pass at film size, `None` when it was not asked for (blocks; native).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn pass_buffer(&mut self, kind: PassKind) -> Result<Option<fsh_render_cpu::PassBuffer>> {

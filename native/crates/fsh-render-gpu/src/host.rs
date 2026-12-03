@@ -16,7 +16,9 @@ use crate::layout::{
     INST_UV_SHIFT, MAT_PROGRAM, MAX_GPU_UV_SETS, MESH_BASE_LIMIT, MESH_BASE_SHIFT, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW,
     M_TRANSMISSION, NONE, PROJ_ORTHOGRAPHIC, PROJ_PERSPECTIVE,
 };
+use crate::layout::{PROJ_CYLINDRICAL, PROJ_EQUIRECTANGULAR, PROJ_FISHEYE_EQUIDISTANT, PROJ_FISHEYE_EQUISOLID, PROJ_SHIFTED};
 use crate::lights::{LampSpec, LightTable};
+use fsh_scene::{FisheyeCrop, FisheyeMapping};
 use crate::refusals::program_refusal;
 use crate::texpack;
 
@@ -607,7 +609,25 @@ pub fn set_camera_film(f: &mut Frame, cam: &RenderCamera, width: u32, height: u3
     f.cam_projection = match cam.projection {
         Projection::Perspective => PROJ_PERSPECTIVE,
         Projection::Orthographic => PROJ_ORTHOGRAPHIC,
+        Projection::ShiftedPerspective => PROJ_SHIFTED,
+        Projection::Fisheye => match cam.fisheye_mapping {
+            FisheyeMapping::Equidistant => PROJ_FISHEYE_EQUIDISTANT,
+            FisheyeMapping::Equisolid => PROJ_FISHEYE_EQUISOLID,
+        },
+        Projection::Equirectangular => PROJ_EQUIRECTANGULAR,
+        Projection::Cylindrical => PROJ_CYLINDRICAL,
     };
+    f.cam_shift_x = cam.shift_x;
+    f.cam_shift_y = cam.shift_y;
+    f.cam_aspect = aspect;
+    f.cam_fish_fov = cam.fisheye_fov;
+    f.cam_fish_edge = match cam.fisheye_crop {
+        FisheyeCrop::Circular => 1.0,
+        FisheyeCrop::FullFrame => (aspect * aspect + 1.0).sqrt(),
+    };
+    f.cam_blades = cam.aperture_blades;
+    f.cam_blade_rot = cam.aperture_rotation;
+    f.cam_squeeze = cam.anamorphic_squeeze;
     f.cam_right = cam.right.to_array();
     f.cam_up = cam.up.to_array();
     f.cam_forward = cam.forward.to_array();

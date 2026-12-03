@@ -39,6 +39,11 @@ const LF_TWO_SIDED: u32 = 16u;
 
 const PROJ_PERSPECTIVE: u32 = 0u;
 const PROJ_ORTHOGRAPHIC: u32 = 1u;
+const PROJ_SHIFTED: u32 = 2u;
+const PROJ_FISHEYE_EQUIDISTANT: u32 = 3u;
+const PROJ_FISHEYE_EQUISOLID: u32 = 4u;
+const PROJ_EQUIRECTANGULAR: u32 = 5u;
+const PROJ_CYLINDRICAL: u32 = 6u;
 const FILTER_BOX: u32 = 0u;
 const FILTER_TENT: u32 = 1u;
 const FILTER_GAUSSIAN: u32 = 2u;
@@ -69,6 +74,14 @@ struct Frame {
     cam_focus: f32,
     cam_half_w: f32,
     cam_half_h: f32,
+    cam_shift_x: f32,
+    cam_shift_y: f32,
+    cam_aspect: f32,
+    cam_fish_fov: f32,
+    cam_fish_edge: f32,
+    cam_blades: u32,
+    cam_blade_rot: f32,
+    cam_squeeze: f32,
     emissive: u32,
     width: u32,
     height: u32,

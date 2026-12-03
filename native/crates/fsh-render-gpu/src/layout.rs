@@ -62,6 +62,16 @@ pub const B_TLAS: u32 = 0;
 pub const PROJ_PERSPECTIVE: u32 = 0;
 /// `Frame::cam_projection`: orthographic.
 pub const PROJ_ORTHOGRAPHIC: u32 = 1;
+/// `Frame::cam_projection`: shifted perspective.
+pub const PROJ_SHIFTED: u32 = 2;
+/// `Frame::cam_projection`: equidistant fisheye.
+pub const PROJ_FISHEYE_EQUIDISTANT: u32 = 3;
+/// `Frame::cam_projection`: equisolid-angle fisheye.
+pub const PROJ_FISHEYE_EQUISOLID: u32 = 4;
+/// `Frame::cam_projection`: equirectangular panorama.
+pub const PROJ_EQUIRECTANGULAR: u32 = 5;
+/// `Frame::cam_projection`: cylindrical panorama.
+pub const PROJ_CYLINDRICAL: u32 = 6;
 /// `Frame::filter_kind`: box.
 pub const FILTER_BOX: u32 = 0;
 /// `Frame::filter_kind`: tent, `filter_param` is the radius.
@@ -156,7 +166,7 @@ pub const BSDF_NX: u32 = 16;
 pub const BSDF_NS: u32 = 16;
 
 /// Camera, integrator, environment, counts, the render region and the texture directory offset (`textures`, a float
-/// offset into `tables`, `NONE` without textures); uniform at group 0 binding 0 (304 bytes).
+/// offset into `tables`, `NONE` without textures); uniform at group 0 binding 0 (336 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Frame {
@@ -171,6 +181,14 @@ pub struct Frame {
     pub cam_focus: f32,
     pub cam_half_w: f32,
     pub cam_half_h: f32,
+    pub cam_shift_x: f32,
+    pub cam_shift_y: f32,
+    pub cam_aspect: f32,
+    pub cam_fish_fov: f32,
+    pub cam_fish_edge: f32,
+    pub cam_blades: u32,
+    pub cam_blade_rot: f32,
+    pub cam_squeeze: f32,
     pub emissive: u32,
     pub width: u32,
     pub height: u32,
@@ -229,9 +247,9 @@ pub struct Frame {
 }
 
 /// Byte offset of `Frame::samples`, written alone before each pass.
-pub const FRAME_SAMPLES_OFFSET: u64 = 264;
-/// Bytes at the start of `Frame` that hold the camera (position through `cam_half_h`), written alone on a camera move.
-pub const FRAME_CAMERA_BYTES: u64 = 76;
+pub const FRAME_SAMPLES_OFFSET: u64 = 296;
+/// Bytes at the start of `Frame` that hold the camera (position through `cam_squeeze`), written alone on a camera move.
+pub const FRAME_CAMERA_BYTES: u64 = 108;
 
 /// Sobol direction numbers, dimension `d` bit `b` at flat index `d * 32 + b`; uniform at group 0 binding 1.
 #[repr(C)]
@@ -393,7 +411,7 @@ pub struct AccumPixel {
 }
 
 const _: () = {
-    assert!(std::mem::size_of::<Frame>() == 304);
+    assert!(std::mem::size_of::<Frame>() == 336);
     assert!(std::mem::size_of::<Sobol>() == 8192);
     assert!(std::mem::size_of::<BvhNode>() == 32);
     assert!(std::mem::size_of::<Triangle>() == 48);

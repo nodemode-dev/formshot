@@ -48,7 +48,7 @@ export class TrackView {
 </div>
 <div class="fsh-tl-rigs"></div>
 <div class="fsh-tl-lanes"></div>
-<div class="fsh-tl-empty"><p>Nothing moves yet. Key the selected parts or the camera at this frame, then at another frame; or add a turntable from the Rig menu.</p></div>
+<div class="fsh-tl-empty"><p>Nothing moves yet. Key the selected parts or the camera at this frame, then at another frame; or add a turntable from the Rigs menu.</p></div>
 </div>`);
     tl.body.appendChild(root);
     this.scroll = root;

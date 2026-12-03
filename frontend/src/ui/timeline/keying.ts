@@ -51,7 +51,7 @@ export class Keying {
 
   constructor(private readonly tl: Timeline) {
     this.watchEdits();
-    this.button = el<HTMLButtonElement>(`<button class="fsh-ws-tool fsh-tl-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Add keys at the current frame" aria-label="Add keys at the current frame">${glyph('key')}<span class="fsh-ws-tool-text">Key</span></button>`);
+    this.button = el<HTMLButtonElement>(`<button class="fsh-ws-tool fsh-tl-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Add keys at the current frame" aria-label="Add keys at the current frame">${glyph('key')}<span class="fsh-ws-tool-text">Keys</span></button>`);
     tl.menus.appendChild(this.button);
     this.pop = new Popover('fsh-tl-keying', 'Add keys at the current frame');
     this.pop.root.innerHTML = `<div class="fsh-tl-keying-list">

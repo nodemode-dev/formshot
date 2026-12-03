@@ -64,8 +64,8 @@ export class Timeline {
 <div class="fsh-tl-body"></div>
 </div>`);
     this.fps = new NumberField({ label: 'Rate', unit: 'fps', min: 1, max: 240, step: 1, onInput: (v) => this.setRange('fps', v, false), onCommit: (v) => this.setRange('fps', v, true) });
-    this.from = new NumberField({ label: 'From', unit: 's', step: 0.01, onInput: (v) => this.setRange('start', v, false), onCommit: (v) => this.setRange('start', v, true) });
-    this.to = new NumberField({ label: 'To', unit: 's', step: 0.01, onInput: (v) => this.setRange('end', v, false), onCommit: (v) => this.setRange('end', v, true) });
+    this.from = new NumberField({ label: 'Begins', unit: 's', step: 0.01, onInput: (v) => this.setRange('start', v, false), onCommit: (v) => this.setRange('start', v, true) });
+    this.to = new NumberField({ label: 'Ends', unit: 's', step: 0.01, onInput: (v) => this.setRange('end', v, false), onCommit: (v) => this.setRange('end', v, true) });
     const fields = q(this.root, '.fsh-tl-fields');
     for (const f of [this.fps, this.from, this.to]) fields.appendChild(f.root);
     this.view = new TrackView(this);

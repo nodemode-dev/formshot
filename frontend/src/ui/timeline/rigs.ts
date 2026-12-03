@@ -30,7 +30,7 @@ export class Rigs {
   private readonly pointTimes = new Map<string, number[]>();
 
   constructor(private readonly tl: Timeline) {
-    this.button = el<HTMLButtonElement>(`<button class="fsh-ws-tool fsh-tl-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Add a turntable, a camera orbit or a camera path" aria-label="Add a turntable, a camera orbit or a camera path">${glyph('rig')}<span class="fsh-ws-tool-text">Rig</span></button>`);
+    this.button = el<HTMLButtonElement>(`<button class="fsh-ws-tool fsh-tl-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Add a turntable, a camera orbit or a camera path" aria-label="Add a turntable, a camera orbit or a camera path">${glyph('rig')}<span class="fsh-ws-tool-text">Rigs</span></button>`);
     tl.menus.appendChild(this.button);
     this.menu = new Popover('fsh-tl-rigmenu', 'Add a turntable, a camera orbit or a camera path');
     this.menu.root.innerHTML = `<form class="fsh-tl-form" data-form="turntable">

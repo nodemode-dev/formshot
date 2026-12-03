@@ -3,7 +3,9 @@
 
 #[cfg(target_arch = "wasm32")]
 mod check;
+mod look;
 mod mirror;
+mod ocio_window;
 #[cfg(target_arch = "wasm32")]
 mod present;
 mod session;

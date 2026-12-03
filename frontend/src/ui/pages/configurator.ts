@@ -7,10 +7,13 @@ import { mountOptions } from '../configurator/options';
 import { mountRules, problemList } from '../configurator/rules';
 import { ChoiceSheet } from '../configurator/sheet';
 import { mountFooter } from '../configurator/footer';
+import { registerTemplates } from '../templates';
 import { CONFIG_CMD, ConfigStore } from '../configurator/store';
 import { engineNote, pageHead, section, type PageMount } from './page';
 
 const BARRIER = 'history.barrier';
+
+registerTemplates();
 
 export const mountConfiguratorPage: PageMount = (host, ws) => {
   const store = new ConfigStore(ws);

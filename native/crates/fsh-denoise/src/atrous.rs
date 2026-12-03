@@ -1,5 +1,5 @@
 use crate::exec::rows;
-use crate::params::{Params, EPS_DEPTH, EPS_LUM};
+use crate::params::{exp_neg, Params, EPS_DEPTH, EPS_LUM, MAX_EXPONENT};
 use crate::prepare::{luma, Planes};
 use crate::variance::normal_weight;
 
@@ -7,7 +7,33 @@ use crate::variance::normal_weight;
 /// 2^level pixels apart. A surface pixel becomes the weighted mean of its same-class taps, the variance the sum of
 /// squared weights times variance over the squared weight sum; background pixels are copied.
 pub(crate) fn level(p: &Planes, src: &[[f32; 4]], gvar: &[f32], level: u32, params: &Params, parallel: bool) -> Vec<[f32; 4]> {
+    match (p.albedo.is_some(), p.normal.is_some(), p.depth.is_some()) {
+        (false, false, false) => level_with::<false, false, false>(p, src, gvar, level, params, parallel),
+        (false, false, true) => level_with::<false, false, true>(p, src, gvar, level, params, parallel),
+        (false, true, false) => level_with::<false, true, false>(p, src, gvar, level, params, parallel),
+        (false, true, true) => level_with::<false, true, true>(p, src, gvar, level, params, parallel),
+        (true, false, false) => level_with::<true, false, false>(p, src, gvar, level, params, parallel),
+        (true, false, true) => level_with::<true, false, true>(p, src, gvar, level, params, parallel),
+        (true, true, false) => level_with::<true, true, false>(p, src, gvar, level, params, parallel),
+        (true, true, true) => level_with::<true, true, true>(p, src, gvar, level, params, parallel),
+    }
+}
+
+fn level_with<const A: bool, const N: bool, const Z: bool>(
+    p: &Planes,
+    src: &[[f32; 4]],
+    gvar: &[f32],
+    level: u32,
+    params: &Params,
+    parallel: bool,
+) -> Vec<[f32; 4]> {
     let (w, h) = (p.w, p.h);
+    let empty3: &[[f32; 3]] = &[];
+    let empty1: &[f32] = &[];
+    let alb = p.albedo.as_deref().unwrap_or(empty3);
+    let nrm = p.normal.as_deref().unwrap_or(empty3);
+    let dep = p.depth.as_deref().unwrap_or(empty1);
+    let lum: Vec<f32> = src.iter().map(|q| luma([q[0], q[1], q[2]])).collect();
     let kernel = params.kernel();
     let half = (kernel.len() / 2) as isize;
     let step = 1isize << level;
@@ -19,9 +45,14 @@ pub(crate) fn level(p: &Planes, src: &[[f32; 4]], gvar: &[f32], level: u32, para
             if !p.surface[i] {
                 continue;
             }
-            let c = src[i];
-            let li = luma([c[0], c[1], c[2]]);
+            let li = lum[i];
             let inv_sl = 1.0 / (params.sigma_l * gvar[i].max(0.0).sqrt() + EPS_LUM);
+            let mut inv_z = [0.0f32; 5];
+            if Z {
+                for (m, v) in inv_z.iter_mut().enumerate() {
+                    *v = 1.0 / (params.sigma_z * p.grad[i] * (m as isize * step) as f32 + EPS_DEPTH * dep[i] + 1.0e-6);
+                }
+            }
             let (mut s0, mut s1, mut s2, mut sv, mut ws) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
             for (ky, hy) in kernel.iter().enumerate() {
                 let dy = (ky as isize - half) * step;
@@ -39,24 +70,24 @@ pub(crate) fn level(p: &Planes, src: &[[f32; 4]], gvar: &[f32], level: u32, para
                     if !p.surface[j] {
                         continue;
                     }
-                    let q = src[j];
-                    let mut e = (luma([q[0], q[1], q[2]]) - li).abs() * inv_sl;
-                    if let Some(a) = &p.albedo {
-                        let (ai, aj) = (a[i], a[j]);
+                    let mut e = (lum[j] - li).abs() * inv_sl;
+                    if A {
+                        let (ai, aj) = (alb[i], alb[j]);
                         e += ((ai[0] - aj[0]).abs() + (ai[1] - aj[1]).abs() + (ai[2] - aj[2]).abs()) * inv_sa;
                     }
-                    if let Some(d) = &p.depth {
-                        let dist = (dx.abs() + dy.abs()) as f32;
-                        e += (d[j] - d[i]).abs() / (params.sigma_z * p.grad[i] * dist + EPS_DEPTH * d[i] + 1.0e-6);
+                    if Z {
+                        let m = ((kx as isize - half).abs() + (ky as isize - half).abs()) as usize;
+                        e += (dep[j] - dep[i]).abs() * inv_z[m];
                     }
-                    let wn = match &p.normal {
-                        Some(nm) => normal_weight(nm[i], nm[j], params.normal_squarings),
-                        None => 1.0,
-                    };
-                    let k = hx * hy * wn * (-e).exp();
-                    if k.is_nan() || k <= 0.0 {
+                    if e.is_nan() || e >= MAX_EXPONENT {
                         continue;
                     }
+                    let wn = if N { normal_weight(nrm[i], nrm[j], params.normal_squarings) } else { 1.0 };
+                    let k = hx * hy * wn * exp_neg(e);
+                    if k <= 0.0 {
+                        continue;
+                    }
+                    let q = src[j];
                     s0 += k * q[0];
                     s1 += k * q[1];
                     s2 += k * q[2];

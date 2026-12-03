@@ -14,6 +14,25 @@ pub(crate) const EPS_DEPTH: f32 = 1.0e-3;
 /// Normal length above which a pixel counts as a surface.
 pub(crate) const SURFACE_NORMAL: f32 = 0.5;
 
+/// Edge-stopping exponents above this give weights under 1e-13 and the tap is skipped.
+pub(crate) const MAX_EXPONENT: f32 = 30.0;
+
+/// exp(-x) for x >= 0 from fixed operations (no libm), so every platform and the GPU port get the same weights:
+/// t = x log2(e), 2^-t = 2^-floor(t) * exp(-frac(t) ln 2), the second factor a degree-7 Taylor polynomial in Horner
+/// form (relative error under 2e-6). Returns 0 for x >= 87 and for NaN.
+#[inline]
+pub(crate) fn exp_neg(x: f32) -> f32 {
+    if x.is_nan() || x >= 87.0 {
+        return 0.0;
+    }
+    let x = x.max(0.0);
+    let t = x * core::f32::consts::LOG2_E;
+    let i = t as i32;
+    let v = -((t - i as f32) * core::f32::consts::LN_2);
+    let p = 1.0 + v * (1.0 + v * (0.5 + v * (1.0 / 6.0 + v * (1.0 / 24.0 + v * (1.0 / 120.0 + v * (1.0 / 720.0 + v * (1.0 / 5040.0)))))));
+    p * f32::from_bits(((127 - i) as u32) << 23)
+}
+
 /// Everything a quality level decides.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Params {

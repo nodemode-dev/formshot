@@ -627,6 +627,7 @@ impl Ctx<'_> {
 
             let Some(surf) = self.geo.surface(&h, ray.time) else { break };
             let Some(inst) = self.geo.instances.get(h.instance_id as usize) else { break };
+            let inst = self.geo.cap_instance(&h).unwrap_or(inst);
             let dir = ray.direction.normalize();
             let wo = -dir;
             let dist = h.t * ray.direction.length();

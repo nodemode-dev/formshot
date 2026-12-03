@@ -30,3 +30,20 @@
 .fsh-shots-row .fsh-icon-btn:disabled { opacity: 0.45; cursor: default; }
 .fsh-shots-empty { margin: var(--space-1) 0 0; color: var(--text-muted); font-size: var(--fs-12); line-height: var(--lh); }
 .fsh-shots-empty[hidden] { display: none; }
+
+.fsh-shots-pop { position: fixed; left: var(--fsh-shots-pop-x, 0); top: var(--fsh-shots-pop-y, 0); z-index: var(--z-menu); max-height: min(70vh, 520px); overflow-y: auto; padding: var(--space-1); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); background: var(--glass-bg); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); pointer-events: auto; }
+.fsh-shots-pop[hidden] { display: none; }
+.fsh-shots-options { width: 250px; }
+.fsh-shots-menu { display: flex; flex-direction: column; gap: 1px; }
+.fsh-shots-menu-item { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
+.fsh-shots-menu-item > span:not(.fsh-icon) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-shots-menu-item kbd { color: var(--text-faint); font: var(--fs-10) var(--mono); }
+.fsh-shots-menu-item:hover, .fsh-shots-menu-item:focus-visible { background: var(--bg-hover); outline: none; }
+.fsh-shots-menu-item:disabled { opacity: 0.45; cursor: default; }
+.fsh-shots-menu-item:disabled:hover { background: transparent; }
+.fsh-shots-menu-item.is-danger { color: var(--danger-text); }
+.fsh-shots-menu-rule { height: 1px; margin: var(--space-1) var(--space-1); background: var(--line-1); }
+.fsh-shots-pop-title { margin: var(--space-1) var(--space-2); color: var(--text-faint); font-size: var(--fs-10); font-weight: var(--fw-semibold); letter-spacing: 0.06em; text-transform: uppercase; }
+.fsh-shots-flag { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-sm); padding: 0 var(--space-2); border-radius: var(--radius); color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; }
+.fsh-shots-flag:hover { background: var(--bg-hover); }
+.fsh-shots-flag input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--accent-color); }

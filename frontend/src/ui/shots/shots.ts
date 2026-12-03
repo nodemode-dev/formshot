@@ -1,10 +1,11 @@
-import { el, escapeHtml, patchList, q, setAttr, setClass, setDisabled, setHidden, setStyleVar, setText, setTitle } from '../../shell/dom';
+import { el, escapeHtml, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setStyleVar, setText, setTitle } from '../../shell/dom';
 import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { glyph } from './glyphs';
+import { createdString, INCLUDE_KEYS, INCLUDE_LABELS, SHOT_CMD, type Include, type IncludeKey, type ShotView } from './model';
+import { ShotsPopover } from './popover';
 import { inlineName, type InlineName } from './rename';
-import { createdString, SHOT_CMD, type ShotView } from './model';
 import type { ShotsStore } from './store';
 
 const PENDING_MS = 6000;
@@ -56,6 +57,103 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
     store.hold(`shot.name.${id}`, name);
     void store.act(SHOT_CMD.set, { id, name });
   };
+
+  const menu = new ShotsPopover('fsh-shots-options', t('Shot options'));
+  menu.root.innerHTML = `<div class="fsh-shots-menu">
+<button type="button" class="fsh-shots-menu-item" data-act="rename">${glyph('rename', 14)}<span>${escapeHtml(t('Rename'))}</span><kbd>F2</kbd></button>
+<button type="button" class="fsh-shots-menu-item" data-act="recapture">${glyph('recapture', 14)}<span>${escapeHtml(t('Recapture from the current view'))}</span></button>
+<button type="button" class="fsh-shots-menu-item" data-act="duplicate">${glyph('duplicate', 14)}<span>${escapeHtml(t('Duplicate shot'))}</span></button>
+<button type="button" class="fsh-shots-menu-item" data-act="up">${icon('chevronUp', 14)}<span>${escapeHtml(t('Move up'))}</span></button>
+<button type="button" class="fsh-shots-menu-item" data-act="down">${icon('chevronDown', 14)}<span>${escapeHtml(t('Move down'))}</span></button>
+<div class="fsh-shots-menu-rule" role="separator"></div>
+<p class="fsh-shots-pop-title">${escapeHtml(t('Applying the shot restores'))}</p>
+${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" data-flag="${k}"><span>${escapeHtml(t(INCLUDE_LABELS[k]))}</span></label>`).join('')}
+<div class="fsh-shots-menu-rule" role="separator"></div>
+<button type="button" class="fsh-shots-menu-item is-danger" data-act="remove">${icon('trash', 14)}<span>${escapeHtml(t('Remove shot'))}</span></button>
+</div>`;
+  let menuFor = '';
+  const paintMenu = (): void => {
+    if (!menu.isOpen) return;
+    const s = byId(menuFor);
+    if (!s) { menu.close(); return; }
+    const keys = shots().map((x) => x.id);
+    const at = keys.indexOf(s.id);
+    const can = (b: string, ok: boolean, why = ''): void => {
+      const btn = q<HTMLButtonElement>(menu.root, `[data-act="${b}"]`);
+      setDisabled(btn, !ok);
+      setTitle(btn, ok ? '' : why);
+    };
+    can('rename', ws.canRun(SHOT_CMD.set), ws.why(SHOT_CMD.set));
+    can('recapture', ws.canRun(SHOT_CMD.update), ws.why(SHOT_CMD.update));
+    can('duplicate', ws.canRun(SHOT_CMD.duplicate), ws.why(SHOT_CMD.duplicate));
+    can('up', at > 0 && ws.canRun(SHOT_CMD.move), ws.why(SHOT_CMD.move));
+    can('down', at >= 0 && at < keys.length - 1 && ws.canRun(SHOT_CMD.move), ws.why(SHOT_CMD.move));
+    can('remove', ws.canRun(SHOT_CMD.remove), ws.why(SHOT_CMD.remove));
+    const flags = store.shown<Include>(`shot.include.${s.id}`, s.include);
+    for (const box of menu.root.querySelectorAll<HTMLInputElement>('input[data-flag]')) {
+      setChecked(box, flags[box.dataset.flag as IncludeKey]);
+      setDisabled(box, !ws.canRun(SHOT_CMD.set));
+    }
+  };
+  const openMenu = (id: string, anchor: HTMLElement): void => {
+    if (menu.isOpen && menuFor === id) { menu.close(); return; }
+    menuFor = id;
+    menu.open(anchor);
+    paintMenu();
+    menu.place();
+  };
+  const move = (id: string, index: number): void => {
+    const keys = shots().map((s) => s.id).filter((k) => k !== id);
+    const at = Math.max(0, Math.min(keys.length, index));
+    keys.splice(at, 0, id);
+    store.hold('shots.order', keys);
+    void store.act(SHOT_CMD.move, { id, index: at });
+  };
+  const nudge = (id: string, by: number): void => {
+    const at = shots().findIndex((s) => s.id === id);
+    if (at < 0 || at + by < 0 || at + by >= store.shots.length) return;
+    move(id, at + by);
+  };
+  const remove = async (id: string): Promise<void> => {
+    const keys = shots().map((s) => s.id);
+    const at = keys.indexOf(id);
+    await store.act(SHOT_CMD.remove, { id });
+    selected.delete(id);
+    const next = shots()[Math.min(at, store.shots.length - 1)];
+    if (next) rowFor(next.id)?.focus();
+    update();
+  };
+  const duplicate = async (id: string): Promise<void> => {
+    const before = new Set(store.shots.map((s) => s.id));
+    const reply = await store.act(SHOT_CMD.duplicate, { id });
+    const made = createdString(reply) || store.shots.find((s) => !before.has(s.id))?.id || '';
+    if (!made) return;
+    selected.clear();
+    selected.add(made);
+    update();
+    rowFor(made)?.focus();
+  };
+  menu.root.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+    const id = menuFor;
+    if (!b || !id || b.disabled) return;
+    const act = b.dataset.act;
+    if (act === 'up' || act === 'down') { nudge(id, act === 'up' ? -1 : 1); return; }
+    menu.close();
+    if (act === 'rename') rename(id);
+    else if (act === 'recapture') void store.act(SHOT_CMD.update, { id });
+    else if (act === 'duplicate') void duplicate(id);
+    else if (act === 'remove') void remove(id);
+  });
+  menu.root.addEventListener('change', (e) => {
+    const box = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-flag]');
+    const s = byId(menuFor);
+    if (!box || !s) return;
+    const flag = box.dataset.flag as IncludeKey;
+    const next = { ...store.shown<Include>(`shot.include.${s.id}`, s.include), [flag]: box.checked };
+    store.hold(`shot.include.${s.id}`, next);
+    void store.act(SHOT_CMD.set, { id: s.id, include: { [flag]: box.checked } });
+  });
   let pendingTimer: number | undefined;
   let adding = false;
 
@@ -122,7 +220,11 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
 <span class="fsh-shots-text"><span class="fsh-shots-name" data-no-i18n></span><input class="fsh-input fsh-shots-name-input" type="text" maxlength="120" spellcheck="false" hidden><span class="fsh-shots-sub" data-no-i18n></span></span>
 <span class="fsh-shots-mark" role="img">${glyph('current', 14)}</span>
 <button type="button" class="fsh-icon-btn fsh-shots-apply">${glyph('apply', 16)}</button>
+<button type="button" class="fsh-icon-btn fsh-shots-more" aria-haspopup="dialog">${icon('more', 16)}</button>
 </div>`);
+    const more = q<HTMLButtonElement>(row, '.fsh-shots-more');
+    setAttr(more, 'aria-label', t('Shot options'));
+    setTitle(more, t('Shot options'));
     setAttr(q(row, '.fsh-shots-mark'), 'aria-label', t('Current'));
     const input = q<HTMLInputElement>(row, '.fsh-shots-name-input');
     setAttr(input, 'aria-label', t('Shot name'));
@@ -144,6 +246,7 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
     setText(empty, msg);
     setHidden(empty, msg === '');
     action(addBtn, 'Add shot', ws.canRun(SHOT_CMD.add) && !adding, ws.why(SHOT_CMD.add));
+    paintMenu();
   };
 
   const rowOf = (target: EventTarget | null): HTMLElement | null => {
@@ -174,6 +277,7 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
     const id = row?.dataset.key;
     if (!row || !id) return;
     if ((e.target as HTMLElement).closest('.fsh-shots-apply')) { void apply(id); return; }
+    if ((e.target as HTMLElement).closest('.fsh-shots-more')) { openMenu(id, q(row, '.fsh-shots-more')); return; }
     row.focus();
     pick(id, e);
   });
@@ -186,11 +290,17 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
     const row = rowOf(e.target);
     const id = row?.dataset.key;
     if (!row || !id || e.target !== row) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.altKey) {
+      nudge(id, e.key === 'ArrowUp' ? -1 : 1);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const next = (e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null;
       if (next?.dataset.key) { next.focus(); pick(next.dataset.key, e); }
     } else if (e.key === 'F2') {
       rename(id);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (ws.canRun(SHOT_CMD.remove)) void remove(id);
+    } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      openMenu(id, q(row, '.fsh-shots-more'));
     } else if (e.key === 'Enter') {
       void apply(id);
     } else if (e.key === ' ') {
@@ -207,6 +317,6 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
   return {
     update,
     add,
-    dispose: () => { window.clearTimeout(pendingTimer); },
+    dispose: () => { window.clearTimeout(pendingTimer); menu.dispose(); },
   };
 }

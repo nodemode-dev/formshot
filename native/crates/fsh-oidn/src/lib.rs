@@ -4,6 +4,8 @@
 
 mod contract;
 mod error;
+mod locate;
 
 pub use contract::{DenoiseInput, DenoiseOptions, Quality};
 pub use error::{OidnError, Result};
+pub use locate::{cache_dir, installed, locate, oidn_dir, Located, Origin, ENV_LIBRARY, LIBRARY};

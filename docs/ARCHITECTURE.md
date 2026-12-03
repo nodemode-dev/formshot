@@ -209,7 +209,7 @@ The window edits materials through the Material page (types, parameters, slots) 
 - **Passes.** 23 render passes in four classes (nine light passes that sum to the beauty, data passes, two ids, and Cryptomatte by object and material), the same on both tracers; on the GPU they follow the beauty in the accumulation buffer, with no new binding.
 - **Writers.** `fsh_io::write` writes PNG, JPEG, TIFF, OpenEXR and PSD with no image library: one layered EXR or PSD per job, or one file per pass.
 - **The render queue.** `render.queue_*` renders jobs one at a time on their own thread and renderer while the viewport keeps refining; a job captures the document when it is added, writes part files and renames them when every file is done, and names files from a template. The service lists outputs and thumbnails them; the window's Final Render window drives it.
-- **Denoisers.** The own denoiser (`fsh-denoise`) runs in every develop, guided by the film's albedo, normal, depth and variance, at Fast, Balanced or High. Intel Open Image Denoise is optional: the service downloads it against a pinned record, `fsh-oidn` loads it at run time, and the document's `render.denoising` chooses it; any failure falls back to the own denoiser with a note. A GPU port of the own denoiser is still being merged.
+- **Denoisers.** The own denoiser (`fsh-denoise`) runs in every denoised develop, guided by the film's albedo, normal, depth and variance, at Fast, Balanced or High. Intel Open Image Denoise is optional: the service downloads it against a pinned record, `fsh-oidn` loads it at run time, and the document's `render.denoising` chooses it; any failure falls back to the own denoiser with a note. A GPU port of the own denoiser is still being merged.
 
 ## Ports and processes
 

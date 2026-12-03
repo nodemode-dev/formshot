@@ -340,39 +340,54 @@ pub fn grow(mesh: &Mesh, t: &Transform, p: &SurfaceParams, count: u64) -> FibreC
         out.roots.push(FibreRoot { prim: tri as u32, b1, b2 });
     }
     if p.fibre_clumping > 0.0 {
-        clump(&mut out, length * 1.5, p.fibre_clumping.clamp(0.0, 1.0));
+        let guides = n.div_ceil(CLUMP_SIZE);
+        let spacing = (total as f32 / guides as f32).sqrt() * inv_s;
+        clump(&mut out, spacing, p.fibre_clumping.clamp(0.0, 1.0));
     }
     out
 }
 
-fn clump(c: &mut FibreCurves, cell: f32, amount: f32) {
-    if cell.is_nan() || cell <= 0.0 {
+/// Fibres per clump: every this many fibres (in the stratified root order, so spread evenly) one leads a clump.
+const CLUMP_SIZE: usize = 24;
+
+/// Pulls each fibre toward the nearest clump leader's polyline, more toward the tip, so tips gather into tufts.
+fn clump(c: &mut FibreCurves, spacing: f32, amount: f32) {
+    if spacing.is_nan() || spacing <= 0.0 {
         return;
     }
     let per = c.segments as usize + 1;
-    let key = |p: Vec3| ((p.x / cell).floor() as i32, (p.y / cell).floor() as i32, (p.z / cell).floor() as i32);
-    let mut cells: HashMap<(i32, i32, i32), usize> = HashMap::new();
-    let mut of = Vec::with_capacity(c.roots.len());
-    let mut sums: Vec<Vec3> = Vec::new();
-    let mut counts: Vec<u32> = Vec::new();
-    for f in c.points.chunks_exact(per) {
-        let next = cells.len();
-        let k = *cells.entry(key(f[0])).or_insert(next);
-        if k == sums.len() / per {
-            sums.extend(std::iter::repeat_n(Vec3::ZERO, per));
-            counts.push(0);
-        }
-        for (j, p) in f.iter().enumerate() {
-            sums[k * per + j] += *p;
-        }
-        counts[k] += 1;
-        of.push(k);
+    let key = |p: Vec3| ((p.x / spacing).floor() as i32, (p.y / spacing).floor() as i32, (p.z / spacing).floor() as i32);
+    let leaders: Vec<usize> = (0..c.roots.len()).step_by(CLUMP_SIZE).collect();
+    let mut grid: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::new();
+    for &g in &leaders {
+        grid.entry(key(c.points[g * per])).or_default().push(g);
     }
-    for (f, k) in c.points.chunks_exact_mut(per).zip(of) {
-        let inv = 1.0 / counts[k] as f32;
+    let lead: Vec<Vec3> = leaders.iter().flat_map(|&g| c.points[g * per..(g + 1) * per].to_vec()).collect();
+    let slot: HashMap<usize, usize> = leaders.iter().enumerate().map(|(k, &g)| (g, k)).collect();
+    for (i, f) in c.points.chunks_exact_mut(per).enumerate() {
+        if slot.contains_key(&i) {
+            continue;
+        }
+        let root = f[0];
+        let (kx, ky, kz) = key(root);
+        let mut best: Option<(f32, usize)> = None;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    for &g in grid.get(&(kx + dx, ky + dy, kz + dz)).into_iter().flatten() {
+                        let d = (lead[slot[&g] * per] - root).length_squared();
+                        if best.is_none_or(|b| d < b.0) {
+                            best = Some((d, g));
+                        }
+                    }
+                }
+            }
+        }
+        let Some((_, g)) = best else { continue };
+        let target = &lead[slot[&g] * per..(slot[&g] + 1) * per];
         for (j, p) in f.iter_mut().enumerate().skip(1) {
             let tj = j as f32 / (per - 1) as f32;
-            *p = lerp3(*p, sums[k * per + j] * inv, amount * tj);
+            *p = lerp3(*p, target[j] + (root - target[0]) * (1.0 - tj), amount * tj);
         }
     }
 }

@@ -10,6 +10,7 @@ mod error;
 mod graph;
 mod history;
 mod labels;
+pub mod lighting;
 mod material;
 mod mesh;
 mod node;

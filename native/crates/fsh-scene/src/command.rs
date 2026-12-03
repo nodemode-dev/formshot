@@ -1002,7 +1002,7 @@ impl Command {
             Command::Import(a) => resolve_import(doc, &mut a.payload)?,
             Command::SetLight(a) => {
                 let cur = match &doc.get_node(a.id)?.kind {
-                    NodeKind::Light { light } => *light,
+                    NodeKind::Light { light } => light.clone(),
                     _ => return Err(SceneError::WrongKind { node: a.id, expected: "light" }),
                 };
                 a.values = full_value(&patched(&cur, &a.values)?)?;
@@ -1057,7 +1057,7 @@ impl Command {
                 Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw(), key.raw()] })
             }
             Command::AddLight(a) => {
-                let kind = NodeKind::Light { light: a.light };
+                let kind = NodeKind::Light { light: a.light.clone() };
                 let id = add_node(tx, a.id, default_name(&a.name, "Light"), kind, a.parent, a.index, a.transform)?;
                 Ok(Applied { level: ChangeLevel::Full, created: vec![id.raw()] })
             }

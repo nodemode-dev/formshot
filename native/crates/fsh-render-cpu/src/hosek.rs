@@ -311,4 +311,12 @@ impl PhysicalSky {
         let sun = self.sun_normal.luminance() * self.sun.y.max(0.0);
         (self.sky_horizontal.luminance() / SCENE_UNITS_PER_NIT, sun / SCENE_UNITS_PER_NIT)
     }
+
+    /// Exposure in stops (for `ImageStyle::exposure`) that makes a white horizontal diffuser under this sky
+    /// and sun read 1; None for a black sky. A mid-grey then reads about 0.18.
+    pub fn exposure(&self) -> Option<f32> {
+        let (sky, sun) = self.horizontal_illuminance();
+        let radiance = (sky + sun) * SCENE_UNITS_PER_NIT / std::f32::consts::PI;
+        (radiance.is_finite() && radiance > 0.0).then(|| -radiance.log2())
+    }
 }

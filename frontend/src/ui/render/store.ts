@@ -181,6 +181,7 @@ class RenderStore {
     this.changed();
     try {
       await api.dispatch('render.set_settings', { values }, { timeoutMs: 20000 });
+      events.emit({ type: 'document.changed', source: 'render' });
       return true;
     } catch (err) {
       this.values = before;

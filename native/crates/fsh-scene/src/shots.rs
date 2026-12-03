@@ -4,9 +4,13 @@ mod choice;
 
 pub use choice::VariantChoice;
 
-use crate::node::{LightColour, PowerUnit};
+use crate::command::ChangeLevel;
+use crate::document::Document;
+use crate::error::{Result, SceneError};
+use crate::node::{LightColour, NodeKind, PowerUnit};
 use crate::ser;
-use crate::settings::{Camera, Environment, Ground, ImageStyle, RenderSettings};
+use crate::settings::{Camera, Environment, EnvironmentSource, Ground, ImageStyle, Projection, RenderSettings};
+use crate::tx::Tx;
 use fsh_core::NodeId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -128,4 +132,230 @@ pub struct Shot {
     /// The chosen variants and model set.
     #[serde(default, skip_serializing_if = "VariantChoice::is_default")]
     pub variants: VariantChoice,
+}
+
+fn light_state(doc: &Document, id: NodeId) -> Option<LightState> {
+    let n = doc.node(id)?;
+    match &n.kind {
+        NodeKind::Light { light } => Some(LightState { visible: n.visible, power: light.power, unit: light.unit, colour: light.colour }),
+        _ => None,
+    }
+}
+
+fn same_view(now: &Camera, shot: &Camera) -> bool {
+    *now == Camera { name: now.name.clone(), ..shot.clone() }
+}
+
+impl Shot {
+    /// Captures the document as it is now: the active camera, look, lighting, visibility, output and variants.
+    pub fn capture(doc: &Document, id: String, name: String, include: Include) -> Shot {
+        let d = doc.data();
+        let mut lights = BTreeMap::new();
+        let mut visibility = BTreeMap::new();
+        for (nid, n) in &d.nodes {
+            visibility.insert(*nid, n.visible);
+            if let Some(l) = light_state(doc, *nid) {
+                lights.insert(*nid, l);
+            }
+        }
+        Shot {
+            id,
+            name,
+            include,
+            camera: doc.active_camera().clone(),
+            image_style: d.image_style,
+            environment: d.environment.clone(),
+            ground: d.ground,
+            render: d.render,
+            lights,
+            visibility,
+            variants: choice::current(doc),
+        }
+    }
+
+    /// Checks the stored values the way the document checks its own.
+    pub fn validate(&self) -> Result<()> {
+        if self.id.trim().is_empty() {
+            return Err(SceneError::value("shot.id", "must not be empty"));
+        }
+        self.camera.validate()?;
+        self.image_style.validate()?;
+        self.environment.validate()?;
+        self.ground.validate()?;
+        self.render.validate()?;
+        for l in self.lights.values() {
+            if !(l.power >= 0.0 && l.power.is_finite()) {
+                return Err(SceneError::value("shot.lights.power", "must be a finite number of at least 0"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Nodes the shot names (under its include flags) that the document no longer has, or that are no longer lights.
+    pub fn missing(&self, doc: &Document) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        if self.include.lights {
+            out.extend(self.lights.keys().filter(|id| light_state(doc, **id).is_none()).copied());
+        }
+        if self.include.visibility {
+            out.extend(self.visibility.keys().filter(|id| doc.node(**id).is_none()).copied());
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// True when applying the shot would change nothing it includes.
+    pub fn matches(&self, doc: &Document) -> bool {
+        let d = doc.data();
+        let inc = self.include;
+        (!inc.camera || same_view(doc.active_camera(), &self.camera))
+            && (!inc.image || d.image_style == self.image_style)
+            && (!inc.environment || d.environment == self.environment && d.ground == self.ground)
+            && (!inc.render || d.render == self.render)
+            && (!inc.lights || self.lights.iter().all(|(id, l)| light_state(doc, *id).is_none_or(|now| now == *l)))
+            && (!inc.visibility || self.visibility.iter().all(|(id, v)| doc.node(*id).is_none_or(|n| n.visible == *v)))
+            && (!inc.variants || choice::current(doc) == self.variants)
+    }
+
+    /// One line describing what the shot restores, for lists.
+    pub fn summary(&self) -> String {
+        let inc = self.include;
+        let mut parts = Vec::new();
+        if inc.camera {
+            let c = &self.camera;
+            let lens = match c.projection {
+                Projection::Orthographic => format!("orthographic {} m", c.ortho_height),
+                Projection::Perspective | Projection::ShiftedPerspective => format!("{} mm", c.focal_length_mm),
+                Projection::Fisheye => format!("fisheye {} degrees", c.fisheye_fov_deg),
+                Projection::Equirectangular => "equirectangular".into(),
+                Projection::Cylindrical => "cylindrical".into(),
+            };
+            parts.push(format!("camera \"{}\" {lens}", c.name));
+        }
+        if inc.environment {
+            let env = match &self.environment.source {
+                EnvironmentSource::Sky { .. } => "sky".to_string(),
+                EnvironmentSource::Hdri { path } => {
+                    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+                    format!("HDRI {file}")
+                }
+                EnvironmentSource::Studio => "studio environment".to_string(),
+                EnvironmentSource::Uniform { .. } => "uniform environment".to_string(),
+            };
+            parts.push(env);
+        }
+        if inc.lights && !self.lights.is_empty() {
+            let on = self.lights.values().filter(|l| l.visible).count();
+            parts.push(format!("{on} of {} lights on", self.lights.len()));
+        }
+        if inc.visibility {
+            let hidden = self.visibility.values().filter(|v| !**v).count();
+            if hidden > 0 {
+                parts.push(format!("{hidden} hidden"));
+            }
+        }
+        if inc.image {
+            parts.push(format!("exposure {:+}", self.image_style.exposure));
+        }
+        if inc.render {
+            parts.push(format!("{}x{} at {} samples", self.render.width, self.render.height, self.render.samples));
+        }
+        if inc.variants && !self.variants.is_default() {
+            let n = self.variants.variants.len() + usize::from(self.variants.model_set.is_some());
+            parts.push(format!("{n} variant choices"));
+        }
+        if parts.is_empty() {
+            "nothing included".into()
+        } else {
+            parts.join(", ")
+        }
+    }
+}
+
+fn unknown(id: &str) -> SceneError {
+    SceneError::value("id", format!("no shot has the id \"{id}\""))
+}
+
+/// Restores the parts of shot `id` its include flags name, through the transaction (one undo step with whatever else
+/// the calling command does). Light and visibility entries whose node is gone are skipped (`Shot::missing` lists them).
+pub(crate) fn apply_shot(tx: &mut Tx, id: &str) -> Result<ChangeLevel> {
+    let shot = tx.doc.data().shots.get(id).cloned().ok_or_else(|| unknown(id))?;
+    shot.validate()?;
+    let inc = shot.include;
+    let mut scene = false;
+    if inc.camera && !same_view(tx.doc.active_camera(), &shot.camera) {
+        let found = tx.doc.cameras().iter().position(|c| same_view(c, &shot.camera));
+        let (cams, active) = tx.cameras_mut();
+        match found {
+            Some(i) => *active = i,
+            None => {
+                let name = cams[*active].name.clone();
+                cams[*active] = Camera { name, ..shot.camera.clone() };
+            }
+        }
+        scene = true;
+    }
+    if inc.environment {
+        let mut env = shot.environment.clone();
+        if env.backplate.is_some_and(|b| !tx.doc.textures().contains_key(&b.texture)) {
+            env.backplate = None;
+        }
+        if env.background_image.is_some_and(|b| !tx.doc.textures().contains_key(&b.texture)) {
+            env.background_image = None;
+        }
+        if *tx.doc.environment() != env {
+            tx.set_environment(env);
+            scene = true;
+        }
+        if *tx.doc.ground() != shot.ground {
+            tx.set_ground(shot.ground);
+            scene = true;
+        }
+    }
+    if inc.render && *tx.doc.render_settings() != shot.render {
+        tx.set_render(shot.render);
+        scene = true;
+    }
+    if inc.visibility {
+        for (nid, v) in &shot.visibility {
+            if tx.doc.node(*nid).is_some_and(|n| n.visible != *v) {
+                tx.node_mut(*nid)?.visible = *v;
+                scene = true;
+            }
+        }
+    }
+    if inc.lights {
+        for (nid, l) in &shot.lights {
+            if light_state(tx.doc, *nid).is_none_or(|now| now == *l) {
+                continue;
+            }
+            let n = tx.node_mut(*nid)?;
+            n.visible = l.visible;
+            if let NodeKind::Light { light } = &mut n.kind {
+                light.power = l.power;
+                light.unit = l.unit;
+                light.colour = l.colour;
+            }
+            scene = true;
+        }
+    }
+    let mut level = if scene { ChangeLevel::Full } else { ChangeLevel::None };
+    if inc.image && *tx.doc.image_style() != shot.image_style {
+        tx.set_image_style(shot.image_style);
+        level = level.max(ChangeLevel::Display);
+    }
+    if inc.variants {
+        level = level.max(choice::apply(tx, &shot.variants)?);
+    }
+    Ok(level)
+}
+
+/// A copy of the document with shot `id` applied, for rendering; the document itself is not changed.
+pub fn shot_document(doc: &Document, id: &str) -> Result<Document> {
+    let mut copy = doc.clone();
+    let mut tx = Tx::new(&mut copy);
+    apply_shot(&mut tx, id)?;
+    tx.finish();
+    Ok(copy)
 }

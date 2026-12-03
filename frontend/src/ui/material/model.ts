@@ -88,6 +88,56 @@ export const FIELDS: Readonly<Record<string, FieldInfo>> = {
   normal: { label: 'Normal', kind: 'float', min: 0, max: 1 },
   bump: { label: 'Bump', kind: 'float', min: 0, max: 1 },
   displacement: { label: 'Displacement', kind: 'float', min: 0, max: 1 },
+  transmission_scatter_anisotropy: F('Scatter anisotropy', -1, 1),
+  subsurface_scatter_anisotropy: F('Subsurface anisotropy', -1, 1),
+  edge_radius: F('Edge radius', 0, 0.01, 'm'),
+  edge_other_parts: { label: 'Round against other parts', kind: 'bool', min: 0, max: 1 },
+  fibre_density: F('Fibre density', 0, 2000),
+  fibre_length: F('Fibre length', 0, 0.05, 'm'),
+  fibre_root_width: F('Root width', 0, 0.001, 'm'),
+  fibre_tip_width: F('Tip width', 0, 0.001, 'm'),
+  fibre_comb: F('Comb'),
+  fibre_randomness: F('Randomness'),
+  fibre_curl: F('Curl'),
+  fibre_clumping: F('Clumping'),
+  fibre_own_color: { label: 'Own fibre colour', kind: 'bool', min: 0, max: 1 },
+  fibre_color: C('Fibre colour'),
+  fibre_roughness: F('Fibre roughness'),
+  fibre_radial_roughness: F('Radial roughness'),
+};
+
+export interface ParamSection { id: string; title: string; feature: string; fields: readonly string[] }
+
+export const TRANSPORT_SECTIONS: readonly ParamSection[] = [
+  { id: 'medium', title: 'Medium inside', feature: 'volume', fields: ['transmission_scatter', 'transmission_scatter_anisotropy', 'medium_priority'] },
+  { id: 'subsurface', title: 'Subsurface scattering', feature: 'subsurface', fields: ['subsurface_radius_scale', 'subsurface_scatter_anisotropy'] },
+  { id: 'edges', title: 'Rounded edges', feature: 'rounded_edges', fields: ['edge_radius', 'edge_other_parts'] },
+  { id: 'fibres', title: 'Fibres', feature: 'fibres', fields: [
+    'fibre_density', 'fibre_length', 'fibre_root_width', 'fibre_tip_width', 'fibre_comb', 'fibre_comb_direction', 'fibre_randomness',
+    'fibre_curl', 'fibre_clumping', 'fibre_own_color', 'fibre_color', 'fibre_roughness', 'fibre_radial_roughness', 'fibre_seed',
+  ] },
+];
+
+export const TRANSPORT_LABELS: Readonly<Record<string, string>> = {
+  transmission_scatter: 'Scatter colour',
+  transmission_scatter_amount: 'Scatter amount',
+  medium_priority: 'Medium priority',
+  subsurface_radius_scale: 'Radius scale',
+  fibre_comb_direction: 'Comb direction',
+  fibre_seed: 'Fibre seed',
+};
+
+export interface DisplayUnit { unit: string; scale: number; min: number; max: number; integer?: boolean }
+
+export const TRANSPORT_UNITS: Readonly<Record<string, DisplayUnit>> = {
+  transmission_scatter_amount: { unit: '', scale: 1, min: 0, max: 10 },
+  medium_priority: { unit: '', scale: 1, min: 0, max: 1000, integer: true },
+  edge_radius: { unit: 'mm', scale: 1000, min: 0, max: 10 },
+  fibre_density: { unit: '/cm²', scale: 1, min: 0, max: 2000 },
+  fibre_length: { unit: 'mm', scale: 1000, min: 0, max: 50 },
+  fibre_root_width: { unit: 'µm', scale: 1e6, min: 0, max: 1000 },
+  fibre_tip_width: { unit: 'µm', scale: 1e6, min: 0, max: 1000 },
+  fibre_seed: { unit: '', scale: 1, min: 0, max: 99999, integer: true },
 };
 
 export const FIELD_ORDER: readonly string[] = Object.keys(FIELDS).filter((f) => !(GEOMETRY_INPUTS as readonly string[]).includes(f));

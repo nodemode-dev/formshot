@@ -378,7 +378,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     const res = await callCommand('workspace.load', { path, project: id, file: library.fileUrl(id), ...extra });
     if (!res.ran) throw new Error(t('The workspace is not ready to open projects yet.'));
     if (res.result === false) return false;
-    void library.opened(id).catch(() => undefined);
+    if (!extra.isNew) void library.opened(id).catch(() => undefined);
     this.doc = { hasDocument: true, title: String(extra.title ?? id), dirty: false };
     this.hadDocument = true;
     this.ctx.events.emit({ type: 'ui.home.opened', project: id, path });

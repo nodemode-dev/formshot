@@ -24,6 +24,7 @@ pub(crate) enum UndoOp {
     Info(DocumentInfo),
     Rigs(Vec<crate::animation::rigs::Rig>),
     Configurator(Box<crate::configurator::Configurator>),
+    Shots(crate::shots::Shots),
 }
 
 /// What a command overwrote, kept beside it in history so it can be undone.
@@ -85,6 +86,7 @@ impl Document {
                 UndoOp::Info(i) => self.d.info = i,
                 UndoOp::Rigs(r) => self.d.animation.rigs = r,
                 UndoOp::Configurator(c) => self.d.configurator = *c,
+                UndoOp::Shots(s) => self.d.shots = s,
             }
         }
     }
@@ -100,6 +102,7 @@ const F_UNIT: u32 = 64;
 const F_INFO: u32 = 128;
 const F_CONFIGURATOR: u32 = 256;
 const F_RIGS: u32 = 512;
+const F_SHOTS: u32 = 1 << 16;
 
 /// A recording transaction: every mutation stores the previous value once.
 pub(crate) struct Tx<'a> {
@@ -272,6 +275,13 @@ impl<'a> Tx<'a> {
             self.rec.ops.push(UndoOp::Configurator(Box::new(self.doc.d.configurator.clone())));
         }
         &mut self.doc.d.configurator
+    }
+
+    pub(crate) fn shots_mut(&mut self) -> &mut crate::shots::Shots {
+        if self.flag(F_SHOTS) {
+            self.rec.ops.push(UndoOp::Shots(self.doc.d.shots.clone()));
+        }
+        &mut self.doc.d.shots
     }
 
     pub(crate) fn detach(&mut self, id: NodeId) -> Result<(Option<NodeId>, usize)> {

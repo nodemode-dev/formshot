@@ -3,6 +3,10 @@
 .fsh-shots-tools .fsh-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
 .fsh-shots-tools .fsh-icon-btn:disabled { opacity: 0.5; cursor: default; }
 .fsh-shots-gap { flex: 1; }
+.fsh-shots-render { min-width: 17ch; justify-content: flex-start; }
+.fsh-shots-render[aria-busy="true"] { cursor: progress; }
+.fsh-shots-status { min-height: calc(var(--fs-11) * 1.5); margin: var(--space-1) 0 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-11); line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-shots-status.is-error { color: var(--danger-text); }
 
 .fsh-shots-list { display: flex; flex-direction: column; gap: 1px; }
 .fsh-shots-list.is-reserved { min-height: calc(var(--fsh-shots-reserve, 0) * 45px); }

@@ -6,6 +6,7 @@ import { glyph } from './glyphs';
 import { createdString, INCLUDE_KEYS, INCLUDE_LABELS, SHOT_CMD, type Include, type IncludeKey, type ShotView } from './model';
 import { ShotsPopover } from './popover';
 import { inlineName, type InlineName } from './rename';
+import { openRenderSettings, renderShots } from './render';
 import { sortable } from './sortable';
 import type { ShotsStore } from './store';
 
@@ -15,6 +16,7 @@ export interface Section { update(): void; dispose(): void }
 
 export interface ShotsSection extends Section {
   add(): Promise<void>;
+  renderAll(): Promise<void>;
 }
 
 function action(b: HTMLButtonElement, label: string, ok: boolean, why: string): void {
@@ -29,16 +31,31 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
 <div class="fsh-shots-tools" role="toolbar">
 <button type="button" class="fsh-btn is-sm fsh-shots-add">${icon('plus', 14)}<span>${escapeHtml(t('Add shot'))}</span></button>
 <span class="fsh-shots-gap"></span>
+<button type="button" class="fsh-btn is-sm fsh-shots-render">${icon('render', 14)}<span class="fsh-shots-render-label"></span></button>
+<button type="button" class="fsh-icon-btn fsh-shots-output">${icon('sliders', 16)}</button>
 </div>
 <div class="fsh-shots-list" role="listbox" aria-multiselectable="true"></div>
 <div class="fsh-shots-row is-pending" aria-hidden="true" hidden><span class="fsh-shots-grip"></span><span class="fsh-shots-text"><span class="fsh-shots-name"></span><span class="fsh-shots-sub"></span></span></div>
 <p class="fsh-shots-empty" hidden></p>
+<p class="fsh-shots-status" role="status"></p>
 </div>`);
   host.appendChild(root);
   const list = q(root, '.fsh-shots-list');
   const pending = q(root, '.fsh-shots-row.is-pending');
   const empty = q(root, '.fsh-shots-empty');
   const addBtn = q<HTMLButtonElement>(root, '.fsh-shots-add');
+  const renderBtn = q<HTMLButtonElement>(root, '.fsh-shots-render');
+  const outputBtn = q<HTMLButtonElement>(root, '.fsh-shots-output');
+  const status = q(root, '.fsh-shots-status');
+  let rendering = false;
+  let statusTimer: number | undefined;
+  const say = (text: string, error: boolean): void => {
+    setText(status, text);
+    setTitle(status, text);
+    setClass(status, 'is-error', error);
+    window.clearTimeout(statusTimer);
+    statusTimer = window.setTimeout(() => { setText(status, ''); setTitle(status, ''); setClass(status, 'is-error', false); }, 8000);
+  };
   setAttr(list, 'aria-label', t('Shots'));
   setAttr(q(root, '.fsh-shots-tools'), 'aria-label', t('Shot actions'));
   setStyleVar(list, '--fsh-shots-reserve', String(store.remembered.shots));
@@ -247,7 +264,25 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
     setText(empty, msg);
     setHidden(empty, msg === '');
     action(addBtn, 'Add shot', ws.canRun(SHOT_CMD.add) && !adding, ws.why(SHOT_CMD.add));
+    const label = selected.size ? 'Render selected shots' : 'Render all shots';
+    setText(q(renderBtn, '.fsh-shots-render-label'), t(label));
+    action(renderBtn, label, all.length > 0 && !rendering && ws.canRun(SHOT_CMD.render), all.length ? ws.why(SHOT_CMD.render) : t('Add a shot first'));
+    setAttr(renderBtn, 'aria-busy', rendering ? 'true' : null);
+    action(outputBtn, 'Final Render settings', true, '');
     paintMenu();
+  };
+
+  const render = async (ids: string[] | null): Promise<void> => {
+    if (rendering || !store.shots.length) return;
+    rendering = true;
+    update();
+    try {
+      const out = await renderShots(ws, ids);
+      say(out.text, !out.ok);
+    } finally {
+      rendering = false;
+      update();
+    }
   };
 
   const rowOf = (target: EventTarget | null): HTMLElement | null => {
@@ -273,6 +308,11 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
   };
 
   addBtn.addEventListener('click', () => { void add(); });
+  renderBtn.addEventListener('click', () => {
+    const ids = shots().map((s) => s.id).filter((id) => selected.has(id));
+    void render(ids.length ? ids : null);
+  });
+  outputBtn.addEventListener('click', () => openRenderSettings());
   list.addEventListener('click', (e) => {
     const row = rowOf(e.target);
     const id = row?.dataset.key;
@@ -323,6 +363,7 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
   return {
     update,
     add,
-    dispose: () => { window.clearTimeout(pendingTimer); menu.dispose(); offSort(); },
+    renderAll: () => render(null),
+    dispose: () => { window.clearTimeout(pendingTimer); window.clearTimeout(statusTimer); menu.dispose(); offSort(); },
   };
 }

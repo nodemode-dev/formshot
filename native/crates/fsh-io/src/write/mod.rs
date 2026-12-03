@@ -348,6 +348,11 @@ impl Format {
         })
     }
 
+    /// Format named by a path's extension.
+    pub fn from_path(path: &Path) -> Option<Format> {
+        path.extension().and_then(|e| e.to_str()).and_then(Format::from_extension)
+    }
+
     /// True when the format takes scene-linear values with these options (OpenEXR, float TIFF).
     pub fn scene_linear(options: &WriteOptions) -> bool {
         matches!(options, WriteOptions::Exr(_) | WriteOptions::Tiff(TiffOptions { sample: TiffSample::F32, .. }))
@@ -540,6 +545,16 @@ impl WriteOptions {
         }
     }
 
+    /// True when one file of these options holds every pass (OpenEXR, PSD, TIFF with `pages`); otherwise only the
+    /// beauty is written and each pass needs a file of its own (`LayeredImage::layer_image`).
+    pub fn holds_passes(&self) -> bool {
+        match self {
+            WriteOptions::Exr(_) | WriteOptions::Psd(_) => true,
+            WriteOptions::Tiff(t) => t.pages,
+            WriteOptions::Png(_) | WriteOptions::Jpeg(_) => false,
+        }
+    }
+
     /// Default options of a format.
     pub fn default_for(format: Format) -> WriteOptions {
         match format {
@@ -564,9 +579,16 @@ pub fn encode(image: &LayeredImage, options: &WriteOptions) -> Result<Vec<u8>> {
     }
 }
 
-/// Encodes the image and writes it to `path` (the folder must exist).
+/// Encodes the image and writes it to `path` (the folder must exist). The bytes go to `<path>.part` first and are
+/// renamed into place, so a reader never sees a half-written file under the final name.
 pub fn write_file(path: &Path, image: &LayeredImage, options: &WriteOptions) -> Result<()> {
     let bytes = encode(image, options)?;
-    std::fs::write(path, bytes)?;
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    let part = std::path::PathBuf::from(part);
+    if let Err(e) = std::fs::write(&part, &bytes).and_then(|_| std::fs::rename(&part, path)) {
+        let _ = std::fs::remove_file(&part);
+        return Err(e.into());
+    }
     Ok(())
 }

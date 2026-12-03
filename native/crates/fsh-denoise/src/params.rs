@@ -73,9 +73,9 @@ pub(crate) struct Params {
 impl Params {
     pub(crate) fn of(q: Quality) -> Self {
         match q {
-            Quality::Fast => Params { wide: false, levels: 4, sigma_l: 4.0, sigma_a: 0.1, sigma_z: 1.0, var_radius: 1, firefly: 0.0, refine_lo: 0.0, refine_hi: 0.0 },
-            Quality::Balanced => Params { wide: true, levels: 5, sigma_l: 4.0, sigma_a: 0.1, sigma_z: 1.0, var_radius: 2, firefly: 2.0, refine_lo: 1.0, refine_hi: 3.0 },
-            Quality::High => Params { wide: true, levels: 5, sigma_l: 4.0, sigma_a: 0.1, sigma_z: 1.0, var_radius: 3, firefly: 2.0, refine_lo: 1.0, refine_hi: 3.0 },
+            Quality::Fast => Params { wide: false, levels: 4, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 1, firefly: 0.0, refine_lo: 0.0, refine_hi: 0.0 },
+            Quality::Balanced => Params { wide: true, levels: 4, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 2, firefly: 2.0, refine_lo: 2.0, refine_hi: 4.0 },
+            Quality::High => Params { wide: true, levels: 5, sigma_l: 4.0, sigma_a: 0.5, sigma_z: 2.0, var_radius: 3, firefly: 2.0, refine_lo: 2.0, refine_hi: 4.0 },
         }
     }
 

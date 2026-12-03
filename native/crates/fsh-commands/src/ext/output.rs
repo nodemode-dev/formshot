@@ -3,7 +3,7 @@
 use super::ExtCommand;
 use crate::engine::{Engine, State};
 use crate::error::Result;
-use fsh_scene::{ChangeLevel, PassClass, PassKind};
+use fsh_scene::{ChangeLevel, PassClass, PassKind, Passes};
 use serde_json::{json, Value};
 
 fn no_args() -> Value {
@@ -12,7 +12,7 @@ fn no_args() -> Value {
 
 pub(super) static COMMANDS: &[ExtCommand] = &[ExtCommand {
     name: "render.passes",
-    description: "The render passes the engine can write beside the beauty (name, class, channels, whether it is scene-linear, how it is sampled, description), which of them the document asks for, and the occlusion distance. Ask for passes with render.set_settings values.passes (a list of names).",
+    description: "The render passes the engine can write beside the beauty (name, class, channels, whether it is scene-linear, how it is sampled, description), which of them the document asks for, and the occlusion distance. Ask for passes with render.set_settings values.passes (a list of pass names or the group names all, light, data, id and cryptomatte).",
     level: ChangeLevel::None,
     mutates: false,
     read_only: true,
@@ -59,6 +59,7 @@ fn passes_json(st: &State) -> Value {
         "asked": rs.passes.iter().map(|k| k.name()).collect::<Vec<_>>(),
         "ao_distance": rs.ao_distance,
         "light_sum": PassKind::LIGHT.iter().map(|k| k.name()).collect::<Vec<_>>(),
+        "groups": Passes::GROUPS.iter().map(|g| (g.to_string(), json!(Passes::group(g).map(|p| p.iter().map(|k| k.name()).collect::<Vec<_>>())))).collect::<serde_json::Map<_, _>>(),
         "cryptomatte": {"version": "1.2", "hash": "MurmurHash3_32", "conversion": "uint32_to_float32", "ranks": 6, "layers": ["CryptoObject", "CryptoMaterial"]},
     })
 }

@@ -1061,6 +1061,22 @@ impl Passes {
     pub fn len(&self) -> usize {
         self.0.count_ones() as usize
     }
+
+    /// Names that stand for several passes in a pass list.
+    pub const GROUPS: [&'static str; 5] = ["all", "light", "data", "id", "cryptomatte"];
+
+    /// The passes a group name stands for: "all", or a class ("light", "data", "id", "cryptomatte").
+    pub fn group(name: &str) -> Option<Passes> {
+        let class = match name {
+            "all" => return Some(Passes::all()),
+            "light" => PassClass::Light,
+            "data" => PassClass::Data,
+            "id" => PassClass::Id,
+            "cryptomatte" => PassClass::Cryptomatte,
+            _ => return None,
+        };
+        Some(Passes(PassKind::ALL.iter().filter(|k| k.class() == class).fold(0, |m, k| m | 1 << k.index())))
+    }
 }
 
 impl Serialize for Passes {
@@ -1074,8 +1090,8 @@ impl<'de> Deserialize<'de> for Passes {
         let names: Vec<String> = Vec::deserialize(d)?;
         let mut p = Passes::NONE;
         for n in &names {
-            if n == "all" {
-                p = Passes::all();
+            if let Some(group) = Passes::group(n) {
+                p.0 |= group.0;
                 continue;
             }
             let k = PassKind::from_name(n).ok_or_else(|| serde::de::Error::custom(format!("unknown pass {n:?}")))?;

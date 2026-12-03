@@ -262,9 +262,13 @@ impl Camera {
         }
     }
 
-    /// The camera as JSON with every field, the lens fields included even at their defaults.
+    /// The camera as JSON with every field, the lens fields included even at their defaults, numbers in their shortest
+    /// f32 decimal form (5.6, not 5.599999904632568).
     pub fn to_full_json(&self) -> serde_json::Value {
-        let mut v = serde_json::to_value(self).unwrap_or(serde_json::Value::Null);
+        let mut v = serde_json::to_string(self)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .unwrap_or(serde_json::Value::Null);
         let lens = serde_json::json!({
             "shift_x": self.shift_x,
             "shift_y": self.shift_y,

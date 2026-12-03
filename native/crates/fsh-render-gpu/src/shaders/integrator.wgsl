@@ -46,8 +46,8 @@ fn cone_widening(flags: u32, m: BsdfInputs) -> f32 {
     return 2.0 * r * r;
 }
 
-fn background(o: vec3<f32>, d: vec3<f32>, from_camera: bool, f: vec2<f32>) -> vec4<f32> {
-    if from_camera && frame.background != BG_TRANSPARENT {
+fn background(o: vec3<f32>, d: vec3<f32>, from_camera: bool, primary: bool, f: vec2<f32>) -> vec4<f32> {
+    if primary && frame.background != BG_TRANSPARENT {
         let plate = backplate_at(f);
         if plate.w > 0.0 {
             return plate;
@@ -59,7 +59,7 @@ fn background(o: vec3<f32>, d: vec3<f32>, from_camera: bool, f: vec2<f32>) -> ve
     if frame.background == BG_TRANSPARENT && from_camera {
         return vec4<f32>(0.0);
     }
-    return vec4<f32>(seen_environment(o, d, from_camera && frame.background != BG_TRANSPARENT), 0.0);
+    return vec4<f32>(seen_environment(o, d, primary && frame.background != BG_TRANSPARENT), 0.0);
 }
 
 fn add_light(l: ptr<function, vec3<f32>>, c0: vec3<f32>, direct: bool, rr_scale: f32) {
@@ -153,6 +153,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var bounces = 0u;
     var trans = 0u;
     var camera_chain = true;
+    var primary = true;
     var direct = true;
     var arrive_direct = true;
     var prev_delta = true;
@@ -232,7 +233,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         let catcher = !is_inf_pos(t_ground);
         if !catcher && !hit_geo {
             if camera_chain {
-                let bg = background(ray.origin, normalize_or(ray.dir, vec3<f32>(0.0)), vertex == 0u, film_pos);
+                let bg = background(ray.origin, normalize_or(ray.dir, vec3<f32>(0.0)), vertex == 0u, primary, film_pos);
                 if bg.w > 0.0 && first {
                     out.alpha = 1.0;
                 }
@@ -268,7 +269,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
-            b = background(ray.origin, dir, vertex == 0u, film_pos).xyz;
+            b = background(ray.origin, dir, vertex == 0u, primary, film_pos).xyz;
             m = bsdf_inputs(frame.ground_material);
             if first {
                 out.albedo = vec3<f32>(1.0);
@@ -528,6 +529,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         }
         ray = ray_spawn(p, ng, bs.wi);
         origin_inst = h.instance;
+        primary = false;
         vertex += 1u;
     }
 

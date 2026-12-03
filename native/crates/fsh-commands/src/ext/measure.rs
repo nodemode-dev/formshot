@@ -1,5 +1,6 @@
 //! Measurements: picking points on the model, reading every measurement with its current world points and value,
 //! and queueing renders with the visible measurements drawn into the picture (0.9.0).
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 mod draw;
 mod font;
@@ -19,6 +20,9 @@ use std::collections::BTreeMap;
 const SNAP_RADIUS: f32 = 12.0;
 /// The file name token that carries a job's measurement drawing to the file writer.
 const TOKEN: &str = "measure";
+
+/// A line in picture pixels with its width.
+type Segment = ((f32, f32), (f32, f32), f32);
 
 fn list_schema() -> Value {
     json!({"type": "object", "properties": {
@@ -279,7 +283,7 @@ pub(crate) fn draw_into(token: Option<&str>, snapshot: &RenderSnapshot, radiance
     let dark = Rgb { r: 0.0, g: 0.0, b: 0.0 };
     let mut canvas = draw::Canvas { width: width as usize, height: height as usize, radiance, alpha };
     let (heavy, light) = (1.6 * s, 1.0 * s);
-    let mut segs: Vec<((f32, f32), (f32, f32), f32)> = Vec::new();
+    let mut segs: Vec<Segment> = Vec::new();
     let mut labels: Vec<(String, f32, f32)> = Vec::new();
     for it in shapes["items"].as_array().into_iter().flatten() {
         let pts: Vec<Vec3> = it["points"].as_array().into_iter().flatten().filter_map(point).collect();

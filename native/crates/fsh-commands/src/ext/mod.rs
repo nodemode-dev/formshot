@@ -15,7 +15,7 @@ pub(crate) mod import;
 mod library;
 pub(crate) mod lighting;
 mod materials;
-mod output;
+pub(crate) mod output;
 
 /// One command of a group: catalogue fields and a function giving its argument schema.
 pub(crate) struct ExtCommand {

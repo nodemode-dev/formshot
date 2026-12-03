@@ -94,7 +94,7 @@ pub(crate) struct State {
     pub(crate) revision: u64,
     pub(crate) content: u64,
     view: View,
-    threads: usize,
+    pub(crate) threads: usize,
     env_cache: Option<(String, EnvImage)>,
     renderer_env: Option<String>,
     renderer_ies: Option<Vec<String>>,
@@ -102,7 +102,7 @@ pub(crate) struct State {
     png_cache: Option<(u64, Arc<String>)>,
     pub(crate) picks: view::PickCache,
     mesh_view: MeshView,
-    device: String,
+    pub(crate) device: String,
     last_reset: &'static str,
     last_region: Option<RegionReset>,
     pub(crate) journal: Option<CrashJournal>,
@@ -157,6 +157,7 @@ impl State {
 pub struct Engine {
     state: Mutex<State>,
     render: RenderControl,
+    queue: crate::ext::output::Queue,
 }
 
 fn lock(m: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -308,7 +309,18 @@ impl Engine {
                 textures_unjournaled: false,
             }),
             render: RenderControl::new(opts.threaded, opts.threads),
+            queue: crate::ext::output::Queue::new(),
         }
+    }
+
+    /// The session's render queue.
+    pub(crate) fn queue(&self) -> &crate::ext::output::Queue {
+        &self.queue
+    }
+
+    /// Devices that failed in this session (queued jobs do not retry them).
+    pub(crate) fn failed_devices(&self) -> device::Failed {
+        self.render.failed()
     }
 
     /// Runs one command by name with JSON arguments and returns the JSON reply.
@@ -655,6 +667,8 @@ impl Engine {
                 let path = st.path.as_ref().map(|p| p.to_string_lossy().into_owned());
                 let mut v = summary(&st.editor, &DocInfo { path: path.as_deref(), revision: st.revision });
                 v["content_revision"] = json!(st.content);
+                let (queued, running, finished) = self.queue.counts();
+                v["queue"] = json!({"queued": queued, "running": running, "finished": finished});
                 Ok(v)
             }
             "selection.set" => {
@@ -1297,7 +1311,7 @@ impl StillJob {
             progress(r.stats().samples, self.target);
         }
         let seconds = t1.elapsed().as_secs_f64();
-        let image = r.develop(self.denoise.then_some(1.0))?;
+        let image = crate::ext::output::denoise::still_develop(r, self.denoise)?;
         Ok((image, r.stats().samples, rays.max(r.stats().rays), seconds))
     }
 

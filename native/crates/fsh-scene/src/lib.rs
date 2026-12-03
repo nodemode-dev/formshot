@@ -6,6 +6,7 @@ mod catalogue;
 mod command;
 mod compile;
 pub mod configurator;
+pub mod cutaway;
 mod denoise_settings;
 mod document;
 mod editor;

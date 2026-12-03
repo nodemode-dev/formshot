@@ -3,6 +3,7 @@ use crate::animation::rigs::commands::{
 };
 use crate::animation::commands::{AnimClear, AnimKey, AnimKeyRef, AnimMoveKey, AnimSet, AnimSetKey, AnimTrackRef};
 use crate::compile::{compile_material, TextureTable};
+use crate::cutaway::{CutawaySetEnabled, CutawaySetTargets};
 use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
 use crate::graph::MaterialGraph;
@@ -723,6 +724,8 @@ commands! {
     SetPartMesh(SetPartMesh) = "scene.set_part_mesh", Full, "Make a part show another existing mesh in place, keeping its id, name, material, transform and metadata; its old mesh is removed when nothing else uses it.";
     SetLight(PatchNode) = "scene.set_light", Region, "Change a light node's settings; give only the fields to change.";
     SetCutaway(PatchNode) = "scene.set_cutaway", Full, "Change a cutaway node's settings; give only the fields to change.";
+    CutawaySetEnabled(CutawaySetEnabled) = "cutaway.set_enabled", Full, "Turn cutaways on or off.";
+    CutawaySetTargets(CutawaySetTargets) = "cutaway.set_targets", Full, "Set, add to, remove from or clear the nodes cutaways cut (an empty list cuts every part); a group stands for its descendants.";
     Reparent(Reparent) = "scene.reparent", Full, "Move nodes under another parent (or to the root), keeping their world placement by default.";
     Duplicate(Duplicate) = "scene.duplicate", Full, "Copy nodes with their children; copies share meshes and materials.";
     Import(Import) = "scene.import", Full, "Add imported meshes, materials, textures and nodes as one step.";
@@ -1691,6 +1694,8 @@ impl Command {
             }
             Command::LightSetIes(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
             Command::LightSetLinks(a) => a.apply(tx).map(Applied::at),
+            Command::CutawaySetEnabled(a) => a.apply(tx).map(Applied::at),
+            Command::CutawaySetTargets(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentAddPin(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
             Command::EnvironmentSetPin(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentRemovePin(a) => a.apply(tx).map(Applied::at),

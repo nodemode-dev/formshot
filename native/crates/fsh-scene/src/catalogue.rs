@@ -564,6 +564,15 @@ fn schema(name: &str) -> Value {
         ),
         "scene.set_light" => patch_node(light_schema()),
         "scene.set_cutaway" => patch_node(cutaway_schema()),
+        "cutaway.set_enabled" => obj(vec![("ids", keys("Cutaway nodes")), ("enabled", boolean("Whether they cut"))], &["ids", "enabled"]),
+        "cutaway.set_targets" => obj(
+            vec![
+                ("ids", keys("Cutaway nodes")),
+                ("op", str_enum(&["set", "add", "remove", "clear"], "set replaces the list (default)")),
+                ("nodes", keys("Nodes; a group stands for its descendants")),
+            ],
+            &["ids"],
+        ),
         "scene.reparent" => obj(
             vec![
                 ("ids", keys("Nodes to move")),

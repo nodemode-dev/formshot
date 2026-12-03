@@ -43,14 +43,17 @@ pub struct Features {
     /// Some material runs a program (textures, procedurals, graphs, labels): `USE_PROGRAMS`. The interpreter is
     /// compiled out otherwise, so a material that starts running a program in a scene without one compiles a kernel.
     pub programs: bool,
+    /// The snapshot has a lighting block (lamp spread, softness, IES or links, pins, dome or pictures):
+    /// `USE_LIGHTING`.
+    pub lighting: bool,
 }
 
 impl Features {
     /// Every feature on: the kernel that runs any scene.
-    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true };
+    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true, lighting: true };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
-    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false };
+    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false, lighting: false };
 
     /// The features a host scene uses.
     pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
@@ -59,6 +62,7 @@ impl Features {
             catcher: snapshot.ground.shadow_catcher,
             normals: host.vertex_flags.iter().any(|f| f & INST_NORMALS != 0),
             programs: host.materials.iter().any(|m| m.flags & MAT_PROGRAM != 0),
+            lighting: host.lighting_offset != crate::layout::NONE,
         }
     }
 
@@ -68,6 +72,7 @@ impl Features {
             && (self.catcher || !need.catcher)
             && (self.normals || !need.normals)
             && (self.programs || !need.programs)
+            && (self.lighting || !need.lighting)
     }
 
     /// The features on in either.
@@ -77,6 +82,7 @@ impl Features {
             catcher: self.catcher || other.catcher,
             normals: self.normals || other.normals,
             programs: self.programs || other.programs,
+            lighting: self.lighting || other.lighting,
         }
     }
 
@@ -88,6 +94,7 @@ impl Features {
             ("USE_CATCHER", b(self.catcher)),
             ("USE_NORMALS", b(self.normals)),
             ("USE_PROGRAMS", b(self.programs)),
+            ("USE_LIGHTING", b(self.lighting)),
         ]
     }
 }

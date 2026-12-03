@@ -1,4 +1,5 @@
 #include "bindings.wgsl"
+#include "features.wgsl"
 
 const LT_IES: u32 = 1u;
 const LT_LIT: u32 = 2u;
@@ -54,7 +55,7 @@ struct BackRecord {
 }
 
 fn lt_present() -> bool {
-    return frame.lighting != NONE;
+    return USE_LIGHTING && frame.lighting != NONE;
 }
 
 fn lt_at(o: u32) -> f32 {

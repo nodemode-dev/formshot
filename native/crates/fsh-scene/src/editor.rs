@@ -84,7 +84,10 @@ impl Editor {
     /// document moves.
     pub fn snapshot(&self) -> Arc<RenderSnapshot> {
         match self.time {
-            Some(t) if self.doc.d.animation.moves() => flatten(&crate::animation::evaluate(&self.doc, t)),
+            Some(t) if self.doc.d.animation.moves() => {
+                let doc = &self.doc;
+                crate::motion::flatten_frame(&|s| crate::animation::evaluate(doc, s), t, doc.d.animation.rate(), &doc.d.render.motion_blur)
+            }
             _ => flatten(&self.doc),
         }
     }

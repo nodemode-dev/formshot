@@ -47,6 +47,7 @@ impl LutFile {
             "spi1d" => parse_spi1d(&text),
             "spi3d" => parse_spi3d(&text),
             "spimtx" => parse_spimtx(&text),
+            "3dl" => parse_3dl(&text),
             "cc" | "ccc" | "cdl" => parse_cdl(&text),
             other => Err(format!("LUT format .{other} is not supported (supported: .cube, .spi1d, .spi3d, .spimtx, .cc, .ccc, .cdl)")),
         }
@@ -221,6 +222,44 @@ fn parse_spi3d(text: &str) -> R<LutFile> {
     }
     if seen != n * n * n {
         return Err(format!("expected {} entries, found {seen}", n * n * n));
+    }
+    Ok(LutFile::Lut3d { shaper: None, lut: Lut3d { size: n, data, min: [0.0; 3], max: [1.0; 3] } })
+}
+
+fn parse_3dl(text: &str) -> R<LutFile> {
+    let mut shaper: Option<usize> = None;
+    let mut rows: Vec<[f32; 3]> = Vec::new();
+    for (i, raw) in text.lines().enumerate() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() || line.starts_with("3DMESH") || line.starts_with("Mesh") || line.starts_with("LUT8") || line.starts_with("gamma") {
+            continue;
+        }
+        let v: Vec<f32> = line
+            .split_whitespace()
+            .map(|t| t.parse::<f32>().map_err(|_| format!("line {}: {t:?} is not a number", i + 1)))
+            .collect::<R<_>>()?;
+        if shaper.is_none() {
+            if v.len() < 2 {
+                return Err(format!("line {}: expected the input grid values", i + 1));
+            }
+            shaper = Some(v.len());
+            continue;
+        }
+        if v.len() != 3 {
+            return Err(format!("line {}: expected 3 numbers, found {}", i + 1, v.len()));
+        }
+        rows.push([v[0], v[1], v[2]]);
+    }
+    let n = shaper.ok_or("no input grid line")?;
+    if rows.len() != n * n * n {
+        return Err(format!("expected {} rows for a {n}-point cube, found {}", n * n * n, rows.len()));
+    }
+    let max = rows.iter().flat_map(|r| r.iter()).fold(0.0f32, |a, &b| a.max(b));
+    let scale = [255.0f32, 1023.0, 4095.0, 16383.0, 65535.0].into_iter().find(|&s| max <= s).unwrap_or(max.max(1.0));
+    let mut data = vec![[0.0f32; 3]; n * n * n];
+    for (k, row) in rows.iter().enumerate() {
+        let (r, g, b) = (k / (n * n), (k / n) % n, k % n);
+        data[r + n * (g + n * b)] = row.map(|v| v / scale);
     }
     Ok(LutFile::Lut3d { shaper: None, lut: Lut3d { size: n, data, min: [0.0; 3], max: [1.0; 3] } })
 }

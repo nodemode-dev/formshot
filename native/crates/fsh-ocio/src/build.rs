@@ -452,7 +452,7 @@ impl<'a> Builder<'a> {
         let lut = self.cfg.lut(src)?;
         match &*lut {
             LutFile::Lut1d(l) => {
-                self.push(Op::Lut1d { lut: Arc::new(l.clone()), inverse: !fwd, nearest: interp == Interpolation::Nearest });
+                self.push(Op::Lut1d { lut: Arc::new(l.clone()), inverse: !fwd, nearest: false });
             }
             LutFile::Lut3d { shaper, lut } => {
                 if !fwd {

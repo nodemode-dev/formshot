@@ -23,6 +23,7 @@
 :root[data-motion="reduce"] .fsh-img-chev { transition: none; }
 
 .fsh-img-row { position: relative; }
+.fsh-img-row .fsh-ws-num-fill { inset: 0 auto 0 calc(var(--fsh-img-from, 0) * 100%); width: calc(var(--fsh-img-span, 0) * 100%); transform: none; }
 .fsh-img-row.is-changed .fsh-ws-num-label { color: var(--text-primary); }
 .fsh-img-row[aria-busy="true"] .fsh-ws-num-value { color: var(--text-faint); }
 .fsh-img-row[data-field="temperature"] .fsh-ws-num,

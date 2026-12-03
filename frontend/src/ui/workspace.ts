@@ -11,6 +11,7 @@ import { mountLibrary } from './library';
 import { mountStatusbar } from './statusbar';
 import { mountViewport } from './viewport';
 import { registerViewCommands } from './view-commands';
+import { mountTimeline } from './timeline';
 
 const RERENDER: ReadonlySet<string> = new Set(['region', 'full', 'display']);
 
@@ -24,6 +25,7 @@ export function mount(ctx: ModuleContext): void {
   const ws: Workspace = { ctx, client, render, run, canRun, why };
 
   const viewport = mountViewport(ws);
+  mountTimeline(ws);
   mountLibrary(ws);
   mountInspector(ws);
   mountStatusbar(ws);

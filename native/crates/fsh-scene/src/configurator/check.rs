@@ -29,6 +29,25 @@ fn problem(code: &'static str, message: String) -> Problem {
     Problem { code, message, option: None, choice: None, rule: None }
 }
 
+fn duplicate_ids(c: &Configurator, out: &mut Vec<Problem>) {
+    let twice = |ids: Vec<&str>| -> std::collections::BTreeSet<String> {
+        let mut seen = std::collections::BTreeSet::new();
+        ids.into_iter().filter(|id| !seen.insert(*id)).map(str::to_string).collect()
+    };
+    for id in twice(c.options.iter().map(|o| o.id.as_str()).collect()) {
+        out.push(Problem { option: Some(id.clone()), ..problem("duplicate_id", format!("two options have the id \"{id}\"; commands reach only the first")) });
+    }
+    for o in &c.options {
+        for id in twice(o.choices.iter().map(|ch| ch.id.as_str()).collect()) {
+            let message = format!("two choices of option {} have the id \"{id}\"; commands reach only the first", o.id);
+            out.push(Problem { option: Some(o.id.clone()), choice: Some(id), ..problem("duplicate_id", message) });
+        }
+    }
+    for id in twice(c.rules.iter().map(|r| r.id.as_str()).collect()) {
+        out.push(Problem { rule: Some(id.clone()), ..problem("duplicate_id", format!("two rules have the id \"{id}\"; config.remove_rule reaches only the first")) });
+    }
+}
+
 fn rule_problems(c: &Configurator, out: &mut Vec<Problem>) {
     for r in &c.rules {
         let mut p = |code, message| out.push(Problem { rule: Some(r.id.clone()), ..problem(code, message) });
@@ -100,6 +119,7 @@ fn action_problems(doc: &Document, c: &Configurator, out: &mut Vec<Problem>) {
 pub fn problems(doc: &Document) -> Vec<Problem> {
     let c = &doc.d.configurator;
     let mut out = Vec::new();
+    duplicate_ids(c, &mut out);
     for o in &c.options {
         let mut p = |code, message| out.push(Problem { option: Some(o.id.clone()), ..problem(code, message) });
         if o.choices.is_empty() {

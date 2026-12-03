@@ -40,7 +40,7 @@ fn shadow_ray(p: vec3<f32>, ng: vec3<f32>, wi: vec3<f32>, aim: vec3<f32>, has_ai
 }
 
 fn hit_point(inst: u32, slot: u32, u: f32, v: f32) -> vec3<f32> {
-    let rec = instances[inst];
+    let rec = instance_at(inst);
     let t = tris[slot];
     let c0 = instance_point(rec.world, t.c0);
     let c1 = instance_point(rec.world, t.c1);
@@ -49,7 +49,7 @@ fn hit_point(inst: u32, slot: u32, u: f32, v: f32) -> vec3<f32> {
 }
 
 fn shading_normal(inst: u32, slot: u32, b1: f32, b2: f32) -> Normalized {
-    let rec = instances[inst];
+    let rec = instance_at(inst);
     if !USE_NORMALS || (rec.flags & INST_NORMALS) == 0u {
         return Normalized(vec3<f32>(0.0), false);
     }
@@ -76,7 +76,7 @@ fn vertex_slot(rec: Instance, corner: u32, slot: u32) -> vec4<f32> {
 }
 
 fn hit_ctx(inst: u32, slot: u32, b1: f32, b2: f32, p: vec3<f32>, ng: vec3<f32>, ns: vec3<f32>, footprint: f32) -> HitCtx {
-    let rec = instances[inst];
+    let rec = instance_at(inst);
     let t = tris[slot];
     let b0 = 1.0 - b1 - b2;
     var c: HitCtx;

@@ -419,6 +419,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         fy += jit.y;
         lens = sampler_2d(sp, DIM_LENS);
     }
+    begin_path_time(sp, centre);
     var ray = camera_ray(fx, fy, lens);
     let film_pos = vec2<f32>(fx / frame.film_w, fy / frame.film_h);
     let extras = env_extras_on();

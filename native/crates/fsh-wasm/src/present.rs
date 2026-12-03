@@ -188,9 +188,9 @@ impl Present {
         Self { resolve, resolve_layout, stages, blit, blit_layout, uniform, spaces, sampler, picture: None, work: None, group: None, lut_key: None, premultiply }
     }
 
-    /// Grows the working buffers to hold `pixels` per plane, `pyr` pyramid elements, `lut` table floats and `steps`
-    /// dispatches; a new buffer drops the bind group.
-    fn reserve(&mut self, ctx: &GpuContext, pixels: u64, pyr: u64, lut: u64, steps: u64) {
+    /// Grows the working buffers to hold `img` and `tmp` pixels, `pyr` pyramid elements, `lut` table floats and
+    /// `steps` dispatches; a new buffer drops the bind group.
+    fn reserve(&mut self, ctx: &GpuContext, img: u64, tmp: u64, pyr: u64, lut: u64, steps: u64) {
         let device = ctx.device();
         let s = wgpu::BufferUsages::STORAGE;
         let fits = |b: &wgpu::Buffer, n: u64| b.size() >= n.max(VEC4);
@@ -200,8 +200,8 @@ impl Present {
             _ => buffer(device, label, n, usage),
         };
         let next = Work {
-            img: keep(w.as_ref().map(|w| &w.img), 2 * pixels * VEC4, "present planes", s),
-            tmp: keep(w.as_ref().map(|w| &w.tmp), pixels * VEC4, "present temporary", s),
+            img: keep(w.as_ref().map(|w| &w.img), img * VEC4, "present planes", s),
+            tmp: keep(w.as_ref().map(|w| &w.tmp), tmp * VEC4, "present temporary", s),
             pyr: keep(w.as_ref().map(|w| &w.pyr), pyr * VEC4, "present pyramid", s),
             lut: keep(w.as_ref().map(|w| &w.lut), lut * 4, "present table", s),
             steps: keep(w.as_ref().map(|w| &w.steps), steps * STEP_STRIDE, "present steps", wgpu::BufferUsages::UNIFORM),
@@ -305,7 +305,8 @@ impl Present {
         }
         let plan = plan(style, look.effects, w, h);
         let lut_len = baked.as_ref().map_or(0, |b| b.data.len() as u64);
-        self.reserve(ctx, pixels, plan.pyr as u64, lut_len, plan.dispatches.len() as u64);
+        let tmp = if plan.tmp { pixels } else { 1 };
+        self.reserve(ctx, plan.planes as u64 * pixels, tmp, plan.pyr as u64, lut_len, plan.dispatches.len() as u64);
         let blit = self.blit.clone();
         let bg = self.groups(ctx, w, h);
         let Some(group) = self.develop_group(ctx) else { return };

@@ -483,6 +483,8 @@ pub struct Dispatch {
 pub struct Plan {
     pub dispatches: Vec<Dispatch>,
     pub pyr: u32,
+    pub planes: u32,
+    pub tmp: bool,
 }
 
 fn groups(w: u32, h: u32) -> (u32, u32) {
@@ -559,6 +561,8 @@ pub fn plan(style: &ImageStyle, effects: u32, w: u32, h: u32) -> Plan {
         cur = n - cur;
         pyr = pyr.max(used);
     }
+    let planes = if out.is_empty() { 1 } else { 2 };
+    let tmp = out.iter().any(|d| d.step.dst_buf == BUF_TMP && d.stage == Stage::BlurH);
     out.push(Dispatch { stage: Stage::Display, step: Step { src: cur, ..Step::default() }, groups: full });
-    Plan { dispatches: out, pyr: pyr.max(1) }
+    Plan { dispatches: out, pyr: pyr.max(1), planes, tmp }
 }

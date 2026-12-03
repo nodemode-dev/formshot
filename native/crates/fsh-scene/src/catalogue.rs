@@ -242,7 +242,7 @@ fn cutaway_schema() -> Value {
                     {"type": "object", "properties": {"kind": {"const": "box"}, "size": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["kind", "size"]},
                     {"type": "object", "properties": {"kind": {"const": "sphere"}, "radius": {"type": "number"}}, "required": ["kind", "radius"]},
                     {"type": "object", "properties": {"kind": {"const": "cylinder"}, "radius": {"type": "number"}, "height": {"type": "number"}}, "required": ["kind", "radius", "height"]}
-                ], "description": "Clipping volume in node space"}),
+                ], "description": "Clipping volume in node space: a plane removes local +Z, a box of size, a sphere or a cylinder along local Y removes its inside"}),
             ),
             (
                 "cap",
@@ -250,7 +250,7 @@ fn cutaway_schema() -> Value {
                     {"type": "object", "properties": {"mode": {"const": "none"}}, "required": ["mode"]},
                     {"type": "object", "properties": {"mode": {"const": "part_material"}}, "required": ["mode"]},
                     {"type": "object", "properties": {"mode": {"const": "colour"}, "colour": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["mode", "colour"]}
-                ], "description": "How the cut is closed"}),
+                ], "description": "How the cut face of a closed part is drawn: none shows the inside, part_material (default) uses the part's material, colour a matte flat colour; open and thin-walled parts get no cap"}),
             ),
             ("enabled", boolean("Cut is active")),
             ("targets", keys("Nodes it cuts (with descendants); empty cuts every part")),

@@ -66,7 +66,8 @@ pub fn refusals() -> Vec<&'static str> {
         "no ray queries in WebAssembly: WebGPU offers none, so the browser engine always uses the software traversal \
          (P4 Live viewport)",
         "the megakernel has not run in a browser here: software WebGPU runs out of memory compiling it (P4 Live viewport)",
-        "no GPU denoiser (P12 Denoise)",
+        "the GPU denoiser runs natively only; the browser engine and films split into several bands are denoised on \
+         the CPU (P12 Denoise)",
         "no GPU nested media, subsurface, volumes or spectral mode (P15 Advanced transport)",
     ]
 }

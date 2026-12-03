@@ -468,7 +468,7 @@ impl StudioApply {
         c.ortho_height *= s;
         if let Some(fill) = self.preset.framing.fill {
             match c.projection {
-                Projection::Perspective => {
+                Projection::Perspective | Projection::ShiftedPerspective => {
                     let half = 0.5 * c.horizontal_fov().min(c.vertical_fov(aspect));
                     let alpha = (fill * half.tan()).atan();
                     let d = plan.radius / alpha.sin().max(1.0e-6);
@@ -479,6 +479,7 @@ impl StudioApply {
                     let h = 2.0 * plan.radius / fill;
                     c.ortho_height = if aspect >= 1.0 { h } else { h / aspect };
                 }
+                Projection::Fisheye | Projection::Equirectangular | Projection::Cylindrical => {}
             }
         }
         c

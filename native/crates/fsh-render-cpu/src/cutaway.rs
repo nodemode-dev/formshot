@@ -33,6 +33,7 @@ struct Cut {
     invert: bool,
     colour: Option<InstanceData>,
     capped: Vec<u32>,
+    capped_bounds: Aabb,
 }
 
 struct Solo {
@@ -123,7 +124,7 @@ fn quadratic(a: f32, b: f32, c: f32) -> Option<Span> {
         return (c < 0.0).then_some((f32::NEG_INFINITY, f32::INFINITY));
     }
     let disc = b * b - a * c;
-    if !(disc > 0.0) {
+    if disc.is_nan() || disc <= 0.0 {
         return None;
     }
     let s = disc.sqrt();
@@ -187,7 +188,7 @@ fn weld(positions: &[Vec3], bounds: Aabb) -> Vec<u32> {
 fn is_closed(mesh: &Mesh) -> bool {
     let weld = weld(&mesh.positions, mesh.bounds());
     let mut edges: HashMap<(u32, u32), i32> = HashMap::with_capacity(mesh.indices.len());
-    for tri in mesh.indices.chunks_exact(3) {
+    for tri in mesh.indices.as_chunks::<3>().0 {
         let Some(v) = tri.iter().map(|&i| weld.get(i as usize).copied()).collect::<Option<Vec<u32>>>() else { return false };
         if v[0] == v[1] || v[1] == v[2] || v[2] == v[0] {
             continue;
@@ -318,7 +319,8 @@ impl CutScene {
                 }
                 capped.push(i);
             }
-            out.cuts.push(Cut { transform: c.transform, shape: c.shape, invert: c.invert, colour: cap_inputs(c.cap), capped });
+            let capped_bounds = capped.iter().filter_map(|&i| out.solo[i as usize].as_ref()).fold(Aabb::EMPTY, |b, s| b.union(&s.bounds));
+            out.cuts.push(Cut { transform: c.transform, shape: c.shape, invert: c.invert, colour: cap_inputs(c.cap), capped, capped_bounds });
         }
         out
     }
@@ -336,12 +338,14 @@ impl CutScene {
     /// The nearest cap in front of `end`, as a hit.
     fn cap(&self, ray: &Ray, mask: u32, end: f32) -> Option<Hit> {
         let mut best: Option<(f32, f32, u32, u32)> = None;
+        let mut segment = *ray;
+        segment.tmax = end;
         for (ci, c) in self.cuts.iter().enumerate() {
-            if c.capped.is_empty() {
+            if c.capped.is_empty() || c.capped_bounds.intersect_ray(&segment).is_none() {
                 continue;
             }
             for (_, b) in c.removed(ray).into_iter().flatten() {
-                if !(b > ray.tmin && b < end) || best.is_some_and(|x| b > x.0) {
+                if b <= ray.tmin || b >= end || best.is_some_and(|x| b > x.0) {
                     continue;
                 }
                 let p = ray.at(b);

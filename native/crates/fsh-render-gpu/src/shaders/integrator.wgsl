@@ -7,6 +7,7 @@
 #include "catcher.wgsl"
 #include "features.wgsl"
 #include "media.wgsl"
+#include "spectral.wgsl"
 
 const MAX_PASS_THROUGH: u32 = 64u;
 const ROULETTE_MAX_Q: f32 = 0.95;
@@ -147,9 +148,10 @@ fn lp_slot(slot: u32, c: vec3<f32>) {
         return;
     }
     let o = 3u * slot;
-    pass_add(o, c.x);
-    pass_add(o + 1u, c.y);
-    pass_add(o + 2u, c.z);
+    let v = spectral_film(c);
+    pass_add(o, v.x);
+    pass_add(o + 1u, v.y);
+    pass_add(o + 2u, v.z);
 }
 
 fn lp_put(pre: u32, extra: u32, c: vec3<f32>) {
@@ -420,6 +422,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         lens = sampler_2d(sp, DIM_LENS);
     }
     begin_path_time(sp, centre);
+    begin_wavelengths(sp);
     var ray = camera_ray(fx, fy, lens);
     let film_pos = vec2<f32>(fx / frame.film_w, fy / frame.film_h);
     let extras = env_extras_on();
@@ -570,7 +573,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     if !prev_delta {
                         w = power_heuristic(1.0, prev_pdf, 1.0, lights[i].prob * lh.pdf);
                     }
-                    let c = add_light(&l, tp * lh.radiance * w, arrive_direct, rr_scale);
+                    let c = add_light(&l, tp * spectral_lamp(i, lh.radiance) * w, arrive_direct, rr_scale);
                     lp_put(LP_EMISSION, 0u, c);
                 }
             }
@@ -583,7 +586,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 if bg.w > 0.0 && first {
                     out.alpha = 1.0;
                 }
-                let c = add_light(&l, tp * bg.xyz, true, rr_scale);
+                let c = add_light(&l, tp * spectral_emitted(bg.xyz), true, rr_scale);
                 lp_put(LP_ENVIRONMENT, 0u, c);
             } else if !env_is_black() || extras {
                 let d = normalize_or(ray.dir, vec3<f32>(0.0));
@@ -591,6 +594,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 if extras {
                     le = env_radiance(ray.origin, d);
                 }
+                le = spectral_emitted(le);
                 var w = 1.0;
                 if !prev_delta {
                     w = power_heuristic(1.0, prev_pdf, 1.0, frame.env_prob * env_pdf(d));
@@ -610,6 +614,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var ng = UP;
         var ns = UP;
         var m: BsdfInputs;
+        var m_rgb: BsdfInputs;
         var eta = 1.5;
         var b = vec3<f32>(0.0);
         var film = vec3<f32>(0.0);
@@ -619,7 +624,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
-            b = background(ray.origin, dir, vertex == 0u, primary, film_pos).xyz;
+            b = spectral_emitted(background(ray.origin, dir, vertex == 0u, primary, film_pos).xyz);
             m = bsdf_inputs(frame.ground_material);
             if first {
                 out.albedo = vec3<f32>(1.0);
@@ -680,10 +685,17 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 }
             }
             eta = m.eta;
+            m_rgb = m;
+            spectral_inputs(h.instance, &m);
             let optics = materials[instances[h.instance].material];
             if optics.dispersion > 0.0 && m.transmission_weight > 0.0 && m.thin_walled == 0u {
-                channel = dispersion_channel(sampler_1d(sp, DIM_WAVELENGTH));
-                m.specular_ior = clamp(dispersion_ior(m.specular_ior, optics.dispersion, channel), 1.0, 4.0);
+                if wl_on {
+                    channel = 0u;
+                    m.specular_ior = clamp(spectral_ior(m.specular_ior, optics.dispersion), 1.0, 4.0);
+                } else {
+                    channel = dispersion_channel(sampler_1d(sp, DIM_WAVELENGTH));
+                    m.specular_ior = clamp(dispersion_ior(m.specular_ior, optics.dispersion, channel), 1.0, 4.0);
+                }
                 eta = m.specular_ior;
             }
             if USE_MEDIA {
@@ -750,7 +762,16 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         }
         if !catcher && !med_vertex {
             if first {
-                out.albedo = bsdf_albedo_ctx(&ctx);
+                if USE_SPECTRAL && wl_on {
+                    var ri = m_rgb;
+                    ri.specular_ior = m.specular_ior;
+                    var rb = bsdf_new(ri, make_shading_frame(ns, ng), eta);
+                    bsdf_add_film(&rb, ri, eta, film.x, film.y, film.z);
+                    var rc = bsdf_prepare(rb, wo);
+                    out.albedo = bsdf_albedo_ctx(&rc);
+                } else {
+                    out.albedo = bsdf_albedo_ctx(&ctx);
+                }
                 if USE_MEDIA && closure == CL_SSS {
                     out.albedo += sss_entry;
                 }
@@ -856,6 +877,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         } else if choice.kind != CHOICE_NONE {
             let pdf_l = ls.pdf * choice.prob;
             if ls.valid && pdf_l > 0.0 && !is_black3(ls.radiance) {
+                ls.radiance = spectral_light(choice, ls.radiance);
                 let ev = bsdf_eval_ctx(bsdf, &ctx, ls.wi);
                 var ev_pdf = ev.pdf;
                 if USE_MEDIA && closure == CL_SSS {
@@ -1046,6 +1068,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         vertex += 1u;
     }
 
+    l = spectral_film(l);
     if finite_v3(l) {
         out.radiance = l;
     }

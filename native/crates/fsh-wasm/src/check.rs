@@ -53,7 +53,7 @@ pub fn scene_class(s: &RenderSnapshot) -> String {
     let mut bits: Vec<&str> = Vec::new();
     let any = |f: &dyn Fn(&fsh_scene::SurfaceParams) -> bool| s.materials.iter().any(|m| f(&m.params));
     let solid = |p: &fsh_scene::SurfaceParams| p.transmission_weight > 0.0 && !p.geometry_thin_walled;
-    let flags: [(&str, bool); 14] = [
+    let flags: [(&str, bool); 16] = [
         ("medium", any(&|p| solid(p) && p.transmission_depth > 0.0)),
         ("nested", any(&|p| solid(p) && p.medium_priority > 0)),
         ("metal", any(&|p| p.base_metalness > 0.0)),
@@ -68,6 +68,8 @@ pub fn scene_class(s: &RenderSnapshot) -> String {
         ("program", s.materials.iter().any(|m| !m.program.is_constant())),
         ("texture", !s.textures.is_empty()),
         ("catcher", s.ground.shadow_catcher),
+        ("motion", s.has_motion()),
+        ("spectral", s.render.transport.spectral.enabled),
     ];
     for (name, on) in flags {
         if on {

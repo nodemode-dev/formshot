@@ -127,7 +127,7 @@ export function parseStatus(raw: unknown): AnimStatus {
     fps: fps > 0 ? fps : 30,
     frames: num(o.frames, 1),
     moves: o.moves === true,
-    rigs: num(o.rigs, 0),
+    rigs: num(o.rig_count, Array.isArray(o.rigs) ? o.rigs.length : num(o.rigs, 0)),
     tracks,
   };
 }

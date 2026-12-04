@@ -49,7 +49,7 @@ class TimelineStore {
         start: num(s.start, 0),
         end: num(s.end, 0),
         moves: s.moves === true,
-        rigs: num(s.rigs, 0),
+        rigs: num(s.rig_count, Array.isArray(s.rigs) ? s.rigs.length : num(s.rigs, 0)),
         tracks: Array.isArray(s.tracks) ? s.tracks.length : 0,
       };
       this.error = '';

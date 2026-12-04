@@ -1,13 +1,10 @@
 import { api } from '../../shell/api';
 import type { Workspace } from '../context';
-import { CMD, EMPTY_STATUS, parseStatus, type AnimStatus, type RigInfo } from './model';
-import { readRigs } from './rigs-source';
+import { body, CMD, EMPTY_STATUS, parseRigs, parseStatus, type AnimStatus, type RigInfo } from './model';
 
 const STATUS_DELAY_MS = 40;
-const RIGS_DELAY_MS = 150;
 const CHANGE_EVENTS = ['scene.changed', 'document.changed', 'history.changed'];
 const QUIET = /^(selection\.|view\.|render\.|camera\.set$|camera\.pick_focus$)/;
-const RIG_WORDS =/rig|turntable|orbit|camera_path|anim\.clear|^history\.|^file\.|^document\.|^shot\.|^config\.|^template\./;
 
 export type StoreChange = 'status' | 'rigs';
 
@@ -16,12 +13,8 @@ export class TimelineStore {
   rigs: RigInfo[] = [];
   loaded = false;
   private statusTimer: number | undefined;
-  private rigsTimer: number | undefined;
   private statusBusy = false;
   private statusAgain = false;
-  private rigsBusy = false;
-  private rigsAgain = false;
-  private rigsWanted = true;
   private readonly fns = new Set<(what: StoreChange) => void>();
 
   constructor(private readonly ws: Workspace) {
@@ -42,8 +35,7 @@ export class TimelineStore {
 
   get available(): boolean { return this.ws.canRun(CMD.status); }
 
-  changed(command: string): void {
-    if (RIG_WORDS.test(command)) this.rigsWanted = true;
+  changed(_command: string): void {
     this.schedule(STATUS_DELAY_MS);
   }
 
@@ -67,43 +59,20 @@ export class TimelineStore {
     if (this.statusBusy) { this.statusAgain = true; return; }
     this.statusBusy = true;
     try {
-      const next = parseStatus(await api.dispatch(CMD.status, {}, { timeoutMs: 15000 }));
+      const raw = await api.dispatch(CMD.status, {}, { timeoutMs: 15000 });
+      const next = parseStatus(raw);
+      const rigs = parseRigs(body(raw));
       const before = this.status;
       const first = !this.loaded;
       this.status = next;
       this.loaded = true;
-      if (next.rigs !== this.rigs.length || next.rigs !== before.rigs) this.rigsWanted = true;
       if (first || JSON.stringify(before) !== JSON.stringify(next)) this.emit('status');
-      if (this.rigsWanted) this.scheduleRigs();
+      if (JSON.stringify(rigs) !== JSON.stringify(this.rigs)) { this.rigs = rigs; this.emit('rigs'); }
     } catch {
       return;
     } finally {
       this.statusBusy = false;
       if (this.statusAgain) { this.statusAgain = false; this.schedule(0); }
-    }
-  }
-
-  private scheduleRigs(): void {
-    window.clearTimeout(this.rigsTimer);
-    this.rigsTimer = window.setTimeout(() => { void this.loadRigs(); }, RIGS_DELAY_MS);
-  }
-
-  private async loadRigs(): Promise<void> {
-    if (this.rigsBusy) { this.rigsAgain = true; return; }
-    this.rigsWanted = false;
-    if (this.status.rigs === 0) {
-      if (this.rigs.length) { this.rigs = []; this.emit('rigs'); }
-      return;
-    }
-    this.rigsBusy = true;
-    try {
-      const next = await readRigs();
-      if (JSON.stringify(next) !== JSON.stringify(this.rigs)) { this.rigs = next; this.emit('rigs'); }
-    } catch {
-      this.rigsWanted = true;
-    } finally {
-      this.rigsBusy = false;
-      if (this.rigsAgain) { this.rigsAgain = false; this.scheduleRigs(); }
     }
   }
 }

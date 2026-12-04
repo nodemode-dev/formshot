@@ -38,13 +38,13 @@ Twelve bindings in at most three groups. The scene and film groups use exactly 8
 
 | Group | Binding | WGSL | Element | Holds |
 | --- | --- | --- | --- | --- |
-| 0 | 0 | `var<uniform> frame: Frame` | 336 B | camera, film, settings, counts, offsets, the render region, the texture directory and lighting block offsets |
+| 0 | 0 | `var<uniform> frame: Frame` | 352 B | camera, film, settings, counts, offsets, the render region, the texture directory, the lighting, transport and geometry block offsets and the subsurface walk cap |
 | 0 | 1 | `var<uniform> sobol: Sobol` | 8192 B | Sobol direction numbers, 64 dimensions by 32 bits |
 | 0 | 2 | `var<storage, read> nodes: array<BvhNode>` | 32 B | top level, then every mesh's nodes |
 | 0 | 3 | `var<storage, read> tris: array<Triangle>` | 48 B | object-space corners in leaf order |
 | 0 | 4 | `var<storage, read> verts: array<Vertex>` | 16 B | per-vertex attribute slots: authored normals, and uv sets and tangents of meshes that run a material program |
 | 0 | 5 | `var<storage, read> instances: array<Instance>` | 128 B | placed instances |
-| 0 | 6 | `var<storage, read> materials: array<Material>` | 160 B | surface parameter records with program offsets, thin film and dispersion |
+| 0 | 6 | `var<storage, read> materials: array<Material>` | 240 B | surface parameter records with program offsets, thin film, dispersion and the medium block |
 | 0 | 7 | `var<storage, read> lights: array<Light>` | 96 B | lamps, sun and the emissive group |
 | 0 | 8 | `var<storage, read> tables: array<f32>` | 4 B | environment, BSDF energy, textures, material programs, emissive and lighting tables |
 | 1 | 0 | `var<uniform> band: Band` | 64 B in a 256 B slot | the band, the adaptive settings and the pass settings |
@@ -57,7 +57,7 @@ Every buffer holds at least one zeroed element. Counts come from the Frame, neve
 
 Offsets are in bytes; `vec3` fields take 12 bytes and share their 16-byte row with the scalar after them.
 
-**Frame (336).**
+**Frame (352).**
 
 | Offset | Fields |
 | --- | --- |
@@ -81,7 +81,8 @@ Offsets are in bytes; `vec3` fields take 12 bytes and share their 16-byte row wi
 | 272 | bsdf_cond, bsdf_cond_avg, bsdf_diel, bsdf_sheen (float offsets into `tables`) |
 | 288 | flags (bit 0 BSDF tables present, bit 1 acceleration structure bound, bit 2 adaptive sampling on, bit 3 render region on), revision, samples (`FRAME_SAMPLES_OFFSET` 296), pass_index |
 | 304 | region_x0, region_y0, region_x1, region_y1 (film pixels; with flag bit 3, pixels outside return at once) |
-| 320 | textures (float offset of the texture directory in `tables`, NONE when the scene samples no texture), lighting (float offset of the lighting block, NONE when the scene's lighting is neutral; this was pad0), pad1, pad2 |
+| 320 | textures (float offset of the texture directory in `tables`, NONE when the scene samples no texture), lighting (float offset of the lighting block, NONE when the scene's lighting is neutral), walk_steps (the most scattering events of one subsurface walk, from the integrator settings' `max_subsurface_steps`), transport (float offset of the transport block, NONE when nothing moves and spectral mode is off) |
+| 336 | geometry (float offset of the geometry block, NONE when the scene has no usable cutaway and no part wearing a rounded material), pad3, pad4, pad5 |
 
 The first 108 bytes (`FRAME_CAMERA_BYTES`, position through cam_squeeze) are the camera block: a camera move writes only those. Camera values are derived exactly as the CPU's `CameraModel` derives them, for every projection; the fisheye mapping travels in the projection code and the crop in cam_fish_edge. A camera ray with tmax -1 marks a pixel outside a circular fisheye, and `path_sample` returns the empty sample before tracing, as the CPU does.
 
@@ -109,7 +110,7 @@ Uvs are packed as the mesh stores them (v up). Uv sets and tangents are packed o
 | 96 | tint (vec3, valid with flag bit 2), material |
 | 112 | root (absolute mesh root node, NONE for an empty mesh), vertex_base, mask (camera 1, shadow 2, diffuse 4, glossy 8, transmission 16), flags (bit 0 flips handedness, bit 1 in the top tree, bit 2 has tint, bit 3 authored normals, bits 4 to 6 uv set count 0 to 4, bit 7 tangents) |
 
-**Material (160).** The constant block of the material's compiled program (`program.base`, which for a material without slots, graph or labels equals the sanitized parameters), as the sanitized surface inputs of `fsh-materials`: base colour and weight, specular colour, metalness, transmission colour, diffuse roughness, coat colour, specular weight, fuzz colour, specular roughness, emission (already in scene units), specular ior, anisotropy, transmission weight, coat weight and roughness, coat ior, fuzz weight and roughness, opacity, then thin_walled, eta, program (the float offset in `tables` of the material's encoded program, NONE for a constant or refused program) and flags (bit 0 `MAT_PROGRAM`: run the program), then at 144 to 160 film_weight, film_thickness (micrometres), film_ior and dispersion (the Cauchy slope; 0 for none), written from the material's parameters, never by a program. Materials that share one program share one blob. The records are the snapshot's materials, then the default material, then the ground.
+**Material (240).** The constant block of the material's compiled program (`program.base`, which for a material without slots, graph or labels equals the sanitized parameters), as the sanitized surface inputs of `fsh-materials`: base colour and weight, specular colour, metalness, transmission colour, diffuse roughness, coat colour, specular weight, fuzz colour, specular roughness, emission (already in scene units), specular ior, anisotropy, transmission weight, coat weight and roughness, coat ior, fuzz weight and roughness, opacity, then thin_walled, eta, program (the float offset in `tables` of the material's encoded program, NONE for a constant or refused program) and flags (bit 0 `MAT_PROGRAM`: run the program), then at 144 to 160 film_weight, film_thickness (micrometres), film_ior and dispersion (the Cauchy slope; 0 for none), written from the material's parameters, never by a program. At 160 to 240 sits the medium block, written from the same parameters as the CPU's `Medium::of` reads them: interior absorption (vec3) and anisotropy, interior scattering (vec3) and the medium's index of refraction, subsurface absorption (vec3) and anisotropy, subsurface scattering (vec3) and mix weight, `medium_flags` (bit 0 closed solid, 1 nests by priority, 2 has an interior medium, 3 the interior scatters, 4 index-matched boundary that shadow rays from inside a medium pass, 5 subsurface walk), `medium_priority` and two pad words. Materials that share one program share one blob. The records are the snapshot's materials, then the default material, then the ground.
 
 **Light (96).** kind (0 rectangle, 1 disc, 2 point, 3 sphere, 4 spot, 5 directional, 6 sun, 7 the emissive group), flags (camera, specular, lights surfaces, shadows, two-sided), prob and cdf (the CPU's selection table), then emission and area, position and radius, u and cos_inner, v and cos_outer, normal and importance. For the sky's sun (kind 6 from the sky environment), `cos_inner` holds the limb-darkening term, the squared sine of the disc's half angle: `lamp_sample` and `lamp_intersect` multiply the sun's radiance by `sun_limb(wi, centre, sin2_half)` (env.wgsl, constants `SUN_LIMB_R/G/B` equal to the CPU's `SUN_LIMB`) when it is above 0. Suns were not using `cos_inner` before, and scene sun lights keep it 0, so their records are unchanged.
 
@@ -119,7 +120,7 @@ Uvs are packed as the mesh stores them (v up). Uv sets and tangents are packed o
 
 ## The tables buffer
 
-One `array<f32>` holds six blocks in this order, each found through Frame or material offsets. All integers stored in it are exact floats below 2^24.
+One `array<f32>` holds eight blocks in this order, each found through Frame or material offsets. The media records are not a block of their own: they are the last 80 bytes of each material record. All integers stored in it are exact floats below 2^24.
 
 | Block | Contents |
 | --- | --- |
@@ -129,6 +130,8 @@ One `array<f32>` holds six blocks in this order, each found through Frame or mat
 | Programs | each non-constant material's `Program::encode_f32()` blob (see [`MATERIALS.md`](MATERIALS.md)), pointed at by its record's `program` |
 | Emissive | a header (count and offsets), the triangle CDF, 20-float records (three corners, normal, area, emission, probability, instance, slot, two-sided) and per-instance slot maps |
 | Lighting | at `Frame.lighting`, only when the scene's lighting is not neutral; see [The lighting block](#the-lighting-block) |
+| Transport | at `Frame.transport`, only when a part or the camera moves within the shutter or spectral mode is on; see [The transport block](#the-transport-block) |
+| Geometry | at `Frame.geometry`, only when the scene has a usable cutaway or a part wearing a rounded-edge material; see [The geometry block](#the-geometry-block) |
 
 `GpuRenderer::set_textures(Option<TextureSet>)` repacks the texture block and resets the film; a material edit rewrites the program blobs; an environment change moves every later offset and so rewrites the material records; a change in which meshes need uv sets rebuilds geometry. The lighting block is rebuilt on every relight (lights, instances, materials, the snapshot's lighting, `set_ies`, textures).
 
@@ -153,6 +156,40 @@ instance masks at lit_offset and cast_offset: mask_words floats, float k holding
 ```
 
 `shaders/lighting.wgsl` holds the accessors (`lt_present`, `lt_lamp`, `lt_lights`, `lt_casts`, `lt_mask_contains`, `lt_ies_rows`, `lt_ies_value`, `lt_pin`, `lt_dome`, `lt_back`; the cast mask field is named `shadow` because `cast` is a WGSL keyword). `lt_present()` is `USE_LIGHTING && frame.lighting != NONE`. lights.wgsl shapes rect and disc lamps (`lt_rect_profile`, `lt_disc_profile`) and evaluates IES profiles with the polynomial `acos_p` and `atan2_p`; integrator.wgsl tests the lit mask on lamp hits and light picks and walks shadow rays of lamps with a cast mask through closest hits in `trace_occluded_linked` (64 layers at most). A block that does not fit the largest storage binding joins the `texture_memory` refusal. Pins, the dome and the pictures are evaluated by `env_extras.wgsl` (`pin_weight`, `pins_radiance`, `dome_lookup`, `env_extras_on`, `env_through_dome`, `env_radiance`, `env_sample_from`, `backplate_position`, `backplate_at`, `equirect_picture`, `seen_environment`); env.wgsl's `env_sample_direction` is split out of `env_sample`, and the host paints pins into the environment table with the CPU's own `paint_pins` (`EnvTables::paint`), so both tracers sample the same table (see LIGHTING.md).
+
+## The transport block
+
+`src/transport.rs` packs what moves and, in spectral mode, the spectral tables, after the lighting block. `Frame.transport` is its float offset T, NONE when no part and no camera moves within the shutter and spectral mode is off. Offsets inside are relative to T.
+
+```
+T + 0   header, 4 floats: [version 1, instance map offset, camera keys offset, spectral offset] (0 when absent)
+instance map: one float per GPU instance, the offset of its keys (0 for a still instance)
+instance keys: [count, then count poses of 16 floats: translation (3), rotation quaternion (4), stretch (9, rows)]
+camera keys: [count, then count keys of 8 floats: eye (3), 0, rotation quaternion (4)]
+spectral tables (about 1.2 MB, mostly the uplift table), only while spectral mode is on
+```
+
+Keys are evenly spaced over the open shutter as the snapshot carries them, and a pose is the CPU's own `fsh_core::Pose`, so the kernel interpolates what the CPU's `MotionPath` interpolates: the segment from the clamped time, translation and stretch linearly, rotation by slerp along the shorter arc. The spectral tables come from the CPU crate's public spectral API (per nanometre from 360 to 830 the matching-function row and the illuminant, and the CPU's own `uplift_table.bin`), so the GPU never re-derives the specification. Constant colours get solved sigmoids on the host per material, shared by equal colours; materials that run a program look each colour up in the uplift table per hit. The block is rebuilt on every relight (lights, materials, instances, environment, the spectral switch or the camera's motion), so in spectral mode an edit uploads about 1.2 MB again.
+
+`Instance` flag bit 8 (`INST_MOVING`) marks a part with motion keys. A path takes its shutter time from sampler dimension 4 (`DIM_TIME`, 0.5 for the picking sample) and every ray of the path, shadow and probe rays included, traces at it; a spectral path takes a hero wavelength from dimension 5. Light that a moving emissive part casts comes from its place at the middle of the shutter, as on the CPU.
+
+**Moving parts and the traversal.** The top level of the BVH is built with boxes that cover each part's whole motion, and the software traversal places each moving instance at the ray's time at its leaf. A ray-query acceleration structure holds one transform per part, so a scene with a moving part always runs the software traversal, also on a device with ray queries (the traversal report gives the reason); a scene where only the camera moves keeps ray queries. A material edit in a moving scene resets the whole film, not a region, because the CPU's `same_layout` rule says the layout changed.
+
+## The geometry block
+
+`src/geo.rs` packs cutaways and rounded edges after the transport block. `Frame.geometry` is its float offset G, NONE when the scene has no usable cutaway (cutaways with a non-finite placement are skipped, as on the CPU) and no part wearing a rounded material. Offsets inside are relative to G.
+
+```
+G + 0   header: [version 1, cut_count, cut_offset, instance_offset, edge_offset (0 = none), instance_count, 0, 0]
+cut records, 32 floats: [inv rows 0..2 (12), shape (0 plane, 1 box, 2 sphere, 3 cylinder), invert, cap (0 none,
+        1 part material, 2 colour), capped_count, size.x|radius, size.y|height, size.z, capped_offset,
+        colour rgb, specular_weight, capped bounds min (3), eta, capped bounds max (3), 0]
+capped lists: GPU instance indices in snapshot order
+instance records, 8 floats per GPU instance: [cut bits 0..15, cut bits 16..31, padded world bounds min (3), max (3)]
+edge records, 2 floats per material record (snapshot materials, default, ground): [radius, round into other parts]
+```
+
+Which instances are capped follows the CPU's `CutScene::new` exactly: cut by a cutaway whose cap is not none, placed in the accel scene, closed (the CPU's own `is_closed` rule, answers cached per mesh across rebuilds) and not thin-walled. A colour cap shades with the built-in default material record with base colour, specular weight and eta taken from the cutaway's record. Every counted trace in `surface.wgsl` goes through `cut_closest` and `cut_occluded` when the scene has cutaways, so camera, bounce, shadow, catcher, ambient occlusion, centre-pixel and edge-probe rays all see the cut: a removed hit is traced past from its own distance (at most 64 removed surfaces) and the nearest cap in front of the kept hit wins. A cap hit is a hit of the cut part whose slot is `0x40000000 | cut << 1 | flip` (slots from 2^30 are never triangles). The cap search walks the capped instance's own mesh tree in software, so caps work with ray queries too. `edges.wgsl` is a line-by-line port of the CPU's `round_edges`, with the same sampler dimensions and draws.
 
 ## Render passes
 

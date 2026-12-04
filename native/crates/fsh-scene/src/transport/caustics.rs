@@ -6,7 +6,7 @@ use crate::error::{range, Result, SceneError};
 pub const DEFAULT_PHOTONS: u32 = 200_000;
 /// Fewest photons per pass accepted.
 pub const MIN_PHOTONS: u32 = 1_000;
-/// Most photons per pass accepted: with every photon stored, one pass's map stays under about 100 MB.
+/// Most photons per pass accepted: with every photon stored (32 bytes each), one pass's map stays near 64 MB.
 pub const MAX_PHOTONS: u32 = 2_000_000;
 /// Default share each pass keeps of the new photons' weight (the alpha of progressive photon mapping).
 pub const DEFAULT_SHRINK: f32 = 0.7;

@@ -77,28 +77,23 @@ fn bucket(c: [i32; 3], mask: usize) -> usize {
 }
 
 impl PhotonMap {
-    /// Sorts `photons` into the grid for gathers of `radius`; the order within a bucket is the order given.
-    pub(crate) fn build(photons: Vec<Photon>, radius: f32) -> Self {
+    /// Sorts `photons` in place into the grid for gathers of `radius` (no second copy of the photons); the order
+    /// within a bucket depends only on the order given.
+    pub(crate) fn build(mut photons: Vec<Photon>, radius: f32) -> Self {
         let n = photons.len();
         let size = (n.max(1) * 2).next_power_of_two().min(MAX_BUCKETS);
         let mask = size - 1;
         let radius = if radius.is_finite() && radius > 0.0 { radius } else { 1.0e-3 };
         let inv_cell = 0.5 / radius;
-        let keys: Vec<usize> = photons.iter().map(|p| bucket(cell(p.p, inv_cell), mask)).collect();
+        photons.sort_unstable_by_key(|p| bucket(cell(p.p, inv_cell), mask));
         let mut start = vec![0u32; size + 1];
-        for &k in &keys {
-            start[k + 1] += 1;
+        for p in &photons {
+            start[bucket(cell(p.p, inv_cell), mask) + 1] += 1;
         }
         for i in 0..size {
             start[i + 1] += start[i];
         }
-        let mut fill: Vec<u32> = start[..size].to_vec();
-        let mut sorted = vec![Photon::default(); n];
-        for (ph, &k) in photons.into_iter().zip(&keys) {
-            sorted[fill[k] as usize] = ph;
-            fill[k] += 1;
-        }
-        Self { photons: sorted, start, mask, inv_cell, radius, r2: radius * radius, inv_area: 1.0 / (PI * radius * radius) }
+        Self { photons, start, mask, inv_cell, radius, r2: radius * radius, inv_area: 1.0 / (PI * radius * radius) }
     }
 
     /// Photons stored.

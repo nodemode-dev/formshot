@@ -1,10 +1,11 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.9.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.10.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
 - Scene: `scene.add_group`, `scene.add_part`, `scene.add_primitive`, `scene.add_light`, `scene.add_cutaway`, `scene.remove`, `scene.rename`, `scene.set_transform`, `scene.set_visible`, `scene.set_locked`, `scene.set_ray_visibility`, `scene.set_part_colour`, `scene.set_metadata`, `scene.set_pivot`, `scene.set_part_mesh`, `scene.set_light`, `scene.set_cutaway`, `scene.reparent`, `scene.duplicate`, `scene.import`, `scene.summary`, `scene.meshes`, `scene.mesh_data`, `scene.retessellate`
+- Cutaway: `cutaway.set_enabled`, `cutaway.set_targets`
 - Mesh: `mesh.add`, `mesh.remove`
 - Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`
 - Texture: `texture.add`, `texture.remove`
@@ -35,6 +36,7 @@ Generated from the engine's command catalogue (formshot 0.9.0) by `./formshot ag
 - Denoise: `denoise.status`, `denoise.oidn_status`, `denoise.oidn_device`, `denoise.oidn_release`
 - Template: `template.list`, `template.get`, `template.save`, `template.remove`, `template.preview`, `template.apply`, `template.capture`
 - Video: `video.ffmpeg`, `video.encode`
+- Transport: `transport.features`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
 - Redo: `redo`
@@ -89,7 +91,7 @@ Add a light node (area rectangle, area disc, point, spot or sun).
 
 Add a cutaway volume (plane, box, sphere or cylinder) that clips parts.
 
-- `cutaway`: object; fields cap, enabled, shape, targets
+- `cutaway`: object; fields cap, enabled, invert, shape, targets
 - `id`: integer; range 1 to inf; Id for the new node; allocated when absent
 - `index`: integer; range 0 to inf; Position among the siblings; last when absent
 - `name`: string; Name
@@ -98,7 +100,7 @@ Add a cutaway volume (plane, box, sphere or cylinder) that clips parts.
 
 ## scene.remove
 
-Remove nodes with everything under them.
+Remove nodes with everything under them; cutaways, variants, model sets, shots, rigs, tracks, measurements and configurator actions stop naming them in the same undo step.
 
 - `ids`: array of integer; required; Nodes to remove with their descendants
 
@@ -179,7 +181,22 @@ Change a light node's settings; give only the fields to change.
 Change a cutaway node's settings; give only the fields to change.
 
 - `id`: integer; required; range 1 to inf; Node
-- `values`: object; required; Only the fields to change; fields cap, enabled, shape, targets
+- `values`: object; required; Only the fields to change; fields cap, enabled, invert, shape, targets
+
+## cutaway.set_enabled
+
+Turn cutaways on or off.
+
+- `enabled`: boolean; required; Whether they cut
+- `ids`: array of integer; required; Cutaway nodes
+
+## cutaway.set_targets
+
+Set, add to, remove from or clear the nodes cutaways cut (an empty list cuts every part); a group stands for its descendants.
+
+- `ids`: array of integer; required; Cutaway nodes
+- `nodes`: array of integer; Nodes; a group stands for its descendants
+- `op`: string (set | add | remove | clear); set replaces the list (default)
 
 ## scene.reparent
 
@@ -192,7 +209,7 @@ Move nodes under another parent (or to the root), keeping their world placement 
 
 ## scene.duplicate
 
-Copy nodes with their children; copies share meshes and materials.
+Copy nodes with their children; copies share meshes and materials, and cutaways, variants, model sets, shots and configurator actions treat each copy as its original.
 
 - `ids`: array of integer; required; Nodes to copy
 - `new_ids`: array of integer; Ids for the copies in pre-order; allocated when empty
@@ -224,14 +241,14 @@ Create a material, from a material type's preset when type is given.
 - `key`: integer; range 1 to inf; Key; allocated when absent
 - `material`: object; fields graph, labels, name, params, slots, textures, type_id
 - `name`: string; Name; the type's name when absent
-- `type`: string (generic | plastic | plastic_clear | metal | metal_brushed | paint | paint_metallic | glass | glass_thin | liquid | gem | rubber | fabric | ceramic | diffuse | emissive | wood | stone); Start from this material type's preset (ignores material)
+- `type`: string (generic | plastic | plastic_clear | metal | metal_brushed | paint | paint_metallic | glass | glass_thin | liquid | gem | rubber | fabric | ceramic | diffuse | emissive | wood | stone | translucent | volume); Start from this material type's preset (ignores material)
 
 ## material.set_params
 
 Change a material's surface parameters; give only the fields to change.
 
 - `key`: integer; required; range 1 to inf; Material
-- `values`: object; required; Only the parameters to change; fields base_color, base_diffuse_roughness, base_metalness, base_weight, coat_color, coat_darkening, coat_ior, coat_roughness, coat_weight, emission_color, emission_luminance, fuzz_color, fuzz_roughness, fuzz_weight, geometry_opacity, geometry_thin_walled, specular_color, specular_ior, specular_roughness, specular_roughness_anisotropy, specular_weight, subsurface_color, subsurface_radius, subsurface_radius_scale, subsurface_weight, thin_film_ior, thin_film_thickness, thin_film_weight, transmission_color, transmission_depth, transmission_dispersion_abbe_number, transmission_dispersion_scale, transmission_weight
+- `values`: object; required; Only the parameters to change; fields base_color, base_diffuse_roughness, base_metalness, base_weight, coat_color, coat_darkening, coat_ior, coat_roughness, coat_weight, edge_other_parts, edge_radius, emission_color, emission_luminance, fibre_clumping, fibre_color, fibre_comb, fibre_comb_direction, fibre_curl, fibre_density, fibre_length, fibre_own_color, fibre_radial_roughness, fibre_randomness, fibre_root_width, fibre_roughness, fibre_seed, fibre_tip_width, fuzz_color, fuzz_roughness, fuzz_weight, geometry_opacity, geometry_thin_walled, medium_priority, specular_color, specular_ior, specular_roughness, specular_roughness_anisotropy, specular_weight, subsurface_color, subsurface_radius, subsurface_radius_scale, subsurface_scatter_anisotropy, subsurface_weight, thin_film_ior, thin_film_thickness, thin_film_weight, transmission_color, transmission_depth, transmission_dispersion_abbe_number, transmission_dispersion_scale, transmission_scatter, transmission_scatter_anisotropy, transmission_weight
 
 ## material.set_type
 
@@ -317,7 +334,7 @@ Rename a material.
 
 ## material.remove
 
-Remove a material; parts wearing it fall back to the default material.
+Remove a material; parts wearing it fall back to the default material. Refused while a variant or a configurator choice puts it on parts.
 
 - `key`: integer; required; range 1 to inf; Material
 
@@ -487,7 +504,7 @@ Change the image style (exposure, white balance, tones, saturation, contrast, bl
 
 Change resolution, samples, bounces, seed and denoising.
 
-- `values`: object; required; Only the fields to change; fields ao_distance, denoise, denoising, height, max_bounces, passes, samples, seed, width
+- `values`: object; required; Only the fields to change; fields ao_distance, denoise, denoising, height, max_bounces, motion_blur, passes, samples, seed, transport, width
 
 ## units.set_display
 
@@ -1579,7 +1596,7 @@ Note: read-only.
 
 ## render.queue_add
 
-Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass). Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.
+Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass); measurements true draws the visible measurements into the beauty. Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.
 
 - `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
 - `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
@@ -1594,6 +1611,7 @@ Queue a final render of the current document (as it is now) or of a saved projec
 - `frame`: integer; default 1; range 0 to inf; Value of the {frame} token (4 digits)
 - `height`: integer; range 1 to 16384; Output height; the document's when absent
 - `label`: string; Free text shown in the list
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
 - `name`: string; File name template without extension; tokens {project} {camera} {pass} {date} {time} {frame} {job} {width} {height} {samples}; default {project}_{camera}_{pass}
 - `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
 - `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
@@ -1716,6 +1734,7 @@ Queue one final render per shot (the given ids, or every shot), each of a copy o
 - `height`: integer; range 1 to 16384; Output height; the document's when absent
 - `ids`: array of string; Shots to render, in this order; every shot in list order when absent
 - `label`: string; Free text shown in the list; "Shot: <name>" when absent
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
 - `name`: string; File name template without extension; tokens {project} {shot} {camera} {pass} {date} {time} {frame} {job} {width} {height} {samples} {config} {variant}; default {project}_{shot}_{pass}
 - `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
 - `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
@@ -1793,6 +1812,7 @@ Queue one final render per valid configuration (up to limit): each renders a cop
 - `height`: integer; range 1 to 16384; Output height; the document's when absent
 - `label`: string; Free text shown in the list
 - `limit`: integer; default 100; range 1 to 10000; Most configurations queued, in list order
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
 - `name`: string; default "{project}_{config}_{pass}"; File name template without extension; render.queue_add's tokens plus {config} (the configuration's name) and {variant} (the active variants)
 - `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
 - `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
@@ -1882,7 +1902,7 @@ Note: read-only.
 
 ## measure.render
 
-Queue final renders of the document with its visible measurements drawn into the beauty (lines, end ticks and labels in a plain built-in style); render.queue_add never draws them. Takes render.queue_add's output, size, samples, passes, camera and device arguments.
+Queue final renders of the document with its visible measurements drawn into the beauty (lines, end ticks and labels in a plain built-in style); render.queue_add (and shot, configurator and frame renders) draw them with measurements true. Takes render.queue_add's output, size, samples, passes, camera and device arguments.
 
 - `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
 - `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
@@ -1897,6 +1917,7 @@ Queue final renders of the document with its visible measurements drawn into the
 - `frame`: integer; default 1; range 0 to inf; Value of the {frame} token (4 digits)
 - `height`: integer; range 1 to 16384; Output height; the document's when absent
 - `label`: string; Free text shown in the list; "Measured" when absent
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
 - `name`: string; File name template without extension; tokens {project} {camera} {pass} {date} {time} {frame} {job} {width} {height} {samples}; default {project}_{camera}_{pass}
 - `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
 - `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
@@ -1916,7 +1937,7 @@ Show the animation at a time (seconds) or a frame number: the viewport restarts 
 
 ## anim.status
 
-The animation's timeline and the time shown: time and frame, start, end, fps, frame count, each track with its target, key times, values and interpolations and the key sitting at the time shown (key_at_time), and the number of rigs.
+The animation's timeline and the time shown: time and frame, start, end, fps, frame count, each track with its target, key times, values and interpolations and the key sitting at the time shown (key_at_time), and the rigs (each with id, kind, name, start, end, node or camera and its other fields; rig_count counts them).
 
 - no parameters
 
@@ -1948,6 +1969,7 @@ Render frames of the animation through the render queue, one job per frame (each
 - `frames`: array of integer; [first, last] frame numbers to render, 1 being the animation's start; the whole range when absent
 - `height`: integer; range 1 to 16384; Output height; the document's when absent
 - `label`: string; Free text shown in the list
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
 - `name`: string; File name template of each frame (tokens as render.queue_add; {frame} is the frame number, 4 digits); default {project}_{camera}_{frame}
 - `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
 - `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
@@ -1980,6 +2002,14 @@ Queue a movie (mp4, webm, mov or gif) encoded by ffmpeg from frames already on d
 - `out`: string; required; Absolute path of the movie; its extension picks the format when format is absent
 - `overwrite`: boolean; Replace an existing movie; otherwise _2, _3, ... is added
 - `quality`: integer; default 80; range 1 to 100; 1 (smallest file) to 100 (best picture); maps to each encoder's own scale
+
+## transport.features
+
+Per light transport feature (spectral, nested_media, volume, subsurface, caustics, cutaways, rounded_edges, fibres, motion_blur): whether the CPU engine renders it, whether the GPU path renders or refuses it (with the refusal code), and whether the open document uses it. A refused scene renders on the CPU. Turn spectral rendering on with render.set_settings values {transport: {spectral: {enabled: true}}}.
+
+- no parameters
+
+Note: read-only.
 
 ## node.set_visible
 

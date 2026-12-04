@@ -1,6 +1,6 @@
 ---
 name: formshot-rendering
-description: Set up, dress, light and render 3D product scenes in formshot, the 3D product renderer, by asking in plain language through its MCP server. Use whenever the person wants a product shot, a model placed on a studio floor, a material put on a part, a studio preset applied, a light, IES profile, sky or camera changed, exposure, colour grade or display transform (including OpenColorIO) adjusted, render size, samples, passes or denoising set, a step undone, a picture rendered or queued to files, shots, material variants, product configurations, measurements, a turntable, keyed animation or a movie, and the formshot tools are available or the person mentions formshot. Covers reading the scene, the command names, partial updates, units and checking work. Also use when a formshot tool fails and the next step is unclear. Not for editing formshot's own source code (use formshot-harness for that).
+description: Set up, dress, light and render 3D product scenes in formshot, the 3D product renderer, by asking in plain language through its MCP server. Use whenever the person wants a product shot, a model placed on a studio floor, a material put on a part, a studio preset applied, a light, IES profile, sky or camera changed, exposure, colour grade or display transform (including OpenColorIO) adjusted, render size, samples, passes or denoising set, a step undone, a picture rendered or queued to files, shots, material variants, product configurations, measurements, a turntable, keyed animation or a movie, liquids and wax, spectral rendering, caustics or cutaways, and the formshot tools are available or the person mentions formshot. Covers reading the scene, the command names, partial updates, units and checking work. Also use when a formshot tool fails and the next step is unclear. Not for editing formshot's own source code (use formshot-harness for that).
 ---
 
 # Rendering in formshot
@@ -68,9 +68,16 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 
 1. `anim.set {fps, start, end}` sets the timeline; `anim.key {target, time, value}` keys a part's `translation`, `rotation` or `scale`, a camera field, a material parameter or a light field (the schema lists the targets); `anim.status` lists tracks, keys and rigs; `anim.seek {time}` shows the document at a time and `{time: null}` the stored values again.
 2. Rigs: `anim.turntable {frames}` turns the product once over the animation; `anim.orbit` and `anim.camera_path` move the camera.
-3. Motion blur: `render.set_settings {values: {motion_blur: {enabled: true, shutter: 0.5}}}`. The CPU renders it; the GPU hands moving scenes to the CPU and `render.status` says so.
+3. Motion blur: `render.set_settings {values: {motion_blur: {enabled: true, shutter: 0.5}}}`. Both the CPU and the GPU render it.
 4. `anim.render {folder, video: {format: "mp4"}}` queues one job per frame and then a movie job (mp4, webm, mov or gif); poll `render.queue_list`. `video.ffmpeg` says whether ffmpeg is there. When it is not, the person downloads it in Render Animation; never download it yourself.
 5. From a shell: `./formshot cli render model.glb out.mp4 --turntable 36`.
+
+## Workflow 8: light transport
+
+1. Materials: `material.set_params` with `transmission_depth` (metres light travels before it takes the colour) and `medium_priority` (where parts overlap the higher one wins, a drink inside its glass); `subsurface_weight`, `subsurface_color` and `subsurface_radius` for wax, marble or milk; `edge_radius` (metres) rounds sharp edges; `fibre_density`, `fibre_length` and the other `fibre_*` fields grow fibres.
+2. `render.set_settings {values: {transport: {spectral: {enabled: true}}}}` renders spectrally (dispersion in prisms and gems); `{transport: {caustics: {mode: "photons"}}}` adds photon caustics, which only the CPU renders.
+3. `scene.add_cutaway {cutaway: {shape, cap, targets}}` opens parts; `scene.set_cutaway`, `cutaway.set_enabled` and `cutaway.set_targets` change it.
+4. `transport.features` lists each feature with whether the document uses it and whether the GPU renders it; when the GPU refuses, the CPU renders and `render.status` says why.
 
 ## When something fails
 

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-eef0f4?style=flat-square">
+  <img alt="version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -65,7 +65,7 @@
 
 ## Features
 
-FormShot is at 0.9.0 and has not been released. This is what exists in the repository today:
+FormShot is at 0.10.0 and has not been released. This is what exists in the repository today:
 
 - **The window.** Home with recent projects, four starting templates and a Trash you can restore from; the workspace with the live viewport, a material library panel, an inspector (Scene, Camera, Environment, Image and more) and a status bar; menus, a command palette, Preferences with a shortcut editor, 29 themes and the interface in English and 23 more languages.
 - **The live viewport.** Rendered, Material preview, Solid and Wireframe modes (the last three drawn in the window with WebGL2); click and box selection with a selection outline; a move, rotate and scale gizmo in world or local space with snapping; navigation presets for mouse, trackpad and touch; Frame Selection, Frame All, the six views and composition guides; light and camera outlines. While you move the camera the path tracer drops to fast low-resolution passes and climbs back to full resolution when you stop. A chip says what is drawing, on which device, and why the window is not drawing itself when it is not; the island menu picks the device, the viewport quality and adaptive sampling.
@@ -91,7 +91,8 @@ FormShot is at 0.9.0 and has not been released. This is what exists in the repos
 - **Material templates.** Saved rules that dress imported parts by material name, part name or file path, applied after an import or during it, previewed before they change anything, and captured from a dressed document; two of FormShot's own match engineering material names and colour words. See [`docs/TEMPLATES.md`](docs/TEMPLATES.md).
 - **Measurements.** Distances (direct or along an axis), size boxes in world or local axes and angles, pinned to parts so they follow them, listed in the document's display unit, drawn over the viewport with vertex snapping and, when asked, into final renders. See [`docs/MEASURE.md`](docs/MEASURE.md).
 - **Animation.** A timeline with keys on part placement, camera position, target, lens and focus, material parameters and light power, colour and temperature, with step, linear, smooth and ease interpolation; turntables, camera orbits and camera paths as rigs; the timeline panel with key lanes, curves, scrubbing and playback in the viewport. See [`docs/ANIMATION.md`](docs/ANIMATION.md).
-- **Motion blur.** Parts and the camera move while the shutter is open, set as a fraction of a frame or a shutter angle and centred on, opening at or closing at the frame; the CPU path tracer renders it, and the GPU engine hands moving scenes to it.
+- **Motion blur.** Parts and the camera move while the shutter is open, set as a fraction of a frame or a shutter angle and centred on, opening at or closing at the frame; both path tracers render it.
+- **Light transport.** Liquids, glass and gems absorb light by their depth, parts nest by medium priority (a drink in a glass), volumes scatter (smoke, fog) and subsurface parts glow from within by a random walk (wax, marble, milk); spectral rendering follows wavelengths for dispersion in prisms and gems; photon caustics focus light through glass and off metal onto surfaces; cutaways open parts with caps in the part's material or a flat colour; rounded edges give sharp CAD corners a small radius at render time; fibres grow on velvet, felt, carpet and fur. `transport.features` says which engine renders each: the GPU renders media, spectral, cutaways and rounded edges, and hands caustics and fibres to the CPU with a note. See [`docs/TRANSPORT.md`](docs/TRANSPORT.md) and [`docs/MATERIALS.md`](docs/MATERIALS.md).
 - **Frame sequences and movies.** Render Animation renders every frame (or a range and a step) through the render queue as PNG, JPEG, TIFF, OpenEXR or PSD and encodes MP4, WebM, MOV (ProRes) or GIF with ffmpeg, run as a separate program: one the person set, the Form family's shared download (fetched on request and checked against pinned SHA-256 values) or the one on the PATH. Each frame is its own queue job, and the queue shows the sequence as one row. See [`docs/VIDEO.md`](docs/VIDEO.md).
 - **The command line.** `./formshot render model.glb out.png --samples 256` renders a picture without the window. `./formshot cli render model.glb out.mp4 --turntable 36` renders a turntable movie, and `--frames A-B` renders part of a project's animation. `./formshot cli` runs the engine's own program, `formshot-engine`, with `render`, `info`, `convert` (with import options), `probe`, `reimport`, `devices`, `bench`, `catalogue`, `dispatch`, `version` and `help`. Run so far: the sample scene renders byte-identical on 1 and 2 threads, a GLB and `.fshot` round trip renders the same picture from both files, and `bench` renders it on the processor, software Vulkan and software OpenGL within 0.00001 mean difference of each other.
 - **The agent dock.** A shell, Chat and tabs for Claude Code, Codex, Cursor and Antigravity, each connected to FormShot's MCP server.
@@ -124,8 +125,8 @@ The output names the device that drew the picture, and adds a `note:` line when 
 - Textured materials in the window's own WebGPU path tracer have run only against a stand-in viewport; dispersion stays within the three colour channels, and shadows through glass are opaque.
 - STEP and IGES through the CAD worker have run on Linux x86_64 only; the worker reports no progress inside one body.
 - FBX is read by the desktop engine, not by the engine in the browser.
-- The GPU engine does not render motion blur yet: scenes that move while the shutter is open render on the CPU, and the output says why.
-- The raster view modes, the selection outline and the gizmo show the document as stored, not posed at the timeline's time; navigating the viewport on a keyed camera does not move the picture; playback in the streamed viewport shows about one picture per second.
+- The GPU engine hands caustics and fibres to the CPU, and also scenes where more than 4 transparent or subsurface parts overlap, more than 32 cutaways, a flat-colour cap on a part with a thin film, or rounded edges next to a cap; the output says why.
+- Playback in the streamed viewport shows two or three pictures per second; the window's own WebGPU engine does not use the lighter playback preview.
 - MP4 from the Form family's ffmpeg build is H.264 only through a hardware encoder and otherwise MPEG-4 Part 2; an ffmpeg with libx264 that the person installed gives H.264. Movies have been encoded on Linux only.
 - The Tauri desktop build has been built and run only by the owner, on macOS, at 0.6.0.
 
@@ -134,12 +135,12 @@ The output names the device that drew the picture, and adds a `note:` line when 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <h4>Today (0.9.0)</h4>
-      Home and projects · Scene tree · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Lights with spread, softness, IES and linking · Environment pins, dome, backplate and background image · Physical sky · Studio presets · Every common lens, bladed apertures and Pick focus · Grade, lens effects and display transforms · OpenColorIO configs · WebGPU self-check · 23 render passes with Cryptomatte · The Final Render window and the render queue · PNG, JPEG, TIFF, OpenEXR and PSD output · Own denoiser on CPU and GPU · Open Image Denoise on request · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Shots · Material variants and model sets · The configurator with rules and render-all · Material templates · Measurements · Keyed animation and the timeline · Turntables, orbits and camera paths · Motion blur on the CPU · Frame sequences and movies through ffmpeg · Command line render · MCP · Agent dock
+      <h4>Today (0.10.0)</h4>
+      Home and projects · Scene tree · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Lights with spread, softness, IES and linking · Environment pins, dome, backplate and background image · Physical sky · Studio presets · Every common lens, bladed apertures and Pick focus · Grade, lens effects and display transforms · OpenColorIO configs · WebGPU self-check · 23 render passes with Cryptomatte · The Final Render window and the render queue · PNG, JPEG, TIFF, OpenEXR and PSD output · Own denoiser on CPU and GPU · Open Image Denoise on request · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Shots · Material variants and model sets · The configurator with rules and render-all · Material templates · Measurements · Keyed animation and the timeline · Turntables, orbits and camera paths · Motion blur on both tracers · Frame sequences and movies through ffmpeg · Nested media, volumes and subsurface · Spectral rendering · Photon caustics · Cutaways with caps · Rounded edges · Fibres · Command line render · MCP · Agent dock
     </td>
     <td width="33%" valign="top">
       <h4>Planned</h4>
-      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Motion blur on the GPU and advanced light transport (0.10.0) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
+      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Caustics and fibres on the GPU (not scheduled yet) · Editors and exchange (0.11.0 to 0.12.0) · Agents, render farm and release (0.13.0 to 0.14.0)
     </td>
     <td width="33%" valign="top">
       <h4>Formats</h4>
@@ -150,7 +151,7 @@ The output names the device that drew the picture, and adds a `note:` line when 
 
 ## Built for agents
 
-The engine's 238 commands (110 document commands, 38 engine commands, 75 import, CAD, hand-off, material, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation and video commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
+The engine's 241 commands (112 document commands, 38 engine commands, 76 import, CAD, hand-off, material, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video and transport commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
 ./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
@@ -198,7 +199,7 @@ cd formshot
 Render from the command line with `./formshot render model.glb out.png --samples 256` (also `--width`, `--height`, `--threads`, `--seed`, `--denoise` and `--device`). `./formshot engine wasm` builds the optional in-window engine; the window works without it. `./formshot desktop dev` opens the desktop window instead, after `./formshot install-desktop`. On Windows use `formshot_oc_install.bat` and `formshot.bat`. `FORMSHOT_DATA` moves the data folder and `FORMSHOT_PROJECTS` the projects folder (`~/Documents/FormShot` by default).
 
 > [!IMPORTANT]
-> **Status:** pre-release. FormShot 0.9.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport, import, materials and the library, lighting, cameras and the picture, render passes and the queue, denoising, shots, variants and the configurator, measurements, animation and movies, and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
+> **Status:** pre-release. FormShot 0.10.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport, import, materials and the library, lighting, cameras and the picture, render passes and the queue, denoising, shots, variants and the configurator, measurements, animation and movies, advanced light transport, and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 
@@ -211,7 +212,7 @@ Render from the command line with `./formshot render model.glb out.png --samples
 | `backend/` · `src-tauri/` | FastAPI service · Tauri 2 desktop shell |
 | `setup/` · `mcp/` | the scripts behind `./formshot` · the MCP stdio bridge |
 
-Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/GPU-ENGINE.md`](docs/GPU-ENGINE.md), [`docs/VIEWPORT.md`](docs/VIEWPORT.md), [`docs/IMPORT.md`](docs/IMPORT.md), [`docs/MATERIALS.md`](docs/MATERIALS.md), [`docs/LIBRARY.md`](docs/LIBRARY.md), [`docs/LIGHTING.md`](docs/LIGHTING.md), [`docs/IMAGE.md`](docs/IMAGE.md), [`docs/OUTPUT.md`](docs/OUTPUT.md), [`docs/DENOISE.md`](docs/DENOISE.md), [`docs/SHOTS.md`](docs/SHOTS.md), [`docs/CONFIGURATOR.md`](docs/CONFIGURATOR.md), [`docs/TEMPLATES.md`](docs/TEMPLATES.md), [`docs/MEASURE.md`](docs/MEASURE.md), [`docs/ANIMATION.md`](docs/ANIMATION.md), [`docs/VIDEO.md`](docs/VIDEO.md), [`docs/FILE-FORMAT.md`](docs/FILE-FORMAT.md), [`.docs/wiki`](.docs/wiki), [`CHANGELOG.md`](CHANGELOG.md) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
+Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/GPU-ENGINE.md`](docs/GPU-ENGINE.md), [`docs/VIEWPORT.md`](docs/VIEWPORT.md), [`docs/IMPORT.md`](docs/IMPORT.md), [`docs/MATERIALS.md`](docs/MATERIALS.md), [`docs/LIBRARY.md`](docs/LIBRARY.md), [`docs/LIGHTING.md`](docs/LIGHTING.md), [`docs/IMAGE.md`](docs/IMAGE.md), [`docs/OUTPUT.md`](docs/OUTPUT.md), [`docs/DENOISE.md`](docs/DENOISE.md), [`docs/SHOTS.md`](docs/SHOTS.md), [`docs/CONFIGURATOR.md`](docs/CONFIGURATOR.md), [`docs/TEMPLATES.md`](docs/TEMPLATES.md), [`docs/MEASURE.md`](docs/MEASURE.md), [`docs/ANIMATION.md`](docs/ANIMATION.md), [`docs/VIDEO.md`](docs/VIDEO.md), [`docs/TRANSPORT.md`](docs/TRANSPORT.md), [`docs/FILE-FORMAT.md`](docs/FILE-FORMAT.md), [`.docs/wiki`](.docs/wiki), [`CHANGELOG.md`](CHANGELOG.md) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
 
 <br>
 

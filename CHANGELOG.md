@@ -2,6 +2,42 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.10.0 · 2026-12-03
+
+Advanced light transport: nested media, volumes and subsurface scattering, spectral rendering with dispersion, photon caustics, cutaways with caps, rounded edges and fibres on the CPU; media, motion blur, spectral rendering, cutaways and rounded edges on the GPU, held to the CPU's picture; and a pass over the shots and animation work.
+
+### Added
+
+- Media (`fsh_materials` medium, phase and scatter; the translucent and volume material types): absorption by depth in transmissive parts, nesting by medium priority so a liquid sits inside its glass, homogeneous volumes with Henyey-Greenstein scattering and light sampled from inside them, and random-walk subsurface scattering, with coefficients derived from the OpenPBR parameters.
+- Spectral rendering (`RenderSettings.transport.spectral`): three hero wavelengths per path, a sigmoid uplift of RGB colours, the CIE 1931 observer and daylight basis (from colour-science, BSD-3-Clause, noticed in NOTICE.md and THIRD-PARTY-NOTICES.txt), continuous dispersion in glass and gems, the physical sky and kelvin lights by their spectra.
+- Photon caustics on the CPU (`transport.caustics`): progressive photon passes gathered at diffuse surfaces with a shrinking radius, seen directly, in reflections and through glass, and dispersed into a spectrum in spectral mode.
+- Cutaways in renders (`cutaway.set_enabled`, `cutaway.set_targets`): plane, box, sphere and cylinder cuts on chosen parts, with caps in the part's material, a flat colour or none; shadows, reflections and passes follow the cut.
+- Rounded edges (`edge_radius`): the shading normal is rounded near edges at render time, on its own part or into touching parts.
+- Fibres: velvet, felt, carpet and fur trims grow fibres by density on the parts that wear the material, shaded as fibres.
+- The GPU ports: media up to 4 overlapping, motion blur through software traversal, spectral rendering, cutaways up to 32 and rounded edges, each compiled out of the kernel when unused, so other scenes render byte-identically and as fast as before. The GPU refuses with a stable code, and the CPU renders, more than 4 overlapping media (`media_depth`), more cutaways or a colour cap on a thin film (`cutaways`), rounded edges next to caps (`rounded_edges`), caustics (`caustics`) and fibres (`fibres`). `transport.features` lists which engine renders each feature, whether the document uses it and why the GPU would refuse.
+- The light transport controls in the window, for spectral rendering, cutaways, rounded edges, media and fibres, translated into every language. The command line's `render` takes `--motion-blur` and `--spectral`.
+
+### Changed
+
+- Shots, configurations and animations render with the Final Render window's own options, and measurements can be drawn into any final render; a sequence toasts once when its last frame ends, and the queue shows the movie's encoder.
+- The outline, gizmo and raster view modes follow the timeline's time; navigating a keyed camera shows a note with Key camera here and Back to the keyed view; playback uses a lighter streamed preview (about 0.9 to 2.6 pictures per second on two cores).
+- Every surface and render settings field is listed in the command schemas, `anim.status` lists the rigs, `scene.summary` reports motion blur and transport, and the set commands can return a field to its default.
+
+### Fixed
+
+- Spectral mode showed red glass as grey and flat-colour cutaway caps in the part's colour; sun lights on the CPU ignored light links; a kelvin light's temperature was lost in the snapshot; removing nodes or cameras left references behind in shots, configurations, measurements and rigs, and a material that a variant still uses could be deleted.
+- The configurator's Show in Shots opened the Shots page without showing the shot; frame sequences ignored `--float`; boolean command line flags needed a value; a reversed frame range gets its own message; the last seventeen window strings were English in Finnish.
+- Add a label from an image was always off in the browser, because the window probed the texture upload route with a GET it never answers (since 0.8.0).
+- The Final Render window, the command line help and the setting schemas still said the GPU refuses motion blur and spectral rendering.
+
+### Checked
+
+- Each feature renders its reference scene on the CPU. On software Vulkan the GPU matches it: media reference scenes within 0.0048 (under 1e-6 with the shadow catcher off), motion blur and spectral within 0.00001 (dispersive glass 0.0002, the physical sky 0.0019), cutaways and rounded edges within 0.00001 to 0.0001; caustics and fibres are refused loudly and render on the CPU.
+- Caustic brightness matches a slow path-traced reference within 0.5 percent, which path tracing alone missed by more than half; with caustics off the CPU output is byte-identical to before.
+- Scenes that use none of the new features render byte-identically to 0.9.0 on both tracers, and projects re-save byte for byte.
+- An independent QA pass against the 0.8.0 engine: the seven templates and the sample render byte-identically to 0.8.0 on the CPU and on software Vulkan, and 0.8.0 projects re-save byte for byte; a project using every new block re-saves and recovers from its crash journal byte for byte; every new command undoes in one step, and removing a part that shots, variants, the configurator, measurements, tracks, rigs and cutaways name leaves no reference behind. Its GPU figures: liquid 0.0031, smoke 0.0030, wax 0.0006, spectral 0.000001, cutaways 0.00001, rounded edges 0.000001; caustics and fibres refused with their codes.
+- Not yet: any physical GPU, Metal or Direct3D 12; the window's WebGPU engine with the new features (its package was not built here); caustics and fibres on the GPU.
+
 ## 0.9.0 · 2026-12-03
 
 Shots and animation: named shots, material variants and model sets, a configurator with rules that renders every configuration from one command, material templates for imports, measurements, keyed animation with turntables, orbits and camera paths, motion blur on the CPU, and frame sequences and movies through ffmpeg, each with its page in the window.

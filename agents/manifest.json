@@ -21,6 +21,8 @@
       "scene.set_part_mesh",
       "scene.set_light",
       "scene.set_cutaway",
+      "cutaway.set_enabled",
+      "cutaway.set_targets",
       "scene.reparent",
       "scene.duplicate",
       "scene.import",
@@ -227,6 +229,7 @@
       "anim.render",
       "video.ffmpeg",
       "video.encode",
+      "transport.features",
       "node.set_visible",
       "node.set_locked",
       "node.rename",
@@ -294,7 +297,8 @@
       "measure.pick",
       "anim.status",
       "anim.sample",
-      "video.ffmpeg"
+      "video.ffmpeg",
+      "transport.features"
     ],
     "approval_gated": [
       "scene.add_group",
@@ -314,6 +318,8 @@
       "scene.set_part_mesh",
       "scene.set_light",
       "scene.set_cutaway",
+      "cutaway.set_enabled",
+      "cutaway.set_targets",
       "scene.reparent",
       "scene.duplicate",
       "scene.import",

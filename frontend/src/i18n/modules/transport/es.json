@@ -73,7 +73,7 @@
  "The GPU engine refuses this, so the picture renders on the CPU.": "El motor GPU lo rechaza, así que la imagen se renderiza en la CPU.",
  "This engine does not report light transport features.": "Este motor no informa de las funciones de transporte de la luz.",
  "Tip width": "Anchura en la punta",
- "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up. CPU engine only for now.": "Traza longitudes de onda de la luz en lugar de rojo, verde y azul: dispersión y color precisos, pero el ruido tarda más en desaparecer. Por ahora solo con el motor CPU.",
+ "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up.": "Traza longitudes de onda de la luz en lugar de rojo, verde y azul: dispersión y color precisos, pero el ruido tarda más en desaparecer.",
  "Translucent": "Translúcido",
  "Volume": "Volumen",
  "Width": "Anchura"

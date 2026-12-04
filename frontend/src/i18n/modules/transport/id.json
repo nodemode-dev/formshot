@@ -73,7 +73,7 @@
  "The GPU engine refuses this, so the picture renders on the CPU.": "Engine GPU menolak ini, sehingga gambar dirender di CPU.",
  "This engine does not report light transport features.": "Engine ini tidak melaporkan fitur transport cahaya.",
  "Tip width": "Lebar ujung",
- "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up. CPU engine only for now.": "Melacak panjang gelombang cahaya, bukan merah, hijau, dan biru: dispersi dan warna akurat, tetapi lebih lambat bersih dari noise. Untuk saat ini hanya engine CPU.",
+ "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up.": "Melacak panjang gelombang cahaya, bukan merah, hijau, dan biru: dispersi dan warna akurat, tetapi lebih lambat bersih dari noise.",
  "Translucent": "Tembus cahaya",
  "Volume": "Volume",
  "Width": "Lebar"

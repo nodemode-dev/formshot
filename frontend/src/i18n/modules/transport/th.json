@@ -73,7 +73,7 @@
  "The GPU engine refuses this, so the picture renders on the CPU.": "เอนจิน GPU ไม่รองรับสิ่งนี้ ภาพจึงเรนเดอร์บน CPU",
  "This engine does not report light transport features.": "เอนจินนี้ไม่รายงานฟีเจอร์การส่งผ่านแสง",
  "Tip width": "ความกว้างที่ปลาย",
- "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up. CPU engine only for now.": "ติดตามความยาวคลื่นของแสงแทนสีแดง เขียว และน้ำเงิน ให้การกระจายแสงและสีที่แม่นยำ แต่ใช้เวลานานกว่าภาพจะเรียบ ขณะนี้รองรับเฉพาะเอนจิน CPU",
+ "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up.": "ติดตามความยาวคลื่นของแสงแทนสีแดง เขียว และน้ำเงิน ให้การกระจายแสงและสีที่แม่นยำ แต่ใช้เวลานานกว่าภาพจะเรียบ",
  "Translucent": "โปร่งแสง",
  "Volume": "วอลุ่ม",
  "Width": "ความกว้าง"

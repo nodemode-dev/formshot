@@ -73,7 +73,7 @@
  "The GPU engine refuses this, so the picture renders on the CPU.": "GPU-motorn avvisar detta, så bilden renderas på CPU:n.",
  "This engine does not report light transport features.": "Den här motorn rapporterar inte funktioner för ljustransport.",
  "Tip width": "Spetsbredd",
- "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up. CPU engine only for now.": "Spårar ljusets våglängder i stället för rött, grönt och blått: exakt dispersion och färg, men bruset klarnar långsammare. Tills vidare bara i CPU-motorn.",
+ "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up.": "Spårar ljusets våglängder i stället för rött, grönt och blått: exakt dispersion och färg, men bruset klarnar långsammare.",
  "Translucent": "Genomsläpplig",
  "Volume": "Volym",
  "Width": "Bredd"

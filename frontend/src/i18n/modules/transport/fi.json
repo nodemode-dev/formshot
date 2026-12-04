@@ -73,7 +73,7 @@
  "The GPU engine refuses this, so the picture renders on the CPU.": "GPU-moottori hylkää tämän, joten kuva renderöidään CPU:lla.",
  "This engine does not report light transport features.": "Tämä moottori ei ilmoita valon kulun ominaisuuksia.",
  "Tip width": "Kärjen leveys",
- "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up. CPU engine only for now.": "Jäljittää valon aallonpituuksia punaisen, vihreän ja sinisen sijaan: tarkka dispersio ja väri, mutta kohina poistuu hitaammin. Toistaiseksi vain CPU-moottorilla.",
+ "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up.": "Jäljittää valon aallonpituuksia punaisen, vihreän ja sinisen sijaan: tarkka dispersio ja väri, mutta kohina poistuu hitaammin.",
  "Translucent": "Läpikuultava",
  "Volume": "Tilavuus",
  "Width": "Leveys"

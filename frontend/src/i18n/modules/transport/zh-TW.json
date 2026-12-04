@@ -73,7 +73,7 @@
  "The GPU engine refuses this, so the picture renders on the CPU.": "GPU 引擎不支援此項，因此畫面將在 CPU 上算繪。",
  "This engine does not report light transport features.": "此引擎不回報光傳輸功能。",
  "Tip width": "末端寬度",
- "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up. CPU engine only for now.": "追蹤光的波長，而不是紅、綠、藍三色：色散和顏色更準確，但雜訊消除得更慢。目前僅支援 CPU 引擎。",
+ "Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up.": "追蹤光的波長，而不是紅、綠、藍三色：色散和顏色更準確，但雜訊消除得更慢。",
  "Translucent": "半透明",
  "Volume": "體積",
  "Width": "寬度"

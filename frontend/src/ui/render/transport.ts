@@ -16,7 +16,7 @@ export function mountTransport(win: RenderWindow): void {
   const spectral = new Check('Spectral rendering', (on) => void send(on), 'fsh-tr-spectral');
   const badge = cpuBadge();
   spectral.el.appendChild(badge.el);
-  const help = el('<p class="fsh-tr-help">Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up. CPU engine only for now.</p>');
+  const help = el('<p class="fsh-tr-help">Traces wavelengths of light instead of red, green and blue: accurate dispersion and colour, but slower to clear up.</p>');
   const note = el('<p class="fsh-tr-note" role="status" aria-live="polite" data-no-i18n></p>');
   const err = el('<p class="fsh-tr-error" role="alert" data-no-i18n></p>');
   sec.append(spectral.el, help, note, err);

@@ -203,7 +203,7 @@ export function decorateJob(row: HTMLElement, r: Extract<QueueRow, { kind: 'job'
   const file = j.files.find((x) => x.pass === 'movie') ?? j.files[0];
   const kind = (file ? file.path.slice(file.path.lastIndexOf('.') + 1) : '').toUpperCase();
   let det: string;
-  const encoder = /\(([\w-]+)\) in \w+,/.exec(j.note)?.[1] ?? '';
+  const encoder = j.backend;
   if (j.state === 'done' && file) det = encoder ? t('{file}, encoded with {encoder}', { file: base(file.path), encoder }) : base(file.path);
   else if (j.state === 'running' || j.state === 'writing') det = encoder ? t('Encoding with {encoder}: {pct}%', { encoder, pct: Math.round(j.progress * 100) }) : t('Encoding: {pct}%', { pct: Math.round(j.progress * 100) });
   else if (j.state === 'failed') det = j.error || t('no reason was given');

@@ -37,8 +37,8 @@ Usage:
       --quality Q      movie quality 1 to 100 (default 80)
       --keep-frames D  keep the movie's frames in folder D
       --motion-blur[=no]  turn the document's motion blur on (or off): frames of an animation blur what moves
-                       while the shutter is open (CPU; the GPU refuses moving scenes)
-      --spectral[=no]  turn spectral rendering on (or off) for this render (CPU; the GPU refuses it)
+                       while the shutter is open (CPU and GPU)
+      --spectral[=no]  turn spectral rendering on (or off) for this render (CPU and GPU)
       every option without a value (--denoise, --transparent, --float, ...) also takes =yes or =no
       and the import options below
   formshot-engine info <file> [import options] [--json]

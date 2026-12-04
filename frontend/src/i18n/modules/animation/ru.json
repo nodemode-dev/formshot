@@ -1,4 +1,9 @@
 {
+  "A camera rig moves this camera at this time.": "A camera rig moves this camera at this time.",
+  "Back to the keyed view": "Back to the keyed view",
+  "Key camera here": "Key camera here",
+  "The keys decide the camera at this time, so the view shows Material Preview until you key it here or change the time.": "The keys decide the camera at this time, so the view shows Material Preview until you key it here or change the time.",
+  "The view has left the keyed camera.": "The view has left the keyed camera.",
   "Add a turntable, a camera orbit or a camera path": "Добавить поворотный стол, орбиту камеры или траекторию камеры",
   "Add camera orbit": "Добавить орбиту камеры",
   "Add camera position here": "Добавить здесь положение камеры",

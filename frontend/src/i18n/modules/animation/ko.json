@@ -1,4 +1,9 @@
 {
+ "A camera rig moves this camera at this time.": "A camera rig moves this camera at this time.",
+ "Back to the keyed view": "Back to the keyed view",
+ "Key camera here": "Key camera here",
+ "The keys decide the camera at this time, so the view shows Material Preview until you key it here or change the time.": "The keys decide the camera at this time, so the view shows Material Preview until you key it here or change the time.",
+ "The view has left the keyed camera.": "The view has left the keyed camera.",
  "Add a turntable, a camera orbit or a camera path": "턴테이블, 카메라 오빗, 카메라 패스를 추가합니다",
  "Add camera orbit": "카메라 오빗 추가",
  "Add camera position here": "여기에 카메라 위치 추가",

@@ -50,3 +50,42 @@ Light passes through the opening as the camera sees it: shadows, reflections and
 **In the window.** The Scene page has a Cutaways section. Add (four buttons: plane, box, sphere and cylinder cut) places the cutaway at the centre of the selected parts, or of the scene, sizes it from their bounds, targets the selected parts (or every part), names it "Cutaway n" and selects it so the gizmo moves it. The editor beside the list has the shape with its sizes (width, height and depth; radius; cylinder height; a plane shows a line about its blue axis), Cut face (No cap, Part material or Flat colour with a colour input), the switch Cut is on and Invert.
 
 Both renderers draw cutaways with the same picture. The GPU engine tracks at most 32 cutaways in a scene and declines a flat-colour cap on a part whose material has a thin film (refusal code `cutaways`); a rounded-edge material next to a cap is declined as `rounded_edges`. Those scenes render on the CPU with a note.
+
+## Motion blur on the GPU
+
+Motion blur (settings in `ANIMATION.md`) renders on both engines. On the GPU each camera path takes its shutter time from sampler dimension 4, and every ray of the path traces at that time. Moving parts are uploaded as motion keys (translation, rotation and stretch per key) and the kernel places each part at the ray's time the way the CPU does: translation and stretch linearly, rotation along the shorter arc. A moving camera's eye and orientation are interpolated the same way; its lens and projection stay those of the middle of the shutter. Light that a moving emissive part casts on other surfaces comes from its place at the middle of the shutter, as on the CPU.
+
+Two consequences. A scene whose parts move always traces with the software BVH traversal, also on devices with ray queries, because a ray-query acceleration structure holds one transform per part; the traversal report says so. A scene where only the camera moves keeps ray queries. And editing a material in a moving scene restarts the whole picture.
+
+Scenes without motion render byte for byte as before. The older refusal code `motion_blur` is gone: no scene is sent to the CPU because it moves.
+
+## What each engine renders
+
+| Feature | CPU engine | GPU engine | GPU refusal code and when it applies |
+| --- | --- | --- | --- |
+| Spectral rendering | yes | yes | none |
+| Motion blur | yes | yes | none (moving parts use the software traversal) |
+| Nested media, volumes, transmission depth and subsurface | yes | yes | `media_depth`: more than four transparent or subsurface parts with a depth or a priority overlap, so a path could be inside more media than the kernel's stack of four holds |
+| Cutaways | yes | yes | `cutaways`: more than 32 cutaways, or a cutaway that caps a part with a thin film in a flat colour |
+| Rounded edges | yes | yes | `rounded_edges`: a material rounds edges on a part that a capping cutaway cuts, or rounds into other parts while some part is capped |
+| Photon caustics | yes | no | `caustics`: whenever the caustics mode is `photons` |
+| Fibres | yes | no | `fibres`: whenever a part wears a material with a fibre density above 0 |
+
+Other refusals do not belong to one feature: `material_program` (a material graph uses an operation the GPU has no port for) and the device limits (`resolution`, `nodes`, `triangles`, `vertices`, `instances`, `materials`, `lights`, `frame_width`, `frame_size`, `bvh_depth`), which apply when the scene or the picture is larger than the device can hold. They are listed in `GPU-ENGINE.md`.
+
+A refused scene never fails: the render runs on the CPU and the status and the command line say why, with the code and one plain sentence. The CPU and the GPU agree within 0.005 mean absolute difference at equal samples for everything the GPU renders; the measured differences are in `GPU-ENGINE.md`.
+
+## `transport.features`
+
+`transport.features` (read only, no arguments) lists the features `spectral`, `nested_media`, `volume`, `subsurface`, `caustics`, `cutaways`, `rounded_edges`, `fibres` and `motion_blur`. Each row has:
+
+- `cpu`: whether the CPU engine renders it.
+- `gpu`: `renders`, `refuses` or `unknown`. The engine turns the feature on in a copy of the open scene and asks the GPU path's own refusals, so the column follows the GPU engine without a separate list. It is `unknown` when the scene has no part to turn the feature on for, or when the build has no GPU path.
+- `gpu_refusal`: the refusal code when `gpu` is `refuses`.
+- `used`: whether the open document uses the feature; null when that cannot be checked yet.
+
+The answer also has `gpu_refusals`, the codes the GPU path gives for the open document right now, and a `note`. The window reads it to show a CPU badge on the material groups, the spectral switch and the cutaway rows that the GPU declines, and a note in Final Render ("Renders on the CPU, because the GPU engine does not draw these yet: ...") that goes away when nothing is refused.
+
+## In the Final Render window
+
+The Light transport section of Final Render holds the Spectral switch, a line saying what it does (slower to clear up in colour) and the CPU note above. Caustics have no control in the window yet.

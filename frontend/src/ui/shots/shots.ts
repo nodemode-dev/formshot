@@ -1,4 +1,5 @@
 import { el, escapeHtml, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setStyleVar, setText, setTitle } from '../../shell/dom';
+import { events } from '../../shell/events';
 import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
@@ -62,6 +63,7 @@ export function mountShots(host: HTMLElement, ws: Workspace, store: ShotsStore):
   setClass(list, 'is-reserved', store.remembered.shots > 0);
 
   const selected = new Set<string>();
+  let revealing = '';
   const names = new WeakMap<HTMLElement, InlineName>();
   const rowFor = (id: string): HTMLElement | null => list.querySelector<HTMLElement>(`:scope > [data-key="${CSS.escape(id)}"]`);
   const rename = (id: string): void => {
@@ -264,6 +266,7 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
     setAttr(renderBtn, 'aria-busy', rendering ? 'true' : null);
     action(outputBtn, 'Final Render settings', true, '');
     paintMenu();
+    if (revealing && store.loaded) { const id = revealing; revealing = ''; reveal(id); }
   };
 
   const render = async (ids: string[] | null): Promise<void> => {
@@ -300,6 +303,22 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
     }
     update();
   };
+  const reveal = (id: string): void => {
+    const row = rowFor(id);
+    if (!row) return;
+    revealing = '';
+    selected.clear();
+    selected.add(id);
+    anchor = id;
+    update();
+    row.scrollIntoView({ block: 'nearest' });
+    row.focus();
+  };
+  const offReveal = events.on('ui.shots.reveal', (e) => {
+    if (e.kind !== 'shot' || typeof e.id !== 'string') return;
+    revealing = e.id;
+    reveal(e.id);
+  });
 
   addBtn.addEventListener('click', () => { void add(); });
   renderBtn.addEventListener('click', () => {
@@ -358,6 +377,6 @@ ${INCLUDE_KEYS.map((k) => `<label class="fsh-shots-flag"><input type="checkbox" 
     update,
     add,
     renderAll: () => render(null),
-    dispose: () => { window.clearTimeout(pendingTimer); window.clearTimeout(statusTimer); menu.dispose(); offSort(); },
+    dispose: () => { window.clearTimeout(pendingTimer); window.clearTimeout(statusTimer); menu.dispose(); offSort(); offReveal(); },
   };
 }

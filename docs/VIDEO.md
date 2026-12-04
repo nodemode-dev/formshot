@@ -22,6 +22,27 @@ Frame numbers are the animation's: frame 1 is its start, and the animation's `fr
 
 **The animation.** The frame-sequence code reads the animation through one adapter, `timeline` in `native/crates/fsh-commands/src/ext/video.rs`, which answers the animation's frame rate, its frame times and the function that evaluates the document at a time (`fsh_scene::animation::{frame_times, evaluate}`). Keys, rigs and motion blur (see [`ANIMATION.md`](ANIMATION.md)) therefore show in every frame. A document with no animation renders one frame.
 
+## The Render Animation dialog
+
+Render Animation... (the Render menu and the command palette) opens a dialog that sets up `anim.render` and queues it. It is a dialog of its own, not a mode of Final Render; its settings are kept per machine.
+
+- **Frames.** Every frame or a range (first, last), and a frame step. A line gives the count and the animation's length and rate, and warns when nothing in the animation moves.
+- **Output size and samples.** Width, height, samples and a camera. Size, samples, passes and denoising are the document's own settings, the same ones Final Render edits, so a still and an animation never disagree. The Passes and Denoising sections are the same as in Final Render. The bit depth, quality and compression of the image file, and Replace files, come from Final Render's image file settings.
+- **Image sequence.** PNG, JPEG, TIFF, OpenEXR or PSD, with a transparent background choice.
+- **Movie.** A switch, the format (MP4, WebM, MOV (ProRes) or GIF), the animation's rate or a typed one, quality 1 to 100 and Keep frames. A movie needs PNG or JPEG frames: with TIFF, EXR or PSD the switch is off and the dialog says why. The dialog says before rendering when MP4 will fall back to MPEG-4 Part 2, that GIF has limits and that MP4 and WebM carry no transparency.
+- **File names and folder.** The frame name (it must hold `{frame}`) with a preview, the movie name and the folder. The folder defaults to Final Render's folder, else `<project folder>/renders`; an unsaved project needs one typed. The footer gives the plan ("12 frames at 240 x 160, then an MP4") and the movie's path, or the reason the button is off.
+- **Queueing.** The dialog queues through Final Render's `render.source` route with `open: false`, so the window's Draw measurements choice, overwrite and options apply (see [`OUTPUT.md`](OUTPUT.md) and [`MEASURE.md`](MEASURE.md)), then shows the render queue. The job label is `<project>, <camera> HH:MM`, and the engine adds ` frame NNNN` and ` movie`.
+
+**Motion blur** has a section in Final Render (and a Motion Blur palette command): on or off, Shutter open as a fraction of a frame, the same value as a Shutter angle in degrees (0 to 360), and Shutter position (centred on the frame, opens at the frame, closes at the frame), with a line giving the open time in milliseconds at the animation's rate. It edits the `motion_blur` render setting described in `ANIMATION.md`.
+
+### ffmpeg in the window
+
+With the movie on, the dialog shows an ffmpeg block: whether ffmpeg was found, its path and how it was found (`FORMSHOT_FFMPEG`, the family's shared install or the PATH), the encoders it lists, and a licence sentence (a GPL build the person installed, the family's LGPL build, or for a missing ffmpeg the family build's LGPL note with the source address). When no ffmpeg is found, the block offers Download ffmpeg with the size from the published record, and Render Animation stays off with the reason in the footer until ffmpeg is downloaded or the movie is turned off. Nothing downloads by itself: the button calls the service (`POST /api/video/ffmpeg/fetch`), a progress row shows the stages (record, download, unpack, verify, done) while it runs, and the block updates when the file is installed. The state itself comes from `GET /api/video/ffmpeg`.
+
+### Sequences in the queue
+
+The queue shows a sequence as one row: the latest frame as its picture, the count, progress over all frames, frames rendered, failed and cancelled, time spent and left, and buttons to open it, cancel the rest, remove all and open the folder. Opening the row lists the frames, and the movie job follows as its own row: waiting, encoding with the encoder and percent, "MP4: name.mp4, encoded with libx264", or ffmpeg's error. A cancelled frame leaves "Not encoded: a frame was cancelled or the movie was." Sequences made from the command line or by an agent are grouped by their labels. One toast says when a whole sequence has finished or failed.
+
 ## Movies from frames on disk: `video.encode`
 
 `video.encode {frames: {folder, pattern}, out, format?, fps?, quality?, alpha?, overwrite?, label?}` queues a movie job for frames already on disk. The pattern is a file name with one `{frame}` (digits) or one `*`; the matching files are taken in frame-number order. The format comes from `format` or from the extension of `out`. The job appears in `render.queue_list` like any other.

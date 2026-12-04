@@ -1,4 +1,8 @@
 {
+ "{n} shots": "{n} shots",
+ "every shot": "every shot",
+ "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
+ "one shot": "one shot",
  "1 part": "1 个部件",
  "Add a shot first": "请先添加镜头",
  "Add from what is shown": "按当前显示添加",

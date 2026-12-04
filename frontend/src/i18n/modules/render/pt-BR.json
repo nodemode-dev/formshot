@@ -1,4 +1,11 @@
 {
+ "Animation finished with {n} failed: {name}: {reason}": "Animation finished with {n} failed: {name}: {reason}",
+ "Animation finished: {name}, {n} frames": "Animation finished: {name}, {n} frames",
+ "Draw measurements": "Draw measurements",
+ "Draws the visible measurements into the picture, as the viewport shows them.": "Draws the visible measurements into the picture, as the viewport shows them.",
+ "Final Render is not available.": "Final Render is not available.",
+ "Render With the Final Render Options": "Render With the Final Render Options",
+ "Rendering {source} as {name}: {details}": "Rendering {source} as {name}: {details}",
  "32-bit float": "Ponto flutuante de 32 bits",
  "A file name cannot hold a slash or two dots in a row.": "Um nome de arquivo não pode conter uma barra nem dois pontos seguidos.",
  "About {size} to download once. Until then the FormShot denoiser runs instead.": "Cerca de {size} para baixar uma única vez. Até lá, o redutor de ruído do FormShot é usado.",

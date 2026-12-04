@@ -1,4 +1,11 @@
 {
+  "Animation finished with {n} failed: {name}: {reason}": "Animation finished with {n} failed: {name}: {reason}",
+  "Animation finished: {name}, {n} frames": "Animation finished: {name}, {n} frames",
+  "Draw measurements": "Draw measurements",
+  "Draws the visible measurements into the picture, as the viewport shows them.": "Draws the visible measurements into the picture, as the viewport shows them.",
+  "Final Render is not available.": "Final Render is not available.",
+  "Render With the Final Render Options": "Render With the Final Render Options",
+  "Rendering {source} as {name}: {details}": "Rendering {source} as {name}: {details}",
   "32-bit float": "32 位元浮點",
   "A file name cannot hold a slash or two dots in a row.": "檔名不能包含斜線或連續兩個點。",
   "About {size} to download once. Until then the FormShot denoiser runs instead.": "只需下載一次，約 {size}。在此之前將改用 FormShot 降噪器。",

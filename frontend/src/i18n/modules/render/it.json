@@ -1,4 +1,11 @@
 {
+ "Animation finished with {n} failed: {name}: {reason}": "Animation finished with {n} failed: {name}: {reason}",
+ "Animation finished: {name}, {n} frames": "Animation finished: {name}, {n} frames",
+ "Draw measurements": "Draw measurements",
+ "Draws the visible measurements into the picture, as the viewport shows them.": "Draws the visible measurements into the picture, as the viewport shows them.",
+ "Final Render is not available.": "Final Render is not available.",
+ "Render With the Final Render Options": "Render With the Final Render Options",
+ "Rendering {source} as {name}: {details}": "Rendering {source} as {name}: {details}",
  "32-bit float": "Virgola mobile a 32 bit",
  "A file name cannot hold a slash or two dots in a row.": "Un nome file non può contenere una barra né due punti di seguito.",
  "About {size} to download once. Until then the FormShot denoiser runs instead.": "Circa {size} da scaricare una sola volta. Fino ad allora viene usato il riduttore di rumore di FormShot.",

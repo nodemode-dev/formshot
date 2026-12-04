@@ -1,6 +1,6 @@
 # Animation
 
-This page describes FormShot's keyed animation as it is in the repository: the timeline, tracks and keys, how keys interpolate, the time the viewport shows, and the commands. Rigs (turntables, camera paths) and rendering frame sequences and movies have sections of their own, added by the parts that build them. Times are seconds, lengths metres, angles degrees unless a field says radians, and colours scene-linear ACEScg.
+This page describes FormShot's keyed animation as it is in the repository: the timeline, tracks and keys, how keys interpolate, the time the viewport shows, and the commands, then rigs (turntables, orbits, camera paths), motion blur and the timeline in the window. Rendering frame sequences and movies is in [`VIDEO.md`](VIDEO.md). Times are seconds, lengths metres, angles degrees unless a field says radians, and colours scene-linear ACEScg.
 
 ## The timeline
 
@@ -82,7 +82,7 @@ Engine commands:
 | Command | Answer |
 | --- | --- |
 | `anim.seek {time \| frame \| null}` | `change` (full when the picture moves), `time`, `frame`, `revision` |
-| `anim.status` | `time`, `frame`, `start`, `end`, `fps`, `frames`, `duration`, `moves`, `tracks` (id, target, label, kind, valid, key `times`, `key_at_time` (the key within half a frame of the time shown, or null), and `keys` with id, time, value and interpolation) and `rigs` (a count) |
+| `anim.status` | `time`, `frame`, `start`, `end`, `fps`, `frames`, `duration`, `moves`, `tracks` (id, target, label, kind, valid, key `times`, `key_at_time` (the key within half a frame of the time shown, or null), and `keys` with id, time, value and interpolation) and `rigs` (the list of rigs, each with its id, kind, name, start, end and its other fields; `rig_count` counts them) |
 | `anim.sample {target, times?}` | the target's `values` at each time (every frame when `times` is absent), as the renderer sees them, and its `key_times`; rotations also as `euler_deg` (X, then Y, then Z about fixed axes; at Y of plus or minus 90 degrees the turn is put on Z) |
 
 `anim.seek` answers `change: full` whenever the time shown changes on a document with tracks or rigs, including back to `null`, and `none` otherwise.
@@ -96,6 +96,58 @@ Example, a part sliding and turning over two seconds:
 {"name": "anim.key", "args": {"target": {"kind": "transform", "node": 5, "field": "rotation"}, "time": 2, "value": [0, 90, 0], "interpolation": "linear"}}
 {"name": "anim.seek", "args": {"frame": 24}}
 ```
+
+## Rigs: turntables, orbits and camera paths
+
+A rig makes motion from a few settings instead of keys. Rigs are applied after the keyed tracks at every time, turntables first, then camera rigs, each in list order. Every rig has an `id` (made for you, such as `turntable1`), a `name`, a `start` and `end` time in seconds, and `ease_in` and `ease_out`: the share of the run spent speeding up from rest and slowing down to rest (both 0 by default, so the motion runs at one steady speed). Before its start a rig holds its first position and after its end its last. A rig whose node or camera was removed does nothing.
+
+**Turntable.** Turns one node with everything under it, or the whole product when no node is given, about the vertical axis through the centre of its bounds. The pivot you set for the gizmo does not matter, and studio lights never turn. Settings: `node`, `turns` (1 by default; fractions allowed), `direction` (`ccw`, counterclockwise seen from above, or `cw`) and `start_angle` in degrees. At the start the product is exactly where you left it.
+
+The quickest way to a seamless loop is `anim.turntable {"frames": 36, "fps": 30}`: the animation becomes exactly 36 frames and the product turns 10 degrees per frame, so frame 36 would be frame 0 again and the loop never shows a repeated frame. `seconds` works the same way (rounded to whole frames). Without either, the turntable loops over the animation's current range.
+
+**Orbit.** `anim.orbit {}` circles the active camera (or `camera`, by index) around the product at its current distance and height, always looking at the product's centre with the horizon level. Settings: `turns`, `direction`, times and easing. A counterclockwise orbit makes the product appear to turn clockwise.
+
+**Camera path.** `anim.camera_path {"points": [[3,1,3], [0,2,4], [-3,1,3]]}` moves the camera along a smooth curve that passes through every point, at constant speed along the curve. `closed: true` brings it smoothly back to the first point (for loops). `look_at` is `{"point": [x, y, z]}` or `{"node": id}` (the camera follows that node's centre even while a turntable moves it); without it the camera looks at the product's centre. `roll` tilts the camera in degrees (positive banks right). Cameras with keep focus carry their focus distance along.
+
+**Editing.** `anim.add_rig {"rig": {"kind": "turntable", ...}}` adds any rig with only the fields you want to change from the defaults; `anim.set_rig {"id": "turntable1", "values": {"turns": 2}}` changes fields (null clears `node` or `look_at`); `anim.remove_rig {"id": "orbit1"}` removes one. All are undoable. `anim.status` lists the rigs with their settings.
+
+## Motion blur
+
+When parts or the camera move during an animation, motion blur smears them along their path the way a camera's open shutter does. It is off by default and lives in the render settings:
+
+```json
+{"name": "render.set_settings", "args": {"values": {"motion_blur": {"enabled": true, "shutter": 0.5, "position": "centred"}}}}
+```
+
+| Setting | Values | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | true, false | false | Blur what moves while the shutter is open. |
+| `shutter` | 0 to 1 | 0.5 | How long the shutter stays open, as a fraction of a frame. 0.5 is the classic 180 degree shutter; 1 blurs across the whole frame; 0 turns the blur off. |
+| `position` | `centred`, `opening`, `closing` | `centred` | Where the open shutter sits around the frame's time: centred on it, opening at it, or closing at it. |
+
+At 24 frames per second with the defaults, frame 24 (1 s) is exposed from 0.98958 s to 1.01042 s.
+
+What blurs: parts that move, turn or change size between the shutter's opening and closing (turning follows the arc, not a straight line), and the camera's position and direction. The camera's lens, focal length, focus and projection are taken at the middle of the shutter, so a zoom or focus pull does not blur.
+
+What does not move within one exposure: lights, the environment and sky, the ground, materials and visibility. They are taken at the middle of the shutter. A part that glows (an emissive material) blurs where the camera sees it, but the light it casts on other things comes from its place at the middle of the shutter. A part that appears or disappears during the shutter is drawn still, as it is at the middle.
+
+Motion blur needs the animation to move something: a still scene with blur on renders exactly as without it. It adds noise, because moving parts need more samples to smooth their streaks than still ones; each frame keys nine positions across the shutter, and fast turns are interpolated smoothly between them. Where the GPU renders it, and where it falls back to the CPU, is in [`TRANSPORT.md`](TRANSPORT.md).
+
+## The timeline in the window
+
+The timeline panel sits at the bottom of the viewport. Folded it is a thin bar with an Animate button; open it holds a transport (to start, previous frame, play or pause, next frame, to end, loop), a frame and time readout, the fields Rate, Begins and Ends (`anim.set`), a ruler, one row per rig and one lane per track. Its state (open or folded, loop) is kept per machine. The View menu and the command palette have Timeline, Play Animation and Add Turntable.
+
+- **Scrubbing and playing.** Drag in the ruler to scrub frame by frame; Right and Left step a frame with the timeline focused, and Space plays or pauses. Playback follows the clock and always asks for the frame that is due, so slow pictures drop frames instead of queueing. While playing, the streamed viewport shows a quarter-size preview at a small sample count and returns to full size when paused. Playback in the in-window GPU engine was not verified.
+- **Keys.** Each key is drawn by its interpolation (step square, linear diamond, smooth circle, ease rounded diamond). Click selects, Shift or Ctrl click adds, dragging moves keys and snaps to frames (hold Alt to move freely); one drag is one undo step. The right-click menu sets the interpolation of the selected keys, goes to the key or deletes it, and Delete removes selected keys. A curve toggle on each lane draws the values sampled per frame (rotations as Euler angles).
+- **Keying.** The Keys menu has Key transform (translation, rotation and scale of the selected nodes), Key camera (position, target and focal length of the active camera) and a picker for a material parameter, a light, shown or hidden, a camera setting or a part's placement, with an optional typed value. Keys are made at the time shown, and each is one undo group.
+- **Rigs.** The Rigs menu adds a turntable (frames, turns, direction, whole product or the selected node), a camera orbit or a camera path. Add camera position here builds a path: the first press keeps a point, the second makes the path, later ones insert points by time. A rig row is a bar from start to end with its name, an edit popover (name, start, end, turns, direction, start angle, node, closed, roll, ease) and remove.
+- **Keyed camera.** When the active camera is under keys or a rig and a time is set, navigating in the viewport switches the view to Material Preview so the navigated view and posed parts show, while the rendered picture keeps showing the keyed camera. A pill offers Key camera here and Back to the keyed view; changing the time goes back. Under a rig only Back is offered, because rigs apply after keys and a key would not hold the view.
+
+Not done yet in the window: dragging several keys at once as a group, zooming the timeline, dragging the ends of a rig bar and typing a key's value in a lane (`anim.set_key` does it by command). The selection outline and gizmo are drawn at the stored pose, not the posed one, while a time is set.
+
+## Rendering frames and movies
+
+`anim.render` renders the animation as a frame sequence and optionally a movie. The Render Animation dialog, the sequence options and the movie encoder are in [`VIDEO.md`](VIDEO.md); the queue is in [`OUTPUT.md`](OUTPUT.md).
 
 ## For other parts of the engine
 

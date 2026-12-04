@@ -4,7 +4,7 @@ This page describes how a FormShot material is stored, how texture slots and nod
 
 **State in this tree.** Types, slots, graphs, labels, the compiler, the interpreter, the ten procedurals, thin film and dispersion, the texture loader and every command below exist and ran. Both path tracers run material programs at every hit: the CPU through `Program::evaluate` with the engine's loaded textures, the GPU through `program.wgsl` with the same textures packed into its `tables` buffer, agreeing with the CPU within the parity tolerance on software drivers ([`GPU-ENGINE.md`](GPU-ENGINE.md)). The window's own WebGPU engine receives the same textures but has not drawn a picture anywhere yet. `material.preview_maps` bakes with the engine's loaded images too, so the window's Material preview mode shows image slots and labels.
 
-## One surface model, eighteen types
+## One surface model, twenty types
 
 Every material is the same layered surface model, `SurfaceParams`, whose fields follow OpenPBR Surface: base, specular, transmission, subsurface, coat, fuzz, thin film, emission and geometry. A material type is only a preset of that model: its default parameters, the parameters its page shows (with ranges and units, and whether a texture may drive each), and optionally a preset graph. `fsh_scene::material_types()` lists them; `material.types` returns them to the window and agents.
 
@@ -28,6 +28,8 @@ Every material is the same layered surface model, `SurfaceParams`, whose fields 
 | emissive | Emissive | base black, emission_luminance 500 nits, emission white | no |
 | wood | Wood | specular_roughness 0.45, diffuse roughness 0.3 | wood rings |
 | stone | Stone | specular_roughness 0.5, diffuse roughness 0.5 | marble veins |
+| translucent | Generic | warm wax: base and subsurface colour (0.85, 0.80, 0.70), specular_roughness 0.35, specular_ior 1.45, subsurface_weight 1, subsurface_radius 0.005 | no |
+| volume | Generic | a box of fog or smoke: base white, specular_roughness 0, specular_ior 1, transmission 1, transmission_depth 1, transmission_scatter 0.5 grey | no |
 
 Colours are given in linear sRGB and converted with `Rgb::from_linear_srgb`. `fsh_scene::METALS` lists ten measured normal-incidence colours (iron, silver, aluminium, gold, copper, chromium, nickel, titanium, cobalt, platinum; Real-Time Rendering 4th ed. table 9.2) with a white edge tint; the library's metal presets carry more exact F0 and F82 tints computed from measured n and k (see [`LIBRARY.md`](LIBRARY.md)).
 
@@ -215,7 +217,28 @@ These two OpenPBR features are per material and constant (programs, textures and
 
 **Thin film** (`thin_film_weight`, `thin_film_thickness` in micrometres 0 to 10, `thin_film_ior`): a film on the base, below the coat, following Belcour and Barla's Airy reflectance (ACM TOG 36(4), 2017) with three interference orders and their spectral sensitivity fits, unpolarised, converted to ACEScg so that a flat reflectance stays grey, clamped to 0..1. Below 0.03 um the film fades out. Over a dielectric base the reflectance is `lerp(F, Airy, weight)` per channel and transmission is 1 - F, so a thin wall with specular_ior 1 and a film is a soap bubble; over a metal F82 blends with the conductor Airy, the metal's n and k approximated from base and specular colour (Gulbrandsen, JCGT 3(4), 2014). The anodised titanium and pearl paint presets of the library use it.
 
-**Dispersion** (`transmission_dispersion_scale`, `transmission_dispersion_abbe_number`): Abbe number V_d = abbe / scale and a Cauchy law through `specular_ior` at the d line. The tracers are RGB, so each path picks one hero channel c from sampler dimension 5 at its first dispersive, transmissive, not thin-walled hit, uses that channel's ior (`n_c = n_d + (n_d - 1) k D_c` with D = (-0.0062823046, 0.5049531, 1.9850688) um^-2 for ACEScg R, G, B, whose representative wavelengths are 588.2, 542.2 and 452.6 nm), and weights its first transmission by 3 on that channel and 0 on the others. A program-driven ior is shifted the same way. A prism therefore shows three images, blue far from red and green. Not done: dispersion within a channel, on thin walls, in shadows (shadows through glass stay opaque).
+**Dispersion** (`transmission_dispersion_scale`, `transmission_dispersion_abbe_number`): Abbe number V_d = abbe / scale and a Cauchy law through `specular_ior` at the d line. In RGB mode each path picks one hero channel c from sampler dimension 5 at its first dispersive, transmissive, not thin-walled hit, uses that channel's ior (`n_c = n_d + (n_d - 1) k D_c` with D = (-0.0062823046, 0.5049531, 1.9850688) um^-2 for ACEScg R, G, B, whose representative wavelengths are 588.2, 542.2 and 452.6 nm), and weights its first transmission by 3 on that channel and 0 on the others. A program-driven ior is shifted the same way. A prism therefore shows three images, blue far from red and green. In spectral mode (see [`TRANSPORT.md`](TRANSPORT.md)) the hero is the path's first wavelength and the ior is the Cauchy law at that wavelength (`Optics::wavelength_ior`), and the first transmission keeps the hero alone, so a prism disperses into a continuous spectrum. Not done: dispersion on thin walls, in shadows (shadows through glass stay opaque).
+
+## Media: absorption, volumes, nesting and subsurface
+
+Transparent solids can hold a medium. Set a transmission depth above zero and the transmission colour is no longer painted on the surface: light travelling inside the part fades so that, after travelling that depth, white light has become the transmission colour (Beer-Lambert absorption, as OpenPBR defines it). Thick parts look deeper in colour than thin ones, and the edges of a tinted glass block look darker than its face. A depth of zero keeps the old look: the colour tints the surface once.
+
+| Field | Meaning |
+| --- | --- |
+| `transmission_depth` | metres of travel after which white light has become the transmission colour; 0 tints the surface once |
+| `transmission_scatter` | scattering colour in multiples of one over the depth: 1 scatters about once per depth travelled |
+| `transmission_scatter_anisotropy` | -1 to 1; negative scatters backward, positive forward |
+| `medium_priority` | whole number; 0 keeps a part out of nesting |
+| `subsurface_weight`, `subsurface_color`, `subsurface_radius`, `subsurface_radius_scale` | light wandering inside the part; radius in metres, scale per red, green and blue |
+| `subsurface_scatter_anisotropy` | as for transmission |
+
+**Cloudy media.** Transmission scatter makes the medium cloudy. With a white transmission colour and a grey scatter the medium scatters without absorbing, like fog or clean smoke; a coloured scatter keeps only that colour. The Volume type is a ready-made box of fog or smoke: index of refraction 1, so its surface bends nothing and lamps light the inside directly.
+
+**Nesting.** Medium priority sorts transparent solids that overlap, such as a drink in a glass, ice in water or a part sealed in resin. Give the container the higher number and model the inner solid so that it overlaps slightly into the container's wall; where solids overlap, the higher priority owns the space and the lower one's surfaces there are ignored. Light then bends at the true boundary with the index of both materials (glass to water, not glass to air). Priority 0 (the default) keeps a part out of this: its surfaces always meet air.
+
+**Subsurface.** Subsurface weight scatters light inside the part: light enters, wanders and leaves somewhere else, which gives wax, skin, marble, milk and soap their soft glow and lets thin parts shine when lit from behind. Subsurface colour is the colour the part takes on; subsurface radius (in metres) times the radius scale (per red, green and blue) is how far light travels between scattering events, so a larger radius looks more translucent and a larger red scale lets red travel furthest, as in skin. Subsurface scatter anisotropy works as for transmission. The Translucent type starts from a warm wax. A weight between 0 and 1 blends the subsurface glow with the plain diffuse base.
+
+**Limits.** Lamps light a cloudy medium directly only through surfaces that do not bend light (the Volume type); behind real glass a medium is lit only by light that finds its way in. Shadows that surfaces cast are still solid where a fog box stands. Both engines render media. The GPU engine follows a light path through at most four overlapping media at once; a scene where more than four transparent or subsurface parts with a depth or a priority overlap renders on the CPU engine, and the reason is shown (refusal code `media_depth`, see [`TRANSPORT.md`](TRANSPORT.md)).
 
 ## Preview maps for the window
 

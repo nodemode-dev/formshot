@@ -1,5 +1,5 @@
 import { api } from '../../shell/api';
-import { registry } from '../../shell/registry';
+import { callCommand, registry } from '../../shell/registry';
 import { toast } from '../../shell/toast';
 import { t } from '../../i18n';
 import { jobs } from '../render/jobs';
@@ -58,8 +58,10 @@ export function mountMovie(win: RenderWindow): void {
   let dialog: AnimationDialog | null = null;
   const submit = async (): Promise<string> => {
     try {
-      const args = jobArgs();
-      const reply = resultOf(await api.dispatch<unknown>('anim.render', args, { timeoutMs: 60000 }));
+      const source = { kind: 'animation', label: t('Animation'), command: 'anim.render', args: jobArgs() };
+      const queued = await callCommand('render.source', { source, open: false });
+      if (!queued.ran) throw new Error(t('Final Render is not available.'));
+      const reply = resultOf(queued.result);
       const ids = Array.isArray(reply.ids) ? reply.ids.filter((x): x is number => typeof x === 'number') : [];
       const m = reply.movie && typeof reply.movie === 'object' ? reply.movie as Record<string, unknown> : null;
       rememberSequence(ids, typeof m?.id === 'number' ? m.id : null);

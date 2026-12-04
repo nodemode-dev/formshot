@@ -22,6 +22,8 @@ native/
   crates/fsh-accel/src/tri.rs             RayPre, slab test, watertight triangle test, triangle_area
   crates/fsh-accel/src/mesh.rs            MeshBvh: build, helpers, traversal, Intersector
   crates/fsh-accel/src/scene.rs           masks, Hit, Intersector, Instance, Scene (two levels, refit, rebuild)
+  crates/fsh-accel/src/curve.rs           CurveSegment (round truncated cone), SegmentHit, CurveBvh (one reference per fibre), CurveHit
+  crates/fsh-accel/src/fibres.rs          FibreScene (Scene plus fibre layers, Intersector, Deref), FibreLayer, FibreHit, FIBRE_PRIM
   crates/fsh-accel/src/error.rs           AccelError, Result
   crates/fsh-materials/src/inputs.rs      SurfaceInputs and sanitized()
   crates/fsh-materials/src/fresnel.rs     dielectric Fresnel, refract, specular weight to ior, F82-tint conductor
@@ -36,6 +38,10 @@ native/
   crates/fsh-materials/src/film.rs        Airy thin-film reflectance (Belcour and Barla), s/p Fresnel with phases, Gulbrandsen, FilmLayer
   crates/fsh-materials/src/optics.rs      Optics (film and Cauchy dispersion), dispersion_channel, thin_film_dielectric, thin_film_conductor
   crates/fsh-materials/src/procedural.rs  ProcKind, ProcOutput, procedural(); procedural/common.rs, noise.rs, cells.rs, patterns.rs hold the ten kinds
+  crates/fsh-materials/src/phase.rs       henyey_greenstein, sample_henyey_greenstein, PhaseSample
+  crates/fsh-materials/src/medium.rs      MediumCoefficients, transmission_medium, single_scattering_albedo, subsurface_medium (OpenPBR)
+  crates/fsh-materials/src/scatter.rs     Scatter: the surface Bsdf or the FibreBsdf behind the same calls
+  crates/fsh-materials/src/fibre.rs, fibre_lobes.rs  FibreBsdf, FibreInputs (Chiang et al. 2016 hair and fibre model); Mp, Np, Ap, roughness maps
   crates/fsh-scene/src/error.rs           SceneError with code()
   crates/fsh-scene/src/ser.rs             serde with-helpers for fsh-core types
   crates/fsh-scene/src/mesh.rs            Mesh, validation, compute_normals
@@ -71,6 +77,11 @@ native/
   crates/fsh-scene/src/animation/         mod.rs (Animation, Track, Key, evaluate, frame_times), target.rs (what a track keys), curve.rs (interpolation), commands.rs (seven anim.* commands), schema.rs
   crates/fsh-scene/src/animation/rigs.rs, rigs/  Rig and apply; timing.rs, turntable.rs, orbit.rs, path.rs, spline.rs, range.rs, scene.rs, commands.rs (six rig commands), schema.rs
   crates/fsh-scene/src/motion.rs          MotionBlur, ShutterPosition, CameraMotion, flatten_motion, flatten_frame, has_motion
+  crates/fsh-scene/src/transport/         mod.rs (Transport, RenderSettings.transport), spectral.rs (Spectral), caustics.rs (Caustics, CausticsMode)
+  crates/fsh-scene/src/cutaway.rs         CutawaySetEnabled, CutawaySetTargets, cutaway_level (cutaway.set_enabled, cutaway.set_targets)
+  crates/fsh-scene/src/fibres.rs          fibre settings, FibreCurves, RenderFibres, grow, grow_cached, MAX_SEGMENTS (RenderSnapshot.fibres)
+  crates/fsh-scene/src/catalogue/fields.rs  fields::full: schemas read from a type's Deserialize, fields at default included
+  crates/fsh-scene/src/command/hooks.rs  forget_nodes, copy_references, renumber_cameras, material_user: references kept consistent
   crates/fsh-io/src/                      raw scene, glTF/GLB, OBJ+MTL, STL, PLY readers, clean-up, convert, GLB writer, deflate, PNG, HDR, EXR
   crates/fsh-io/src/zip.rs                in-memory ZIP reader for 3MF packages (stored and deflated, ZIP64 sizes, CRC and bomb checks)
   crates/fsh-io/src/threemf.rs            3MF reader: units, build items, components, materials, colour and texture groups
@@ -94,6 +105,13 @@ native/
   crates/fsh-render-cpu/src/motion.rs     InstanceData::placed, motion_keys, Ctx::path_time (the shutter time draw)
   crates/fsh-render-cpu/src/hosek.rs, hosek_data.rs  PhysicalSky (Hosek-Wilkie 1.4a, spectral) and its generated BSD-licensed tables
   crates/fsh-render-cpu/src/lamp_extras.rs  LampExtras, LampTables: spread, edge softness, IES and link masks of the lamps
+  crates/fsh-render-cpu/src/media.rs      Medium, MediumStack, PathMedia, transmittance, sample_segment, track, Closure, walk (media, nesting, subsurface)
+  crates/fsh-render-cpu/src/spectral.rs   Wavelengths, Emitter, Blackbody, reflectance, sample_visible_wavelength (spectral mode)
+  crates/fsh-render-cpu/src/spectral/     cie.rs (generated CIE tables), observer.rs, uplift.rs (Sigmoid, solver), table.rs, uplift_table.bin (generated), scene.rs (SpectralScene), media.rs (MediumSpectra)
+  crates/fsh-render-cpu/src/caustics.rs   Class, pass_radius, auto_radius; caustics/ grid.rs (PhotonMap), emit.rs, trace.rs, gather.rs, pass.rs (photon passes)
+  crates/fsh-render-cpu/src/cutaway.rs    CutScene (the cut and the caps), cutaway_removes, cutaway_spans, is_closed
+  crates/fsh-render-cpu/src/edges.rs      EdgeRounding, rounded_material, Ctx::round_edges (rounded edges by probe chords)
+  crates/fsh-render-cpu/src/fibres.rs     FibredScene, FibreShading, fibre_root (fibres in the tracer)
   crates/fsh-render-cpu/src/develop/      colour.rs, grade.rs, effects.rs, aces.rs, agx.rs, quant.rs, fastmath.rs, ocio.rs (adapter), ocio_link.rs (fsh-ocio backend)
   crates/fsh-ocio/src/                    FormShot's own OpenColorIO v2 evaluator: yaml.rs, config.rs, transform.rs, build.rs, processor.rs, ops.rs, lut.rs, colorimetry.rs, aces.rs, builtin.rs
   crates/fsh-denoise/src/                 the own denoiser: lib.rs (API), params.rs, prepare.rs, variance.rs, atrous.rs, refine.rs, alpha.rs, exec.rs
@@ -121,6 +139,7 @@ native/
   crates/fsh-commands/src/ext/anim.rs     anim.seek, anim.status, anim.sample, anim.render (render_sequence)
   crates/fsh-commands/src/ext/video.rs    video.ffmpeg, video.encode, Movie, MovieFrames, timeline (the animation's frame times)
   crates/fsh-commands/src/ext/video/      find.rs (the ffmpeg lookup), probe.rs (version, encoders, hardware test), encoders.rs (formats, quality), encode.rs (the encode run)
+  crates/fsh-commands/src/ext/transport.rs  transport.features: per feature cpu, gpu (probed against Refusals::check) and used
   assets/library/templates/               cad-materials.json, colour-plastics.json: the built-in material templates
   crates/fsh-cli/src/main.rs              formshot-engine: render (--device), info, convert, devices, bench, catalogue, dispatch (--journal), version, help
   crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature, Session(journal=...)), pyproject.toml for maturin
@@ -149,6 +168,11 @@ native/
   crates/fsh-render-gpu/src/shaders/texture.wgsl     tex_sample: the texture directory, nearest, bilinear, trilinear, wraps, sRGB LUT, primaries
   crates/fsh-render-gpu/src/shaders/program.wgsl     HitCtx, run_program: the material program interpreter (opcodes 0 to 24), sanitize_inputs
   crates/fsh-render-gpu/src/texpack.rs    append, block_len: a TextureSet packed into the tables block
+  crates/fsh-render-gpu/src/media.rs      set_medium, uses_media, stack_depth, stack_fits (the media block of Material, media_depth)
+  crates/fsh-render-gpu/src/transport.rs, spectral.rs  TransportBlock (motion keys, camera keys), the spectral tables: appended to `tables` after the lighting block
+  crates/fsh-render-gpu/src/geo.rs        GeoBlock (cut records, instance and edge records), usable_cutaways, cutaway_refusal, edges_refusal
+  crates/fsh-render-gpu/src/shaders/media.wgsl, motion.wgsl, spectral.wgsl  the medium stack and walks, shutter-time poses, hero wavelengths
+  crates/fsh-render-gpu/src/shaders/cutaway.wgsl, edges.wgsl  cut-aware traces and caps, rounded-edge normals
   crates/fsh-wasm/src/textures.rs         Ident, TextureStore, SceneTextures, decode, pack and unpack for the window's texture worker
   crates/fsh-wasm/src/develop.wgsl, effects.wgsl, look.rs  the window's GPU develop: grade, display transforms, effects, the dispatch plan (look.rs wasm32 only)
   crates/fsh-wasm/src/ocio_window.rs      OpenColorIO configs handed over as text, the window's develop backend and the 65^3 baked table

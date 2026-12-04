@@ -1,5 +1,6 @@
 import { events } from '../../shell/events';
 import type { Workspace } from '../context';
+import { KeyedCamera } from './keyed-camera';
 import { TIME_EVENT } from './model';
 import type { Timeline } from './panel';
 
@@ -26,6 +27,7 @@ export function followTime(ws: Workspace, tl: Timeline): void {
     ws.render.setPlayback(playing, samples());
   });
   ws.client.onSummary(() => ws.render.followSamples(samples()));
+  new KeyedCamera(tl);
   events.on(TIME_EVENT, () => {
     if (!tl.player.playing) { window.clearTimeout(timer); timer = 0; ws.client.scheduleRefresh(0); return; }
     if (timer) return;

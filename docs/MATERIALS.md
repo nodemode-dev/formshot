@@ -240,6 +240,40 @@ Transparent solids can hold a medium. Set a transmission depth above zero and th
 
 **Limits.** Lamps light a cloudy medium directly only through surfaces that do not bend light (the Volume type); behind real glass a medium is lit only by light that finds its way in. Shadows that surfaces cast are still solid where a fog box stands. Both engines render media. The GPU engine follows a light path through at most four overlapping media at once; a scene where more than four transparent or subsurface parts with a depth or a priority overlap renders on the CPU engine, and the reason is shown (refusal code `media_depth`, see [`TRANSPORT.md`](TRANSPORT.md)).
 
+## Rounded edges
+
+CAD models have perfectly sharp edges, and in a render they look fake: real parts are machined, moulded or polished with a small radius that catches the light. **Edge radius** (`edge_radius`, metres; 0, the default, is off) makes the path tracer shade edges and corners as if they were rounded by that radius, without changing the model: near an edge the surface normal turns smoothly from one face to the other, so a thin highlight runs along it. The silhouette stays sharp, so keep the radius small (0.5 to 3 mm for products a few centimetres to a few decimetres across).
+
+**Round into other parts** (`edge_other_parts`, off by default) lets the rounding blend with other parts the camera sees within the radius: on, a seam between two touching parts that wear the material disappears where their faces line up; off, each part rounds only its own edges, so a seam stays a fine groove. Rounding is noisier than flat shading near edges and clears up with more samples; it costs about seven extra rays at every hit on such a material. Every type except fabric and emissive shows both settings. Both fields are left out of the file at their defaults.
+
+Both engines render rounded edges with the same picture. The GPU engine hands a scene to the CPU, with a note, only for rounded edges on a part that a capping cutaway cuts, or that rounds into other parts while some part is capped (refusal code `rounded_edges`; see [`TRANSPORT.md`](TRANSPORT.md)).
+
+## Fibres
+
+Velvet, felt, carpet, peach-skin plastics and fur trims get their look from real fibres. Give a material a fibre density (fibres per square centimetre) on the Generic or Fabric page, or with `material.set_params`, and every part wearing it grows fibres when it renders: thin round strands that taper from root to tip, lit with a hair and fibre model that shows the soft sheen at grazing angles.
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `fibre_density` | fibres per square centimetre of the part as placed (0 to 100000); 0 grows nothing | 0 |
+| `fibre_length` | metres | 0.004 |
+| `fibre_root_width`, `fibre_tip_width` | diameter in metres at root and tip | 0.0001, 0.00004 |
+| `fibre_comb` | lean toward the comb direction, 0 along the surface normal, 1 about 80 degrees | 0 |
+| `fibre_comb_direction` | world direction `[x, y, z]` | `[0, -1, 0]` (down) |
+| `fibre_randomness` | variation of direction and length | 0.15 |
+| `fibre_curl` | winds each fibre in a helix | 0 |
+| `fibre_clumping` | gathers tips into tufts | 0 |
+| `fibre_own_color`, `fibre_color` | use `fibre_color` instead of the base colour | false, 0.8 grey |
+| `fibre_roughness`, `fibre_radial_roughness` | soften the highlight along and around the fibre | 0.3, 0.6 |
+| `fibre_seed` | growth seed | 0 |
+
+The fibres take the material's base colour where they grow (textures and part colours included) unless the fibre colour is on. The same seed always grows the same fibres; moving a part keeps its fibres, and they follow it. A scene holds at most two million fibre segments; past that every part's fibres are thinned evenly, and each million segments needs about 80 MB of memory. Fibres render on the CPU engine only: the GPU engine declines such scenes (refusal code `fibres`) and the render runs on the CPU. A material with density 0 saves exactly as before.
+
+## Transport groups on the Material page
+
+On the Material page the settings of this chapter sit in collapsible groups instead of the flat list: Medium inside (transmission depth, scatter colour and amount, anisotropy, medium priority), Subsurface scattering, Rounded edges and Fibres. A type shows a group only when it offers at least one of its fields. A group opens by itself when the shown material uses it, and the Volume type's Medium group and the Translucent type's Subsurface group start open; a dot marks a group that is in use. Some fields are edited in friendlier units than the document keeps: edge radius in millimetres (0 to 10), fibre length in millimetres (0 to 50), fibre widths in micrometres, fibre density per square centimetre; transmission scatter is edited as a scatter colour and an amount (its largest channel), and the subsurface radius scale as three numbers.
+
+A small CPU badge marks a group header, and the rows that switch a feature on (edge radius, fibre density, medium priority), when the open scene would render on the CPU because the GPU refuses it. Medium priority and fibre seed are whole numbers, so they appear in their groups but not in the All parameters list. The fibre comb direction is edited as three numbers (X, Y, Z).
+
 ## Preview maps for the window
 
 `material.preview_maps {key, size}` (16 to 512, default 128) evaluates a material's program over a 1 m square in the object XY plane facing +Z (pixel (x, y) at uv `((x + 0.5) / size, 1 - (y + 0.5) / size)`, footprint 1 / size) and returns four base64 PNGs: base colour (sRGB-encoded from ACEScg), roughness and metalness (linear grey) and the normal (tangent space, `0.5 + 0.5 n`, OpenGL convention), plus flat `values` and a `constant` flag. The window's Material preview mode samples these by mesh uv0 (see [`VIEWPORT.md`](VIEWPORT.md)), so uv-mapped materials agree in placement with the tracers; projected and procedural materials are approximated by the square.

@@ -373,15 +373,23 @@ fn cut_closest(ray: TraceRay, mask: u32) -> TraceHit {
     var r = ray;
     var kept = trace_miss();
     var end = ray.tmax;
-    for (var i = 0u; i < MAX_CUT_SKIPS; i += 1u) {
+    var skips = 0u;
+    var last = vec2<u32>(NONE, NONE);
+    for (var i = 0u; i < 2u * MAX_CUT_SKIPS && skips < MAX_CUT_SKIPS; i += 1u) {
         let h = trace_closest(r, mask);
         if h.instance == NONE {
             end = ray.tmax;
             break;
         }
         end = h.t;
+        if h.instance == last.x && h.slot == last.y {
+            r.tmin = h.t;
+            continue;
+        }
         if cut_removed(h.instance, ray.origin + ray.dir * h.t, NONE) {
             r.tmin = h.t;
+            last = vec2<u32>(h.instance, h.slot);
+            skips += 1u;
             continue;
         }
         kept = h;

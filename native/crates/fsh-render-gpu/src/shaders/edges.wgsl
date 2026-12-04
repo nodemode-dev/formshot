@@ -95,12 +95,19 @@ fn round_edges(sp: PixelSampler, vertex: u32, h: TraceHit, p: vec3<f32>, ng: vec
         let side = select(-1.0, 1.0, k % 2u == 0u);
         let q = p + (du * (s * cs.y) + dv * (s * cs.x)) * side;
         var ray = TraceRay(q + a * half, 0.0, -a, 2.0 * half);
-        for (var j = 0u; j < EDGE_MAX_HITS; j += 1u) {
+        var found = 0u;
+        var last = vec2<u32>(NONE, NONE);
+        for (var j = 0u; j < 2u * EDGE_MAX_HITS && found < EDGE_MAX_HITS; j += 1u) {
             let x = trace_closest_counted(ray, EDGE_ANY_RAY);
             if x.instance == NONE {
                 break;
             }
             ray.tmin = x.t;
+            if x.instance == last.x && x.slot == last.y {
+                continue;
+            }
+            last = vec2<u32>(x.instance, x.slot);
+            found += 1u;
             if cut_is_cap(x.slot) || (x.instance != h.instance && !(other && edge_blends(x.instance))) {
                 continue;
             }

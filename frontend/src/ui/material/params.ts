@@ -10,6 +10,7 @@ import {
 import { Popover } from './popover';
 import { colourRow, numberRow, toggleRow, type Control } from './rows';
 import { CMD, type MaterialStore } from './store';
+import { mountTransportParams } from '../transport/material';
 
 export interface ParamsHost {
   current(): string | null;
@@ -34,6 +35,7 @@ export function mountParams(host: HTMLElement, ws: Workspace, store: MaterialSto
   const all = q<HTMLDetailsElement>(root, '.fsh-mat-all');
   const allList = q(root, '.fsh-mat-all-list');
   const allRows: Row[] = [];
+  const transport = mountTransportParams(list, ws, store, edits, page);
   let pendingType: string | null = null;
 
   const choice = new Popover('fsh-mat-typechoice', t('Change the material type'));
@@ -147,7 +149,7 @@ export function mountParams(host: HTMLElement, ws: Workspace, store: MaterialSto
     setDisabled(typeSelect, !canType);
     setTitle(typeSelect, !row ? '' : canType ? '' : ws.why(CMD.setType));
     setHidden(root, !row);
-    const specs = type?.shown ?? (d ? FIELD_ORDER.slice(0, 6).map((f) => specFor(f, null)) : []);
+    const specs = (type?.shown ?? (d ? FIELD_ORDER.slice(0, 6).map((f) => specFor(f, null)) : [])).filter((s) => !transport.owns(s.field));
     patchList(list, specs, {
       key: (s) => `${s.field}:${s.kind}`,
       create: (s) => {
@@ -159,6 +161,7 @@ export function mountParams(host: HTMLElement, ws: Workspace, store: MaterialSto
       update: (_node, s) => { shownRows.get(`${s.field}:${s.kind}`)?.update(d); },
     });
     for (const k of [...shownRows.keys()]) if (!specs.some((s) => `${s.field}:${s.kind}` === k)) shownRows.delete(k);
+    transport.update(type, d);
     const msg = !row ? '' : !store.types.length ? t('Waiting for the material types') : type ? '' : t('The engine does not know the type {id}; showing the main values.', { id: typeId });
     setText(note, msg);
     setHidden(note, msg === '');

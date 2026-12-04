@@ -13,6 +13,7 @@ use fsh_render_cpu::{EnvImage, STUDIO_PATH};
 use fsh_scene::fsh_materials::TextureSet;
 use fsh_scene::{BackgroundMode, Document, Editor, EnvironmentSource, RenderSnapshot};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -41,6 +42,9 @@ pub(crate) struct Output {
     pub folder: PathBuf,
     pub name: String,
     pub frame: u32,
+    pub tokens: BTreeMap<&'static str, String>,
+    /// Measurements drawn into the beauty: world-space shapes as `ext::measure::drawing` makes them.
+    pub measure: Option<String>,
 }
 
 /// A scene ready to render: snapshot with the job's camera and settings, its pictures, and what the list shows.
@@ -162,6 +166,8 @@ pub(crate) fn output(args: &Value) -> Result<Output> {
         folder,
         name,
         frame: get_u32(args, "frame")?.unwrap_or(1),
+        tokens: BTreeMap::new(),
+        measure: None,
     })
 }
 
@@ -258,7 +264,13 @@ pub(crate) fn environment(doc: &Document, project: &Project, warnings: &mut Vec<
 
 /// Applies the camera and the settings to a copy of `doc` and flattens it.
 pub(crate) fn scene(doc: &Document, camera: usize, o: &Overrides) -> Result<(Arc<RenderSnapshot>, u32, bool, String)> {
+    scene_at(doc, camera, o, None)
+}
+
+/// `scene` at an animation time (seconds): the document evaluated there, with motion blur when it is on.
+pub(crate) fn scene_at(doc: &Document, camera: usize, o: &Overrides, time: Option<f32>) -> Result<(Arc<RenderSnapshot>, u32, bool, String)> {
     let mut ed = Editor::new(doc.clone());
+    ed.set_time(time);
     if camera != doc.active_camera_index() {
         ed.dispatch("camera.set_active", json!({"index": camera}))?;
     }

@@ -7,6 +7,8 @@ use crate::DenoiseSettings;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
+mod fields;
+
 /// One catalogue entry: everything a UI, CLI or MCP surface needs to expose a command.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct CommandInfo {
@@ -40,6 +42,11 @@ const MERGEABLE: &[&str] = &[
     "light.set_ies",
     "environment.set_pin",
     "environment.set_image",
+    "anim.set_rig",
+    "anim.set",
+    "anim.key",
+    "anim.set_key",
+    "anim.move_key",
 ];
 
 /// Every command with its name, description, argument schema and change level.
@@ -147,8 +154,28 @@ fn describe(mut s: Value, desc: &str) -> Value {
     s
 }
 
+fn note(schema: &mut Value, pointer: &str, desc: &str) {
+    if let Some(p) = schema.pointer_mut(pointer).filter(|p| p.is_object()) {
+        p["description"] = Value::String(desc.to_string());
+    }
+}
+
 fn render_settings_schema() -> Value {
-    let mut s = block::<RenderSettings>();
+    let mut s = fields::full::<RenderSettings>();
+    let blur = crate::MotionBlur::default();
+    if let Some(p) = s.pointer_mut("/properties/motion_blur/properties/shutter") {
+        *p = json!({"type": "number", "minimum": 0, "maximum": 1, "default": blur.shutter});
+    }
+    note(&mut s, "/properties/motion_blur", "Motion blur of animation frames: what moves while the shutter is open blurs (CPU and GPU)");
+    note(&mut s, "/properties/motion_blur/properties/shutter", "How long the shutter stays open, as a fraction of a frame (0.5 is a 180 degree shutter)");
+    note(&mut s, "/properties/motion_blur/properties/position", "Where the open shutter sits around the frame's time");
+    note(&mut s, "/properties/transport", "Light transport options");
+    note(&mut s, "/properties/transport/properties/spectral", "Spectral rendering");
+    note(
+        &mut s,
+        "/properties/transport/properties/spectral/properties/enabled",
+        "Render spectrally (three wavelengths per path) on the CPU and the GPU",
+    );
     let mut names: Vec<&str> = PassKind::ALL.iter().map(|k| k.name()).collect();
     names.extend(Passes::GROUPS);
     set_prop(
@@ -237,7 +264,7 @@ fn cutaway_schema() -> Value {
                     {"type": "object", "properties": {"kind": {"const": "box"}, "size": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["kind", "size"]},
                     {"type": "object", "properties": {"kind": {"const": "sphere"}, "radius": {"type": "number"}}, "required": ["kind", "radius"]},
                     {"type": "object", "properties": {"kind": {"const": "cylinder"}, "radius": {"type": "number"}, "height": {"type": "number"}}, "required": ["kind", "radius", "height"]}
-                ], "description": "Clipping volume in node space"}),
+                ], "description": "Clipping volume in node space: a plane removes local +Z, a box of size, a sphere or a cylinder along local Y removes its inside"}),
             ),
             (
                 "cap",
@@ -245,10 +272,11 @@ fn cutaway_schema() -> Value {
                     {"type": "object", "properties": {"mode": {"const": "none"}}, "required": ["mode"]},
                     {"type": "object", "properties": {"mode": {"const": "part_material"}}, "required": ["mode"]},
                     {"type": "object", "properties": {"mode": {"const": "colour"}, "colour": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["mode", "colour"]}
-                ], "description": "How the cut is closed"}),
+                ], "description": "How the cut face of a closed part is drawn: none shows the inside, part_material (default) uses the part's material, colour a matte flat colour; open and thin-walled parts get no cap"}),
             ),
             ("enabled", boolean("Cut is active")),
             ("targets", keys("Nodes it cuts (with descendants); empty cuts every part")),
+            ("invert", boolean("Remove the outside of the shape instead of its inside (a plane removes the side behind it); default false")),
         ],
         &[],
     )
@@ -474,7 +502,7 @@ fn material_schema() -> Value {
         vec![
             ("name", string("Display name")),
             ("type_id", string("Material type id (material.types): generic, plastic, metal, glass, paint, ...")),
-            ("params", describe(block::<SurfaceParams>(), "Surface parameters")),
+            ("params", describe(fields::full::<SurfaceParams>(), "Surface parameters")),
             ("textures", keys("Texture keys")),
             ("slots", json!({"type": "object", "description": "Texture slots by input", "propertyNames": {"enum": input_names(true)}, "additionalProperties": slot_schema()})),
             ("graph", opt(describe(graph_schema(), "Node graph"))),
@@ -558,6 +586,15 @@ fn schema(name: &str) -> Value {
         ),
         "scene.set_light" => patch_node(light_schema()),
         "scene.set_cutaway" => patch_node(cutaway_schema()),
+        "cutaway.set_enabled" => obj(vec![("ids", keys("Cutaway nodes")), ("enabled", boolean("Whether they cut"))], &["ids", "enabled"]),
+        "cutaway.set_targets" => obj(
+            vec![
+                ("ids", keys("Cutaway nodes")),
+                ("op", str_enum(&["set", "add", "remove", "clear"], "set replaces the list (default)")),
+                ("nodes", keys("Nodes; a group stands for its descendants")),
+            ],
+            &["ids"],
+        ),
         "scene.reparent" => obj(
             vec![
                 ("ids", keys("Nodes to move")),
@@ -652,7 +689,7 @@ fn schema(name: &str) -> Value {
             &["key", "id", "index"],
         ),
         "material.set_params" => obj(
-            vec![("key", key("Material")), ("values", describe(block::<SurfaceParams>(), "Only the parameters to change"))],
+            vec![("key", key("Material")), ("values", describe(fields::full::<SurfaceParams>(), "Only the parameters to change"))],
             &["key", "values"],
         ),
         "material.set_type" => obj(
@@ -713,7 +750,58 @@ fn schema(name: &str) -> Value {
             &["unit"],
         ),
         "document.set_info" => patch(block::<DocumentInfo>()),
+        "anim.add_rig" | "anim.set_rig" | "anim.remove_rig" | "anim.turntable" | "anim.orbit" | "anim.camera_path" => {
+            crate::animation::rigs::schema::command_schema(name).unwrap_or_else(|| obj(vec![], &[]))
+        }
+        n if n.starts_with("config.") => crate::configurator::schema::command_schema(n).unwrap_or_else(|| obj(vec![], &[])),
+        "shot.add" | "shot.update" | "shot.set" | "shot.remove" | "shot.move" | "shot.duplicate" | "shot.apply" => shot_schema(name),
+        n if n.starts_with("measure.") => crate::measure::schema::command_schema(n).unwrap_or_else(|| obj(vec![], &[])),
+        n if n.starts_with("variant.") || n.starts_with("model_set.") => {
+            crate::variants::schema::command_schema(n).unwrap_or_else(|| obj(vec![], &[]))
+        }
+        "anim.set" | "anim.key" | "anim.set_key" | "anim.remove_key" | "anim.move_key" | "anim.remove_track" | "anim.clear" => {
+            crate::animation::schema::command_schema(name).unwrap_or_else(|| obj(vec![], &[]))
+        }
         _ => crate::lighting::schema::command_schema(name, lighting_block).unwrap_or_else(|| obj(vec![], &[])),
+    }
+}
+
+fn shot_schema(name: &str) -> Value {
+    let id = || json!({"type": "string", "minLength": 1, "maxLength": 64, "description": "Shot id (shot.list lists them)"});
+    let flags: Vec<(&str, Value)> = crate::shots::Include::FIELDS
+        .iter()
+        .map(|f| (*f, json!({"type": "boolean", "default": true})))
+        .collect();
+    let include = json!({
+        "anyOf": [
+            obj(flags, &[]),
+            {"type": "array", "items": {"type": "string", "enum": crate::shots::Include::FIELDS}, "uniqueItems": true},
+        ],
+        "description": "What applying the shot restores: an object of the flags to change (camera, image, environment with the ground, render, lights, visibility, variants; all on for a new shot), or a list of the parts to include",
+    });
+    let name_s = |d: &str| json!({"type": "string", "minLength": 1, "description": d});
+    match name {
+        "shot.add" => obj(
+            vec![
+                ("id", json!({"type": "string", "minLength": 1, "maxLength": 64, "description": "Id for the new shot; the lowest free shot<n> when absent"})),
+                ("name", name_s("Name; Shot <n> when absent")),
+                ("include", include),
+                ("index", index("Position in the list; last when absent")),
+            ],
+            &[],
+        ),
+        "shot.update" => obj(vec![("id", id()), ("include", include)], &["id"]),
+        "shot.set" => obj(vec![("id", id()), ("name", name_s("New name")), ("include", include)], &["id"]),
+        "shot.move" => obj(vec![("id", id()), ("index", index("New position in the list (clamped)"))], &["id", "index"]),
+        "shot.duplicate" => obj(
+            vec![
+                ("id", id()),
+                ("new_id", json!({"type": "string", "minLength": 1, "maxLength": 64, "description": "Id of the copy; the lowest free shot<n> when absent"})),
+                ("name", name_s("Name of the copy; the original's name with \" copy\" when absent")),
+            ],
+            &["id"],
+        ),
+        _ => obj(vec![("id", id())], &["id"]),
     }
 }
 
@@ -724,7 +812,7 @@ fn lighting_block(name: &str) -> Value {
         "ground" => block::<Ground>(),
         "camera" => camera_schema(),
         "image" => image_schema(),
-        "render" => describe(block::<RenderSettings>(), "Only the render settings to change"),
+        "render" => describe(render_settings_schema(), "Only the render settings to change"),
         "transform" => trs(),
         _ => json!({}),
     }

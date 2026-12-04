@@ -1,4 +1,9 @@
+use crate::animation::rigs::commands::{
+    apply_plan, AnimAddRig, AnimCameraPath, AnimOrbit, AnimRigRef, AnimSetRig, AnimTurntable,
+};
+use crate::animation::commands::{AnimClear, AnimKey, AnimKeyRef, AnimMoveKey, AnimSet, AnimSetKey, AnimTrackRef};
 use crate::compile::{compile_material, TextureTable};
+use crate::cutaway::{CutawaySetEnabled, CutawaySetTargets};
 use crate::document::Document;
 use crate::error::{non_negative, Result, SceneError};
 use crate::graph::MaterialGraph;
@@ -15,13 +20,21 @@ use crate::node::{Cutaway, Light, Node, NodeKind, RayVisibility, Trs};
 use crate::primitives::Primitive;
 use crate::ser;
 use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
+use crate::shots::commands::{ShotAdd, ShotApply, ShotDuplicate, ShotMove, ShotRef, ShotSet, ShotUpdate};
 use crate::tx::Tx;
+use crate::variants::commands::{
+    ModelSetAdd, ModelSetChange, ModelSetMove, ModelSetRef, VariantAdd, VariantAddSet, VariantCapture, VariantChange, VariantMove, VariantRef, VariantSelect, VariantSetRef,
+    VariantSetSet,
+};
+use crate::variants::VariantChoice;
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, Rgb, TextureKey, Transform, Vec3};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+
+mod hooks;
 
 /// How much of the render a change invalidates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -701,7 +714,7 @@ commands! {
     AddPrimitive(AddPrimitive) = "scene.add_primitive", Full, "Add a part with a new primitive mesh (plane, cube, sphere or cylinder).";
     AddLight(AddLight) = "scene.add_light", Full, "Add a light node (area rectangle, area disc, point, spot or sun).";
     AddCutaway(AddCutaway) = "scene.add_cutaway", Full, "Add a cutaway volume (plane, box, sphere or cylinder) that clips parts.";
-    Remove(NodeList) = "scene.remove", Full, "Remove nodes with everything under them.";
+    Remove(NodeList) = "scene.remove", Full, "Remove nodes with everything under them; cutaways, variants, model sets, shots, rigs, tracks, measurements and configurator actions stop naming them in the same undo step.";
     Rename(Rename) = "scene.rename", None, "Rename a node.";
     SetTransform(SetTransform) = "scene.set_transform", Full, "Set a node's local translation, rotation and scale.";
     SetVisible(SetVisible) = "scene.set_visible", Full, "Show or hide nodes; hidden groups hide their children and hidden lights are off.";
@@ -713,8 +726,10 @@ commands! {
     SetPartMesh(SetPartMesh) = "scene.set_part_mesh", Full, "Make a part show another existing mesh in place, keeping its id, name, material, transform and metadata; its old mesh is removed when nothing else uses it.";
     SetLight(PatchNode) = "scene.set_light", Region, "Change a light node's settings; give only the fields to change.";
     SetCutaway(PatchNode) = "scene.set_cutaway", Full, "Change a cutaway node's settings; give only the fields to change.";
+    CutawaySetEnabled(CutawaySetEnabled) = "cutaway.set_enabled", Full, "Turn cutaways on or off.";
+    CutawaySetTargets(CutawaySetTargets) = "cutaway.set_targets", Full, "Set, add to, remove from or clear the nodes cutaways cut (an empty list cuts every part); a group stands for its descendants.";
     Reparent(Reparent) = "scene.reparent", Full, "Move nodes under another parent (or to the root), keeping their world placement by default.";
-    Duplicate(Duplicate) = "scene.duplicate", Full, "Copy nodes with their children; copies share meshes and materials.";
+    Duplicate(Duplicate) = "scene.duplicate", Full, "Copy nodes with their children; copies share meshes and materials, and cutaways, variants, model sets, shots and configurator actions treat each copy as its original.";
     Import(Import) = "scene.import", Full, "Add imported meshes, materials, textures and nodes as one step.";
     MeshAdd(MeshAdd) = "mesh.add", None, "Add a mesh to the shared mesh store.";
     MeshRemove(MeshRef) = "mesh.remove", None, "Remove a mesh no part uses.";
@@ -730,7 +745,7 @@ commands! {
     MaterialLabelMove(MaterialLabelMove) = "material.label_move", Region, "Move a label within its material's list; later labels print over earlier ones.";
     MaterialAssign(MaterialAssign) = "material.assign", Region, "Assign a material to every part in the given nodes' subtrees.";
     MaterialRename(MaterialRename) = "material.rename", None, "Rename a material.";
-    MaterialRemove(MaterialRef) = "material.remove", Region, "Remove a material; parts wearing it fall back to the default material.";
+    MaterialRemove(MaterialRef) = "material.remove", Region, "Remove a material; parts wearing it fall back to the default material. Refused while a variant or a configurator choice puts it on parts.";
     TextureAdd(TextureAdd) = "texture.add", None, "Add a texture reference, optionally attaching it to a material.";
     TextureRemove(TextureRefArgs) = "texture.remove", Region, "Remove a texture reference and detach it from materials.";
     CameraAdd(CameraAdd) = "camera.add", Full, "Add a saved camera, optionally making it active.";
@@ -753,6 +768,59 @@ commands! {
     RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
     UnitsSetDisplay(UnitsSetDisplay) = "units.set_display", None, "Change the unit lengths are shown in; nothing moves.";
     DocumentSetInfo(PatchBlock) = "document.set_info", None, "Change document metadata (name, author, description).";
+    AnimAddRig(AnimAddRig) = "anim.add_rig", Full, "Add a rig (turntable, orbit or camera_path): motion made from a few settings; fields left out take their defaults and the animation's range.";
+    AnimSetRig(AnimSetRig) = "anim.set_rig", Full, "Change a rig; give only the fields to change (null clears an optional one); its id and kind stay.";
+    AnimRemoveRig(AnimRigRef) = "anim.remove_rig", Full, "Remove a rig.";
+    AnimTurntable(AnimTurntable) = "anim.turntable", Full, "Turn the product (or one node) about its centre as a seamless loop over the animation's range; frames or seconds set the range to exactly that many frames, the turn spanning one frame more so no frame repeats.";
+    AnimOrbit(AnimOrbit) = "anim.orbit", Full, "Circle a camera (the active one by default) around the product at its current distance and height, looking at the product's centre, as a loop over the animation's range.";
+    AnimCameraPath(AnimCameraPath) = "anim.camera_path", Full, "Move a camera (the active one by default) along a smooth curve through points at constant speed over the animation's range, looking at a point, a node or the product's centre.";
+    ConfigAddOption(crate::configurator::commands::ConfigAddOption) = "config.add_option", None, "Add a configurator option (something the customer chooses, such as colour or trim), optionally with its first choices and a default; the id is option<n> when not given.";
+    ConfigSetOption(crate::configurator::commands::ConfigSetOption) = "config.set_option", None, "Rename a configurator option or change its default choice (null clears it).";
+    ConfigRemoveOption(crate::configurator::commands::ConfigOptionRef) = "config.remove_option", None, "Remove a configurator option with its choices and every rule that names it; the scene is not changed.";
+    ConfigMoveOption(crate::configurator::commands::ConfigMoveOption) = "config.move_option", None, "Move a configurator option to another position in the list.";
+    ConfigAddChoice(crate::configurator::commands::ConfigAddChoice) = "config.add_choice", None, "Add a choice to a configurator option with the actions choosing it runs (variant, model_set, shot, show, hide, material); the id is choice<n> when not given.";
+    ConfigSetChoice(crate::configurator::commands::ConfigSetChoice) = "config.set_choice", None, "Rename a configurator choice or replace its actions; give only what changes.";
+    ConfigRemoveChoice(crate::configurator::commands::ConfigChoiceRef) = "config.remove_choice", None, "Remove a choice from a configurator option; rules it triggers go, and it leaves the choice lists of rules on its option (a rule left with none goes).";
+    ConfigMoveChoice(crate::configurator::commands::ConfigMoveChoice) = "config.move_choice", None, "Move a choice to another position in its configurator option.";
+    ConfigAddRule(crate::configurator::commands::ConfigAddRule) = "config.add_rule", None, "Add a configurator rule: while option is on choice, target requires one of choices (kind requires) or none of them (kind excludes); the id is rule<n> when not given.";
+    ConfigRemoveRule(crate::configurator::commands::ConfigRuleRef) = "config.remove_rule", None, "Remove a configurator rule.";
+    ConfigSelect(crate::configurator::commands::ConfigSelect) = "config.select", Full, "Choose one choice of a configurator option and run its actions; options a rule now forbids move to their first allowed choice and run theirs, all as one undo step.";
+    ConfigApply(crate::configurator::commands::ConfigApply) = "config.apply", Full, "Set a whole configuration at once (choice per option; options left out keep their choice where the rules allow) and run every option's actions in option order, as one undo step.";
+    ShotAdd(ShotAdd) = "shot.add", None, "Save the current view as a named shot: the active camera with its lens, image style, environment and ground, render settings, each light's on, power and colour, every node's visibility and the chosen variants; include picks what applying it restores.";
+    ShotUpdate(ShotUpdate) = "shot.update", None, "Recapture a shot from the current document, keeping its id and name; include changes its flags at the same time.";
+    ShotSet(ShotSet) = "shot.set", None, "Rename a shot or change its include flags; the captured state is kept.";
+    ShotRemove(ShotRef) = "shot.remove", None, "Remove a shot.";
+    ShotMove(ShotMove) = "shot.move", None, "Move a shot to another position in the list.";
+    ShotDuplicate(ShotDuplicate) = "shot.duplicate", None, "Copy a shot; the copy goes right after it with a new id.";
+    ShotApply(ShotApply) = "shot.apply", Full, "Restore the parts of a shot its include flags name, as one undo step; lights and nodes that no longer exist are skipped and listed.";
+    VariantAddSet(VariantAddSet) = "variant.add_set", None, "Add a material variant set (such as Colourway) covering parts; a group stands for its descendant parts.";
+    VariantSetSet(VariantSetSet) = "variant.set_set", None, "Rename a variant set or change the parts it covers; give only the fields to change.";
+    VariantRemoveSet(VariantSetRef) = "variant.remove_set", None, "Remove a variant set with its variants; the parts keep the materials they wear.";
+    VariantCapture(VariantCapture) = "variant.capture", None, "Add a variant to a set from the materials its covered parts wear now, and make it the active one.";
+    VariantAdd(VariantAdd) = "variant.add", None, "Add a variant to a set: one material for every covered part, or a material per part or group.";
+    VariantSet(VariantChange) = "variant.set", None, "Rename a variant or replace its materials; give only the fields to change.";
+    VariantRemove(VariantRef) = "variant.remove", None, "Remove a variant from its set; the parts keep the materials they wear.";
+    VariantMove(VariantMove) = "variant.move", None, "Move a variant within its set, or the set among the sets when no variant id is given.";
+    VariantSelect(VariantSelect) = "variant.select", Region, "Choose a set's variant: its parts put on the variant's materials as one step; missing parts and materials are skipped (variant.diff lists them).";
+    ModelSetAdd(ModelSetAdd) = "model_set.add", None, "Add a model set (such as Open lid) listing the nodes it shows; without nodes, the product nodes visible now under the roots.";
+    ModelSetSet(ModelSetChange) = "model_set.set", None, "Rename a model set or replace the nodes it shows; give only the fields to change.";
+    ModelSetRemove(ModelSetRef) = "model_set.remove", None, "Remove a model set; every node keeps its visibility.";
+    ModelSetMove(ModelSetMove) = "model_set.move", None, "Move a model set among the model sets.";
+    ModelSetSelect(ModelSetRef) = "model_set.select", Full, "Choose a model set as one step: show its nodes and hide the nodes of the other model sets; nodes in no model set are left alone.";
+    VariantApplyChoice(VariantChoice) = "variant.apply_choice", Full, "Apply a stored choice as one step: a variant per set (in the document's set order), then a model set; sets, variants and model sets that no longer exist are skipped.";
+    AnimSet(AnimSet) = "anim.set", Full, "Change the animation timeline: frames per second, start and end in seconds; give only the fields to change.";
+    AnimKey(AnimKey) = "anim.key", Full, "Key a target (a node's translation, rotation or scale, a camera field, a material parameter, a light field or a node's visibility) at a time; without a value it keys the value the target has at that time. Replaces a key already at that time.";
+    AnimSetKey(AnimSetKey) = "anim.set_key", Full, "Change one key's time, value or interpolation (step, linear, smooth, ease); name the track or its target, and the key or its time.";
+    AnimRemoveKey(AnimKeyRef) = "anim.remove_key", Full, "Remove one key; a track left without keys is removed.";
+    AnimMoveKey(AnimMoveKey) = "anim.move_key", Full, "Move one key to another time; drags of the same key merge into one undo step.";
+    AnimRemoveTrack(AnimTrackRef) = "anim.remove_track", Full, "Remove a track with all its keys; the target keeps its stored value.";
+    AnimClear(AnimClear) = "anim.clear", Full, "Remove every keyed track; with all true also remove the rigs and reset the timeline, leaving no animation.";
+    MeasureAddDistance(crate::measure::MeasureAddDistance) = "measure.add_distance", None, "Add a distance between two points, each pinned to a part in the part's own space (it follows the part) or free in the world; points are given in world space as picked; the id is distance<n> when not given.";
+    MeasureAddSize(crate::measure::MeasureAddSize) = "measure.add_size", None, "Add a size box: the width (x), height (y) and depth (z) of the bounds of nodes together, in world axes or the first node's own axes; the id is size<n> when not given.";
+    MeasureAddAngle(crate::measure::MeasureAddAngle) = "measure.add_angle", None, "Add an angle at a vertex between the lines to two points, each pinned to a part or free; the id is angle<n> when not given.";
+    MeasureSet(crate::measure::MeasureSet) = "measure.set", None, "Change a measurement (name, visibility, label options, points, axis, nodes or frame; give only what changes), or without id the document's label precision.";
+    MeasureRemove(crate::measure::MeasureRef) = "measure.remove", None, "Remove a measurement.";
+    MeasureClear(crate::measure::MeasureClear) = "measure.clear", None, "Remove every measurement as one undo step.";
 }
 
 fn deep_merge(base: &mut Value, patch: &Value) {
@@ -955,6 +1023,36 @@ impl Command {
         serde_json::to_value(self).unwrap_or(Value::Null)
     }
 
+    /// Reply fields beyond the numeric keys a command created: the string id of an item it made (shots, variant
+    /// sets, variants, model sets, configurator options, choices and rules, rigs), and what `shot.apply` skipped.
+    pub fn answer(&self) -> Option<Value> {
+        if let Some(v) = crate::shots::commands::answer(self) {
+            return Some(v);
+        }
+        let makes = matches!(
+            self.name(),
+            "variant.add_set"
+                | "variant.add"
+                | "variant.capture"
+                | "model_set.add"
+                | "config.add_option"
+                | "config.add_choice"
+                | "config.add_rule"
+                | "anim.add_rig"
+                | "anim.turntable"
+                | "anim.orbit"
+                | "anim.camera_path"
+        ) || crate::measure::commands::MAKES.contains(&self.name());
+        if !makes {
+            return None;
+        }
+        let json = self.to_json();
+        let args = json.get("args")?;
+        let rig = args.get("plan").and_then(|p| p.get("rig")).or_else(|| args.get("rig"));
+        let id = args.get("id").or_else(|| rig.and_then(|r| r.get("id"))).filter(|v| v.is_string())?;
+        Some(serde_json::json!({ "id": id }))
+    }
+
     /// The level the catalogue lists for this command (the applied level may be lower).
     pub fn catalogue_level(&self) -> ChangeLevel {
         let n = self.name();
@@ -978,6 +1076,11 @@ impl Command {
             Command::EnvironmentSetPin(a) => k(a.id as u64),
             Command::EnvironmentSetImage(a) if a.path.is_none() && !a.clear => k(a.role as u64),
             Command::ImageSet(_) => k(0),
+            Command::AnimSetRig(a) => k(crate::animation::rigs::commands::merge_target(&a.id)),
+            Command::AnimSet(a) => a.merge_key(),
+            Command::AnimKey(a) => a.merge_key(),
+            Command::AnimSetKey(a) => a.merge_key(),
+            Command::AnimMoveKey(a) => a.merge_key(),
             _ => None,
         }
     }
@@ -1109,6 +1212,36 @@ impl Command {
             Command::EnvironmentSetPin(a) => a.resolve(doc)?,
             Command::EnvironmentSetImage(a) => a.resolve(doc)?,
             Command::StudioApplyPreset(a) => a.resolve(doc)?,
+            Command::AnimAddRig(a) => a.resolve(doc)?,
+            Command::AnimSetRig(a) => a.resolve(doc)?,
+            Command::AnimTurntable(a) => a.resolve(doc)?,
+            Command::AnimOrbit(a) => a.resolve(doc)?,
+            Command::AnimCameraPath(a) => a.resolve(doc)?,
+            Command::ConfigAddOption(a) => a.resolve(doc)?,
+            Command::ConfigSetOption(a) => a.resolve(doc)?,
+            Command::ConfigAddChoice(a) => a.resolve(doc)?,
+            Command::ConfigSetChoice(a) => a.resolve(doc)?,
+            Command::ConfigAddRule(a) => a.resolve(doc)?,
+            Command::ShotAdd(a) => a.resolve(doc)?,
+            Command::ShotUpdate(a) => a.resolve(doc)?,
+            Command::ShotSet(a) => a.resolve(doc)?,
+            Command::ShotDuplicate(a) => a.resolve(doc)?,
+            Command::ShotApply(a) => a.resolve(doc)?,
+            Command::VariantAddSet(a) => a.resolve(doc)?,
+            Command::VariantCapture(a) => a.resolve(doc)?,
+            Command::VariantAdd(a) => a.resolve(doc)?,
+            Command::VariantSet(a) => a.resolve(doc)?,
+            Command::ModelSetAdd(a) => a.resolve(doc)?,
+            Command::AnimSet(a) => a.resolve(doc),
+            Command::AnimKey(a) => a.resolve(doc)?,
+            Command::AnimSetKey(a) => a.resolve(doc)?,
+            Command::AnimRemoveKey(a) => a.resolve(doc)?,
+            Command::AnimMoveKey(a) => a.resolve(doc)?,
+            Command::AnimRemoveTrack(a) => a.resolve(doc)?,
+            Command::MeasureAddDistance(a) => a.resolve(doc)?,
+            Command::MeasureAddSize(a) => a.resolve(doc)?,
+            Command::MeasureAddAngle(a) => a.resolve(doc)?,
+            Command::MeasureSet(a) => a.resolve(doc)?,
             _ => {}
         }
         Ok(())
@@ -1157,6 +1290,8 @@ impl Command {
                         editable(tx.doc, p)?;
                     }
                 }
+                let gone = hooks::subtrees(tx.doc, &tops);
+                hooks::forget_nodes(tx, &gone)?;
                 for t in tops {
                     let sub = tx.doc.subtree(t);
                     tx.detach(t)?;
@@ -1246,10 +1381,10 @@ impl Command {
             Command::SetLight(a) => {
                 editable(tx.doc, a.id)?;
                 let n = tx.doc.get_node(a.id)?;
-                let NodeKind::Light { light } = &n.kind else {
+                let NodeKind::Light { .. } = &n.kind else {
                     return Err(SceneError::WrongKind { node: a.id, expected: "light" });
                 };
-                let new: Light = patched(light, &a.values)?;
+                let new: Light = patched(&Light::default(), &a.values)?;
                 new.validate()?;
                 check_light_refs(tx.doc, &new)?;
                 let level = if tx.doc.is_visible(a.id) { ChangeLevel::Region } else { ChangeLevel::None };
@@ -1262,10 +1397,11 @@ impl Command {
                 let NodeKind::Cutaway { cutaway } = &n.kind else {
                     return Err(SceneError::WrongKind { node: a.id, expected: "cutaway" });
                 };
-                let new: Cutaway = patched(cutaway, &a.values)?;
+                let new: Cutaway = patched(&Cutaway::default(), &a.values)?;
                 new.validate()?;
+                let level = crate::cutaway::cutaway_level(tx.doc, a.id, cutaway, &new);
                 tx.node_mut(a.id)?.kind = NodeKind::Cutaway { cutaway: new };
-                Ok(Applied::at(ChangeLevel::Full))
+                Ok(Applied::at(level))
             }
             Command::Reparent(a) => apply_reparent(tx, a),
             Command::Duplicate(a) => apply_duplicate(tx, a),
@@ -1303,8 +1439,8 @@ impl Command {
                 Ok(Applied { level: ChangeLevel::None, created: vec![key.raw()] })
             }
             Command::MaterialSetParams(a) => {
-                let cur = tx.doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?.params;
-                let new: SurfaceParams = patched(&cur, &a.values)?;
+                tx.doc.material(a.key).ok_or(SceneError::UnknownMaterial(a.key))?;
+                let new: SurfaceParams = patched(&SurfaceParams::default(), &a.values)?;
                 new.validate()?;
                 let used = !tx.doc.parts_using_material(a.key).is_empty();
                 tx.material_mut(a.key)?.params = new;
@@ -1409,6 +1545,9 @@ impl Command {
                 if tx.doc.material(a.key).is_none() {
                     return Err(SceneError::UnknownMaterial(a.key));
                 }
+                if let Some(user) = hooks::material_user(tx.doc, a.key) {
+                    return Err(SceneError::value("key", format!("material {} is still used by {user}; take it out there first", a.key)));
+                }
                 for p in tx.doc.parts_using_material(a.key) {
                     if let NodeKind::Part { material, .. } = &mut tx.node_mut(p)?.kind {
                         *material = None;
@@ -1455,6 +1594,7 @@ impl Command {
                 } else if *active >= at {
                     *active += 1;
                 }
+                hooks::renumber_cameras(tx, |c| Some(if c >= at { c + 1 } else { c }));
                 Ok(Applied { level: if a.activate { ChangeLevel::Full } else { ChangeLevel::None }, created: vec![at as u64] })
             }
             Command::CameraSet(a) => {
@@ -1488,6 +1628,12 @@ impl Command {
                 if *active > a.index || *active >= cams.len() {
                     *active = active.saturating_sub(1);
                 }
+                let gone = a.index;
+                hooks::renumber_cameras(tx, |c| match c.cmp(&gone) {
+                    std::cmp::Ordering::Less => Some(c),
+                    std::cmp::Ordering::Equal => None,
+                    std::cmp::Ordering::Greater => Some(c - 1),
+                });
                 Ok(Applied::at(if was_active { ChangeLevel::Full } else { ChangeLevel::None }))
             }
             Command::CameraDuplicate(a) => {
@@ -1505,6 +1651,7 @@ impl Command {
                 } else if *active >= at {
                     *active += 1;
                 }
+                hooks::renumber_cameras(tx, |c| Some(if c >= at { c + 1 } else { c }));
                 Ok(Applied { level: if a.activate { ChangeLevel::Full } else { ChangeLevel::None }, created: vec![at as u64] })
             }
             Command::CameraRename(a) => {
@@ -1548,7 +1695,9 @@ impl Command {
                     || new.max_bounces != cur.max_bounces
                     || new.seed != cur.seed
                     || new.passes != cur.passes
-                    || new.ao_distance != cur.ao_distance;
+                    || new.ao_distance != cur.ao_distance
+                    || new.transport != cur.transport
+                    || (new.motion_blur != cur.motion_blur && !tx.doc.data().animation.is_empty());
                 tx.set_render(new);
                 Ok(Applied::at(if restart { ChangeLevel::Full } else { ChangeLevel::None }))
             }
@@ -1563,11 +1712,66 @@ impl Command {
             }
             Command::LightSetIes(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
             Command::LightSetLinks(a) => a.apply(tx).map(Applied::at),
+            Command::CutawaySetEnabled(a) => a.apply(tx).map(Applied::at),
+            Command::CutawaySetTargets(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentAddPin(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
             Command::EnvironmentSetPin(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentRemovePin(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentSetImage(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
             Command::StudioApplyPreset(a) => a.apply(tx).map(|created| Applied { level: ChangeLevel::Full, created }),
+            Command::AnimAddRig(a) => a.apply(tx).map(Applied::at),
+            Command::AnimSetRig(a) => a.apply(tx).map(Applied::at),
+            Command::AnimRemoveRig(a) => a.apply(tx).map(Applied::at),
+            Command::AnimTurntable(a) => apply_plan(tx, &a.plan).map(Applied::at),
+            Command::AnimOrbit(a) => apply_plan(tx, &a.plan).map(Applied::at),
+            Command::AnimCameraPath(a) => apply_plan(tx, &a.plan).map(Applied::at),
+            Command::ConfigAddOption(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigSetOption(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigRemoveOption(a) => a.apply_remove(tx).map(Applied::at),
+            Command::ConfigMoveOption(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigAddChoice(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigSetChoice(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigRemoveChoice(a) => a.apply_remove(tx).map(Applied::at),
+            Command::ConfigMoveChoice(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigAddRule(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigRemoveRule(a) => a.apply_remove(tx).map(Applied::at),
+            Command::ConfigSelect(a) => a.apply(tx).map(Applied::at),
+            Command::ConfigApply(a) => a.apply(tx).map(Applied::at),
+            Command::ShotAdd(a) => a.apply(tx).map(Applied::at),
+            Command::ShotUpdate(a) => a.apply(tx).map(Applied::at),
+            Command::ShotSet(a) => a.apply(tx).map(Applied::at),
+            Command::ShotRemove(a) => crate::shots::commands::apply_remove(tx, a).map(Applied::at),
+            Command::ShotMove(a) => a.apply(tx).map(Applied::at),
+            Command::ShotDuplicate(a) => a.apply(tx).map(Applied::at),
+            Command::ShotApply(a) => a.apply(tx).map(Applied::at),
+            Command::VariantAddSet(a) => a.apply(tx).map(Applied::at),
+            Command::VariantSetSet(a) => a.apply(tx).map(Applied::at),
+            Command::VariantRemoveSet(a) => a.apply_remove(tx).map(Applied::at),
+            Command::VariantCapture(a) => a.apply(tx).map(Applied::at),
+            Command::VariantAdd(a) => a.apply(tx).map(Applied::at),
+            Command::VariantSet(a) => a.apply(tx).map(Applied::at),
+            Command::VariantRemove(a) => a.apply_remove(tx).map(Applied::at),
+            Command::VariantMove(a) => a.apply(tx).map(Applied::at),
+            Command::VariantSelect(a) => a.apply(tx).map(Applied::at),
+            Command::ModelSetAdd(a) => a.apply(tx).map(Applied::at),
+            Command::ModelSetSet(a) => a.apply(tx).map(Applied::at),
+            Command::ModelSetRemove(a) => a.apply_remove(tx).map(Applied::at),
+            Command::ModelSetMove(a) => a.apply(tx).map(Applied::at),
+            Command::ModelSetSelect(a) => a.apply_select(tx).map(Applied::at),
+            Command::VariantApplyChoice(a) => crate::variants::apply_choice(tx, a).map(Applied::at),
+            Command::AnimSet(a) => a.apply(tx).map(Applied::at),
+            Command::AnimKey(a) => a.apply(tx).map(Applied::at),
+            Command::AnimSetKey(a) => a.apply(tx).map(Applied::at),
+            Command::AnimRemoveKey(a) => a.apply(tx).map(Applied::at),
+            Command::AnimMoveKey(a) => a.apply(tx).map(Applied::at),
+            Command::AnimRemoveTrack(a) => a.apply(tx).map(Applied::at),
+            Command::AnimClear(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureAddDistance(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureAddSize(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureAddAngle(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureSet(a) => a.apply(tx).map(Applied::at),
+            Command::MeasureRemove(a) => crate::measure::commands::apply_remove(tx, a).map(Applied::at),
+            Command::MeasureClear(a) => crate::measure::commands::apply_clear(tx, a).map(Applied::at),
         }
     }
 }
@@ -1610,6 +1814,7 @@ fn apply_duplicate(tx: &mut Tx, a: &Duplicate) -> Result<Applied> {
     let tops = top_level(tx.doc, &a.ids)?;
     let mut next = a.new_ids.iter();
     let mut created = Vec::new();
+    let mut copies = BTreeMap::new();
     for top in tops {
         let parent = tx.doc.get_node(top)?.parent;
         if let Some(p) = parent {
@@ -1636,7 +1841,9 @@ fn apply_duplicate(tx: &mut Tx, a: &Duplicate) -> Result<Applied> {
         let pos = tx.doc.children_of(parent).iter().position(|c| *c == top).map(|i| i + 1);
         tx.attach(new_top, parent, pos)?;
         created.push(new_top.raw());
+        copies.extend(map);
     }
+    hooks::copy_references(tx, &copies)?;
     Ok(Applied { level: ChangeLevel::Full, created })
 }
 

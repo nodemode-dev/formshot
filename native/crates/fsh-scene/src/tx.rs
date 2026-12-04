@@ -1,9 +1,11 @@
+use crate::animation::Animation;
 use crate::document::Document;
 use crate::error::{Result, SceneError};
 use crate::material::{Material, TextureRef};
 use crate::mesh::Mesh;
 use crate::node::Node;
 use crate::settings::{Camera, DocumentInfo, Environment, Ground, ImageStyle, RenderSettings};
+use crate::variants::Variants;
 use fsh_core::{LengthUnit, MaterialKey, MeshKey, NodeId, TextureKey};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -22,6 +24,12 @@ pub(crate) enum UndoOp {
     Render(RenderSettings),
     Unit(LengthUnit),
     Info(DocumentInfo),
+    Rigs(Vec<crate::animation::rigs::Rig>),
+    Configurator(Box<crate::configurator::Configurator>),
+    Shots(crate::shots::Shots),
+    Variants(Variants),
+    Animation(Box<Animation>),
+    Measurements(Box<crate::measure::Measurements>),
 }
 
 /// What a command overwrote, kept beside it in history so it can be undone.
@@ -81,6 +89,12 @@ impl Document {
                 UndoOp::Render(r) => self.d.render = r,
                 UndoOp::Unit(u) => self.d.display_unit = u,
                 UndoOp::Info(i) => self.d.info = i,
+                UndoOp::Rigs(r) => self.d.animation.rigs = r,
+                UndoOp::Configurator(c) => self.d.configurator = *c,
+                UndoOp::Shots(s) => self.d.shots = s,
+                UndoOp::Variants(v) => self.d.variants = v,
+                UndoOp::Animation(a) => self.d.animation = *a,
+                UndoOp::Measurements(m) => self.d.measurements = *m,
             }
         }
     }
@@ -94,6 +108,12 @@ const F_IMAGE: u32 = 16;
 const F_RENDER: u32 = 32;
 const F_UNIT: u32 = 64;
 const F_INFO: u32 = 128;
+const F_CONFIGURATOR: u32 = 256;
+const F_RIGS: u32 = 512;
+const F_SHOTS: u32 = 1024;
+const F_VARIANTS: u32 = 2048;
+const F_ANIMATION: u32 = 4096;
+const F_MEASUREMENTS: u32 = 8192;
 
 /// A recording transaction: every mutation stores the previous value once.
 pub(crate) struct Tx<'a> {
@@ -252,6 +272,48 @@ impl<'a> Tx<'a> {
             self.rec.ops.push(UndoOp::Info(self.doc.d.info.clone()));
         }
         self.doc.d.info = i;
+    }
+
+    pub(crate) fn rigs_mut(&mut self) -> &mut Vec<crate::animation::rigs::Rig> {
+        if self.flag(F_RIGS) {
+            self.rec.ops.push(UndoOp::Rigs(self.doc.d.animation.rigs.clone()));
+        }
+        &mut self.doc.d.animation.rigs
+    }
+
+    pub(crate) fn configurator_mut(&mut self) -> &mut crate::configurator::Configurator {
+        if self.flag(F_CONFIGURATOR) {
+            self.rec.ops.push(UndoOp::Configurator(Box::new(self.doc.d.configurator.clone())));
+        }
+        &mut self.doc.d.configurator
+    }
+
+    pub(crate) fn shots_mut(&mut self) -> &mut crate::shots::Shots {
+        if self.flag(F_SHOTS) {
+            self.rec.ops.push(UndoOp::Shots(self.doc.d.shots.clone()));
+        }
+        &mut self.doc.d.shots
+    }
+
+    pub(crate) fn variants_mut(&mut self) -> &mut Variants {
+        if self.flag(F_VARIANTS) {
+            self.rec.ops.push(UndoOp::Variants(self.doc.d.variants.clone()));
+        }
+        &mut self.doc.d.variants
+    }
+
+    pub(crate) fn animation_mut(&mut self) -> &mut Animation {
+        if self.flag(F_ANIMATION) {
+            self.rec.ops.push(UndoOp::Animation(Box::new(self.doc.d.animation.clone())));
+        }
+        &mut self.doc.d.animation
+    }
+
+    pub(crate) fn measurements_mut(&mut self) -> &mut crate::measure::Measurements {
+        if self.flag(F_MEASUREMENTS) {
+            self.rec.ops.push(UndoOp::Measurements(Box::new(self.doc.d.measurements.clone())));
+        }
+        &mut self.doc.d.measurements
     }
 
     pub(crate) fn detach(&mut self, id: NodeId) -> Result<(Option<NodeId>, usize)> {

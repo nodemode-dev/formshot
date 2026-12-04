@@ -1,4 +1,11 @@
 {
+  "Animation finished with {n} failed: {name}: {reason}": "Animasjonen er ferdig, {n} mislyktes: {name}: {reason}",
+  "Animation finished: {name}, {n} frames": "Animasjonen er ferdig: {name}, {n} bilder",
+  "Draw measurements": "Tegn målinger",
+  "Draws the visible measurements into the picture, as the viewport shows them.": "Tegner de synlige målingene inn i bildet, slik visningsfeltet viser dem.",
+  "Final Render is not available.": "Sluttrendering er ikke tilgjengelig.",
+  "Render With the Final Render Options": "Render med alternativene fra Sluttrendering",
+  "Rendering {source} as {name}: {details}": "Renderer {source} som {name}: {details}",
   "32-bit float": "32-bits flyttall",
   "A file name cannot hold a slash or two dots in a row.": "Et filnavn kan ikke inneholde en skråstrek eller to punktum på rad.",
   "About {size} to download once. Until then the FormShot denoiser runs instead.": "Omtrent {size} å laste ned én gang. Inntil da brukes FormShots støyfjerner.",

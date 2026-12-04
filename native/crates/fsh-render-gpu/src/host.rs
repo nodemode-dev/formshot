@@ -84,6 +84,11 @@ pub struct HostScene {
     pub ies: Vec<Arc<IesTable>>,
     /// Float offset of the lighting block after the emissive block, `NONE` when the lighting is neutral.
     pub lighting_offset: u32,
+    /// The transport block after the lighting block (motion keys), absent when nothing moves.
+    pub transport: crate::transport::TransportBlock,
+    /// The geometry block (cutaways and rounded edges) after the transport block, offset `NONE` when the scene has
+    /// neither.
+    pub geo: crate::geo::GeoBlock,
     /// Sobol direction numbers.
     pub sobol: Sobol,
     /// The frame uniform.
@@ -159,6 +164,7 @@ pub fn build_materials(snap: &RenderSnapshot) -> Vec<Material> {
             let s = m.program.base;
             let mut r = material_record(&s, fsh_materials::Bsdf::relative_ior(&s, 1.0));
             r.set_optics(&fsh_render_cpu::surface_optics(&m.params));
+            crate::media::set_medium(&mut r, &m.params);
             r
         })
         .collect();
@@ -297,6 +303,9 @@ fn instance_records(snap: &RenderSnapshot, bvh: &GpuBvh, ids: &[u32], vertex_bas
         .map(|(g, &id)| {
             let src = &snap.instances[id as usize];
             let mut flags = g.flags | vertex_flags[g.mesh as usize];
+            if crate::transport::instance_moves(snap, id) {
+                flags |= crate::layout::INST_MOVING;
+            }
             let mut tint = [0.0; 3];
             if let Some(t) = src.tint {
                 flags |= INST_TINT;
@@ -401,6 +410,8 @@ impl HostScene {
             emissive_offset: NONE,
             ies: previous.map(|p| p.ies.clone()).unwrap_or_default(),
             lighting_offset: NONE,
+            transport: crate::transport::TransportBlock::default(),
+            geo: previous.map(|p| p.geo.clone()).unwrap_or_default(),
             sobol: sobol_table(),
             frame: Frame::default(),
         };
@@ -421,6 +432,8 @@ impl HostScene {
         self.emissive_offset = if self.emissive.is_empty() { NONE } else { self.emissive.append(&mut self.tables, &self.bvh) };
         let sources = lamp_sources(snap, self.lights.records.len());
         self.lighting_offset = crate::lighting::append(snap, &sources, &self.instance_ids, &self.ies, &mut self.tables);
+        self.transport = crate::transport::append(snap, &self.instance_ids, &snap.camera.motion, &self.lights.records, &mut self.tables);
+        self.geo.append(snap, &self.accel, &self.instance_ids, self.materials.len(), &mut self.tables);
     }
 
     /// Replaces the IES tables (`RenderLighting::ies` order) and rebuilds the light table and the lighting block.
@@ -434,7 +447,7 @@ impl HostScene {
         let mut ids = Vec::with_capacity(snap.instances.len());
         for (idx, inst) in snap.instances.iter().enumerate() {
             let Some(Some((_, bvh))) = meshes.get(inst.mesh.index()) else { continue };
-            let Ok(a) = AccelInstance::new(bvh.clone(), inst.transform, idx as u32, accel_mask(inst.rays)) else { continue };
+            let Ok(a) = AccelInstance::with_motion(bvh.clone(), inst.transform, &inst.motion, idx as u32, accel_mask(inst.rays)) else { continue };
             accel.push(a);
             ids.push(idx as u32);
         }
@@ -606,6 +619,8 @@ impl HostScene {
         f.stack_bound = self.bvh.stack_bound;
         f.textures = self.texture_dir;
         f.lighting = self.lighting_offset;
+        f.transport = self.transport.offset;
+        f.geometry = self.geo.offset;
         BsdfTables::set_frame(self.bsdf_offsets, f);
     }
 }
@@ -665,6 +680,7 @@ pub fn set_settings(f: &mut Frame, s: &IntegratorSettings) {
     f.roulette_start = s.roulette_start;
     f.indirect_clamp = s.indirect_clamp;
     f.roughness_floor = s.roughness_floor;
+    f.walk_steps = s.max_subsurface_steps;
     let (kind, param) = match s.pixel_filter {
         PixelFilter::Box => (FILTER_BOX, 0.0),
         PixelFilter::Tent { radius } => (FILTER_TENT, radius),

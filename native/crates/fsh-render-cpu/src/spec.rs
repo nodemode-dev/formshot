@@ -2,7 +2,7 @@
 //! environment, light and camera tables a renderer builds.
 
 use fsh_core::sampler::{
-    BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, DIM_WAVELENGTH, SOBOL_DIMENSIONS,
+    BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELECT, BOUNCE_LOBE, BOUNCE_ROULETTE, BOUNCE_SPARE, DIM_LENS, DIM_PIXEL, DIM_TIME, DIM_WAVELENGTH, SOBOL_DIMENSIONS,
 };
 
 use fsh_core::math::{dir_from_equirect_uv, equirect_uv_from_dir, PI};
@@ -63,6 +63,7 @@ pub struct Draw {
 pub const DRAW_ORDER: &[Draw] = &[
     Draw { name: "pixel filter offset", source: DimSource::Fixed(DIM_PIXEL), width: 2, when: "every sample" },
     Draw { name: "lens position", source: DimSource::Fixed(DIM_LENS), width: 2, when: "every sample; used when aperture > 0" },
+    Draw { name: "shutter time", source: DimSource::Fixed(DIM_TIME), width: 1, when: "every sample of a scene with motion keys; every ray of the path carries it" },
     Draw { name: "catcher environment direction", source: DimSource::Bounce(BOUNCE_LIGHT), width: 2, when: "catcher hit" },
     Draw { name: "catcher lamp or emitter choice", source: DimSource::Catcher(0), width: 1, when: "catcher hit with any lamp or emitter" },
     Draw { name: "catcher lamp or emitter position", source: DimSource::Catcher(1), width: 2, when: "catcher hit, after a choice" },

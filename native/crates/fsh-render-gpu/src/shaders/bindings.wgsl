@@ -15,6 +15,12 @@ const INST_UV_SHIFT: u32 = 4u;
 const INST_UV_MASK: u32 = 7u;
 const INST_TANGENTS: u32 = 128u;
 const MAT_PROGRAM: u32 = 1u;
+const MED_SOLID: u32 = 1u;
+const MED_NESTS: u32 = 2u;
+const MED_INTERIOR: u32 = 4u;
+const MED_SCATTERS: u32 = 8u;
+const MED_NULL: u32 = 16u;
+const MED_SSS: u32 = 32u;
 
 const M_CAMERA: u32 = 1u;
 const M_SHADOW: u32 = 2u;
@@ -135,8 +141,12 @@ struct Frame {
     region_y1: u32,
     textures: u32,
     lighting: u32,
-    pad1: u32,
-    pad2: u32,
+    walk_steps: u32,
+    transport: u32,
+    geometry: u32,
+    pad3: u32,
+    pad4: u32,
+    pad5: u32,
 }
 
 struct Sobol {
@@ -203,6 +213,18 @@ struct Material {
     film_thickness: f32,
     film_ior: f32,
     dispersion: f32,
+    interior_a: vec3<f32>,
+    interior_g: f32,
+    interior_s: vec3<f32>,
+    medium_ior: f32,
+    sss_a: vec3<f32>,
+    sss_g: f32,
+    sss_s: vec3<f32>,
+    sss_weight: f32,
+    medium_flags: u32,
+    medium_priority: u32,
+    medium_pad0: u32,
+    medium_pad1: u32,
 }
 
 struct Light {

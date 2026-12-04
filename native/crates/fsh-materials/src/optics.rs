@@ -63,7 +63,17 @@ impl Optics {
     pub fn channel_ior(&self, ior_d: f32, c: usize) -> f32 {
         ior_d + (ior_d - 1.0) * self.dispersion * CHANNEL_DISPERSION[c.min(2)]
     }
+
+    /// Ior at wavelength `lambda_nm` (nanometres) from the ior at the d line: the Cauchy law `n = A + B / lambda^2`
+    /// through n_d whose `n_F - n_C` gives the material's Abbe number, for spectral rendering.
+    pub fn wavelength_ior(&self, ior_d: f32, lambda_nm: f32) -> f32 {
+        let um = (lambda_nm * 1.0e-3).max(0.1);
+        ior_d + (ior_d - 1.0) * self.dispersion * (1.0 / (um * um) - D_LINE_INV_SQ)
+    }
 }
+
+/// `1/lambda_d^2` for the d line (587.5618 nm), inverse square micrometres.
+const D_LINE_INV_SQ: f32 = 2.896_629;
 
 /// Channel picked by a uniform number in [0, 1): 0, 1 or 2, each with probability one third.
 pub fn dispersion_channel(u: f32) -> usize {

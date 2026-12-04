@@ -13,8 +13,8 @@ let routeProbe: Promise<boolean> | null = null;
 
 function uploadRoute(): Promise<boolean> {
   if (!routeProbe) {
-    routeProbe = fetch(api.url(ROUTE), { method: 'GET' })
-      .then((r) => r.status !== 404)
+    routeProbe = fetch(api.url(ROUTE), { method: 'POST', body: new FormData(), cache: 'no-store' })
+      .then((r) => r.status !== 404 && r.status !== 405)
       .catch(() => false);
   }
   return routeProbe;

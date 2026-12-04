@@ -90,7 +90,7 @@ impl SizeEstimate {
             triangles: tris * std::mem::size_of::<Triangle>() as u64,
             vertices: verts * std::mem::size_of::<Vertex>() as u64,
             instances: n_inst * std::mem::size_of::<Instance>() as u64,
-            materials: (s.materials.len() as u64 + 1) * std::mem::size_of::<Material>() as u64,
+            materials: (s.materials.len() as u64 + 2) * std::mem::size_of::<Material>() as u64,
             lights: (s.lights.len() as u64 + 1) * std::mem::size_of::<Light>() as u64,
             accum: row * s.render.height as u64,
             accum_row: row,
@@ -151,11 +151,50 @@ fn program_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
     }
 }
 
+fn media_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
+    let depth = crate::media::stack_depth(s);
+    if depth > crate::layout::MEDIUM_STACK as usize {
+        list.push(Refusal {
+            kind: RefusalKind::Feature,
+            code: "media_depth",
+            message: format!(
+                "{depth} transparent or subsurface parts overlap, and the GPU engine follows a path through at most {} at once",
+                crate::layout::MEDIUM_STACK
+            ),
+        });
+    }
+}
+
+fn cutaway_refusal(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
+    if let Some(message) = crate::geo::cutaway_refusal(s) {
+        list.push(Refusal { kind: RefusalKind::Feature, code: "cutaways", message });
+    }
+}
+
 impl Refusals {
     /// Checks a snapshot against what the GPU path runs and, when given, the device's limits.
     pub fn check(s: &RenderSnapshot, limits: Option<&LimitsReport>) -> Self {
         let mut list = Vec::new();
         program_refusals(s, &mut list);
+        media_refusals(s, &mut list);
+        if let Some(message) = crate::geo::edges_refusal(s) {
+            list.push(Refusal { kind: RefusalKind::Feature, code: "rounded_edges", message });
+        }
+        if s.render.transport.caustics.enabled() {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "caustics",
+                message: "caustics are rendered with photons, which only the CPU engine traces".into(),
+            });
+        }
+        cutaway_refusal(s, &mut list);
+        if !s.fibres.is_empty() {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "fibres",
+                message: "the scene has parts with grown fibres, which only the CPU engine renders".into(),
+            });
+        }
         let limit = |code: &'static str, message: String| Refusal { kind: RefusalKind::Limit, code, message };
         let (w, h) = (s.render.width, s.render.height);
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {

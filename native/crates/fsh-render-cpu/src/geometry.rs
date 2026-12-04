@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use fsh_accel::{Hit, Instance, MeshBvh, Scene};
-use fsh_core::{orthonormal_basis, Rgb, Transform, Vec2, Vec3};
+use fsh_core::{orthonormal_basis, MotionPath, Rgb, Transform, Vec2, Vec3};
 use fsh_materials::{Bsdf, HitContext, Optics, Program, SurfaceInputs, TextureSet, MAX_UV_SETS};
 use fsh_scene::{Mesh, RayVisibility, RenderSnapshot, SurfaceParams, SCENE_UNITS_PER_NIT};
 use rayon::prelude::*;
 
+use crate::cutaway::{is_cap, CutScene};
 use crate::error::Result;
 
 pub(crate) const M_CAMERA: u32 = 1;
@@ -139,6 +140,9 @@ pub(crate) struct InstanceData {
     pub rays: u8,
     pub program: Option<Arc<Program>>,
     pub tint: Option<Rgb>,
+    pub medium: crate::media::Medium,
+    pub edges: crate::edges::EdgeRounding,
+    pub motion: Option<MotionPath>,
 }
 
 /// Inputs of one shading point from a material program.
@@ -149,9 +153,10 @@ pub(crate) struct Shading {
 }
 
 pub(crate) struct Geometry {
-    pub scene: Scene,
+    pub scene: CutScene,
     pub meshes: Vec<CachedMesh>,
     pub instances: Vec<InstanceData>,
+    pub moving: bool,
 }
 
 pub(crate) struct SurfacePoint {
@@ -200,25 +205,36 @@ impl Geometry {
                 rays: inst.rays,
                 program: instance_program(snap, idx),
                 tint: inst.tint,
+                medium: crate::media::instance_medium(snap, idx),
+                edges: crate::edges::EdgeRounding::instance(snap, idx),
+                motion: MotionPath::new(&inst.motion),
             });
             let Some(cm) = meshes.get(mi) else { continue };
-            let Ok(a) = Instance::new(cm.bvh.clone(), inst.transform, idx as u32, accel_mask(inst.rays)) else { continue };
+            let Ok(a) = Instance::with_motion(cm.bvh.clone(), inst.transform, &inst.motion, idx as u32, accel_mask(inst.rays)) else { continue };
             accel.push(a);
         }
-        let scene = Scene::new(accel)?;
-        Ok(Self { scene, meshes, instances })
+        let fibred = crate::fibres::FibredScene::build(snap, Scene::new(accel)?)?;
+        let scene = CutScene::new(fibred, snap, &meshes, previous.map(|g| &g.scene));
+        let moving = instances.iter().any(|i| i.motion.is_some());
+        Ok(Self { scene, meshes, instances, moving })
     }
 
-    /// True when `snap` has the same meshes and instance layout, so only materials may differ.
+    /// True when `snap` has the same meshes and instance layout, so only materials may differ. Never for a scene
+    /// with moving parts: a material edit there resets the whole film, because a moving part's streak reaches
+    /// beyond the pixels its first hit at the shutter's middle covers.
     pub(crate) fn same_layout(&self, snap: &RenderSnapshot) -> bool {
-        self.meshes.len() == snap.meshes.len()
+        !self.moving
+            && snap.fibres.is_empty()
+            && !self.scene.has_fibres()
+            && self.meshes.len() == snap.meshes.len()
             && self.meshes.iter().zip(&snap.meshes).all(|(c, m)| Arc::ptr_eq(&c.mesh, m))
             && self.instances.len() == snap.instances.len()
             && self
                 .instances
                 .iter()
                 .zip(&snap.instances)
-                .all(|(a, b)| a.mesh == b.mesh.index() && a.transform == b.transform && a.rays == b.rays)
+                .all(|(a, b)| a.mesh == b.mesh.index() && a.transform == b.transform && a.rays == b.rays && a.motion_keys() == &b.motion[..])
+            && self.scene.same_cuts(snap)
     }
 
     /// Re-reads every instance's material from `snap` (same layout), keeping the acceleration structures.
@@ -229,6 +245,8 @@ impl Geometry {
             inst.eta = Bsdf::relative_ior(&inst.inputs, 1.0);
             inst.program = instance_program(snap, idx);
             inst.tint = snap.instances.get(idx).and_then(|i| i.tint);
+            inst.medium = crate::media::instance_medium(snap, idx);
+            inst.edges = crate::edges::EdgeRounding::instance(snap, idx);
         }
     }
 
@@ -237,8 +255,12 @@ impl Geometry {
     /// dP/du and dP/dv of uv set 0 (an orthonormal frame around the normal without uvs), the mesh tangent made
     /// orthogonal to `ns`, and the footprint width.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn hit_context(&self, instance: u32, prim: u32, b1: f32, b2: f32, p: Vec3, ng: Vec3, ns: Vec3, footprint: f32) -> Option<HitContext> {
+    pub(crate) fn hit_context(&self, instance: u32, prim: u32, b1: f32, b2: f32, p: Vec3, ng: Vec3, ns: Vec3, footprint: f32, time: Option<f32>) -> Option<HitContext> {
+        if is_cap(prim) {
+            return self.cap_context(instance, p, ng, ns, footprint);
+        }
         let inst = self.instances.get(instance as usize)?;
+        let xf = inst.placed(time);
         let mesh = &self.meshes.get(inst.mesh)?.mesh;
         let base = prim as usize * 3;
         let idx = [*mesh.indices.get(base)? as usize, *mesh.indices.get(base + 1)? as usize, *mesh.indices.get(base + 2)? as usize];
@@ -269,8 +291,8 @@ impl Geometry {
             Some((du, dv)) => {
                 ctx.dpdu_object = du;
                 ctx.dpdv_object = dv;
-                ctx.dpdu = inst.transform.vector(du);
-                ctx.dpdv = inst.transform.vector(dv);
+                ctx.dpdu = xf.vector(du);
+                ctx.dpdv = xf.vector(dv);
             }
             None => {
                 (ctx.dpdu, ctx.dpdv) = orthonormal_basis(ns);
@@ -279,9 +301,9 @@ impl Geometry {
         }
         if mesh.tangents.len() == mesh.positions.len() {
             let t = lerp3(idx.map(|i| mesh.tangents[i]), w);
-            let tw = inst.transform.vector(Vec3::new(t.x, t.y, t.z));
+            let tw = xf.vector(Vec3::new(t.x, t.y, t.z));
             if let Some(tu) = unit(tw - ns * ns.dot(tw)) {
-                let flip = if inst.transform.swaps_handedness() { -1.0 } else { 1.0 };
+                let flip = if xf.swaps_handedness() { -1.0 } else { 1.0 };
                 ctx.tangent = tu;
                 ctx.tangent_sign = if t.w < 0.0 { -flip } else { flip };
             }
@@ -304,8 +326,26 @@ impl Geometry {
         footprint: f32,
         textures: &TextureSet,
     ) -> Option<Shading> {
+        self.shade_at(instance, prim, b1, b2, p, ng, ns, footprint, textures, None)
+    }
+
+    /// `shade` for a hit at shutter time `time` (`None`: the still transform, as lights see a moving part).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn shade_at(
+        &self,
+        instance: u32,
+        prim: u32,
+        b1: f32,
+        b2: f32,
+        p: Vec3,
+        ng: Vec3,
+        ns: Vec3,
+        footprint: f32,
+        textures: &TextureSet,
+        time: Option<f32>,
+    ) -> Option<Shading> {
         let program = self.instances.get(instance as usize)?.program.as_ref()?;
-        let ctx = self.hit_context(instance, prim, b1, b2, p, ng, ns, footprint)?;
+        let ctx = self.hit_context(instance, prim, b1, b2, p, ng, ns, footprint, time)?;
         let s = program.evaluate(&ctx, textures);
         let mut inputs = s.inputs;
         if let Some(t) = self.instances[instance as usize].tint {
@@ -315,17 +355,30 @@ impl Geometry {
         Some(Shading { eta: Bsdf::relative_ior(&inputs, 1.0), inputs, ns: s.normal })
     }
 
-    pub(crate) fn surface(&self, hit: &Hit) -> Option<SurfacePoint> {
-        let corners = self.scene.hit_corners(hit)?;
+    /// The surface a ray at shutter time `time` hit (moving parts are placed at that time; a cap is where the ray
+    /// crossed the cutaway; fibres keep their still placement).
+    pub(crate) fn surface(&self, hit: &Hit, time: f32) -> Option<SurfacePoint> {
+        if let Some(cap) = self.cap_surface(hit) {
+            return Some(cap);
+        }
+        if fsh_accel::FibreScene::is_fibre(hit) {
+            return self.scene.surface(hit);
+        }
+        let corners = self.scene.hit_corners_at(hit, time)?;
         let p = hit.point_from_corners(&corners);
         let ng = hit.ng;
         self.instances.get(hit.instance_id as usize)?;
-        let ns = self.shading_normal(hit.instance_id, hit.prim, hit.u, hit.v).unwrap_or(ng);
+        let ns = self.shading_normal_at(hit.instance_id, hit.prim, hit.u, hit.v, Some(time)).unwrap_or(ng);
         Some(SurfacePoint { p, ng, ns })
     }
 
     /// Interpolated world shading normal of (snapshot instance, triangle) at barycentrics of corners 1 and 2.
     pub(crate) fn shading_normal(&self, instance: u32, prim: u32, b1: f32, b2: f32) -> Option<Vec3> {
+        self.shading_normal_at(instance, prim, b1, b2, None)
+    }
+
+    /// `shading_normal` at shutter time `time` (`None`: the still transform).
+    pub(crate) fn shading_normal_at(&self, instance: u32, prim: u32, b1: f32, b2: f32, time: Option<f32>) -> Option<Vec3> {
         let inst = self.instances.get(instance as usize)?;
         let mesh = &self.meshes.get(inst.mesh)?.mesh;
         if !mesh.has_normals() {
@@ -334,7 +387,7 @@ impl Geometry {
         let base = prim as usize * 3;
         let (a, b, c) = (*mesh.indices.get(base)?, *mesh.indices.get(base + 1)?, *mesh.indices.get(base + 2)?);
         let (na, nb, nc) = (*mesh.normals.get(a as usize)?, *mesh.normals.get(b as usize)?, *mesh.normals.get(c as usize)?);
-        let n = inst.transform.normal(na * (1.0 - b1 - b2) + nb * b1 + nc * b2).try_normalize()?;
+        let n = inst.placed(time).normal(na * (1.0 - b1 - b2) + nb * b1 + nc * b2).try_normalize()?;
         n.is_finite().then_some(n)
     }
 }

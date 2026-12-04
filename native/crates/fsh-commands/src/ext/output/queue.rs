@@ -134,6 +134,7 @@ pub(crate) struct QState {
     paused: bool,
     revision: u64,
     quit: bool,
+    pub movies: std::collections::BTreeMap<u64, Arc<crate::ext::video::Movie>>,
 }
 
 impl QState {
@@ -350,4 +351,91 @@ impl Drop for Queue {
             let _ = h.join();
         }
     }
+}
+
+fn movie_spec(movie: &crate::ext::video::Movie) -> Spec {
+    let folder = movie.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let name = movie.path.file_stem().and_then(|s| s.to_str()).unwrap_or("movie").to_string();
+    Spec {
+        source: Source::Project(movie.path.clone()),
+        pick: Pick::Active,
+        overrides: Overrides::default(),
+        device: "cpu".into(),
+        threads: 1,
+        failed: Failed::default(),
+        output: Output {
+            options: fsh_io::write::WriteOptions::Png(Default::default()),
+            alpha: Some(movie.settings.alpha),
+            overwrite: movie.overwrite,
+            folder,
+            name,
+            frame: 1,
+            tokens: Default::default(),
+            measure: None,
+        },
+    }
+}
+
+impl Queue {
+    /// Queues a movie job: ffmpeg encodes its frames (the beauty files of earlier jobs, or files on disk) when the
+    /// worker reaches it. The run thread answers it instead of rendering (run.rs `movie_job`); answers its id.
+    pub(crate) fn push_movie(&self, movie: crate::ext::video::Movie, label: &str) -> crate::error::Result<u64> {
+        use crate::ext::video::MovieFrames;
+        self.start()?;
+        let mut q = lock(&self.shared);
+        let last = match &movie.frames {
+            MovieFrames::Jobs(ids) => ids.last().and_then(|id| q.jobs.iter().find(|j| j.id == *id)),
+            MovieFrames::Files(_) => None,
+        };
+        let count = match &movie.frames {
+            MovieFrames::Jobs(ids) => ids.len(),
+            MovieFrames::Files(f) => f.len(),
+        };
+        let file = movie.path.file_name().and_then(|s| s.to_str()).unwrap_or("movie").to_string();
+        let job = Job {
+            id: q.next,
+            label: if label.is_empty() { format!("Movie of {count} frames") } else { label.to_string() },
+            spec: last.map_or_else(|| Arc::new(movie_spec(&movie)), |j| Arc::clone(&j.spec)),
+            state: JobState::Queued,
+            cancel: Arc::new(AtomicBool::new(false)),
+            remove_when_stopped: false,
+            progress: 0.0,
+            samples_done: 0,
+            samples: 0,
+            width: last.map_or(0, |j| j.width),
+            height: last.map_or(0, |j| j.height),
+            title: file,
+            source_path: None,
+            camera_index: last.map_or(0, |j| j.camera_index),
+            camera_name: last.map_or_else(String::new, |j| j.camera_name.clone()),
+            passes: vec!["movie".into()],
+            denoise: false,
+            transparent: movie.settings.alpha,
+            drew: Some("ffmpeg".into()),
+            backend: None,
+            note: Some(format!("{} movie of {count} frames at {} fps", movie.settings.format.name(), movie.settings.fps)),
+            denoiser: None,
+            files: Vec::new(),
+            error: None,
+            created_ms: super::naming::now_ms(),
+            started_ms: None,
+            finished_ms: None,
+            seconds: 0.0,
+            warnings: Vec::new(),
+        };
+        let id = job.id;
+        q.next += 1;
+        let ids: Vec<u64> = q.jobs.iter().map(|j| j.id).collect();
+        q.movies.retain(|k, _| ids.contains(k));
+        q.movies.insert(id, Arc::new(movie));
+        q.jobs.push(job);
+        q.touch();
+        self.shared.wake.notify_all();
+        Ok(id)
+    }
+}
+
+/// The movie a job encodes, when it is a movie job.
+pub(crate) fn movie_of(shared: &Shared, id: u64) -> Option<Arc<crate::ext::video::Movie>> {
+    lock(shared).movies.get(&id).cloned()
 }

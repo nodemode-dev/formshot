@@ -7,6 +7,7 @@ pub mod color;
 pub mod error;
 pub mod ids;
 pub mod math;
+pub mod motion;
 pub mod sampler;
 pub mod sampling;
 pub mod units;
@@ -21,6 +22,7 @@ pub use math::{
     clamp, lerp, offset_ray_origin, orthonormal_basis, safe_sqrt, saturate, Aabb, Frame, Mat4, Quat, Ray,
     Transform, Vec2, Vec3, Vec4,
 };
+pub use motion::{MotionPath, Pose};
 pub use sampler::{hash_combine, hash_u32, hash_u64, sample_1d, sample_2d, Pcg32, PixelSampler};
 pub use units::LengthUnit;
 

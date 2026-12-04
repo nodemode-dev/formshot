@@ -140,8 +140,10 @@ fn trace_miss() -> TraceHit {
     return TraceHit(f32_inf(), NONE, NONE, 0.0, 0.0, vec3<f32>(0.0, 0.0, 0.0));
 }
 
+#include "motion.wgsl"
+
 fn hit_world_normal(h: TraceHit) -> vec3<f32> {
-    let rec = instances[h.instance];
+    let rec = instance_at(h.instance);
     let t = tris[h.slot];
     var n = instance_normal(rec.inv, cross(t.c1 - t.c0, t.c2 - t.c0));
     if (rec.flags & INST_FLIP) != 0u {

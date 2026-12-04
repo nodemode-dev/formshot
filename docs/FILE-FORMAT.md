@@ -132,6 +132,10 @@ Each camera in `cameras`:
 | `ao_distance` | 1 | metres, above 0, at most 1000 |
 | `denoising` | the whole block at its defaults | `{denoiser ("own" or "oidn"), quality_viewport, quality_final ("fast", "balanced" or "high"), strength (0 to 1)}`; defaults own, fast, high, 1. When any field differs, all four are written |
 
+### Blocks added for shots, animation and light transport
+
+The same rule holds for five document blocks of `scene.json`, each left out while it is empty: `shots` (named views, see `SHOTS.md`), `variants` (material variant sets and model sets), `configurator` (options, choices, actions and rules, see `CONFIGURATOR.md`), `measurements` (the list and the label precision, see `MEASURE.md`) and `animation` (frame rate, range, tracks with their keys, and rigs, see `ANIMATION.md`). `render` gains `motion_blur` (`enabled`, `shutter`, `position`) and `transport` (`spectral`, `caustics`), and materials gain the medium, subsurface, rounded edge and fibre fields of `MATERIALS.md`, all left out at their defaults. Cutaway nodes carry their shape, cap, targets and invert flag. A project that uses none of these writes the bytes it wrote at 0.8.0.
+
 IES profiles, backplates and background images are document textures like material images: entries of `textures`, embedded as `textures/<sha256-32>.<ext>` members (IES files with the extension `ies`) and written by a save when something names them. `texture.remove` clears the profiles and pictures that name a removed texture.
 
 ### Studio preset files

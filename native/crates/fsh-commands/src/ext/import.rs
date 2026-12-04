@@ -122,7 +122,37 @@ pub(crate) fn file_open_schema() -> Value {
 pub(crate) fn import_now(engine: &Engine, st: &mut State, path: &Path, args: &Value, frame: Option<bool>) -> Result<Value> {
     let a = ImportArgs::parse(args, frame)?;
     let prepared = run::prepare(path, &a, st.editor.document(), &Watch::new())?;
-    run::apply(engine, st, prepared, &a)
+    dressed(engine, st, path, &a, |engine, st| run::apply(engine, st, prepared, &a))
+}
+
+/// Runs the apply step of an import; with a material `template`, the import and the template dressing the parts it
+/// added are one history group (one undo step, under the import's label), and the reply gains `template`.
+fn dressed(engine: &Engine, st: &mut State, path: &Path, a: &ImportArgs, apply: impl FnOnce(&Engine, &mut State) -> Result<Value>) -> Result<Value> {
+    let Some(id) = a.template.as_deref() else { return apply(engine, st) };
+    let (template, _) = super::templates::load(id)?;
+    let before: std::collections::BTreeSet<fsh_core::NodeId> = st.editor.document().nodes().keys().copied().collect();
+    let label = format!("Import {}", a.name.clone().unwrap_or_else(|| crate::engine::title_from(path)));
+    st.editor.begin_group(&label);
+    st.note_begin(&label);
+    let result = (|| -> Result<Value> {
+        let mut reply = apply(engine, st)?;
+        let added: Vec<fsh_core::NodeId> = st.editor.document().nodes().keys().copied().filter(|n| !before.contains(n)).collect();
+        reply["template"] = super::templates::dress(engine, st, &template, Some(&added))?;
+        Ok(reply)
+    })();
+    match result {
+        Ok(reply) => {
+            st.editor.end_group()?;
+            st.note_end();
+            Ok(reply)
+        }
+        Err(e) => {
+            if let Ok(back) = st.editor.abandon_group() {
+                st.note(&back);
+            }
+            Err(e)
+        }
+    }
 }
 
 /// Applies finished background imports; the engine calls it before every command.

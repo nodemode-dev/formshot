@@ -1,7 +1,9 @@
 use crate::denoise_settings::DenoiseSettings;
 use crate::error::{finite, non_negative, positive, range, Result, SceneError};
 use crate::lighting::{validate_pins, Backplate, BackgroundImage, Dome, EnvPin};
+use crate::motion::MotionBlur;
 use crate::ser;
+use crate::transport::Transport;
 use fsh_core::{Rgb, TextureKey, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -1133,6 +1135,12 @@ pub struct RenderSettings {
     /// Length of the ambient occlusion rays in metres, above 0 and at most 1000. Default 1.
     #[serde(skip_serializing_if = "default_ao")]
     pub ao_distance: f32,
+    /// Motion blur (left out of the JSON when default).
+    #[serde(skip_serializing_if = "MotionBlur::is_default")]
+    pub motion_blur: MotionBlur,
+    /// Spectral rendering and caustics (left out of the JSON when default).
+    #[serde(skip_serializing_if = "Transport::is_default")]
+    pub transport: Transport,
 }
 
 impl Default for RenderSettings {
@@ -1147,6 +1155,8 @@ impl Default for RenderSettings {
             denoising: DenoiseSettings::default(),
             passes: Passes::NONE,
             ao_distance: DEFAULT_AO_DISTANCE,
+            motion_blur: MotionBlur::default(),
+            transport: Transport::default(),
         }
     }
 }
@@ -1167,6 +1177,8 @@ impl RenderSettings {
         chk("render.max_bounces", self.max_bounces, 1, 256)?;
         positive("render.ao_distance", self.ao_distance)?;
         range("render.ao_distance", self.ao_distance, 0.0, 1000.0)?;
+        self.motion_blur.validate()?;
+        self.transport.validate()?;
         self.denoising.validate()
     }
 

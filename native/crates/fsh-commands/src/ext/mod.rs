@@ -6,8 +6,10 @@ use crate::error::Result;
 use fsh_scene::ChangeLevel;
 use serde_json::Value;
 
+pub(crate) mod anim;
 pub(crate) mod cad;
 mod camera;
+pub(crate) mod configurator;
 pub(crate) mod denoise;
 mod handoff;
 mod image;
@@ -15,7 +17,13 @@ pub(crate) mod import;
 mod library;
 pub(crate) mod lighting;
 mod materials;
+pub(crate) mod measure;
 pub(crate) mod output;
+pub(crate) mod shots;
+pub(crate) mod templates;
+pub(crate) mod transport;
+pub(crate) mod variants;
+pub(crate) mod video;
 
 /// One command of a group: catalogue fields and a function giving its argument schema.
 pub(crate) struct ExtCommand {
@@ -40,6 +48,14 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(image::COMMANDS.iter())
         .chain(output::COMMANDS.iter())
         .chain(denoise::COMMANDS.iter())
+        .chain(shots::COMMANDS.iter())
+        .chain(variants::COMMANDS.iter())
+        .chain(configurator::COMMANDS.iter())
+        .chain(templates::COMMANDS.iter())
+        .chain(measure::COMMANDS.iter())
+        .chain(anim::COMMANDS.iter())
+        .chain(video::COMMANDS.iter())
+        .chain(transport::COMMANDS.iter())
 }
 
 /// Answers `name` when one of the groups owns it.
@@ -71,5 +87,29 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     if let Some(r) = output::dispatch(engine, st, name, args) {
         return Some(r);
     }
-    denoise::dispatch(engine, st, name, args)
+    if let Some(r) = denoise::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = shots::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = variants::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = configurator::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = templates::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = measure::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = anim::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = video::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    transport::dispatch(engine, st, name, args)
 }

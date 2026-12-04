@@ -5,11 +5,13 @@ import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import { mountDenoise } from './denoise';
 import { isActive, jobs, QUEUE_COMMANDS } from './jobs';
-import { FORMATS, mountFormat, mountNaming, nameProblem, output } from './output';
+import { DEFAULT_NAME, FORMATS, mountFormat, mountNaming, nameProblem, output } from './output';
 import { mountPasses } from './passes';
 import { mountQueue } from './queue';
 import { mountSize } from './size';
+import { api } from '../../shell/api';
 import { errorText, rendersFolder, store } from './store';
+import { measured, mountMeasureOption, RENDER_SOURCE, sourceOf, type RenderSource } from './source';
 import { RenderWindow } from './window';
 
 const OPEN = 'render.window';
@@ -52,6 +54,9 @@ export function mount(ctx: ModuleContext): void {
   let said = '';
   let saidError = false;
 
+  let source: RenderSource | null = null;
+  mountMeasureOption(win.settings);
+
   const problem = (): string => {
     if (!store.loaded) return store.error;
     if (!jobs.available) return t('This engine has no render queue.');
@@ -70,9 +75,32 @@ export function mount(ctx: ModuleContext): void {
       : t('{width} × {height}, {samples} samples, {format}, the picture alone, into {folder}', vars);
   };
 
+  const options = (f: string): Record<string, unknown> => {
+    const v = store.values;
+    const o: Record<string, unknown> = { ...output.job(f), width: v.width, height: v.height, samples: v.samples, passes: [...v.passes], denoise: v.denoise };
+    if (measured.on) o.measurements = true;
+    return o;
+  };
+  const sourceName = (src: RenderSource): string => {
+    if (typeof src.args?.name === 'string' && src.args.name.trim()) return src.args.name.trim();
+    const n = output.value.name.trim() || DEFAULT_NAME;
+    return src.name ? src.name(n, output.job('').camera) : n;
+  };
+  const idsOf = (reply: unknown): number[] => {
+    const o = reply && typeof reply === 'object' ? reply as Record<string, unknown> : {};
+    return Array.isArray(o.ids) ? o.ids.filter((x): x is number => typeof x === 'number') : [];
+  };
+  const queueSource = async (src: RenderSource, f: string): Promise<unknown> => {
+    if (!store.loaded) await store.reload();
+    await measured.read();
+    const reply = await api.dispatch<unknown>(src.command, { ...options(f), name: sourceName(src), ...src.args }, { timeoutMs: 60000 });
+    jobs.poll(0);
+    return reply;
+  };
+
   const paintFoot = (): void => {
     const why = problem();
-    const text = said || why || summary();
+    const text = said || why || (source ? t('Rendering {source} as {name}: {details}', { source: source.label, name: sourceName(source), details: summary() }) : summary());
     setText(status, text);
     setTitle(status, text);
     setClass(status, 'is-error', saidError || (!said && why !== ''));
@@ -89,14 +117,23 @@ export function mount(ctx: ModuleContext): void {
     said = '';
     paintFoot();
     try {
-      const ids = await jobs.add({ ...output.job(folder()), label: '' });
+      const src = source;
+      let reply: unknown = null;
+      let ids: number[];
+      if (src) {
+        reply = await queueSource(src, folder());
+        ids = idsOf(reply);
+        source = null;
+      } else ids = await jobs.add({ ...options(folder()), label: '' });
       if (now && ids.length) {
-        const first = jobs.list.jobs.findIndex((j) => j.state === 'queued');
-        for (const [i, id] of ids.entries()) await jobs.move(id, Math.max(0, first) + i);
+        await jobs.read();
+        const first = jobs.list.jobs.findIndex((j) => j.state === 'queued' && !ids.includes(j.id));
+        const waiting = ids.filter((id) => jobs.list.jobs.some((j) => j.id === id && j.state === 'queued'));
+        for (const [i, id] of waiting.entries()) await jobs.move(id, Math.max(0, first) + i);
         if (jobs.list.paused) await jobs.pause(false);
         win.show('queue');
       }
-      said = ids.length === 1 ? t('Added to the queue.') : t('{n} renders added to the queue.', { n: ids.length });
+      said = src?.done ? src.done(reply) : ids.length === 1 ? t('Added to the queue.') : t('{n} renders added to the queue.', { n: ids.length });
       saidError = false;
     } catch (err) {
       said = t('Could not add the render: {reason}', { reason: errorText(err) });
@@ -109,11 +146,43 @@ export function mount(ctx: ModuleContext): void {
   };
   addBtn.addEventListener('click', () => void submit(false));
   nowBtn.addEventListener('click', () => void submit(true));
+  win.onOpen((open) => {
+    measured.setActive(open);
+    if (!open && source) { source = null; paintFoot(); }
+  });
+  measured.onChange(paintFoot);
+  registry.registerCommands([{
+    id: RENDER_SOURCE, label: 'Render With the Final Render Options', group: 'Render', palette: false,
+    run: async (args) => {
+      const src = sourceOf(args?.source);
+      if (!src) return null;
+      if (args?.open === false) return queueSource(src, typeof src.args?.folder === 'string' ? src.args.folder : folder());
+      source = src;
+      said = '';
+      win.open('settings');
+      paintFoot();
+      return null;
+    },
+  }]);
 
   store.onChange(() => { jobs.setAvailable(QUEUE_COMMANDS.every((c) => store.has(c))); paintFoot(); queue.paint(); naming.paint(); });
   output.onChange(paintFoot);
   jobs.onChange(paintFoot);
+  const sequenceOf = (label: string): string | null => /^(.*) (?:frame \d+|movie)$/.exec(label)?.[1] ?? null;
+  const toldSequences = new Set<string>();
   jobs.onEnded((j) => {
+    const seq = sequenceOf(j.label);
+    if (seq !== null) {
+      const mates = jobs.list.jobs.filter((x) => sequenceOf(x.label) === seq && x.folder === j.folder);
+      const key = `${seq}|${mates[0]?.id ?? j.id}`;
+      if (mates.some(isActive) || toldSequences.has(key)) return;
+      toldSequences.add(key);
+      const failed = mates.filter((x) => x.state === 'failed');
+      const frames = mates.filter((x) => x.state === 'done' && !x.label.endsWith(' movie')).length;
+      if (failed.length) ctx.toast(t('Animation finished with {n} failed: {name}: {reason}', { n: failed.length, name: seq, reason: failed[0].error || t('no reason was given') }), 'error');
+      else if (frames) ctx.toast(t('Animation finished: {name}, {n} frames', { name: seq, n: frames }), 'info', { label: t('Open Folder'), run: () => openFolder(j.folder) });
+      return;
+    }
     const name = j.label || `${j.title || t('Untitled')}, ${j.camera}`;
     if (j.state === 'done') ctx.toast(t('Render finished: {name}', { name }), 'info', { label: t('Open Folder'), run: () => openFolder(j.folder) });
     else if (j.state === 'failed') ctx.toast(t('Render failed: {name}: {reason}', { name, reason: j.error || t('no reason was given') }), 'error');

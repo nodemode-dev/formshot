@@ -114,9 +114,12 @@ fn emissive_radiance(r: u32, q: vec3<f32>, b1: f32, b2: f32, wo: vec3<f32>) -> v
     let inst = tword(r + 17u);
     let slot = tword(r + 18u);
     let ng = emissive_normal(r);
+    let time = path_time;
+    path_time = MOTION_STILL;
     let sn = shading_normal(inst, slot, b1, b2);
     var ns = select(ng, sn.v, sn.ok);
     let m = shade_inputs(inst, slot, b1, b2, q, ng, &ns, 0.0);
+    path_time = time;
     return bsdf_emitted(m, make_shading_frame(ns, ng), m.eta, wo) * m.opacity;
 }
 

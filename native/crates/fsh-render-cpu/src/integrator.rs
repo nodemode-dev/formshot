@@ -3,15 +3,19 @@ use fsh_core::sampler::{bounce_dim, BOUNCE_BSDF, BOUNCE_LIGHT, BOUNCE_LIGHT_SELE
 use fsh_core::sampling::{cosine_hemisphere, power_heuristic};
 use fsh_core::{Frame, PixelSampler, Ray, Rgb, Vec2, Vec3};
 use fsh_materials::{dispersion_channel, Bsdf, LobeFlags, ShadingFrame, SurfaceInputs, TextureSet};
+use fsh_materials::phase::{henyey_greenstein, sample_henyey_greenstein};
 use fsh_scene::lighting::RenderLighting;
 use fsh_scene::BackgroundMode;
 
 use crate::camera::{CameraModel, PixelFilter};
+use crate::caustics::{CausticPath, Class, PhotonMap};
 use crate::env::EnvMap;
 use crate::film::{AO_DIM, NO_INSTANCE};
 use crate::geometry::{Geometry, M_CAMERA, M_DIFFUSE, M_GLOSSY, M_SHADOW, M_TRANSMISSION};
 use crate::lights::{LightChoice, LightSet};
+use crate::media::{sample_segment, transmittance, walk, Closure, MediumStack, PathMedia, Segment, DEFAULT_WALK_STEPS};
 use crate::spec::{catcher_dim, MAX_PASS_THROUGH, ROULETTE_MAX_Q};
+use crate::spectral::{SpectralScene, Wavelengths};
 
 #[derive(Clone, Copy, Debug)]
 struct LightSample {
@@ -46,6 +50,8 @@ pub struct IntegratorSettings {
     pub seed: u32,
     /// Samples emissive triangles as lights (with MIS against BSDF sampling); off leaves them to BSDF sampling.
     pub emissive_lights: bool,
+    /// Most scattering events of one subsurface random walk; a walk that needs more ends the path.
+    pub max_subsurface_steps: u32,
 }
 
 impl Default for IntegratorSettings {
@@ -59,6 +65,7 @@ impl Default for IntegratorSettings {
             pixel_filter: PixelFilter::default(),
             seed: 0,
             emissive_lights: true,
+            max_subsurface_steps: DEFAULT_WALK_STEPS,
         }
     }
 }
@@ -83,6 +90,8 @@ pub(crate) struct Ctx<'a> {
     pub lighting: &'a RenderLighting,
     pub film: Vec2,
     pub output: Vec2,
+    pub spectral: Option<&'a SpectralScene>,
+    pub caustics: Option<&'a PhotonMap>,
 }
 
 /// Smallest |cos| between the ray and the geometric normal used to stretch the footprint at grazing hits.
@@ -243,7 +252,7 @@ impl Ctx<'_> {
             return 1.0;
         }
         let d =Frame::from_normal(n).to_world(cosine_hemisphere(sp.get_2d(AO_DIM)));
-        let mut r = Ray::spawn(p, n, d);
+        let mut r = Ray::spawn(p, n, d).at_time(self.path_time(sp));
         r.tmax = distance;
         *rays += 1;
         if self.geo.scene.occluded(&r, M_SHADOW) {
@@ -308,6 +317,7 @@ impl Ctx<'_> {
 
     fn catcher_ratio(&self, sp: &PixelSampler, vertex: u32, p: Vec3, rays: &mut u64) -> f32 {
         let up = Vec3::Y;
+        let time = self.path_time(sp);
         let mut lit = 0.0f32;
         let mut total = 0.0f32;
         if let Some(es) = self.sample_env(p, sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) {
@@ -317,7 +327,7 @@ impl Ctx<'_> {
                 if c.is_finite() && c > 0.0 {
                     total += c;
                     *rays += 1;
-                    if !self.geo.scene.occluded(&Ray::spawn(p, up, es.wi), M_SHADOW) {
+                    if !self.geo.scene.occluded(&Ray::spawn(p, up, es.wi).at_time(time), M_SHADOW) {
                         lit += c;
                     }
                 }
@@ -335,7 +345,8 @@ impl Ctx<'_> {
                             let r = match ls.target {
                                 Some(q) => Ray::spawn_to(p, up, q),
                                 None => Ray::spawn(p, up, ls.wi),
-                            };
+                            }
+                            .at_time(time);
                             !self.blocked(&r, ls.lamp, rays)
                         } else {
                             true
@@ -356,7 +367,7 @@ impl Ctx<'_> {
 
     /// Instance index hit first by the pinhole ray through the pixel centre, or `NO_INSTANCE` (nothing, or the catcher nearer).
     pub(crate) fn centre_instance(&self, x: u32, y: u32, rays: &mut u64) -> u32 {
-        let Some(ray) = self.cam.ray(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5)) else { return NO_INSTANCE };
+        let Some(ray) = self.cam.ray_at(x as f32 + 0.5, y as f32 + 0.5, Vec2::new(0.5, 0.5), 0.5) else { return NO_INSTANCE };
         *rays += 1;
         let Some(h) = self.geo.scene.closest_hit(&ray, M_CAMERA) else { return NO_INSTANCE };
         if let Some(g) = &self.ground {
@@ -374,7 +385,8 @@ impl Ctx<'_> {
         let s = self.settings;
         let sp = PixelSampler::new(pixel, sample, s.seed);
         let j = s.pixel_filter.offset(sp.get_2d(DIM_PIXEL));
-        let Some(mut ray) = self.cam.ray(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS)) else {
+        let time = self.path_time(&sp);
+        let Some(mut ray) = self.cam.ray_at(x as f32 + 0.5 + j.x, y as f32 + 0.5 + j.y, sp.get_2d(DIM_LENS), time) else {
             return SampleOut::default();
         };
         let film_pos = Vec2::new((x as f32 + 0.5 + j.x) / self.film.x, (y as f32 + 0.5 + j.y) / self.film.y);
@@ -400,6 +412,9 @@ impl Ctx<'_> {
         let (mut cone_width, mut cone_spread) = self.cam.pixel_cone();
         let mut hero = false;
         let mut origin: Option<u32> = None;
+        let mut media = PathMedia::default();
+        let mut cpath = CausticPath::default();
+        let wl = self.wavelengths(&sp);
 
         loop {
             let hit = match pending.take() {
@@ -408,6 +423,82 @@ impl Ctx<'_> {
                     *rays += 1;
                     self.geo.scene.closest_hit(&ray, mask)
                 }
+            };
+            if media.exiting {
+                media.exiting = false;
+                if let Some((w, _)) = media.stack.walk() {
+                    media.stack.remove(w);
+                }
+            }
+            let hit = match media.stack.walk() {
+                Some((_, c)) => match walk(&self.geo.scene, ray, hit, &c, &mut t, &mut media, &sp, s.max_subsurface_steps, rays) {
+                    Some((h, r)) => {
+                        ray = r;
+                        media.exiting = true;
+                        Some(h)
+                    }
+                    None => break,
+                },
+                None => hit,
+            };
+            let hit = match media.stack.current().filter(|_| !media.exiting) {
+                Some(c) => {
+                    let len = hit.map_or(f32::INFINITY, |h| h.t) * ray.direction.length();
+                    match sample_segment(&c, len, t, &mut media, &sp) {
+                        Segment::Pass(w) => {
+                            t *= w;
+                            if !t.is_finite() || t.is_black() {
+                                break;
+                            }
+                            hit
+                        }
+                        Segment::Scatter { distance, weight } => {
+                            t *= weight;
+                            if !t.is_finite() || t.is_black() || bounces >= s.max_bounces {
+                                break;
+                            }
+                            let d = ray.direction.normalize();
+                            let p = ray.origin + d * distance;
+                            let lit = self.medium_light(&sp, wl.as_ref(), &media.stack, p, d, c.g, vertex, rays);
+                            if !lit.is_black() {
+                                let added = self.add(&mut l, t * lit, direct, rr_scale);
+                                if let Some(a) = aux.as_deref_mut() {
+                                    a.put(0, 1, added);
+                                }
+                            }
+                            if let Some(a) = aux.as_deref_mut() {
+                                a.scatter(Some(LobeFlags::DIFFUSE));
+                            }
+                            let ps = sample_henyey_greenstein(d, c.g, sp.get_2d(bounce_dim(vertex, BOUNCE_BSDF)));
+                            bounces += 1;
+                            arrive_direct = direct;
+                            direct = false;
+                            camera_chain = false;
+                            primary = false;
+                            prev_delta = false;
+                            prev_pdf = ps.pdf;
+                            media.scattered = true;
+                            regularize = true;
+                            cpath.reset();
+                            origin = None;
+                            mask = M_DIFFUSE;
+                            cone_width += cone_spread * distance;
+                            cone_spread += 2.0;
+                            if bounces + trans >= s.roulette_start {
+                                let q = (t.max_element() * eta_scale).min(ROULETTE_MAX_Q);
+                                if q.is_nan() || q <= 0.0 || sp.get_1d(bounce_dim(vertex, BOUNCE_ROULETTE)) >= q {
+                                    break;
+                                }
+                                t /= q;
+                                rr_scale /= q;
+                            }
+                            ray = Ray::new(p, ps.wi);
+                            vertex += 1;
+                            continue;
+                        }
+                    }
+                }
+                None => hit,
             };
             let t_geo = hit.map_or(f32::INFINITY, |h| h.t);
             let mut t_ground = f32::INFINITY;
@@ -431,10 +522,11 @@ impl Ctx<'_> {
                 } else {
                     lamp.lights_surfaces
                 };
-                if !visible || origin.is_some_and(|o| !self.lights.lights_instance(i, o)) {
+                if !visible || origin.is_some_and(|o| !self.lights.lights_instance(i, o)) || cpath.drops_lamp(self.lights, i) {
                     continue;
                 }
                 if let Some((_, le, pdf_solid)) = self.lights.intersect_lamp(i, &ray, t_near) {
+                    let le = self.spectral_lamp(wl.as_ref(), i, le);
                     let w = if prev_delta { 1.0 } else { power_heuristic(1.0, prev_pdf, 1.0, self.lights.lamp_prob(i) * pdf_solid) };
                     let c = self.add(&mut l, t * le * w, arrive_direct, rr_scale);
                     if let Some(a) = aux.as_deref_mut() {
@@ -449,6 +541,7 @@ impl Ctx<'_> {
                 let p = Vec3::new(p.x, g.height, p.z);
                 let d = ray.direction.normalize();
                 let (b, _) = self.background(ray.origin, d, vertex == 0, primary, film_pos);
+                let b = Self::spectral_emitted(wl.as_ref(), b);
                 let f = self.catcher_ratio(&sp, vertex, p, rays);
                 if first {
                     out.albedo = Rgb::WHITE;
@@ -468,7 +561,7 @@ impl Ctx<'_> {
                     let bsdf = Bsdf::new(&g.inputs, &frame, 1.5);
                     let bs = bsdf.sample(-d, sp.get_1d(bounce_dim(vertex, BOUNCE_LOBE)), sp.get_2d(bounce_dim(vertex, BOUNCE_BSDF)));
                     if let Some(bs) = bs {
-                        let r2 = Ray::spawn(p, Vec3::Y, bs.wi);
+                        let r2 = Ray::spawn(p, Vec3::Y, bs.wi).at_time(time);
                         *rays += 1;
                         let h2 = self.geo.scene.closest_hit(&r2, M_GLOSSY);
                         if h2.is_some() {
@@ -514,13 +607,15 @@ impl Ctx<'_> {
                     if plate && first {
                         out.alpha = 1.0;
                     }
+                    let b = Self::spectral_emitted(wl.as_ref(), b);
                     let c = self.add(&mut l, t * b, true, rr_scale);
                     if let Some(a) = aux.as_deref_mut() {
                         a.put(LP_ENVIRONMENT, 0, c);
                     }
-                } else if !self.env.is_black() || self.env_extras() {
+                } else if (!self.env.is_black() || self.env_extras()) && !cpath.drops_env(self.lights) {
                     let d = ray.direction.normalize();
                     let le = if self.env_extras() { self.env_radiance(ray.origin, d) } else { self.env.eval(d) };
+                    let le = Self::spectral_emitted(wl.as_ref(), le);
                     let w = if prev_delta {
                         1.0
                     } else {
@@ -534,22 +629,36 @@ impl Ctx<'_> {
                 break;
             };
 
-            let Some(surf) = self.geo.surface(&h) else { break };
+            let Some(surf) = self.geo.surface(&h, ray.time) else { break };
+            let (h, fibre) = self.geo.scene.fibre_root(h);
             let Some(inst) = self.geo.instances.get(h.instance_id as usize) else { break };
+            let inst = self.geo.cap_instance(&h).unwrap_or(inst);
             let dir = ray.direction.normalize();
             let wo = -dir;
             let dist = h.t * ray.direction.length();
-            let shaded = inst.program.as_ref().and_then(|_| {
+            if !media.exiting && inst.medium.nests() && media.stack.is_false_hit(h.instance_id, inst.medium.priority) {
+                media.stack.cross(h.instance_id, &self.path_medium(wl.as_ref(), h.instance_id, &inst.medium), dir.dot(surf.ng) < 0.0);
+                media.skips += 1;
+                if media.skips > MAX_PASS_THROUGH {
+                    break;
+                }
+                ray = Ray::spawn(surf.p, surf.ng, dir);
+                vertex += 1;
+                continue;
+            }
+            let shaded =inst.program.as_ref().and_then(|_| {
                 let cos = surf.ng.dot(dir).abs().max(CONE_MIN_COS);
                 let footprint = (cone_width + cone_spread * dist).abs() / cos;
-                self.geo.shade(h.instance_id, h.prim, h.u, h.v, surf.p, surf.ng, surf.ns, footprint, self.textures)
+                self.geo.shade_at(h.instance_id, h.prim, h.u, h.v, surf.p, surf.ng, surf.ns, footprint, self.textures, Some(ray.time))
             });
             let (mut inputs, eta, ns) = match shaded {
                 Some(sh) if sh.ns != surf.ns => (sh.inputs, sh.eta, clamp_bent_normal(sh.ns, surf.ng, wo)),
                 Some(sh) => (sh.inputs, sh.eta, sh.ns),
                 None => (inst.inputs, inst.eta, surf.ns),
             };
+            let ns = self.round_edges(&sp, vertex, &h, &surf, ns, ray.time, rays).map_or(ns, |n| clamp_bent_normal(n, surf.ng, wo));
             cone_width += cone_spread * dist;
+            let caustic = self.caustics.map(|m| (m, Class::of(&inputs, inst, fibre.is_some(), media.exiting)));
             if regularize && s.roughness_floor > 0.0 {
                 inputs.specular_roughness = inputs.specular_roughness.max(s.roughness_floor);
                 inputs.coat_roughness = inputs.coat_roughness.max(s.roughness_floor);
@@ -571,7 +680,7 @@ impl Ctx<'_> {
                         out.alpha = 0.0;
                         out.hit = false;
                     }
-                    ray = Ray::spawn(surf.p, surf.ng, dir);
+                    ray = Ray::spawn(surf.p, surf.ng, dir).at_time(time);
                     vertex += 1;
                     continue;
                 }
@@ -579,20 +688,58 @@ impl Ctx<'_> {
             let frame = ShadingFrame { shading_normal: ns, geometric_normal: surf.ng, tangent: Vec3::ZERO };
             let mut eta = eta;
             let mut channel = None;
+            let rgb_inputs = wl.map(|_| inputs);
+            if let Some(w) = &wl {
+                let solved = if self.geo.cap_instance(&h).is_some() { u32::MAX } else { h.instance_id };
+                self.spectral_inputs(w, solved, &mut inputs);
+            }
             if inst.optics.is_dispersive() && inputs.transmission_weight > 0.0 && !inputs.thin_walled {
-                let c = dispersion_channel(sp.get_1d(DIM_WAVELENGTH));
-                inputs.specular_ior = inst.optics.channel_ior(inputs.specular_ior, c).clamp(1.0, 4.0);
-                eta = inputs.specular_ior;
-                channel = Some(c);
+                if let Some(w) = &wl {
+                    inputs.specular_ior = inst.optics.wavelength_ior(inputs.specular_ior, w.lambda[0]).clamp(1.0, 4.0);
+                    eta = inputs.specular_ior;
+                    channel = Some(0);
+                } else {
+                    let c = dispersion_channel(sp.get_1d(DIM_WAVELENGTH));
+                    inputs.specular_ior = inst.optics.channel_ior(inputs.specular_ior, c).clamp(1.0, 4.0);
+                    eta = inputs.specular_ior;
+                    channel = Some(c);
+                }
+            }
+            if inst.medium.interior.is_some() {
+                inputs.transmission_color = Rgb::WHITE;
+            }
+            if let Some(n) = inst.medium.nests().then(|| media.stack.exterior_ior(h.instance_id)).flatten() {
+                eta /= n;
             }
             let bsdf = if inst.optics.has_film() {
                 Bsdf::new_optics(&inputs, &inst.optics, &frame, eta)
             } else {
                 Bsdf::new(&inputs, &frame, eta)
             };
+            let bsdf = if media.exiting {
+                media.exiting = false;
+                if let Some((w, _)) = media.stack.walk() {
+                    media.stack.remove(w);
+                }
+                Closure::exit(if dir.dot(surf.ng) > 0.0 { surf.ng } else { -surf.ng })
+            } else if let Some(f) = fibre {
+                Closure::Surface(fsh_materials::Scatter::Fibre(f.bsdf(&inputs)))
+            } else {
+                match self.path_medium(wl.as_ref(), h.instance_id, &inst.medium).subsurface.filter(|_| !inputs.thin_walled) {
+                    Some(sss) if media.draw(&sp) < sss.weight => Closure::subsurface(&inputs, &inst.optics, &frame, eta, wo, &sss),
+                    _ => Closure::Surface(fsh_materials::Scatter::Surface(bsdf)),
+                }
+            };
             let at_first = first;
             if first {
-                out.albedo = bsdf.albedo(wo);
+                out.albedo = match rgb_inputs {
+                    Some(mut ri) => {
+                        ri.specular_ior = inputs.specular_ior;
+                        let b = if inst.optics.has_film() { Bsdf::new_optics(&ri, &inst.optics, &frame, eta) } else { Bsdf::new(&ri, &frame, eta) };
+                        b.albedo(wo)
+                    }
+                    None => bsdf.albedo(wo),
+                };
                 first = false;
                 if let Some(a) = aux.as_deref_mut() {
                     a.depth = dist;
@@ -611,7 +758,7 @@ impl Ctx<'_> {
                 }
             }
             let e = bsdf.emission(wo);
-            if !e.is_black() {
+            if !e.is_black() && !cpath.drops_emissive(self.lights, h.instance_id, h.prim) {
                 let w = match self.lights.emissive.index_of(h.instance_id, h.prim) {
                     Some(k) if !prev_delta => {
                         let dist = (surf.p - ray.origin).length();
@@ -628,7 +775,18 @@ impl Ctx<'_> {
                 break;
             }
 
-            if !bsdf.is_delta_only() {
+            if let Some((map, class)) = caustic {
+                let rgb = rgb_inputs.map(|ri| SurfaceInputs { specular_ior: inputs.specular_ior, ..ri });
+                let g = self.caustic_vertex(map, &mut cpath, class, surf.p, surf.ng, wo, &bsdf, rgb, inst, &frame, eta, wl.as_ref());
+                if !g.is_black() {
+                    let c = self.add(&mut l, t * g, direct, rr_scale);
+                    if let Some(a) = aux.as_deref_mut() {
+                        a.put(0, 1, c);
+                    }
+                }
+            }
+
+            if !bsdf.is_delta_only() && !cpath.drops() {
                 let picked = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
                 let linked = |c: &(LightChoice, f32)| match c.0 {
                     LightChoice::Lamp(i) => self.lights.lights_instance(i, h.instance_id),
@@ -639,6 +797,7 @@ impl Ctx<'_> {
                     let sampled = self.sample_light(choice, surf.p, u).map(|ls| (ls.wi, ls.radiance, ls.pdf * psel, ls.delta, ls.target, ls.shadows, ls.lamp));
                     if let Some((wi, li, pdf_l, delta, target, shadows, lamp)) = sampled {
                         if pdf_l > 0.0 && !li.is_black() {
+                            let li = self.spectral_light(wl.as_ref(), choice, li);
                             let (mut f, pdf_b) = bsdf.eval(wo, wi);
                             if let Some(c) = channel.filter(|_| !hero && wi.dot(surf.ng) * wo.dot(surf.ng) < 0.0) {
                                 let mut one = Rgb::BLACK;
@@ -651,7 +810,8 @@ impl Ctx<'_> {
                                     let r = match target {
                                         Some(q) => Ray::spawn_to(surf.p, surf.ng, q),
                                         None => Ray::spawn(surf.p, surf.ng, wi),
-                                    };
+                                    }
+                                    .at_time(time);
                                     !self.blocked(&r, lamp, rays)
                                 } else {
                                     true
@@ -681,6 +841,14 @@ impl Ctx<'_> {
             };
             let is_trans = bs.flags.contains(LobeFlags::TRANSMISSION);
             let spec = bs.flags.is_specular();
+            cpath.scattered(spec, bsdf.subsurface_entry(&bs).is_some());
+            if let Some(c) = bsdf.subsurface_entry(&bs) {
+                media.stack.enter_walk(h.instance_id, c);
+            } else if is_trans && inst.medium.tracked() {
+                media.stack.cross(h.instance_id, &self.path_medium(wl.as_ref(), h.instance_id, &inst.medium), wo.dot(surf.ng) > 0.0);
+            }
+            let keep_mis = (media.scattered && is_trans && spec && inst.medium.null_boundary).then_some((prev_delta, prev_pdf));
+            media.scattered = keep_mis.is_some();
             if is_trans {
                 trans += 1;
                 if trans > s.max_transmission_bounces {
@@ -707,6 +875,10 @@ impl Ctx<'_> {
             camera_chain = camera_chain && spec;
             prev_delta = spec;
             prev_pdf = bs.pdf;
+            if let Some((d, p)) = keep_mis {
+                prev_delta = d;
+                prev_pdf = p;
+            }
             cone_spread += cone_widening(bs.flags, &inputs);
             if bs.flags.contains(LobeFlags::DIFFUSE) {
                 regularize = true;
@@ -726,15 +898,85 @@ impl Ctx<'_> {
                 t /= q;
                 rr_scale /= q;
             }
-            ray = Ray::spawn(surf.p, surf.ng, bs.wi);
+            ray = Ray::spawn(surf.p, surf.ng, bs.wi).at_time(time);
             origin = Some(h.instance_id);
             primary = false;
             vertex += 1;
         }
 
+        if let Some(w) = &wl {
+            l = w.film(l);
+            if let Some(a) = aux {
+                for c in a.light.iter_mut() {
+                    *c = w.film(*c);
+                }
+            }
+        }
         if l.is_finite() {
             out.radiance = l;
         }
         out
+    }
+}
+
+impl Ctx<'_> {
+    /// Light reaching a scattering point `p` inside a medium from one sampled light, for a path travelling along `d`:
+    /// the light's radiance times the Henyey-Greenstein phase value and the transmittance to the light, MIS-weighted
+    /// against phase sampling.
+    #[allow(clippy::too_many_arguments)]
+    fn medium_light(&self, sp: &PixelSampler, wl: Option<&Wavelengths>, stack: &MediumStack, p: Vec3, d: Vec3, g: f32, vertex: u32, rays: &mut u64) -> Rgb {
+        let Some((choice, psel)) = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT))) else { return Rgb::BLACK };
+        let Some(mut ls) = self.sample_light(choice, p, sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) else { return Rgb::BLACK };
+        ls.radiance = self.spectral_light(wl, choice, ls.radiance);
+        let pdf_l = ls.pdf * psel;
+        if !(pdf_l > 0.0 && pdf_l.is_finite()) || ls.radiance.is_black() {
+            return Rgb::BLACK;
+        }
+        let phase = henyey_greenstein(d.dot(ls.wi), g);
+        if phase.is_nan() || phase <= 0.0 {
+            return Rgb::BLACK;
+        }
+        *rays += 1;
+        let r = match ls.target {
+            Some(q) => Ray::spawn_to(p, ls.wi, q),
+            None => Ray::spawn(p, ls.wi, ls.wi),
+        };
+        let tr = self.medium_shadow(wl, stack, r, ls.lamp, ls.shadows, rays);
+        if tr.is_black() {
+            return Rgb::BLACK;
+        }
+        let w = if ls.delta { 1.0 } else { power_heuristic(1.0, pdf_l, 1.0, phase) };
+        ls.radiance * tr * (phase * w / pdf_l)
+    }
+
+    /// Transmittance of a shadow ray leaving a medium: attenuated by every medium it crosses, passing index-matched
+    /// boundaries (updating a copy of the stack) and the instances a shadow-linked lamp does not cast from; any other
+    /// surface, a refracting one included, blocks it.
+    fn medium_shadow(&self, wl: Option<&Wavelengths>, stack: &MediumStack, ray: Ray, lamp: Option<usize>, shadows: bool, rays: &mut u64) -> Rgb {
+        let mut stack = *stack;
+        let mut r = ray;
+        let mut tr = Rgb::WHITE;
+        let linked = lamp.filter(|&i| self.lights.shadow_linked(i));
+        let len = r.direction.length();
+        for _ in 0..MAX_LINK_LAYERS {
+            let h = self.geo.scene.closest_hit(&r, M_SHADOW);
+            let end = h.map_or(r.tmax, |h| h.t);
+            if let Some(c) = stack.current() {
+                tr *= transmittance(&c, (end - r.tmin).max(0.0) * len);
+            }
+            let Some(h) = h else { return tr };
+            let m = self.geo.instances.get(h.instance_id as usize).map(|i| i.medium).unwrap_or_default();
+            if m.null_boundary {
+                stack.cross(h.instance_id, &self.path_medium(wl, h.instance_id, &m), r.direction.dot(h.ng) < 0.0);
+            } else if shadows && linked.is_none_or(|i| self.lights.casts(i, h.instance_id)) {
+                return Rgb::BLACK;
+            }
+            if tr.is_black() {
+                return tr;
+            }
+            *rays += 1;
+            r.tmin = h.t;
+        }
+        Rgb::BLACK
     }
 }

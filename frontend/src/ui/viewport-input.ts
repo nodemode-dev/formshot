@@ -1,3 +1,4 @@
+import { mountMeasure } from './measure';
 import { looksLikeTrackpad, modsOf, navAction, preset, type Mods, type NavAction } from './navigation';
 import type { ViewCamera } from './view-camera';
 import type { ViewState } from './view-state';
@@ -31,7 +32,8 @@ type Drag =
   | { kind: 'gizmo' }
   | { kind: 'select'; start: Point; last: Point; moved: boolean; mods: Mods; box: boolean; region?: boolean };
 
-export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewState, hooks: InputHooks): void {
+export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewState, given: InputHooks): void {
+  const hooks = withTool(target, camera, view, given);
   let drag: Drag | null = null;
   let pointer = -1;
   let wheelTimer: number | undefined;
@@ -201,4 +203,27 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
     if (s > 0 && lastScale > 0) camera.zoomBy(Math.log(lastScale / s) / 0.0015);
     lastScale = s;
   });
+}
+
+export interface ViewportTool {
+  click(p: Point, m: Mods, double: boolean): boolean;
+  hover?(p: Point | null): void;
+}
+
+export interface ViewportSession {
+  readonly target: HTMLElement;
+  readonly camera: ViewCamera;
+  readonly view: ViewState;
+  frame(): DOMRect;
+  setTool(tool: ViewportTool | null): void;
+}
+
+function withTool(target: HTMLElement, camera: ViewCamera, view: ViewState, hooks: InputHooks): InputHooks {
+  let tool: ViewportTool | null = null;
+  mountMeasure({ target, camera, view, frame: () => hooks.frame(), setTool: (next) => { tool = next; } });
+  return {
+    ...hooks,
+    click: (p, m, double) => { if (!tool?.click(p, m, double)) hooks.click(p, m, double); },
+    hover: (p) => { hooks.hover(p); tool?.hover?.(p); },
+  };
 }

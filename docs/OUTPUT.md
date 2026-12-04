@@ -80,12 +80,19 @@ The queue renders one job at a time on its own thread with its own renderer, bes
 | `overwrite` | false | replace files; otherwise `_2`, `_3`, ... are added |
 | `frame` | 1 | the `{frame}` value |
 | `label` | "" | free text shown in the list |
+| `measurements` | false | draw the document's visible measurements into the beauty (see [`MEASURE.md`](MEASURE.md)) |
 
 Answer: `{ok, change: "none", ids, jobs, queue}`. Refused with `invalid_arguments`: an unknown camera, pass, format or token, an option out of range, a relative folder.
 
 ### Name templates
 
 Tokens: `{project}` (the document's title or the project file's name), `{camera}`, `{pass}` (`beauty` or the pass name; `beauty` for a single EXR or PSD file), `{date}` (YYYY-MM-DD) and `{time}` (HHMMSS), both in UTC when the job starts, `{frame}` (four digits), `{job}`, `{width}`, `{height}`, `{samples}`. Unknown tokens, `/`, `\`, `..` and empty names are refused; token values are made safe for file names (anything other than letters, digits, space, `-`, `_`, `.`, `(` and `)` becomes `_`). With a one-file-per-pass format and no `{pass}` in the template, `_<pass>` is added for every pass but the beauty.
+
+Commands that queue several documents add tokens: `{shot}` (the shot's name, for `shot.render`, see [`SHOTS.md`](SHOTS.md)), `{config}` and `{variant}` (the configuration's name and the names of the active variants joined with " - ", for `config.render_all`, see [`CONFIGURATOR.md`](CONFIGURATOR.md)). Frame sequences use `{frame}` (see [`VIDEO.md`](VIDEO.md)).
+
+### Jobs queued from a document prepared by a command
+
+`shot.render`, `config.render_all`, `anim.render` and `measure.render` take `render.queue_add`'s arguments (without `project`) and queue one job per prepared document through one shared function. Each job renders a copy of the open document with a shot or a configuration applied, or evaluated at a frame's time, so the open document and its history never change. All of them accept `measurements: true`, and a frame is drawn from the document evaluated at the frame's time.
 
 ### Following and changing the queue
 
@@ -106,6 +113,12 @@ Files are encoded in memory and written as `<name>.<ext>.part`, then renamed onl
 ### The service and the window
 
 `GET /api/output/files?folder=` lists finished outputs in a folder, newest first; `GET /api/output/thumbnail?path=&size=` answers a PNG thumbnail made by the engine and cached in `<user cache>/formshot/output/thumbs/`; `POST /api/output/open {folder}` (window key) opens the folder in the system's file browser. The Final Render window (Render menu, top bar, or a click on the viewport's size chip) holds Output Settings (size, samples, camera, format and options, name template with a preview, folder, passes, denoising) and the Render Queue (progress, thumbnails, move, cancel, remove, pause, clear). Size, samples, passes and denoising are document settings; format, name, folder and camera are remembered per computer. Add to Queue adds a job; Render Now also moves it ahead of the waiting jobs.
+
+**The render source hook.** The window has one place where renders are queued, and other parts of the window reach it through the command `render.source` instead of queueing on their own. Its argument `source` holds a `kind`, a `label`, the engine `command` to send (`shot.render`, `config.render_all` or `anim.render`) with its own `args`, and optionally how the source adapts the file name template and what it says when queued. By default the window opens on Output Settings with the source named in its footer ("Rendering 2 valid configurations as {project}_{config}_{pass}: 160 x 120, 4 samples, PNG, ..."). Add to Queue and Render Now then send the source's command with the window's options under the source's own arguments: format and its options, transparent background, replace files, camera, file name template, folder, and the document's width, height, samples, passes and denoising passed explicitly. The source is dropped after queueing or when the window closes. With `open: false` the command queues at once and answers the engine's reply (Render Animation uses this, keeping its own dialog). Because the window's options are sent, a shot that kept its own render settings is rendered at the window's size, samples and passes.
+
+**Draw measurements.** Beside Transparent background and Replace files the window has a Draw measurements check. It is greyed and invisible, with its space kept, while the document has no visible measurement; ticked, it sends `measurements: true` with the window's own renders, shots, configurations and animations. The choice is remembered per computer.
+
+**Sequences and movies in the queue.** The frame jobs of one animation (labelled `<label> frame NNNN` in one folder) show as a single sequence row with the latest frame as its picture, the count, progress over all frames, frames rendered, failed and cancelled, time spent and left, and buttons to open the frames, cancel the rest, remove all and open the folder. The movie job that follows is its own row: waiting, encoding with the encoder named and the percent, "MP4: name.mp4, encoded with libx264", or ffmpeg's error; its folder button shows the movie in its folder. One toast says when a whole sequence has finished ("Animation finished: <label>, 6 frames") or what failed, instead of one per frame; a sequence that was only cancelled raises none. A movie job reports its encoder in `backend`. The commands are in [`VIDEO.md`](VIDEO.md).
 
 ### From the command line
 

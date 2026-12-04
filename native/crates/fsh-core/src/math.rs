@@ -862,7 +862,7 @@ impl Transform {
     /// Transforms a ray; the direction is not renormalised so `tmin`/`tmax` stay valid.
     #[inline]
     pub fn ray(&self, r: &Ray) -> Ray {
-        Ray { origin: self.point(r.origin), direction: self.vector(r.direction), tmin: r.tmin, tmax: r.tmax }
+        Ray { origin: self.point(r.origin), direction: self.vector(r.direction), tmin: r.tmin, tmax: r.tmax, time: r.time }
     }
 
     /// Tight bounds of a transformed box; an empty box stays empty.
@@ -921,26 +921,34 @@ pub fn offset_ray_origin(p: Vec3, ng: Vec3, dir: Vec3) -> Vec3 {
     p + n * d
 }
 
-/// Ray with a parametric interval `[tmin, tmax]`.
+/// Ray with a parametric interval `[tmin, tmax]` and a time within the shutter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ray {
     pub origin: Vec3,
     pub direction: Vec3,
     pub tmin: f32,
     pub tmax: f32,
+    /// Time across the open shutter in [0, 1); only moving geometry and a moving camera read it. 0 by default.
+    pub time: f32,
 }
 
 impl Ray {
     /// Ray over `[0, inf)`.
     #[inline]
     pub fn new(origin: Vec3, direction: Vec3) -> Self {
-        Self { origin, direction, tmin: 0.0, tmax: f32::INFINITY }
+        Self { origin, direction, tmin: 0.0, tmax: f32::INFINITY, time: 0.0 }
     }
 
     /// Ray over `[tmin, tmax]`.
     #[inline]
     pub fn with_range(origin: Vec3, direction: Vec3, tmin: f32, tmax: f32) -> Self {
-        Self { origin, direction, tmin, tmax }
+        Self { origin, direction, tmin, tmax, time: 0.0 }
+    }
+
+    /// The same ray at shutter time `time`.
+    #[inline]
+    pub fn at_time(self, time: f32) -> Self {
+        Self { time, ..self }
     }
 
     /// Ray leaving surface point `p` (geometric normal `ng`) along `dir`, origin offset off the surface.
@@ -956,9 +964,9 @@ impl Ray {
         let len = d.length();
         if len > 0.0 && len.is_finite() {
             let shrink = RAY_OFFSET_ABS + RAY_OFFSET_REL * target.abs().max_element();
-            Self { origin: o, direction: d / len, tmin: 0.0, tmax: (len - shrink).max(0.0) }
+            Self { origin: o, direction: d / len, tmin: 0.0, tmax: (len - shrink).max(0.0), time: 0.0 }
         } else {
-            Self { origin: o, direction: Vec3::Y, tmin: 0.0, tmax: 0.0 }
+            Self { origin: o, direction: Vec3::Y, tmin: 0.0, tmax: 0.0, time: 0.0 }
         }
     }
 

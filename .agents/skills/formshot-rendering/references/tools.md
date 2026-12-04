@@ -1,10 +1,11 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.8.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.10.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
 - Scene: `scene.add_group`, `scene.add_part`, `scene.add_primitive`, `scene.add_light`, `scene.add_cutaway`, `scene.remove`, `scene.rename`, `scene.set_transform`, `scene.set_visible`, `scene.set_locked`, `scene.set_ray_visibility`, `scene.set_part_colour`, `scene.set_metadata`, `scene.set_pivot`, `scene.set_part_mesh`, `scene.set_light`, `scene.set_cutaway`, `scene.reparent`, `scene.duplicate`, `scene.import`, `scene.summary`, `scene.meshes`, `scene.mesh_data`, `scene.retessellate`
+- Cutaway: `cutaway.set_enabled`, `cutaway.set_targets`
 - Mesh: `mesh.add`, `mesh.remove`
 - Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`
 - Texture: `texture.add`, `texture.remove`
@@ -17,6 +18,12 @@ Generated from the engine's command catalogue (formshot 0.8.0) by `./formshot ag
 - Rendering: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.region`, `render.viewport`, `render.passes`, `render.queue_add`, `render.queue_list`, `render.queue_cancel`, `render.queue_remove`, `render.queue_move`, `render.queue_clear`, `render.queue_pause`, `render.output_formats`, `render.output_thumbnail`
 - Units: `units.set_display`
 - Document: `document.set_info`, `document.new`, `document.open`, `document.import`, `document.save`, `document.close`
+- Anim: `anim.add_rig`, `anim.set_rig`, `anim.remove_rig`, `anim.turntable`, `anim.orbit`, `anim.camera_path`, `anim.set`, `anim.key`, `anim.set_key`, `anim.remove_key`, `anim.move_key`, `anim.remove_track`, `anim.clear`, `anim.seek`, `anim.status`, `anim.sample`, `anim.render`
+- Config: `config.add_option`, `config.set_option`, `config.remove_option`, `config.move_option`, `config.add_choice`, `config.set_choice`, `config.remove_choice`, `config.move_choice`, `config.add_rule`, `config.remove_rule`, `config.select`, `config.apply`, `config.get`, `config.check`, `config.list`, `config.render_all`
+- Shot: `shot.add`, `shot.update`, `shot.set`, `shot.remove`, `shot.move`, `shot.duplicate`, `shot.apply`, `shot.list`, `shot.render`
+- Variant: `variant.add_set`, `variant.set_set`, `variant.remove_set`, `variant.capture`, `variant.add`, `variant.set`, `variant.remove`, `variant.move`, `variant.select`, `variant.apply_choice`, `variant.list`, `variant.diff`
+- Model_Set: `model_set.add`, `model_set.set`, `model_set.remove`, `model_set.move`, `model_set.select`, `model_set.list`
+- Measure: `measure.add_distance`, `measure.add_size`, `measure.add_angle`, `measure.set`, `measure.remove`, `measure.clear`, `measure.list`, `measure.pick`, `measure.render`
 - App: `app.version`, `app.catalogue`
 - Selection: `selection.set`, `selection.clear`
 - History: `history.undo`, `history.redo`, `history.begin_group`, `history.end_group`, `history.abandon_group`, `history.barrier`
@@ -27,6 +34,9 @@ Generated from the engine's command catalogue (formshot 0.8.0) by `./formshot ag
 - Handoff: `handoff.inspect`, `handoff.open`
 - Library: `library.list`, `library.get`, `library.favorite`, `library.recent`, `library.apply`, `library.save`, `library.remove`, `library.thumbnail`, `library.thumbnails`
 - Denoise: `denoise.status`, `denoise.oidn_status`, `denoise.oidn_device`, `denoise.oidn_release`
+- Template: `template.list`, `template.get`, `template.save`, `template.remove`, `template.preview`, `template.apply`, `template.capture`
+- Video: `video.ffmpeg`, `video.encode`
+- Transport: `transport.features`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
 - Redo: `redo`
@@ -81,7 +91,7 @@ Add a light node (area rectangle, area disc, point, spot or sun).
 
 Add a cutaway volume (plane, box, sphere or cylinder) that clips parts.
 
-- `cutaway`: object; fields cap, enabled, shape, targets
+- `cutaway`: object; fields cap, enabled, invert, shape, targets
 - `id`: integer; range 1 to inf; Id for the new node; allocated when absent
 - `index`: integer; range 0 to inf; Position among the siblings; last when absent
 - `name`: string; Name
@@ -90,7 +100,7 @@ Add a cutaway volume (plane, box, sphere or cylinder) that clips parts.
 
 ## scene.remove
 
-Remove nodes with everything under them.
+Remove nodes with everything under them; cutaways, variants, model sets, shots, rigs, tracks, measurements and configurator actions stop naming them in the same undo step.
 
 - `ids`: array of integer; required; Nodes to remove with their descendants
 
@@ -171,7 +181,22 @@ Change a light node's settings; give only the fields to change.
 Change a cutaway node's settings; give only the fields to change.
 
 - `id`: integer; required; range 1 to inf; Node
-- `values`: object; required; Only the fields to change; fields cap, enabled, shape, targets
+- `values`: object; required; Only the fields to change; fields cap, enabled, invert, shape, targets
+
+## cutaway.set_enabled
+
+Turn cutaways on or off.
+
+- `enabled`: boolean; required; Whether they cut
+- `ids`: array of integer; required; Cutaway nodes
+
+## cutaway.set_targets
+
+Set, add to, remove from or clear the nodes cutaways cut (an empty list cuts every part); a group stands for its descendants.
+
+- `ids`: array of integer; required; Cutaway nodes
+- `nodes`: array of integer; Nodes; a group stands for its descendants
+- `op`: string (set | add | remove | clear); set replaces the list (default)
 
 ## scene.reparent
 
@@ -184,7 +209,7 @@ Move nodes under another parent (or to the root), keeping their world placement 
 
 ## scene.duplicate
 
-Copy nodes with their children; copies share meshes and materials.
+Copy nodes with their children; copies share meshes and materials, and cutaways, variants, model sets, shots and configurator actions treat each copy as its original.
 
 - `ids`: array of integer; required; Nodes to copy
 - `new_ids`: array of integer; Ids for the copies in pre-order; allocated when empty
@@ -216,14 +241,14 @@ Create a material, from a material type's preset when type is given.
 - `key`: integer; range 1 to inf; Key; allocated when absent
 - `material`: object; fields graph, labels, name, params, slots, textures, type_id
 - `name`: string; Name; the type's name when absent
-- `type`: string (generic | plastic | plastic_clear | metal | metal_brushed | paint | paint_metallic | glass | glass_thin | liquid | gem | rubber | fabric | ceramic | diffuse | emissive | wood | stone); Start from this material type's preset (ignores material)
+- `type`: string (generic | plastic | plastic_clear | metal | metal_brushed | paint | paint_metallic | glass | glass_thin | liquid | gem | rubber | fabric | ceramic | diffuse | emissive | wood | stone | translucent | volume); Start from this material type's preset (ignores material)
 
 ## material.set_params
 
 Change a material's surface parameters; give only the fields to change.
 
 - `key`: integer; required; range 1 to inf; Material
-- `values`: object; required; Only the parameters to change; fields base_color, base_diffuse_roughness, base_metalness, base_weight, coat_color, coat_darkening, coat_ior, coat_roughness, coat_weight, emission_color, emission_luminance, fuzz_color, fuzz_roughness, fuzz_weight, geometry_opacity, geometry_thin_walled, specular_color, specular_ior, specular_roughness, specular_roughness_anisotropy, specular_weight, subsurface_color, subsurface_radius, subsurface_radius_scale, subsurface_weight, thin_film_ior, thin_film_thickness, thin_film_weight, transmission_color, transmission_depth, transmission_dispersion_abbe_number, transmission_dispersion_scale, transmission_weight
+- `values`: object; required; Only the parameters to change; fields base_color, base_diffuse_roughness, base_metalness, base_weight, coat_color, coat_darkening, coat_ior, coat_roughness, coat_weight, edge_other_parts, edge_radius, emission_color, emission_luminance, fibre_clumping, fibre_color, fibre_comb, fibre_comb_direction, fibre_curl, fibre_density, fibre_length, fibre_own_color, fibre_radial_roughness, fibre_randomness, fibre_root_width, fibre_roughness, fibre_seed, fibre_tip_width, fuzz_color, fuzz_roughness, fuzz_weight, geometry_opacity, geometry_thin_walled, medium_priority, specular_color, specular_ior, specular_roughness, specular_roughness_anisotropy, specular_weight, subsurface_color, subsurface_radius, subsurface_radius_scale, subsurface_scatter_anisotropy, subsurface_weight, thin_film_ior, thin_film_thickness, thin_film_weight, transmission_color, transmission_depth, transmission_dispersion_abbe_number, transmission_dispersion_scale, transmission_scatter, transmission_scatter_anisotropy, transmission_weight
 
 ## material.set_type
 
@@ -309,7 +334,7 @@ Rename a material.
 
 ## material.remove
 
-Remove a material; parts wearing it fall back to the default material.
+Remove a material; parts wearing it fall back to the default material. Refused while a variant or a configurator choice puts it on parts.
 
 - `key`: integer; required; range 1 to inf; Material
 
@@ -479,7 +504,7 @@ Change the image style (exposure, white balance, tones, saturation, contrast, bl
 
 Change resolution, samples, bounces, seed and denoising.
 
-- `values`: object; required; Only the fields to change; fields ao_distance, denoise, denoising, height, max_bounces, passes, samples, seed, width
+- `values`: object; required; Only the fields to change; fields ao_distance, denoise, denoising, height, max_bounces, motion_blur, passes, samples, seed, transport, width
 
 ## units.set_display
 
@@ -492,6 +517,457 @@ Change the unit lengths are shown in; nothing moves.
 Change document metadata (name, author, description).
 
 - `values`: object; required; Only the fields to change; fields author, description, name, writer
+
+## anim.add_rig
+
+Add a rig (turntable, orbit or camera_path): motion made from a few settings; fields left out take their defaults and the animation's range.
+
+- `index`: integer; range 0 to inf; Position in the rig list; last when absent
+- `rig`: value; required; A rig with its kind: turntable, orbit or camera_path; fields left out take their defaults
+
+## anim.set_rig
+
+Change a rig; give only the fields to change (null clears an optional one); its id and kind stay.
+
+- `id`: string; required; Rig id
+- `values`: object; required; Fields to change; null clears an optional one; fields camera, closed, direction, ease_in, ease_out, end, look_at, name, node, points, roll, start, start_angle, turns
+
+## anim.remove_rig
+
+Remove a rig.
+
+- `id`: string; required; Rig id
+
+## anim.turntable
+
+Turn the product (or one node) about its centre as a seamless loop over the animation's range; frames or seconds set the range to exactly that many frames, the turn spanning one frame more so no frame repeats.
+
+- `direction`: string (ccw | cw); Direction seen from above: ccw (counterclockwise, default) or cw
+- `fps`: number; range 1 to 1000; Frames per second; the animation's when absent
+- `frames`: integer; range 2 to inf; Frames in the loop: the range becomes exactly this many frames and the turn spans one more, so the loop is seamless
+- `id`: string; Id of the new rig; turntable<n> when absent
+- `node`: integer; range 1 to inf; Node to turn; the whole product when absent
+- `seconds`: number; range 0 to inf; Loop length in seconds when frames is absent (rounded to whole frames)
+- `turns`: number; Full turns over the loop (default 1)
+
+## anim.orbit
+
+Circle a camera (the active one by default) around the product at its current distance and height, looking at the product's centre, as a loop over the animation's range.
+
+- `camera`: integer; range 0 to inf; Camera index; the active camera when absent
+- `direction`: string (ccw | cw); Direction seen from above: ccw (counterclockwise, default) or cw
+- `ease_in`: number; range 0.0 to 1.0; Share of the run spent speeding up from rest (0, the default, starts at full speed)
+- `ease_out`: number; range 0.0 to 1.0; Share of the run spent slowing down to rest; ease_in + ease_out at most 1
+- `end`: number; End time in seconds; when absent the animation's end, one frame past it for motion that loops
+- `id`: string; Id of the new rig; orbit<n> when absent
+- `start`: number; Start time in seconds; the animation's start when absent
+- `turns`: number; Full turns from start to end (default 1)
+
+## anim.camera_path
+
+Move a camera (the active one by default) along a smooth curve through points at constant speed over the animation's range, looking at a point, a node or the product's centre.
+
+- `camera`: integer; range 0 to inf; Camera index; the active camera when absent
+- `closed`: boolean; The curve returns smoothly to its first point
+- `ease_in`: number; range 0.0 to 1.0; Share of the run spent speeding up from rest (0, the default, starts at full speed)
+- `ease_out`: number; range 0.0 to 1.0; Share of the run spent slowing down to rest; ease_in + ease_out at most 1
+- `end`: number; End time in seconds; when absent the animation's end, one frame past it for motion that loops
+- `id`: string; Id of the new rig; path<n> when absent
+- `look_at`: value; What the camera looks at: {"point": [x, y, z]} or {"node": id} (its centre, following it); the product's centre when absent
+- `points`: array of array; required; Control points [x, y, z] in metres; the curve passes through each (2 or more, 3 or more when closed)
+- `roll`: number; Roll in degrees about the viewing direction; positive banks to the right
+- `start`: number; Start time in seconds; the animation's start when absent
+
+## config.add_option
+
+Add a configurator option (something the customer chooses, such as colour or trim), optionally with its first choices and a default; the id is option<n> when not given.
+
+- `choices`: array of object; Choices to start with
+- `default`: string; Choice in force while nothing is selected; the first choice when absent (letters, digits, _, - and .)
+- `id`: string; Option id; option<n> with the lowest free number when absent (letters, digits, _, - and .)
+- `index`: integer; range 0 to inf; Position in the list; last when absent
+- `name`: string; Name shown to the customer; Option <n> when empty
+
+## config.set_option
+
+Rename a configurator option or change its default choice (null clears it).
+
+- `default`: ['string', 'null']; New default choice id; null clears it
+- `name`: string; New name
+- `option`: string; required; Option id (letters, digits, _, - and .)
+
+## config.remove_option
+
+Remove a configurator option with its choices and every rule that names it; the scene is not changed.
+
+- `option`: string; required; Option id (letters, digits, _, - and .)
+
+## config.move_option
+
+Move a configurator option to another position in the list.
+
+- `index`: integer; required; range 0 to inf; New position (clamped)
+- `option`: string; required; Option id (letters, digits, _, - and .)
+
+## config.add_choice
+
+Add a choice to a configurator option with the actions choosing it runs (variant, model_set, shot, show, hide, material); the id is choice<n> when not given.
+
+- `actions`: array of value; What choosing it does, in order
+- `id`: string; Choice id; choice<n> with the lowest free number in the option when absent (letters, digits, _, - and .)
+- `index`: integer; range 0 to inf; Position in the option; last when absent
+- `name`: string; Name shown to the customer; Choice <n> when empty
+- `option`: string; required; Option id (letters, digits, _, - and .)
+
+## config.set_choice
+
+Rename a configurator choice or replace its actions; give only what changes.
+
+- `actions`: array of value; New action list; replaces the old one
+- `choice`: string; required; Choice id (letters, digits, _, - and .)
+- `name`: string; New name
+- `option`: string; required; Option id (letters, digits, _, - and .)
+
+## config.remove_choice
+
+Remove a choice from a configurator option; rules it triggers go, and it leaves the choice lists of rules on its option (a rule left with none goes).
+
+- `choice`: string; required; Choice id (letters, digits, _, - and .)
+- `option`: string; required; Option id (letters, digits, _, - and .)
+
+## config.move_choice
+
+Move a choice to another position in its configurator option.
+
+- `choice`: string; required; Choice id (letters, digits, _, - and .)
+- `index`: integer; required; range 0 to inf; New position in the option (clamped)
+- `option`: string; required; Option id (letters, digits, _, - and .)
+
+## config.add_rule
+
+Add a configurator rule: while option is on choice, target requires one of choices (kind requires) or none of them (kind excludes); the id is rule<n> when not given.
+
+- `choice`: string; required; The triggering choice (letters, digits, _, - and .)
+- `choices`: array of string; required; Choices of the target option
+- `id`: string; Rule id; rule<n> with the lowest free number when absent (letters, digits, _, - and .)
+- `kind`: string (requires | excludes); default "requires"; requires: target must be on one of choices; excludes: on none of them
+- `option`: string; required; Option whose choice triggers the rule (letters, digits, _, - and .)
+- `target`: string; required; Option the rule restricts (another option) (letters, digits, _, - and .)
+
+## config.remove_rule
+
+Remove a configurator rule.
+
+- `rule`: string; required; Rule id (letters, digits, _, - and .)
+
+## config.select
+
+Choose one choice of a configurator option and run its actions; options a rule now forbids move to their first allowed choice and run theirs, all as one undo step.
+
+- `choice`: string; required; Choice id (letters, digits, _, - and .)
+- `option`: string; required; Option id (letters, digits, _, - and .)
+
+## config.apply
+
+Set a whole configuration at once (choice per option; options left out keep their choice where the rules allow) and run every option's actions in option order, as one undo step.
+
+- `selection`: object; required; Choice id per option id
+
+## shot.add
+
+Save the current view as a named shot: the active camera with its lens, image style, environment and ground, render settings, each light's on, power and colour, every node's visibility and the chosen variants; include picks what applying it restores.
+
+- `id`: string; Id for the new shot; the lowest free shot<n> when absent
+- `include`: value; What applying the shot restores: an object of the flags to change (camera, image, environment with the ground, render, lights, visibility, variants; all on for a new shot), or a list of the parts to include
+- `index`: integer; range 0 to inf; Position in the list; last when absent
+- `name`: string; Name; Shot <n> when absent
+
+## shot.update
+
+Recapture a shot from the current document, keeping its id and name; include changes its flags at the same time.
+
+- `id`: string; required; Shot id (shot.list lists them)
+- `include`: value; What applying the shot restores: an object of the flags to change (camera, image, environment with the ground, render, lights, visibility, variants; all on for a new shot), or a list of the parts to include
+
+## shot.set
+
+Rename a shot or change its include flags; the captured state is kept.
+
+- `id`: string; required; Shot id (shot.list lists them)
+- `include`: value; What applying the shot restores: an object of the flags to change (camera, image, environment with the ground, render, lights, visibility, variants; all on for a new shot), or a list of the parts to include
+- `name`: string; New name
+
+## shot.remove
+
+Remove a shot.
+
+- `id`: string; required; Shot id (shot.list lists them)
+
+## shot.move
+
+Move a shot to another position in the list.
+
+- `id`: string; required; Shot id (shot.list lists them)
+- `index`: integer; required; range 0 to inf; New position in the list (clamped)
+
+## shot.duplicate
+
+Copy a shot; the copy goes right after it with a new id.
+
+- `id`: string; required; Shot id (shot.list lists them)
+- `name`: string; Name of the copy; the original's name with " copy" when absent
+- `new_id`: string; Id of the copy; the lowest free shot<n> when absent
+
+## shot.apply
+
+Restore the parts of a shot its include flags name, as one undo step; lights and nodes that no longer exist are skipped and listed.
+
+- `id`: string; required; Shot id (shot.list lists them)
+
+## variant.add_set
+
+Add a material variant set (such as Colourway) covering parts; a group stands for its descendant parts.
+
+- `id`: ['string', 'integer']; Id of the new set; set1, set2, ... when absent
+- `index`: integer; range 0 to inf; Position among the sets; last when absent
+- `name`: string; required; Name, such as Colourway
+- `parts`: array of ['integer', 'string']; Covered nodes (ids as numbers or decimal strings); a group stands for its descendant parts
+
+## variant.set_set
+
+Rename a variant set or change the parts it covers; give only the fields to change.
+
+- `name`: string; New name
+- `parts`: array of ['integer', 'string']; New covered nodes; variant entries for parts no longer covered are dropped
+- `set`: ['string', 'integer']; required; Variant set id
+
+## variant.remove_set
+
+Remove a variant set with its variants; the parts keep the materials they wear.
+
+- `set`: ['string', 'integer']; required; Variant set id
+
+## variant.capture
+
+Add a variant to a set from the materials its covered parts wear now, and make it the active one.
+
+- `id`: ['string', 'integer']; Id of the new variant; variant1, variant2, ... within the set when absent
+- `index`: integer; range 0 to inf; Position in the set; last when absent
+- `name`: string; Name; Variant <n> when absent
+- `set`: ['string', 'integer']; required; Variant set id
+
+## variant.add
+
+Add a variant to a set: one material for every covered part, or a material per part or group.
+
+- `id`: ['string', 'integer']; Id of the new variant; variant1, variant2, ... within the set when absent
+- `index`: integer; range 0 to inf; Position in the set; last when absent
+- `materials`: value; The variant's materials; absent for an empty variant: one material key every covered part wears, an object from part or group id to material key (a group stands for its descendant parts), or a list of {part, material}
+- `name`: string; required; Name, such as Graphite
+- `set`: ['string', 'integer']; required; Variant set id
+
+## variant.set
+
+Rename a variant or replace its materials; give only the fields to change.
+
+- `id`: ['string', 'integer']; required; Variant id
+- `materials`: value; New materials, replacing the old ones: one material key every covered part wears, an object from part or group id to material key (a group stands for its descendant parts), or a list of {part, material}
+- `name`: string; New name
+- `set`: ['string', 'integer']; required; Variant set id
+
+## variant.remove
+
+Remove a variant from its set; the parts keep the materials they wear.
+
+- `id`: ['string', 'integer']; required; Variant id
+- `set`: ['string', 'integer']; required; Variant set id
+
+## variant.move
+
+Move a variant within its set, or the set among the sets when no variant id is given.
+
+- `id`: ['string', 'integer']; Variant to move within the set; without it the set moves among the sets
+- `index`: integer; required; range 0 to inf; New position
+- `set`: ['string', 'integer']; required; Variant set id
+
+## variant.select
+
+Choose a set's variant: its parts put on the variant's materials as one step; missing parts and materials are skipped (variant.diff lists them).
+
+- `set`: ['string', 'integer']; required; Variant set id
+- `variant`: ['string', 'integer']; required; Variant id
+
+## model_set.add
+
+Add a model set (such as Open lid) listing the nodes it shows; without nodes, the product nodes visible now under the roots.
+
+- `id`: ['string', 'integer']; Id of the new model set; model1, model2, ... when absent
+- `index`: integer; range 0 to inf; Position among the model sets; last when absent
+- `name`: string; required; Name, such as Open lid
+- `nodes`: array of ['integer', 'string']; Nodes it shows; when absent, the visible part and group children of each visible root (a part root itself), leaving lights and cutaways out
+
+## model_set.set
+
+Rename a model set or replace the nodes it shows; give only the fields to change.
+
+- `id`: ['string', 'integer']; required; Model set id
+- `name`: string; New name
+- `nodes`: array of ['integer', 'string']; New list of nodes it shows
+
+## model_set.remove
+
+Remove a model set; every node keeps its visibility.
+
+- `id`: ['string', 'integer']; required; Model set id
+
+## model_set.move
+
+Move a model set among the model sets.
+
+- `id`: ['string', 'integer']; required; Model set id
+- `index`: integer; required; range 0 to inf; New position
+
+## model_set.select
+
+Choose a model set as one step: show its nodes and hide the nodes of the other model sets; nodes in no model set are left alone.
+
+- `id`: ['string', 'integer']; required; Model set id
+
+## variant.apply_choice
+
+Apply a stored choice as one step: a variant per set (in the document's set order), then a model set; sets, variants and model sets that no longer exist are skipped.
+
+- `model_set`: ['string', 'null']; Model set id
+- `variants`: object; Variant id by variant set id
+
+## anim.set
+
+Change the animation timeline: frames per second, start and end in seconds; give only the fields to change.
+
+- `end`: number; End of the timeline (its last frame), seconds
+- `fps`: number; range -inf to 240.0; Frames per second (default 30)
+- `start`: number; Start of the timeline, seconds
+
+## anim.key
+
+Key a target (a node's translation, rotation or scale, a camera field, a material parameter, a light field or a node's visibility) at a time; without a value it keys the value the target has at that time. Replaces a key already at that time.
+
+- `id`: string; Key id; the key at that time, or a new id, when absent
+- `interpolation`: string (step | linear | smooth | ease); To the next key: step holds, linear goes straight, smooth is a monotone cubic through the keys (no overshoot), ease stops at both keys
+- `target`: value; required; What the key drives
+- `time`: number; required; Seconds
+- `track`: string; Track id for a new track; chosen when absent
+- `value`: value; A number; true or false for switches; [x, y, z] for vectors; [r, g, b] (ACEScg) or an sRGB hex string for colours; [x, y, z, w] or Euler degrees [x, y, z] for rotations
+
+## anim.set_key
+
+Change one key's time, value or interpolation (step, linear, smooth, ease); name the track or its target, and the key or its time.
+
+- `at`: number; Time of the key, within half a frame (instead of key)
+- `interpolation`: string (step | linear | smooth | ease); To the next key: step holds, linear goes straight, smooth is a monotone cubic through the keys (no overshoot), ease stops at both keys
+- `key`: string; Key id (or give at)
+- `target`: value; What the key drives
+- `time`: number; New time, seconds
+- `track`: string; Track id (or give target)
+- `value`: value; A number; true or false for switches; [x, y, z] for vectors; [r, g, b] (ACEScg) or an sRGB hex string for colours; [x, y, z, w] or Euler degrees [x, y, z] for rotations
+
+## anim.remove_key
+
+Remove one key; a track left without keys is removed.
+
+- `at`: number; Time of the key, within half a frame (instead of key)
+- `key`: string; Key id (or give at)
+- `target`: value; What the key drives
+- `track`: string; Track id (or give target)
+
+## anim.move_key
+
+Move one key to another time; drags of the same key merge into one undo step.
+
+- `at`: number; Time of the key, within half a frame (instead of key)
+- `key`: string; Key id (or give at)
+- `target`: value; What the key drives
+- `time`: number; required; New time, seconds
+- `track`: string; Track id (or give target)
+
+## anim.remove_track
+
+Remove a track with all its keys; the target keeps its stored value.
+
+- `target`: value; What the key drives
+- `track`: string; Track id (or give target)
+
+## anim.clear
+
+Remove every keyed track; with all true also remove the rigs and reset the timeline, leaving no animation.
+
+- `all`: boolean; Also remove the rigs and reset the timeline
+
+## measure.add_distance
+
+Add a distance between two points, each pinned to a part in the part's own space (it follows the part) or free in the world; points are given in world space as picked; the id is distance<n> when not given.
+
+- `a`: object; required; First point: a point pinned to a node (it follows the node when it moves) or free in the world when node is absent; fields node, point, space
+- `axis`: string (direct | x | y | z); default "direct"; direct (the straight line) or only the part along the world x, y (up) or z axis
+- `b`: object; required; Second point: a point pinned to a node (it follows the node when it moves) or free in the world when node is absent; fields node, point, space
+- `id`: string; Id; the lowest free distance<n> when absent
+- `index`: integer; range 0 to inf; Position in the list; last when absent
+- `label`: object; Label options; give only the ones to change; fields hidden, precision, show_name
+- `name`: string; Name; Distance <n> when absent
+- `visible`: boolean; default true; Shown in the viewport and in renders that draw measurements
+
+## measure.add_size
+
+Add a size box: the width (x), height (y) and depth (z) of the bounds of nodes together, in world axes or the first node's own axes; the id is size<n> when not given.
+
+- `frame`: string (world | local); default "world"; world axes (width x, height y, depth z) or the first node's own axes
+- `id`: string; Id; the lowest free size<n> when absent
+- `index`: integer; range 0 to inf; Position in the list; last when absent
+- `label`: object; Label options; give only the ones to change; fields hidden, precision, show_name
+- `name`: string; Name; Size <n> when absent
+- `nodes`: array of ['integer', 'string']; required; Nodes measured together; a group stands for its parts
+- `visible`: boolean; default true; Shown in the viewport and in renders that draw measurements
+
+## measure.add_angle
+
+Add an angle at a vertex between the lines to two points, each pinned to a part or free; the id is angle<n> when not given.
+
+- `a`: object; required; End of the first arm: a point pinned to a node (it follows the node when it moves) or free in the world when node is absent; fields node, point, space
+- `b`: object; required; End of the second arm: a point pinned to a node (it follows the node when it moves) or free in the world when node is absent; fields node, point, space
+- `id`: string; Id; the lowest free angle<n> when absent
+- `index`: integer; range 0 to inf; Position in the list; last when absent
+- `label`: object; Label options; give only the ones to change; fields hidden, precision, show_name
+- `name`: string; Name; Angle <n> when absent
+- `vertex`: object; required; Corner of the angle: a point pinned to a node (it follows the node when it moves) or free in the world when node is absent; fields node, point, space
+- `visible`: boolean; default true; Shown in the viewport and in renders that draw measurements
+
+## measure.set
+
+Change a measurement (name, visibility, label options, points, axis, nodes or frame; give only what changes), or without id the document's label precision.
+
+- `a`: object; New first point (distance, angle): a point pinned to a node (it follows the node when it moves) or free in the world when node is absent; fields node, point, space
+- `axis`: string (direct | x | y | z); default "direct"; direct (the straight line) or only the part along the world x, y (up) or z axis
+- `b`: object; New second point (distance, angle): a point pinned to a node (it follows the node when it moves) or free in the world when node is absent; fields node, point, space
+- `frame`: string (world | local); default "world"; world axes (width x, height y, depth z) or the first node's own axes
+- `id`: string; Measurement to change; absent to change the document's precision
+- `label`: object; Label options; give only the ones to change; fields hidden, precision, show_name
+- `name`: string; New name
+- `nodes`: array of ['integer', 'string']; Nodes measured together; a group stands for its parts
+- `precision`: integer; range 0 to 6; Without id: digits after the decimal point of every label that does not set its own (default 1)
+- `vertex`: object; New corner (angle): a point pinned to a node (it follows the node when it moves) or free in the world when node is absent; fields node, point, space
+- `visible`: boolean; Show or hide
+
+## measure.remove
+
+Remove a measurement.
+
+- `id`: string; required; Measurement id (measure.list lists them)
+
+## measure.clear
+
+Remove every measurement as one undo step.
+
+- `keep_precision`: boolean; default true; Keep the document's precision; false resets it to 1
 
 ## app.version
 
@@ -592,6 +1068,7 @@ Open a .fshot project, or a model file as a new document with the file.import op
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
 - `path`: string; required; A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, step, stp, iges, igs) opened as a new document; the other options apply to a model only
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
+- `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
 - `up_axis`: string (auto | y | z); Axis that points up in the file; auto takes what the file declares, else y
 
@@ -613,6 +1090,7 @@ Import a model (glb, gltf, obj, stl, ply, 3mf, fbx, step, iges) with clean-up as
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
 - `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, or step, stp, iges, igs through the CAD worker
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
+- `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
 - `up_axis`: string (auto | y | z); Axis that points up in the file; auto takes what the file declares, else y
 
@@ -814,6 +1292,7 @@ Start importing a model in the background with the file.import options and retur
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
 - `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, or step, stp, iges, igs through the CAD worker
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
+- `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
 - `up_axis`: string (auto | y | z); Axis that points up in the file; auto takes what the file declares, else y
 
@@ -1117,7 +1596,7 @@ Note: read-only.
 
 ## render.queue_add
 
-Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass). Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.
+Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass); measurements true draws the visible measurements into the beauty. Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.
 
 - `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
 - `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
@@ -1132,6 +1611,7 @@ Queue a final render of the current document (as it is now) or of a saved projec
 - `frame`: integer; default 1; range 0 to inf; Value of the {frame} token (4 digits)
 - `height`: integer; range 1 to 16384; Output height; the document's when absent
 - `label`: string; Free text shown in the list
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
 - `name`: string; File name template without extension; tokens {project} {camera} {pass} {date} {time} {frame} {job} {width} {height} {samples}; default {project}_{camera}_{pass}
 - `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
 - `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
@@ -1227,6 +1707,310 @@ Free Open Image Denoise's device and the filters it keeps per picture size (thei
 
 - no parameters
 
+## shot.list
+
+The document's shots in order: each one's id, name, include flags, a short summary of what it restores, whether the document matches it now, and the nodes it names that are gone (skipped when applied). id lists one shot; full adds the captured state.
+
+- `full`: boolean; default false; Add each shot's captured state (camera, image style, environment, ground, render settings, lights, visibility, variants) under state
+- `id`: string; Only this shot
+
+Note: read-only.
+
+## shot.render
+
+Queue one final render per shot (the given ids, or every shot), each of a copy of the document with that shot applied; the document itself is not changed. Takes render.queue_add's output, size, samples, passes, camera and device arguments; the file name's {shot} token is the shot's name (default name {project}_{shot}_{pass}). Answers the new jobs and the queue.
+
+- `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
+- `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
+- `camera`: value; Camera index, camera name, active (the default: the document's camera as it is now) or all (one job per camera)
+- `compression`: string; exr: none, zips, zip (default), piz; tiff: none, deflate (default); psd: raw, rle, zip (default)
+- `denoise`: boolean; Denoise the beauty with the document's render.denoising (denoiser, quality_final, strength); the document's render.denoise when absent
+- `depth`: integer (8 | 16); default 8; Bits per channel of png, psd and integer tiff
+- `device`: string; cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent. A GPU that cannot render the scene falls back to the CPU with a note.
+- `float`: boolean; tiff only: 32-bit float scene-linear instead of display-referred integers
+- `folder`: string; required; Absolute output folder; created when missing. The engine writes nowhere else.
+- `format`: string (exr | psd | png | jpeg | tiff); default "png"; exr: one multi-layer OpenEXR (scene-linear ACEScg); psd: one layered Photoshop file; png, jpeg, tiff: one file per pass
+- `frame`: integer; default 1; range 0 to inf; Value of the {frame} token (4 digits)
+- `height`: integer; range 1 to 16384; Output height; the document's when absent
+- `ids`: array of string; Shots to render, in this order; every shot in list order when absent
+- `label`: string; Free text shown in the list; "Shot: <name>" when absent
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
+- `name`: string; File name template without extension; tokens {project} {shot} {camera} {pass} {date} {time} {frame} {job} {width} {height} {samples} {config} {variant}; default {project}_{shot}_{pass}
+- `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
+- `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
+- `precision`: string (half | float); default "half"; exr colour precision (depth, position, ids and Cryptomatte are always float)
+- `quality`: integer; range 1 to 100; jpeg quality (default 90)
+- `samples`: integer; range 1 to 1048576; Samples per pixel; the document's when absent
+- `seed`: integer; range 0 to inf; Sampler seed; the document's when absent
+- `transparent`: boolean; Transparent background; the document's background when absent
+- `width`: integer; range 1 to 16384; Output width; the document's when absent
+
+## variant.list
+
+Material variant sets: each set's covered parts with names, its variants (id, name, active, whether the parts wear it now, a swatch colour from the material most of its parts wear, and every part and material with any that would be skipped) and the active variant; the active model set; materials only variants use are listed in variant_materials.
+
+- no parameters
+
+Note: read-only.
+
+## model_set.list
+
+Model sets in order: id, name, active, whether the scene shows exactly its nodes now, and its nodes with name, kind, visibility and any that no longer exist.
+
+- no parameters
+
+Note: read-only.
+
+## variant.diff
+
+What choosing a variant would change, without changing anything: the parts whose material would change (from and to), the parts already wearing theirs, and the entries variant.select would skip with the reason (missing_part, not_a_part, locked, missing_material).
+
+- `set`: ['string', 'integer']; required; Variant set id
+- `variant`: ['string', 'integer']; required; Variant id
+
+Note: read-only.
+
+## config.get
+
+The configurator: options with their choices and actions, the choice in force for each, whether each choice keeps every rule with the other options as they are (allowed; config.select on a choice that is not moves other options), the rules, and the current configuration's name and whether it keeps every rule.
+
+- no parameters
+
+Note: read-only.
+
+## config.check
+
+Problems with the configurator: rules naming missing options or choices, options with no valid choice, choices that no valid configuration can use, a current configuration that breaks a rule, and actions naming missing nodes, materials, variants, model sets or shots. ok is true when there are none.
+
+- no parameters
+
+Note: read-only.
+
+## config.list
+
+Every valid configuration (one choice per option that keeps every rule), in option and choice order, up to limit, with the total count. Each has a name made from option and choice names and its selection for config.apply.
+
+- `limit`: integer; default 100; range 1 to 10000; Most configurations listed; the count covers them all
+
+Note: read-only.
+
+## config.render_all
+
+Queue one final render per valid configuration (up to limit): each renders a copy of the document with that configuration applied, so the open document never changes. Takes render.queue_add's arguments; file names may use {config} and {variant}, and default to {project}_{config}_{pass}. Answers the new jobs.
+
+- `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
+- `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
+- `camera`: value; Camera index, camera name, active (the default: the document's camera as it is now) or all (one job per camera)
+- `compression`: string; exr: none, zips, zip (default), piz; tiff: none, deflate (default); psd: raw, rle, zip (default)
+- `denoise`: boolean; Denoise the beauty with the document's render.denoising (denoiser, quality_final, strength); the document's render.denoise when absent
+- `depth`: integer (8 | 16); default 8; Bits per channel of png, psd and integer tiff
+- `device`: string; cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent. A GPU that cannot render the scene falls back to the CPU with a note.
+- `float`: boolean; tiff only: 32-bit float scene-linear instead of display-referred integers
+- `folder`: string; required; Absolute output folder; created when missing. The engine writes nowhere else.
+- `format`: string (exr | psd | png | jpeg | tiff); default "png"; exr: one multi-layer OpenEXR (scene-linear ACEScg); psd: one layered Photoshop file; png, jpeg, tiff: one file per pass
+- `frame`: integer; default 1; range 0 to inf; Value of the {frame} token (4 digits)
+- `height`: integer; range 1 to 16384; Output height; the document's when absent
+- `label`: string; Free text shown in the list
+- `limit`: integer; default 100; range 1 to 10000; Most configurations queued, in list order
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
+- `name`: string; default "{project}_{config}_{pass}"; File name template without extension; render.queue_add's tokens plus {config} (the configuration's name) and {variant} (the active variants)
+- `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
+- `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
+- `precision`: string (half | float); default "half"; exr colour precision (depth, position, ids and Cryptomatte are always float)
+- `quality`: integer; range 1 to 100; jpeg quality (default 90)
+- `samples`: integer; range 1 to 1048576; Samples per pixel; the document's when absent
+- `seed`: integer; range 0 to inf; Sampler seed; the document's when absent
+- `transparent`: boolean; Transparent background; the document's background when absent
+- `width`: integer; range 1 to 16384; Output width; the document's when absent
+
+## template.list
+
+The material templates: FormShot's own from the library's templates folder, then the user's own (user/...), each with its name, description, rule count, file, valid plus error, and the library presets it names that are missing.
+
+- no parameters
+
+Note: read-only.
+
+## template.get
+
+One material template with its rules in order (field, key, pattern, and the preset or stored material each applies, with the preset's name).
+
+- `id`: string; required; Template id (cad-materials, user/my-rules)
+
+Note: read-only.
+
+## template.save
+
+Save a material template as one of the user's own (user/<slug>), or replace one given id; every pattern is checked and every preset id must be in the library.
+
+- `description`: string; What the template is for
+- `id`: string; Replace this user template (user/...) instead of saving a new one
+- `name`: string; required; Template name
+- `rules`: array of object; required; Rules in order; the first rule matching a part decides its material
+
+## template.remove
+
+Delete one of the user's own material templates; FormShot's own cannot be removed.
+
+- `id`: string; required; Id of one of the user's own templates (user/...)
+
+## template.preview
+
+Which material a template would put on each part without changing anything: per part its source material name, current material, the first rule matching it and the target, with counts of matched, unmatched and changing parts and the parts per rule.
+
+- `id`: string; required; Template id
+- `parts`: array of ['integer', 'string']; Parts or groups whose parts to look at (every part when absent)
+
+Note: read-only.
+
+## template.apply
+
+Apply a material template as one undo step: each part takes the material of the first rule matching it (a library preset built as library.apply builds it, or the template's stored material; an identical document material is reused), parts no rule matches keep theirs, and each changed part keeps its original material name in source.material.
+
+- `id`: string; required; Template id
+- `parts`: array of ['integer', 'string']; Parts or groups whose parts the template dresses (every part when absent)
+
+## template.capture
+
+A material template from the current document: one rule per distinct source material name on parts, applying the material those parts wear now, stored in the template (textures left out); answered with notes, and saved as a user template when save is true.
+
+- `description`: string; What the template is for
+- `name`: string; required; Name of the captured template
+- `save`: boolean; default false; Also save it as one of the user's templates (otherwise only answered, ready for template.save)
+
+## measure.list
+
+Every measurement in order with its current world points (a distance's two ends; an angle's vertex and arm ends; a size box's eight corners), its value in metres or degrees and as text in the document's display unit, its definition, and the nodes it names that are gone (missing; the value is null then). id lists one.
+
+- `id`: string; Only this measurement
+- `visible_only`: boolean; default false; Leave out hidden measurements
+
+Note: read-only.
+
+## measure.pick
+
+The surface point, normal and part under a viewport pixel through the active camera (as view.pick), with the point in the part's own space; snap vertex moves it to the part's nearest vertex within radius pixels. Pass the point and node to measure.add_distance or measure.add_angle.
+
+- `height`: number; required; range 1 to inf; Viewport height in pixels
+- `radius`: number; default 12.0; range 1 to 200; Snap radius in viewport pixels
+- `snap`: string (none | vertex); default "none"; vertex moves the point to the picked part's nearest vertex within radius pixels
+- `width`: number; required; range 1 to inf; Viewport width in pixels
+- `x`: number; required; Viewport x in pixels from the left edge
+- `y`: number; required; Viewport y in pixels from the top edge
+
+Note: read-only.
+
+## measure.render
+
+Queue final renders of the document with its visible measurements drawn into the beauty (lines, end ticks and labels in a plain built-in style); render.queue_add (and shot, configurator and frame renders) draw them with measurements true. Takes render.queue_add's output, size, samples, passes, camera and device arguments.
+
+- `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
+- `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
+- `camera`: value; Camera index, camera name, active (the default: the document's camera as it is now) or all (one job per camera)
+- `compression`: string; exr: none, zips, zip (default), piz; tiff: none, deflate (default); psd: raw, rle, zip (default)
+- `denoise`: boolean; Denoise the beauty with the document's render.denoising (denoiser, quality_final, strength); the document's render.denoise when absent
+- `depth`: integer (8 | 16); default 8; Bits per channel of png, psd and integer tiff
+- `device`: string; cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent. A GPU that cannot render the scene falls back to the CPU with a note.
+- `float`: boolean; tiff only: 32-bit float scene-linear instead of display-referred integers
+- `folder`: string; required; Absolute output folder; created when missing. The engine writes nowhere else.
+- `format`: string (exr | psd | png | jpeg | tiff); default "png"; exr: one multi-layer OpenEXR (scene-linear ACEScg); psd: one layered Photoshop file; png, jpeg, tiff: one file per pass
+- `frame`: integer; default 1; range 0 to inf; Value of the {frame} token (4 digits)
+- `height`: integer; range 1 to 16384; Output height; the document's when absent
+- `label`: string; Free text shown in the list; "Measured" when absent
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
+- `name`: string; File name template without extension; tokens {project} {camera} {pass} {date} {time} {frame} {job} {width} {height} {samples}; default {project}_{camera}_{pass}
+- `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
+- `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
+- `precision`: string (half | float); default "half"; exr colour precision (depth, position, ids and Cryptomatte are always float)
+- `quality`: integer; range 1 to 100; jpeg quality (default 90)
+- `samples`: integer; range 1 to 1048576; Samples per pixel; the document's when absent
+- `seed`: integer; range 0 to inf; Sampler seed; the document's when absent
+- `transparent`: boolean; Transparent background; the document's background when absent
+- `width`: integer; range 1 to 16384; Output width; the document's when absent
+
+## anim.seek
+
+Show the animation at a time (seconds) or a frame number: the viewport restarts at that time and renders use it; time null shows the document's stored values again. The document does not change.
+
+- `frame`: integer; range 0 to inf; Frame number counted from the timeline's start (instead of time)
+- `time`: value; Seconds; null shows the stored values again
+
+## anim.status
+
+The animation's timeline and the time shown: time and frame, start, end, fps, frame count, each track with its target, key times, values and interpolations and the key sitting at the time shown (key_at_time), and the rigs (each with id, kind, name, start, end, node or camera and its other fields; rig_count counts them).
+
+- no parameters
+
+Note: read-only.
+
+## anim.sample
+
+Values of one target over a list of times (every frame when times is absent), as the renderer would see them, with the times of its keys; rotations also as Euler degrees. For drawing curves in a timeline.
+
+- `target`: value; required; What the key drives
+- `times`: array of number; Seconds; every frame of the timeline when absent
+
+Note: read-only.
+
+## anim.render
+
+Render frames of the animation through the render queue, one job per frame (each with its own progress and cancel), named {project}_{camera}_{frame} by default with 4-digit frame numbers; with video, a movie job after the frames encodes them with ffmpeg into mp4, webm, mov or gif and reports the encoder, the movie's path and any ffmpeg error. Takes every render.queue_add argument but frame and project.
+
+- `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
+- `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
+- `camera`: value; Camera index, camera name, active (the default: the document's camera as it is now) or all (one job per camera)
+- `compression`: string; exr: none, zips, zip (default), piz; tiff: none, deflate (default); psd: raw, rle, zip (default)
+- `denoise`: boolean; Denoise the beauty with the document's render.denoising (denoiser, quality_final, strength); the document's render.denoise when absent
+- `depth`: integer (8 | 16); default 8; Bits per channel of png, psd and integer tiff
+- `device`: string; cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent. A GPU that cannot render the scene falls back to the CPU with a note.
+- `float`: boolean; tiff only: 32-bit float scene-linear instead of display-referred integers
+- `folder`: string; required; Absolute output folder; created when missing. The engine writes nowhere else.
+- `format`: string (exr | psd | png | jpeg | tiff); default "png"; exr: one multi-layer OpenEXR (scene-linear ACEScg); psd: one layered Photoshop file; png, jpeg, tiff: one file per pass
+- `frames`: array of integer; [first, last] frame numbers to render, 1 being the animation's start; the whole range when absent
+- `height`: integer; range 1 to 16384; Output height; the document's when absent
+- `label`: string; Free text shown in the list
+- `measurements`: boolean; default false; Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)
+- `name`: string; File name template of each frame (tokens as render.queue_add; {frame} is the frame number, 4 digits); default {project}_{camera}_{frame}
+- `overwrite`: boolean; Replace existing files; otherwise _2, _3, ... is added
+- `passes`: array of string; Passes written beside the beauty (names or groups); the document's render.passes when absent
+- `precision`: string (half | float); default "half"; exr colour precision (depth, position, ids and Cryptomatte are always float)
+- `quality`: integer; range 1 to 100; jpeg quality (default 90)
+- `samples`: integer; range 1 to 1048576; Samples per pixel; the document's when absent
+- `seed`: integer; range 0 to inf; Sampler seed; the document's when absent
+- `step`: integer; default 1; range 1 to inf; Render every step-th frame of the range
+- `transparent`: boolean; Transparent background; the document's background when absent
+- `video`: object; Encode a movie with ffmpeg after the last frame is written (a movie job queued after the frame jobs); fields folder, format, fps, keep_frames, name, quality
+- `width`: integer; range 1 to 16384; Output width; the document's when absent
+
+## video.ffmpeg
+
+The ffmpeg program movies are encoded with: whether one is found and where (FORMSHOT_FFMPEG, the Form family's shared install folder, or the PATH), its version, which of FormShot's encoders it lists, the encoder each movie format would use, and the licence of the build. The engine never downloads ffmpeg; the service fetches the family's LGPL build on request.
+
+- no parameters
+
+Note: read-only.
+
+## video.encode
+
+Queue a movie (mp4, webm, mov or gif) encoded by ffmpeg from frames already on disk (a folder and a file name pattern). The job runs in the render queue: render.queue_list shows its progress, the encoder used, the movie's path and any ffmpeg error; a cancelled job leaves no movie.
+
+- `alpha`: boolean; Keep the frames' alpha (mov writes ProRes 4444; other formats have none)
+- `format`: string (mp4 | webm | mov | gif); mp4: H.264 (a hardware encoder, else libx264 when this ffmpeg has it, else MPEG-4 Part 2); webm: VP9; mov: ProRes 422 (4444 with alpha); gif: palette GIF
+- `fps`: number; default 24; range -inf to 240; Frames per second
+- `frames`: object; required; fields folder, pattern
+- `label`: string; Free text shown in the queue list
+- `out`: string; required; Absolute path of the movie; its extension picks the format when format is absent
+- `overwrite`: boolean; Replace an existing movie; otherwise _2, _3, ... is added
+- `quality`: integer; default 80; range 1 to 100; 1 (smallest file) to 100 (best picture); maps to each encoder's own scale
+
+## transport.features
+
+Per light transport feature (spectral, nested_media, volume, subsurface, caustics, cutaways, rounded_edges, fibres, motion_blur): whether the CPU engine renders it, whether the GPU path renders or refuses it (with the refusal code), and whether the open document uses it. A refused scene renders on the CPU. Turn spectral rendering on with render.set_settings values {transport: {spectral: {enabled: true}}}.
+
+- no parameters
+
+Note: read-only.
+
 ## node.set_visible
 
 Same as scene.set_visible ({id, visible} -> {ids: [id], visible}).
@@ -1274,6 +2058,7 @@ Same as file.open ({path} unchanged).
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
 - `path`: string; required; A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, step, stp, iges, igs) opened as a new document; the other options apply to a model only
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
+- `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
 - `up_axis`: string (auto | y | z); Axis that points up in the file; auto takes what the file declares, else y
 
@@ -1289,6 +2074,7 @@ Same as file.import ({path, name?, options?} unchanged).
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
 - `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, or step, stp, iges, igs through the CAD worker
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
+- `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
 - `up_axis`: string (auto | y | z); Axis that points up in the file; auto takes what the file declares, else y
 

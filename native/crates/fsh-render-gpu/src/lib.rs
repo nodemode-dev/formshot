@@ -9,20 +9,24 @@ mod denoise;
 mod emissive;
 mod env;
 mod error;
+pub mod geo;
 mod host;
 #[cfg(not(target_arch = "wasm32"))]
 mod hwaccel;
 pub mod layout;
 pub mod lighting;
 mod lights;
+pub mod media;
 mod pipeline;
 mod refusals;
 mod renderer;
 mod scene;
 pub mod shaders;
 mod sky;
+pub mod spectral;
 pub mod texpack;
 mod traversal;
+pub mod transport;
 #[cfg(feature = "validate")]
 pub mod validate;
 
@@ -68,7 +72,9 @@ pub fn refusals() -> Vec<&'static str> {
         "the megakernel has not run in a browser here: software WebGPU runs out of memory compiling it (P4 Live viewport)",
         "the GPU denoiser runs natively only; the browser engine and films split into several bands are denoised on \
          the CPU (P12 Denoise)",
-        "no GPU nested media, subsurface, volumes or spectral mode (P15 Advanced transport)",
+        "no GPU nested media, subsurface or volumes (P15 Advanced transport)",
+        "scenes with moving parts (motion blur) always trace with the software traversal: ray-query structures hold \
+         still instances (P14 Animation)",
     ]
 }
 

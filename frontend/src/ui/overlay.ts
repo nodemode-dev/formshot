@@ -41,6 +41,7 @@ export class Overlay {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.guides(ctx);
     for (const p of this.painters) p(ctx);
+    paintLayers(ctx, this);
   }
 
   private guides(ctx: CanvasRenderingContext2D): void {
@@ -77,4 +78,27 @@ export class Overlay {
     }
     ctx.restore();
   }
+}
+
+export type OverlayLayer = (ctx: CanvasRenderingContext2D, overlay: Overlay) => void;
+
+const layers = new Set<OverlayLayer>();
+const painted = new Set<Overlay>();
+
+function paintLayers(ctx: CanvasRenderingContext2D, overlay: Overlay): void {
+  painted.add(overlay);
+  for (const layer of layers) {
+    ctx.save();
+    try { layer(ctx, overlay); } finally { ctx.restore(); }
+  }
+}
+
+export function addOverlayLayer(layer: OverlayLayer): () => void {
+  layers.add(layer);
+  invalidateOverlays();
+  return () => { layers.delete(layer); invalidateOverlays(); };
+}
+
+export function invalidateOverlays(): void {
+  for (const o of painted) o.invalidate();
 }

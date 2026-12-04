@@ -49,6 +49,7 @@ pub(crate) struct ImportArgs {
     pub frame: Option<bool>,
     pub name: Option<String>,
     pub geometry: Map<String, Value>,
+    pub template: Option<String>,
 }
 
 const GEOMETRY_KEYS: &[&str] = &["options", "units", "up_axis", "stand_on_floor", "center", "merge", "cad_quality"];
@@ -113,6 +114,11 @@ impl ImportArgs {
                 .iter()
                 .filter_map(|k| args.get(*k).filter(|v| !v.is_null()).map(|v| ((*k).to_string(), v.clone())))
                 .collect(),
+            template: match args.get("template") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(t)) => Some(crate::ext::templates::load(t)?.0.id),
+                Some(_) => return Err(EngineError::args("template must be a material template id")),
+            },
         })
     }
     /// The options as the reply reports them.
@@ -143,6 +149,7 @@ pub(crate) fn properties() -> Map<String, Value> {
     p.insert("center".into(), json!({"type": "boolean", "default": false, "description": "Move the model's footprint centre to the origin"}));
     p.insert("frame".into(), json!({"type": "boolean", "description": "Frame the camera on the result (default: only when the document had no parts)"}));
     p.insert("merge".into(), json!({"type": "boolean", "default": false, "description": "Put everything the file holds under one group"}));
+    p.insert("template".into(), json!({"type": "string", "description": "Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step"}));
     p.insert(
         "cad_quality".into(),
         json!({

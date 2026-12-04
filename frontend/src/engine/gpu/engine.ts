@@ -234,6 +234,40 @@ export class GpuEngine implements ViewportEngine {
     const values: Record<string, unknown> = { position: c.position, target: c.target, up: c.up, focal_length_mm: c.focalLengthMm, sensor_width_mm: c.sensorWidthMm };
     if (c.orthoHeight !== null && Number.isFinite(c.orthoHeight)) values.ortho_height = c.orthoHeight;
     this.session.dispatch('camera.set', JSON.stringify({ index: this.cameraIndex, values }));
+    this.applyTime();
+  }
+
+  private static shownTime: number | null = null;
+  private static readonly live = new Set<GpuEngine>();
+  private static readonly timeFeed = events.on('ui.anim.time', (e) => {
+    const time = typeof e.time === 'number' && Number.isFinite(e.time) ? e.time : null;
+    GpuEngine.shownTime = time;
+    for (const g of GpuEngine.live) g.setTime(time);
+  });
+  private time: number | null = GpuEngine.shownTime;
+  private appliedTime: number | null | undefined = undefined;
+  private readonly joined = GpuEngine.live.add(this);
+
+  setTime(time: number | null): void {
+    this.time = time;
+    if (this.fallback || !this.session || !this.viewport || time === this.appliedTime) return;
+    try {
+      this.applyTime();
+      this.viewport.set_scene(this.session.scene());
+      this.moved();
+    } catch (err) {
+      this.fallBack(message(err));
+    }
+  }
+
+  private applyTime(): void {
+    if (!this.session || (this.time === null && this.appliedTime === undefined)) return;
+    try {
+      this.session.dispatch('anim.seek', JSON.stringify({ time: this.time }));
+      this.appliedTime = this.time;
+    } catch (err) {
+      console.warn(`WebGPU viewport: the animation time was not applied: ${message(err)}`);
+    }
   }
 
   private readIndex(): void {

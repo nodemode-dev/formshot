@@ -27,7 +27,7 @@ export class ViewCamera {
   private readonly sendPose: (p: Pose) => void;
   private readonly sendFocal: (f: number) => void;
 
-  constructor(private readonly ws: Workspace) {
+  constructor(readonly ws: Workspace) {
     this.sendPose = coalesce<Pose>((p) => this.quiet(CAMERA_SET, cameraArgs(p)));
     this.sendFocal = coalesce<number>((f) => this.quiet(CAMERA_SET, { focal_length_mm: +f.toFixed(3) }));
   }

@@ -134,24 +134,52 @@ const SSS_RADIUS: ParamSpec = u("subsurface_radius", 0.0, 0.1, "m");
 const FILM: ParamSpec = f("thin_film_weight", 0.0, 1.0);
 const FILM_THICK: ParamSpec = u("thin_film_thickness", 0.0, 2.0, "um");
 const FILM_IOR: ParamSpec = f("thin_film_ior", 1.0, 3.0);
+const SCATTER: ParamSpec = ParamSpec { field: "transmission_scatter", kind: ParamKind::Colour, min: 0.0, max: 10.0, unit: "" };
+const SCATTER_ANISO: ParamSpec = f("transmission_scatter_anisotropy", -1.0, 1.0);
+const SSS_SCALE: ParamSpec = ParamSpec { field: "subsurface_radius_scale", kind: ParamKind::Colour, min: 0.0, max: 1.0, unit: "" };
+const SSS_ANISO: ParamSpec = f("subsurface_scatter_anisotropy", -1.0, 1.0);
+const PRIORITY: ParamSpec = f("medium_priority", 0.0, 10.0);
+const VOLUME_DEPTH: ParamSpec = u("transmission_depth", 0.0, 10.0, "m");
+const ROUND: ParamSpec = u("edge_radius", 0.0, 0.01, "m");
+const ROUND_OTHERS: ParamSpec = b("edge_other_parts");
+const FIBRE_DENSITY: ParamSpec = f("fibre_density", 0.0, 2000.0);
+const FIBRE_LENGTH: ParamSpec = u("fibre_length", 0.0, 0.05, "m");
+const FIBRE_ROOT: ParamSpec = u("fibre_root_width", 0.0, 0.001, "m");
+const FIBRE_TIP: ParamSpec = u("fibre_tip_width", 0.0, 0.001, "m");
+const FIBRE_COMB: ParamSpec = f("fibre_comb", 0.0, 1.0);
+const FIBRE_RANDOM: ParamSpec = f("fibre_randomness", 0.0, 1.0);
+const FIBRE_CURL: ParamSpec = f("fibre_curl", 0.0, 1.0);
+const FIBRE_CLUMP: ParamSpec = f("fibre_clumping", 0.0, 1.0);
+const FIBRE_OWN: ParamSpec = b("fibre_own_color");
+const FIBRE_COL: ParamSpec = c("fibre_color");
+const FIBRE_ROUGH: ParamSpec = f("fibre_roughness", 0.0, 1.0);
+const FIBRE_RADIAL: ParamSpec = f("fibre_radial_roughness", 0.0, 1.0);
 
 static GENERIC: &[ParamSpec] = &[
     BASE, METAL, DIFF_ROUGH, SPEC, EDGE, ROUGH, IOR, ANISO, TRANS, TRANS_COL, TRANS_DEPTH, SSS, SSS_COL, SSS_RADIUS, COAT,
     COAT_COL, COAT_ROUGH, COAT_IOR, FUZZ, FUZZ_COL, FUZZ_ROUGH, FILM, FILM_THICK, FILM_IOR, LUM, EMIT_COL, OPACITY, THIN,
+    SCATTER, SCATTER_ANISO, SSS_ANISO, PRIORITY, ROUND, ROUND_OTHERS, FIBRE_DENSITY, FIBRE_LENGTH, FIBRE_ROOT, FIBRE_TIP,
+    FIBRE_COMB, FIBRE_RANDOM, FIBRE_CURL, FIBRE_CLUMP, FIBRE_OWN, FIBRE_COL, FIBRE_ROUGH, FIBRE_RADIAL,
 ];
-static PLASTIC: &[ParamSpec] = &[BASE, ROUGH, IOR, SPEC, COAT, COAT_ROUGH, OPACITY];
-static CLEAR: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, BASE, THIN, OPACITY];
-static METAL_PAGE: &[ParamSpec] = &[BASE, EDGE, ROUGH, ANISO, COAT, COAT_ROUGH];
-static PAINT: &[ParamSpec] = &[BASE, ROUGH, COAT, COAT_COL, COAT_ROUGH, COAT_IOR];
-static PAINT_METAL: &[ParamSpec] = &[BASE, METAL, ROUGH, EDGE, COAT, COAT_COL, COAT_ROUGH, COAT_IOR];
-static GLASS: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE, THIN];
-static GEM: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE];
-static RUBBER: &[ParamSpec] = &[BASE, ROUGH, DIFF_ROUGH, SPEC, IOR];
-static FABRIC: &[ParamSpec] = &[BASE, DIFF_ROUGH, FUZZ, FUZZ_COL, FUZZ_ROUGH, SPEC, ROUGH];
-static CERAMIC: &[ParamSpec] = &[BASE, ROUGH, COAT, COAT_ROUGH, COAT_IOR];
-static DIFFUSE: &[ParamSpec] = &[BASE, DIFF_ROUGH];
+static TRANSLUCENT: &[ParamSpec] =
+    &[SSS_COL, SSS_RADIUS, SSS_SCALE, SSS_ANISO, SSS, BASE, ROUGH, IOR, COAT, COAT_ROUGH, ROUND, ROUND_OTHERS];
+static VOLUME: &[ParamSpec] = &[TRANS_COL, VOLUME_DEPTH, SCATTER, SCATTER_ANISO, IOR, PRIORITY];
+static PLASTIC: &[ParamSpec] = &[BASE, ROUGH, IOR, SPEC, COAT, COAT_ROUGH, OPACITY, ROUND, ROUND_OTHERS];
+static CLEAR: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, BASE, THIN, OPACITY, ROUND, ROUND_OTHERS];
+static METAL_PAGE: &[ParamSpec] = &[BASE, EDGE, ROUGH, ANISO, COAT, COAT_ROUGH, ROUND, ROUND_OTHERS];
+static PAINT: &[ParamSpec] = &[BASE, ROUGH, COAT, COAT_COL, COAT_ROUGH, COAT_IOR, ROUND, ROUND_OTHERS];
+static PAINT_METAL: &[ParamSpec] = &[BASE, METAL, ROUGH, EDGE, COAT, COAT_COL, COAT_ROUGH, COAT_IOR, ROUND, ROUND_OTHERS];
+static GLASS: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE, THIN, PRIORITY, ROUND, ROUND_OTHERS];
+static GEM: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, DISPERSION, ABBE, ROUND, ROUND_OTHERS];
+static RUBBER: &[ParamSpec] = &[BASE, ROUGH, DIFF_ROUGH, SPEC, IOR, ROUND, ROUND_OTHERS];
+static FABRIC: &[ParamSpec] = &[
+    BASE, DIFF_ROUGH, FUZZ, FUZZ_COL, FUZZ_ROUGH, SPEC, ROUGH, FIBRE_DENSITY, FIBRE_LENGTH, FIBRE_ROOT, FIBRE_TIP,
+    FIBRE_COMB, FIBRE_RANDOM, FIBRE_CURL, FIBRE_CLUMP, FIBRE_OWN, FIBRE_COL, FIBRE_ROUGH, FIBRE_RADIAL,
+];
+static CERAMIC: &[ParamSpec] = &[BASE, ROUGH, COAT, COAT_ROUGH, COAT_IOR, ROUND, ROUND_OTHERS];
+static DIFFUSE: &[ParamSpec] = &[BASE, DIFF_ROUGH, ROUND, ROUND_OTHERS];
 static EMISSIVE: &[ParamSpec] = &[EMIT_COL, LUM, BASE, OPACITY];
-static TEXTURED: &[ParamSpec] = &[BASE, ROUGH, DIFF_ROUGH, SPEC, COAT, COAT_ROUGH];
+static TEXTURED: &[ParamSpec] = &[BASE, ROUGH, DIFF_ROUGH, SPEC, COAT, COAT_ROUGH, ROUND, ROUND_OTHERS];
 
 /// Measured metal colours: id, English name, normal-incidence reflectance in linear sRGB (Real-Time Rendering
 /// 4th edition, table 9.2).
@@ -432,6 +460,38 @@ fn build() -> Vec<MaterialType> {
             SurfaceParams { specular_roughness: 0.5, base_diffuse_roughness: 0.5, ..d() },
             TEXTURED,
             Some(marble_graph()),
+        ),
+        t(
+            "translucent",
+            "Translucent",
+            "Generic",
+            SurfaceParams {
+                base_color: lin([0.85, 0.80, 0.70]),
+                specular_roughness: 0.35,
+                specular_ior: 1.45,
+                subsurface_weight: 1.0,
+                subsurface_color: lin([0.85, 0.80, 0.70]),
+                subsurface_radius: 0.005,
+                ..d()
+            },
+            TRANSLUCENT,
+            None,
+        ),
+        t(
+            "volume",
+            "Volume",
+            "Generic",
+            SurfaceParams {
+                base_color: Rgb::WHITE,
+                specular_roughness: 0.0,
+                specular_ior: 1.0,
+                transmission_weight: 1.0,
+                transmission_depth: 1.0,
+                transmission_scatter: Rgb::gray(0.5),
+                ..d()
+            },
+            VOLUME,
+            None,
         ),
     ]
 }

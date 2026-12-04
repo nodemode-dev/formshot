@@ -4,8 +4,9 @@ use super::ExtCommand;
 use crate::engine::{Engine, State};
 use crate::error::{EngineError, Result};
 use crate::util::{get_bool, get_str, get_u32, key_of};
-use fsh_scene::{BackgroundMode, ChangeLevel, PassClass, PassKind, Passes};
+use fsh_scene::{BackgroundMode, ChangeLevel, Document, PassClass, PassKind, Passes};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -43,7 +44,7 @@ fn pause_schema() -> Value {
     json!({"type": "object", "properties": {"paused": {"type": "boolean", "description": "True holds new jobs back; the running job finishes"}}, "required": ["paused"], "additionalProperties": false})
 }
 
-fn add_schema() -> Value {
+pub(crate) fn add_schema() -> Value {
     let mut passes: Vec<&str> = PassKind::ALL.iter().map(|k| k.name()).collect();
     passes.extend(Passes::GROUPS);
     let s = |d: &str| json!({"type": "string", "description": d});
@@ -72,6 +73,7 @@ fn add_schema() -> Value {
         "precision": {"type": "string", "enum": ["half", "float"], "default": "half", "description": "exr colour precision (depth, position, ids and Cryptomatte are always float)"},
         "overwrite": b("Replace existing files; otherwise _2, _3, ... is added"),
         "frame": {"type": "integer", "minimum": 0, "default": 1, "description": "Value of the {frame} token (4 digits)"},
+        "measurements": {"type": "boolean", "default": false, "description": "Draw the document's visible measurements into the beauty (lines, end ticks and labels, as measure.render does; pinhole and orthographic cameras)"},
         "label": s("Free text shown in the list")
     }, "required": ["folder"], "additionalProperties": false})
 }
@@ -94,7 +96,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "render.queue_add",
-        description: "Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass). Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.",
+        description: "Queue a final render of the current document (as it is now) or of a saved project: camera (index, name, active or all), size, samples, passes, denoise, device, output folder, file name template and format (one multi-layer exr, one layered psd, or one png, jpeg or tiff per pass); measurements true draws the visible measurements into the beauty. Jobs render one at a time in the background while the viewport keeps working; files appear only when complete. Answers the new jobs and the queue.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -338,32 +340,93 @@ fn add(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             let (project, _) = fsh_format::load_file(&path)?;
             let doc = &project.document;
             let title = if doc.info().name.trim().is_empty() { crate::engine::title_from(&path) } else { doc.info().name.clone() };
+            let measure = get_bool(args, "measurements").unwrap_or(false).then(|| crate::ext::measure::drawing(doc)).flatten();
             for (k, i) in spec::cameras(doc, &pick)?.into_iter().enumerate() {
                 let (snapshot, samples, denoise, name) = spec::scene(doc, i, &overrides)?;
                 let shown = spec::Prepared { snapshot, env: None, textures: None, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: Vec::new() };
-                let s = spec_for(k, spec::Source::Project(path.clone()), spec::Pick::Index(i));
+                let mut s = spec_for(k, spec::Source::Project(path.clone()), spec::Pick::Index(i));
+                s.output.measure = measure.clone();
                 jobs.push(new_job(s, label, Some(&shown), &title, Some(path.to_string_lossy().into_owned()), (i, name)));
             }
         } else {
             let doc = st.editor.document().clone();
-            let title = match doc.info().name.trim() {
-                "" => st.path.as_deref().map(crate::engine::title_from).unwrap_or_else(|| "Untitled".into()),
-                t => t.to_string(),
-            };
-            let mut warnings = Vec::new();
-            let env = spec::environment(&doc, &st.kept, &mut warnings);
-            for (k, i) in spec::cameras(&doc, &pick)?.into_iter().enumerate() {
-                let (snapshot, samples, denoise, name) = spec::scene(&doc, i, &overrides)?;
-                let set = crate::textures::lookup(st, &snapshot.textures);
-                let textures = (!set.images.is_empty()).then_some(set);
-                let p = spec::Prepared { snapshot, env: env.clone(), textures, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: warnings.clone() };
-                let job = new_job(spec_for(k, spec::Source::Ready(Box::new(p.clone())), spec::Pick::Index(i)), label, Some(&p), &title, None, (i, name));
-                jobs.push(job);
-            }
+            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new(), time: None, measure: None }]);
         }
-        let ids = engine.queue().push(jobs)?;
-        let list = engine.queue().list();
-        let made: Vec<Value> = list["jobs"].as_array().map(|a| a.iter().filter(|j| j["id"].as_u64().is_some_and(|id| ids.contains(&id))).cloned().collect()).unwrap_or_default();
-        Ok(json!({"ok": true, "change": "none", "ids": ids, "jobs": made, "queue": list}))
+        pushed(engine, jobs)
     }
+}
+
+/// One document for `queue_documents`: rendered once per camera the arguments pick, under its own label, filling
+/// the file name tokens it carries (`shot`, `config`, `variant`), at an animation time when one is given (the
+/// document evaluated there, with motion blur when its render settings turn it on). `measure` is a measurement
+/// drawing (`ext::measure::drawing`) put into the beauty; when absent, the arguments' `measurements: true` draws the
+/// document's visible measurements (at the item's time).
+pub(crate) struct Queued {
+    pub doc: Document,
+    pub label: String,
+    pub tokens: BTreeMap<&'static str, String>,
+    pub time: Option<f32>,
+    pub measure: Option<String>,
+}
+
+/// Queues jobs for documents prepared by a command (the current document as it is, or a copy with a shot, a
+/// configuration or a frame applied), with render.queue_add's output, settings, camera and device arguments. Frame
+/// numbers count on from `frame` across every job. Answers like render.queue_add.
+pub(crate) fn queue_documents(engine: &Engine, st: &mut State, args: &Value, items: Vec<Queued>) -> Result<Value> {
+    if cfg!(target_arch = "wasm32") {
+        return Err(EngineError::Render { code: "unsupported", message: NO_QUEUE.into() });
+    }
+    let output = spec::output(args)?;
+    let overrides = spec::overrides(args)?;
+    let pick = spec::pick(args)?;
+    let device = device_arg(args, st)?;
+    let failed = engine.failed_devices();
+    let threads = st.threads;
+    let measured = get_bool(args, "measurements").unwrap_or(false);
+    let mut jobs = Vec::new();
+    let mut k = 0u32;
+    for item in items {
+        let doc = item.doc;
+        let measure = item.measure.or_else(|| {
+            measured.then(|| match item.time {
+                Some(t) => crate::ext::measure::drawing(&fsh_scene::animation::evaluate(&doc, t)),
+                None => crate::ext::measure::drawing(&doc),
+            })?
+        });
+        let title = match doc.info().name.trim() {
+            "" => st.path.as_deref().map(crate::engine::title_from).unwrap_or_else(|| "Untitled".into()),
+            t => t.to_string(),
+        };
+        let mut warnings = Vec::new();
+        let env = spec::environment(&doc, &st.kept, &mut warnings);
+        for i in spec::cameras(&doc, &pick)? {
+            let (snapshot, samples, denoise, name) = spec::scene_at(&doc, i, &overrides, item.time)?;
+            let set = crate::textures::lookup(st, &snapshot.textures);
+            let textures = (!set.images.is_empty()).then_some(set);
+            let p = spec::Prepared { snapshot, env: env.clone(), textures, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: warnings.clone() };
+            let mut out = output.clone();
+            out.frame = output.frame + k;
+            out.tokens = item.tokens.clone();
+            out.measure = measure.clone();
+            k += 1;
+            let s = queue::Spec {
+                source: spec::Source::Ready(Box::new(p.clone())),
+                pick: spec::Pick::Index(i),
+                overrides: overrides.clone(),
+                device: device.clone(),
+                threads,
+                failed: failed.clone(),
+                output: out,
+            };
+            jobs.push(new_job(s, &item.label, Some(&p), &title, None, (i, name)));
+        }
+    }
+    pushed(engine, jobs)
+}
+
+fn pushed(engine: &Engine, jobs: Vec<queue::Job>) -> Result<Value> {
+    let ids = engine.queue().push(jobs)?;
+    let list = engine.queue().list();
+    let made: Vec<Value> = list["jobs"].as_array().map(|a| a.iter().filter(|j| j["id"].as_u64().is_some_and(|id| ids.contains(&id))).cloned().collect()).unwrap_or_default();
+    Ok(json!({"ok": true, "change": "none", "ids": ids, "jobs": made, "queue": list}))
 }

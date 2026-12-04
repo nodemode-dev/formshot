@@ -100,38 +100,42 @@ fn camera_direction(sx: f32, sy: f32) -> vec4<f32> {
     return vec4<f32>(px * s, py * s, -t.y, 1.0);
 }
 
+#include "motion.wgsl"
+
 fn camera_ray(fx: f32, fy: f32, lens: vec2<f32>) -> TraceRay {
     let sx = 2.0 * fx / frame.film_w - 1.0;
     let sy = 1.0 - 2.0 * fy / frame.film_h;
-    let right = frame.cam_right;
-    let up = frame.cam_up;
-    let fwd = frame.cam_forward;
+    let pose = camera_pose();
+    let eye = pose.position;
+    let right = pose.right;
+    let up = pose.up;
+    let fwd = pose.forward;
     if frame.cam_projection == PROJ_ORTHOGRAPHIC {
-        let o = frame.cam_position + right * (sx * frame.cam_half_w) + up * (sy * frame.cam_half_h);
+        let o = eye + right * (sx * frame.cam_half_w) + up * (sy * frame.cam_half_h);
         return TraceRay(o, 0.0, fwd, f32_inf());
     }
     var d = vec3<f32>(sx * frame.cam_tan_x, sy * frame.cam_tan_y, -1.0);
     if frame.cam_projection != PROJ_PERSPECTIVE {
         let e = camera_direction(sx, sy);
         if e.w == 0.0 {
-            return TraceRay(frame.cam_position, 0.0, fwd, -1.0);
+            return TraceRay(eye, 0.0, fwd, -1.0);
         }
         d = e.xyz;
         if frame.cam_projection != PROJ_SHIFTED {
             let pn = normalize_or(d, vec3<f32>(0.0));
             let pw = normalize_or(right * pn.x + up * pn.y - fwd * pn.z, vec3<f32>(0.0));
-            return TraceRay(frame.cam_position, 0.0, pw, f32_inf());
+            return TraceRay(eye, 0.0, pw, f32_inf());
         }
     }
     if frame.cam_aperture > 0.0 {
         let l = camera_lens_point(lens);
         let focus = d * frame.cam_focus;
         let dir = normalize_or(focus - vec3<f32>(l.x, l.y, 0.0), vec3<f32>(0.0));
-        let o = frame.cam_position + right * l.x + up * l.y;
+        let o = eye + right * l.x + up * l.y;
         let w = normalize_or(right * dir.x + up * dir.y - fwd * dir.z, vec3<f32>(0.0));
         return TraceRay(o, 0.0, w, f32_inf());
     }
     let dn = normalize_or(d, vec3<f32>(0.0));
     let w = normalize_or(right * dn.x + up * dn.y - fwd * dn.z, vec3<f32>(0.0));
-    return TraceRay(frame.cam_position, 0.0, w, f32_inf());
+    return TraceRay(eye, 0.0, w, f32_inf());
 }

@@ -23,6 +23,7 @@ export interface Job {
   passes: string[];
   device: string;
   drew: string;
+  backend: string;
   note: string;
   files: JobFile[];
   error: string;
@@ -62,6 +63,7 @@ function jobOf(v: unknown): Job | null {
     passes: Array.isArray(o.passes) ? o.passes.map(String) : [],
     device: str(o.device),
     drew: str(o.drew),
+    backend: str(o.backend),
     note: str(o.note),
     files: (Array.isArray(o.files) ? o.files : []).map((f) => { const x = obj(f); return { pass: str(x.pass), path: str(x.path), bytes: num(x.bytes) }; }).filter((f) => f.path),
     error: str(err.message),

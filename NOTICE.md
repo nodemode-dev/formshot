@@ -4,7 +4,7 @@ FormShot is licensed under the Apache License 2.0 (see `LICENSE`). Copyright 202
 
 This file is the human list: what each component is and why it is there. `THIRD-PARTY-NOTICES.txt` lists every package that ships with its version and licence; `./formshot notices` replaces it with the full licence texts (copyright lines, conditions and disclaimers) from the installed Python packages, `frontend/package-lock.json`, `native/Cargo.lock`, `src-tauri/Cargo.lock` and the cargo registry, and `./formshot notices --check` checks it covers what ships. It ships in every installer beside this file, is frozen into the service, and is shown in Preferences under About.
 
-FormShot 0.8.0 is unreleased. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
+FormShot 0.10.0 is unreleased. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
 
 ## Included in this repository
 
@@ -63,6 +63,15 @@ FormShot 0.8.0 is unreleased. Licences marked "to confirm" below were not read f
 | FormCAD kernel worker `formcad-kernel` (release occt-8.0.1, built on OpenCascade by nodemode-ai) | as listed in its release record `occt-licence.json`, which is pinned by SHA-256 and checked before install | opens STEP and IGES files; downloaded into the user cache folder only when the person asks (`./formshot cad fetch` or Preferences > CAD Import), run as a separate process and never linked into FormShot |
 | Intel Open Image Denoise 2.5.1 (the upstream release archives of RenderKit/oidn, unchanged) with oneTBB | Apache-2.0 (OIDN and oneTBB); its third-party notices list PyTorch (BSD-3-Clause), pytorch-msssim (MIT), CUTLASS (BSD-3-Clause), Catch2 (BSL-1.0, tests only) and oneTBB's own BSD and MIT notices | the optional denoiser; downloaded into the user cache only when the person asks (the Final Render window or `./formshot oidn fetch`), every archive and unpacked file checked against SHA-256 pins carried in `backend/app/routers/denoise.py`; the three licence files (`LICENSE.txt`, `third-party-programs.txt`, `third-party-programs-oneTBB.txt`) are unpacked beside the libraries; loaded at run time, never linked or shipped |
 
+## ffmpeg
+
+FormShot encodes movies (MP4, WebM, MOV, GIF) from rendered frames by running ffmpeg as a separate program. ffmpeg is never linked into FormShot and is not shipped in its installer. The engine runs the program named by `FORMSHOT_FFMPEG`, else the Form family's build in the shared install folder (`formcut-binaries/ffmpeg-<release>` in the user data folder), else `ffmpeg` on the PATH; it never downloads anything.
+
+| Program | License | Notes |
+| --- | --- | --- |
+| FFmpeg 7.1.5, the Form family's build (release `ffmpeg-7.1.5-2` of nodemode-dev/formai-binaries), with libvpx 1.17.0 and libopus 1.6.1 built in, and libva and libdrm (Linux) beside it | FFmpeg: LGPL-2.1-or-later (configured with `--disable-gpl --disable-nonfree`, no libx264 or libx265); libvpx and libopus: BSD-3-Clause; libva, libdrm, nv-codec-headers and AMF: MIT | downloaded by the service only when the person asks (`POST /api/video/ffmpeg/fetch`), every file checked against the SHA-256 pins carried in `backend/app/ffmpeg_fetch.py` before anything is installed; the shared libraries sit beside the program and can be replaced, as the LGPL requires. The exact source (`ffmpeg-7.1.5.tar.xz`, libvpx and libopus) is published with that release, and `LGPL-2.1.txt` and `THIRD-PARTY-NOTICES.txt` are installed beside the program |
+| an ffmpeg the person installed | the licence it was built under (an ffmpeg built with `--enable-gpl` is GPL) | used when found; `video.ffmpeg` reports whether it is a GPL build. FormShot only runs it and never redistributes it |
+
 ## Data in the material library
 
 The presets in `assets/library/` are our own work under Apache-2.0. Their numbers come from these sources, cited in each preset's `source` field and in `assets/library/README.md`:
@@ -87,6 +96,24 @@ The presets in `assets/library/` are our own work under Apache-2.0. Their number
 | OpenColorIO configuration format version 2 (the Academy Software Foundation's OpenColorIO) | format implemented from its documentation and published configs; no OpenColorIO code or configs are in the repository | `fsh-ocio` |
 | MurmurHash3 x86_32 (Austin Appleby) and the Cryptomatte specification (Psyop) | algorithm and format followed; no code copied | Cryptomatte ids and EXR attributes |
 | IES LM-63 photometric file format (1986 to 2019 editions) | format followed; the luminaire files used to check the reader (three.js examples) stay outside the repository | `fsh_io::ies` |
+
+## Spectral rendering data: colour-science
+
+The CIE 1931 2 degree colour-matching functions (360 to 830 nm at 1 nm) and the CIE daylight basis S0, S1 and S2 (360 to 830 nm at 5 nm) that spectral rendering ships in `native/crates/fsh-render-cpu/src/spectral/cie.rs` were converted, values unchanged, from colour-science (`colour/colorimetry/datasets/cmfs.py`, "CIE 1931 2 Degree Standard Observer", and `colour/colorimetry/datasets/illuminants/sds_d_illuminant_series.py`, github.com/colour-science/colour, branch develop). They were compared with the CIE's own table (CIE 018:2019 table 6), which was not copied. colour-science is distributed under the BSD-3-Clause licence, reproduced here from the package's `LICENSE` file:
+
+```text
+Copyright 2013 Colour Developers
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE
+```
 
 ## Trademarks
 

@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.8.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.10.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -33,6 +33,8 @@ backend/
   app/routers/library.py      /api/library/*: preset thumbnails from the engine's cache, the index, batch queueing
   app/routers/denoise.py      /api/denoise/oidn and /oidn/fetch: Open Image Denoise's status and its pinned, checked download; CLI main()
   app/routers/output.py       /api/output/files, /thumbnail, /open: finished render outputs, cached thumbnails, open folder
+  app/routers/video.py        /api/video/ffmpeg, /ffmpeg/fetch, /movie: the engine's ffmpeg view, the family download on request, movie files; CLI main()
+  app/ffmpeg_fetch.py         the pinned family ffmpeg record (release 7.1.5-2, SHA-256 and size per target file) and its checked install
   app/agent/                  agent bus: config, events, commands, router, terminal, cmd_terminal, claude_code,
                               agent_programs, cmd_agents, cmd_chat, cmd_prefs, external, consent, agent_lookup
 ```
@@ -45,6 +47,7 @@ backend/
 - [Agents, MCP and consent](#agents-mcp-and-consent)
 - [Import, CAD, hand-offs, textures and the library](#import-cad-hand-offs-textures-and-the-library)
 - [Denoiser download and render outputs](#denoiser-download-and-render-outputs)
+- [ffmpeg and movies](#ffmpeg-and-movies)
 - [Verification](#verification)
 
 ## Layout and names
@@ -220,6 +223,22 @@ The engine never touches the network, so the service (and `./formshot oidn fetch
 - kind: decision
 - logged: v0.8.0 · 2026-12-03
 `GET /api/output/files?folder=<abs>&limit=` lists finished outputs (png, jpg, jpeg, exr, psd, tif, tiff; `.part` files skipped) newest first with a thumbnail link. `GET /api/output/thumbnail?path=<abs>&size=` answers image/png from the engine's `render.output_thumbnail` (the service has no image library, and fsh-io already decodes these formats), cached in `<user cache>/formshot/output/thumbs/<sha256 of path, size, length, mtime>.png`, newest 4000 kept. `POST /api/output/open {folder}` (window key) opens the folder in the system file browser (`xdg-open`, `open`, `explorer`). Run on 127.0.0.1: a folder listed newest first, a thumbnail 200 then served from the cache, relative folder and `/etc/passwd` 400, open 403 without the key, 200 with it (xdg-open), 404 for a missing folder. Not run: the macOS and Windows branches of open.
+
+## ffmpeg and movies
+
+### app/routers/video.py, app/main.py · the video router
+- refers-to: app/routers/video.py :: router, status, engine_status, ffmpeg_status, ffmpeg_fetch_start, _run, _set, movie_file, movie, main; app/main.py :: include_router(video.router)
+- kind: decision
+- logged: v0.9.0 · 2026-12-03
+
+`app/main.py` imports `video` with the other routers and includes `video.router` (prefix `/api/video`); the lead merged that line. `GET /api/video/ffmpeg` answers `{engine, published, installed, fetch}`: `engine` is the engine's own `video.ffmpeg` reply (where it found ffmpeg, the encoders, the formats), asked through `engine.dispatch` on a worker thread and turned into `{found: false, reason}` when the engine cannot be asked, so the window's block always has something to show; `published` and `installed` come from `ffmpeg_fetch`; `fetch` is the download job. `POST /api/video/ffmpeg/fetch` requires the window key (`window_key.require`), answers 409 with the sentence when this computer has no pinned build, answers `started: false` while a job runs, and otherwise starts one daemon thread `ffmpeg-fetch` that calls `ffmpeg_fetch.install(report)`. The job record (`state` idle, running, done or failed, `stage`, `fraction`, `message`, `release`) lives behind a lock and is published as a `video.ffmpeg` event on every stage change or every 0.25 s, so the window follows by event and polls only as a fallback; every `FetchError` and any other exception becomes a failed job with "Nothing was installed." and never an unhandled error. Nothing downloads on startup, nothing new is bound, and the engine still never touches the network: it finds the installed folder on its next encode, with `FORMSHOT_FFMPEG` first. `GET /api/video/movie?path=` serves a finished movie from an absolute path whose extension is mp4, webm, mov or gif (400 otherwise, 404 when missing) as a `FileResponse` with the right media type. `python -m app.routers.video [status|fetch]` prints the published and installed records or runs the install with a progress line per stage, exit 0, 1 on a failed fetch, 2 on a bad command. The window's ffmpeg block is the client (`src/ui/movie/ffmpeg.ts`). Verified by the video work, not rerun here: the app imported and the fetch route function ran against a fake release folder, a POST without the window key gave 403, the real pins failed on a 42-byte fake with "ffmpeg-x86_64-unknown-linux-gnu is 42 bytes, the record says 383392. Nothing was installed." and left the family folder empty, and `python -m compileall backend/app` passed. Not verified: a real download from GitHub, Windows or macOS data folders. The `/movie` route is not called by the window in this tree (no `/api/video/movie` string in `frontend/src`).
+
+### app/ffmpeg_fetch.py · the family ffmpeg pins and the checked install
+- refers-to: app/ffmpeg_fetch.py :: RELEASE, FFMPEG, LICENCE, SOURCE_URL, SOURCE_SHA256, BASES, MIRROR_ENV, DOCUMENTS, FILES, pins, sources, expected, verify, unpack, install, installed, published; app/routers/cad.py :: FetchError, download, host_triple, sha256_file
+- kind: decision
+- logged: v0.9.0 · 2026-12-03
+
+The Form family's LGPL ffmpeg 7.1.5 (release `7.1.5-2`, licence LGPL-2.1-or-later, source tarball URL and SHA-256 recorded) is pinned in the module the way OIDN is pinned in `denoise.py`: `FILES` holds, for each of four targets (aarch64 and x86_64 macOS, x86_64 Linux, x86_64 Windows), every file of the build with its SHA-256 and size (the ffmpeg and ffprobe programs and the shared libraries under `lib-<triple>/`), and `DOCUMENTS` holds the SHA-256 of the LGPL text and the third-party notices. The values were copied from `formai-binaries`' `ffmpeg-licence.json` by a one-off print and written into the file by hand. `install` works in a hidden `.formshot-fetch-*` folder inside `<data>/formcut-binaries` (stale ones older than an hour are removed), downloads `ffmpeg-lgpl-<release>-<triple>.tar.gz` with `cad.download` from the sources in order (formai-binaries, then formcut-binaries, release tag `ffmpeg-<release>`), unpacks with `tarfile` and `filter="data"`, checks that each recorded file is a plain file (no symlink), has the recorded size and the recorded SHA-256 (`verify`, run on the unpacked tree and again on the staged copy), refuses unsafe paths in the record (`safe_rel`), marks programs executable, and only then renames the staged tree to `<data>/formcut-binaries/ffmpeg-<release>`, moving an older install aside first; any mismatch ends with "Nothing was installed." and the next source is tried, with the reasons joined if all fail. The folder is named exactly as the other Form apps name theirs and `data_dir()` matches each platform's data folder, so a build another Form app downloaded is used and one FormShot downloads is shared, and the engine's lookup (`video/find.rs`) reads the same path. `FORMCUT_FFMPEG_RELEASE` points the sources at a folder or URL for checks and mirrors. `published()` gives the window the release, licence, source, the archive name, sources, file count and total bytes (or `available: false` with the reason for a computer with no build); `installed()` gives the folder, program path, whether it is present and other installed releases. Run by the video work against a fake release: with the pins patched to the fake files but one SHA-256 wrong the install was refused and nothing was installed; with all pins matching the tree was installed and the engine's `video.ffmpeg` found it as `source: family, release 7.1.5-2`. Not run: the real release archive, whose pins are only as good as the copied record.
 
 ## Verification
 

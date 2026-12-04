@@ -19,15 +19,20 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("texture.wgsl", include_str!("shaders/texture.wgsl")),
     ("procedural.wgsl", include_str!("shaders/procedural.wgsl")),
     ("program.wgsl", include_str!("shaders/program.wgsl")),
+    ("cutaway.wgsl", include_str!("shaders/cutaway.wgsl")),
+    ("edges.wgsl", include_str!("shaders/edges.wgsl")),
     ("surface.wgsl", include_str!("shaders/surface.wgsl")),
     ("lighting.wgsl", include_str!("shaders/lighting.wgsl")),
     ("lights.wgsl", include_str!("shaders/lights.wgsl")),
     ("env_extras.wgsl", include_str!("shaders/env_extras.wgsl")),
     ("catcher.wgsl", include_str!("shaders/catcher.wgsl")),
     ("features.wgsl", include_str!("shaders/features.wgsl")),
+    ("media.wgsl", include_str!("shaders/media.wgsl")),
     ("integrator.wgsl", include_str!("shaders/integrator.wgsl")),
     ("kernel.wgsl", include_str!("shaders/kernel.wgsl")),
     ("adaptive.wgsl", include_str!("shaders/adaptive.wgsl")),
+    ("motion.wgsl", include_str!("shaders/motion.wgsl")),
+    ("spectral.wgsl", include_str!("shaders/spectral.wgsl")),
 ];
 
 /// Entry modules: each assembles into one compute shader with entry point `main`.

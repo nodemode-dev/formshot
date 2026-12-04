@@ -281,7 +281,8 @@ impl GpuScene {
         let materials_same =
             old.materials == snapshot.materials && old.default_material == snapshot.default_material && old.ground.roughness == snapshot.ground.roughness;
         let env_same = old.environment == snapshot.environment;
-        let lights_same = old.lights == snapshot.lights && old.bounds == snapshot.bounds && old.lighting == snapshot.lighting;
+        let lights_same =
+            old.lights == snapshot.lights && old.bounds == snapshot.bounds && old.lighting == snapshot.lighting && old.cutaways == snapshot.cutaways;
         let mut full = !geometry_same;
         if !full && !instances_same {
             full = !self.host.update_instances(&snapshot)?;
@@ -310,7 +311,11 @@ impl GpuScene {
                 self.write_materials(&mut c);
                 tables_from = Some(self.host.programs_start);
             }
-            let relight = !lights_same || !materials_same || !instances_same;
+            let relight = !lights_same
+                || !materials_same
+                || !instances_same
+                || old.camera.motion != snapshot.camera.motion
+                || old.render.transport.spectral != snapshot.render.transport.spectral;
             if !env_same {
                 self.host.update_lighting(&snapshot, self.image.as_ref());
                 let t = padded(&self.host.tables);
@@ -418,12 +423,33 @@ impl GpuScene {
 
     /// Moves the camera on an unchanged film: writes only the camera block at the start of the frame uniform.
     pub fn update_camera_block(&mut self, camera: &RenderCamera, aspect: f32) -> Changes {
+        if camera.motion != self.host.transport.camera {
+            return self.update_camera_motion(camera, aspect);
+        }
         let f = &mut self.host.frame;
         let (w, h) = (f.width, f.height);
         set_camera_film(f, camera, w, h, aspect);
         let bytes = &bytemuck::bytes_of(&self.host.frame)[..FRAME_CAMERA_BYTES as usize];
         self.ctx.queue().write_buffer(&self.frame, 0, bytes);
         Changes { frame: true, bytes: FRAME_CAMERA_BYTES, ..Changes::default() }
+    }
+
+    /// A camera move that changes the camera's motion keys: rebuilds the transport block at the end of `tables` and
+    /// rewrites the whole frame uniform.
+    fn update_camera_motion(&mut self, camera: &RenderCamera, aspect: f32) -> Changes {
+        let mut c = Changes::default();
+        let t = self.host.transport.offset;
+        let from = if t == NONE { self.host.tables.len() } else { t as usize };
+        self.host.tables.truncate(from);
+        let h = &mut self.host;
+        h.transport = crate::transport::append(&self.snapshot, &h.instance_ids, &camera.motion, &h.lights.records, &mut h.tables);
+        self.write_tables_from(from, &mut c);
+        self.host.frame.transport = self.host.transport.offset;
+        let (w, h) = (self.host.frame.width, self.host.frame.height);
+        set_camera_film(&mut self.host.frame, camera, w, h, aspect);
+        self.write_frame(&mut c);
+        self.finish(&mut c);
+        c
     }
 
     /// Rewrites only the integrator fields of the frame uniform.

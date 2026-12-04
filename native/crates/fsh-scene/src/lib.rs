@@ -1,29 +1,38 @@
 //! FormShot document layer: nodes, shared meshes, materials, cameras and settings; the closed command enum with
 //! undo and redo; selection; and `flatten()` into an immutable render snapshot.
 
+pub mod animation;
 mod catalogue;
 mod command;
 mod compile;
+pub mod configurator;
+pub mod cutaway;
 mod denoise_settings;
 mod document;
 mod editor;
 mod error;
+pub mod fibres;
 mod graph;
 mod history;
 mod labels;
 pub mod lighting;
 mod material;
+pub mod measure;
 mod mesh;
+mod motion;
 mod node;
 mod preview;
 pub mod primitives;
 pub mod ser;
 mod selection;
 mod settings;
+pub mod shots;
 mod slots;
 mod snapshot;
+pub mod transport;
 mod tx;
 mod types;
+pub mod variants;
 
 pub use catalogue::{catalogue, catalogue_json, CommandInfo};
 pub use command::{
@@ -48,6 +57,11 @@ pub use labels::{validate_labels, Label, MaterialLabelAdd, MaterialLabelMove, Ma
 pub use material::{Material, SurfaceParams, TextureRef, TextureRole, MATERIAL_FIELDS};
 pub use slots::{validate_projection, Channel, CoordSpace, MapProjection, MaterialInput, TextureSlot, UvTransform};
 pub use mesh::Mesh;
+pub use motion::{
+    flatten_frame, flatten_motion, CameraKey, CameraMotion, MotionBlur, ShutterPosition, DEFAULT_MOTION_STEPS,
+    DEFAULT_SHUTTER, MAX_MOTION_KEYS, MOTION_STEPS_AUTO,
+};
+pub use transport::{Caustics, Spectral, Transport};
 pub use node::{
     CapMode, Cutaway, CutawayShape, Light, LightColour, LightShape, Node, NodeKind, PowerUnit, RayVisibility, Trs,
 };

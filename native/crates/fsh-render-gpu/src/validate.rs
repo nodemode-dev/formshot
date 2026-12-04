@@ -4,7 +4,10 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 
 use fsh_materials::Op;
 
-use crate::layout::{AccumPixel, Band, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex};
+use crate::layout::{
+    AccumPixel, Band, BvhNode, Frame, Instance, Light, Material, Sobol, Triangle, Vertex, MEDIUM_STACK, MED_INTERIOR, MED_NESTS,
+    MED_NULL, MED_SCATTERS, MED_SOLID, MED_SSS,
+};
 use crate::refusals::{GPU_OPCODES, OP_LABEL};
 use crate::shaders::{assemble, assemble_variant, SOURCES};
 
@@ -111,7 +114,7 @@ fn host_layouts() -> Vec<HostLayout> {
             env_black, env_pixels, env_func, env_cond, env_marg, light_count, env_prob, lamp_total, instance_count,
             material_count, top_count, node_count, triangle_count, stack_bound, bsdf_cond, bsdf_cond_avg, bsdf_diel,
             bsdf_sheen, flags, revision, samples, pass_index, region_x0, region_y0, region_x1, region_y1, textures, lighting,
-            pad1, pad2),
+            walk_steps, transport, geometry, pad3, pad4, pad5),
         fields!(Sobol, v),
         fields!(BvhNode, min, data, max, info),
         fields!(Triangle, c0, i0, c1, i1, c2, i2),
@@ -120,7 +123,9 @@ fn host_layouts() -> Vec<HostLayout> {
         fields!(Material, base_color, base_weight, specular_color, base_metalness, transmission_color,
             base_diffuse_roughness, coat_color, specular_weight, fuzz_color, specular_roughness, emission, specular_ior,
             specular_anisotropy, transmission_weight, coat_weight, coat_roughness, coat_ior, fuzz_weight, fuzz_roughness,
-            opacity, thin_walled, eta, program, flags, film_weight, film_thickness, film_ior, dispersion),
+            opacity, thin_walled, eta, program, flags, film_weight, film_thickness, film_ior, dispersion, interior_a,
+            interior_g, interior_s, medium_ior, sss_a, sss_g, sss_s, sss_weight, medium_flags, medium_priority, medium_pad0,
+            medium_pad1),
         fields!(Light, kind, flags, prob, cdf, emission, area, p, radius, u, cos_inner, v, cos_outer, n, importance),
         fields!(Band, y0, rows, width, first_pixel, row_step, row_phase, adapt_warmup, adapt_on, adapt_threshold,
             adapt_revive, adapt_floor, pass_mask, pass_stride, ao_distance, pad0, pad1),
@@ -167,6 +172,43 @@ pub fn layout_report() -> (bool, Vec<String>) {
         } else {
             ok = false;
             lines.push(format!("{name}: MISMATCH {}", bad.join(", ")));
+        }
+    }
+    (ok, lines)
+}
+
+/// Checks the medium constants the host and media.wgsl (with bindings.wgsl) must share: the `MED_*` material flags
+/// and the stack depth the `media_depth` refusal assumes. Returns one line per constant.
+pub fn media_report() -> (bool, Vec<String>) {
+    let module = match assemble("media.wgsl").map_err(|e| e.to_string()).and_then(|t| parse(&t)) {
+        Ok(m) => m,
+        Err(e) => return (false, vec![e]),
+    };
+    let value = |name: &str| -> Option<u32> {
+        let (_, c) = module.constants.iter().find(|(_, c)| c.name.as_deref() == Some(name))?;
+        match module.global_expressions[c.init] {
+            naga::Expression::Literal(naga::Literal::U32(v)) => Some(v),
+            _ => None,
+        }
+    };
+    let host = [
+        ("MED_SOLID", MED_SOLID),
+        ("MED_NESTS", MED_NESTS),
+        ("MED_INTERIOR", MED_INTERIOR),
+        ("MED_SCATTERS", MED_SCATTERS),
+        ("MED_NULL", MED_NULL),
+        ("MED_SSS", MED_SSS),
+        ("MEDIUM_STACK", MEDIUM_STACK),
+    ];
+    let mut ok = true;
+    let mut lines = Vec::new();
+    for (name, v) in host {
+        match value(name) {
+            Some(w) if w == v => lines.push(format!("{name}: {v}, match")),
+            found => {
+                ok = false;
+                lines.push(format!("{name}: MISMATCH host {v}, wgsl {found:?}"));
+            }
         }
     }
     (ok, lines)

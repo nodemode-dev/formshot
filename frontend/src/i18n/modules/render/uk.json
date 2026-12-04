@@ -1,4 +1,11 @@
 {
+ "Animation finished with {n} failed: {name}: {reason}": "Анімацію завершено, невдало: {n}: {name}: {reason}",
+ "Animation finished: {name}, {n} frames": "Анімацію завершено: {name}, кадрів: {n}",
+ "Draw measurements": "Малювати вимірювання",
+ "Draws the visible measurements into the picture, as the viewport shows them.": "Малює видимі вимірювання на зображенні так, як їх показує в'юпорт.",
+ "Final Render is not available.": "Фінальний рендер недоступний.",
+ "Render With the Final Render Options": "Рендер із параметрами фінального рендеру",
+ "Rendering {source} as {name}: {details}": "Рендер: {source} як {name}: {details}",
  "32-bit float": "32-бітне з плаваючою комою",
  "A file name cannot hold a slash or two dots in a row.": "Ім'я файлу не може містити скісну риску або дві крапки поспіль.",
  "About {size} to download once. Until then the FormShot denoiser runs instead.": "Близько {size}, завантажується один раз. До того часу працює шумопридушувач FormShot.",

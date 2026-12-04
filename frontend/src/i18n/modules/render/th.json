@@ -1,4 +1,11 @@
 {
+  "Animation finished with {n} failed: {name}: {reason}": "แอนิเมชันเสร็จสิ้น ล้มเหลว {n} รายการ: {name}: {reason}",
+  "Animation finished: {name}, {n} frames": "แอนิเมชันเสร็จสิ้น: {name}, {n} เฟรม",
+  "Draw measurements": "วาดการวัด",
+  "Draws the visible measurements into the picture, as the viewport shows them.": "วาดการวัดที่มองเห็นลงในภาพ ตามที่วิวพอร์ตแสดง",
+  "Final Render is not available.": "ไม่สามารถใช้เรนเดอร์ขั้นสุดท้ายได้",
+  "Render With the Final Render Options": "เรนเดอร์ด้วยตัวเลือกของเรนเดอร์ขั้นสุดท้าย",
+  "Rendering {source} as {name}: {details}": "กำลังเรนเดอร์ {source} เป็น {name}: {details}",
   "32-bit float": "ฟลอต 32 บิต",
   "A file name cannot hold a slash or two dots in a row.": "ชื่อไฟล์ต้องไม่มีเครื่องหมายทับ หรือจุดสองจุดติดกัน",
   "About {size} to download once. Until then the FormShot denoiser runs instead.": "ต้องดาวน์โหลดประมาณ {size} เพียงครั้งเดียว จนกว่าจะดาวน์โหลดเสร็จ จะใช้ตัวลดสัญญาณรบกวนของ FormShot แทน",

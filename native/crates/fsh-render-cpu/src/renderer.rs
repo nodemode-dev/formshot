@@ -26,6 +26,10 @@ use crate::lights::{Lamp, LightSet};
 use fsh_scene::lighting::IesTable;
 use crate::spec::{CameraTable, EnvTable, LightTable, ENV_TABLE_SIZE, UNIFORM_ENV_TABLE_SIZE};
 use crate::sky::{studio_radiance, SkyModel};
+use crate::spectral::{Blackbody, LampSpectrum, SpectralScene};
+
+#[path = "caustics/pass.rs"]
+mod caustic_pass;
 
 /// Environment path that selects the built-in studio sweep.
 pub const STUDIO_PATH: &str = "builtin:studio";
@@ -53,6 +57,10 @@ pub struct Stats {
     pub seconds: f64,
     /// Passes run since the last reset.
     pub passes: u32,
+    /// Photon passes run since the last reset (one before each sample pass with caustics on).
+    pub photon_passes: u32,
+    /// Photons stored by those passes.
+    pub photons: u64,
 }
 
 /// What one `render_pass` did.
@@ -143,6 +151,8 @@ pub struct Renderer {
     stats: Stats,
     passes: Passes,
     ao_distance: f32,
+    spectral: Option<SpectralScene>,
+    caustics: caustic_pass::PhotonPasses,
 }
 
 fn make_pool(threads: usize) -> Result<rayon::ThreadPool> {
@@ -253,9 +263,18 @@ fn build_environment(snap: &RenderSnapshot, image: Option<&EnvImage>, par: bool)
 }
 
 fn build_lights(snap: &RenderSnapshot, geo: &Geometry, emissive: bool, env: &EnvMap, sun: Option<Lamp>, ies: &[Arc<IesTable>]) -> LightSet {
-    let mut lamps: Vec<Lamp> = snap.lights.iter().filter_map(Lamp::from_render).collect();
+    let (mut lamps, mut kelvins): (Vec<Lamp>, Vec<Option<f32>>) = snap.lights.iter().filter_map(|l| Lamp::from_render(l).map(|m| (m, l.kelvin))).unzip();
     if let Some(s) = sun {
         lamps.push(s);
+        kelvins.push(None);
+    }
+    if snap.render.transport.spectral.enabled {
+        for (l, k) in lamps.iter_mut().zip(kelvins) {
+            l.spectrum = match k {
+                Some(k) => LampSpectrum::Blackbody(Blackbody::new(k)),
+                None => LampSpectrum::of(l.emission),
+            };
+        }
     }
     let (centre, radius) = if snap.bounds.is_empty() || !snap.bounds.min.is_finite() || !snap.bounds.max.is_finite() {
         (Vec3::ZERO, 1.0)
@@ -294,7 +313,9 @@ impl Renderer {
         })?;
         let settings = IntegratorSettings { max_bounces: snapshot.render.max_bounces, seed: snapshot.render.seed, ..Default::default() };
         let lights = build_lights(&snapshot, &geometry, settings.emissive_lights, &env, sun, &[]);
+        let spectral = snapshot.render.transport.spectral.enabled.then(|| SpectralScene::build(&geometry, &snapshot));
         Ok(Self {
+            spectral,
             camera: CameraModel::new(&snapshot.camera, width, height),
             style: snapshot.image,
             film: Framebuffer::with_passes(width, height, PassLayout::new(snapshot.render.passes)),
@@ -318,6 +339,7 @@ impl Renderer {
             execution,
             clock: default_clock(),
             stats: Stats::default(),
+            caustics: Default::default(),
         })
     }
 
@@ -328,6 +350,7 @@ impl Renderer {
         self.lights = build_lights(&snapshot, &geometry, self.settings.emissive_lights, &env, sun, &self.ies);
         self.env = env;
         self.sun = sun;
+        self.spectral = snapshot.render.transport.spectral.enabled.then(|| SpectralScene::build(&geometry, &snapshot));
         self.geometry = geometry;
         self.style = snapshot.image;
         self.settings.max_bounces = snapshot.render.max_bounces;
@@ -560,6 +583,9 @@ impl Renderer {
             return Ok(false);
         }
         self.geometry.refresh_materials(&snapshot);
+        if self.spectral.is_some() {
+            self.spectral = Some(SpectralScene::build(&self.geometry, &snapshot));
+        }
         self.snapshot = snapshot;
         self.rebuild_lights();
         Ok(true)
@@ -610,6 +636,8 @@ impl Renderer {
         settings: &'a IntegratorSettings,
         textures: &'a TextureSet,
         output: (u32, u32),
+        spectral: Option<&'a SpectralScene>,
+        caustics: Option<&'a crate::caustics::PhotonMap>,
     ) -> Ctx<'a> {
         let g = &snapshot.ground;
         let ground = g.shadow_catcher.then(|| GroundCtx {
@@ -640,11 +668,16 @@ impl Renderer {
                 Vec2::new(c.film_width, c.film_height)
             },
             output: Vec2::new(output.0.max(1) as f32, output.1.max(1) as f32),
+            spectral,
+            caustics,
         }
     }
 
     /// Adds `samples` samples to every pixel over 16 x 16 tiles; tiles not started when `cancel` is set are skipped.
     pub fn render_pass(&mut self, samples: u32, cancel: &AtomicBool) -> PassReport {
+        if let Some(r) = self.caustic_pass(samples, cancel) {
+            return r;
+        }
         if self.film.layout().stride > 0 {
             return self.render_pass_with_passes(samples, cancel);
         }
@@ -652,7 +685,7 @@ impl Renderer {
         let (w, h) = (self.film.width() as usize, self.film.height() as usize);
         let tiles_x = self.film.tiles_x();
         let output = (self.width, self.height);
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output, self.spectral.as_ref(), self.caustics.map());
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums]| -> (u64, u32) {
             if cancel.load(Ordering::Relaxed) {
@@ -726,7 +759,7 @@ impl Renderer {
         let layout = *self.film.layout();
         let ao = if self.passes.contains(PassKind::AmbientOcclusion) { self.ao_distance } else { 0.0 };
         let output = (self.width, self.height);
-        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output);
+        let ctx = Self::ctx(&self.snapshot, &self.geometry, &self.lights, &self.env, &self.camera, &self.settings, &self.textures, output, self.spectral.as_ref(), self.caustics.map());
         let snap: &RenderSnapshot = &self.snapshot;
         let film = &mut self.film;
         let kernel = |ti: usize, tile: &mut [PixelSums], extra: &mut [f32]| -> (u64, u32) {

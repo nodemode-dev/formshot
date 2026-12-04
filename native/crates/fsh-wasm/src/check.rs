@@ -52,7 +52,10 @@ pub fn schedule(samples: u32, per: u32) -> Vec<u32> {
 pub fn scene_class(s: &RenderSnapshot) -> String {
     let mut bits: Vec<&str> = Vec::new();
     let any = |f: &dyn Fn(&fsh_scene::SurfaceParams) -> bool| s.materials.iter().any(|m| f(&m.params));
-    let flags: [(&str, bool); 12] = [
+    let solid = |p: &fsh_scene::SurfaceParams| p.transmission_weight > 0.0 && !p.geometry_thin_walled;
+    let flags: [(&str, bool); 18] = [
+        ("medium", any(&|p| solid(p) && p.transmission_depth > 0.0)),
+        ("nested", any(&|p| solid(p) && p.medium_priority > 0)),
         ("metal", any(&|p| p.base_metalness > 0.0)),
         ("glass", any(&|p| p.transmission_weight > 0.0)),
         ("disp", any(&|p| p.transmission_dispersion_scale > 0.0)),
@@ -65,6 +68,10 @@ pub fn scene_class(s: &RenderSnapshot) -> String {
         ("program", s.materials.iter().any(|m| !m.program.is_constant())),
         ("texture", !s.textures.is_empty()),
         ("catcher", s.ground.shadow_catcher),
+        ("motion", s.has_motion()),
+        ("spectral", s.render.transport.spectral.enabled),
+        ("cut", fsh_render_gpu::geo::usable_cutaways(s).next().is_some()),
+        ("round", fsh_render_cpu::edges::rounded_material(s).is_some()),
     ];
     for (name, on) in flags {
         if on {

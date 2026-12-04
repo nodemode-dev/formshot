@@ -425,6 +425,36 @@ impl Engine {
         if !warnings.is_empty() {
             reply["warnings"] = json!(warnings);
         }
+        if let (Some(Value::Object(extra)), Some(r)) = (out.command.as_ref().and_then(|c| c.answer()), reply.as_object_mut()) {
+            for (k, v) in extra {
+                r.entry(k).or_insert(v);
+            }
+        }
+        reply
+    }
+
+    /// The time, in seconds, the viewport and renders show the animation at (`anim.seek`); `None` shows the stored
+    /// values.
+    pub fn time(&self) -> Option<f32> {
+        lock(&self.state).editor.time()
+    }
+
+    /// Sets the evaluation time. When the document moves and the time differs, the viewport restarts as for a
+    /// document change (render.status's revision moves, so the window fetches the new frame); the document, its
+    /// history and `content_revision` stay as they are.
+    pub(crate) fn time_changed(&self, st: &mut State, t: Option<f32>) -> Value {
+        let before = st.editor.time();
+        st.editor.set_time(t);
+        let moved = before != st.editor.time() && st.editor.document().data().animation.moves();
+        let level = if moved { ChangeLevel::Full } else { ChangeLevel::None };
+        st.revision += 1;
+        st.last_reset = "none";
+        st.last_region = None;
+        let warnings = self.refresh_render(st, level, false);
+        let mut reply = json!({"ok": true, "change": level_str(level), "reset": st.last_reset, "revision": st.revision});
+        if !warnings.is_empty() {
+            reply["warnings"] = json!(warnings);
+        }
         reply
     }
 

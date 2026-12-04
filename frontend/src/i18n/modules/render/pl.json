@@ -1,4 +1,11 @@
 {
+ "Animation finished with {n} failed: {name}: {reason}": "Animacja zakończona, nieudanych: {n}: {name}: {reason}",
+ "Animation finished: {name}, {n} frames": "Animacja zakończona: {name}, klatek: {n}",
+ "Draw measurements": "Rysuj pomiary",
+ "Draws the visible measurements into the picture, as the viewport shows them.": "Rysuje widoczne pomiary na obrazie tak, jak pokazuje je widok 3D.",
+ "Final Render is not available.": "Renderowanie końcowe jest niedostępne.",
+ "Render With the Final Render Options": "Renderuj z opcjami Renderowania końcowego",
+ "Rendering {source} as {name}: {details}": "Renderowanie: {source} jako {name}: {details}",
  "32-bit float": "32-bitowe zmiennoprzecinkowe",
  "A file name cannot hold a slash or two dots in a row.": "Nazwa pliku nie może zawierać ukośnika ani dwóch kropek z rzędu.",
  "About {size} to download once. Until then the FormShot denoiser runs instead.": "Około {size}, pobierane jednorazowo. Do tego czasu działa odszumiacz FormShot.",

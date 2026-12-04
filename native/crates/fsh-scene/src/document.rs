@@ -1,5 +1,10 @@
+use crate::animation::Animation;
+use crate::configurator::Configurator;
 use crate::error::{Result, SceneError};
 use crate::material::{Material, TextureRef};
+use crate::measure::Measurements;
+use crate::shots::Shots;
+use crate::variants::Variants;
 use crate::mesh::Mesh;
 use crate::node::{Node, NodeKind};
 use crate::ser;
@@ -52,6 +57,21 @@ pub struct DocumentData {
     pub image_style: ImageStyle,
     /// Output settings.
     pub render: RenderSettings,
+    /// Shots (left out of the file when empty).
+    #[serde(skip_serializing_if = "Shots::is_empty")]
+    pub shots: Shots,
+    /// Material variants and model sets (left out of the file when empty).
+    #[serde(skip_serializing_if = "Variants::is_empty")]
+    pub variants: Variants,
+    /// Configurator options and rules (left out of the file when empty).
+    #[serde(skip_serializing_if = "Configurator::is_empty")]
+    pub configurator: Configurator,
+    /// Measurements (left out of the file when empty).
+    #[serde(skip_serializing_if = "Measurements::is_empty")]
+    pub measurements: Measurements,
+    /// Keyed animation and rigs (left out of the file when empty).
+    #[serde(skip_serializing_if = "Animation::is_empty")]
+    pub animation: Animation,
 }
 
 impl Default for DocumentData {
@@ -72,6 +92,11 @@ impl Default for DocumentData {
             ground: Ground::default(),
             image_style: ImageStyle::default(),
             render: RenderSettings::default(),
+            shots: Shots::default(),
+            variants: Variants::default(),
+            configurator: Configurator::default(),
+            measurements: Measurements::default(),
+            animation: Animation::default(),
         }
     }
 }

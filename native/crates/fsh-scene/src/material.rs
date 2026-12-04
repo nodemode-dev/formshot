@@ -85,7 +85,86 @@ pub struct SurfaceParams {
     pub geometry_opacity: f32,
     /// Treat the surface as an infinitely thin shell (no refraction through a volume). Default false.
     pub geometry_thin_walled: bool,
+    /// Scattering inside a transmissive solid, as a multiple of `1 / transmission_depth` per channel; needs a
+    /// transmission depth. Default black (no scattering; left out of the JSON).
+    #[serde(with = "ser::rgb", skip_serializing_if = "is_black")]
+    pub transmission_scatter: Rgb,
+    /// Henyey-Greenstein anisotropy of the transmission scattering, -1..1. Default 0 (left out of the JSON).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub transmission_scatter_anisotropy: f32,
+    /// Henyey-Greenstein anisotropy of the subsurface scattering, -1..1. Default 0 (left out of the JSON).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub subsurface_scatter_anisotropy: f32,
+    /// Nested-dielectric priority of a transmissive solid, 0..1000: where solids overlap, the higher one owns the
+    /// overlap and the lower one's surfaces there are ignored. 0 keeps the part out of nesting (its interfaces are
+    /// against air). Default 0 (left out of the JSON).
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub medium_priority: u32,
+    /// Radius in metres of the rounding the shading gives edges and corners, 0..1; 0 is off. Shading only: the
+    /// geometry and its silhouette stay sharp. Default 0 (left out of the JSON).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub edge_radius: f32,
+    /// Rounding also blends in other parts within the radius, not only the same part. Default false (left out of
+    /// the JSON).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub edge_other_parts: bool,
+    /// Fibres grown per square centimetre of the part's surface; 0 grows none. Default 0.
+    #[serde(skip_serializing_if = "crate::fibres::skip::density")]
+    pub fibre_density: f32,
+    /// Fibre length in metres. Default 0.004.
+    #[serde(skip_serializing_if = "crate::fibres::skip::length")]
+    pub fibre_length: f32,
+    /// Fibre thickness at the root in metres. Default 0.0001.
+    #[serde(skip_serializing_if = "crate::fibres::skip::root_width")]
+    pub fibre_root_width: f32,
+    /// Fibre thickness at the tip in metres. Default 0.00004.
+    #[serde(skip_serializing_if = "crate::fibres::skip::tip_width")]
+    pub fibre_tip_width: f32,
+    /// How far fibres lean toward `fibre_comb_direction`, 0 (along the normal) to 1 (nearly flat). Default 0.
+    #[serde(skip_serializing_if = "crate::fibres::skip::zero")]
+    pub fibre_comb: f32,
+    /// World direction the fibres are combed toward. Default (0, -1, 0).
+    #[serde(skip_serializing_if = "crate::fibres::skip::comb_direction")]
+    pub fibre_comb_direction: [f32; 3],
+    /// Random spread of direction and length, 0..1. Default 0.15.
+    #[serde(skip_serializing_if = "crate::fibres::skip::randomness")]
+    pub fibre_randomness: f32,
+    /// How strongly fibres wind about their growth direction, 0..1. Default 0.
+    #[serde(skip_serializing_if = "crate::fibres::skip::zero")]
+    pub fibre_curl: f32,
+    /// How strongly neighbouring fibre tips gather into clumps, 0..1. Default 0.
+    #[serde(skip_serializing_if = "crate::fibres::skip::zero")]
+    pub fibre_clumping: f32,
+    /// Fibres take `fibre_color` (true) or the base colour (false). Default false.
+    #[serde(skip_serializing_if = "crate::fibres::skip::no")]
+    pub fibre_own_color: bool,
+    /// Fibre colour when `fibre_own_color` is on. Default 0.8 grey.
+    #[serde(with = "ser::rgb", skip_serializing_if = "crate::fibres::skip::color")]
+    pub fibre_color: Rgb,
+    /// Longitudinal roughness of the fibre surface, 0..1. Default 0.3.
+    #[serde(skip_serializing_if = "crate::fibres::skip::roughness")]
+    pub fibre_roughness: f32,
+    /// Azimuthal roughness of the fibre surface, 0..1. Default 0.6.
+    #[serde(skip_serializing_if = "crate::fibres::skip::radial_roughness")]
+    pub fibre_radial_roughness: f32,
+    /// Seed of the fibre growth. Default 0.
+    #[serde(skip_serializing_if = "crate::fibres::skip::seed")]
+    pub fibre_seed: u32,
 }
+
+fn is_black(c: &Rgb) -> bool {
+    c.r == 0.0 && c.g == 0.0 && c.b == 0.0
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+const MAX_MEDIUM_PRIORITY: u32 = 1000;
 
 impl Default for SurfaceParams {
     fn default() -> Self {
@@ -123,6 +202,26 @@ impl Default for SurfaceParams {
             emission_color: Rgb::WHITE,
             geometry_opacity: 1.0,
             geometry_thin_walled: false,
+            transmission_scatter: Rgb::BLACK,
+            transmission_scatter_anisotropy: 0.0,
+            subsurface_scatter_anisotropy: 0.0,
+            medium_priority: 0,
+            edge_radius: 0.0,
+            edge_other_parts: false,
+            fibre_density: 0.0,
+            fibre_length: crate::fibres::DEFAULT_LENGTH,
+            fibre_root_width: crate::fibres::DEFAULT_ROOT_WIDTH,
+            fibre_tip_width: crate::fibres::DEFAULT_TIP_WIDTH,
+            fibre_comb: 0.0,
+            fibre_comb_direction: crate::fibres::DEFAULT_COMB_DIRECTION,
+            fibre_randomness: crate::fibres::DEFAULT_RANDOMNESS,
+            fibre_curl: 0.0,
+            fibre_clumping: 0.0,
+            fibre_own_color: false,
+            fibre_color: crate::fibres::DEFAULT_COLOR,
+            fibre_roughness: crate::fibres::DEFAULT_ROUGHNESS,
+            fibre_radial_roughness: crate::fibres::DEFAULT_RADIAL_ROUGHNESS,
+            fibre_seed: 0,
         }
     }
 }
@@ -167,6 +266,7 @@ impl SurfaceParams {
         non_negative("transmission_depth", self.transmission_depth)?;
         non_negative("subsurface_radius", self.subsurface_radius)?;
         non_negative("emission_luminance", self.emission_luminance)?;
+        range("edge_radius", self.edge_radius, 0.0, 1.0)?;
         colour("base_color", self.base_color, 1.0)?;
         colour("specular_color", self.specular_color, 1.0)?;
         colour("transmission_color", self.transmission_color, 1.0)?;
@@ -175,6 +275,13 @@ impl SurfaceParams {
         colour("coat_color", self.coat_color, 1.0)?;
         colour("fuzz_color", self.fuzz_color, 1.0)?;
         colour("emission_color", self.emission_color, 1.0e3)?;
+        colour("transmission_scatter", self.transmission_scatter, 1.0e3)?;
+        range("transmission_scatter_anisotropy", self.transmission_scatter_anisotropy, -1.0, 1.0)?;
+        range("subsurface_scatter_anisotropy", self.subsurface_scatter_anisotropy, -1.0, 1.0)?;
+        if self.medium_priority > MAX_MEDIUM_PRIORITY {
+            return Err(SceneError::value("medium_priority", format!("{} is above {MAX_MEDIUM_PRIORITY}", self.medium_priority)));
+        }
+        crate::fibres::validate(self)?;
         Ok(())
     }
 }

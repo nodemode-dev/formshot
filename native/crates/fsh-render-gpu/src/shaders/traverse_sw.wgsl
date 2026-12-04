@@ -36,7 +36,7 @@ fn trace_bvh(ray: TraceRay, mask: u32, any: bool) -> TraceHit {
         var interior = false;
         if inst == NONE {
             if count != 0u {
-                let rec = instances[n.data];
+                let rec = instance_at(n.data);
                 if (rec.mask & mask) != 0u && rec.root != NONE {
                     let o = instance_point(rec.inv, ray.origin);
                     let d = instance_vector(rec.inv, ray.dir);

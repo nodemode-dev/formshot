@@ -82,6 +82,9 @@ fn film(shared: &Shared, id: u64, r: &mut JobRenderer, target: u32, cancel: &Ato
 }
 
 fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result<(), Stop> {
+    if let Some(movie) = super::queue::movie_of(shared, id) {
+        return movie_job(shared, id, &movie, cancel);
+    }
     let p: Prepared = match &spec.source {
         Source::Ready(p) => (**p).clone(),
         Source::Project(path) => spec::from_project(path, &spec.pick, &spec.overrides).map_err(|e| Stop::Failed(e.to_string(), e.code()))?,
@@ -137,6 +140,8 @@ fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result
         j.progress = 0.95;
     });
     let beauty = final_beauty(&p.snapshot, &means, w, h, r.samples(), p.denoise);
+    let mut beauty = beauty;
+    crate::ext::measure::draw_into(spec.output.measure.as_deref(), &p.snapshot, &mut beauty.radiance, &mut beauty.alpha, w, h);
     drop(means);
     let samples = r.samples();
     drop(r);
@@ -154,6 +159,9 @@ fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result
     tokens.insert("width", w.to_string());
     tokens.insert("height", h.to_string());
     tokens.insert("samples", p.samples.to_string());
+    for (k, v) in &spec.output.tokens {
+        tokens.entry(k).or_insert_with(|| naming::safe(v));
+    }
     let cx = Context { snapshot: &p.snapshot, output: &spec.output, tokens, samples, camera: p.camera_name.clone(), title: p.title.clone() };
     let planned = files::plan(&cx, &beauty, &passes, w, h).map_err(|e| Stop::Failed(e, "write_failed"))?;
     drop(passes);
@@ -168,5 +176,95 @@ fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result
     let written: Vec<(String, String, u64)> =
         planned.iter().zip(&paths).zip(sizes).map(|((pl, path), b)| (pl.pass.clone(), path.to_string_lossy().into_owned(), b)).collect();
     update(shared, id, |j| j.files = written);
+    Ok(())
+}
+
+/// The beauty files of the frame jobs, in order, and every file they wrote; a frame job that did not finish stops
+/// the movie (cancelled with it, or failed with its reason).
+fn movie_frames(shared: &Shared, ids: &[u64], s: &mut crate::ext::video::Settings) -> Result<(Vec<std::path::PathBuf>, Vec<String>), Stop> {
+    let q = lock(shared);
+    let mut beauty = Vec::with_capacity(ids.len());
+    let mut all = Vec::new();
+    for id in ids {
+        let j = q.jobs.iter().find(|j| j.id == *id).ok_or_else(|| Stop::Failed(format!("frame job {id} was removed from the queue, so the movie cannot be made"), "frames_missing"))?;
+        match j.state {
+            JobState::Done => {}
+            JobState::Cancelled => return Err(Stop::Cancelled),
+            JobState::Failed => {
+                let why = j.error.as_ref().map(|(m, _)| m.as_str()).unwrap_or("it failed");
+                return Err(Stop::Failed(format!("frame job {id} failed ({why}), so the movie was not made"), "frames_missing"));
+            }
+            other => {
+                return Err(Stop::Failed(format!("frame job {id} is {} when the movie job started; keep the movie job after its frames", other.as_str()), "frames_missing"))
+            }
+        }
+        let file = j.files.iter().find(|f| f.0 == "beauty").or(j.files.first()).ok_or_else(|| Stop::Failed(format!("frame job {id} wrote no file"), "frames_missing"))?;
+        beauty.push(std::path::PathBuf::from(&file.1));
+        all.extend(j.files.iter().map(|f| f.1.clone()));
+        if s.width == 0 {
+            s.width = j.width;
+            s.height = j.height;
+        }
+    }
+    Ok((beauty, all))
+}
+
+/// A movie job: ffmpeg encodes the frames into `<movie>.part`, renamed when it finishes; the job lists the movie as
+/// its one file, the encoder as its backend and the encode in its note, and drops the frames unless they are kept.
+fn movie_job(shared: &Shared, id: u64, movie: &crate::ext::video::Movie, cancel: &AtomicBool) -> Result<(), Stop> {
+    use crate::ext::video::{encode, MovieFrames};
+    let t0 = Moment::now();
+    let mut s = movie.settings;
+    let (frames, written) = match &movie.frames {
+        MovieFrames::Files(f) => (f.clone(), Vec::new()),
+        MovieFrames::Jobs(ids) => movie_frames(shared, ids, &mut s)?,
+    };
+    if s.width == 0 {
+        (s.width, s.height) = frames.first().and_then(|f| encode::png_size(f)).unwrap_or((0, 0));
+    }
+    let path = encode::free_path(&movie.path, movie.overwrite);
+    let out = encode::encode(&frames, &path, s, cancel, &mut |f| {
+        update(shared, id, |j| {
+            j.progress = 0.99 * f;
+            j.seconds = t0.elapsed().as_secs_f64();
+        })
+    });
+    lock(shared).movies.remove(&id);
+    let e = out.map_err(|e| match e {
+        encode::Stop::Cancelled => Stop::Cancelled,
+        encode::Stop::Failed(m, code) => Stop::Failed(m, code),
+    })?;
+    let (w, h) = s.format.size(s.width, s.height);
+    let mut note = format!(
+        "{} ({}) in {}, {} frames at {} fps, {}; ffmpeg {} ({}, found through {})",
+        e.codec,
+        e.encoder,
+        s.format.name(),
+        e.frames,
+        crate::ext::video::encoders::rate(s.fps),
+        if w > 0 { format!("{w}x{h}") } else { "size unknown".into() },
+        e.version,
+        e.ffmpeg.display(),
+        e.source
+    );
+    for t in &e.tried {
+        note.push_str(&format!("; {t}"));
+    }
+    if !movie.keep_frames {
+        for f in &written {
+            let _ = std::fs::remove_file(f);
+        }
+        if let Some(dir) = frames.first().and_then(|f| f.parent()).filter(|d| Some(*d) != e.path.parent()) {
+            let _ = std::fs::remove_dir(dir);
+        }
+    }
+    update(shared, id, |j| {
+        j.backend = Some(e.encoder.clone());
+        j.note = Some(note);
+        j.width = w;
+        j.height = h;
+        j.seconds = t0.elapsed().as_secs_f64();
+        j.files = vec![("movie".into(), e.path.to_string_lossy().into_owned(), e.bytes)];
+    });
     Ok(())
 }

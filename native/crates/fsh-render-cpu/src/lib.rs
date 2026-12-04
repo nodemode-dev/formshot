@@ -1,13 +1,17 @@
-//! FormShot CPU path tracer, the specification engine: tiles on rayon, next-event estimation with MIS, environment importance sampling, procedural sky and studio, analytic lamps, shadow-catcher ground, thin lens, progressive framebuffer, develop and an a-trous denoiser.
+//! FormShot CPU path tracer, the specification engine: tiles on rayon, next-event estimation with MIS, environment importance sampling, procedural sky and studio, analytic lamps, shadow-catcher ground, thin lens, motion blur of moving parts and a moving camera (one shutter time per path), progressive framebuffer, develop and an a-trous denoiser.
 
 mod camera;
+mod caustics;
 mod clock;
+mod cutaway;
 mod denoise;
 mod develop;
+pub mod edges;
 mod emissive;
 mod env;
 mod env_extras;
 mod error;
+mod fibres;
 mod film;
 mod geometry;
 mod hosek;
@@ -15,12 +19,16 @@ mod hosek_data;
 mod integrator;
 pub mod lamp_extras;
 mod lights;
+mod media;
+mod motion;
 mod renderer;
 mod sky;
 pub mod spec;
+pub mod spectral;
 
 pub use camera::PixelFilter;
 pub use clock::{default_clock, Clock};
+pub use cutaway::{cutaway_removes, cutaway_spans, is_closed};
 pub use denoise::{denoise, denoise_alpha, denoise_options, denoise_with, quality_of, FilmGuides, DEFAULT_QUALITY, NOISY_GUIDE_SAMPLES};
 pub use fsh_denoise::DenoiseOptions;
 pub use develop::*;

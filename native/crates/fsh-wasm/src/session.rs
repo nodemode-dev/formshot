@@ -147,7 +147,9 @@ impl Session {
     }
 
     fn snapshot(&self) -> Arc<RenderSnapshot> {
-        Editor::new(self.engine.document()).snapshot()
+        let mut ed = Editor::new(self.engine.document());
+        ed.set_time(self.engine.time());
+        ed.snapshot()
     }
 
     fn keep_pending_members(&mut self) {

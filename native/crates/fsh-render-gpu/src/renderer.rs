@@ -32,7 +32,8 @@ pub const DEFAULT_TIME_BUDGET: f64 = 0.1;
 const PROBE_INTERLEAVE: u32 = 16;
 
 /// Scene features the megakernel is specialised for through pipeline-overridable constants: code for a feature that is
-/// off is removed when the pipeline is built. Material edits never change these, so they never recompile; adaptive
+/// off is removed when the pipeline is built. Only a material edit that starts using a program or a medium changes
+/// these (and compiles a kernel once); adaptive
 /// sampling is a run-time frame flag (`FRAME_ADAPTIVE`), so turning it on or off never recompiles either.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Features {
@@ -51,14 +52,49 @@ pub struct Features {
     /// The snapshot has a lighting block (lamp spread, softness, IES or links, pins, dome or pictures):
     /// `USE_LIGHTING`.
     pub lighting: bool,
+    /// Some material puts a medium, nesting or a subsurface walk into the scene: `USE_MEDIA`. Like programs, a
+    /// material edit that starts using media compiles a kernel once.
+    pub media: bool,
+    /// Parts or the camera move within the shutter (the transport block holds motion keys): `USE_MOTION`.
+    pub motion: bool,
+    /// Spectral rendering is on (the transport block holds the spectral tables): `USE_SPECTRAL`.
+    pub spectral: bool,
+    /// The snapshot has a cutaway the GPU draws: `USE_CUTAWAYS`.
+    pub cutaways: bool,
+    /// Some part wears a material that rounds edges: `USE_EDGES`.
+    pub edges: bool,
 }
 
 impl Features {
     /// Every feature on: the kernel that runs any scene.
-    pub const ALL: Self = Self { lamps: true, catcher: true, normals: true, programs: true, passes: true, lighting: true };
+    pub const ALL: Self = Self {
+        lamps: true,
+        catcher: true,
+        normals: true,
+        programs: true,
+        passes: true,
+        lighting: true,
+        media: true,
+        motion: true,
+        spectral: true,
+        cutaways: true,
+        edges: true,
+    };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
-    pub const NONE: Self = Self { lamps: false, catcher: false, normals: false, programs: false, passes: false, lighting: false };
+    pub const NONE: Self = Self {
+        lamps: false,
+        catcher: false,
+        normals: false,
+        programs: false,
+        passes: false,
+        lighting: false,
+        media: false,
+        motion: false,
+        spectral: false,
+        cutaways: false,
+        edges: false,
+    };
 
     /// The features a host scene uses.
     pub fn of(host: &HostScene, snapshot: &RenderSnapshot) -> Self {
@@ -69,6 +105,11 @@ impl Features {
             programs: host.materials.iter().any(|m| m.flags & MAT_PROGRAM != 0),
             passes: !snapshot.render.passes.is_empty(),
             lighting: host.lighting_offset != crate::layout::NONE,
+            media: crate::media::uses_media(&host.materials, &host.instances),
+            motion: host.transport.moves(),
+            spectral: host.transport.spectral,
+            cutaways: host.geo.offset != crate::layout::NONE && host.geo.cuts > 0,
+            edges: host.geo.offset != crate::layout::NONE && host.geo.edges,
         }
     }
 
@@ -80,6 +121,11 @@ impl Features {
             && (self.programs || !need.programs)
             && (self.passes || !need.passes)
             && (self.lighting || !need.lighting)
+            && (self.media || !need.media)
+            && (self.motion || !need.motion)
+            && (self.spectral || !need.spectral)
+            && (self.cutaways || !need.cutaways)
+            && (self.edges || !need.edges)
     }
 
     /// The features on in either.
@@ -91,6 +137,11 @@ impl Features {
             programs: self.programs || other.programs,
             passes: self.passes || other.passes,
             lighting: self.lighting || other.lighting,
+            media: self.media || other.media,
+            motion: self.motion || other.motion,
+            spectral: self.spectral || other.spectral,
+            cutaways: self.cutaways || other.cutaways,
+            edges: self.edges || other.edges,
         }
     }
 
@@ -104,6 +155,11 @@ impl Features {
             ("USE_PROGRAMS", b(self.programs)),
             ("USE_PASSES", b(self.passes)),
             ("USE_LIGHTING", b(self.lighting)),
+            ("USE_MEDIA", b(self.media)),
+            ("USE_MOTION", b(self.motion)),
+            ("USE_SPECTRAL", b(self.spectral)),
+            ("USE_CUTAWAYS", b(self.cutaways)),
+            ("USE_EDGES", b(self.edges)),
         ]
     }
 }
@@ -470,6 +526,12 @@ impl GpuRenderer {
             self.hw = None;
             report.fallback = true;
             report.reason = format!("hardware traversal unavailable: {why}; the software traversal runs");
+        } else if want && self.scene.host().transport.instances {
+            self.hw = None;
+            report.fallback = true;
+            report.reason = "hardware traversal unavailable: parts move within the shutter and ray-query structures hold \
+                             still instances; the software traversal runs"
+                .to_string();
         } else if !want {
             self.hw = None;
             report.reason = match mode {
@@ -568,13 +630,15 @@ impl GpuRenderer {
     /// Moves to a snapshot that differs from the current one only in the materials or part colours of `instances`
     /// (snapshot indices; same meshes, placement, lights, environment and render settings), clearing accumulation
     /// only over the film rectangle those parts covered, grown by `pad` pixels. Returns the cleared rectangle, `None`
-    /// when no pixel showed them.
+    /// when no pixel showed them. A scene that moves within the shutter is reset whole, as on the CPU engine: a moving
+    /// part's streak reaches beyond the pixels its first hit at the shutter's middle covers.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn update_region(&mut self, snapshot: Arc<RenderSnapshot>, instances: &[u32], pad: u32) -> Result<Option<PixelRect>> {
-        let rect = if instances.is_empty() { None } else { self.instances_rect(instances)? };
+        let moving = self.scene.snapshot().has_motion() || snapshot.has_motion();
+        let rect = if instances.is_empty() || moving { None } else { self.instances_rect(instances)? };
         let (fw, fh) = self.film_size();
         self.apply_snapshot(snapshot)?;
-        if self.film_size() != (fw, fh) {
+        if moving || self.film_size() != (fw, fh) {
             self.reset();
             return Ok(Some(PixelRect { x0: 0, y0: 0, x1: fw, y1: fh }));
         }
@@ -743,6 +807,9 @@ impl GpuRenderer {
         self.camera = *camera;
         let aspect = self.film_aspect();
         let c = self.scene.update_camera_block(camera, aspect);
+        if c.bytes > crate::layout::FRAME_CAMERA_BYTES {
+            let _ = self.specialise();
+        }
         self.reset();
         c
     }

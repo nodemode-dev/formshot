@@ -1,4 +1,11 @@
 {
+  "Animation finished with {n} failed: {name}: {reason}": "Animáció kész, {n} sikertelen: {name}: {reason}",
+  "Animation finished: {name}, {n} frames": "Animáció kész: {name}, {n} képkocka",
+  "Draw measurements": "Mérések rajzolása",
+  "Draws the visible measurements into the picture, as the viewport shows them.": "A látható méréseket a képre rajzolja, ahogy a nézetablak mutatja őket.",
+  "Final Render is not available.": "A Végső renderelés nem érhető el.",
+  "Render With the Final Render Options": "Renderelés a Végső renderelés opcióival",
+  "Rendering {source} as {name}: {details}": "Renderelés: {source} mint {name}: {details}",
   "32-bit float": "32 bites lebegőpontos",
   "A file name cannot hold a slash or two dots in a row.": "A fájlnév nem tartalmazhat perjelet vagy két egymást követő pontot.",
   "About {size} to download once. Until then the FormShot denoiser runs instead.": "Egyszer körülbelül {size} letöltés szükséges. Addig a FormShot zajszűrője fut helyette.",

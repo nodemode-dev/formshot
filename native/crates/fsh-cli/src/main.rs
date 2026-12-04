@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "formshot-engine 0.8.0, the FormShot engine
+const USAGE: &str = "formshot-engine 0.10.0, the FormShot engine
 
 Usage:
-  formshot-engine render <input> <output.png|.hdr|.exr|.jpg|.tif|.psd> [options]
+  formshot-engine render <input> <output.png|.hdr|.exr|.jpg|.tif|.psd|.mp4|.webm|.mov|.gif> [options]
       input: a model (glb, gltf, obj, stl, ply), a .fshot project, or the word sample
       --samples N      samples per pixel (default: the document's)
       --width W        image width in pixels (default: the document's)
@@ -29,6 +29,17 @@ Usage:
                        --depth, --float or a jpg, tif or psd output the render goes through the render queue
       --depth D        8 or 16 bits for png, psd and tiff
       --float          32-bit float scene-linear tiff
+      --frames A-B     render frames A to B of the animation (from 1) as <output>_<frame> files
+      --turntable N    add a turntable of N frames to the working copy and render every frame
+      an .mp4, .webm, .mov or .gif output renders every frame and encodes a movie with ffmpeg
+      (FORMSHOT_FFMPEG, the Form family's install folder, or the PATH):
+      --fps F          movie frame rate (default: the animation's)
+      --quality Q      movie quality 1 to 100 (default 80)
+      --keep-frames D  keep the movie's frames in folder D
+      --motion-blur[=no]  turn the document's motion blur on (or off): frames of an animation blur what moves
+                       while the shutter is open (CPU and GPU)
+      --spectral[=no]  turn spectral rendering on (or off) for this render (CPU and GPU)
+      every option without a value (--denoise, --transparent, --float, ...) also takes =yes or =no
       and the import options below
   formshot-engine info <file> [import options] [--json]
                                                   what a model or .fshot project holds; for a model, also the
@@ -121,7 +132,8 @@ struct Parsed {
     options: Vec<(String, Option<String>)>,
 }
 
-const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge"];
+/// Options that take no value: `--name` is yes, `--name=yes` or `--name=no` (also true, false, on, off, 1, 0) say so.
+const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge", "float", "motion-blur", "spectral"];
 
 const IMPORT_OPTIONS: &[&str] = &["units", "up", "floor", "center", "merge"];
 
@@ -143,6 +155,9 @@ fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
                 return Err(Failure::Usage(format!("unknown option --{name}")));
             }
             if FLAGS.contains(&name.as_str()) {
+                if let Some(v) = &inline {
+                    yes_no(&name, v)?;
+                }
                 p.options.push((name, inline));
             } else if let Some(v) = inline {
                 p.options.push((name, Some(v)));
@@ -159,23 +174,28 @@ fn parse(args: &[String], known: &[&str]) -> Result<Parsed, Failure> {
     Ok(p)
 }
 
+fn yes_no(name: &str, v: &str) -> Result<bool, Failure> {
+    match v.to_ascii_lowercase().as_str() {
+        "yes" | "true" | "on" | "1" => Ok(true),
+        "no" | "false" | "off" | "0" => Ok(false),
+        other => Err(Failure::Usage(format!("--{name} takes yes or no, got \"{other}\""))),
+    }
+}
+
 impl Parsed {
     fn value(&self, name: &str) -> Option<&str> {
         self.options.iter().rev().find(|(n, _)| n == name).and_then(|(_, v)| v.as_deref())
     }
 
+    /// True when the flag is given without a value or with a yes value (checked by `parse`).
     fn flag(&self, name: &str) -> bool {
-        self.options.iter().any(|(n, _)| n == name)
+        matches!(self.switch(name), Ok(Some(true)))
     }
 
     /// A flag that may also be written `--name=yes` or `--name=no`; `None` when absent.
     fn switch(&self, name: &str) -> Result<Option<bool>, Failure> {
         let Some((_, v)) = self.options.iter().rev().find(|(n, _)| n == name) else { return Ok(None) };
-        match v.as_deref().map(str::to_ascii_lowercase).as_deref() {
-            None | Some("yes") | Some("true") | Some("on") | Some("1") => Ok(Some(true)),
-            Some("no") | Some("false") | Some("off") | Some("0") => Ok(Some(false)),
-            Some(other) => Err(Failure::Usage(format!("--{name} takes yes or no, got \"{other}\""))),
-        }
+        v.as_deref().map_or(Ok(true), |v| yes_no(name, v)).map(Some)
     }
 
     /// The import options given on the command line, as `file.import` and `import.probe` arguments.
@@ -262,6 +282,7 @@ fn load(engine: &Engine, input: &str, import: &Value) -> Result<Value, Failure> 
 fn render(args: &[String]) -> Outcome {
     let known = with_import_options(&[
         "samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device", "passes", "format", "depth", "float",
+        "frames", "turntable", "fps", "quality", "keep-frames", "motion-blur", "spectral",
     ]);
     let p = parse(args, &known)?;
     let [input, output] = p.positional.as_slice() else {
@@ -280,8 +301,17 @@ fn render(args: &[String]) -> Outcome {
             other => return Err(Failure::Usage(format!("--environment must be studio or sky, got \"{other}\""))),
         }
     }
+    if let Some(on) = p.switch("motion-blur")? {
+        run(&engine, "render.set_settings", json!({"values": {"motion_blur": {"enabled": on}}}))?;
+    }
+    if let Some(on) = p.switch("spectral")? {
+        run(&engine, "render.set_settings", json!({"values": {"transport": {"spectral": {"enabled": on}}}}))?;
+    }
     let ext = Path::new(output).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
-    let layered = ["passes", "format", "depth"].iter().any(|k| p.value(k).is_some()) || p.flag("float");
+    if MOVIES.contains(&ext.as_str()) || ["frames", "turntable"].iter().any(|k| p.value(k).is_some()) {
+        return render_sequence(&engine, &p, output, &ext, selected);
+    }
+    let layered =["passes", "format", "depth"].iter().any(|k| p.value(k).is_some()) || p.flag("float");
     if layered || matches!(ext.as_str(), "jpg" | "jpeg" | "tif" | "tiff" | "psd") {
         return render_queued(&engine, &p, output, &ext, selected);
     }
@@ -401,6 +431,149 @@ fn render_queued(engine: &Engine, p: &Parsed, output: &str, ext: &str, selected:
     println!("{}x{} {} samples in {:.2} s", job["width"], job["height"], job["samples_done"], job["seconds"].as_f64().unwrap_or(0.0));
     for f in job["files"].as_array().into_iter().flatten() {
         println!("{} {} ({} bytes)", f["pass"].as_str().unwrap_or("?"), f["path"].as_str().unwrap_or("?"), f["bytes"]);
+    }
+    Ok(())
+}
+
+const MOVIES: [&str; 4] = ["mp4", "webm", "mov", "gif"];
+
+/// `--turntable N`: a turntable rig of N frames added to the working copy through anim.turntable (the rigs'
+/// command). The one place `render` depends on it: until the catalogue lists it, the option is reported unavailable.
+fn add_turntable(engine: &Engine, frames: u32) -> Outcome {
+    let catalogue = fsh_commands::catalogue_value();
+    if !catalogue["commands"].as_array().is_some_and(|a| a.iter().any(|c| c["name"] == "anim.turntable")) {
+        return Err(Failure::Run("--turntable is not available yet: this build has no anim.turntable command".into()));
+    }
+    run(engine, "anim.turntable", json!({"frames": frames}))?;
+    Ok(())
+}
+
+fn frame_range(v: &str) -> Result<[u32; 2], Failure> {
+    let bad = || Failure::Usage(format!("--frames takes A-B or A (frame numbers from 1), got \"{v}\""));
+    let (a, b) = v.split_once('-').unwrap_or((v, v));
+    let a: u32 = a.trim().parse().map_err(|_| bad())?;
+    let b: u32 = b.trim().parse().map_err(|_| bad())?;
+    if a == 0 || b < a {
+        return Err(bad());
+    }
+    Ok([a, b])
+}
+
+/// `render` of an animation through anim.render: frames named `<output>_<frame>`, or, for an .mp4, .webm, .mov or
+/// .gif output, a movie encoded by ffmpeg from frames in a hidden folder beside it (removed after, unless
+/// `--keep-frames DIR` keeps them there).
+fn render_sequence(engine: &Engine, p: &Parsed, output: &str, ext: &str, selected: Option<String>) -> Outcome {
+    if let Some(e) = p.number::<f32>("exposure")? {
+        run(engine, "image.set", json!({"exposure": e}))?;
+    }
+    if let Some(t) = p.value("tonemap") {
+        let t = parse_tone_map(t).map_err(|e| Failure::Usage(e.to_string()))?;
+        run(engine, "image.set", json!({"tone_map": t}))?;
+    }
+    if let Some(n) = p.number::<u32>("turntable")? {
+        if n < 2 {
+            return Err(Failure::Usage(format!("--turntable needs 2 frames or more, got {n}")));
+        }
+        add_turntable(engine, n)?;
+    }
+    let out = std::path::absolute(output).map_err(|e| Failure::Run(format!("{output}: {e}")))?;
+    let folder = out.parent().ok_or_else(|| Failure::Usage(format!("{output} has no folder")))?.to_path_buf();
+    let stem = out.file_stem().and_then(|s| s.to_str()).ok_or_else(|| Failure::Usage(format!("{output} has no file name")))?.to_string();
+    let movie = MOVIES.contains(&ext);
+    let mut args = json!({"overwrite": true, "denoise": p.flag("denoise")});
+    for k in ["width", "height", "samples", "seed", "depth"] {
+        if let Some(v) = p.number::<u32>(k)? {
+            args[k] = json!(v);
+        }
+    }
+    if p.flag("transparent") {
+        args["transparent"] = json!(true);
+    }
+    if let Some(f) = p.value("frames") {
+        args["frames"] = json!(frame_range(f)?);
+    }
+    if movie {
+        let keep = p.value("keep-frames").map(std::path::absolute).transpose().map_err(|e| Failure::Run(format!("--keep-frames: {e}")))?;
+        let frames = keep.clone().unwrap_or_else(|| folder.join(format!(".{stem}.{ext}.frames")));
+        args["folder"] = json!(frames);
+        args["name"] = json!("frame_{frame}");
+        let mut video = json!({"format": ext, "folder": folder, "name": stem, "keep_frames": keep.is_some()});
+        if let Some(f) = p.number::<f32>("fps")? {
+            video["fps"] = json!(f);
+        }
+        if let Some(q) = p.number::<u32>("quality")? {
+            video["quality"] = json!(q);
+        }
+        args["video"] = video;
+    } else {
+        let format = p.value("format").unwrap_or(match ext {
+            "jpg" | "jpeg" => "jpeg",
+            "tif" | "tiff" => "tiff",
+            "psd" => "psd",
+            "exr" => "exr",
+            _ => "png",
+        });
+        args["format"] = json!(format);
+        args["folder"] = json!(folder);
+        args["name"] = json!(format!("{stem}_{{frame}}"));
+        if p.flag("float") {
+            args["float"] = json!(true);
+        }
+        if let Some(list) = p.value("passes") {
+            args["passes"] = json!(list.split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>());
+        }
+    }
+    let added = run(engine, "anim.render", args)?;
+    let ids: Vec<u64> = added["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+    let movie_id = added["movie"]["id"].as_u64();
+    let start = Instant::now();
+    let mut shown = (usize::MAX, -1i64);
+    let list = loop {
+        let list = run(engine, "render.queue_list", json!({}))?;
+        let jobs = list["jobs"].as_array().cloned().unwrap_or_default();
+        let state = |id: u64| jobs.iter().find(|j| j["id"].as_u64() == Some(id)).map(|j| j["state"].as_str().unwrap_or("").to_string());
+        let finished = |id: u64| state(id).is_none_or(|s| matches!(s.as_str(), "done" | "failed" | "cancelled"));
+        let done = ids.iter().filter(|id| finished(**id)).count();
+        let encoding = movie_id.and_then(|m| jobs.iter().find(|j| j["id"].as_u64() == Some(m))).filter(|j| j["state"] == "running").map(|j| (j["progress"].as_f64().unwrap_or(0.0) * 10.0) as i64).unwrap_or(-1);
+        if (done, encoding) != shown {
+            if encoding >= 0 {
+                eprintln!("formshot-engine: encoding the movie, {}%, {:.1} s", encoding * 10, start.elapsed().as_secs_f64());
+            } else if done < ids.len() || movie_id.is_none() {
+                eprintln!("formshot-engine: {done}/{} frames, {:.1} s", ids.len(), start.elapsed().as_secs_f64());
+            }
+            shown = (done, encoding);
+        }
+        if ids.iter().chain(movie_id.iter()).all(|id| finished(*id)) {
+            break jobs;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    let job = |id: u64| list.iter().find(|j| j["id"].as_u64() == Some(id)).cloned().unwrap_or(Value::Null);
+    let first = ids.first().map(|id| job(*id)).unwrap_or(Value::Null);
+    println!("device: {} ({})", first["drew"].as_str().unwrap_or("?"), first["backend"].as_str().unwrap_or("?"));
+    if let Some(n) = first["note"].as_str().map(str::to_string).or(selected) {
+        println!("note: {n}");
+    }
+    if let Some(bad) = ids.iter().map(|id| job(*id)).find(|j| j["state"] != "done") {
+        let why = bad["error"]["message"].as_str().unwrap_or("the frame did not finish");
+        return Err(Failure::Run(format!("frame {}: {why}", bad["frame"])));
+    }
+    println!("{} frames {}x{}, {} samples, in {:.2} s", ids.len(), first["width"], first["height"], first["samples"], start.elapsed().as_secs_f64());
+    let Some(m) = movie_id.map(job) else {
+        for j in ids.iter().map(|id| job(*id)) {
+            for f in j["files"].as_array().into_iter().flatten() {
+                println!("{} {} ({} bytes)", f["pass"].as_str().unwrap_or("?"), f["path"].as_str().unwrap_or("?"), f["bytes"]);
+            }
+        }
+        return Ok(());
+    };
+    if m["state"] != "done" {
+        return Err(Failure::Run(format!("the movie was not written: {}", m["error"]["message"].as_str().unwrap_or("the job did not finish"))));
+    }
+    println!("encoder: {}", m["backend"].as_str().unwrap_or("?"));
+    println!("encode: {}", m["note"].as_str().unwrap_or(""));
+    for f in m["files"].as_array().into_iter().flatten() {
+        println!("movie {} ({} bytes)", f["path"].as_str().unwrap_or("?"), f["bytes"]);
     }
     Ok(())
 }

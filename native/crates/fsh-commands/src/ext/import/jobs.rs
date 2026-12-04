@@ -166,13 +166,15 @@ pub(crate) fn pump(engine: &Engine, st: &mut State) {
         }
     }
     for (id, r) in ready {
-        let Some((args, generation)) = st.jobs.list.get(&id).map(|j| (j.args.clone(), j.generation)) else { continue };
+        let Some((args, generation, path)) = st.jobs.list.get(&id).map(|j| (j.args.clone(), j.generation, j.path.clone())) else { continue };
         let state = if generation != st.jobs.generation {
             JobState::Stale
         } else {
-            let applied = r.and_then(|w| match w {
-                Work::Mesh(p) => run::apply(engine, st, *p, &args),
-                Work::Cad(p) => crate::ext::cad::apply(engine, st, *p, &cad_args(&args), args.frame),
+            let applied = r.and_then(|w| {
+                super::dressed(engine, st, &path, &args, |engine, st| match w {
+                    Work::Mesh(p) => run::apply(engine, st, *p, &args),
+                    Work::Cad(p) => crate::ext::cad::apply(engine, st, *p, &cad_args(&args), args.frame),
+                })
             });
             match applied {
                 Ok(mut reply) => {

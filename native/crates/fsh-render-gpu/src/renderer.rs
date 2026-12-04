@@ -614,13 +614,15 @@ impl GpuRenderer {
     /// Moves to a snapshot that differs from the current one only in the materials or part colours of `instances`
     /// (snapshot indices; same meshes, placement, lights, environment and render settings), clearing accumulation
     /// only over the film rectangle those parts covered, grown by `pad` pixels. Returns the cleared rectangle, `None`
-    /// when no pixel showed them.
+    /// when no pixel showed them. A scene that moves within the shutter is reset whole, as on the CPU engine: a moving
+    /// part's streak reaches beyond the pixels its first hit at the shutter's middle covers.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn update_region(&mut self, snapshot: Arc<RenderSnapshot>, instances: &[u32], pad: u32) -> Result<Option<PixelRect>> {
-        let rect = if instances.is_empty() { None } else { self.instances_rect(instances)? };
+        let moving = self.scene.snapshot().has_motion() || snapshot.has_motion();
+        let rect = if instances.is_empty() || moving { None } else { self.instances_rect(instances)? };
         let (fw, fh) = self.film_size();
         self.apply_snapshot(snapshot)?;
-        if self.film_size() != (fw, fh) {
+        if moving || self.film_size() != (fw, fh) {
             self.reset();
             return Ok(Some(PixelRect { x0: 0, y0: 0, x1: fw, y1: fh }));
         }

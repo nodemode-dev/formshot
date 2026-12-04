@@ -96,12 +96,19 @@ export function mountFooter(host: HTMLElement, ws: Workspace, store: ConfigStore
     update();
     try {
       const template = name.value.trim() || DEFAULT_RENDER_NAME;
-      const out = obj(await ws.client.dispatch(CONFIG_CMD.renderAll, { ...output.job(folder()), name: template }));
-      const n = Array.isArray(out.configurations) ? out.configurations.length : 0;
-      const more = typeof out.more === 'number' ? out.more : 0;
-      const text = more > 0 ? t('Queued {n} configurations; {more} more were left out.', { n, more }) : t('Queued {n} configurations.', { n });
-      say(text, false);
-      toast(text, 'info', { label: t('Render Queue'), run: () => runCommand('render.queue') });
+      const done = (reply: unknown): string => {
+        const out = obj(reply);
+        const n = Array.isArray(out.configurations) ? out.configurations.length : 0;
+        const more = typeof out.more === 'number' ? out.more : 0;
+        const text = more > 0 ? t('Queued {n} configurations; {more} more were left out.', { n, more }) : t('Queued {n} configurations.', { n });
+        say(text, false);
+        toast(text, 'info', { label: t('Render Queue'), run: () => runCommand('render.queue') });
+        return text;
+      };
+      const c = store.count;
+      const label = c.complete ? t('{n} valid configurations', { n: c.total }) : t('At least {n} valid configurations', { n: c.total });
+      if (!runCommand('render.source', { source: { kind: 'configurations', label, command: CONFIG_CMD.renderAll, args: { name: template }, done } })) throw new Error(t('Final Render is not available.'));
+      say(t('Final Render shows the options; add the configurations to the queue there.'), false);
     } catch (err) {
       say(t('Could not queue the renders: {reason}', { reason: err instanceof Error ? err.message : String(err) }), true);
     } finally {

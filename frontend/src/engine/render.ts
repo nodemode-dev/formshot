@@ -25,6 +25,9 @@ export interface PreviewSize { width: number; height: number }
 
 const FAST_MS = 250;
 const SLOW_MS = 1000;
+const PLAYBACK_SCALE = 0.5;
+const PLAYBACK_SAMPLES = 2;
+const PLAYBACK_POLL_MS = 40;
 const RETRY_MIN_MS = 2000;
 const RETRY_MAX_MS = 30000;
 const RESIZE_DEBOUNCE_MS = 300;
@@ -191,12 +194,23 @@ export class RenderLoop implements ViewportEngine {
     this.retryTimer = undefined;
   }
 
+  private playback = false;
+
+  /** While an animation plays: a cheaper picture (half the preview size, PLAYBACK_SAMPLES samples, faster polls). */
+  setPlayback(on: boolean): void {
+    if (on === this.playback) return;
+    this.playback = on;
+    if (this.running && this.preview) void this.begin();
+  }
+
   private async begin(): Promise<void> {
     this.halt();
     const gen = this.generation;
     this.set({ state: 'starting', message: '' });
     const args: Record<string, unknown> = { ...this.options(), preview: true };
-    if (this.preview) { args.width = this.preview.width; args.height = this.preview.height; }
+    const k = this.playback ? PLAYBACK_SCALE : 1;
+    if (this.preview) { args.width = Math.max(1, Math.round(this.preview.width * k)); args.height = Math.max(1, Math.round(this.preview.height * k)); }
+    if (this.playback) args.samples = PLAYBACK_SAMPLES;
     try {
       const reply = await api.post<unknown>('/api/render/start', args, { timeoutMs: 15000 });
       if (gen !== this.generation) return;
@@ -223,7 +237,7 @@ export class RenderLoop implements ViewportEngine {
       if (gen !== this.generation) return;
       this.apply(reply, this.info.state === 'starting' ? 'converging' : this.info.state);
       if (this.info.samples > 0 && (this.info.samples !== this.shownSamples || this.revision !== this.shownRevision)) void this.fetchFrame(gen);
-      this.schedulePoll(this.info.state === 'converging' ? FAST_MS : SLOW_MS);
+      this.schedulePoll(this.info.state !== 'converging' ? SLOW_MS : this.playback ? PLAYBACK_POLL_MS : FAST_MS);
     } catch (err) {
       if (gen !== this.generation) return;
       this.failed(err);

@@ -1,6 +1,7 @@
 import './timeline.css';
 import { refreshState, registerCommands, registerMenu, registerPanel } from '../../shell/registry';
 import type { Workspace } from '../context';
+import { followTime } from './follow';
 import { CMD } from './model';
 import { Timeline } from './panel';
 
@@ -43,5 +44,6 @@ export function mountTimeline(ws: Workspace): Timeline {
   registerMenu({ id: 'view', items: [{ command: TIMELINE_COMMANDS.toggle, section: 1 }] });
   timeline.player.onChange(refreshState);
   timeline.store.onChange(refreshState);
+  followTime(ws, timeline);
   return timeline;
 }

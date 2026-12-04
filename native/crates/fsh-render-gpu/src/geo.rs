@@ -115,9 +115,16 @@ pub fn cutaway_refusal(snap: &RenderSnapshot) -> Option<String> {
 
 /// Why the GPU cannot round the snapshot's edges as the CPU does, or `None` when it can.
 pub fn edges_refusal(snap: &RenderSnapshot) -> Option<String> {
-    let m = fsh_render_cpu::edges::rounded_material(snap)?;
-    let caps = usable_cutaways(snap).any(|c| c.cap != CapMode::None);
-    caps.then(|| format!("material \"{}\" rounds edges in a scene whose cutaways draw caps, which only the CPU engine renders", m.name))
+    fsh_render_cpu::edges::rounded_material(snap)?;
+    let capping: Vec<&RenderCutaway> = usable_cutaways(snap).filter(|c| c.cap != CapMode::None).collect();
+    let capped = |i: usize| capping.iter().any(|c| c.cuts(i as u32));
+    let any_capped = (0..snap.instances.len()).any(capped);
+    (0..snap.instances.len()).find_map(|i| {
+        let p = instance_params(snap, i)?;
+        let rounds = edge_radius(p) > 0.0 && (capped(i) || (p.edge_other_parts && any_capped));
+        let m = snap.materials.get(snap.instances[i].material.index()).or_else(|| snap.materials.get(snap.default_material.index()))?;
+        rounds.then(|| format!("material \"{}\" rounds edges next to cutaway caps, which only the CPU engine renders", m.name))
+    })
 }
 
 fn push_bounds(out: &mut Vec<f32>, b: &Aabb) {

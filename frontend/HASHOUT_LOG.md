@@ -971,3 +971,12 @@ The v0.9.0 templates dialog had commands but no door on the Material page. The p
 - logged: v0.10.0 · 2026-12-03
 
 This changes the v0.9.0 motion blur entry, which read the block from `GET /api/engine/snapshot` through a small zip reader because the summary lacked it. The engine now puts `render.motion_blur` in `scene.summary`, so `read()` takes it from there (`blurOf(obj(s.render).motion_blur)`), the zip reader, `fromSnapshot`, the `content` field and its reset are gone, and the section no longer makes a snapshot request. Writes are unchanged (`render.set_settings {values: {motion_blur: ...}}`). Run: off, 0.5 and 180 degrees showed as such; an agent's `render.set_settings` (on, 0.25, opening) showed as on, 0.25 and 90 degrees; an agent undo showed the defaults again; no snapshot request was made. Not run: right-to-left or translated tables.
+
+## The last translations
+
+### src/i18n/modules/{animation,configurator}/ · the keyed camera strings and the configurator queue note
+- refers-to: src/i18n/modules/animation/ (5 strings added), configurator/ (1 string added); src/ui/timeline/keyed-camera.ts; src/ui/configurator/footer.ts
+- kind: decision
+- logged: v0.10.0 · 2026-12-03
+
+Six English strings were added to the two namespaces with the window work and then translated in the next passes: in animation "A camera rig moves this camera at this time.", "Back to the keyed view", "Key camera here", "The keys decide the camera at this time, so the view shows Material Preview until you key it here or change the time." and "The view has left the keyed camera."; in configurator "Final Render shows the options; add the configurations to the queue there." They were added by hand (prepended to `strings.json` and to every table, English as the placeholder), so the files are no longer strictly sorted and the root `strings.json` was not regenerated; `./formshot i18n extract` rewrites the root list. The translator passes filled 24 of the 25 language tables per namespace, with "keyed" rendered as the language's word for a keyframe (German "Keyframe", Spanish and French "clave" and "cle"). Finnish (`fi.json`) was not part of those passes and still holds the English text for all six. Not run: reading the translated pages in the window, right-to-left or very long strings.

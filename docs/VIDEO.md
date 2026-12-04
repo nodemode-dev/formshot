@@ -20,7 +20,7 @@ Frame numbers are the animation's: frame 1 is its start, and the animation's `fr
 
 **Frames for a movie** are png (the default) or jpeg; a movie shows one camera, so `camera: "all"` is refused with `video`. Passes may be asked for; only the beauty goes into the movie. Unless `keep_frames` is true, the frame files are removed after the movie is written (they stay when the encode fails, so `video.encode` can try again).
 
-**The animation.** The frame-sequence code reads the animation through one adapter, `timeline` in `native/crates/fsh-commands/src/ext/video.rs`, which answers the animation's frame rate, its frame times and the function that evaluates the document at a time (`fsh_scene::animation::{frame_times, evaluate}`). Keys, rigs and motion blur (see [`ANIMATION.md`](ANIMATION.md)) therefore show in every frame. A document with no animation renders one frame.
+**The animation.** The frame-sequence code reads the animation through one adapter, `timeline` in `native/crates/fsh-commands/src/ext/video.rs`, which answers the animation's frame rate, its frame times and the function that evaluates the document at a time (`fsh_scene::animation::{frame_times, evaluate}`). Keys, rigs and motion blur (see [`ANIMATION.md`](ANIMATION.md)) therefore show in every frame. A document with no keys and no rigs still has its timeline (0 to 5 seconds at 30 frames per second unless `anim.set` changed it), so it renders every frame of that range with the same picture: 151 frames by default. Render Animation warns before rendering when nothing moves; for one still, use Final Render or `render.queue_add`.
 
 ## The Render Animation dialog
 

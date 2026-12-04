@@ -36,6 +36,10 @@ Usage:
       --fps F          movie frame rate (default: the animation's)
       --quality Q      movie quality 1 to 100 (default 80)
       --keep-frames D  keep the movie's frames in folder D
+      --motion-blur[=no]  turn the document's motion blur on (or off): frames of an animation blur what moves
+                       while the shutter is open (CPU; the GPU refuses moving scenes)
+      --spectral[=no]  turn spectral rendering on (or off) for this render (CPU; the GPU refuses it)
+      every option without a value (--denoise, --transparent, --float, ...) also takes =yes or =no
       and the import options below
   formshot-engine info <file> [import options] [--json]
                                                   what a model or .fshot project holds; for a model, also the
@@ -129,7 +133,7 @@ struct Parsed {
 }
 
 /// Options that take no value: `--name` is yes, `--name=yes` or `--name=no` (also true, false, on, off, 1, 0) say so.
-const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge", "float"];
+const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge", "float", "motion-blur", "spectral"];
 
 const IMPORT_OPTIONS: &[&str] = &["units", "up", "floor", "center", "merge"];
 
@@ -278,7 +282,7 @@ fn load(engine: &Engine, input: &str, import: &Value) -> Result<Value, Failure> 
 fn render(args: &[String]) -> Outcome {
     let known = with_import_options(&[
         "samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device", "passes", "format", "depth", "float",
-        "frames", "turntable", "fps", "quality", "keep-frames",
+        "frames", "turntable", "fps", "quality", "keep-frames", "motion-blur", "spectral",
     ]);
     let p = parse(args, &known)?;
     let [input, output] = p.positional.as_slice() else {
@@ -296,6 +300,12 @@ fn render(args: &[String]) -> Outcome {
             }
             other => return Err(Failure::Usage(format!("--environment must be studio or sky, got \"{other}\""))),
         }
+    }
+    if let Some(on) = p.switch("motion-blur")? {
+        run(&engine, "render.set_settings", json!({"values": {"motion_blur": {"enabled": on}}}))?;
+    }
+    if let Some(on) = p.switch("spectral")? {
+        run(&engine, "render.set_settings", json!({"values": {"transport": {"spectral": {"enabled": on}}}}))?;
     }
     let ext = Path::new(output).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     if MOVIES.contains(&ext.as_str()) || ["frames", "turntable"].iter().any(|k| p.value(k).is_some()) {

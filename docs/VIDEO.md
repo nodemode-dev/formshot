@@ -20,7 +20,7 @@ Frame numbers are the animation's: frame 1 is its start, and the animation's `fr
 
 **Frames for a movie** are png (the default) or jpeg; a movie shows one camera, so `camera: "all"` is refused with `video`. Passes may be asked for; only the beauty goes into the movie. Unless `keep_frames` is true, the frame files are removed after the movie is written (they stay when the encode fails, so `video.encode` can try again).
 
-**Until the animation is connected.** The frame-sequence code reads the animation through one adapter, `timeline` in `native/crates/fsh-commands/src/ext/video.rs`, which answers the frame rate, the frame times and the evaluate function. It answers one frame at 24 fps of the document unchanged until `fsh_scene::animation::{frame_times, evaluate}` are connected there.
+**The animation.** The frame-sequence code reads the animation through one adapter, `timeline` in `native/crates/fsh-commands/src/ext/video.rs`, which answers the animation's frame rate, its frame times and the function that evaluates the document at a time (`fsh_scene::animation::{frame_times, evaluate}`). Keys, rigs and motion blur (see [`ANIMATION.md`](ANIMATION.md)) therefore show in every frame. A document with no animation renders one frame.
 
 ## Movies from frames on disk: `video.encode`
 
@@ -69,7 +69,7 @@ The service downloads the family build only when asked (`POST /api/video/ffmpeg/
 ./formshot cli render scene.fshot out.webm --quality 60 --keep-frames ./frames
 ```
 
-An output ending in `.mp4`, `.webm`, `.mov` or `.gif` renders the frames into a hidden folder beside it and encodes the movie (`--fps`, `--quality`, `--keep-frames DIR` to keep the frames there). `--frames A-B` renders part of the range, as `<output>_<frame>` files for an image output. `--turntable N` adds a turntable of N frames to the working copy through `anim.turntable`; until that command is in the catalogue the option says it is not available yet.
+An output ending in `.mp4`, `.webm`, `.mov` or `.gif` renders the frames into a hidden folder beside it and encodes the movie (`--fps`, `--quality`, `--keep-frames DIR` to keep the frames there). `--frames A-B` renders part of the range, as `<output>_<frame>` files for an image output. `--turntable N` adds a turntable of N frames to the working copy through `anim.turntable`.
 
 ## Licences
 

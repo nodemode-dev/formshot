@@ -56,6 +56,7 @@ export function mountList(host: HTMLElement, ws: Workspace, store: MaterialStore
 
   const picker = new Popover('fsh-mat-types', t('Material types'));
   picker.root.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('button[data-cmd]')) { picker.close(); return; }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-type]');
     if (!b) return;
     picker.close();
@@ -73,6 +74,7 @@ export function mountList(host: HTMLElement, ws: Workspace, store: MaterialStore
       const ia = CATEGORY_ORDER.indexOf(a), ib = CATEGORY_ORDER.indexOf(b);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
     });
+    const templates = `<section class="fsh-mat-type-group"><div class="fsh-mat-type-grid"><button type="button" class="fsh-mat-type" data-cmd="templates.open">${escapeHtml(t('Material Templates...'))}</button></div></section>`;
     const html = cats.map((cat) => {
       const items = (groups.get(cat) ?? []).map((ty) => `<button type="button" class="fsh-mat-type" data-type="${escapeHtml(ty.id)}">${escapeHtml(t(ty.name))}</button>`).join('');
       const metals = cat === 'Metal' && store.metals.length
@@ -80,7 +82,7 @@ export function mountList(host: HTMLElement, ws: Workspace, store: MaterialStore
         : '';
       return `<section class="fsh-mat-type-group"><h4>${escapeHtml(t(cat))}</h4><div class="fsh-mat-type-grid">${items}</div>${metals}</section>`;
     }).join('');
-    setHtml(picker.root, html || `<p class="fsh-mat-pop-empty">${escapeHtml(t('The engine lists no material types yet'))}</p>`, JSON.stringify([store.types.map((x) => x.id), store.metals.map((m) => m.id)]));
+    setHtml(picker.root, (html || `<p class="fsh-mat-pop-empty">${escapeHtml(t('The engine lists no material types yet'))}</p>`) + templates, JSON.stringify([store.types.map((x) => x.id), store.metals.map((m) => m.id)]));
   };
 
   const create = async (typeId: string, metalId: string | null): Promise<void> => {

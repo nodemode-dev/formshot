@@ -14,6 +14,7 @@ native/
   crates/fsh-core/src/color.rs            Rgb (ACEScg), matrices, sRGB transfer, hex, blackbody
   crates/fsh-core/src/ids.rs              render_id!, doc_key!, RenderId, DocKey, KeyGen
   crates/fsh-core/src/units.rs            LengthUnit
+  crates/fsh-core/src/motion.rs           Pose (T R S decomposition), quat_from_rotation, MotionPath: motion keys over the shutter and their bounds
   crates/fsh-core/src/sampler.rs          hashes, Pcg32, Owen scramble, generated Sobol, dimension layout, PixelSampler
   crates/fsh-core/src/sampling.rs         warps, pdfs, MIS heuristics
   crates/fsh-core/src/error.rs            CoreError, Result
@@ -59,6 +60,17 @@ native/
   crates/fsh-scene/src/lighting.rs        spread and edge weights, IesRef, LightLinks, EnvPin, Dome, Backplate, BackgroundImage, lat_long, env_to_world
   crates/fsh-scene/src/lighting/          ies.rs (IesTable), snapshot.rs (RenderLighting, resolve_links, build), eval.rs (reference evaluation), commands.rs, studio.rs (presets, apply, capture), schema.rs
   crates/fsh-scene/src/denoise_settings.rs  Denoiser, Quality, DenoiseSettings (RenderSettings.denoising)
+  crates/fsh-scene/src/shots.rs           Shots, Shot, Include, LightState, capture, apply_shot, shot_document
+  crates/fsh-scene/src/shots/             choice.rs (the variant choice a shot keeps), commands.rs (the seven shot commands, answer)
+  crates/fsh-scene/src/variants.rs        Variants, VariantSet, Variant, ModelSet, VariantChoice, apply_variant, apply_model_set, apply_choice, variant_diff
+  crates/fsh-scene/src/variants/          commands.rs (the 16 variant.* and model_set.* commands), schema.rs
+  crates/fsh-scene/src/configurator.rs    Configurator, ConfigOption, Choice, Action, Rule
+  crates/fsh-scene/src/configurator/      solve.rs (the rule search), commands.rs (12 config.* commands, run_actions), check.rs (problems), bridge.rs (to variants and shots), schema.rs
+  crates/fsh-scene/src/measure.rs         Measurements, Measurement, MeasureKind (distance, size, angle), Anchor, LabelOptions
+  crates/fsh-scene/src/measure/           eval.rs (evaluate, formatting, project), commands.rs (six measure.* commands), schema.rs
+  crates/fsh-scene/src/animation/         mod.rs (Animation, Track, Key, evaluate, frame_times), target.rs (what a track keys), curve.rs (interpolation), commands.rs (seven anim.* commands), schema.rs
+  crates/fsh-scene/src/animation/rigs.rs, rigs/  Rig and apply; timing.rs, turntable.rs, orbit.rs, path.rs, spline.rs, range.rs, scene.rs, commands.rs (six rig commands), schema.rs
+  crates/fsh-scene/src/motion.rs          MotionBlur, ShutterPosition, CameraMotion, flatten_motion, flatten_frame, has_motion
   crates/fsh-io/src/                      raw scene, glTF/GLB, OBJ+MTL, STL, PLY readers, clean-up, convert, GLB writer, deflate, PNG, HDR, EXR
   crates/fsh-io/src/zip.rs                in-memory ZIP reader for 3MF packages (stored and deflated, ZIP64 sizes, CRC and bomb checks)
   crates/fsh-io/src/threemf.rs            3MF reader: units, build items, components, materials, colour and texture groups
@@ -79,6 +91,7 @@ native/
   crates/fsh-format/src/                  zip, canonical json, meshbin, version, project save/load, journal, session and recovery, platform (wall clock, process id, file-system guard)
   crates/fsh-format/src/sha256.rs         FIPS 180-4 SHA-256 for texture member names
   crates/fsh-render-cpu/src/              geometry, env, sky, lights, emissive, camera, film, integrator, denoise, develop, renderer, clock, spec (the GPU port's specification)
+  crates/fsh-render-cpu/src/motion.rs     InstanceData::placed, motion_keys, Ctx::path_time (the shutter time draw)
   crates/fsh-render-cpu/src/hosek.rs, hosek_data.rs  PhysicalSky (Hosek-Wilkie 1.4a, spectral) and its generated BSD-licensed tables
   crates/fsh-render-cpu/src/lamp_extras.rs  LampExtras, LampTables: spread, edge softness, IES and link masks of the lamps
   crates/fsh-render-cpu/src/develop/      colour.rs, grade.rs, effects.rs, aces.rs, agx.rs, quant.rs, fastmath.rs, ocio.rs (adapter), ocio_link.rs (fsh-ocio backend)
@@ -98,6 +111,17 @@ native/
   crates/fsh-commands/src/ext/materials.rs  material.types, material.node_kinds, material.program, material.preview_maps
   crates/fsh-commands/src/ext/library.rs  library.list, get, favorite, recent, apply, save, remove, thumbnail, thumbnails
   crates/fsh-commands/src/ext/library/    locate.rs, preset.rs, store.rs, search.rs, state.rs, ball.rs, thumbs.rs, apply.rs, sha256.rs
+  crates/fsh-commands/src/ext/shots.rs    shot.list, shot.render
+  crates/fsh-commands/src/ext/variants.rs  variant.list, model_set.list, variant.diff
+  crates/fsh-commands/src/ext/configurator.rs  config.get, config.check, config.list, config.render_all
+  crates/fsh-commands/src/ext/templates.rs  template.list, get, save, remove, preview, apply, capture; dress, preset_material (used by the import)
+  crates/fsh-commands/src/ext/templates/  model.rs (Template, Rule, the glob, the file format), store.rs (built-in and user files), plan.rs (the plan, apply, capture)
+  crates/fsh-commands/src/ext/measure.rs  measure.list, measure.pick, measure.render, draw_into
+  crates/fsh-commands/src/ext/measure/    draw.rs (the line, plate and text rasteriser), font.rs (the own 5 by 7 font)
+  crates/fsh-commands/src/ext/anim.rs     anim.seek, anim.status, anim.sample, anim.render (render_sequence)
+  crates/fsh-commands/src/ext/video.rs    video.ffmpeg, video.encode, Movie, MovieFrames, timeline (the animation's frame times)
+  crates/fsh-commands/src/ext/video/      find.rs (the ffmpeg lookup), probe.rs (version, encoders, hardware test), encoders.rs (formats, quality), encode.rs (the encode run)
+  assets/library/templates/               cad-materials.json, colour-plastics.json: the built-in material templates
   crates/fsh-cli/src/main.rs              formshot-engine: render (--device), info, convert, devices, bench, catalogue, dispatch (--journal), version, help
   crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature, Session(journal=...)), pyproject.toml for maturin
   crates/fsh-wasm/src/lib.rs, session.rs, mirror.rs  wasm-bindgen binding: catalogue, Session, Scene, the service mirror, the host clock

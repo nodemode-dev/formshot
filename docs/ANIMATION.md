@@ -36,7 +36,7 @@ A track keys one target. Each key has a short id (`key1`, `key2`, ... unique wit
 
 When typing a value, colours may also be an sRGB hex string (`"#d04020"`), switches a number (0.5 and above is on), and rotations Euler angles in degrees `[x, y, z]` (applied about X, then Y, then Z, fixed axes); keys store the canonical form.
 
-If a keyed node, camera or material is removed, its track stays and does nothing (`anim.status` marks it `valid: false`); remove it with `anim.remove_track`.
+Removing a node with `scene.remove` also removes the tracks keyed on it and a turntable on it, and a camera path looking at it looks at the point where its centre was, in the same undo step; removing a camera removes its rigs and tracks and renumbers the later ones. A track keyed on a removed material stays and does nothing (`anim.status` marks it `valid: false`, as for any target that is gone); remove it with `anim.remove_track`.
 
 ## Interpolation
 

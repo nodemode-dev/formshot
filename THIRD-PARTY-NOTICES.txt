@@ -56,6 +56,9 @@ wgpu. It also added published data and constants whose licences ask that a
 notice be kept, reproduced below under "Data and constants": the Hosek-Wilkie
 sky model tables (BSD-3-Clause), the ACES 1.3 CTL transforms (A.M.P.A.S.
 licence) and the AgX constants as published in Filament (Apache-2.0).
+The spectral rendering work added the CIE 1931 colour-matching functions and
+the CIE daylight basis as published by colour-science (BSD-3-Clause), also
+reproduced under "Data and constants".
 Intel Open Image Denoise 2.5.1 (Apache-2.0, with oneTBB) is not shipped: it is
 downloaded into the user cache on request, checked against SHA-256 pins, and
 loaded at run time; its own LICENSE.txt and third-party-programs files are
@@ -549,6 +552,39 @@ data: AgX display transform constants
 Licence: Apache-2.0 (as published in Filament; the licence of the originating AgX_LUT_Gen repository is to confirm)
 Source: https://github.com/google/filament (ToneMapper.cpp, whose header reads "Copyright (C) 2021 The Android Open Source Project" under the Apache License 2.0); originally https://github.com/EaryChow/AgX_LUT_Gen (AgXBaseRec2020.py, sigmoid.py)
 Note: The Rec.2020 inset and outset matrices and the sigmoid's parameters of T. Sobotka's AgX as built for Blender by E. Chow, used in native/crates/fsh-render-cpu/src/develop/agx.rs and native/crates/fsh-wasm/src/develop.wgsl. The code is our own; the numbers are the published constants. The full Apache-2.0 text is added by ./formshot notices.
+
+------------------------------------------------------------------------------
+data: CIE 1931 2 degree colour-matching functions and CIE daylight basis, as published by colour-science
+Licence: BSD-3-Clause
+Source: https://github.com/colour-science/colour (colour/colorimetry/datasets/cmfs.py and colour/colorimetry/datasets/illuminants/sds_d_illuminant_series.py, branch develop)
+Note: The matching functions (360 to 830 nm at 1 nm) and the daylight basis S0, S1 and S2 (360 to 830 nm at 5 nm), values unchanged, in native/crates/fsh-render-cpu/src/spectral/cie.rs; the GPU engine and the browser engine upload tables built from them (native/crates/fsh-render-gpu/src/spectral.rs). The licence as published in the package's LICENSE file:
+
+Copyright 2013 Colour Developers
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+may be used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 Shared licence texts

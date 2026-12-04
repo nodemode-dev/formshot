@@ -29,6 +29,7 @@ export class Player {
     try { stored = localStorage.getItem(LOOP_KEY); } catch { stored = null; }
     this.loop = stored !== 'off';
     ws.render.onFrame(() => {
+      if (this.inflight) return;
       if (!this.picture && this.sentAt > 0) this.latency = performance.now() - this.sentAt;
       this.picture = true;
       this.pump();

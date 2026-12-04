@@ -172,7 +172,9 @@ export class RenderLoop implements ViewportEngine {
   kick(): void {
     if (!this.running) return;
     if (this.info.state === 'error' || this.info.state === 'idle') { void this.begin(); return; }
-    if (this.pollTimer !== undefined) this.schedulePoll(0);
+    if (this.pollTimer === undefined) return;
+    if (this.playback) this.generation++;
+    this.schedulePoll(0);
   }
 
   setPreviewSize(size: PreviewSize): void {
@@ -195,12 +197,25 @@ export class RenderLoop implements ViewportEngine {
   }
 
   private playback = false;
+  private target = 0;
 
-  /** While an animation plays: a cheaper picture (half the preview size, PLAYBACK_SAMPLES samples, faster polls). */
-  setPlayback(on: boolean): void {
+  /**
+   * While an animation plays: a cheaper picture, half the preview size in each direction (a quarter of the pixels),
+   * a PLAYBACK_SAMPLES target and polls every PLAYBACK_POLL_MS; frames still in flight when a new time is shown are
+   * dropped. render.start keeps a sample target it was given for the rest of the session, so from the first playback
+   * on the loop sends the document's samples itself (`documentSamples`, kept current through followSamples).
+   */
+  setPlayback(on: boolean, documentSamples = 0): void {
+    if (documentSamples > 0) this.target = documentSamples;
     if (on === this.playback) return;
     this.playback = on;
     if (this.running && this.preview) void this.begin();
+  }
+
+  followSamples(documentSamples: number): void {
+    if (this.target === 0 || documentSamples <= 0 || documentSamples === this.target) return;
+    this.target = documentSamples;
+    if (this.running && this.preview && !this.playback) void this.begin();
   }
 
   private async begin(): Promise<void> {
@@ -211,6 +226,7 @@ export class RenderLoop implements ViewportEngine {
     const k = this.playback ? PLAYBACK_SCALE : 1;
     if (this.preview) { args.width = Math.max(1, Math.round(this.preview.width * k)); args.height = Math.max(1, Math.round(this.preview.height * k)); }
     if (this.playback) args.samples = PLAYBACK_SAMPLES;
+    else if (this.target > 0) args.samples = this.target;
     try {
       const reply = await api.post<unknown>('/api/render/start', args, { timeoutMs: 15000 });
       if (gen !== this.generation) return;

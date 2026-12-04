@@ -253,7 +253,10 @@ fn sequence_range(args: &Value, count: usize) -> Result<(usize, usize, usize)> {
         }
         Some(_) => return Err(bad("frames must be [first, last]".into())),
     };
-    if first > last || last > count {
+    if first > last {
+        return Err(bad(format!("frames [{first}, {last}] starts after it ends; give the first frame, then the last")));
+    }
+    if last > count {
         return Err(bad(format!("frames [{first}, {last}] is outside the animation's frames 1 to {count}")));
     }
     let step = crate::util::get_u32(args, "step")?.unwrap_or(1);

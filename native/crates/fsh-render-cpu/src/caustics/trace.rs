@@ -23,7 +23,8 @@ impl Ctx<'_> {
         if psel.is_nan() || psel <= 0.0 {
             return;
         }
-        let Some(e) = self.emit(choice, target, sp.get_2d(bounce_dim(0, BOUNCE_LIGHT)), sp.get_2d(bounce_dim(0, BOUNCE_BSDF))) else { return };
+        let u_sel = sp.get_1d(bounce_dim(0, BOUNCE_LOBE));
+        let Some(e) = self.emit(choice, target, sp.get_2d(bounce_dim(0, BOUNCE_LIGHT)), u_sel, sp.get_2d(bounce_dim(0, BOUNCE_BSDF))) else { return };
         let mut power = self.spectral_light(wl.as_ref(), choice, e.power) / (psel * photons.max(1) as f32);
         let mut ray = e.ray.at_time(time);
         let mut mask = M_GLOSSY | M_TRANSMISSION;

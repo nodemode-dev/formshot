@@ -516,6 +516,9 @@ fn render_sequence(engine: &Engine, p: &Parsed, output: &str, ext: &str, selecte
         args["format"] = json!(format);
         args["folder"] = json!(folder);
         args["name"] = json!(format!("{stem}_{{frame}}"));
+        if p.flag("float") {
+            args["float"] = json!(true);
+        }
         if let Some(list) = p.value("passes") {
             args["passes"] = json!(list.split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>());
         }

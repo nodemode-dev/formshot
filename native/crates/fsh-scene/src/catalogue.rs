@@ -166,7 +166,7 @@ fn render_settings_schema() -> Value {
     if let Some(p) = s.pointer_mut("/properties/motion_blur/properties/shutter") {
         *p = json!({"type": "number", "minimum": 0, "maximum": 1, "default": blur.shutter});
     }
-    note(&mut s, "/properties/motion_blur", "Motion blur of animation frames: what moves while the shutter is open blurs (CPU; the GPU path refuses moving scenes)");
+    note(&mut s, "/properties/motion_blur", "Motion blur of animation frames: what moves while the shutter is open blurs (CPU and GPU)");
     note(&mut s, "/properties/motion_blur/properties/shutter", "How long the shutter stays open, as a fraction of a frame (0.5 is a 180 degree shutter)");
     note(&mut s, "/properties/motion_blur/properties/position", "Where the open shutter sits around the frame's time");
     note(&mut s, "/properties/transport", "Light transport options");
@@ -174,7 +174,7 @@ fn render_settings_schema() -> Value {
     note(
         &mut s,
         "/properties/transport/properties/spectral/properties/enabled",
-        "Render spectrally on the CPU (three wavelengths per path); the GPU path refuses spectral scenes",
+        "Render spectrally (three wavelengths per path) on the CPU and the GPU",
     );
     let mut names: Vec<&str> = PassKind::ALL.iter().map(|k| k.name()).collect();
     names.extend(Passes::GROUPS);

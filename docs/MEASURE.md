@@ -43,6 +43,14 @@ Points in arguments are world points (as `view.pick` and `measure.pick` answer t
 
 The style is plain and built in: white lines 1.6 pixels wide per 720 pixels of the shorter side over a dark halo, end ticks on distances, an arc at an angle's vertex, a size box's twelve edges with each dimension labelled on its edge nearest the camera, and labels on a dark plate. Lines are covered by distance to the segment (anti-aliased, round ends) by the rasteriser in `ext/measure/draw.rs`; labels use FormShot's own 5 by 7 pixel font with descenders (`ext/measure/font.rs`: digits, A to Z, a to z, `. , - + : ' " / ( ) % _ ?`, the degree and multiplication signs), scaled by whole pixels (one font pixel per 360 picture rows). White is written as 8 times two to the minus exposure, so it develops near white under every tone map; drawn pixels become opaque in a transparent render.
 
+## The `measurements` argument and the render route
+
+Measurements can be drawn into any render the queue makes, not only through `measure.render`. `render.queue_add`, `shot.render`, `config.render_all` and `anim.render` take `measurements: true`: the visible measurements are drawn into the beauty of each job, as `measure.render` draws them. Frames of an animation are drawn from the document evaluated at the frame's own time, so a size box follows a part that turns. Without the argument nothing is drawn (it is off by default), and when no measurement is visible the argument does nothing. Drawing works for pinhole and orthographic cameras.
+
+In the window the Final Render window has a Draw measurements check beside Transparent background and Replace files. It is greyed and invisible (its place kept) while the document has no visible measurement; ticked, it sends `measurements: true` with the window's own render, with shots, with configurations and with animations (all of which queue through the window, see [`OUTPUT.md`](OUTPUT.md)). The choice is kept per computer.
+
+If a measured part is removed, a point pinned to it becomes a world point where it was, so the value is kept; a size box drops the removed nodes and goes when none are left. The window's "Part removed" state now shows only for documents saved before this rule. Duplicated parts are not added to existing size boxes.
+
 ## Window
 
 `frontend/src/ui/measure/` adds a Measure island at the viewport's bottom left: Measure Distance (key M, which also stops the tool), Measure Angle, Measure Size Box and the Measurements list.

@@ -1,6 +1,6 @@
 ---
 name: formshot-rendering
-description: Set up, dress, light and render 3D product scenes in formshot, the 3D product renderer, by asking in plain language through its MCP server. Use whenever the person wants a product shot, a model placed on a studio floor, a material put on a part, a studio preset applied, a light, IES profile, sky or camera changed, exposure, colour grade or display transform (including OpenColorIO) adjusted, render size, samples, passes or denoising set, a step undone, or a picture rendered or queued to files, and the formshot tools are available or the person mentions formshot. Covers reading the scene, the command names, partial updates, units and checking work. Also use when a formshot tool fails and the next step is unclear. Not for editing formshot's own source code (use formshot-harness for that).
+description: Set up, dress, light and render 3D product scenes in formshot, the 3D product renderer, by asking in plain language through its MCP server. Use whenever the person wants a product shot, a model placed on a studio floor, a material put on a part, a studio preset applied, a light, IES profile, sky or camera changed, exposure, colour grade or display transform (including OpenColorIO) adjusted, render size, samples, passes or denoising set, a step undone, a picture rendered or queued to files, shots, material variants, product configurations, measurements, a turntable, keyed animation or a movie, and the formshot tools are available or the person mentions formshot. Covers reading the scene, the command names, partial updates, units and checking work. Also use when a formshot tool fails and the next step is unclear. Not for editing formshot's own source code (use formshot-harness for that).
 ---
 
 # Rendering in formshot
@@ -55,6 +55,22 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 
 1. `render.set_settings {values: {denoise: true, denoising: {denoiser: "own" or "oidn", quality_final: "fast", "balanced" or "high", strength: 1}}}` chooses the denoiser for final renders.
 2. Open Image Denoise is optional and downloaded once: check with `denoise.oidn_status {probe: true}`. If it is not installed, the person downloads it in the Final Render window or with `./formshot oidn fetch`; never download it yourself. Without it the engine uses its own denoiser and `denoise.status` and `render.status` say why.
+
+## Workflow 6: shots, variants and configurations
+
+1. `shot.add {name}` keeps the current camera, look, environment, render settings, lights, visibility and variant choices; `shot.apply {id}` brings one back in one undo step; `shot.render {folder, ...}` queues one render per shot with `render.queue_add`'s options (`{shot}` in `name` is the shot's name).
+2. `variant.add_set` and `variant.capture` keep the materials of chosen parts as named variants, `variant.select` chooses one and `variant.diff` says what it would change; `model_set.add` and `model_set.select` show one set of parts and hide the other sets'.
+3. The configurator: `config.add_option` with choices whose actions put materials on parts, show or hide parts, choose a variant or a model set, or apply a shot; `config.add_rule` adds requires or excludes rules; `config.select` chooses and moves other options to the nearest valid configuration; `config.check` names problems; `config.list` lists every valid configuration; `config.render_all {folder, ...}` queues one render each (`{config}` and `{variant}` in `name`).
+4. `template.list`, then `template.preview {id}` and `template.apply {id}`, dress imported parts by their material names in one undo step; the import tools take `template` too.
+5. `measure.add_distance`, `measure.add_size` and `measure.add_angle` keep measurements pinned to parts, `measure.list` reads them in the display unit and `measure.render` queues a render with them drawn in.
+
+## Workflow 7: animation and movies
+
+1. `anim.set {fps, start, end}` sets the timeline; `anim.key {target, time, value}` keys a part's `translation`, `rotation` or `scale`, a camera field, a material parameter or a light field (the schema lists the targets); `anim.status` lists tracks, keys and rigs; `anim.seek {time}` shows the document at a time and `{time: null}` the stored values again.
+2. Rigs: `anim.turntable {frames}` turns the product once over the animation; `anim.orbit` and `anim.camera_path` move the camera.
+3. Motion blur: `render.set_settings {values: {motion_blur: {enabled: true, shutter: 0.5}}}`. The CPU renders it; the GPU hands moving scenes to the CPU and `render.status` says so.
+4. `anim.render {folder, video: {format: "mp4"}}` queues one job per frame and then a movie job (mp4, webm, mov or gif); poll `render.queue_list`. `video.ffmpeg` says whether ffmpeg is there. When it is not, the person downloads it in Render Animation; never download it yourself.
+5. From a shell: `./formshot cli render model.glb out.mp4 --turntable 36`.
 
 ## When something fails
 

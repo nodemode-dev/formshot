@@ -1,6 +1,6 @@
 [package]
 name = "formshot"
-version = "0.8.0"
+version = "0.9.0"
 description = "FormShot desktop shell"
 authors = ["NodeAgentc, Inc."]
 license = "Apache-2.0"

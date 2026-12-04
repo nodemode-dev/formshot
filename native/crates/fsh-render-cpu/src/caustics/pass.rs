@@ -24,10 +24,12 @@ impl PhotonPasses {
 
 impl Renderer {
     /// With caustics on, runs `samples` rounds of one photon pass and one sample per pixel and reports them as one
-    /// pass; `None` (the caller renders as before) with caustics off.
+    /// pass; `None` (the caller renders as before) with caustics off, and while the film is scaled down for
+    /// interaction, so a moving camera is not held up by photon passes (the picture is the path tracer's alone
+    /// until the film is back at full size, which resets accumulation).
     pub(super) fn caustic_pass(&mut self, samples: u32, cancel: &AtomicBool) -> Option<PassReport> {
         let cfg = self.snapshot.render.transport.caustics;
-        if !cfg.enabled() || self.caustics.busy || samples == 0 {
+        if !cfg.enabled() || self.caustics.busy || samples == 0 || self.scale < 1.0 {
             return None;
         }
         self.caustics.busy = true;

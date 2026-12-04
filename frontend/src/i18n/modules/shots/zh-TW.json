@@ -1,8 +1,8 @@
 {
- "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "{n} shots": "{n} 個鏡頭",
+ "every shot": "每個鏡頭",
+ "Final Render shows the options; add the shots to the queue there.": "最終算繪會顯示這些選項；請在那裡將鏡頭加入佇列。",
+ "one shot": "一個鏡頭",
  "1 part": "1 個零件",
  "Add a shot first": "請先新增鏡頭",
  "Add from what is shown": "依目前顯示新增",

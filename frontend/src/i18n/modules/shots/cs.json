@@ -1,8 +1,8 @@
 {
-  "{n} shots": "{n} shots",
-  "every shot": "every shot",
-  "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
-  "one shot": "one shot",
+  "{n} shots": "Záběrů: {n}",
+  "every shot": "každý záběr",
+  "Final Render shows the options; add the shots to the queue there.": "Možnosti zobrazí Finální render; záběry do fronty přidejte tam.",
+  "one shot": "jeden záběr",
   "1 part": "1 část",
   "Add a shot first": "Nejprve přidejte záběr",
   "Add from what is shown": "Přidat z toho, co je zobrazeno",

@@ -1,8 +1,8 @@
 {
  "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "every shot": "varje shot",
+ "Final Render shows the options; add the shots to the queue there.": "Slutrendering visar alternativen; lägg till shotsen i kön där.",
+ "one shot": "en shot",
  "1 part": "1 del",
  "Add a shot first": "Lägg först till ett shot",
  "Add from what is shown": "Lägg till från det som visas",

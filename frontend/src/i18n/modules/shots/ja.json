@@ -1,8 +1,8 @@
 {
- "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "{n} shots": "{n} 件のショット",
+ "every shot": "すべてのショット",
+ "Final Render shows the options; add the shots to the queue there.": "ファイナルレンダーにオプションが表示されます。ショットはそこでキューに追加してください。",
+ "one shot": "1 件のショット",
  "1 part": "1 パーツ",
  "Add a shot first": "先にショットを追加してください",
  "Add from what is shown": "表示中の内容から追加",

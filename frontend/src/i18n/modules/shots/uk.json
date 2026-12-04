@@ -1,8 +1,8 @@
 {
- "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "{n} shots": "Кадрів: {n}",
+ "every shot": "кожен кадр",
+ "Final Render shows the options; add the shots to the queue there.": "Фінальний рендер показує параметри; кадри додаються до черги там.",
+ "one shot": "один кадр",
  "1 part": "1 деталь",
  "Add a shot first": "Спочатку додайте кадр",
  "Add from what is shown": "Додати з показаного",

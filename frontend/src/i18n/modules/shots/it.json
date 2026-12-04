@@ -1,8 +1,8 @@
 {
- "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "{n} shots": "{n} scatti",
+ "every shot": "ogni scatto",
+ "Final Render shows the options; add the shots to the queue there.": "Il render finale mostra le opzioni; aggiungi lì gli scatti alla coda.",
+ "one shot": "uno scatto",
  "1 part": "1 parte",
  "Add a shot first": "Aggiungi prima uno scatto",
  "Add from what is shown": "Aggiungi da ciò che è mostrato",

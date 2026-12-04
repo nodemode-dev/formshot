@@ -1,8 +1,8 @@
 {
- "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "{n} shots": "{n} ช็อต",
+ "every shot": "ทุกช็อต",
+ "Final Render shows the options; add the shots to the queue there.": "เรนเดอร์ขั้นสุดท้ายแสดงตัวเลือก เพิ่มช็อตลงในคิวที่นั่น",
+ "one shot": "หนึ่งช็อต",
  "1 part": "1 ชิ้นส่วน",
  "Add a shot first": "เพิ่มช็อตก่อน",
  "Add from what is shown": "เพิ่มจากสิ่งที่แสดงอยู่",

@@ -1,8 +1,8 @@
 {
- "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "{n} shots": "{n} shot",
+ "every shot": "setiap shot",
+ "Final Render shows the options; add the shots to the queue there.": "Render Akhir menampilkan opsi; tambahkan shot ke antrean di sana.",
+ "one shot": "satu shot",
  "1 part": "1 bagian",
  "Add a shot first": "Tambahkan shot terlebih dahulu",
  "Add from what is shown": "Tambah dari yang ditampilkan",

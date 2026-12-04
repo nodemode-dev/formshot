@@ -1,8 +1,8 @@
 {
- "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "{n} shots": "{n} tomas",
+ "every shot": "cada toma",
+ "Final Render shows the options; add the shots to the queue there.": "Render final muestra las opciones; agrega ahí las tomas a la cola.",
+ "one shot": "una toma",
  "1 part": "1 pieza",
  "Add a shot first": "Primero agrega una toma",
  "Add from what is shown": "Agregar desde lo visible",

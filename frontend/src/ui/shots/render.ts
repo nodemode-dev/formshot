@@ -50,17 +50,18 @@ export async function renderShots(ws: Workspace, ids: string[] | null): Promise<
     openRenderSettings();
     return { ok: false, text: problem };
   }
-  const job = output.job(outputFolder(ws));
-  const args: Record<string, unknown> = { ...job, name: shotName(String(job.name ?? ''), job.camera) };
+  const args: Record<string, unknown> = {};
   if (ids && ids.length) args.ids = ids;
-  const reply = await ws.run(SHOT_CMD.render, args);
-  if (reply === undefined) return { ok: false, text: t('The shots could not be queued.') };
-  const o = reply && typeof reply === 'object' ? reply as Record<string, unknown> : {};
-  const made = Array.isArray(o.ids) ? o.ids.length : Array.isArray(o.jobs) ? o.jobs.length : 0;
-  jobs.poll(0);
-  openQueue();
-  return {
-    ok: true,
-    text: made === 1 ? t('One shot render added to the queue.') : t('{n} shot renders added to the queue.', { n: made }),
+  const count = ids?.length ?? 0;
+  const done = (reply: unknown): string => {
+    const o = reply && typeof reply === 'object' ? reply as Record<string, unknown> : {};
+    const made = Array.isArray(o.ids) ? o.ids.length : Array.isArray(o.jobs) ? o.jobs.length : 0;
+    jobs.poll(0);
+    openQueue();
+    return made === 1 ? t('One shot render added to the queue.') : t('{n} shot renders added to the queue.', { n: made });
   };
+  const label = count === 1 ? t('one shot') : count > 1 ? t('{n} shots', { n: count }) : t('every shot');
+  const ran = runCommand('render.source', { source: { kind: 'shots', label, command: SHOT_CMD.render, args, name: shotName, done } });
+  if (!ran) return { ok: false, text: t('The shots could not be queued.') };
+  return { ok: true, text: t('Final Render shows the options; add the shots to the queue there.') };
 }

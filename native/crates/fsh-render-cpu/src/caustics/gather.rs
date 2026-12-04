@@ -117,11 +117,12 @@ impl Ctx<'_> {
         let ns = frame.shading_normal;
         let mut sum = Rgb::BLACK;
         map.for_each(p, ng, |ph| {
-            let cos = ns.dot(ph.wi).abs();
+            let wi = ph.wi();
+            let cos = ns.dot(wi).abs();
             if cos < MIN_COS {
                 return;
             }
-            let (f, _) = bsdf.eval(wo, ph.wi);
+            let (f, _) = bsdf.eval(wo, wi);
             sum += f * ph.power * (1.0 / cos);
         });
         let l = sum * map.inv_area();

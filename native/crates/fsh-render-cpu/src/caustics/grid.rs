@@ -7,14 +7,52 @@ const NORMAL_AGREE: f32 = 0.7;
 /// Most hash buckets of one map.
 const MAX_BUCKETS: usize = 1 << 22;
 
-/// One stored photon: where it landed, the geometric normal there, the direction it came from (unit, away from the
-/// surface on its side) and its power in ACEScg (already divided by the photons emitted).
+/// One stored photon in 32 bytes: where it landed, the geometric normal there and the direction it came from (unit,
+/// away from the surface on its side), both as octahedral codes of 16 bits per axis, and its power in ACEScg
+/// (already divided by the photons emitted).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Photon {
     pub p: Vec3,
-    pub ng: Vec3,
-    pub wi: Vec3,
+    ng: u32,
+    wi: u32,
     pub power: Rgb,
+}
+
+fn oct_encode(v: Vec3) -> u32 {
+    let l1 = v.x.abs() + v.y.abs() + v.z.abs();
+    if l1.is_nan() || l1 <= 0.0 {
+        return oct_encode(Vec3::Z);
+    }
+    let (mut x, mut y) = (v.x / l1, v.y / l1);
+    if v.z < 0.0 {
+        let (ox, oy) = (x, y);
+        x = (1.0 - oy.abs()) * ox.signum();
+        y = (1.0 - ox.abs()) * oy.signum();
+    }
+    let q = |a: f32| ((a.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0).round() as u32;
+    q(x) | (q(y) << 16)
+}
+
+fn oct_decode(c: u32) -> Vec3 {
+    let x = (c & 0xffff) as f32 / 65535.0 * 2.0 - 1.0;
+    let y = (c >> 16) as f32 / 65535.0 * 2.0 - 1.0;
+    let z = 1.0 - x.abs() - y.abs();
+    let t = (-z).max(0.0);
+    let x = if x >= 0.0 { x - t } else { x + t };
+    let y = if y >= 0.0 { y - t } else { y + t };
+    Vec3::new(x, y, z).normalize_or(Vec3::Z)
+}
+
+impl Photon {
+    /// A photon at `p` on a surface of geometric normal `ng`, come from unit direction `wi`, carrying `power`.
+    pub(crate) fn new(p: Vec3, ng: Vec3, wi: Vec3, power: Rgb) -> Self {
+        Self { p, ng: oct_encode(ng), wi: oct_encode(wi), power }
+    }
+
+    /// The direction the photon came from.
+    pub(crate) fn wi(&self) -> Vec3 {
+        oct_decode(self.wi)
+    }
 }
 
 /// The photons of one pass in a hashed uniform grid of cells twice the gather radius wide, sorted by bucket, so a
@@ -101,7 +139,7 @@ impl PhotonMap {
             last = b;
             let (s, e) = (self.start[b] as usize, self.start[b + 1] as usize);
             for ph in &self.photons[s..e] {
-                if (ph.p - x).length_squared() <= self.r2 && ph.ng.dot(n) >= NORMAL_AGREE {
+                if (ph.p - x).length_squared() <= self.r2 && oct_decode(ph.ng).dot(n) >= NORMAL_AGREE {
                     f(ph);
                 }
             }

@@ -91,7 +91,7 @@ impl Ctx<'_> {
                             None => power,
                         };
                         if power.is_finite() && !power.is_black() {
-                            out.push(Photon { p: surf.p, ng: surf.ng, wi: wo, power });
+                            out.push(Photon::new(surf.p, surf.ng, wo, power));
                         }
                     }
                     return;

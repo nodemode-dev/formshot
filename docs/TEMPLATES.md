@@ -68,6 +68,23 @@ A template file is UTF-8 JSON: `format` (always `formshot-material-template`), `
 | `template.preview {id, parts?}` | What the template would do, without changing anything: for every part its source material name, its material now, the rule that matched (or none), the target and whether it would change; counts of matched, unmatched and changing parts; and the parts per rule. `parts` limits it to some parts or groups. |
 | `template.apply {id, parts?}` | Applies the template as one undo step. The reply lists the materials assigned with their parts, the materials made and reused, and the counts. When nothing would change, no undo step is made. |
 
+## The Material Templates dialog
+
+The window opens the dialog from the command palette, the Scene menu and the New menu of the Material page (the entry "Material Templates..."). It lists FormShot's templates and the user's own, each with its name, a badge for where it comes from and its description.
+
+- **Scope.** Apply to the selected parts, or to the whole scene. The dialog remembers the choice.
+- **Preview.** Counts of matched, unmatched and changing parts, and a line per part: the part, its source material name, the target the rule picked and "already" when the part wears it. This is `template.preview`; nothing changes until Apply.
+- **Apply.** `template.apply`, one undo step.
+- **Editing.** A user template opens in the rule editor; a FormShot template offers Edit a copy. The editor has the name, the description and the rules in order. Each rule says whether it looks at the material name, the part name or a metadata key (with the key), gives the pattern, and picks a library preset (grouped by category) or "Keep this material: <name>" for a material stored in the template. Rules can be added, moved up and removed. Save runs local checks, then `template.save`; the engine's own errors are shown beside the rule.
+- **Capture from this scene.** `template.capture`, opened in the editor as an unsaved draft so it can be adjusted before saving.
+- **Remove.** Only user templates, after a confirmation.
+
+The import sheet also has a "Material template" choice (valid templates, the user's marked "(yours)"), which adds the `template` argument to the import; the last pick is remembered.
+
+## Rendering with a template
+
+Templates change materials, not renders, so there is no render command of their own. A template applied before a render shows in it like any material change. To render several looks of one product use variants (`SHOTS.md`) and the configurator (`CONFIGURATOR.md`); both queue through the Final Render window, which sends its own options to the engine (`OUTPUT.md`).
+
 ## While importing
 
 `file.import`, `file.open` (of a model) and `import.start` take `template`: a template id. The id is checked before the file is read. When the import finishes, the template dresses the parts the import added (and only those), inside the import's own undo step, so one undo removes the import and its materials together. The import reply gains `template`, the `template.apply` answer for those parts; `import.status` shows it in the job's `result`.

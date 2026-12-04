@@ -168,7 +168,21 @@ export function mount(ctx: ModuleContext): void {
   store.onChange(() => { jobs.setAvailable(QUEUE_COMMANDS.every((c) => store.has(c))); paintFoot(); queue.paint(); naming.paint(); });
   output.onChange(paintFoot);
   jobs.onChange(paintFoot);
+  const sequenceOf = (label: string): string | null => /^(.*) (?:frame \d+|movie)$/.exec(label)?.[1] ?? null;
+  const toldSequences = new Set<string>();
   jobs.onEnded((j) => {
+    const seq = sequenceOf(j.label);
+    if (seq !== null) {
+      const mates = jobs.list.jobs.filter((x) => sequenceOf(x.label) === seq && x.folder === j.folder);
+      const key = `${seq}|${mates[0]?.id ?? j.id}`;
+      if (mates.some(isActive) || toldSequences.has(key)) return;
+      toldSequences.add(key);
+      const failed = mates.filter((x) => x.state === 'failed');
+      const frames = mates.filter((x) => x.state === 'done' && !x.label.endsWith(' movie')).length;
+      if (failed.length) ctx.toast(t('Animation finished with {n} failed: {name}: {reason}', { n: failed.length, name: seq, reason: failed[0].error || t('no reason was given') }), 'error');
+      else if (frames) ctx.toast(t('Animation finished: {name}, {n} frames', { name: seq, n: frames }), 'info', { label: t('Open Folder'), run: () => openFolder(j.folder) });
+      return;
+    }
     const name = j.label || `${j.title || t('Untitled')}, ${j.camera}`;
     if (j.state === 'done') ctx.toast(t('Render finished: {name}', { name }), 'info', { label: t('Open Folder'), run: () => openFolder(j.folder) });
     else if (j.state === 'failed') ctx.toast(t('Render failed: {name}: {reason}', { name, reason: j.error || t('no reason was given') }), 'error');

@@ -13,8 +13,6 @@ export interface MotionBlur { enabled: boolean; shutter: number; position: Shutt
 
 export const MOTION_DEFAULTS: MotionBlur = { enabled: false, shutter: 0.5, position: 'centred' };
 
-const SNAPSHOT_ROUTE = '/api/engine/snapshot';
-
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
 
 export function blurOf(v: unknown): MotionBlur {
@@ -22,44 +20,6 @@ export function blurOf(v: unknown): MotionBlur {
   const shutter = typeof o.shutter === 'number' && Number.isFinite(o.shutter) ? Math.min(1, Math.max(0, o.shutter)) : MOTION_DEFAULTS.shutter;
   const position = o.position === 'opening' || o.position === 'closing' ? o.position : 'centred';
   return { enabled: o.enabled === true, shutter, position };
-}
-
-async function inflate(data: Uint8Array, method: number): Promise<Uint8Array> {
-  if (method === 0) return data;
-  if (method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('unsupported compression');
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-async function zipEntry(bytes: Uint8Array, name: string): Promise<Uint8Array | null> {
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let end = -1;
-  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { end = i; break; }
-  if (end < 0) return null;
-  const count = dv.getUint16(end + 10, true);
-  let at = dv.getUint32(end + 16, true);
-  const dec = new TextDecoder();
-  for (let n = 0; n < count && at + 46 <= bytes.length; n++) {
-    if (dv.getUint32(at, true) !== 0x02014b50) return null;
-    const method = dv.getUint16(at + 10, true);
-    const size = dv.getUint32(at + 20, true);
-    const nameLen = dv.getUint16(at + 28, true), extra = dv.getUint16(at + 30, true), comment = dv.getUint16(at + 32, true);
-    const local = dv.getUint32(at + 42, true);
-    if (dec.decode(bytes.subarray(at + 46, at + 46 + nameLen)) === name) {
-      const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
-      return inflate(bytes.subarray(start, start + size), method);
-    }
-    at += 46 + nameLen + extra + comment;
-  }
-  return null;
-}
-
-async function fromSnapshot(): Promise<MotionBlur> {
-  const res = await fetch(api.url(SNAPSHOT_ROUTE), { cache: 'no-store' });
-  if (!res.ok) throw new Error(t('The project snapshot could not be read ({status})', { status: res.status }));
-  const scene = await zipEntry(new Uint8Array(await res.arrayBuffer()), 'scene.json');
-  if (!scene) return { ...MOTION_DEFAULTS };
-  return blurOf(obj(obj(JSON.parse(new TextDecoder().decode(scene))).render).motion_blur);
 }
 
 class MotionStore {
@@ -71,7 +31,6 @@ class MotionStore {
   private wired = false;
   private timer = 0;
   private seq = 0;
-  private content = -1;
   private pending: MotionBlur | null = null;
 
   onChange(fn: () => void): () => void { this.fns.add(fn); return () => { this.fns.delete(fn); }; }
@@ -95,14 +54,9 @@ class MotionStore {
     const seq = ++this.seq;
     try {
       const s = resultOf(await api.dispatch<unknown>('scene.summary', {}, { timeoutMs: 15000 }));
-      const render = obj(s.render);
-      const content = typeof s.content_revision === 'number' ? s.content_revision : -2;
-      let next: MotionBlur | null = null;
-      if ('motion_blur' in render) next = blurOf(render.motion_blur);
-      else if (content !== this.content || content === -2) next = await fromSnapshot();
+      const next = blurOf(obj(s.render).motion_blur);
       if (seq !== this.seq) return;
-      this.content = content;
-      if (next) this.value = this.pending ?? next;
+      this.value = this.pending ?? next;
       this.error = '';
       this.loaded = true;
     } catch (err) {
@@ -129,7 +83,6 @@ class MotionStore {
       return false;
     } finally {
       if (this.pending === next) this.pending = null;
-      this.content = -1;
       this.schedule(60);
     }
   }

@@ -1,8 +1,8 @@
 {
- "{n} shots": "{n} shots",
- "every shot": "every shot",
- "Final Render shows the options; add the shots to the queue there.": "Final Render shows the options; add the shots to the queue there.",
- "one shot": "one shot",
+ "{n} shots": "{n} otosta",
+ "every shot": "jokainen otos",
+ "Final Render shows the options; add the shots to the queue there.": "Lopullinen renderöinti näyttää asetukset; lisää otokset jonoon siellä.",
+ "one shot": "yksi otos",
  "1 part": "1 osa",
  "Add a shot first": "Lisää ensin otos",
  "Add from what is shown": "Lisää näkyvistä",

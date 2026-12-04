@@ -166,12 +166,8 @@ fn media_refusals(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
 }
 
 fn cutaway_refusal(s: &RenderSnapshot, list: &mut Vec<Refusal>) {
-    if s.cutaways.iter().any(|c| !c.instances.is_empty() || !s.instances.is_empty()) {
-        list.push(Refusal {
-            kind: RefusalKind::Feature,
-            code: "cutaways",
-            message: "the GPU engine does not draw cutaways yet, the CPU engine does".into(),
-        });
+    if let Some(message) = crate::geo::cutaway_refusal(s) {
+        list.push(Refusal { kind: RefusalKind::Feature, code: "cutaways", message });
     }
 }
 
@@ -181,12 +177,8 @@ impl Refusals {
         let mut list = Vec::new();
         program_refusals(s, &mut list);
         media_refusals(s, &mut list);
-        if let Some(m) = fsh_render_cpu::edges::rounded_material(s) {
-            list.push(Refusal {
-                kind: RefusalKind::Feature,
-                code: "rounded_edges",
-                message: format!("material \"{}\" rounds edges, which only the CPU engine renders so far", m.name),
-            });
+        if let Some(message) = crate::geo::edges_refusal(s) {
+            list.push(Refusal { kind: RefusalKind::Feature, code: "rounded_edges", message });
         }
         cutaway_refusal(s, &mut list);
         if !s.fibres.is_empty() {

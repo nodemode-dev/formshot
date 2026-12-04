@@ -20,7 +20,7 @@ Values are shown in the document's display unit (`units.set_display`; `unspecifi
 
 ## Document commands
 
-All six are in fsh-scene's command table: undoable, journaled, in the catalogue with schemas, change level `none` (measurements never change the rendered scene). The undo record keeps the whole block once per command (tx flag 4096).
+All six are in fsh-scene's command table: undoable, journaled, in the catalogue with schemas, change level `none` (measurements never change the rendered scene). The undo record keeps the whole block once per command (tx flag 8192).
 
 - `measure.add_distance {a, b, axis?, id?, name?, visible?, label?, index?}`
 - `measure.add_size {nodes, frame?, id?, name?, visible?, label?, index?}`

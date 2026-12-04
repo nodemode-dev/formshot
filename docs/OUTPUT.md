@@ -80,12 +80,19 @@ The queue renders one job at a time on its own thread with its own renderer, bes
 | `overwrite` | false | replace files; otherwise `_2`, `_3`, ... are added |
 | `frame` | 1 | the `{frame}` value |
 | `label` | "" | free text shown in the list |
+| `measurements` | false | draw the document's visible measurements into the beauty (see [`MEASURE.md`](MEASURE.md)) |
 
 Answer: `{ok, change: "none", ids, jobs, queue}`. Refused with `invalid_arguments`: an unknown camera, pass, format or token, an option out of range, a relative folder.
 
 ### Name templates
 
 Tokens: `{project}` (the document's title or the project file's name), `{camera}`, `{pass}` (`beauty` or the pass name; `beauty` for a single EXR or PSD file), `{date}` (YYYY-MM-DD) and `{time}` (HHMMSS), both in UTC when the job starts, `{frame}` (four digits), `{job}`, `{width}`, `{height}`, `{samples}`. Unknown tokens, `/`, `\`, `..` and empty names are refused; token values are made safe for file names (anything other than letters, digits, space, `-`, `_`, `.`, `(` and `)` becomes `_`). With a one-file-per-pass format and no `{pass}` in the template, `_<pass>` is added for every pass but the beauty.
+
+Commands that queue several documents add tokens: `{shot}` (the shot's name, for `shot.render`, see [`SHOTS.md`](SHOTS.md)), `{config}` and `{variant}` (the configuration's name and the names of the active variants joined with " - ", for `config.render_all`, see [`CONFIGURATOR.md`](CONFIGURATOR.md)). Frame sequences use `{frame}` (see [`VIDEO.md`](VIDEO.md)).
+
+### Jobs queued from a document prepared by a command
+
+`shot.render`, `config.render_all`, `anim.render` and `measure.render` take `render.queue_add`'s arguments (without `project`) and queue one job per prepared document through one shared function. Each job renders a copy of the open document with a shot or a configuration applied, or evaluated at a frame's time, so the open document and its history never change. All of them accept `measurements: true`, and a frame is drawn from the document evaluated at the frame's time.
 
 ### Following and changing the queue
 

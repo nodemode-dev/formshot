@@ -109,6 +109,9 @@ frontend/
   src/ui/render/source.ts, source.css  render.source: sources for Final Render, the Draw measurements check
   src/ui/timeline/follow.ts, keyed-camera.ts, keyed-camera.css  posed reads, the playback preview switch, keyed camera navigation
   src/i18n/modules/             transport namespace added
+  src/ui/shortcuts/             the shortcuts editor: index.ts (window, app.shortcuts), editor.ts (KeyMapEditor, shared with Preferences),
+                                keymap.ts (chords, conflicts, presets, export and import), presets.ts, conflict.ts, files.ts, glyphs.ts, shortcuts.css
+  src/i18n/modules/keys/        the shortcuts editor's strings
 ```
 
 ## Contents
@@ -138,6 +141,7 @@ frontend/
 - [Light transport in the window](#light-transport-in-the-window)
 - [The render route and the timeline polish](#the-render-route-and-the-timeline-polish)
 - [The last translations](#the-last-translations)
+- [The shortcuts editor](#the-shortcuts-editor)
 
 ## The frame and the shell
 
@@ -987,3 +991,63 @@ Six English strings were added to the two namespaces with the window work and th
 - logged: v0.10.0 · 2026-12-03
 
 The last two passes (the final one of the release, 17 strings in all across animation, configurator, render and shots) translated seven render strings and four shots strings into the same 24 tables. Render: "Animation finished with {n} failed: {name}: {reason}", "Animation finished: {name}, {n} frames", "Draw measurements", "Draws the visible measurements into the picture, as the viewport shows them.", "Final Render is not available.", "Render With the Final Render Options" and "Rendering {source} as {name}: {details}"; shots: "{n} shots", "every shot", "one shot" and "Final Render shows the options; add the shots to the queue there.". Placeholders (`{n}`, `{name}`, `{reason}`, `{source}`, `{details}`) are kept in every table, and `setup/i18n.py check` is the gate for placeholder mismatches. Finnish was not part of the pass: `fi.json` of render, shots, animation and configurator kept the English text for these 17 strings until the lead translated them by hand (commit "fix(i18n): translate the last seventeen window strings into Finnish"), with the terms those namespaces already use (otos, Lopullinen renderöinti, Avainkuva, kokoonpano). In da, nl and sv "{n} shots" stays English because "shot" is the loanword there. Not run: reading the translated pages in the window, right-to-left or very long strings.
+
+## The shortcuts editor
+
+### src/ui/shortcuts/index.ts · ShortcutsWindow and app.shortcuts
+- refers-to: src/ui/shortcuts/index.ts :: mount, ShortcutsWindow
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`app.shortcuts` was registered by `shell/settings.ts` (opening Preferences at the Keyboard page); the registry throws on a second registration, so the module takes the command over in place through `getCommand` (the `file.import` pattern) and only registers it when it is missing. The window is the shared `EditorWindow` from `ui/graph/window.ts` (store `formshot.shortcuts.window`, title id `fsh-keys-title`), built on the first open with its list painted before it is unhidden, so it opens complete. Escape inside it closes it unless recording or find mode holds the key first. `graph.css` is imported for the window frame because nothing else guarantees it is loaded. Its top corners are 10 px instead of 18 px (scoped to `.fsh-keys-win` in `shortcuts.css`) because the shared 18 px corner covers the middle of the close button; the graph window has the same overlap.
+
+### src/ui/shortcuts/editor.ts · KeyMapEditor
+- refers-to: src/ui/shortcuts/editor.ts :: KeyMapEditor (record, assign, resetOne, setFinding, sync, paintRow)
+- kind: explainer
+- logged: v0.11.0 · 2026-12-04
+
+One component serves the window (`where: 'window'`) and Preferences (`'page'`). The list is one flat `patchList` of group headings and command rows keyed `g:<group>` and `c:<id>`; filtering hides rows, it never rebuilds them, and each row's key caps are a second keyed `patchList` (`s0`, `s1`, `new`). `patchList` calls `update` only for nodes it already had, so both `create` callbacks paint the node they make (the first build left headings and caps empty until that was fixed). Changes to commands arrive through `onRegistryChange('commands')` and repaint on the next frame while the editor is visible; a hidden editor only marks itself dirty and repaints when shown. The status text sits in a one-line hint of fixed height, so messages never move the list. Recording and find mode listen on `window` in the capture phase and stop every keydown (and the lone Alt, Meta and Control keyups) so neither the shell's command listener nor the menu bar's Alt handling sees them; only one editor records at a time. A pointer down outside the key caps or a window blur cancels recording; one outside the editor ends find mode. The prompt is answered asynchronously, so the plan is recomputed after the answer before it is committed.
+
+### src/ui/shortcuts/keymap.ts · chords, conflicts, presets, files
+- refers-to: src/ui/shortcuts/keymap.ts :: chordOf, normalizeChord, planChord, commitPlan, presetTarget, resetCommand, exportMap, importMap
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The registry's `bind` silently takes a combination from its previous holder; every change here first decides the other command's new list (Replace drops the combination, Swap gives it the combination this command gave up) and sets that before setting the command's own, so the registry never has to steal. A key map is the defaults with the preset's bindings laid over them, and a combination the preset gives away is removed from the command that held it by default (`presetTarget`); applying one is `resetCommandKeys` and then `setCommandKeys` for each command that differs, so the stored overrides stay the plain difference from the defaults. Per-command reset goes back to the current preset's binding, not the bare default, and asks before taking combinations back from other commands. Imports normalise modifier aliases and order, give the listed commands exactly their listed combinations, and keep everything else minus combinations the file claims. Every change mirrors `formshot.shortcuts` to the service key `keys` (the old block's `saveKeys` did the same). The preset id is in `formshot.shortcuts.preset`, which Reset All Preferences clears with the other `formshot.*` keys.
+
+### src/shell/app-shell.ts · exact chord matching in the key listener
+- refers-to: src/shell/app-shell.ts :: Shell.listen, the window keydown listener
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`comboOf` reads only the platform's `Mod` (Meta on a Mac, Ctrl elsewhere) and ignored the other one, so Control+W on a Mac ran the command bound to W. The listener now returns when Ctrl or Meta is held but the combo has no `Mod+` (or both are held), which keeps `registry.ts` untouched and needs no platform test: the combo already says which of the two is `Mod`. `dock-adapter.ts`'s `isDockChord` and `passKey` still use `comboOf` alone, so Control+J on a Mac toggles the dock; that file is not part of this work. The shared dock under `src/dock/` was not touched.
+
+### src/shell/settings-pages.ts · shortcutsBlock
+- refers-to: src/shell/settings-pages.ts :: shortcutsBlock, KeyMapEditorLike
+- kind: removed-code
+- logged: v0.11.0 · 2026-12-04
+
+The Keyboard Shortcuts page now holds the shared `KeyMapEditor`, loaded with a dynamic `import('../ui/shortcuts/editor')` so the file's import list (owned by the Preferences work) is unchanged; the module is already in the main bundle, so the import resolves at once and the page is built before Preferences can be opened. The row's `sync` tells the editor when the page opens and `onClose` when it closes. The removed block (a search, Reset All and one combo button per command) recorded one combination per command with `setCommandKeys(id, [combo])`, which silently took the keys from their holder and toasted afterwards:
+
+```ts
+const combo = comboOf(e);
+const owner = commandForCombo(combo);
+setCommandKeys(id, [combo]);
+if (owner && owner.id !== id) toast(t('{keys} was moved from {command}', { keys: formatKeys(combo), command: t(commandLabel(owner)) }));
+```
+
+`shortcutOverrides`, `saveKeys`, `SHORTCUTS_KEY` and the registry imports `comboOf`, `commandForCombo`, `formatKeys`, `resetCommandKeys`, `setCommandKeys` in that file are now unused by it and are left to the file's owner. The `.fsh-settings-key*` rules in `styles/settings.css` are unused for the same reason.
+
+### Menus, palette and tooltips · live key caps
+- refers-to: src/shell/menu.ts :: PopupMenu.refresh; src/shell/native-menu.ts :: NativeMenus.signature; src/shell/command-palette.ts :: collect; src/shell/topbar.ts :: Topbar.update
+- kind: explainer
+- logged: v0.11.0 · 2026-12-04
+
+No change was needed: `setCommandKeys` notifies `commands`, the open menu repaints its rows from `keyLabel`, the palette collects on open and on `commands`, the top bar's tooltips repaint on `commands`, and the macOS menu's signature includes each command's first combination, so `startNativeMenus` rebuilds it with the new accelerator. All of them format through `formatKeys`, the one formatter. A menu shows only a command's first combination.
+
+### Verification
+- refers-to: src/ui/shortcuts/, src/shell/settings-pages.ts, src/shell/app-shell.ts
+- kind: explainer
+- logged: v0.11.0 · 2026-12-04
+
+`npx tsc --noEmit`, `npx vite build` and `./formshot i18n check` pass. A scratch Playwright script against the service on port 8315 (the built window, CPU throttled 4x) passed 27 checks: the window opens from the Edit and Help menus, search, find by keys (W runs Move; Shift+K is free), Cancel, Swap and Replace on a taken chord, a free chord without a prompt, the foreign modifier refused, the View menu and the palette showing the new keys, the new key toggling the library and the same key with Meta not doing so, export, Reset All, import round trip, an import report of three skipped entries, both presets, Reset All back to FormShot, per-command reset, and the Preferences page showing the editor; the service then held `keys: {}`. A second run with `navigator.platform` set to MacIntel passed 6 checks (Command symbol caps, Command+L recorded as Mod+L, shown in the menu and running the command, Control+L refused and inert). Layout shift without recent input after the workspace loaded: 0.00004 (key caps changing width after an import). With input: the list moving as the search filters it (up to 0.26 per keystroke), the found row moving up in find mode (0.036) and key caps changing width while recording (below 0.0002). Not run: the Tauri desktop app (the macOS system menu, its accelerators and the webview's save and open panels), real keyboards with other layouts, and screen readers.

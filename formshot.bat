@@ -86,13 +86,24 @@ if not exist frontend\src\engine\pkg\fsh_wasm.js ( where cargo >nul 2>nul && ( c
 cd frontend && call npm run build
 goto end
 :serve
-if not exist frontend\dist\index.html ( call "%~f0" build || exit /b 1 )
+set "HEADLESS="
+if /i "%~2"=="--headless" set "HEADLESS=1"
+if not defined HEADLESS if not exist frontend\dist\index.html ( call "%~f0" build || exit /b 1 )
 if not exist backend\venv\Scripts\activate.bat ( echo [formshot] backend venv missing, run formshot install & exit /b 1 )
 call backend\venv\Scripts\activate.bat
-set "SVCPORT=%FSH_PORT%"
+set "SVCPORT=%FORMSHOT_PORT%"
+if not defined SVCPORT set "SVCPORT=%FSH_PORT%"
 if not defined SVCPORT set "SVCPORT=8300"
-set "FSH_DIST=%~dp0frontend\dist"
-echo [formshot] serving http://127.0.0.1:%SVCPORT%
+if defined HEADLESS (
+  set "FSH_DIST="
+  set "FORMSHOT_STATIC="
+  set "FORMSHOT_HEADLESS=1"
+  echo [formshot] serving http://127.0.0.1:%SVCPORT% without the window ^(headless^)
+) else (
+  set "FORMSHOT_HEADLESS="
+  set "FSH_DIST=%~dp0frontend\dist"
+  echo [formshot] serving http://127.0.0.1:%SVCPORT%
+)
 cd backend && uvicorn app.main:app --host 127.0.0.1 --port %SVCPORT%
 exit /b %errorlevel%
 :engine

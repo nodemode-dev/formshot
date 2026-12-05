@@ -18,7 +18,7 @@ usage: ./formshot [command] [options]
   render IN OUT [..]  render a model to a picture with formshot-engine (--samples N --width W --height H ...)
   cli [args]          run formshot-engine directly (render, info, convert, catalogue, dispatch)
   build               production build of the frontend into frontend/dist
-  serve               serve the built frontend from the backend on 127.0.0.1:8300
+  serve [--headless]  serve the built frontend from the backend on 127.0.0.1:8300 (--headless: the service alone, for agents)
   freeze              freeze the backend into the Tauri sidecar (src-tauri/binaries/formshot-engine-backend-*)
   desktop dev|build   run or bundle the desktop app; extra arguments such as --config FILE go to tauri
   app [flags]         build the installable desktop app start to finish (same as ./build_app)

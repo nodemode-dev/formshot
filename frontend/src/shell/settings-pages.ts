@@ -610,99 +610,27 @@ function resetBlock(): Row {
 }
 
 function shortcutsBlock(env: BlockEnv): Row {
-  const root = el(`<div class="fsh-settings-keys">
-<div class="fsh-settings-keys-bar"><span class="fsh-settings-keys-find">${icon('search', 14)}<input class="fsh-input" type="search" spellcheck="false"></span><button class="fsh-btn is-sm" type="button" data-a="reset"></button></div>
-<p class="fsh-settings-note"></p>
-<div class="fsh-settings-keys-list" role="list"></div>
-<p class="fsh-settings-note fsh-settings-keys-empty" hidden></p>
-</div>`);
-  const find = q<HTMLInputElement>(root, 'input');
-  find.placeholder = t('Find a command');
-  find.setAttribute('aria-label', t('Find a command'));
-  setText(q(root, '[data-a="reset"]'), t('Reset All'));
-  setText(q(root, '.fsh-settings-note'), t('Click a shortcut, then press the new keys. Escape cancels, Backspace clears.'));
-  const empty = q(root, '.fsh-settings-keys-empty');
-  setText(empty, t('No command matches.'));
-  const list = q(root, '.fsh-settings-keys-list');
-  let recording = '';
-  let release: (() => void) | null = null;
-
-  const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
-  const items = (): CommandSpec[] => commands()
-    .filter((c) => c.palette !== false || (c.keys?.length ?? 0) > 0 || defaultKeys(c.id).length > 0)
-    .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || t(commandLabel(a)).localeCompare(t(commandLabel(b))));
-
-  const stop = (): void => { release?.(); };
-  const record = (id: string): void => {
-    stop();
-    recording = id;
-    const grab = (e: KeyboardEvent): void => {
-      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === 'Escape') { stop(); return; }
-      if ((e.key === 'Backspace' || e.key === 'Delete') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) setCommandKeys(id, []);
-      else {
-        const combo = comboOf(e);
-        const owner = commandForCombo(combo);
-        setCommandKeys(id, [combo]);
-        if (owner && owner.id !== id) toast(t('{keys} was moved from {command}', { keys: formatKeys(combo), command: t(commandLabel(owner)) }));
-      }
-      saveKeys();
-      stop();
-    };
-    window.addEventListener('keydown', grab, true);
-    release = () => {
-      window.removeEventListener('keydown', grab, true);
-      release = null;
-      recording = '';
-      env.sync();
-    };
-    env.sync();
+  const root = el('<div class="fsh-settings-keys"></div>');
+  let editor: KeyMapEditorLike | null = null;
+  let wasOpen = false;
+  const sync = (): void => {
+    if (!editor) return;
+    const open = env.isOpen();
+    if (open && !wasOpen) editor.shown();
+    if (!open && wasOpen) editor.hidden();
+    wasOpen = open;
   };
-  env.onClose(stop);
-
-  list.addEventListener('click', (e) => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
-    const id = row?.dataset.key;
-    if (!id) return;
-    if ((e.target as HTMLElement).closest('[data-a="undo"]')) { setCommandKeys(id, defaultKeys(id)); saveKeys(); env.sync(); return; }
-    if ((e.target as HTMLElement).closest('[data-a="combo"]')) { if (recording === id) stop(); else record(id); }
+  void import('../ui/shortcuts/editor').then(({ KeyMapEditor }) => {
+    editor = new KeyMapEditor('page');
+    editor.sync();
+    root.appendChild(editor.root);
+    sync();
   });
-  q(root, '[data-a="reset"]').addEventListener('click', () => { stop(); resetCommandKeys(); saveKeys(); env.sync(); });
-  find.addEventListener('input', () => env.sync());
-
-  return {
-    el: root,
-    sync: () => {
-      const needle = find.value.trim().toLowerCase();
-      let shown = 0;
-      patchList(list, items(), {
-        key: (c) => c.id,
-        create: () => el(`<div class="fsh-settings-key" role="listitem"><span class="fsh-settings-key-name"></span><span class="fsh-settings-key-group"></span><button class="fsh-settings-key-combo fsh-tabular" type="button" data-a="combo"></button><button class="fsh-icon-btn fsh-settings-key-undo" type="button" data-a="undo">${icon('undo', 14)}</button></div>`),
-        update: (node, c) => {
-          const name = t(commandLabel(c));
-          const group = c.group ? t(c.group) : '';
-          const keys = c.keys ?? [];
-          setText(q(node, '.fsh-settings-key-name'), name);
-          setText(q(node, '.fsh-settings-key-group'), group);
-          const combo = q(node, '.fsh-settings-key-combo');
-          setText(combo, recording === c.id ? t('Press keys') : keys.map(formatKeys).join(', ') || t('None'));
-          setClass(combo, 'is-recording', recording === c.id);
-          setAttr(combo, 'aria-label', t('Shortcut for {command}', { command: name }));
-          const undo = q(node, '.fsh-settings-key-undo');
-          setAttr(undo, 'title', t('Restore the default'));
-          setAttr(undo, 'aria-label', t('Restore the default'));
-          setClass(undo, 'is-idle', same(keys, defaultKeys(c.id)));
-          const hit = !needle || name.toLowerCase().includes(needle) || group.toLowerCase().includes(needle) || keys.some((k) => formatKeys(k).toLowerCase().includes(needle));
-          setHidden(node, !hit);
-          if (hit) shown += 1;
-        },
-      });
-      setHidden(empty, shown > 0);
-    },
-  };
+  env.onClose(() => { editor?.hidden(); wasOpen = false; });
+  return { el: root, sync };
 }
+
+interface KeyMapEditorLike { readonly root: HTMLElement; sync(): void; shown(): void; hidden(): void }
 
 interface ProgramState { installed?: boolean; version?: string | null; install?: string; label?: string; note?: string }
 

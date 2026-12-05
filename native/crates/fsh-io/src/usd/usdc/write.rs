@@ -196,11 +196,11 @@ fn inline_numeric(e: Elem, src: &Src) -> Option<u64> {
         }
         Shape::Matrix(n) => {
             let mut b = [0u8; 4];
-            for r in 0..n {
+            for (r, slot) in b.iter_mut().enumerate().take(n) {
                 for c in 0..n {
                     let x = src.f64_at(r * n + c);
                     if r == c {
-                        b[r] = int8(x)? as u8;
+                        *slot = int8(x)? as u8;
                     } else if x != 0.0 {
                         return None;
                     }

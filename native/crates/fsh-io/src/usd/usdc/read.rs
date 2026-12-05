@@ -106,7 +106,7 @@ impl<'a> Crate<'a> {
     fn u32_list(&self, at: usize, what: &str) -> Result<(Vec<u32>, usize)> {
         let n = self.count(at, 4, what)?;
         let s = self.bytes(at + 8, n * 4, what)?;
-        Ok((s.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(), at + 8 + n * 4))
+        Ok((s.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect(), at + 8 + n * 4))
     }
 
     fn text_list(&self, at: usize, strings: bool, what: &str) -> Result<(Vec<String>, usize)> {
@@ -122,7 +122,7 @@ impl<'a> Crate<'a> {
 
     fn read_numbers(&self, e: Elem, at: usize, n: usize) -> Result<Vec<f64>> {
         let size = e.num.size();
-        let s = self.bytes(at, n.checked_mul(size).unwrap_or(usize::MAX), "an array")?;
+        let s = self.bytes(at, n.saturating_mul(size), "an array")?;
         Ok(s.chunks_exact(size).map(|c| num_at(e.num, c)).collect())
     }
 
@@ -212,13 +212,13 @@ impl<'a> Crate<'a> {
             return Ok(array_value(e, v));
         }
         if e.num == Num::F32 {
-            let s = self.bytes(at, n.checked_mul(4).unwrap_or(usize::MAX), "an array")?;
-            let f: Vec<f32> = s.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+            let s = self.bytes(at, n.saturating_mul(4), "an array")?;
+            let f: Vec<f32> = s.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
             return Ok(f32_array(e.dim, f));
         }
         if e.num == Num::I32 {
-            let s = self.bytes(at, n.checked_mul(4).unwrap_or(usize::MAX), "an array")?;
-            return Ok(Value::IntArray(s.chunks_exact(4).map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()));
+            let s = self.bytes(at, n.saturating_mul(4), "an array")?;
+            return Ok(Value::IntArray(s.as_chunks::<4>().0.iter().map(|c| i32::from_le_bytes(*c)).collect()));
         }
         Ok(array_value(e, self.read_numbers(e, at, n)?))
     }
@@ -240,10 +240,12 @@ impl<'a> Crate<'a> {
             at += 4;
             n
         };
-        let s = self.bytes(at, n.checked_mul(4).unwrap_or(usize::MAX), "a text array")?;
-        s.chunks_exact(4)
+        let s = self.bytes(at, n.saturating_mul(4), "a text array")?;
+        s.as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| {
-                let i = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+                let i = u32::from_le_bytes(*c);
                 if t == ty::STRING {
                     self.string(i)
                 } else {
@@ -415,7 +417,7 @@ impl<'a> Crate<'a> {
                 let k = if t == ty::DOUBLE_VECTOR { 1 } else { 2 };
                 let n = self.count(at, 8 * k, "a double list")?;
                 let s = self.bytes(at + 8, n * 8 * k, "a double list")?;
-                Value::DoubleArray(s.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap_or_default())).collect())
+                Value::DoubleArray(s.as_chunks::<8>().0.iter().map(|c| f64::from_le_bytes(*c)).collect())
             }
             ty::VALUE_BLOCK => return Ok(Got::Block),
             ty::VALUE | ty::UNREGISTERED_VALUE => {
@@ -510,9 +512,9 @@ fn scalar_value(e: Elem, c: &[f64]) -> Value {
 fn f32_array(dim: usize, f: Vec<f32>) -> Value {
     match dim {
         1 => Value::FloatArray(f),
-        2 => Value::Float2Array(f.chunks_exact(2).map(|c| [c[0], c[1]]).collect()),
-        3 => Value::Float3Array(f.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()),
-        _ => Value::Float4Array(f.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()),
+        2 => Value::Float2Array(f.as_chunks::<2>().0.to_vec()),
+        3 => Value::Float3Array(f.as_chunks::<3>().0.to_vec()),
+        _ => Value::Float4Array(f.as_chunks::<4>().0.to_vec()),
     }
 }
 
@@ -521,7 +523,7 @@ fn array_value(e: Elem, c: Vec<f64>) -> Value {
         Num::Bool | Num::U8 | Num::I32 | Num::U32 => Value::IntArray(c.into_iter().map(|x| x as i64 as i32).collect()),
         Num::I64 | Num::U64 => Value::DoubleArray(c),
         Num::F64 if e.dim == 16 => {
-            Value::Matrix4dArray(c.chunks_exact(16).map(|m| std::array::from_fn(|i| m[i])).collect())
+            Value::Matrix4dArray(c.as_chunks::<16>().0.to_vec())
         }
         Num::F64 => Value::DoubleArray(c),
         Num::F16 | Num::F32 => f32_array(e.dim, c.into_iter().map(|x| x as f32).collect()),
@@ -578,8 +580,8 @@ fn read_tables(c: &mut Crate) -> Result<()> {
     }
     c.fields = names
         .into_iter()
-        .zip(reps.chunks_exact(8))
-        .map(|(t, r)| (t as u32, u64::from_le_bytes(r.try_into().unwrap_or_default())))
+        .zip(reps.as_chunks::<8>().0)
+        .map(|(t, r)| (t as u32, u64::from_le_bytes(*r)))
         .collect();
 
     let at = section(c, &toc, "FIELDSETS")?;

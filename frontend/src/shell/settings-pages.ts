@@ -5,7 +5,7 @@ import { el, inTauri, isMac, patchList, q, setAttr, setChecked, setClass, setDis
 import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
 import { isLang } from '../i18n/langs';
-import { comboOf, commandChecked, commandEnabled, commandForCombo, commandLabel, commands, defaultKeys, formatKeys, getCommand, resetCommandKeys, runCommand, setCommandKeys, type CommandSpec } from './registry';
+import { commandChecked, commandEnabled, getCommand, runCommand, type CommandSpec } from './registry';
 import { DEFAULT_ACCENT, THEMES, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
 import { toast } from './toast';
 import { NAV_PRESETS } from '../ui/navigation';
@@ -58,7 +58,6 @@ export interface BlockEnv {
 
 export const PREFS_KEY = 'formshot.prefs';
 export const RAIL_KEY = 'formshot.prefsRailCollapsed';
-const SHORTCUTS_KEY = 'formshot.shortcuts';
 const UI_STORE = 'nodemode_ui_settings';
 const MCP_ADDRESS = 'http://127.0.0.1:8300/mcp';
 const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
@@ -529,19 +528,6 @@ export async function loadRemote(): Promise<boolean> {
     else if (def.store === 'prefs' && prefs) take(def, prefs[key]);
   }
   return s.status === 'fulfilled';
-}
-
-function shortcutOverrides(): Record<string, string[]> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SHORTCUTS_KEY) ?? 'null') as unknown;
-    return raw && typeof raw === 'object' ? raw as Record<string, string[]> : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveKeys(): void {
-  void api.post('/api/settings', { keys: shortcutOverrides() }).catch((err: unknown) => toast(t('Could not save the preference: {error}', { error: errText(err) }), 'error'));
 }
 
 async function copy(text: string): Promise<void> {

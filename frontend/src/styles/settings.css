@@ -139,21 +139,6 @@
 .fsh-settings-accent-custom:focus-within { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 
 .fsh-settings-keys { display: flex; flex-direction: column; gap: var(--space-2); }
-.fsh-settings-keys-bar { display: flex; align-items: center; gap: var(--space-2); }
-.fsh-settings-keys-find { position: relative; display: flex; flex: 1 1 auto; align-items: center; min-width: 0; color: var(--text-muted); }
-.fsh-settings-keys-find > .fsh-icon { position: absolute; left: var(--space-2); pointer-events: none; }
-.fsh-settings-keys-find .fsh-input { width: 100%; padding-left: 28px; }
-.fsh-settings-keys-list { display: flex; flex-direction: column; min-height: calc(var(--ctl) * 4); }
-.fsh-settings-key { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 7rem) 168px var(--ctl-sm); align-items: center; gap: var(--space-2); min-height: var(--ctl); border-bottom: 1px solid var(--line-1); }
-.fsh-settings-key[hidden] { display: none; }
-.fsh-settings-key-name { min-width: 0; overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; }
-.fsh-settings-key-group { min-width: 0; overflow: hidden; color: var(--text-faint); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
-.fsh-settings-key-combo { height: var(--ctl-sm); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-field); color: var(--text-secondary); font-family: var(--mono); font-size: var(--fs-11); cursor: pointer; }
-.fsh-settings-key-combo:hover { border-color: var(--accent-line); color: var(--text-primary); }
-.fsh-settings-key-combo.is-recording { border-color: var(--accent-color); background: var(--accent-soft); color: var(--accent-color); }
-.fsh-settings-key-combo:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
-.fsh-settings-key-undo { width: var(--ctl-sm); height: var(--ctl-sm); }
-.fsh-settings-key-undo.is-idle { visibility: hidden; }
 
 .fsh-settings-about { display: flex; align-items: flex-start; gap: var(--space-4); }
 .fsh-settings-about-mark { display: inline-flex; flex: none; color: var(--accent-color); }

@@ -58,20 +58,23 @@ export class Strip {
     this.fullGlyph = q(this.fullBtn, '.fsh-present-glyph');
   }
 
-  contains(node: Node | null): boolean { return node !== null && this.root.contains(node); }
-
   paint(v: StripView): void {
     setHidden(this.shotGroup, v.shots.length === 0);
+    const shot = (node: HTMLElement, s: ShotView): void => paintChip(node, s.name, s.id === v.current, s.summary);
     patchList(this.shotChips, v.shots, {
       key: (s) => s.id,
-      create: (s) => chip(STRIP_COMMANDS.shot, { id: s.id }),
-      update: (node, s) => paintChip(node, s.name, s.id === v.current, s.summary),
+      create: (s) => { const n = chip(STRIP_COMMANDS.shot, { id: s.id }); shot(n, s); return n; },
+      update: shot,
     });
     const options = v.config.options.filter((o) => o.choices.length > 0);
     setHidden(this.options, options.length === 0);
     patchList(this.options, options, {
       key: (o) => o.id,
-      create: () => el(`<span class="fsh-present-option" role="group"><span class="fsh-present-option-name"></span><span class="fsh-present-chips"></span></span>`),
+      create: (o) => {
+        const n = el(`<span class="fsh-present-option" role="group"><span class="fsh-present-option-name"></span><span class="fsh-present-chips"></span></span>`);
+        paintOption(n, o, v.config);
+        return n;
+      },
       update: (node, o) => paintOption(node, o, v.config),
     });
     setHidden(this.playBtn, !v.canPlay && !v.playing);
@@ -110,9 +113,10 @@ function paintOption(node: HTMLElement, o: ConfigOption, state: ConfigState): vo
     const rules = blockingRules(state, o.id, c.id).map((r) => ruleSentence(state, r));
     return rules.length ? t('Choosing {name} moves other options to keep the rules: {rules}', { name: c.name, rules: rules.join('; ') }) : c.name;
   };
+  const paint = (n: HTMLElement, c: Choice): void => paintChip(n, c.name || c.id, c.id === current, why(c));
   patchList(q(node, '.fsh-present-chips'), o.choices, {
     key: (c) => c.id,
-    create: (c) => chip(STRIP_COMMANDS.choose, { option: o.id, choice: c.id }),
-    update: (n, c: Choice) => paintChip(n, c.name || c.id, c.id === current, why(c)),
+    create: (c) => { const n = chip(STRIP_COMMANDS.choose, { option: o.id, choice: c.id }); paint(n, c); return n; },
+    update: paint,
   });
 }

@@ -4,14 +4,15 @@
   height: round(down, min(100cqh, 100cqw / var(--fsh-present-aspect, 1.7778)), 1px);
 }
 
-#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"]) > :not(.fsh-viewport) { visibility: hidden; }
-#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"]) > .fsh-viewport { position: fixed; inset: 0; background: #000; }
-#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"]) > .fsh-viewport > .fsh-panel:not([data-panel="workspace.viewport"]) { visibility: hidden; }
-#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"]) > .fsh-viewport > .fsh-panel[data-panel="workspace.viewport"] { bottom: 0; }
-#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"]) .fsh-ws-island { visibility: hidden; }
-#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"]) .fsh-ws-vp-frame { background: #000; box-shadow: none; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) > :not(.fsh-viewport) { visibility: hidden; opacity: 0; pointer-events: none; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) > .fsh-viewport { position: fixed; inset: 0; background: #000; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) > .fsh-viewport > .fsh-panel:not([data-panel="workspace.viewport"]) { visibility: hidden; opacity: 0; pointer-events: none; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) > .fsh-viewport > .fsh-panel[data-panel="workspace.viewport"] { bottom: 0; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) .fsh-ws-island { visibility: hidden; opacity: 0; pointer-events: none; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) .fsh-ws-vp-frame { background: #000; box-shadow: none; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) .fsh-ws-vp-canvas:is(.is-overlay, .is-raster) { visibility: hidden; }
 #fsh-app[data-fsh-present="idle"], #fsh-app[data-fsh-present="idle"] * { cursor: none; }
-#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"]) ~ #overlay-root > :not(.fsh-present-strip) { visibility: hidden; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) ~ #overlay-root > :not(.fsh-present-strip) { visibility: hidden; opacity: 0; pointer-events: none; }
 
 .fsh-present-strip {
   --fsh-present-pic-w: min(100vw, 100vh * var(--fsh-present-aspect, 1.7778));
@@ -43,8 +44,9 @@
   transition: opacity var(--dur-slow) ease;
 }
 .fsh-present-strip::-webkit-scrollbar { display: none; }
-#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"]) ~ #overlay-root > .fsh-present-strip { display: flex; }
+#fsh-app:is([data-fsh-present="on"], [data-fsh-present="idle"], [data-fsh-present="closing"]) ~ #overlay-root > .fsh-present-strip { display: flex; }
 #fsh-app[data-fsh-present="idle"] ~ #overlay-root > .fsh-present-strip { opacity: 0; pointer-events: none; cursor: none; }
+#fsh-app[data-fsh-present="closing"] ~ #overlay-root > .fsh-present-strip { opacity: 0; pointer-events: none; transition: none; }
 
 .fsh-present-group { display: flex; align-items: center; gap: var(--space-0); flex: none; }
 .fsh-present-group[hidden] { display: none; }

@@ -86,6 +86,7 @@ export class Presenter {
     this.phase = 'leaving';
     this.listen(false);
     window.clearTimeout(this.idleTimer);
+    setAttr(this.ctx.slots.app, ATTR, 'closing');
     const play = getCommand(STRIP_COMMANDS.play);
     if (play && commandChecked(play) === true) runCommand(STRIP_COMMANDS.play);
     refreshState();
@@ -155,19 +156,16 @@ export class Presenter {
   }
 
   private async restore(before: Before): Promise<void> {
-    let now = await readNow();
-    for (let guard = 8; now.depth > before.depth && guard > 0; guard--) {
-      if (await run(CMD.abandon, {}) === undefined) break;
-      now = await readNow();
-    }
-    if (before.animated) {
-      const time = await readTime();
-      if (time.animated && time.time !== before.time) await run(CMD.seek, { time: before.time });
-    }
+    const [now, time] = await Promise.all([readNow(), before.animated ? readTime() : Promise.resolve(null)]);
+    const steps: Promise<unknown>[] = [];
     if (!sameIds(now.selection, before.selection)) {
-      if (before.selection.length) await run(CMD.select, { ids: before.selection, mode: 'replace' });
-      else await run(CMD.clear, {});
+      steps.push(before.selection.length ? run(CMD.select, { ids: before.selection, mode: 'replace' }) : run(CMD.clear, {}));
     }
+    if (time?.animated && time.time !== before.time) steps.push(run(CMD.seek, { time: before.time }));
+    for (let depth = now.depth; depth > before.depth; depth--) {
+      if (await run(CMD.abandon, {}) === undefined) break;
+    }
+    await Promise.all(steps);
   }
 
   private enqueue(job: () => Promise<void>): void {

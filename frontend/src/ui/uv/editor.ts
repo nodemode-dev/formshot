@@ -43,6 +43,7 @@ export class UvEditor {
   private loading = false;
   private again = false;
   private pictureFor = '';
+  private freshCharts = false;
   private readonly seams = new Map<string, Map<string, 'cut' | 'join'>>();
   private live: { sent: DragState; pending: DragState | null; inflight: boolean; done: boolean; failed: boolean } | null = null;
 
@@ -179,7 +180,8 @@ export class UvEditor {
       if (l && this.set >= Math.max(1, l.sets)) this.set = 0;
       this.layout = l;
       this.view.edits = this.editsFor(l?.mesh ?? '');
-      this.view.setLayout(l, true);
+      this.view.setLayout(l, !this.freshCharts);
+      this.freshCharts = false;
       this.paintAll();
     } catch (err) {
       this.note(t('Could not read the UV layout: {reason}', { reason: errText(err) }), true);
@@ -228,6 +230,7 @@ export class UvEditor {
       const reply = obj(await this.ctx.api.dispatch(name, { ...tgt, ...args }));
       const res = Object.keys(obj(reply.result)).length ? obj(reply.result) : reply;
       after?.(res);
+      this.freshCharts = name !== UV_CMD.pack && name !== UV_CMD.relax;
       this.ctx.events.emit({ type: 'document.changed', source: 'uv' });
       this.note('', false);
     } catch (err) {

@@ -248,6 +248,7 @@ export class UvCanvas {
       g.restore();
     } else if (this.background !== 'none' && this.checker) {
       g.save();
+      g.imageSmoothingEnabled = false;
       g.scale(1 / 16, 1 / 16);
       g.fillStyle = this.checker;
       g.fillRect(0, 0, 16, 16);

@@ -499,7 +499,7 @@ pub(crate) fn export_material(pics: &mut Pictures, m: &Material, source_key: u64
     let weight = p.base_weight.clamp(0.0, 1.0);
     let base = srgb_of(p.base_color);
     let tint = srgb_of(p.transmission_color);
-    let glass_tint = p.transmission_weight >= 1.0 && p.transmission_depth <= 0.0 && tint != [1.0; 3] && !has(MaterialInput::BaseColor);
+    let glass_tint = p.transmission_weight >= 1.0 && p.transmission_depth <= 0.0 && !has(MaterialInput::BaseColor);
     let rgb = if glass_tint {
         clamp3(tint)
     } else if has(MaterialInput::BaseColor) {

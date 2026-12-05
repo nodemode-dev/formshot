@@ -9,7 +9,7 @@ mod guide;
 mod selftest;
 mod setups;
 
-const USAGE: &str = "formshot-engine 0.12.0, the FormShot engine
+const USAGE: &str = "formshot-engine 0.13.0, the FormShot engine
 
 Usage:
   formshot-engine render <input> <output.png|.hdr|.exr|.jpg|.tif|.psd|.mp4|.webm|.mov|.gif> [options]

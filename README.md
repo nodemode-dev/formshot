@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.12.0" src="https://img.shields.io/badge/version-0.12.0-eef0f4?style=flat-square">
+  <img alt="version 0.13.0" src="https://img.shields.io/badge/version-0.13.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -65,7 +65,7 @@
 
 ## Features
 
-FormShot is at 0.12.0 and has not been released. This is what exists in the repository today:
+FormShot is at 0.13.0 and has not been released. This is what exists in the repository today:
 
 - **The window.** Home with recent projects, four starting templates and a Trash you can restore from; the workspace with the live viewport, a material library panel, an inspector (Scene, Camera, Environment, Image and more) and a status bar; menus, a command palette, Preferences built from one searchable table, a shortcut editor with key maps, workspaces, 29 themes and the interface in English and 23 more languages.
 - **The live viewport.** Rendered, Material preview, Solid and Wireframe modes (the last three drawn in the window with WebGL2); click and box selection with a selection outline; a move, rotate and scale gizmo in world or local space with snapping; navigation presets for mouse, trackpad and touch; Frame Selection, Frame All, the six views and composition guides; light and camera outlines. While you move the camera the path tracer drops to fast low-resolution passes and climbs back to full resolution when you stop. A chip says what is drawing, on which device, and why the window is not drawing itself when it is not; the island menu picks the device, the viewport quality and adaptive sampling.
@@ -154,7 +154,7 @@ The output names the device that drew the picture, and adds a `note:` line when 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <h4>Today (0.12.0)</h4>
+      <h4>Today (0.13.0)</h4>
       Home and projects · Scene tree · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Lights with spread, softness, IES and linking · Environment pins, dome, backplate and background image · Physical sky · Studio presets · Every common lens, bladed apertures and Pick focus · Grade, lens effects and display transforms · OpenColorIO configs · WebGPU self-check · 23 render passes with Cryptomatte · The Final Render window and the render queue · PNG, JPEG, TIFF, OpenEXR and PSD output · Own denoiser on CPU and GPU · Open Image Denoise on request · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Shots · Material variants and model sets · The configurator with rules and render-all · Material templates · Measurements · Keyed animation and the timeline · Turntables, orbits and camera paths · Motion blur on both tracers · Frame sequences and movies through ffmpeg · Nested media, volumes and subsurface · Spectral rendering · Photon caustics · Cutaways with caps · Rounded edges · Fibres · Node editor with setups and a live preview · UV editor · Label placement in the viewport · Preferences table with search and export · Shortcut editor with key maps · Workspaces · Presentation mode · Model export (GLB, OBJ, STL, PLY, USD, USDZ) with material baking · The web configurator · The spin viewer · USD, Rhino 3DM and IFC readers · MaterialX and texture set import · Command line render with setups by name and a self-test · MCP with profiles · Headless service · Agent guide · Scripting channel and Python · Console · Plugins · Live links and the Blender add-on · Keep in sync for hand-offs · Agent dock
     </td>
     <td width="33%" valign="top">
@@ -203,7 +203,7 @@ The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Cl
 
 ## Download
 
-There is no download yet. FormShot is unreleased; its builds will be compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler) when the first release is made (planned for 0.13.0 to 0.14.0). Until then, run it from source.
+There is no download yet. FormShot is unreleased; its builds will be compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler) when the first release is made. The render farm (0.14.0) and the release pipeline (P20) come next. Until then, run it from source.
 
 ## Run it from source
 
@@ -220,7 +220,7 @@ cd formshot
 Render from the command line with `./formshot render model.glb out.png --samples 256` (also `--width`, `--height`, `--threads`, `--seed`, `--denoise` and `--device`). `./formshot engine wasm` builds the optional in-window engine; the window works without it. `./formshot desktop dev` opens the desktop window instead, after `./formshot install-desktop`. On Windows use `formshot_oc_install.bat` and `formshot.bat`. `FORMSHOT_DATA` moves the data folder and `FORMSHOT_PROJECTS` the projects folder (`~/Documents/FormShot` by default).
 
 > [!IMPORTANT]
-> **Status:** pre-release. FormShot 0.12.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport, import, materials and the library, lighting, cameras and the picture, render passes and the queue, denoising, shots, variants and the configurator, measurements, animation and movies, advanced light transport, the graph and UV editors, label placement, preferences, shortcuts, workspaces and presentation mode, model export, the web configurator and spin viewer, USD, 3DM and IFC import, material import, and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
+> **Status:** pre-release. FormShot 0.13.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport, import, materials and the library, lighting, cameras and the picture, render passes and the queue, denoising, shots, variants and the configurator, measurements, animation and movies, advanced light transport, the graph and UV editors, label placement, preferences, shortcuts, workspaces and presentation mode, model export, the web configurator and spin viewer, USD, 3DM and IFC import, material import, the headless service, MCP profiles, the agent guide, the scripting channel with its Python client, plugins, live links with the Blender add-on, and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 

@@ -61,7 +61,7 @@ Export Preferences (General, or the palette) writes one UTF-8 JSON file, `formsh
   "format": "formshot.preferences",
   "version": 1,
   "app": "FormShot",
-  "appVersion": "0.12.0",
+  "appVersion": "0.13.0",
   "exported": "2026-12-05T12:00:00.000Z",
   "values": { "theme": "studio", "viewportQuality": "sharp", "importMerge": true }
 }

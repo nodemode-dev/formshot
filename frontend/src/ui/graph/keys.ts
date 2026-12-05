@@ -1,6 +1,6 @@
 export type ActionId =
   | 'add' | 'links' | 'delete' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'selectAll' | 'frame' | 'zoomIn' | 'zoomOut' | 'zoomReset'
-  | 'next' | 'enter' | 'nudge' | 'pan' | 'help' | 'close';
+  | 'next' | 'enter' | 'nudge' | 'pan' | 'help' | 'close' | 'tidy' | 'browser' | 'search';
 
 export interface KeyAction { id: ActionId; keys: string[]; shown: string[]; label: string }
 
@@ -13,6 +13,9 @@ export const KEY_ACTIONS: readonly KeyAction[] = [
   { id: 'cut', keys: ['Mod+X'], shown: ['Mod+X'], label: 'Cut the selected nodes' },
   { id: 'paste', keys: ['Mod+V'], shown: ['Mod+V'], label: 'Paste nodes, also into another material' },
   { id: 'selectAll', keys: ['Mod+A'], shown: ['Mod+A'], label: 'Select every node' },
+  { id: 'search', keys: ['Mod+F', '/'], shown: ['Mod+F'], label: 'Search nodes, operations and setups' },
+  { id: 'browser', keys: ['T'], shown: ['T'], label: 'Show or hide the node browser' },
+  { id: 'tidy', keys: ['Shift+T'], shown: ['Shift+T'], label: 'Tidy the graph' },
   { id: 'frame', keys: ['F', 'Home'], shown: ['F'], label: 'Frame all nodes' },
   { id: 'zoomIn', keys: ['Mod+=', 'Shift+Mod+=', '='], shown: ['Mod++'], label: 'Zoom in' },
   { id: 'zoomOut', keys: ['Mod+-', '-'], shown: ['Mod+-'], label: 'Zoom out' },

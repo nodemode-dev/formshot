@@ -1,0 +1,22 @@
+[
+  "A workspace named {name} exists. Replace it?",
+  "Arrange the panels for this kind of work.",
+  "Default",
+  "Delete Workspace",
+  "Delete the workspace {name}? This cannot be undone.",
+  "Dress",
+  "Full View",
+  "Hide every panel; choose again to bring back exactly what was shown.",
+  "Put the inspector sections back in their first order on every page.",
+  "Rename Workspace",
+  "Replace",
+  "Reset Section Order",
+  "Save Current as Workspace",
+  "Save Current as Workspace...",
+  "Store the current panels in the chosen workspace of your own.",
+  "Update Workspace",
+  "Update {name}",
+  "Viewport Only",
+  "Workspace {n}",
+  "You can keep up to {n} workspaces. Delete one first."
+]

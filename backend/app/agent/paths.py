@@ -7,7 +7,8 @@ from app.agent import config
 from app.engine import EngineError, EngineUnavailable, engine
 
 OUTPUT_NAME = "agent-output"
-PATH_KEYS = ("path", "folder", "out", "project", "preset")
+PATH_KEYS = ("path", "folder", "out", "project")
+PRESET_PATHS = ("studio.apply", "formshot_studio_apply")
 OCIO = "ocio:"
 MEMBER = "fshot:"
 STAMP = "%Y%m%d-%H%M%S"
@@ -88,17 +89,25 @@ def inside(value: str, folders: list[Path]) -> bool:
     return any(real == folder or folder in real.parents for folder in folders)
 
 
-def _found(args, parent: str = "") -> list[str]:
+def _preset_path(command: str, value: str) -> bool:
+    if command == "studio.apply":
+        return True
+    return command == "formshot_studio_apply" and (os.path.isabs(value) or value.lower().endswith(".json"))
+
+
+def _found(args, parent: str = "", command: str = "") -> list[str]:
     out: list[str] = []
     if isinstance(args, dict):
+        inner = args.get("name") if isinstance(args.get("name"), str) and isinstance(args.get("args"), dict) else None
         for key, value in args.items():
-            if isinstance(value, str) and (key in PATH_KEYS or (key == "config" and parent == "ocio")):
+            if isinstance(value, str) and (key in PATH_KEYS or (key == "config" and parent == "ocio")
+                                           or (key == "preset" and _preset_path(command, value))):
                 out.append(value)
             else:
-                out.extend(_found(value, key))
+                out.extend(_found(value, key, inner if key == "args" and inner else command))
     elif isinstance(args, list):
         for value in args:
-            out.extend(_found(value, parent))
+            out.extend(_found(value, parent, command))
     elif isinstance(args, str) and args.startswith(OCIO):
         config_part = args[len(OCIO):].split("#", 1)[0]
         if config_part:
@@ -108,7 +117,7 @@ def _found(args, parent: str = "") -> list[str]:
 
 def refusal(name: str, args: dict) -> str | None:
     folders = allowed()
-    for value in _found(args):
+    for value in _found(args, command=name):
         if not value or value.startswith(MEMBER):
             continue
         if not os.path.isabs(value):

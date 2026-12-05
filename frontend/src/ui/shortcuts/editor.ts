@@ -88,7 +88,7 @@ export class KeyMapEditor {
     setText(q(this.root, '[data-a="import"] .fsh-keys-btn-text'), t('Import...'));
     setTitle(q(this.root, '[data-a="import"]'), t('Read a key map from a JSON file'));
     setText(q(this.root, '[data-a="resetall"]'), t('Reset All'));
-    setTitle(q(this.root, '[data-a="resetall"]'), t('Every shortcut goes back to the FormShot key map'));
+    setTitle(q(this.root, '[data-a="resetall"]'), t('Every shortcut goes back to the FormShot key map.'));
     setText(this.empty, t('No command matches.'));
   }
 

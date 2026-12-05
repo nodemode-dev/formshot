@@ -40,7 +40,7 @@
   "Millimetres (mm)": "ミリメートル (mm)",
   "No Recent Imports": "最近の読み込みはありません",
   "No warnings.": "警告はありません。",
-  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.": "読み込むものがありません。FormShot は GLB、glTF、OBJ、STL、PLY、3MF、FBX、STEP、IGES ファイルを読み込めます。",
+  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.": "読み込むものがありません。FormShot は GLB、glTF、OBJ、STL、PLY、3MF、FBX、USD、USDZ、3DM、IFC、STEP、IGES ファイルを読み込めます。",
   "One file beside it": "隣にある 1 個のファイル",
   "Opening {name} will close the open project and discard its unsaved changes.": "{name} を開くと、現在開いているプロジェクトが閉じ、未保存の変更は破棄されます。",
   "Options": "オプション",

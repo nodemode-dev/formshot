@@ -9,7 +9,7 @@ use crate::{FarmError, Result, PROTOCOL};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{Scope, ScopedJoinHandle};
 use std::time::{Duration, Instant};
@@ -87,6 +87,7 @@ pub fn serve(options: &WorkerOptions, token: &Token, runner: Arc<dyn JobRunner>,
         unpacking: Mutex::new(()),
         links: Mutex::new(Vec::new()),
         next_link: AtomicU64::new(1),
+        open: AtomicUsize::new(0),
         quit: AtomicBool::new(false),
         stop,
     };
@@ -104,8 +105,16 @@ pub fn serve(options: &WorkerOptions, token: &Token, runner: Arc<dyn JobRunner>,
         while !hub.stop.load(Ordering::SeqCst) && !hub.quit.load(Ordering::SeqCst) {
             match listener.accept() {
                 Ok((stream, _)) => {
+                    if hub.open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                        let _ = stream.shutdown(Shutdown::Both);
+                        continue;
+                    }
+                    hub.open.fetch_add(1, Ordering::SeqCst);
                     let hub = &hub;
-                    s.spawn(move || hub.connection(stream, token, s));
+                    s.spawn(move || {
+                        hub.connection(stream, token, s);
+                        hub.open.fetch_sub(1, Ordering::SeqCst);
+                    });
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(POLL),
                 Err(e) => {
@@ -123,6 +132,7 @@ pub fn serve(options: &WorkerOptions, token: &Token, runner: Arc<dyn JobRunner>,
 
 const POLL: Duration = Duration::from_millis(100);
 const BEAT: Duration = Duration::from_secs(1);
+const MAX_CONNECTIONS: usize = 32;
 const GRACE: Duration = Duration::from_secs(10);
 const MESSAGE_MAX: usize = 2000;
 
@@ -174,6 +184,7 @@ struct Hub<'a> {
     unpacking: Mutex<()>,
     links: Mutex<Vec<Arc<Link>>>,
     next_link: AtomicU64,
+    open: AtomicUsize,
     quit: AtomicBool,
     stop: &'a AtomicBool,
 }

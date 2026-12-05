@@ -1,0 +1,10 @@
+@property --fsh-fit-more { syntax: '<number>'; inherits: false; initial-value: 0; }
+.fsh-fit:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.fsh-fit-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --fsh-fit-more: 0; -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0) calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--fsh-fit-more))) calc(100% - min(22px, 10%))); mask-image: linear-gradient(to bottom, rgb(0 0 0) calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--fsh-fit-more))) calc(100% - min(22px, 10%))); transition: --fsh-fit-more 160ms ease-out; }
+.fsh-fit-more { position: absolute; left: 50%; bottom: 6px; width: 56px; height: 12px; margin-left: -28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border); border-radius: var(--radius-pill); background: var(--glass-bg); color: var(--text-secondary); pointer-events: none; opacity: 0; transition: opacity 160ms ease-out; }
+.fsh-fit-more svg { width: 12px; height: 8px; }
+.fsh-fit.has-more > .fsh-fit-list { --fsh-fit-more: 1; scroll-padding-block-end: min(88px, 40%); transition-duration: 490ms; }
+.fsh-fit.has-more > .fsh-fit-more { opacity: 1; transition-duration: 490ms; }
+.fsh-fit.no-fade > .fsh-fit-list, .fsh-fit.no-fade > .fsh-fit-more { transition: none; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .fsh-fit-list, :root:not([data-motion="full"]) .fsh-fit-more { transition: none; } }
+:root[data-motion="reduce"] .fsh-fit-list, :root[data-motion="reduce"] .fsh-fit-more { transition: none; }

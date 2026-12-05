@@ -10,7 +10,7 @@ frontend/
   public/splash.html            the desktop splash window's page, copied into dist/ by vite build
   vite.config.ts                host false, dev 5300 and preview 5301 strictPort, /api proxied to 127.0.0.1:8300 with ws
   package.json, package-lock.json  version 0.6.0, the family's pinned set, no icon libraries, no three.js
-  public/formshot-icon.png      the FormShot icon's lens (256 px), the favicon and every brand mark in the window
+  public/formshot-icon.png      the FormShot icon's two bottles without the tile (256 px), the favicon and every brand mark in the window
   src/main.ts                   boot order: window key, language, shell, modules, translator, reveal, events
   src/version.ts                VERSION, a version site
   src/modules.ts                the fixed list of entry modules
@@ -1500,6 +1500,12 @@ Contract B's three service settings are rows of the one table on a new page `scr
 - kind: decision
 - logged: v0.13.0 · 2026-12-05
 The owner's icon replaces the hand-drawn hexagon mark everywhere the window shows FormShot's own mark: the favicon, the top bar (18 px), Home's brand line (26 px), About in Preferences (40 px) and the starting splash (72 px). They all use `public/formshot-icon.png`, the icon's lens without its tile (`formshot_dark_transparent_noshadow.png` at 256 px), since a tile in a tile reads poorly at 18 px; the desktop app's icon is the tile (see `src-tauri/HASHOUT_LOG.md`). `brandMark(size, label)` now gives an `img` with its width and height set and `decoding="sync"`, and the page shell preloads the picture, so the mark's box is reserved before it loads. A coloured picture no longer takes the accent colour; the `color` rules of `.fsh-mark` and `.fsh-settings-about-mark` are left as they are, harmless. Removed: `public/formshot-logo.svg` and the `logo` entry of `icons.ts`, which nothing used afterwards. Ran: `tsc --noEmit` and `vite build` pass; in headless Chrome with the CPU throttled 4 times, the top bar and Home marks were loaded at 18 and 26 px on first paint, the favicon link pointed at the new file, and layout shift was 0. Not run: the desktop app, light themes (the lens has its own dark ring and reads on light grounds in the owner's light variants).
+
+### public/formshot-icon.png · the owner's second icon, two bottles
+- refers-to: public/formshot-icon.png; ../assets/app-icon/source/formshot_dark_transparent_noshadow.png
+- kind: decision
+- logged: v0.15.0 · 2026-12-05
+The owner's new icon replaces the aperture: a chrome flask with an iridescent edge beside a black square bottle with a chrome cap. The file keeps its name and size, so nothing in the window changes but the picture. It is made from `formshot_dark_transparent_noshadow.png`, cropped to a square 4 percent larger than the bottles' alpha bounds and centred on them, then taken to 256 px with Lanczos; the original canvas leaves half its width empty round the bottles, which would draw them 9 px wide in the 18 px top bar. Checked by drawing the file at 18, 26, 40 and 72 px on the dark and light grounds.
 
 ## Plugins in the window
 

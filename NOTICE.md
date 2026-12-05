@@ -41,6 +41,8 @@ FormShot 0.13.0 is unreleased. Licences marked "to confirm" below were not read 
 | crossbeam-deque, crossbeam-epoch, crossbeam-utils, either | MIT OR Apache-2.0 | pulled in by rayon |
 | itoa, zmij, memchr | MIT OR Apache-2.0; MIT; Unlicense OR MIT (used under MIT) | pulled in by serde_json |
 | serde_core, serde_derive, proc-macro2, quote, syn, unicode-ident | MIT OR Apache-2.0; unicode-ident (MIT OR Apache-2.0) AND Unicode-3.0 | serde's derive, compiled at build time |
+| chacha20poly1305 0.11.0, x25519-dalek 3.0.0, hkdf 0.13.0, hmac 0.13.0, sha2 0.11.3, getrandom 0.4.3, zeroize 1.9.2 | MIT OR Apache-2.0; x25519-dalek BSD-3-Clause (read from the cargo registry) | the render farm's sealed connections and its token (fsh-farm, native builds only) |
+| aead 0.6.1, chacha20 0.10.2, poly1305 0.9.1, cipher 0.5.2, universal-hash 0.6.1, inout 0.2.6, crypto-common 0.2.2, digest 0.11.3, block-buffer 0.12.1, hybrid-array 0.4.15, typenum 1.20.1, cpufeatures 0.3.1, const-oid 0.10.3, cmov 0.5.4, ctutils 0.4.8, rand_core 0.10.1, curve25519-dalek 5.1.0, subtle 2.6.1 | MIT OR Apache-2.0; curve25519-dalek and subtle BSD-3-Clause (read from the cargo registry) | pulled in by the farm's crypto crates |
 | FastAPI 0.143.0, Starlette 1.10.0, uvicorn 0.54.0, websockets 17.2 | MIT (FastAPI), BSD-3-Clause (Starlette, uvicorn, websockets) | the service |
 | ptyprocess 0.7.0 (Unix), pywinpty 3.0.5 (Windows) | ISC; MIT (to confirm) | terminal sessions in the service |
 | Other Python packages frozen into the service | MIT: annotated-doc, annotated-types, anyio, h11, pydantic, pydantic-core, typing-inspection; BSD-3-Clause: click, idna; Apache-2.0: opentelemetry-api; PSF-2.0: typing-extensions and the CPython runtime | read from the installed metadata of `backend/requirements.txt`, 2026-12-02 |
@@ -55,6 +57,7 @@ FormShot 0.13.0 is unreleased. Licences marked "to confirm" below were not read 
 | TypeScript 7.0.2 | Apache-2.0 | type check |
 | @tauri-apps/cli 2.13.0 | Apache-2.0 OR MIT | desktop builds |
 | cc 1.12.0, find-msvc-tools 0.1.16, shlex 2.0.1 | MIT OR Apache-2.0 | compile ufbx's C source when the engine is built; none of it is in the app |
+| curve25519-dalek-derive 0.1.1, rustc_version 0.4.1, semver 1.0.28 | MIT OR Apache-2.0 | curve25519-dalek's derive macro and build script, run when the engine is built; none of it is in the app |
 
 ## Downloaded on request, not shipped
 

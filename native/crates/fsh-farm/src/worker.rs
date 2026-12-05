@@ -102,10 +102,16 @@ pub fn serve(options: &WorkerOptions, token: &Token, runner: Arc<dyn JobRunner>,
     ));
     std::thread::scope(|s| {
         let listener = listener;
+        let mut crowded: Option<Instant> = None;
         while !hub.stop.load(Ordering::SeqCst) && !hub.quit.load(Ordering::SeqCst) {
             match listener.accept() {
                 Ok((stream, _)) => {
                     if hub.open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                        if crowded.is_none_or(|t: Instant| t.elapsed() >= CROWD_NOTE) {
+                            let from = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
+                            say(&format!("{MAX_CONNECTIONS} connections are open, so one from {from} was closed at once (said at most every 10 s)"));
+                            crowded = Some(Instant::now());
+                        }
                         let _ = stream.shutdown(Shutdown::Both);
                         continue;
                     }
@@ -133,6 +139,7 @@ pub fn serve(options: &WorkerOptions, token: &Token, runner: Arc<dyn JobRunner>,
 const POLL: Duration = Duration::from_millis(100);
 const BEAT: Duration = Duration::from_secs(1);
 const MAX_CONNECTIONS: usize = 32;
+const CROWD_NOTE: Duration = Duration::from_secs(10);
 const GRACE: Duration = Duration::from_secs(10);
 const MESSAGE_MAX: usize = 2000;
 
@@ -331,7 +338,7 @@ impl<'a> Hub<'a> {
         discard(first.payload);
         match first.message {
             Message::Hello { protocol, name, .. } if protocol == PROTOCOL => {
-                say(&format!("dispatcher {} connected from {}", clip(&name), link.peer));
+                say(&format!("a dispatcher named {} connected from {}", clip(&name), link.peer));
             }
             Message::Hello { protocol, .. } => {
                 link.send(&Message::Bye { reason: Some(format!("this worker speaks farm protocol {PROTOCOL}, the dispatcher {protocol}")) });

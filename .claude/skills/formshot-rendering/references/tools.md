@@ -40,6 +40,8 @@ Generated from the engine's command catalogue (formshot 0.12.0) by `./formshot a
 - Graph: `graph.preview`, `graph.setups`, `graph.setup_save`, `graph.setup_remove`
 - Uv: `uv.layout`, `uv.unwrap`, `uv.relax`, `uv.pack`, `uv.symmetrize`, `uv.transform`, `uv.add_set`, `uv.remove_set`, `uv.copy_set`, `uv.export_layout`
 - Export: `export.formats`, `export.model`, `export.web`, `export.web_status`, `export.web_cancel`, `export.spin`, `export.spin_status`, `export.spin_cancel`
+- Help: `help.guide`
+- Link: `link.hello`, `link.sync`, `link.camera`, `link.status`, `link.forget`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
 - Redo: `redo`
@@ -2288,6 +2290,57 @@ Add one material per PBR texture set found in a folder, a ZIP archive or the fol
 - `name`: string; Material name; with several sets, put before each set's name
 - `path`: string; required; A .mtlx file, a folder of maps, a ZIP archive of maps, or one map of a set
 - `projection`: string (triplanar | uv); default "triplanar"; triplanar: three axis planes in object space, one repeat per the set's real-world size (1 m unless the set declares one); uv: the part's first uv set, one repeat per uv unit
+
+## help.guide
+
+The agent guide: how to drive FormShot well, in short pages with runnable examples. Without page, lists the pages (id, title, summary, example count) and the page to start with; with page, answers that page's markdown and its examples as {name, args} commands. Read index and rules before the first change.
+
+- `page`: string (index | rules | practice | open-and-frame | dress-parts | studio-and-lights | camera-and-lens | render-and-output | shots-and-configurator | export | live-links-and-scripting | plugins); Page id; the list of pages when absent
+
+Note: read-only.
+
+## link.hello
+
+Start a live link session from a modelling tool: names the client and the protocol and forgets the last transaction number of the source, so a restarted client may count from 0 again. Answers {protocol: 1, group: the link's group node or null before the first sync}. Changes nothing in the document.
+
+- `client`: string; The client's name and version, shown in FormShot and used to name the link's group
+- `protocol`: integer; default 1; range 1 to inf; The link protocol the client speaks; FormShot answers the one it speaks (1)
+- `source`: string; required; The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+
+## link.sync
+
+Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material is used on first arrival only, and name, material, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.
+
+- `complete`: boolean; default false; The upserts are the whole scene: every key of the link not sent is hidden
+- `deletes`: array of string; Keys whose parts are hidden (never removed)
+- `label`: string; Undo label of this sync
+- `source`: string; required; The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+- `txn`: integer; required; range 0 to inf; Increasing transaction number; a sync older than the last applied one is refused
+- `upserts`: array of object
+
+## link.camera
+
+Set the active camera from a client's view (position, target, focal length and sensor width, Y up metres); calls that follow each other within half a second merge into one undo step, as a drag does.
+
+- `focal_length_mm`: number; required; range 1 to 5000
+- `position`: array of number; required; Eye position, metres, Y up, in the client's world
+- `sensor_width_mm`: number; default 36; range 1 to 200
+- `source`: string; required; The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+- `target`: array of number; required; Point looked at
+
+## link.status
+
+The live links of this document and session: {links: [{source, group, client, protocol, connected, parts, hidden, last_txn, syncs, seconds_since_sync, seconds_since_camera}]}, or only the given source.
+
+- `source`: string; The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+
+Note: read-only.
+
+## link.forget
+
+Drop a link's bookkeeping and keep its parts as ordinary parts (one undo step): the group and parts lose their link metadata, so the next sync from that source starts a new group.
+
+- `source`: string; required; The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
 
 ## node.set_visible
 

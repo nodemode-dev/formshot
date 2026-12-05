@@ -124,6 +124,14 @@ Files are encoded in memory and written as `<name>.<ext>.part`, then renamed onl
 
 `formshot-engine render <scene> <out> --passes <list> --format <name> --depth 16 --float` renders through the queue (also for `.jpg`, `.tif` and `.psd` outputs) and prints the device, the denoiser route and every file written; without these options `render` takes the still path as before.
 
+## Beyond pictures: models, spin viewers and web pages
+
+Three exports leave FormShot as something other than a render file, and two of them run through this queue.
+
+- **Model export.** `export.model {path, ...}` writes the document as GLB, OBJ, STL, PLY, usda, usdc or USDZ, with the materials, lights, cameras and variants each format can carry. It renders nothing and uses no queue. See [`EXPORT.md`](EXPORT.md).
+- **The spin viewer.** `export.spin {folder, ...}` queues one ordinary render job per camera placed around the product (each through `queue_documents`, so the open document never changes), then writes the frames, a sprite sheet and a page that turns the product as the viewer drags. `export.spin_status` and `export.spin_cancel` follow and stop it. See [`SPIN-VIEWER.md`](SPIN-VIEWER.md).
+- **The web configurator.** `export.web {folder, ...}` writes a static folder: FormShot's own small 3D viewer, a path-traced picture for every valid configuration (queued like `config.render_all`'s jobs), or both. See [`WEB-CONFIGURATOR.md`](WEB-CONFIGURATOR.md).
+
 ## What has run
 
 Both tracers: every pass on a lit spheres scene and the sample at 320 by 240, light passes summing to the beauty, Cryptomatte ids and coverage bit-identical between CPU and GPU (lavapipe), beauty-only renders byte-identical to the previous engine. The queue: an EXR with all 23 passes (73 channels), PSD, PNG, TIFF and JPEG jobs, cancel while rendering and while writing, a project job, `camera: all`, a GPU job on lavapipe, while the viewport kept rendering. Not run: a hardware GPU, Windows and macOS (the open-folder route's branches there), Open Image Denoise through the queue.

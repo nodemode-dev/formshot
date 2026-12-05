@@ -2,6 +2,37 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.11.0 · 2026-12-04
+
+Editors: the material graph window gains a node browser, deep search, wire gestures, setups and a live preview; a UV editor with FormShot's own unwrapping, relaxing, symmetry and packing; label placement in the viewport; Preferences run from one table; a Shortcuts window; workspaces; presentation mode; and every popup menu kept under the menu bar.
+
+### Added
+
+- Graph editor: search that reaches operations inside nodes (typing "multiply" offers the Math node already set to multiply), a node browser with categories and setups (built-in ones and your own, kept with Save Selection as Setup), a wire dropped on empty canvas opening an add menu filtered to what can connect, a node dropped onto a link inserted into it, Tidy and automatic layout of graphs nobody arranged, and a live preview rendered by the engine (`graph.preview`, `graph.setups`, `graph.setup_save`, `graph.setup_remove`). Every edit made in the window is one undo step.
+- UV editor (View > UV Editor): fsh-uv, a new std-only crate, finds seams and charts, unwraps by least squares conformal maps, relaxes, lays mirrored charts on one another and packs at uniform texel density. The window shows the layout over a checker with millimetre rulers, a stretch heatmap, chart selection with move, rotate and scale, seam editing, UV sets, and SVG or PNG layout pictures. Ten `uv.*` commands and the document command `mesh.replace`; each write is one undo step.
+- Label placement in the viewport: the selected label's footprint is drawn on the surface; dragging it slides the label, corner handles scale it (Shift keeps the proportions), a handle rotates it, Ctrl snaps to whole millimetres, the part's centre lines and 15 degree steps, and Escape cancels. An image dropped onto a part becomes a label there.
+- Preferences from one table: a help text under every row, search across every page (Mod+F), reset per row and per page, export and import of one JSON file, new Viewport, Navigation and Import pages for preferences that had no row (the viewport engine, the navigation preset, import and CAD defaults), and `settings.list`. The service's bus gains the window-only `prefs.write_file` and `prefs.read_file` for the desktop's file panels.
+- Shortcuts window (Edit or Help > Keyboard Shortcuts): commands by group, search by name or by pressing keys, recording with exact chords and a Swap, Replace or Cancel prompt when a chord is taken, reset per command or of all, two alternative key maps, and export and import. Menus, the palette and tooltips show a new key at once, with the Command symbol on macOS.
+- Workspaces: a Workspace menu with Default, Dress, Lighting, Shots and Viewport Only, your own workspaces (save, update, rename, delete), inspector sections reordered by dragging their headers, and Space (inspector), M (library) and Tab (full view), which never act while you type.
+- Presentation mode (F5): the window's chrome hides, the picture fills the window in rendered mode, and a strip that fades after two seconds steps through the shots, switches configurations, plays the animation and goes full screen (F11). Leaving restores the document, its history, the camera and the selection exactly.
+
+### Changed
+
+- Every menu that opens at a point or as a dropdown (the viewport islands, the device menu, Home's project menu, the lighting, shots, material and timeline popovers, the graph's add menu) stays under the menu bar, is at most three quarters of the window tall, scrolls the rest and shows the more-below hint.
+- The Measure tool moves to Shift+M, since M toggles the library. A chord holding the modifier that is not Mod on this platform no longer runs a command or toggles the agent dock.
+
+### Fixed
+
+- The graph editor's top-right resize corner covered its close button; a node added from the browser could land under the output node; a click in the viewport left focus on a toolbar button, so Space and Tab did nothing afterwards.
+
+### Checked
+
+- The exit, by an independent QA pass: 15 different graph gestures in the window, each exactly one undo step, one undo restoring the exact graph, with and without the CPU throttled 4 times.
+- UV unwrapping stretch (mean, worst): cube and cylinder 1.00 and 1.00; the Khronos Duck 1.053 and 1.377; Suzanne 1.180 and 3.969, relaxed 1.062 and 1.738. Packing leaves no overlaps and exact 4 px gaps at 1024; Suzanne's symmetry matched 1968 triangles.
+- The sample and two templates render byte-identically to 0.10.0 on the CPU; a 0.10.0 project re-saves byte for byte; a killed session with UV edits recovers from its crash journal with the same UV sets and history.
+- Layout shift 0 in every editor under 4x CPU throttling; every new string translated into the 25 languages.
+- Not yet: the desktop app (its file panels, full screen and menu accelerators), a physical GPU, native review of the new translations.
+
 ## 0.10.0 · 2026-12-03
 
 Advanced light transport: nested media, volumes and subsurface scattering, spectral rendering with dispersion, photon caustics, cutaways with caps, rounded edges and fibres on the CPU; media, motion blur, spectral rendering, cutaways and rounded edges on the GPU, held to the CPU's picture; and a pass over the shots and animation work.

@@ -79,6 +79,12 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 3. `scene.add_cutaway {cutaway: {shape, cap, targets}}` opens parts; `scene.set_cutaway`, `cutaway.set_enabled` and `cutaway.set_targets` change it.
 4. `transport.features` lists each feature with whether the document uses it and whether the GPU renders it; when the GPU refuses, the CPU renders and `render.status` says why.
 
+## Workflow 9: UV layouts and material previews
+
+1. `uv.layout {node, set}` reads one UV set of a part's mesh (or `{mesh}` by key): charts, seams, stretch (1 is none) and overlap. Chart ids from it feed `uv.relax` and `uv.transform`.
+2. `uv.unwrap {node, angle, margin, size}` cuts seams, flattens each chart and packs them in one undo step; `uv.relax {iterations}` lowers stretch, `uv.pack` lays the charts out again, `uv.symmetrize {axis, from}` makes both halves share a region of the texture. `uv.add_set`, `uv.copy_set` and `uv.remove_set` manage the sets; `uv.export_layout {path}` writes an SVG or PNG picture.
+3. `graph.preview {key, wait_ms}` renders a ball wearing a material for a quick look without touching the live render; `graph.setups` lists saved node setups, `graph.setup_save` and `graph.setup_remove` change them.
+
 ## When something fails
 
 - "locked": the node or a group above it is locked; `scene.set_locked` unlocks it.

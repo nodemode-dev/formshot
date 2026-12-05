@@ -1,12 +1,12 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.10.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.11.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
 - Scene: `scene.add_group`, `scene.add_part`, `scene.add_primitive`, `scene.add_light`, `scene.add_cutaway`, `scene.remove`, `scene.rename`, `scene.set_transform`, `scene.set_visible`, `scene.set_locked`, `scene.set_ray_visibility`, `scene.set_part_colour`, `scene.set_metadata`, `scene.set_pivot`, `scene.set_part_mesh`, `scene.set_light`, `scene.set_cutaway`, `scene.reparent`, `scene.duplicate`, `scene.import`, `scene.summary`, `scene.meshes`, `scene.mesh_data`, `scene.retessellate`
 - Cutaway: `cutaway.set_enabled`, `cutaway.set_targets`
-- Mesh: `mesh.add`, `mesh.remove`
+- Mesh: `mesh.add`, `mesh.remove`, `mesh.replace`
 - Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`
 - Texture: `texture.add`, `texture.remove`
 - Cameras: `camera.add`, `camera.set`, `camera.set_active`, `camera.remove`, `camera.duplicate`, `camera.rename`, `camera.frame`, `camera.pick_focus`, `camera.get`, `camera.lens_kinds`
@@ -37,6 +37,8 @@ Generated from the engine's command catalogue (formshot 0.10.0) by `./formshot a
 - Template: `template.list`, `template.get`, `template.save`, `template.remove`, `template.preview`, `template.apply`, `template.capture`
 - Video: `video.ffmpeg`, `video.encode`
 - Transport: `transport.features`
+- Graph: `graph.preview`, `graph.setups`, `graph.setup_save`, `graph.setup_remove`
+- Uv: `uv.layout`, `uv.unwrap`, `uv.relax`, `uv.pack`, `uv.symmetrize`, `uv.transform`, `uv.add_set`, `uv.remove_set`, `uv.copy_set`, `uv.export_layout`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
 - Redo: `redo`
@@ -233,6 +235,14 @@ Add a mesh to the shared mesh store.
 Remove a mesh no part uses.
 
 - `key`: integer; required; range 1 to inf; Mesh
+
+## mesh.replace
+
+Replace a mesh's data in place under the same key, so every part showing it changes; merge true lets continuous edits of the same mesh merge into one undo step until the next barrier.
+
+- `key`: integer; required; range 1 to inf; Mesh to replace
+- `merge`: boolean; Merge with the previous replace of the same mesh until history.barrier
+- `mesh`: object; required; fields colours, indices, name, normals, positions, tangents, uvs
 
 ## material.create
 
@@ -2010,6 +2020,160 @@ Per light transport feature (spectral, nested_media, volume, subsurface, caustic
 - no parameters
 
 Note: read-only.
+
+## graph.preview
+
+A material's live preview for the node editor: a ball wearing the material under the studio or the document's environment, CPU path traced and denoised on a background worker (never the live render). Answers the state, and the PNG as base64 when ready; the newest request replaces a queued one.
+
+- `environment`: string (studio | document); default "studio"; Light the ball with the neutral built-in studio or with the document's environment
+- `key`: integer; required; range 1 to inf; Material
+- `samples`: integer; default 32; range 1 to 256; Samples per pixel (then the denoiser)
+- `size`: integer; default 256; range 64 to 512; Width and height in pixels
+- `wait_ms`: integer; default 0; range 0 to 30000; Wait this long for the picture before answering (0 answers at once with the state)
+
+Note: read-only.
+
+## graph.setups
+
+Node setups for the graph editor's browser: FormShot's built-in multi-node setups and the user's saved ones, each a graph fragment (nodes, links, optional outputs).
+
+- no parameters
+
+Note: read-only.
+
+## graph.setup_save
+
+Save a graph fragment (for example the editor's selection) as one of the user's node setups; answers its id.
+
+- `graph`: object; required; The setup as a material graph fragment: nodes by id (kind, settings, inputs, position), links between them, and optionally outputs to material inputs
+- `name`: string; required; Name shown in the browser
+
+## graph.setup_remove
+
+Delete one of the user's node setups.
+
+- `id`: string; required; A user setup id (user/<n>); built-in setups cannot be removed
+
+## uv.layout
+
+One UV set of a mesh (by mesh key or part node) as the UV editor draws it: uvs, indices, the chart of every triangle (charts are islands joined where UVs agree; uv.transform and uv.relax take these ids), the kind of every triangle corner's edge (0 inside a chart, 1 seam, 2 open border), each vertex's welded vertex (geo; seam pairs use these), the seams as vertex pairs, per-triangle stretch (1 is none), stats (area-weighted mean and worst stretch, flipped and degenerate triangles, overlap and outside fractions, UV units per metre and millimetres per UV unit), the set count and the parts that share the mesh.
+
+- `binary`: boolean; default false; Give the arrays as base64 little-endian bytes (uvs_b64 f32, indices_b64 and charts_b64 and geo_b64 u32, edges_b64 u8, stretch_b64 f32)
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `overlap`: boolean; default true; Estimate how much charts overlap (a 256 pixel coverage test)
+- `picture`: boolean; default false; With node, add the part material's base colour image as picture {mime, data_b64, set, flip_y} (PNG or JPEG files up to 24 MB; null otherwise)
+- `set`: integer; default 0; range 0 to 3; UV set index
+
+Note: read-only.
+
+## uv.unwrap
+
+Unwrap one UV set: cut at the given seams, where faces meet at more than angle degrees and (existing) where the layout is cut now, never at joins; cut closed or holed charts until each is a disc; flatten each chart by least squares conformal maps; pack them into the unit square. Vertices split where a seam needs it; tangents follow set 0. One undo step for every part showing the mesh.
+
+- `angle`: number; default 66.0; range 0 to 180; Cut where faces meet at more than this many degrees; 0 for no angle cuts
+- `existing`: boolean; default true; Keep the cuts the set's current layout has
+- `fit`: boolean; default true; Turn each chart to its smallest bounding rectangle first
+- `joins`: array of array; Edges never to cut (wins over angle and existing, not over seams)
+- `margin`: number; default 4.0; range 0 to 256; Gap between charts and to the border, in pixels of a size texture
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `relax`: integer; default 0; range 0 to 100; Relax rounds after the conformal map
+- `rotate`: boolean; default true; Allow quarter turns
+- `seams`: array of array; Edges to cut, as vertex index pairs (any copy of a vertex names the same edge)
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `size`: integer; default 1024; range 16 to 16384; Texture size the margin is measured in
+- `uniform`: boolean; default true; Scale charts by their 3D area so texel density is even
+
+## uv.relax
+
+Relax charts of one UV set towards the least stretch (as-rigid-as-possible rounds), keeping each chart's UV area and centre; every chart or the given chart ids. One undo step.
+
+- `charts`: array of integer; Chart ids from uv.layout; every chart when absent
+- `iterations`: integer; default 10; range 1 to 200; Relax rounds
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `set`: integer; default 0; range 0 to 3; UV set index
+
+## uv.pack
+
+Pack the charts of one UV set into the unit square deterministically: scaled by 3D area for even texel density, turned to their smallest rectangle and by quarter turns, with a margin in pixels of a size texture; charts lying exactly on each other (symmetry copies) stay stacked. One undo step.
+
+- `fit`: boolean; default true; Turn each chart to its smallest bounding rectangle first
+- `margin`: number; default 4.0; range 0 to 256; Gap between charts and to the border, in pixels of a size texture
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `rotate`: boolean; default true; Allow quarter turns
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `size`: integer; default 1024; range 16 to 16384; Texture size the margin is measured in
+- `uniform`: boolean; default true; Scale charts by their 3D area so texel density is even
+
+## uv.symmetrize
+
+Mirror one side's layout onto the other across the plane axis = offset (mesh space): every triangle on the receiving side whose mirror image exists takes that image's UVs, so both halves share one region of the texture. One undo step; answers matched and unmatched triangle counts.
+
+- `axis`: string (x | y | z); default "x"; Normal of the mirror plane, in the mesh's own axes
+- `from`: string (positive | negative); default "positive"; The side whose layout both sides share
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `offset`: number; default 0; Plane position along the axis in metres of the mesh
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `tolerance`: number; range 0 to inf; Largest distance between a vertex and its mirror image in metres; a millionth of the mesh's size when absent
+
+## uv.transform
+
+Move, turn and scale chosen charts (ids from uv.layout) of one UV set about a pivot (their bounds' centre by default). With merge true, edits of the same mesh merge into one undo step until history.barrier, as a drag does.
+
+- `charts`: array of integer; required; Chart ids from uv.layout
+- `merge`: boolean; default false; Merge with the previous merging UV edit of this mesh into one undo step until history.barrier (drags)
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `pivot`: array of number; Pivot in UV units; the centre of the charts' bounds when absent
+- `rotate`: number; default 0; Counter-clockwise turn in degrees about the pivot
+- `scale`: value; Scale about the pivot, one number or [u, v]; negative mirrors
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `translate`: array of number; Offset in UV units
+
+## uv.add_set
+
+Add a UV set to a mesh (at most 4): an automatic unwrap with angle cuts, or zeros with empty true. Answers the new set index. One undo step.
+
+- `angle`: number; default 66.0; range 0 to 180; Angle cuts of the automatic unwrap
+- `empty`: boolean; default false; Fill the new set with zeros instead of unwrapping it
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+
+## uv.remove_set
+
+Remove a UV set from a mesh; later sets move down one index (texture slots that name a set by index then read the next one). One undo step.
+
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `set`: integer; required; default 0; range 0 to 3; UV set index
+
+## uv.copy_set
+
+Copy one UV set of a mesh over another (to) or into a new set. One undo step.
+
+- `from`: integer; required; range 0 to inf; Set to copy
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `to`: integer; range 0 to inf; Set to overwrite; a new set is added when absent
+
+## uv.export_layout
+
+Write a picture of one UV set's layout to path as SVG or PNG (size pixels square, v up), or answer it as data_b64 when no path is given: charts filled (or coloured by stretch), inner edges thin, seams and open borders strong. The document is not changed.
+
+- `background`: ['string', 'null']; Background colour as #rrggbb; transparent when absent
+- `fill`: boolean; default true; Fill the charts
+- `format`: string (svg | png); Picture format; from the path's extension when absent (png otherwise)
+- `grid`: boolean; default false; Draw a grid of eighths
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `path`: string; File to write (.svg or .png); without it the picture comes back as data_b64 with its mime type
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `size`: integer; default 2048; range 16 to 8192; Side in pixels
+- `stretch`: boolean; default false; Colour the fill by stretch (blue none, yellow 1.5, red 2 and more)
 
 ## node.set_visible
 

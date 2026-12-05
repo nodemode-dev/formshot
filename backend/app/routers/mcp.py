@@ -1,5 +1,6 @@
 import base64
 import json
+import time
 import urllib.parse
 
 from fastapi import APIRouter, Request, Response
@@ -8,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from app import __version__
 from app.agent import agent_programs, consent, events
 from app.engine import EngineError, EngineUnavailable, engine, frame_bytes
+from app.mcptools import curated, profiles
 
 router = APIRouter()
 VERSIONS = ["2026-07-28", "2025-11-25"]
@@ -17,6 +19,11 @@ INSTRUCTIONS = (
     "FormShot is a 3D product renderer running on this computer; these tools are its engine's commands and change the scene it holds, "
     "which the FormShot window shows live when it is open. Read the scene before changing it, render a preview to look at a change, "
     "and remember that every change is one undoable step."
+)
+GUIDED = (
+    " Start with formshot_guide (the index, then the rules page), read with formshot_scene, look with formshot_look before and after a change, "
+    "dress parts with formshot_library_search and formshot_library_apply, light with formshot_studio_apply, aim with formshot_camera_set, "
+    "and write pictures with formshot_render."
 )
 
 
@@ -40,12 +47,12 @@ def _reply(payload: dict, status: int = 200) -> Response:
     return Response(content=json.dumps(payload), media_type="application/json", status_code=status)
 
 
-def tools() -> list[dict]:
+def tools(profile: str = "full") -> list[dict]:
     listed = engine.catalogue()
     commands = listed.get("commands") if isinstance(listed, dict) else listed
-    out = []
+    out = [t.listing(profile) for t in curated.available(profile)]
     for c in commands if isinstance(commands, list) else []:
-        if not isinstance(c, dict) or not isinstance(c.get("name"), str):
+        if not isinstance(c, dict) or not isinstance(c.get("name"), str) or not profiles.catalogue_tool(c, profile):
             continue
         schema = c.get("inputSchema") if isinstance(c.get("inputSchema"), dict) else {"type": "object"}
         hints = c.get("annotations") if isinstance(c.get("annotations"), dict) else {}
@@ -63,9 +70,28 @@ def _text(payload, error: bool = False) -> dict:
     return out
 
 
-async def call_tool(name: str, args: dict, tab: bool, agent: str) -> dict:
+async def call_curated(spec: curated.Tool, args: dict, tab: bool, ctx: curated.Context) -> dict:
+    try:
+        curated.check(spec, args, ctx.profile)
+        if not tab and await run_in_threadpool(curated.needs_consent, spec, args):
+            refusal = await consent.permit(ctx.agent, f"run {spec.name} in FormShot")
+            if refusal:
+                return {"content": [{"type": "text", "text": refusal}], "isError": True}
+        reply = await spec.handler(args, ctx)
+    except curated.ToolError as error:
+        return _text({"message": str(error)}, error=True)
+    if reply.image is None:
+        return _text(reply.payload)
+    return {"content": [{"type": "image", "data": base64.b64encode(reply.image).decode("ascii"), "mimeType": "image/png"},
+                        {"type": "text", "text": json.dumps(reply.payload)}], "structuredContent": reply.payload}
+
+
+async def call_tool(name: str, args: dict, tab: bool, agent: str, ctx: curated.Context | None = None) -> dict:
     if consent.blocked():
         return {"content": [{"type": "text", "text": consent.BLOCKED}], "isError": True}
+    spec = curated.TOOLS.get(name)
+    if spec is not None:
+        return await call_curated(spec, args, tab, ctx or curated.Context("full", agent))
     if not tab and not await run_in_threadpool(engine.read_only, name):
         refusal = await consent.permit(agent, f"run {name} in FormShot")
         if refusal:
@@ -102,6 +128,10 @@ async def mcp(request: Request) -> Response:
     if not isinstance(msg, dict):
         return _reply(_err(None, -32600, "Invalid request"), 400)
     req_id, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
+    try:
+        profile = profiles.choose(request.headers.get(profiles.HEADER), request.query_params.get(profiles.QUERY), token is not None)
+    except profiles.UnknownProfile as error:
+        return _reply(_err(req_id, -32602, str(error)), 400)
     if req_id is None:
         return Response(status_code=202)
     if not isinstance(params, dict):
@@ -116,17 +146,17 @@ async def mcp(request: Request) -> Response:
     elif version not in VERSIONS and method != "initialize":
         out = _err(req_id, -32602, f"Unsupported protocol version {version}; supported: {', '.join(VERSIONS)}")
     elif method == "server/discover":
-        out = _ok(req_id, {"supportedVersions": VERSIONS, "capabilities": {"tools": {}, "prompts": {}}, "_meta": {"io.modelcontextprotocol/serverInfo": server}, "instructions": INSTRUCTIONS}, True, cacheable=True)
+        out = _ok(req_id, {"supportedVersions": VERSIONS, "capabilities": {"tools": {}, "prompts": {}}, "_meta": {"io.modelcontextprotocol/serverInfo": server}, "instructions": INSTRUCTIONS + GUIDED}, True, cacheable=True)
     elif method == "initialize":
         asked = params.get("protocolVersion")
-        out = _ok(req_id, {"protocolVersion": asked if asked in VERSIONS else "2025-11-25", "capabilities": {"tools": {}, "prompts": {}}, "serverInfo": server, "instructions": INSTRUCTIONS}, False)
+        out = _ok(req_id, {"protocolVersion": asked if asked in VERSIONS else "2025-11-25", "capabilities": {"tools": {}, "prompts": {}}, "serverInfo": server, "instructions": INSTRUCTIONS + GUIDED}, False)
     elif method == "ping":
         out = _ok(req_id, {}, modern)
     elif method == "prompts/list":
         out = _ok(req_id, {"prompts": []}, modern, cacheable=True)
     elif method == "tools/list":
         try:
-            out = _ok(req_id, {"tools": await run_in_threadpool(tools)}, modern, cacheable=True)
+            out = _ok(req_id, {"tools": await run_in_threadpool(tools, profile)}, modern, cacheable=True)
         except (EngineUnavailable, EngineError) as error:
             out = _err(req_id, -32000, str(error))
     elif method == "tools/call":
@@ -139,12 +169,22 @@ async def mcp(request: Request) -> Response:
             out = _err(req_id, -32602, "Name the tool to call")
         else:
             try:
-                names = {t["name"] for t in await run_in_threadpool(tools)}
+                names = {t["name"] for t in await run_in_threadpool(tools, profile)}
             except (EngineUnavailable, EngineError) as error:
                 names, out = None, _err(req_id, -32000, str(error))
             if names is not None:
                 agent = str(request.headers.get(AGENT_HEADER) or "")
-                out = _ok(req_id, await call_tool(name, args, token is not None, agent), modern) if name in names else _err(req_id, -32602, f"No tool named {name}")
+                ctx = curated.Context(profile, agent)
+                began = time.monotonic()
+                if name in names:
+                    result = await call_tool(name, args, token is not None, agent, ctx)
+                    out = _ok(req_id, result, modern)
+                else:
+                    result = None
+                    out = _err(req_id, -32602, f"No tool named {name} in the {profile} MCP profile")
+                label = ctx.notes.get("label")
+                events.publish("agent.traffic", source="mcp", client=agent or "mcp", name=name, ok=bool(result) and not result.get("isError"),
+                               ms=int((time.monotonic() - began) * 1000), **({"label": label} if label else {}))
     else:
         out = _err(req_id, -32601, f"Method not found: {method}")
     return _reply(out)

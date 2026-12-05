@@ -264,7 +264,10 @@ impl Parsed {
 }
 
 fn run(engine: &Engine, name: &str, args: Value) -> Result<Value, Failure> {
-    engine.dispatch_value(name, args).map_err(|e| Failure::Run(format!("{name}: {e}")))
+    worker_cli::checkpoint()?;
+    let reply = engine.dispatch_value(name, args).map_err(|e| Failure::Run(format!("{name}: {e}")))?;
+    worker_cli::observe(name, &reply);
+    Ok(reply)
 }
 
 fn is_project(input: &str) -> bool {
@@ -388,6 +391,7 @@ fn render_one(engine: &Engine, p: &Parsed, output: &str, selected: Option<String
     let start = Instant::now();
     let mut last = 0u32;
     let report = engine.render_still(&opts, &mut |done, target| {
+        worker_cli::still_pass(done, target);
         if done == target || done >= last.saturating_mul(2).max(1) {
             eprintln!("formshot-engine: {done}/{target} samples, {:.1} s", start.elapsed().as_secs_f64());
             last = done;

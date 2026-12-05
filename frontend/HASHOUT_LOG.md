@@ -80,6 +80,10 @@ frontend/
                                 keys.ts, status.ts, labels.ts, graph.css
   src/ui/labels/                the Labels section: index.ts (mountLabels), model.ts, image.ts, place.ts (Place on Surface), labels.css;
                                 label placement in the viewport: tool.ts (mountLabelTool), footprint.ts, focus.ts, drop.ts
+                                keys.ts, status.ts, labels.ts, graph.css; since 0.11.0 search.ts (add entries with operations),
+                                browser.ts (the node browser and setups), preview.ts (the live preview), layout.ts (auto-layout
+                                and Tidy), icons.ts (the Tidy icon)
+  src/ui/labels/                the Labels section: index.ts (mountLabels), model.ts, image.ts, place.ts (Place on Surface), labels.css
   src/engine/gpu/textures.ts, texture-worker.ts  TextureFeed and its module worker: texture bytes and decoding for the window's engine
   src/ui/library/               the library panel: panel.ts, grid.ts (virtual grid), thumbs.ts, data.ts, state.ts, actions.ts,
                                 details.ts, drag.ts, drop.ts (viewport drop target), save.ts, library.css
@@ -156,6 +160,7 @@ frontend/
 - [Workspaces](#workspaces)
 - [Preferences from one table](#preferences-from-one-table)
 - [Label placement in the viewport](#label-placement-in-the-viewport)
+- [The node editor window at 0.11.0](#the-node-editor-window-at-0110)
 
 ## The frame and the shell
 
@@ -1189,3 +1194,64 @@ viewport-input.ts: an import of `mountLabelTool`, a `grab` member of the `Drag` 
 - logged: v0.11.0 · 2026-12-04
 
 `npx tsc --noEmit` and `npx vite build` pass. Headless Chrome (Playwright, 1440 by 900, CPU throttled 4x through CDP) against the service on 8313 with the base engine, a 0.4 m cube wearing a material with a 160 by 80 mm label on its front face, overlay pixels read back from the overlay canvas: the footprint and its five handles were drawn where the streamed picture prints the label, a mouse orbit moved it (centre 627,478 to 737,460) and the reverse orbit brought it back to the same pixel; a slide with 10 picks and 10 merged `label_set` calls moved the origin from (0, 0, 0.2) to (0.102, -0.039, 0.2) and raised the summary's history depth by exactly one (undo label `material.label_set`), and one Undo restored (0, 0, 0.2); Escape mid-drag restored the origin with the depth unchanged; two Ctrl slides ended on (0, -0.072) and (0.080, -0.066), whole millimetres and the centre line; a corner drag scaled 160 by 80 to 224.1 by 108.9 mm with the section reading "Width 224.1 mm, Height 108.9 mm" before release; Shift kept the ratio (0.4858 before and after); Ctrl gave 271 by 146 mm; the rotate handle gave -53.6 degrees (the field read -54 during the drag) and Ctrl rotate -30.000; each of these was one undo step. A synthetic browser drop of a 120 px PNG on the front face added one label at the pick point (0.0733, 0.0600, 0.2000 against the pick's 0.07333, 0.06000, 0.20000), normal (0, 0, 1), 100 by 100 mm, embedded as `fshot:textures/...png`, one undo step, the part selected and the row selected in the section. Layout shift over the whole run: 0.1415, all of it at load and when the Material page first filled its Parameters section on selection; the same steps on a build of the base commit measured 0.1415 with the same 0.1406 entry, and nothing was recorded during any label drag, scale, rotate, Escape or drop. Not run: the desktop drop path (`claimNativeDrop`, no Tauri here), touch input, orthographic and other camera types, a part with a non-uniform scale or a rotated part, many parts sharing one material.
+## The node editor window at 0.11.0
+
+### src/ui/graph/search.ts, menu.ts, editor.ts · search that reaches operations, and the filtered add on a dropped wire
+- refers-to: src/ui/graph/search.ts :: addEntries, searchEntries, wireEntries, socketFor, ioFor; menu.ts :: PickItem.deep, ranked; editor.ts :: addEntry, openAddMenu, openWireMenu; interact.ts :: Interaction.up
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The add entries are built once per catalogue: one per node kind, plus one per value of the enum settings that pick an operation or a shape (`op`, `gradient`, `wave`, `profile`, `feature`, `metric`) and a colour constant. Operation entries are `deep`: the add menu and the browser hide them until something is typed, so the grouped list stays the list of kinds, and a search answers "Multiply" with the hint "Math" (the kind) and adds the math node already set to multiply (the entry's `preset` is merged into the new node's default settings). Search results are ranked (exact label, label prefix, label substring, then the kind or hint) and shown flat with the hint, because ranking breaks the group runs the grouped list relies on for its header keys. A wire dropped on empty canvas (a socket drag with no picked link that ends off any node) opens the same menu titled "Add a node that connects here", filtered by `wireEntries` to kinds with a socket that accepts the wire (same-type socket first, then any `converts` match); picking one adds the node beside the drop point (left of it for an input end) and links it in the same graph, so it is one `material.set_graph`. Dragging a linked input off and dropping it on empty canvas still disconnects, as before.
+
+### src/ui/graph/links.ts, interact.ts, editor.ts · inserting a node onto a wire
+- refers-to: src/ui/graph/links.ts :: LinkLayer.nearest; editor.ts :: insertCandidate, insertPlan, insertInto, insertMoved, markInsert, dropPayload; interact.ts :: NodeDrag.insert
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`LinkLayer` keeps each wire's two end points and `nearest(point, tolerance)` samples the same cubic as `curve` at 32 steps (after a bounding-box reject) to find the wire under the pointer, 10 screen pixels wide at any zoom. A node is inserted when it has no links at all (a node moved alone, or one dragged from the browser) and `ioFor` finds an input that takes the wire's output type and an output the wire's input takes; the candidate wire is drawn 4 px in the accent while dragging (`is-insert`, a stroke change only). The insert, the move or the add and the relink go into one graph, so the gesture is one undo step. Wires into the material output count like any other.
+
+### src/ui/graph/browser.ts, preview.ts, editor.ts, graph.css · the node browser, setups and the live preview
+- refers-to: src/ui/graph/browser.ts :: NodeBrowser, BrowserHost, Payload, Setup; preview.ts :: LivePreview; editor.ts :: browserHost, addSetup, loadSetups, saveSetup, removeSetup; graph.css :: .fsh-graph-split, .fsh-graph-side, .fsh-graph-live
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The window body holds a two-column grid (`.fsh-graph-split`): the browser at a fixed 248 px, or a 36 px rail when collapsed (T, or its button; kept in `sessionStorage['formshot.graph.browser']`), and the canvas. Both widths are fixed, so loading the preview, the setups or a search never moves anything; collapsing moves the canvas's left edge, and the view is shifted by the same amount in the same frame, so the nodes stay where they were on screen (measured: node 1 at 537 px before, collapsed and after). The browser has a search field (Mod+F or /; Enter adds the first row at the canvas centre, arrows move through rows), the kinds by category, and Setups from `graph.setups` with Save Selection as Setup (a small form over the list, `graph.setup_save`) and a remove button on the user's own. Rows are patched with `patchList`; the Setups header is keyed by whether it carries the save button, because `update` does not add the button to a header made during a search. Items are added by double-click, Enter, or a pointer drag onto the canvas (a ghost label follows; it captures the pointer only once the drag starts, so a double-click is not retargeted to the list); a dropped kind onto a wire is inserted. A setup is added as one graph change: ids renumbered from `nextId`, positions relative to the drop point, settings and inputs merged over each kind's defaults, texture settings that name a texture this document lacks cleared, and its outputs applied only to material inputs nothing drives yet. Saved setups are per user in the engine's user data folder (native/HASHOUT_LOG.md), not in the document, so saving makes no history step.
+
+The live preview (`LivePreview`) sits at the top of the browser: a square box, `min(230px, 48cqh)` tall so short windows keep some list, holding an `img` that is only ever swapped with `swapMedia` after the new picture decodes; while a new picture is on its way the old one stays, dimmed only when it belongs to another material, and an "Updating" chip fades in through `delayedIndicator` (300 ms) without taking space. It asks `graph.preview` (256 px, 32 samples, studio or the scene environment from its Light select, kept per session) 450 ms after each committed edit, after an outside change the editor re-reads, and at once on opening; it polls every 250 ms with `wait_ms: 0`, so no request holds the engine bridge, and a token drops answers from older requests. The engine renders on its own worker thread, so the window's main path only sends a small request and decodes a PNG. `graph.` commands are in the editor's quiet list, so preview polls never mark the editor stale. The output node keeps its small `material.preview_maps` swatch.
+
+### src/ui/graph/layout.ts, editor.ts · auto-layout and Tidy
+- refers-to: src/ui/graph/layout.ts :: unarranged, layout; editor.ts :: arrange, tidy, restore
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Node positions are document data: `position` of each node in the material graph JSON, saved in the `.fshot` and changed only through `material.set_graph`; the output node's place and the view are view-only, per material for the session. A graph nobody arranged is one with two or more nodes all at the same position (what an agent or an import that writes no positions leaves, since missing positions read as 0, 0). Such a graph is laid out when the editor opens it or re-reads it, in the window only: opening never adds a history step or dirties the document, and the positions are written with the next edit (whose single undo step then returns the graph exactly as it was, positions included, and the editor lays it out again). Tidy (Shift+T or the header button) lays out the current graph and commits it as one undo step; when nothing moves, nothing is sent. The layout is layered by distance to the output: a node's column is one more than the deepest node it feeds, columns stand 72 px apart at the widest node's width to the left of the output node, column 0 is ordered by the material input it drives (catalogue order) with unlinked nodes last, later columns by the mean height of the nodes they feed, each column centred on the output node's middle with 28 px gaps using measured node heights.
+
+### src/ui/graph/menu.ts, graph.css · the pick menu under the menu bar (FORM-MENU-OVERLAP-FIX 3b)
+- refers-to: src/ui/graph/menu.ts :: PickMenu.show, PickMenu.showMore, barFloor, MORE_PILL; graph.css :: .fsh-graph-menu-list, .fsh-graph-menu-more
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The graph's pick menu (add, wire add, connect or disconnect) keeps opening at the pointer, flipped left or above when there is no room, and now takes the shell menu's three rules: its top is never above `.fsh-menubar`'s bottom edge plus 4 px (the window top when no bar is drawn), its `max-height` is set inline to `min(340, menuCap(floor))` with `menuCap` imported from `shell/menu.ts` before the menu is measured (hidden by `visibility` while measured), and the more-below hint (the list masked into the card's glass with the registered `--fsh-graph-menu-more`, and the 56 by 12 pill) shows when rows remain below, from the first painted frame (`no-fade` while opening), fading out in 160 ms at the end and back in 490 ms, with no fade under reduced motion; `showMore` runs on open, on the list's scroll and after each filter. The 340 px cap of the old look stays as an upper bound under the 75 percent cap. The menu closes on window resize. Removed from `show`:
+
+```ts
+    const w = 260, h = 340;
+    setStyleVar(this.root, '--fsh-graph-mx', `${Math.round(Math.min(Math.max(4, x), window.innerWidth - w - 4))}px`);
+    setStyleVar(this.root, '--fsh-graph-my', `${Math.round(Math.min(Math.max(4, y), window.innerHeight - h - 4))}px`);
+    setHidden(this.root, false);
+```
+
+Measured (right click high and low on the canvas): 1280x800 top 165 and 307 (bar bottom 43), 340 tall (cap 600); 1871x1080 top 207 and 545; 1000x480 top 105 and, flipped above a pointer at 387, top 47 (bar 43 + 4); in every case the top stayed the same in six frames while opening, the hint showed at opacity 1 on the first read, and ArrowUp to the last row hid it with the row inside the list.
+
+### src/ui/graph/graph.css · the close button and the top resize corners
+- refers-to: src/ui/graph/graph.css :: .fsh-graph-edge.is-ne, .is-nw, .is-e, .is-w
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The 18 by 18 px top corners of the shared editor window (graph, UV and shortcuts editors) covered the middle of the close button, so a click there began a resize. The top corners are now 6 px tall like the top edge, and the side edges start under the 36 px header; every edge and corner still resizes, and `EditorWindow` is unchanged. Removed: `.fsh-graph-edge.is-e, .fsh-graph-edge.is-w { top: 8px; ... }` (now `top: 36px`). Measured: `elementFromPoint` at the close button's centre is the close button at 1280x800, 1871x1080 and 1000x480.
+
+### src/ui/graph/ · verification of P16's exit, a graph edit is one undoable command
+- refers-to: src/ui/graph/editor.ts, commit.ts, interact.ts, browser.ts; native/crates/fsh-commands/src/ext/graph.rs
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Run in headless Chrome (Playwright, `/usr/bin/google-chrome`) against the service on 127.0.0.1:8311 with this tree's built window and a debug engine from this tree, the CPU throttled 4x through CDP after the editor opened, on a Generic material whose graph was noise into a colour ramp into base colour. For each gesture the engine's history depth (`scene.summary` `history.depth`; the catalogue has no other history listing) was read before and after, then Mod+Z and Shift+Mod+Z were pressed in the window and `material.get`'s graph compared, as canonical JSON, with the graph before and after. Every gesture grew the history by exactly 1, one undo restored the previous graph exactly and one redo the edited one: add from the Tab search ("multiply" answered Multiply · Math, the node came with op multiply), connect (noise value to math a), move a node (header drag), a value drag (noise scale scrubbed 70 px, merged live sends and one step), insert onto a wire (Mix dragged from the browser onto ramp colour to base colour), a wire dropped on empty canvas (noise colour, the filtered menu had 16 rows, "checker"), delete, add a free node (Tab, "invert"), insert that existing node onto the noise to ramp wire, add a setup (double-click Noise into colour ramp) and Tidy: 11 of 11. Also run once unthrottled with the same result except the setup double-click, which found the pointer-capture fault fixed in browser.ts. Separately: the browser search ("multiply" then Enter, +1), copy and paste (+1), Mod+D (+1), Shift+Right nudge (+1), help listing Tidy, Mod+F focusing the search, saving and removing a user setup (no history step). Layout shift at 4x: none while opening the editor and loading the first preview (678 ms at 1400x900, 1249 ms at 1000x480), none on a value drag and the preview swap; the only entries were with recent input (the browser's collapse and expand by click, 0.066 each, the canvas box moving while its nodes stay put, and the pick menu shrinking while typing, under 0.002), so the cumulative shift without recent input was 0. Not run: an engine error badge (the window refuses every invalid link before sending, and no gesture here produced a refusal), a graph changed by an agent while the editor is open, the HDRI preview, translations of the 25 new strings (English in `src/i18n/modules/graph/strings.json` only), right-to-left.

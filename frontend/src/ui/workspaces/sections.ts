@@ -2,7 +2,7 @@ import { setClass } from '../../shell/dom';
 import { sections } from './store';
 
 const PAGE = 'fsh-ws-page';
-const TOP = '.fsh-ws-page > .fsh-ws-section';
+const SECTION = 'fsh-ws-section';
 const HANDLE = '.fsh-ws-section-title, .fsh-img-sec-head';
 const NOT_HANDLE = 'input, select, textarea, a[href], .fsh-img-sec-reset, .fsh-icon-btn';
 const THRESHOLD_PX = 4;
@@ -47,7 +47,7 @@ export class SectionOrder {
     this.mo.observe(slot, { childList: true });
     for (const host of this.hosts()) this.watch(host);
     slot.addEventListener('pointerdown', (e) => this.down(e));
-    sections.onChange(() => { for (const host of this.hosts()) this.arrange(host); });
+    sections.onChange(() => { for (const host of this.hosts()) for (const g of this.groups(host)) this.arrange(g); });
   }
 
   reset(): void { sections.set({ pages: {} }); }
@@ -58,16 +58,36 @@ export class SectionOrder {
     return Array.from(this.slot.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains(PAGE));
   }
 
-  private secs(host: HTMLElement): HTMLElement[] {
-    return Array.from(host.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains('fsh-ws-section'));
+  private secs(group: HTMLElement): HTMLElement[] {
+    return Array.from(group.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains(SECTION));
+  }
+
+  private groups(host: HTMLElement): HTMLElement[] {
+    const out = new Set<HTMLElement>();
+    for (const s of Array.from(host.querySelectorAll<HTMLElement>(`.${SECTION}`))) {
+      const parent = s.parentElement;
+      if (parent && !parent.closest(`.${SECTION}`)) out.add(parent);
+    }
+    return [...out];
+  }
+
+  private groupKey(group: HTMLElement): string {
+    const page = group.closest<HTMLElement>(`.${PAGE}`)?.dataset.page ?? '';
+    return group.classList.contains(PAGE) ? page : `${page}/${group.classList[0] ?? 'group'}`;
   }
 
   private watch(host: HTMLElement): void {
     if (this.watched.has(host)) return;
     this.watched.add(host);
-    this.mo.observe(host, { childList: true });
-    this.stamp(host);
-    this.arrange(host);
+    this.mo.observe(host, { childList: true, subtree: true });
+    this.settle(host);
+  }
+
+  private settle(host: HTMLElement): void {
+    for (const g of this.groups(host)) {
+      setClass(g, 'fsh-wsp-sortable', this.secs(g).length > 1);
+      if (this.stamp(g) && this.drag?.host !== g) this.arrange(g);
+    }
   }
 
   private mutated(records: MutationRecord[]): void {
@@ -75,14 +95,15 @@ export class SectionOrder {
     for (const r of records) {
       if (r.target === this.slot) {
         for (const n of Array.from(r.addedNodes)) if (n instanceof HTMLElement && n.classList.contains(PAGE)) this.watch(n);
-      } else if (r.target instanceof HTMLElement && r.addedNodes.length) {
-        touched.add(r.target);
+        continue;
+      }
+      for (const n of Array.from(r.addedNodes)) {
+        if (!(n instanceof HTMLElement) || !(n.classList.contains(SECTION) || n.querySelector(`.${SECTION}`))) continue;
+        const host = n.closest<HTMLElement>(`.${PAGE}`);
+        if (host && host.parentElement === this.slot) touched.add(host);
       }
     }
-    for (const host of touched) {
-      if (!this.stamp(host) || this.drag?.host === host) continue;
-      this.arrange(host);
-    }
+    for (const host of touched) this.settle(host);
   }
 
   private stamp(host: HTMLElement): boolean {
@@ -101,7 +122,7 @@ export class SectionOrder {
 
   private wanted(host: HTMLElement): HTMLElement[] {
     const natural = this.secs(host).sort((a, b) => (this.rank.get(a) ?? 0) - (this.rank.get(b) ?? 0));
-    const stored = sections.value.pages[host.dataset.page ?? ''];
+    const stored = sections.value.pages[this.groupKey(host)];
     if (!stored?.length) return natural;
     const at = new Map(stored.map((k, i) => [k, i]));
     const known = natural.filter((s) => at.has(s.dataset.orderKey ?? '')).sort((a, b) => (at.get(a.dataset.orderKey ?? '') ?? 0) - (at.get(b.dataset.orderKey ?? '') ?? 0));
@@ -126,9 +147,10 @@ export class SectionOrder {
     if (e.button !== 0 || this.drag || !(e.target instanceof Element)) return;
     const handle = e.target.closest<HTMLElement>(HANDLE);
     if (!handle || e.target.closest(NOT_HANDLE)) return;
-    const sec = handle.closest<HTMLElement>(TOP);
+    let sec = handle.closest<HTMLElement>(`.${SECTION}`);
+    while (sec?.parentElement?.closest(`.${SECTION}`)) sec = sec.parentElement.closest<HTMLElement>(`.${SECTION}`);
     const host = sec?.parentElement;
-    if (!sec || !host || !this.slot.contains(host)) return;
+    if (!sec || !host || !host.closest(`.${PAGE}`) || !this.slot.contains(host) || this.secs(host).length < 2) return;
     this.drag = {
       pointerId: e.pointerId, startY: e.clientY, startScroll: this.slot.scrollTop, sec, host, started: false,
       list: [], mids: [], index: 0, space: 0, top: 0, height: 0, edgeTop: 0, edgeBottom: 0, target: 0,
@@ -150,7 +172,7 @@ export class SectionOrder {
     d.top = r.top + scroll;
     d.height = r.height;
     const next = rects[d.index + 1], prev = rects[d.index - 1];
-    d.space = next ? next.top - r.top : prev ? r.bottom - prev.bottom : r.height;
+    d.space = Math.round(next ? next.top - r.top : prev ? r.bottom - prev.bottom : r.height);
     const box = this.slot.getBoundingClientRect();
     d.edgeTop = box.top + EDGE_PX;
     d.edgeBottom = box.bottom - EDGE_PX;
@@ -170,12 +192,14 @@ export class SectionOrder {
     e.preventDefault();
     if (e.clientY < d.edgeTop) this.slot.scrollTop -= SCROLL_STEP_PX;
     else if (e.clientY > d.edgeBottom) this.slot.scrollTop += SCROLL_STEP_PX;
-    const dy = e.clientY - d.startY + (this.slot.scrollTop - d.startScroll);
-    const centre = d.top + d.height / 2 + dy;
+    const dy = Math.round(e.clientY - d.startY + (this.slot.scrollTop - d.startScroll));
+    const top = d.top + dy, bottom = top + d.height;
     let target = 0;
-    for (let j = 0; j < d.list.length; j += 1) if (j !== d.index && d.mids[j] < centre) target += 1;
+    for (let j = 0; j < d.list.length; j += 1) {
+      if (j < d.index ? d.mids[j] < top : j > d.index && d.mids[j] < bottom) target += 1;
+    }
     d.target = target;
-    d.sec.style.transform = `translateY(${Math.round(dy)}px)`;
+    d.sec.style.transform = `translateY(${dy}px)`;
     for (let j = 0; j < d.list.length; j += 1) {
       if (j === d.index) continue;
       const shift = j > d.index && j <= target ? -d.space : j < d.index && j >= target ? d.space : 0;
@@ -213,10 +237,8 @@ export class SectionOrder {
     if (d.target < others.length) d.host.insertBefore(d.sec, others[d.target]);
     else others[others.length - 1].after(d.sec);
     if (focused instanceof HTMLElement && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });
-    const page = d.host.dataset.page;
-    if (!page) return;
     const keys = this.secs(d.host).map((s) => s.dataset.orderKey ?? '').filter(Boolean);
-    sections.set({ pages: { ...sections.value.pages, [page]: keys } });
+    sections.set({ pages: { ...sections.value.pages, [this.groupKey(d.host)]: keys } });
   }
 }
 

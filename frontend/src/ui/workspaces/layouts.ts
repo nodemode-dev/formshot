@@ -62,5 +62,6 @@ export function applyLayout(shell: ShellControls, slots: Slots, layout: Layout):
   const now = document.activeElement;
   if (now === before) return;
   if (before instanceof HTMLElement && before.isConnected && before !== document.body) before.focus({ preventScroll: true });
-  else if (now instanceof HTMLElement && now !== document.body && !now.closest('#fsh-dock')) now.blur();
+  const moved = document.activeElement;
+  if (moved !== before && moved === now && now instanceof HTMLElement && now !== document.body && !now.closest('#fsh-dock')) now.blur();
 }

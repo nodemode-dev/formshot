@@ -472,23 +472,14 @@ void main() {
   vec3 spec = envSpec(R, rough) * mix(dielF, metF, metallic);
   float trans = u_spec.z;
   if (has(5)) trans *= texture(u_m5, tuv(5)).r;
-  vec3 diffuse = base.rgb * irradiance(N);
-  vec3 body = diffuse;
-  if (trans > 0.0 && u_att.w > 0.0) {
-    vec3 tdir = refract(-V, N, 1.0 / max(ior, 1.0));
-    if (dot(tdir, tdir) < 1.0e-6) tdir = -V;
-    vec3 absorb = vec3(1.0);
-    if (u_att.w > 0.0 && u_emit.w < 1.0e30) absorb = pow(max(u_att.rgb, vec3(1.0e-4)), vec3(u_att.w / u_emit.w));
-    vec3 seen = envSpec(normalize(mix(tdir, -V, 0.5)), rough) * base.rgb * absorb;
-    body = mix(diffuse, seen, trans);
-  }
+  vec3 body = base.rgb * irradiance(N);
   vec3 sheenCol = u_sheen;
   if (has(8)) sheenCol *= texture(u_m8, tuv(8)).rgb;
   float sheenR = u_coat.z;
   if (has(9)) sheenR *= texture(u_m9, tuv(9)).a;
   float sheenE = maxc(sheenCol) > 0.0 ? mix(0.18, 0.55, pow(1.0 - nv, 2.0)) * mix(1.0, 0.75, sheenR) : 0.0;
   vec3 sheenL = sheenCol * sheenE * mix(irradiance(N), envSpec(N, 1.0), 0.5) * 1.6;
-  float thin = (trans > 0.0 && u_att.w <= 0.0) ? trans * (1.0 - metallic) : 0.0;
+  float thin = trans * (1.0 - metallic);
   vec3 c = (1.0 - metallic) * (1.0 - maxc(dielF)) * (1.0 - maxc(sheenCol) * sheenE) * body * ao * (1.0 - thin) + spec * mix(1.0, ao, 0.5) + sheenL * ao;
   float coat = u_coat.x;
   if (has(6)) coat *= texture(u_m6, tuv(6)).r;
@@ -505,9 +496,14 @@ void main() {
   vec3 em = u_emit.rgb;
   if (has(4)) em *= texture(u_m4, tuv(4)).rgb;
   c += em;
-  if (u_pass == 1) {
-    vec3 tint = mix(vec3(1.0), base.rgb, 0.85) * thin * (1.0 - maxc(dielF));
-    o = vec4(vec3(1.0) - thin + tint, 1.0);
+  if (u_pass > 0) {
+    vec3 absorb = vec3(1.0);
+    if (u_att.w > 0.0 && u_emit.w < 1.0e30) absorb = pow(max(u_att.rgb, vec3(1.0e-4)), vec3(u_att.w / u_emit.w));
+    vec3 through = base.rgb * absorb * (1.0 - maxc(dielF)) * thin;
+    vec3 behind = envSpec(-V, rough);
+    vec3 seen = display(behind * through);
+    if (u_pass == 1) o = vec4(clamp(seen / max(display(behind), vec3(1.0e-3)), 0.0, 1.0), 1.0);
+    else o = vec4(max(display(behind * through + c) - seen, vec3(0.0)), 1.0);
     return;
   }
   vec3 shown = display(c);
@@ -736,7 +732,7 @@ void main() {
         emit: [...(m.emissiveFactor || [0, 0, 0]).map((v) => v * (x.KHR_materials_emissive_strength ? x.KHR_materials_emissive_strength.emissiveStrength : 1)), vol.attenuationDistance || 1e31],
         double: !!m.doubleSided,
         blend: alpha === 3,
-        thin: transmission > 0 && !(vol.thicknessFactor > 0),
+        thin: transmission > 0,
         maps: [
           map(g, p.baseColorTexture, true), map(g, p.metallicRoughnessTexture, false), map(g, m.normalTexture, false),
           map(g, m.occlusionTexture, false), map(g, m.emissiveTexture, true), map(g, tr.transmissionTexture, false),
@@ -916,7 +912,7 @@ void main() {
         gl.uniform1i(pbr.u.u_pass, 1);
         gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
         go();
-        gl.uniform1i(pbr.u.u_pass, 0);
+        gl.uniform1i(pbr.u.u_pass, 2);
         gl.blendFunc(gl.ONE, gl.ONE);
         go();
       } else {

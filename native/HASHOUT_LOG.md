@@ -2267,3 +2267,29 @@ The GLB and USD builders write FormShot's own material into the file (GLB extras
 - kind: decision
 - logged: v0.12.0 · 2026-12-04
 `read_ifc_full` returns each node's metadata (`ifc.class`, `ifc.global_id`, `ifc.name`, `ifc.type` and the like, and `pset.<set>.<property>` for property sets) beside the scene, but `read_ifc`, which `read_model` calls, kept only the scene, so imported IFC parts had no metadata. `read_ifc` now copies each non-empty entry into `scene.node_extra_mut(i).metadata` for the node it belongs to, which the import writes into node metadata beside `source.*`. Ran through `formshot-engine dispatch`: SimpleWall.ifc imported with `file.import` and saved; in the project's scene.json the project, site, building, storey, wall and door nodes carry their `ifc.*` and `pset.*` entries (the wall `IfcWallStandardCase` with GlobalId 1F6umJ5H50aeL3A1As_wTm), the door's mesh children only `source.*`.
+
+## P17 QA fixes
+
+### crates/fsh-commands/src/exchange/maps.rs · clear glass leaves with a white base colour
+- refers-to: src/exchange/maps.rs :: export_material (glass_tint)
+- kind: decision
+- logged: v0.12.0 · 2026-12-05
+The glass branch that writes the transmission colour as the glTF base colour took over only when the tint was not white, so clear glass (full transmission, no volume, white transmission colour, base colour 0.8 in the spheres and sample templates) was written with base colour 0.8. glTF tints transmission by the base colour, so other viewers drew it grey and FormShot's own reader, reading the file without the FormShot JSON, gave it a 0.8 transmission colour. The branch now applies to every full transmission without a volume, as docs/EXPORT.md already says; base colour has no effect on a fully transmissive dielectric in FormShot, so nothing else changes. Found and checked in the independent QA round trip (scratch scripts in /home/claude/work/scratch/p17qa): spheres and sample exported with `native: false` and reopened now bring Clear glass back with transmission colour 1.0, and the CPU difference against the original (320 x 180, 32 samples, seed 7, original lights kept) fell from 0.0083 to 0.0043 and from 0.0079 to 0.0053 mean absolute.
+
+### crates/fsh-commands/src/ext/exchange.rs, exchange/build.rs · what each format drops is reported
+- refers-to: src/ext/exchange.rs :: export_args, formats_json, format_warnings, export_model; src/exchange/build.rs :: Builder::light, build
+- kind: decision
+- logged: v0.12.0 · 2026-12-05
+Three losses had no sentence in `export.model`'s warnings. The USD writer has no variant sets, yet `variants` (default true) was passed for usda, usdc and usd and `export.formats` offered it there, so a document's variants vanished from USD files silently; the option now applies to glb alone, `export.formats` lists it for glb alone, and the builder's existing "material variants were left out" sentence (its hint now naming glb) fires for every other format. obj, stl, ply and usdz dropped lights (obj, stl and ply also cameras, stl and ply materials) without a word; `format_warnings` counts each kind once. The export scene has no light size, so the radius of point and spot lights and the sun's angular diameter were lost from every format (glTF has none, USD gets a fixed one); the builder names each such light. Checked with the release engine on the QA custom document (variants, point, spot and sun lights, two cameras) and the spheres template in all seven formats: the sentences appear, triangle counts and bounds on reimport are unchanged.
+
+### crates/fsh-commands/src/exchange/build.rs · bake sizes above the baker's limit
+- refers-to: src/exchange/build.rs :: build_scene
+- kind: decision
+- logged: v0.12.0 · 2026-12-05
+`export.model` takes `bake_size` up to 8192 while fsh-bake clamps pictures to `MAX_SIZE` (4096), so 5000 and 8192 gave the same file without a word (the disagreement TEST_PLAN asks to record). `build_scene` now warns with the asked and the used size when it bakes above `MAX_SIZE`. Whether the schema should stop at 4096 instead is left to the lead, as docs/EXPORT.md promises 8192. Checked: 5000 warns, 4096 and the default do not.
+
+### crates/fsh-commands/src/ext/exchange.rs · unknown export.model arguments
+- refers-to: src/ext/exchange.rs :: export_model (KNOWN)
+- kind: decision
+- logged: v0.12.0 · 2026-12-05
+The schema of `export.model` has `additionalProperties: false` but the command ignored keys it did not know, so `hiden: true` exported without the hidden nodes and without a warning. It now refuses an unknown key with `invalid_arguments` naming the arguments it takes, as the document commands and `material.probe_import` do. The window sends only known keys (`frontend/src/ui/exchange/model.ts`) and `file.export_model` routes with path and format. Checked: `{foo: 1}` and `{hiden: true}` are refused, every export of the QA format pass and `export.web` still write.

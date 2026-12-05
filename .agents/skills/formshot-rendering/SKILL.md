@@ -5,11 +5,17 @@ description: Set up, dress, light and render 3D product scenes in formshot, the 
 
 # Rendering in formshot
 
-formshot's engine holds one document on this computer: a tree of groups, parts, lights and cutaways over shared meshes and materials, with cameras, an environment, a ground, an image style and render settings. The tools are the engine's commands; the formshot window, when it is open, shows each change. Reading tools work with no window; a changing tool needs the person's yes, given once in the formshot window, and with no window open it is refused unless they allowed agents earlier. Every change is one undoable step.
+formshot's engine holds one document on this computer: a tree of groups, parts, lights and cutaways over shared meshes and materials, with cameras, an environment, a ground, an image style and render settings. The tools are the engine's commands; the formshot window, when it is open, shows each change. Reading tools work with no window; a changing tool needs the person's yes, given once in the formshot window, and with no window open it is refused unless they allowed agents earlier. Every change is one undoable step. When the MCP server finds no running formshot it starts one without a window (headless): there no prompt is possible, so the person's setting decides (changes are allowed unless they chose to refuse), and files are read and written only in the projects folder, the temporary folder, the agent output folder (`~/.formshot/agent-output`, where a render or export with no path goes) and any folder the person added. A refusal that names those folders means the path is outside them.
 
-The tool list comes from the engine's catalogue. `references/tools.md`, when present, is generated from it by `./formshot agents sync`; otherwise call `tools/list` and read each tool's description and input schema. Never guess a tool name: use the names the catalogue gives.
+Read the agent guide first, before the first change: call `formshot_guide` (or the engine command `help.guide`, or `formshot-engine guide` in a shell). With no page it lists the pages and with `{page}` it gives one with examples; `references/guide/` holds the same pages. Start with `index` and `rules`.
 
-Read the agent guide before the first change: `help.guide` lists its pages and `help.guide {page}` gives one (`references/guide/` holds the same pages); start with `index` and `rules`.
+## Which tools you have
+
+Outside agents get the `standard` MCP profile by default. In it you see the curated `formshot_*` tools (`formshot_scene`, `formshot_library_apply`, `formshot_studio_apply`, `formshot_camera_set`, `formshot_look`, `formshot_render`, `formshot_batch`, `formshot_undo` and the rest) and every read-only catalogue command as a dotted tool (`scene.summary`, `library.list`). Commands that change the scene are not dotted tools there: reach them through the `formshot_*` tool that fits, or through `formshot_run {name, args}`, which runs any catalogue command by name, and `formshot_batch {label, commands}`, which runs several as one undo step. A call to a dotted tool the profile does not list answers "No tool named ... in the standard MCP profile": use `formshot_run`. `formshot_command_help {name}` gives one command's schema; never guess a field. In this skill a command written as `material.assign {ids, material}` is run as `formshot_run {"name": "material.assign", "args": {"ids": [...], "material": 3}}` in the `standard` profile.
+
+Other profiles: `full` (agent tabs in the window, or when the person sets it) lists every command as a dotted tool too, and `restricted` removes `formshot_run`, `formshot_import`, `formshot_save_as`, `formshot_export` and every path you would choose (renders go to the agent output folder). The person sets the default in Preferences > Agents and Scripting; a client can ask for one with the header `x-formshot-mcp-profile`.
+
+`references/tools.md`, when present, is generated from the catalogue by `./formshot agents sync` and lists every command with its arguments; otherwise call `tools/list` and `formshot_command_help`. Never guess a command name: use the names the catalogue gives.
 
 ## Conventions
 
@@ -41,7 +47,7 @@ Read the agent guide before the first change: `help.guide` lists its pages and `
 ## Workflow 3: render
 
 1. `render.set_settings` sets `width`, `height`, `samples`, `max_bounces`, `seed` and `denoise`.
-2. Start the render with the render tools the catalogue offers, read their status until the samples are reached, then fetch the frame.
+2. To check your work, call `formshot_look` (a quick picture of the active camera, at most 768 pixels, returned as an image). For a final picture call `formshot_render`: it queues the render, waits up to its timeout and returns the file's path and a downscaled image; with no path it writes into the agent output folder. Otherwise start the render with the render commands through `formshot_run`, read their status until the samples are reached, then fetch the frame.
 3. From a shell, `./formshot render model.glb out.png --samples 256` renders a file without the window; add `--device gpu` to use the graphics card.
 4. `render.devices` lists `cpu` and each `gpu:<n>` with whether it can render; `render.set_device {id}` chooses (`cpu`, `gpu` or `gpu:<n>`). When the graphics card cannot render the scene or fails, the processor renders instead and `render.status` carries a `note` saying why: report that note to the person rather than retrying.
 5. To frame the product, `view.frame` with `{nodes}` (or nothing, for everything) moves the active camera; `view.bounds` gives the scene's size and centre.
@@ -99,7 +105,9 @@ Read the agent guide before the first change: `help.guide` lists its pages and `
 
 - "locked": the node or a group above it is locked; `scene.set_locked` unlocks it.
 - An `invalid ...` message names the field and its allowed range; fix that one field.
-- "unknown command": the name is not in the catalogue; read `tools/list` again.
+- "unknown command": the name is not in the catalogue; read `tools/list` again or ask `formshot_command_help` for close names.
+- "No tool named ... in the standard MCP profile": the command is not a dotted tool there; call it through `formshot_run`. If `formshot_run` itself is missing, the profile is `restricted`: say so rather than looking for another way to write a file.
 - A refusal that asks for the window: the person must open formshot and allow agents there. Say so instead of retrying.
+- A refusal that says to ask the person (headless, changes refused) or that names the folders agents may use: the person's setting or the folder list is the cause. Use a folder it names, or tell the person to add one to `FORMSHOT_AGENT_PATHS`; do not retry with another route to the same path.
 - To take a step back, use the undo tool the catalogue offers; never rebuild the scene by hand.
 - After a crash, `file.recover_list` lists the sessions the engine journaled and `file.recover {session}` restores one with its undo history; ask the person before recovering over their open document.

@@ -34,6 +34,9 @@ pub(crate) struct BuildOptions {
 pub(crate) fn build_scene(st: &mut State, opts: &BuildOptions) -> Result<ExportScene> {
     let mut scene = build(st, opts)?;
     if opts.bake {
+        if opts.bake_size > fsh_bake::MAX_SIZE && scene.materials.iter().any(|m| m.bake.is_some()) {
+            scene.warnings.push(format!("bake_size {} is above the baker's largest picture; pictures are baked at {} texels square", opts.bake_size, fsh_bake::MAX_SIZE));
+        }
         let left = super::bake::apply(st, &mut scene, opts.bake_size.clamp(16, 8192))?;
         scene.warnings.extend(left);
     }

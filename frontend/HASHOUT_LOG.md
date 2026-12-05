@@ -70,7 +70,7 @@ frontend/
                                 recent.ts, formats.ts, import.css
   src/ui/cad/                   index.ts, quality.ts, service.ts, picker.ts, settings.ts (CAD Import page), offer.ts (sheet hook),
                                 parts.ts (which parts are CAD), retess.ts (the re-tessellate dialog), cad.css
-  src/ui/handoff/               index.ts, service.ts, describe.ts, prompt.ts (the consent dialog), browse.ts, settings.ts, handoff.css
+  src/ui/handoff/               index.ts, service.ts, describe.ts, prompt.ts (the consent dialog), browse.ts (with Keep in sync), settings.ts, handoff.css
   src/ui/pages/material.ts      the Material inspector page: Materials, Parameters, Textures, Graph, Labels, Library sections
   src/ui/material/              model.ts, store.ts, edits.ts, swatch.ts, list.ts, popover.ts, glyphs.ts, rows.ts,
                                 params.ts, slots.ts, image.ts, graph.ts, library.ts
@@ -173,6 +173,7 @@ frontend/
 - [The UV editor](#the-uv-editor)
 - [Lead fixes and the editors' translations](#lead-fixes-and-the-editors-translations)
 - [Exchange in the window](#exchange-in-the-window)
+- [Hand-off sync in the window](#hand-off-sync-in-the-window)
 
 ## The frame and the shell
 
@@ -1420,3 +1421,11 @@ The toast for a pick or drop that holds no model still listed the 0.11.0 formats
 - kind: removed-code
 - logged: v0.12.0 · 2026-12-04
 The exchange builder stretched the import drop card's title from `exchange.css`, which styled another module's element and left the rule to whichever sheet loaded. Removed from exchange.css: `.fsh-imp-drop-card .fsh-imp-drop-title { justify-self: stretch; }`; `.fsh-imp-drop-title` in import.css now starts with `justify-self: stretch;`. The title appears only in the drop card, so the selector's reach is the same.
+
+## Hand-off sync in the window
+
+### src/ui/handoff/browse.ts, service.ts, describe.ts, index.ts, handoff.css · Keep in sync
+- refers-to: src/ui/handoff/browse.ts :: row, linkRow, browse (shown, toggle, the keep box); service.ts :: SyncState, SyncLink, setSync, open; describe.ts :: PAUSED, syncText; index.ts :: handoff.synced and handoff.sync listeners, the browse host's onSync; handoff.css :: .fsh-handoff-item, -sync, -switch, -track, -sync-state, -keep
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Open a Hand-off is where the switch lives, because it is the list of hand-off sources: each row is now the pick button plus a fixed 21ch cell holding a switch (its own `fsh-handoff-switch`, drawn like the Preferences switch, input over the track at `var(--z-raised)`) and one line of state. Rows for files kept in sync that are not in the watched folders (FormCAD's GLB and 3MF opened by path) come from the reply's `links` and are keyed `file:<path>`; a row's `data-file` is its model path, which is how `handoff.sync {link}` events find it, and `shown` patches only the checkbox, the state text, its title (the error) and `data-sync` (the state's colour: ok, warn or danger tokens). The box "Keep in sync" under Open it sends `sync: true` with the open; if the link cannot be made the dialog stays open with the reason. A FormSurface row without a mesh has the switch disabled with a tooltip. The module toasts Updated <title> from <app> on `handoff.synced`, and on a link turning to error or missing. To keep the dialog still while the list loads, `.fsh-handoff-list` has a fixed 240px height (was min 120px, max 280px), the empty note keeps its line while hidden, and the sources block keeps two lines. 19 strings added to the `handoff` namespace (79 now); the 25 language tables are left to the translators. Run: `npx tsc --noEmit` and `npx vite build` clean; headless Chrome with the CPU throttled 4 times and a layout-shift observer against the service on 127.0.0.1:8350 (scratch `hwatch/verify.js`): opening with the box, opening a FormCAD GLB by path, the list with both switches on and the maps row disabled, a GoF change (Watching, Change seen, Updating..., Updated just now, row box unchanged), six quick FormCAD exports (one update), a half-written GLB (Being written, then updated), a removed source (Source removed and a toast), a held history group (Paused during an edit) and a running render (Paused while rendering), the switch off and on; layout shift from the dialog 0 in every step (before the fixed list height the dialog moved by 0.009 to 0.019 when its list loaded). The scene tree's own rows moving when a re-import adds a part (0.001) are that panel's, not this module's. Not run: light themes, a real FormCAD or FormSculpt, the desktop app.

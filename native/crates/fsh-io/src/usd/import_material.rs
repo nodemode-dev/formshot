@@ -438,6 +438,11 @@ impl<'a> Reader<'a, '_> {
             x.thin_walled = Some(depth <= 0.0);
         }
         if !full {
+            if transmission > 0.0 && !x.slots.iter().any(|sl| sl.input == MaterialInput::BaseColor) {
+                if let Some(b) = self.input_value(s, names[1]).and_then(colour) {
+                    m.base_colour = b.map(|v| v * weight);
+                }
+            }
             return;
         }
         let base = match self.input(s, names[1]) {

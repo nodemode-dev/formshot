@@ -24,7 +24,7 @@ pub enum Assets<'a> {
     Folder(&'a Siblings),
 }
 
-const MAX_DEPTH: usize = 512;
+const MAX_DEPTH: usize = 256;
 const MAX_ARCS: usize = 64;
 
 fn note(notes: &mut Vec<String>, msg: impl Into<String>) {
@@ -220,6 +220,7 @@ fn op_matrix(kind: &str, v: &Value) -> Option<Mat4> {
         "rotateXYZ" | "rotateXZY" | "rotateYXZ" | "rotateYZX" | "rotateZXY" | "rotateZYX" => rotation(&kind[6..], vec3(v)?),
         "orient" => match v {
             Value::Float4(q) => Quat::new(q[0], q[1], q[2], q[3]).normalize().to_mat4(),
+            Value::DoubleArray(q) if q.len() == 4 => Quat::new(q[0] as f32, q[1] as f32, q[2] as f32, q[3] as f32).normalize().to_mat4(),
             _ => return None,
         },
         "transform" => match v {
@@ -323,7 +324,11 @@ impl<'a> Reader<'a, '_> {
     }
 
     fn visit(&mut self, view: View<'a>, parent: Option<usize>, parent_world: Mat4, binding: Option<String>, depth: usize) -> Result<()> {
-        if depth > MAX_DEPTH || !view.defined() || matches!(view.meta("active"), Some(Value::Bool(false))) {
+        if depth > MAX_DEPTH {
+            note(&mut self.notes, format!("prims nested deeper than {MAX_DEPTH} levels were left out"));
+            return Ok(());
+        }
+        if !view.defined() || matches!(view.meta("active"), Some(Value::Bool(false))) {
             return Ok(());
         }
         if view.token("visibility") == Some("invisible") {
@@ -382,6 +387,29 @@ impl<'a> Reader<'a, '_> {
         self.colour_materials.insert(key, i);
         i
     }
+}
+
+/// Drops nodes with no mesh at or below them (material scopes, emptied camera and light groups).
+fn prune(scene: &mut RawScene) {
+    let n = scene.nodes.len();
+    let mut keep: Vec<bool> = scene.nodes.iter().map(|x| !x.meshes.is_empty()).collect();
+    for i in (0..n).rev() {
+        if let Some(p) = scene.nodes[i].parent.filter(|&p| p < i && keep[i]) {
+            keep[p] = true;
+        }
+    }
+    if keep.iter().all(|&k| k) {
+        return;
+    }
+    let mut map = vec![usize::MAX; n];
+    let mut kept = Vec::with_capacity(n);
+    for (i, node) in std::mem::take(&mut scene.nodes).into_iter().enumerate() {
+        if keep[i] {
+            map[i] = kept.len();
+            kept.push(RawNode { parent: node.parent.map(|p| map[p]).filter(|&p| p != usize::MAX), ..node });
+        }
+    }
+    scene.nodes = kept;
 }
 
 /// Reads a stage into a raw scene.
@@ -450,6 +478,7 @@ pub fn raw_from_stage(stage: &Stage, name: &str, assets: &Assets<'_>, watch: &Wa
         }
     }
     let mut scene = r.scene;
+    prune(&mut scene);
     scene.warnings.extend(r.notes);
     watch.step(Step::Reading, 1.0)?;
     Ok(scene)

@@ -79,6 +79,7 @@ fn f3(v: &Value) -> Option<Vec<[f32; 3]>> {
         Value::Float3Array(a) => Some(a.clone()),
         Value::Float3(a) => Some(vec![*a]),
         Value::Double3(a) => Some(vec![a.map(|x| x as f32)]),
+        Value::DoubleArray(a) if a.len() % 3 == 0 => Some(a.chunks_exact(3).map(|c| [c[0] as f32, c[1] as f32, c[2] as f32]).collect()),
         _ => None,
     }
 }
@@ -86,7 +87,17 @@ fn f3(v: &Value) -> Option<Vec<[f32; 3]>> {
 fn f2(v: &Value) -> Option<Vec<[f32; 2]>> {
     match v {
         Value::Float2Array(a) => Some(a.clone()),
+        Value::DoubleArray(a) if a.len() % 2 == 0 => Some(a.chunks_exact(2).map(|c| [c[0] as f32, c[1] as f32]).collect()),
         _ => None,
+    }
+}
+
+fn is_uv_type(p: &crate::usd::Property) -> bool {
+    match &p.kind {
+        PropertyKind::Attribute { type_name, .. } => {
+            ["texCoord2f[]", "texCoord2d[]", "texCoord2h[]", "float2[]", "double2[]", "half2[]"].contains(&type_name.as_str())
+        }
+        PropertyKind::Relationship { .. } => false,
     }
 }
 
@@ -207,10 +218,10 @@ impl<'a> Reader<'a, '_> {
         for l in &view.layers {
             for p in &l.properties {
                 let Some(n) = p.name.strip_prefix("primvars:") else { continue };
-                if n.ends_with(":indices") || uv_names.iter().any(|u: &String| u == n) || !matches!(p.kind, PropertyKind::Attribute { .. }) {
+                if n.ends_with(":indices") || uv_names.iter().any(|u: &String| u == n) || !is_uv_type(p) {
                     continue;
                 }
-                if matches!(view.value(&p.name), Some(Value::Float2Array(_))) {
+                if view.value(&p.name).and_then(f2).is_some() {
                     uv_names.push(n.to_string());
                 }
             }

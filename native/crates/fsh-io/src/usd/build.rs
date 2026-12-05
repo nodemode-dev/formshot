@@ -332,7 +332,7 @@ impl Builder<'_> {
     }
 
     fn node(&mut self, index: usize, siblings: &mut Names, depth: usize) -> Option<Prim> {
-        if depth > 4096 || *self.visited.get(index)? {
+        if depth > 1000 || *self.visited.get(index)? {
             return None;
         }
         self.visited[index] = true;

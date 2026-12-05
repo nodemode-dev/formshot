@@ -249,8 +249,7 @@ impl<'a> Materials<'a> {
             }
         }
         if let Some(map) = &m.normal_map {
-            let n = if m.normal_scale.is_finite() { m.normal_scale } else { 1.0 };
-            if let Some(t) = self.texture(net, "Normal", map, false, [2.0 * n, 2.0 * n, 2.0, 1.0], [-n, -n, -1.0, 0.0], &[("rgb", "float3")]) {
+            if let Some(t) = self.texture(net, "Normal", map, false, [2.0, 2.0, 2.0, 1.0], [-1.0, -1.0, -1.0, 0.0], &[("rgb", "float3")]) {
                 inputs.push(connect("inputs:normal", "normal3f", format!("{t}.outputs:rgb")));
             }
         }

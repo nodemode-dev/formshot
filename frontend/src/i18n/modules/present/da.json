@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Fuld skærm",
+  "Full Screen (F11)": "Fuld skærm (F11)",
+  "Full screen is not available: {reason}": "Fuld skærm er ikke tilgængelig: {reason}",
+  "Leave Full Screen (F11)": "Forlad fuld skærm (F11)",
+  "Leave Presentation": "Forlad præsentation",
+  "Leave Presentation (Esc)": "Forlad præsentation (Esc)",
+  "Next Shot": "Næste shot",
+  "Presentation": "Præsentation",
+  "Previous Shot": "Forrige shot",
+  "Show Configuration": "Vis konfiguration",
+  "Show Shot": "Vis shot",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Viser billedet alene på sort med de shots og konfigurationer, du kan gå igennem. Esc forlader.",
+  "The presentation could not start": "Præsentationen kunne ikke starte"
+}

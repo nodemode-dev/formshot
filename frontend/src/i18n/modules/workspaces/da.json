@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Der findes allerede et arbejdsområde med navnet {name}. Vil du erstatte det?",
+  "Arrange the panels for this kind of work.": "Arrangerer panelerne til denne type arbejde.",
+  "Default": "Standard",
+  "Delete Workspace": "Slet arbejdsområde",
+  "Delete the workspace {name}? This cannot be undone.": "Vil du slette arbejdsområdet {name}? Det kan ikke fortrydes.",
+  "Dress": "Påklædning",
+  "Full View": "Fuld visning",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Skjuler alle paneler; vælg igen for at få præcis det tilbage, der blev vist.",
+  "Put the inspector sections back in their first order on every page.": "Sætter inspektørens sektioner tilbage i deres oprindelige rækkefølge på hver side.",
+  "Rename Workspace": "Omdøb arbejdsområde",
+  "Replace": "Erstat",
+  "Reset Section Order": "Nulstil sektionsrækkefølge",
+  "Save Current as Workspace": "Gem nuværende som arbejdsområde",
+  "Save Current as Workspace...": "Gem nuværende som arbejdsområde...",
+  "Store the current panels in the chosen workspace of your own.": "Gemmer de nuværende paneler i det valgte arbejdsområde, du selv har lavet.",
+  "Update Workspace": "Opdater arbejdsområde",
+  "Update {name}": "Opdater {name}",
+  "Viewport Only": "Kun viewport",
+  "Workspace {n}": "Arbejdsområde {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Du kan beholde op til {n} arbejdsområder. Slet først et."
+}

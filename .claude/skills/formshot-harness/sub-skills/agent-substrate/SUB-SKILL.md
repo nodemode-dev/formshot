@@ -22,7 +22,7 @@ State at 0.13.0, all in the tree and documented in `docs/HEADLESS.md`, `MCP.md`,
 - The guide: `help.guide` with pages in `native/crates/fsh-commands/src/ext/guide/`, copied by `setup/agents_guide.py` into `.claude/skills/formshot-rendering/references/guide/`.
 - The dock is the family's shared module 2.2.1, copied from FormVis.
 
-Not built: the render farm (planned for 0.14.0) and any plugin sandbox beyond the process. Not run: Windows and macOS, the desktop app, the Blender add-on in Blender's window or against the finished service.
+The render farm (0.14.0) reaches agents as the `farm.*` commands: `farm.workers` and `farm.status` are read only, the rest ask like any change, `folder` and `path` follow the folder rule, and no reply carries the farm token (see `sub-skills/render-farm/SUB-SKILL.md`). Not built: any plugin sandbox beyond the process. Not run: Windows and macOS, the desktop app, the Blender add-on in Blender's window or against the finished service.
 
 ## Procedure
 

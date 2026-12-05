@@ -1,1 +1,27 @@
-{}
+{
+  "Add a node that connects here": "Agregar un nodo que se conecte aquí",
+  "Cells with dark edges": "Celdas con bordes oscuros",
+  "Drag onto the canvas or a wire, or double-click to add": "Arrastra al lienzo o a un enlace, o haz doble clic para agregar",
+  "Fine bumps from fractal noise": "Bump fino a partir de ruido fractal",
+  "Hide the node browser": "Ocultar el explorador de nodos",
+  "Live preview": "Vista previa en vivo",
+  "Node browser": "Explorador de nodos",
+  "Noise into colour ramp": "Ruido a rampa de color",
+  "Preview light": "Luz de la vista previa",
+  "Remove this setup": "Quitar este esquema",
+  "Roughness variation": "Variación de rugosidad",
+  "Save Selection as Setup": "Guardar selección como esquema",
+  "Saved the setup {name}.": "Se guardó el esquema {name}.",
+  "Scene environment": "Entorno de la escena",
+  "Search nodes, operations and setups": "Buscar nodos, operaciones y esquemas",
+  "Setup name": "Nombre del esquema",
+  "Setups": "Esquemas",
+  "Show or hide the node browser": "Mostrar u ocultar el explorador de nodos",
+  "Show the node browser": "Mostrar el explorador de nodos",
+  "The preview could not be rendered: {reason}": "No se pudo renderizar la vista previa: {reason}",
+  "This engine has no live preview.": "Este motor no tiene vista previa en vivo.",
+  "Tidy the graph": "Ordenar el grafo",
+  "Tiled texture with scale": "Textura en mosaico con escala",
+  "Two colours by checker": "Dos colores con tablero de ajedrez",
+  "Updating": "Actualizando"
+}

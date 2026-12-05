@@ -251,7 +251,7 @@ fn open_pbr(name: &str, inputs: &Inputs) -> MaterialDraft {
         };
         if set(&mut b.d.params, k, &v) {
             b.d.give(k);
-        } else if !k.starts_with("geometry_") {
+        } else if !k.starts_with("geometry_") && v.iter().any(|x| *x != 0.0) {
             b.warn(format!("{k} has no FormShot counterpart and was left out"));
         }
     }
@@ -392,7 +392,8 @@ fn standard_surface(name: &str, inputs: &Inputs) -> MaterialDraft {
             b.warn("coat_color: an image partly tints the base colour (coat below 1); it was applied in full".into());
         }
         let k = img.factor.take().map(|f| rgb_of(&f)).unwrap_or([1.0; 3]);
-        img.factor = Some(vec![k[0] * base_color[0], k[1] * base_color[1], k[2] * base_color[2]]);
+        let f = [k[0] * base_color[0], k[1] * base_color[1], k[2] * base_color[2]];
+        img.factor = f.iter().any(|v| (v - 1.0).abs() > 1.0e-6).then(|| f.to_vec());
         b.bind(Some(MaterialInput::BaseColor), "coat_color", &img);
     }
     b.bind_or_warn("metalness", "base_metalness", Some(MaterialInput::BaseMetalness));

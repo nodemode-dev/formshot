@@ -182,20 +182,20 @@ pub fn classify(stem: &str) -> Option<(MapRole, bool, usize)> {
     let last = n - 1;
     let joined = |k: usize, end: usize| t[k..end].iter().map(|x| x.text.as_str()).collect::<String>();
     if let Some(&(_, dx)) = NORMAL_SIDE.iter().find(|(s, _)| *s == t[last].text) {
-        for k in last.saturating_sub(2)..last {
+        for (k, tok) in t.iter().enumerate().take(last).skip(last.saturating_sub(2)) {
             if word(&joined(k, last)) == Some(MapRole::Normal) {
-                return Some((MapRole::Normal, dx, t[k].start));
+                return Some((MapRole::Normal, dx, tok.start));
             }
         }
     }
-    for k in last.saturating_sub(2)..=last {
-        if let Some(role) = word(&joined(k, n)) {
-            return Some((role, false, t[k].start));
-        }
+    for (k, tok) in t.iter().enumerate().take(n).skip(last.saturating_sub(2)) {
         let j = joined(k, n);
+        if let Some(role) = word(&j) {
+            return Some((role, false, tok.start));
+        }
         for (side, dx) in NORMAL_SIDE {
             if j.strip_suffix(side).and_then(word) == Some(MapRole::Normal) {
-                return Some((MapRole::Normal, *dx, t[k].start));
+                return Some((MapRole::Normal, *dx, tok.start));
             }
         }
     }
@@ -316,10 +316,8 @@ fn parse_length(token: &str) -> Option<[f32; 2]> {
         (n, 0.001)
     } else if let Some(n) = t.strip_suffix("cm") {
         (n, 0.01)
-    } else if let Some(n) = t.strip_suffix('m') {
-        (n, 1.0)
     } else {
-        return None;
+        (t.strip_suffix('m')?, 1.0)
     };
     let parts: Vec<f32> = num.split('x').map(|p| p.parse::<f32>().ok()).collect::<Option<Vec<_>>>()?;
     let s = match parts.as_slice() {
@@ -367,8 +365,12 @@ fn rank(f: &Found, role: MapRole, dx: bool) -> (bool, bool, String) {
     (!decodable, role == MapRole::Normal && dx, f.file.clone())
 }
 
-fn group(found: Vec<Found>, jsons: &[(String, String, Option<[f32; 2]>)], container_name: &str) -> (Vec<MapSet>, Vec<String>) {
-    let mut groups: BTreeMap<String, (String, String, Vec<(Found, MapRole, bool)>)> = BTreeMap::new();
+type Json = (String, String, Option<[f32; 2]>);
+
+type Group = (String, String, Vec<(Found, MapRole, bool)>);
+
+fn group(found: Vec<Found>, jsons: &[Json], container_name: &str) -> (Vec<MapSet>, Vec<String>) {
+    let mut groups: BTreeMap<String, Group> = BTreeMap::new();
     let mut unmatched = Vec::new();
     for f in found {
         let Some((role, dx, end)) = classify(&f.stem) else {
@@ -382,7 +384,7 @@ fn group(found: Vec<Found>, jsons: &[(String, String, Option<[f32; 2]>)], contai
     }
     let mut sets = Vec::new();
     for (key, (prefix, folder, mut list)) in groups {
-        list.sort_by(|a, b| (a.1, rank(&a.0, a.1, a.2)).cmp(&(b.1, rank(&b.0, b.1, b.2))));
+        list.sort_by_key(|a| (a.1, rank(&a.0, a.1, a.2)));
         let mut maps: Vec<SetMap> = Vec::new();
         let mut skipped = Vec::new();
         for (f, role, dx) in list {
@@ -402,7 +404,7 @@ fn group(found: Vec<Found>, jsons: &[(String, String, Option<[f32; 2]>)], contai
             set_label(container_name)
         };
         let lower = prefix.to_lowercase();
-        let in_folder: Vec<&(String, String, Option<[f32; 2]>)> = jsons.iter().filter(|j| j.0 == folder).collect();
+        let in_folder: Vec<&Json> = jsons.iter().filter(|j| j.0 == folder).collect();
         let from_json = in_folder
             .iter()
             .find(|j| {

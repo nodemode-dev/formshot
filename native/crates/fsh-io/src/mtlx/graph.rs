@@ -429,7 +429,7 @@ impl<'a, 'i> Doc<'a, 'i> {
                 let image_size = num2("realworldimagesize", [1.0, 1.0])?;
                 let tile_size = num2("realworldtilesize", [1.0, 1.0])?;
                 let k = [0, 1].map(|i| if image_size[i].abs() > 1.0e-8 { tile_size[i] / image_size[i] } else { 1.0 });
-                UvTransform { scale: [tiling[0] * k[0], tiling[1] * k[1]], offset: [-offset[0] * k[0], -offset[1] * k[1]], ..UvTransform::default() }
+                UvTransform { scale: [tiling[0] * k[0], tiling[1] * k[1]], offset: [0.0 - offset[0] * k[0], 0.0 - offset[1] * k[1]], ..UvTransform::default() }
             }
             "gltf_image" | "gltf_colorimage" | "gltf_normalmap" => {
                 let pivot = num2("pivot", [0.0, 1.0])?;
@@ -473,6 +473,9 @@ impl<'a, 'i> Doc<'a, 'i> {
     }
 
     fn texcoord(&self, input: Node<'a, 'i>, uv_set: &mut u32, notes: &mut Vec<String>, depth: usize) -> Result<UvTransform, String> {
+        if depth > MAX_DEPTH {
+            return Err("a chain of texture placements too deep to follow".into());
+        }
         let scope = Self::scope_of(input).ok_or("texture coordinates outside any scope")?;
         let node = match (input.attribute("nodename"), input.attribute("nodegraph")) {
             (Some(n), _) => child(scope, n).ok_or_else(|| format!("missing node \"{n}\""))?,

@@ -108,6 +108,9 @@ fn probe(args: &Value) -> Result<Value> {
 fn import_mtlx(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     check_keys(args, &["path", "materials"])?;
     let path = path_arg(args)?;
+    if !is_mtlx(&path) {
+        return Err(EngineError::args(format!("{} is not a MaterialX document (material.import_maps reads folders, ZIP archives and maps)", path.display())));
+    }
     let read = mtlx::read_mtlx(&path)?;
     let mut warnings = read.warnings.clone();
     let mut drafts = read.materials;

@@ -30,6 +30,8 @@ pub struct MtlxRead {
     pub skipped: Vec<(String, String)>,
     /// Document-wide notes.
     pub warnings: Vec<String>,
+    /// Documents named by XInclude elements, as written (read by `read_mtlx`, not by `read_mtlx_bytes`).
+    pub includes: Vec<String>,
 }
 
 impl MtlxRead {
@@ -53,8 +55,44 @@ pub fn is_mtlx(bytes: &[u8]) -> bool {
     head.contains("<materialx")
 }
 
-/// Reads a `.mtlx` file; images are resolved against the file's folder (after any `fileprefix`).
+/// Reads a `.mtlx` file and the documents it includes (XInclude, up to 8 deep); images are resolved against each
+/// document's folder (after any `fileprefix`).
 pub fn read_mtlx(path: &Path) -> Result<MtlxRead> {
+    let mut seen = Vec::new();
+    read_with_includes(path, 0, &mut seen)
+}
+
+fn read_with_includes(path: &Path, depth: usize, seen: &mut Vec<PathBuf>) -> Result<MtlxRead> {
+    let mut read = read_one(path)?;
+    seen.push(read.path.clone());
+    let folder = read.path.parent().map(Path::to_path_buf).unwrap_or_default();
+    for href in std::mem::take(&mut read.includes) {
+        let target = folder.join(href.replace('\\', "/"));
+        let target = target.canonicalize().unwrap_or(target);
+        if seen.contains(&target) {
+            continue;
+        }
+        if depth >= 8 {
+            read.warnings.push(format!("{href}: included too deeply; not read"));
+            continue;
+        }
+        match read_with_includes(&target, depth + 1, seen) {
+            Ok(inner) => {
+                for m in inner.materials {
+                    if !read.materials.iter().any(|x| x.name == m.name) {
+                        read.materials.push(m);
+                    }
+                }
+                read.skipped.extend(inner.skipped);
+                read.warnings.extend(inner.warnings.into_iter().map(|w| format!("{href}: {w}")));
+            }
+            Err(e) => read.warnings.push(format!("{href}: the included document could not be read ({e})")),
+        }
+    }
+    Ok(read)
+}
+
+fn read_one(path: &Path) -> Result<MtlxRead> {
     let meta = std::fs::metadata(path)?;
     if meta.len() > MAX_MTLX_BYTES {
         return Err(IoError::Unsupported(format!("{} is larger than 64 MiB", path.display())));
@@ -148,7 +186,8 @@ pub fn read_mtlx_bytes(bytes: &[u8], folder: &Path) -> Result<MtlxRead> {
         warnings.push(format!("{outside} image references lie outside the document's folder; they were read because the document names them"));
     }
     warnings.extend(d.warnings.borrow().iter().cloned());
-    Ok(MtlxRead { path: PathBuf::new(), version, colorspace, materials, skipped, warnings })
+    let includes = d.elements().filter(|e| e.tag_name().name() == "include").filter_map(|e| e.attribute("href")).map(str::to_string).collect();
+    Ok(MtlxRead { path: PathBuf::new(), version, colorspace, materials, skipped, warnings, includes })
 }
 
 fn displace(d: &Doc, node: roxmltree::Node, draft: &mut MaterialDraft) {

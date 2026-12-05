@@ -45,7 +45,13 @@ pub fn is_ifc(bytes: &[u8]) -> bool {
 
 /// Reads an IFC file.
 pub fn read_ifc(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
-    read_ifc_full(bytes, name, watch).map(|r| r.scene)
+    let IfcRead { mut scene, node_metadata } = read_ifc_full(bytes, name, watch)?;
+    for (i, meta) in node_metadata.into_iter().enumerate() {
+        if !meta.is_empty() && i < scene.nodes.len() {
+            scene.node_extra_mut(i).metadata.extend(meta);
+        }
+    }
+    Ok(scene)
 }
 
 fn known_unit(metres: f64) -> Option<LengthUnit> {

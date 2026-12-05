@@ -38,6 +38,7 @@ backend/
   app/routers/exchange.py     /api/exchange/exports (service export folders, download as file or ZIP, delete), /materials (material uploads)
   app/agent/                  agent bus: config, events, commands, router, terminal, cmd_terminal, claude_code,
                               agent_programs, cmd_agents, cmd_chat, cmd_prefs (with preferences files), external, consent, agent_lookup
+  app/agent/paths.py          headless flag, <home>/.formshot and agent-output, the folders agents may use, default output targets
 ```
 
 ## Contents
@@ -52,6 +53,7 @@ backend/
 - [Verification](#verification)
 - [Preferences files](#preferences-files)
 - [Exchange routes](#exchange-routes)
+- [Headless service](#headless-service)
 
 ## Layout and names
 
@@ -279,3 +281,23 @@ The model upload refuses `.mtlx` and `.zip` as a main file and has no main for a
 - kind: verification
 - logged: v0.12.0 · 2026-12-04
 `MESH_SUFFIXES` and `MESH_WORDS` gained `.3dm` and `.ifc` (the USD suffixes were already there), which the import upload and folder scan read. `python -m py_compile` on both files and `import app.main` clean. Against the service on 127.0.0.1:8331 with curl: create, delete and the material upload answer 403 without the window key; a download without key or ticket 403, with a ticket 200 (the file, `model/obj`), with the key 200; a folder as ZIP held `site/index.html` and `site/images/a.jpg`, the whole export held the file and the folder; `../../x` 400, a link to /etc inside the folder 400, a dot-named staging file 404, an unknown path 404; a material upload of two nested maps 200 with `set/...` names, a `.txt` 400, a name climbing out 400; no temporary ZIP was left after the downloads. The browser window then exported every model format, a web configurator and a spin viewer through these routes and downloaded them (see `frontend/HASHOUT_LOG.md`, Exchange in the window). Not run: Windows paths, a download interrupted halfway.
+
+## Headless service
+
+### app/agent/paths.py, app/main.py · a service without its window
+- refers-to: app/agent/paths.py :: headless, home, formshot_dir, output_dir, allowed, library, refusal, prepare, FILE_DEFAULTS, FOLDER_DEFAULTS; app/main.py :: health, frontend_files, agent
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`FORMSHOT_HEADLESS=1` (or `FSH_HEADLESS`, through `config.env`) makes the service headless: `/api/health` answers `headless: true` and `frontend_files` answers 404 for every path, so no window can be served from it. `paths.headless()` is the one test, so the scripting channel's discovery file and the MCP endpoint read the same flag. `<home>` is `FORMSHOT_HOME` else the user's home (contract A's rule), and `output_dir()` makes `<home>/.formshot/agent-output` with mode 0700 and resets the mode of both folders on every call, since a folder made earlier by another part may have been made 0755. The allowed folders are the projects folder, the output folder, `tempfile.gettempdir()`, `FORMSHOT_AGENT_PATHS` split on `os.pathsep`, and the library folders: built-in studio presets are applied by file path (`studio.apply {preset: "<library>/studios/x.json"}`, the path `studio.list` gives), so without the library an agent could not apply a studio at all. Those folders come from the engine's own `studio.list` (`library` and the parent of `user_folder`), asked once and kept, because only the engine knows where it found its library (`FORMSHOT_LIBRARY`, beside the program, or above it). Every candidate and every checked path goes through `os.path.realpath`, so a link inside an allowed folder that points out of it is refused. The keys checked were found by walking every catalogue schema at 0.12.0: `path`, `folder`, `out`, `project` and `preset` string values at any depth, `config` under `ocio`, and the config part of `ocio:` tone map strings; nothing else names a file. Relative paths are refused rather than resolved, because the engine resolves some against the document's folder (`light.ies_info`, `studio.capture`), which the service does not know; `fshot:` project members pass. `prepare` fills a missing target of the writing commands into the output folder with a time stamp and a free suffix, using `format` as the extension when it is a plain word; folder renders share the output folder (their names come from the job's template), while frame sequences, web pages and spin viewers get a fresh folder each since they write many files.
+
+### app/agent/consent.py, app/settings.py · consent when no window can ask
+- refers-to: app/agent/consent.py :: permit, outside, HEADLESS_REFUSED; app/settings.py :: HEADLESS, MCP_PROFILE, SCRIPTING, read, clean, headless_choice, mcp_profile, scripting_enabled; app/main.py :: agent
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The three settings of contract B are flat keys with a dot in `settings.json` (`agents.headless`, `agents.mcp_profile`, `scripting.enabled`), because `agents` is already the consent choice string and cannot hold an object; `read()` fills their defaults (allow, standard, true) and `clean()` refuses other values with 400 so a bad Preferences row cannot store one. `permit` keeps its order: `blocked` refuses, `allowed` passes, and only then does a headless service answer from `agents.headless` (allow passes, refuse gives `HEADLESS_REFUSED`) where a window service would look for a live window; so a window-attached service behaves exactly as before. `outside(agent, name, args, tab)` is the whole gate for engine commands from outside: `blocked` first, then in a headless service `paths.prepare` and `paths.refusal` for every command, read-only ones too (a read can leak a file), then read-only commands and tab tokens pass and the rest go to `permit`. It returns the arguments to dispatch with the refusal, so a filled-in render target reaches the engine. `/api/agent` now calls it for engine targets; the window target keeps its old branch (blocked, then a prompt unless a tab token). `routers/mcp.py` belongs to the MCP tools work; its `call_tool` still calls `permit` directly, which gives the headless consent but not the folder rule until it calls `outside` instead.
+
+### Headless service · what ran
+- refers-to: app/agent/paths.py; app/agent/consent.py; app/settings.py; app/main.py
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+With the base13 release engine, `HOME` and the data folder under the run folder, on 127.0.0.1:8341 (curl to `/api/agent`): headless health answered `headless: true` and `GET /` 404; `file.open` of a GLB in /tmp ran; the same file in a scratch folder, a relative path, `import.probe /etc/passwd` (read-only), a link in /tmp pointing at the scratch folder, `render.still` with an `ocio:/etc/config.ocio` tone map, `image.set` with an `ocio.config` outside and `studio.apply` with a preset outside were each refused with the sentence naming the folders; `studio.apply` of the built-in `dark-hero.json` by path ran; `render.still`, `export.model {format: obj}` and `render.queue_add` without targets wrote `render-<time>.png`, `model-<time>.obj` (with its MTL) and the queue job's picture into `agent-output`, made 0700; `file.save` into the projects folder ran. With `FORMSHOT_AGENT_PATHS` naming the scratch folder, the refused probe ran. Settings: without the window key 403, `agents.headless: maybe` 400, `refuse` then made `camera.frame` refused and `scene.summary` still run, `allow` let `camera.frame` run again. Window mode (no `FORMSHOT_HEADLESS`): health `headless: false`, `GET /` 200, an outside change refused with the no-window sentence, a read-only probe of a file outside every allowed folder still ran, and with the event stream open a change raised a request that `once` released. Through `./formshot mcp` (see the setup log) the MCP path ran headless with consent from `agents.headless`. `python -m compileall backend/app` clean. Not run: Windows and macOS paths, the frozen sidecar, a library outside the repository.

@@ -10,6 +10,11 @@ from app.agent import config
 router = APIRouter()
 UI_KEY = re.compile(r"^(formshot[._][\w.:-]{1,100}|nodemode_ui_settings)$")
 CHOICES = ("ask", "allowed", "blocked")
+HEADLESS = "agents.headless"
+HEADLESS_CHOICES = ("allow", "refuse")
+MCP_PROFILE = "agents.mcp_profile"
+MCP_PROFILES = ("standard", "full", "restricted")
+SCRIPTING = "scripting.enabled"
 TEXT = {"author": 120, "locale": 20, "theme": 40, "units": 10, "defaultTemplate": 80, "codexBin": 4000, "cursorBin": 4000, "antigravityBin": 4000}
 FLAGS = ("autosave", "reduceMotion")
 UI_LIMIT = 400
@@ -33,11 +38,29 @@ def read() -> dict:
     values = stored()
     if values.get("agents") not in CHOICES:
         values["agents"] = "ask"
+    if values.get(HEADLESS) not in HEADLESS_CHOICES:
+        values[HEADLESS] = "allow"
+    if values.get(MCP_PROFILE) not in MCP_PROFILES:
+        values[MCP_PROFILE] = "standard"
+    if not isinstance(values.get(SCRIPTING), bool):
+        values[SCRIPTING] = True
     return values
 
 
 def agents_choice() -> str:
     return read()["agents"]
+
+
+def headless_choice() -> str:
+    return read()[HEADLESS]
+
+
+def mcp_profile() -> str:
+    return read()[MCP_PROFILE]
+
+
+def scripting_enabled() -> bool:
+    return read()[SCRIPTING]
 
 
 def clean(patch: dict, current: dict) -> dict:
@@ -52,6 +75,13 @@ def clean(patch: dict, current: dict) -> dict:
         if patch["agents"] not in CHOICES:
             raise HTTPException(400, f"agents is one of {', '.join(CHOICES)}")
         out["agents"] = patch["agents"]
+    for key, allowed in ((HEADLESS, HEADLESS_CHOICES), (MCP_PROFILE, MCP_PROFILES)):
+        if key in patch:
+            if patch[key] not in allowed:
+                raise HTTPException(400, f"{key} is one of {', '.join(allowed)}")
+            out[key] = patch[key]
+    if SCRIPTING in patch:
+        out[SCRIPTING] = bool(patch[SCRIPTING])
     if "keys" in patch:
         keys = patch["keys"] if isinstance(patch["keys"], dict) else {}
         out["keys"] = {str(cid)[:120]: [str(k)[:40] for k in combos][:4] for cid, combos in list(keys.items())[:2000] if isinstance(combos, list)}

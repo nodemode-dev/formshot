@@ -3,9 +3,11 @@ import secrets
 import time
 
 from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from app import settings, window_key
-from app.agent import events
+from app.agent import events, paths
+from app.engine import engine
 
 router = APIRouter()
 LIVE_SECONDS = 4.0
@@ -16,6 +18,8 @@ BLOCKED = "The person has blocked outside agents in FormShot's settings. Do not 
 NO_WINDOW = "The FormShot window is not open, so nobody can approve outside agents. Ask the person to open FormShot and allow agents there, then retry."
 NO_ANSWER = "Nobody answered the permission prompt in the FormShot window. Ask the person to allow outside agents there, then retry."
 DECLINED = "The person declined this request in the FormShot window. Do not retry unless they ask you to."
+HEADLESS_REFUSED = ("This FormShot service runs without a window and the person's settings refuse changes from outside agents there "
+                    "(Agents and scripting: agents.headless is refuse). Reading the scene still works; ask the person to allow agents, then retry.")
 
 _last_poll = 0.0
 _waiting: dict[str, dict] = {}
@@ -48,6 +52,8 @@ async def permit(agent: str, what: str) -> str | None:
         return BLOCKED
     if choice == "allowed":
         return None
+    if paths.headless():
+        return None if settings.headless_choice() == "allow" else HEADLESS_REFUSED
     if not window_live():
         return NO_WINDOW
     rid = secrets.token_urlsafe(12)
@@ -80,6 +86,19 @@ def answer(rid: str, reply: str) -> dict:
     request["event"].set()
     events.publish("consent.answered", id=rid, answer=reply)
     return {"ok": True, "id": rid, "answer": reply, "choice": settings.agents_choice()}
+
+
+async def outside(agent: str, name: str, args: dict, tab: bool = False) -> tuple[dict, str | None]:
+    if blocked():
+        return args, BLOCKED
+    if paths.headless():
+        args = await run_in_threadpool(paths.prepare, name, args)
+        refused = await run_in_threadpool(paths.refusal, name, args)
+        if refused:
+            return args, refused
+    if tab or await run_in_threadpool(engine.read_only, name):
+        return args, None
+    return args, await permit(agent, f"run {name} in FormShot")
 
 
 @router.get("/api/agent/consent")

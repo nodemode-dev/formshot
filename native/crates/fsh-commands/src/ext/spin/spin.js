@@ -11,6 +11,9 @@
     if (m.title) {
       document.title = m.title;
     }
+    if (m.rows > 1) {
+      root.classList.add("tilt");
+    }
   }
 
   function setText(el, s) {
@@ -40,7 +43,6 @@
     var zoomBtn = document.getElementById("zoom");
     var titleEl = document.getElementById("title");
     var angleEl = document.getElementById("angle");
-    var hintEl = document.getElementById("hint");
     var ctx = canvas.getContext("2d");
 
     if (!m || !m.views || !m.sprite || !(m.columns > 0) || !(m.rows > 0)) {
@@ -73,7 +75,6 @@
     var lastT = 0;
 
     setText(titleEl, m.title || "");
-    setText(hintEl, rows > 1 ? "Drag to turn and tilt" : "Drag to turn");
 
     function column() {
       var c = Math.round(pos) % cols;
@@ -260,8 +261,10 @@
       }
       stopSpin();
       stage.focus({ preventScroll: true });
-      if (stage.setPointerCapture) {
+      try {
         stage.setPointerCapture(e.pointerId);
+      } catch (err) {
+        samples = [];
       }
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pos: pos, row: rowPos, px: pan.x, py: pan.y };
       samples = [{ t: e.timeStamp, pos: pos }];
@@ -305,7 +308,7 @@
       var a = samples[0];
       var b = samples[samples.length - 1];
       var dt = a && b ? (b.t - a.t) / 1000 : 0;
-      if (inertia && e.type === "pointerup" && dt > 0.01 && e.timeStamp - b.t < 80) {
+      if (inertia && e.type === "pointerup" && dt > 0.01 && e.timeStamp - b.t < 100) {
         spinV = (b.pos - a.pos) / dt;
       }
       if (Math.abs(spinV) > 2) {

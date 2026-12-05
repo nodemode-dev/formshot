@@ -149,6 +149,15 @@ body {
   color: var(--text-faint);
 }
 
+.hint-tilt,
+.tilt .hint-turn {
+  display: none;
+}
+
+.tilt .hint-tilt {
+  display: inline;
+}
+
 .zoom {
   flex: 0 0 auto;
   display: inline-flex;

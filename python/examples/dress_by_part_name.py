@@ -42,12 +42,7 @@ RULES = {
 
 
 def parts(nodes: list) -> list[dict]:
-    found = []
-    for node in nodes:
-        if node.get("kind") == "part":
-            found.append(node)
-        found += parts(node.get("children") or [])
-    return found
+    return [node for node in nodes if isinstance(node, dict) and node.get("kind") == "part"]
 
 
 def preset(fs, wanted: str, cache: dict) -> str | None:

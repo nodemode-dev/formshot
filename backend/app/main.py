@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from app import __version__, engine_routes, notices, projects, settings, window_key
+from app import __version__, engine_routes, notices, plugins, projects, scripting, settings, window_key
 from app.agent import agent_programs, consent
 from app.agent import config as agent_config
 from app.agent import router as agent_router
@@ -30,7 +30,7 @@ WINDOW = "window"
 
 @asynccontextmanager
 async def lifespan(app):
-    async with agent_router.lifespan(app):
+    async with agent_router.lifespan(app), scripting.lifespan(app), plugins.lifespan(app):
         try:
             yield
         finally:
@@ -54,6 +54,8 @@ app.include_router(denoise.router)
 app.include_router(output.router)
 app.include_router(video.router)
 app.include_router(exchange.router)
+app.include_router(scripting.router)
+app.include_router(plugins.router)
 
 
 @app.middleware("http")

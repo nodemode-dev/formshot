@@ -304,7 +304,8 @@
     setAttr(ui.show3d, 'aria-pressed', v === '3d' ? 'true' : 'false');
     setAttr(ui.showPic, 'aria-pressed', v === 'picture' ? 'true' : 'false');
     setHidden(ui.pictures, v !== 'picture');
-    setHidden(ui.reset, v !== '3d');
+    setClass(ui.reset, 'is-off', v !== '3d');
+    if (ui.reset.disabled !== (v !== '3d')) ui.reset.disabled = v !== '3d';
     if (v === 'picture') showPicture(current);
     else if (viewer) {
       setText(ui.note, '');

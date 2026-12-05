@@ -239,6 +239,9 @@ fn picture_size(doc: &Document, size: u32) -> (u32, u32) {
 }
 
 fn export(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
+    if cfg!(target_arch = "wasm32") {
+        return Err(EngineError::Render { code: "unsupported", message: "the web configurator is written by the engine, which this build has no file system for".into() });
+    }
     let folder = folder_arg(args)?;
     let mode = match get_str(args, "mode").unwrap_or("3d") {
         "3d" => Mode::Viewer,

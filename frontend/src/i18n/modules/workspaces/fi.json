@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Työtila nimeltä {name} on jo olemassa. Korvataanko se?",
+  "Arrange the panels for this kind of work.": "Järjestää paneelit tämänlaista työtä varten.",
+  "Default": "Oletus",
+  "Delete Workspace": "Poista työtila",
+  "Delete the workspace {name}? This cannot be undone.": "Poistetaanko työtila {name}? Tätä ei voi perua.",
+  "Dress": "Pinnoitus",
+  "Full View": "Täysi näkymä",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Piilottaa kaikki paneelit; valitse uudelleen palauttaaksesi täsmälleen sen, mikä näkyi.",
+  "Put the inspector sections back in their first order on every page.": "Palauttaa tarkastimen osiot alkuperäiseen järjestykseen jokaisella sivulla.",
+  "Rename Workspace": "Nimeä työtila uudelleen",
+  "Replace": "Korvaa",
+  "Reset Section Order": "Nollaa osioiden järjestys",
+  "Save Current as Workspace": "Tallenna nykyinen työtilaksi",
+  "Save Current as Workspace...": "Tallenna nykyinen työtilaksi...",
+  "Store the current panels in the chosen workspace of your own.": "Tallentaa nykyiset paneelit valittuun omaan työtilaasi.",
+  "Update Workspace": "Päivitä työtila",
+  "Update {name}": "Päivitä {name}",
+  "Viewport Only": "Vain katseluikkuna",
+  "Workspace {n}": "Työtila {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Voit säilyttää enintään {n} työtilaa. Poista ensin yksi."
+}

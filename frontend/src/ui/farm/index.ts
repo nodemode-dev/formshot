@@ -107,10 +107,11 @@ export function mount(ctx: ModuleContext): void {
       output.onChange(() => w.repaintForm());
       win = w;
     }
-    if (!store.loaded) void store.reload();
+    void store.reload();
     win.show();
   };
 
+  for (const type of ['document.changed', 'scene.changed', 'ui.workspace.loaded']) ctx.events.on(type, () => { if (win?.open) store.schedule(150); });
   farm.on((topic) => { if (topic === 'batches') follow(); });
   farm.onEnded((b) => {
     const name = batchName(b);

@@ -32,7 +32,7 @@ export function blocked(): string {
 
 export async function sendPlan(): Promise<SendResult> {
   try {
-    if (!store.loaded) await store.reload();
+    await store.reload();
     const why = blocked() || planProblem();
     if (why) return { text: why, error: true };
     const id = await submitBatch(submitArgs());

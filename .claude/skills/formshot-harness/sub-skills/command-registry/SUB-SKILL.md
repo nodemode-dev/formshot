@@ -1,6 +1,6 @@
 ---
 name: command-registry
-description: "Adds or changes a formshot engine command end to end: the fsh-scene command table, an fsh-commands session command or a command group module in fsh-commands/src/ext, its JSON schema and change level, the catalogue, dispatch through formshot-engine and fsh_py, the MCP tool list, the palette's engine.<name> entries, agents sync and docs. Load when adding a tool, a render or document command, a menu item that runs the engine, or changing dispatch."
+description: "Adds or changes a formshot engine command end to end: the fsh-scene command table, an fsh-commands session command or a command group module in fsh-commands/src/ext, its JSON schema and change level, the catalogue, dispatch through formshot-engine and fsh_py, the MCP tool list, the palette's engine.[name] entries, agents sync and docs. Load when adding a tool, a render or document command, a menu item that runs the engine, or changing dispatch."
 ---
 
 # Command Registry

@@ -224,8 +224,8 @@ export class Shell {
   }
 
   private registerOwnCommands(): void {
-    registerCommand({ id: 'view.toggleLibrary', label: 'Library', group: 'View', icon: 'panelLeft', run: () => this.controls.toggle('library'), checked: () => this.controls.isOpen('library') });
-    registerCommand({ id: 'view.toggleInspector', label: 'Inspector', group: 'View', icon: 'panelRight', run: () => this.controls.toggle('inspector'), checked: () => this.controls.isOpen('inspector') });
+    registerCommand({ id: 'view.toggleLibrary', label: 'Library', group: 'View', icon: 'panelLeft', keys: ['M'], run: () => this.controls.toggle('library'), checked: () => this.controls.isOpen('library') });
+    registerCommand({ id: 'view.toggleInspector', label: 'Inspector', group: 'View', icon: 'panelRight', keys: ['Space'], run: () => this.controls.toggle('inspector'), checked: () => this.controls.isOpen('inspector') });
   }
 
   private listen(): void {
@@ -241,7 +241,9 @@ export class Shell {
     });
     window.addEventListener('keydown', (e) => {
       if (e.defaultPrevented || e.isComposing) return;
-      const cmd = commandForCombo(comboOf(e));
+      const combo = comboOf(e);
+      if ((e.ctrlKey || e.metaKey) && ((e.ctrlKey && e.metaKey) || !combo.includes('Mod+'))) return;
+      const cmd = commandForCombo(combo);
       if (!cmd) return;
       if (textFieldFocused() && !cmd.allowInField) return;
       if (runCommand(cmd.id)) e.preventDefault();

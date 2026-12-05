@@ -40,7 +40,7 @@
   "Millimetres (mm)": "公釐 (mm)",
   "No Recent Imports": "沒有最近匯入",
   "No warnings.": "沒有警告。",
-  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.": "沒有可匯入的內容：FormShot 可匯入 GLB、glTF、OBJ、STL、PLY、3MF、FBX、STEP 和 IGES 檔案。",
+  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.": "沒有可匯入的內容：FormShot 可匯入 GLB、glTF、OBJ、STL、PLY、3MF、FBX、USD、USDZ、3DM、IFC、STEP 和 IGES 檔案。",
   "One file beside it": "旁邊的 1 個檔案",
   "Opening {name} will close the open project and discard its unsaved changes.": "開啟 {name} 將關閉目前開啟的專案，並捨棄其中未儲存的變更。",
   "Options": "選項",

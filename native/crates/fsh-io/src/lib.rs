@@ -5,6 +5,7 @@ mod clean;
 mod convert;
 pub mod deflate;
 mod error;
+pub mod export;
 #[cfg(not(target_arch = "wasm32"))]
 mod fbx;
 mod exr;
@@ -13,25 +14,30 @@ mod glb_write;
 mod gltf;
 mod hdr;
 pub mod ies;
+pub mod ifc;
 mod jpeg;
+pub mod mapset;
+pub mod mtlx;
 mod obj;
 mod paths;
 mod picture;
 mod ply;
 mod png;
 mod raw;
+pub mod rhino;
 mod stl;
 mod tangents;
 mod threemf;
 mod triangulate;
+pub mod usd;
 mod watch;
 pub mod write;
 mod zip;
 
 pub use clean::{clean, guess_unit, world_bounds, CleanOptions, CleanReport, UnitGuess};
 pub use convert::{
-    surface_params, to_import_command, ImportOptions, ALPHA_CUTOFF_KEY, EMISSIVE_NITS_PER_UNIT, VERTEX_COLOURS_KEY,
-    VERTEX_COLOURS_MULTIPLY,
+    surface_params, to_import_command, ImportOptions, ALPHA_CUTOFF_KEY, EMISSIVE_NITS_PER_UNIT, VARIANTS_KEY,
+    VERTEX_COLOURS_KEY, VERTEX_COLOURS_MULTIPLY,
 };
 pub use error::{IoError, Result};
 pub use exr::write_exr;
@@ -45,7 +51,8 @@ pub use picture::{decode_image, detect_image, half_to_f32, DecodedImage, FloatPi
 pub use ply::read_ply;
 pub use png::{read_png, write_png, write_png_rgb16, write_png_rgba8};
 pub use raw::{
-    RawImage, RawMaterial, RawMaterialExtra, RawMesh, RawNode, RawScene, RawSlot, RawTexture, UpAxis, EMBEDDED_PREFIX,
+    RawImage, RawLight, RawLightKind, RawMaterial, RawMaterialExtra, RawMesh, RawNative, RawNode, RawNodeExtra, RawScene,
+    RawSlot, RawTexture, UpAxis, EMBEDDED_PREFIX,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use fbx::read_fbx;
@@ -76,6 +83,12 @@ pub enum ModelFormat {
     Step,
     /// IGES; read by the CAD worker through fsh-cad, not by this crate.
     Iges,
+    /// Pixar USD: usda text, usdc crate or a USDZ package.
+    Usd,
+    /// Rhino 3DM.
+    Rhino,
+    /// IFC building model (ISO 10303-21 text).
+    Ifc,
 }
 
 /// Short name used by the import commands.
@@ -83,7 +96,7 @@ pub type Format = ModelFormat;
 
 impl ModelFormat {
     /// Every format.
-    pub const ALL: [ModelFormat; 9] = [
+    pub const ALL: [ModelFormat; 12] = [
         ModelFormat::Gltf,
         ModelFormat::Glb,
         ModelFormat::Obj,
@@ -93,6 +106,9 @@ impl ModelFormat {
         ModelFormat::Fbx,
         ModelFormat::Step,
         ModelFormat::Iges,
+        ModelFormat::Usd,
+        ModelFormat::Rhino,
+        ModelFormat::Ifc,
     ];
 
     /// Lower-case extension.
@@ -107,6 +123,9 @@ impl ModelFormat {
             ModelFormat::Fbx => "fbx",
             ModelFormat::Step => "step",
             ModelFormat::Iges => "iges",
+            ModelFormat::Usd => "usd",
+            ModelFormat::Rhino => "3dm",
+            ModelFormat::Ifc => "ifc",
         }
     }
 
@@ -122,6 +141,9 @@ impl ModelFormat {
             "fbx" => ModelFormat::Fbx,
             "step" | "stp" => ModelFormat::Step,
             "iges" | "igs" => ModelFormat::Iges,
+            "usd" | "usda" | "usdc" | "usdz" => ModelFormat::Usd,
+            "3dm" => ModelFormat::Rhino,
+            "ifc" => ModelFormat::Ifc,
             _ => return None,
         })
     }
@@ -164,11 +186,20 @@ pub fn detect_model(name: &str, bytes: &[u8]) -> Option<ModelFormat> {
     if threemf::is_3mf(bytes) {
         return Some(ModelFormat::ThreeMf);
     }
+    if usd::is_usd(bytes) {
+        return Some(ModelFormat::Usd);
+    }
+    if rhino::is_3dm(bytes) {
+        return Some(ModelFormat::Rhino);
+    }
     if looks_like_fbx(bytes) {
         return Some(ModelFormat::Fbx);
     }
     if stl::is_binary_stl(bytes) || stl::is_ascii_stl(bytes) {
         return Some(ModelFormat::Stl);
+    }
+    if ifc::is_ifc(bytes) {
+        return Some(ModelFormat::Ifc);
     }
     if looks_like_step(bytes) {
         return Some(ModelFormat::Step);
@@ -202,6 +233,9 @@ pub fn read_model_bytes(format: ModelFormat, bytes: &[u8], name: &str, siblings:
         ModelFormat::Fbx => read_fbx(bytes, name, siblings, watch),
         #[cfg(target_arch = "wasm32")]
         ModelFormat::Fbx => Err(IoError::Unsupported("FBX files are read by the desktop engine, not in the browser".into())),
+        ModelFormat::Usd => usd::read_usd(bytes, name, siblings, watch),
+        ModelFormat::Rhino => rhino::read_3dm(bytes, name, watch),
+        ModelFormat::Ifc => ifc::read_ifc(bytes, name, watch),
         ModelFormat::Step | ModelFormat::Iges => Err(IoError::Unsupported(format!(
             "{} files are read by the CAD worker (fsh-cad), not by the mesh readers",
             format.extension().to_ascii_uppercase()

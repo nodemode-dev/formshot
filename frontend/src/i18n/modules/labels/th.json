@@ -38,5 +38,8 @@
   "That part does not wear this material.": "ชิ้นส่วนนั้นไม่ได้ใช้แมทีเรียลนี้",
   "The image could not be uploaded": "ไม่สามารถอัปโหลดภาพได้",
   "The picked part could not be read.": "ไม่สามารถอ่านชิ้นส่วนที่เลือกได้",
-  "Width": "ความกว้าง"
+  "Width": "ความกว้าง",
+  "Drop the image onto a part to print it there as a label.": "วางภาพลงบนชิ้นส่วนเพื่อพิมพ์เป็นป้ายตรงนั้น",
+  "Label added where the image was dropped.": "เพิ่มป้ายตรงตำแหน่งที่วางภาพแล้ว",
+  "That part has no material to carry a label. Give it a material first.": "ชิ้นส่วนนั้นไม่มีแมทีเรียลสำหรับรองรับป้าย ให้แมทีเรียลกับมันก่อน"
 }

@@ -1,0 +1,36 @@
+.fsh-keys-win .fsh-graph-edge.is-ne, .fsh-keys-win .fsh-graph-edge.is-nw { width: 10px; height: 10px; }
+.fsh-keys { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.fsh-keys.is-window { position: absolute; inset: 0; padding: var(--space-3) var(--space-3) 0; box-sizing: border-box; }
+.fsh-keys-bar { display: flex; flex: none; align-items: center; gap: var(--space-2); min-width: 0; }
+.fsh-keys-find { position: relative; display: flex; flex: 1 1 auto; align-items: center; min-width: 0; color: var(--text-muted); }
+.fsh-keys-find > .fsh-icon { position: absolute; left: var(--space-2); pointer-events: none; }
+.fsh-keys-find .fsh-input { width: 100%; padding-left: 28px; }
+.fsh-keys.is-finding .fsh-keys-find .fsh-input { border-color: var(--accent-color); background: var(--accent-soft); font-family: var(--mono); }
+.fsh-keys-bar .fsh-btn { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.fsh-keys-map { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--space-2); min-width: 0; color: var(--text-secondary); font-size: var(--fs-12); white-space: nowrap; }
+.fsh-keys-preset { width: 12rem; min-width: 0; }
+.fsh-keys-gap { flex: 1 1 auto; }
+.fsh-keys-hint { flex: none; height: 18px; margin: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-12); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-keys-list { display: flex; flex-direction: column; min-height: calc(var(--ctl) * 4); }
+.fsh-keys.is-window .fsh-keys-list { flex: 1 1 auto; min-height: 0; margin: 0 calc(var(--space-3) * -1); padding: 0 var(--space-3) var(--space-3); overflow-y: auto; overscroll-behavior: contain; }
+.fsh-keys-group { margin: var(--space-3) 0 var(--space-1); color: var(--text-faint); font-size: var(--fs-11); font-weight: var(--fw-semibold); letter-spacing: 0.04em; text-transform: uppercase; }
+.fsh-keys-group:first-child { margin-top: 0; }
+.fsh-keys-group[hidden], .fsh-keys-row[hidden] { display: none; }
+.fsh-keys-row { display: grid; grid-template-columns: minmax(0, 1fr) 236px var(--ctl-sm) var(--ctl-sm); align-items: center; gap: var(--space-2); min-height: var(--ctl); border-bottom: 1px solid var(--line-1); }
+.fsh-keys-name { min-width: 0; overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-keys-row.is-changed .fsh-keys-name { color: var(--accent-color); }
+.fsh-keys-caps { display: flex; justify-content: flex-end; gap: var(--space-1); min-width: 0; overflow: hidden; }
+.fsh-keys-cap { flex: 0 1 auto; min-width: 0; max-width: 100%; height: var(--ctl-sm); padding: 0 var(--space-2); overflow: hidden; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-field); color: var(--text-secondary); font-family: var(--mono); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.fsh-keys-cap:hover { border-color: var(--accent-line); color: var(--text-primary); }
+.fsh-keys-cap.is-empty { border-style: dashed; color: var(--text-faint); font-family: var(--font-ui); }
+.fsh-keys-cap.is-recording { border-color: var(--accent-color); background: var(--accent-soft); color: var(--accent-color); font-family: var(--font-ui); }
+.fsh-keys-cap:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.fsh-keys-add, .fsh-keys-undo { width: var(--ctl-sm); height: var(--ctl-sm); }
+.fsh-keys-add.is-idle, .fsh-keys-undo.is-idle { visibility: hidden; }
+.fsh-keys-empty { margin: 0; color: var(--text-muted); font-size: var(--fs-12); }
+.fsh-keys-empty[hidden] { display: none; }
+.fsh-keys-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-keys-skips { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; }
+.fsh-keys-skip { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1.6fr); gap: var(--space-2); padding: var(--space-1) 0; border-bottom: 1px solid var(--line-1); font-size: var(--fs-12); }
+.fsh-keys-skip-id, .fsh-keys-skip-keys { min-width: 0; overflow: hidden; font-family: var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-keys-skip-why { color: var(--text-muted); }

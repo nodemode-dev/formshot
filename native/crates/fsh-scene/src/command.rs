@@ -733,6 +733,7 @@ commands! {
     Import(Import) = "scene.import", Full, "Add imported meshes, materials, textures and nodes as one step.";
     MeshAdd(MeshAdd) = "mesh.add", None, "Add a mesh to the shared mesh store.";
     MeshRemove(MeshRef) = "mesh.remove", None, "Remove a mesh no part uses.";
+    MeshReplace(crate::mesh_replace::MeshReplace) = "mesh.replace", Full, "Replace a mesh's data in place under the same key, so every part showing it changes; merge true lets continuous edits of the same mesh merge into one undo step until the next barrier.";
     MaterialCreate(MaterialCreate) = "material.create", None, "Create a material, from a material type's preset when type is given.";
     MaterialSetParams(MaterialSetParams) = "material.set_params", Region, "Change a material's surface parameters; give only the fields to change.";
     MaterialSetType(MaterialSetType) = "material.set_type", Region, "Change a material's type; keep false resets parameters and graph to the type's preset.";
@@ -1066,6 +1067,7 @@ impl Command {
             Command::SetTransform(a) => k(a.id.raw()),
             Command::SetLight(a) | Command::SetCutaway(a) => k(a.id.raw()),
             Command::SetPivot(a) => k(a.id.raw()),
+            Command::MeshReplace(a) if a.merge => k(a.key.raw()),
             Command::MaterialSetParams(a) => k(a.key.raw()),
             Command::MaterialSetSlot(a) if a.path.is_none() => k(a.key.raw() << 5 | a.input as u64),
             Command::MaterialLabelSet(a) if a.path.is_none() => k(a.key.raw() << 24 | (a.id as u64 & 0xff_ffff)),
@@ -1427,6 +1429,7 @@ impl Command {
                 tx.set_mesh(a.key, None);
                 Ok(Applied::at(ChangeLevel::None))
             }
+            Command::MeshReplace(a) => a.apply(tx).map(Applied::at),
             Command::MaterialCreate(a) => {
                 let key = a.key.ok_or_else(unresolved)?;
                 if !key.is_some() || tx.doc.material(key).is_some() {

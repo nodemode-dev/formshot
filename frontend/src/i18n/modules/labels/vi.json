@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Chi tiết đó không dùng vật liệu này.",
   "The image could not be uploaded": "Không thể tải ảnh lên",
   "The picked part could not be read.": "Không thể đọc chi tiết đã chọn.",
-  "Width": "Chiều rộng"
+  "Width": "Chiều rộng",
+  "Drop the image onto a part to print it there as a label.": "Thả ảnh lên một bộ phận để in ảnh đó lên bộ phận ở dạng nhãn.",
+  "Label added where the image was dropped.": "Đã thêm nhãn tại vị trí thả ảnh.",
+  "That part has no material to carry a label. Give it a material first.": "Bộ phận đó chưa có vật liệu để mang nhãn. Hãy gán vật liệu cho nó trước."
 }

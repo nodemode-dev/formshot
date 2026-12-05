@@ -7,6 +7,7 @@ import {
 } from '../engine/devices';
 import { checkNote } from '../engine/gpu/selfcheck';
 import type { Workspace } from './context';
+import { barFloor, fitCap, fitMore, FIT_PILL, watchFit } from './menu-fit';
 
 export interface Drawing { device: string; backend: string; label: string; note: string }
 
@@ -20,6 +21,7 @@ const row = (role: string, attr: string, label: string, note = ''): string => `<
 
 export class DeviceMenu {
   readonly menu: HTMLElement;
+  private readonly scroller: HTMLElement;
   private list: DeviceList = { devices: [], current: '', active: '' };
   private view: EngineView | null = null;
   private reply = '';
@@ -29,7 +31,7 @@ export class DeviceMenu {
   private readonly fns = new Set<() => void>();
 
   constructor(private readonly ws: Workspace, overlayRoot: HTMLElement, private readonly button: HTMLButtonElement, private readonly drawing: () => Drawing, private readonly region: RegionHooks) {
-    this.menu = el(`<div class="fsh-ws-menu fsh-ws-devmenu" role="menu" aria-label="${escapeHtml(t('Device and Quality'))}" hidden>
+    this.menu = el(`<div class="fsh-ws-menu fsh-ws-devmenu fsh-fit" role="menu" aria-label="${escapeHtml(t('Device and Quality'))}" hidden><div class="fsh-fit-list" role="none">
 <div class="fsh-ws-devmenu-head" role="presentation"><span class="fsh-ws-devmenu-now" data-no-i18n></span><span class="fsh-ws-devmenu-note fsh-selectable" data-no-i18n></span></div>
 <div class="fsh-ws-menu-heading" role="presentation">${escapeHtml(t('Render device'))}</div>
 <div class="fsh-ws-devmenu-devices" role="group"></div>
@@ -41,7 +43,9 @@ ${row('menuitemcheckbox', 'data-item="adaptive"', t('Adaptive sampling'), t('Sto
 ${row('menuitemcheckbox', 'data-item="region"', t('Render Region'))}
 <div class="fsh-ws-menu-sep" role="separator"></div>
 <button class="fsh-ws-menu-item" type="button" role="menuitem" data-item="prefs" data-cmd="app.settings" data-cmd-args='{"page":"rendering"}'><span class="fsh-ws-menu-check"></span><span class="fsh-ws-menu-text"><span>${escapeHtml(t('Rendering Preferences...'))}</span><span class="fsh-ws-menu-note">${escapeHtml(t('Saved choices for this computer'))}</span></span></button>
-</div>`);
+</div>${FIT_PILL}</div>`);
+    this.scroller = q(this.menu, '.fsh-fit-list');
+    watchFit(this.menu, this.scroller);
     overlayRoot.appendChild(this.menu);
     this.devicesEl = q(this.menu, '.fsh-ws-devmenu-devices');
     button.addEventListener('click', () => (this.menu.hidden ? this.open() : this.close()));
@@ -57,13 +61,15 @@ ${row('menuitemcheckbox', 'data-item="region"', t('Render Region'))}
     });
     this.menu.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); button.focus(); return; }
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
       e.preventDefault();
       e.stopPropagation();
       const items = [...this.menu.querySelectorAll<HTMLButtonElement>('.fsh-ws-menu-item')].filter((r) => !r.disabled);
+      if (e.key === 'Home' || e.key === 'End') { items[e.key === 'Home' ? 0 : items.length - 1]?.focus(); return; }
       const i = items.indexOf(document.activeElement as HTMLButtonElement);
       items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
     });
+    window.addEventListener('resize', () => { if (!this.menu.hidden) this.place(); });
     document.addEventListener('pointerdown', (e) => {
       const n = e.target as Node;
       if (!this.menu.contains(n) && !button.contains(n)) this.close();
@@ -86,13 +92,21 @@ ${row('menuitemcheckbox', 'data-item="region"', t('Render Region'))}
     return this.loading;
   }
 
+  private place(instant = false): void {
+    const r = this.button.getBoundingClientRect();
+    const top = Math.max(barFloor(), Math.round(r.bottom + 6));
+    fitCap(this.menu, top);
+    setStyleVar(this.menu, '--fsh-ws-menu-x', `${Math.round(r.right)}px`);
+    setStyleVar(this.menu, '--fsh-ws-menu-y', `${top}px`);
+    if (instant) this.scroller.scrollTop = 0;
+    fitMore(this.menu, this.scroller, instant);
+  }
+
   open(): void {
     this.paint();
     void this.refresh();
-    const r = this.button.getBoundingClientRect();
-    setStyleVar(this.menu, '--fsh-ws-menu-x', `${Math.round(r.right)}px`);
-    setStyleVar(this.menu, '--fsh-ws-menu-y', `${Math.round(r.bottom + 6)}px`);
     setHidden(this.menu, false);
+    this.place(true);
     setAttr(this.button, 'aria-expanded', 'true');
     const first = this.menu.querySelector<HTMLButtonElement>('.fsh-ws-menu-item[aria-checked="true"]:not(:disabled)') ?? this.menu.querySelector<HTMLButtonElement>('.fsh-ws-menu-item:not(:disabled)');
     first?.focus();

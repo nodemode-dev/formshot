@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Ein Arbeitsbereich namens {name} existiert bereits. Ersetzen?",
+  "Arrange the panels for this kind of work.": "Ordnet die Bedienfelder für diese Art von Arbeit an.",
+  "Default": "Standard",
+  "Delete Workspace": "Arbeitsbereich löschen",
+  "Delete the workspace {name}? This cannot be undone.": "Arbeitsbereich {name} löschen? Das lässt sich nicht rückgängig machen.",
+  "Dress": "Ausstatten",
+  "Full View": "Vollansicht",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Blendet alle Bedienfelder aus; erneut wählen, um genau das zurückzubringen, was zu sehen war.",
+  "Put the inspector sections back in their first order on every page.": "Setzt die Abschnitte des Inspektors auf jeder Seite in ihre ursprüngliche Reihenfolge zurück.",
+  "Rename Workspace": "Arbeitsbereich umbenennen",
+  "Replace": "Ersetzen",
+  "Reset Section Order": "Abschnittsreihenfolge zurücksetzen",
+  "Save Current as Workspace": "Aktuellen Zustand als Arbeitsbereich speichern",
+  "Save Current as Workspace...": "Aktuellen Zustand als Arbeitsbereich speichern ...",
+  "Store the current panels in the chosen workspace of your own.": "Speichert die aktuellen Bedienfelder im gewählten eigenen Arbeitsbereich.",
+  "Update Workspace": "Arbeitsbereich aktualisieren",
+  "Update {name}": "{name} aktualisieren",
+  "Viewport Only": "Nur Viewport",
+  "Workspace {n}": "Arbeitsbereich {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Du kannst bis zu {n} Arbeitsbereiche behalten. Lösche zuerst einen."
+}

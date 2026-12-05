@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Un espace de travail nommé {name} existe déjà. Le remplacer ?",
+  "Arrange the panels for this kind of work.": "Organise les panneaux pour ce type de travail.",
+  "Default": "Par défaut",
+  "Delete Workspace": "Supprimer l'espace de travail",
+  "Delete the workspace {name}? This cannot be undone.": "Supprimer l'espace de travail {name} ? Cette action est irréversible.",
+  "Dress": "Habillage",
+  "Full View": "Vue complète",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Masque tous les panneaux ; choisissez à nouveau pour rétablir exactement ce qui était affiché.",
+  "Put the inspector sections back in their first order on every page.": "Remet les sections de l'inspecteur dans leur ordre d'origine sur chaque page.",
+  "Rename Workspace": "Renommer l'espace de travail",
+  "Replace": "Remplacer",
+  "Reset Section Order": "Réinitialiser l'ordre des sections",
+  "Save Current as Workspace": "Enregistrer l'actuel comme espace de travail",
+  "Save Current as Workspace...": "Enregistrer l'actuel comme espace de travail...",
+  "Store the current panels in the chosen workspace of your own.": "Enregistre les panneaux actuels dans l'espace de travail personnel que vous choisissez.",
+  "Update Workspace": "Mettre à jour l'espace de travail",
+  "Update {name}": "Mettre à jour {name}",
+  "Viewport Only": "Vue 3D seule",
+  "Workspace {n}": "Espace de travail {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Vous pouvez conserver jusqu'à {n} espaces de travail. Supprimez-en un d'abord."
+}

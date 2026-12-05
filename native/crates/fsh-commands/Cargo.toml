@@ -1,6 +1,6 @@
 [package]
 name = "fsh-commands"
-version = "0.10.0"
+version = "0.12.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
@@ -13,6 +13,8 @@ fsh-io = { path = "../fsh-io" }
 fsh-format = { path = "../fsh-format" }
 fsh-render-cpu = { path = "../fsh-render-cpu" }
 fsh-denoise = { path = "../fsh-denoise" }
+fsh-uv = { path = "../fsh-uv" }
+fsh-bake = { path = "../fsh-bake" }
 serde_json = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

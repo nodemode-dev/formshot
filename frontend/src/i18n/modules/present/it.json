@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Schermo intero",
+  "Full Screen (F11)": "Schermo intero (F11)",
+  "Full screen is not available: {reason}": "Lo schermo intero non è disponibile: {reason}",
+  "Leave Full Screen (F11)": "Esci dallo schermo intero (F11)",
+  "Leave Presentation": "Esci dalla presentazione",
+  "Leave Presentation (Esc)": "Esci dalla presentazione (Esc)",
+  "Next Shot": "Scatto successivo",
+  "Presentation": "Presentazione",
+  "Previous Shot": "Scatto precedente",
+  "Show Configuration": "Mostra configurazione",
+  "Show Shot": "Mostra scatto",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Mostra l'immagine da sola su nero, con gli scatti e le configurazioni da scorrere. Esc per uscire.",
+  "The presentation could not start": "Impossibile avviare la presentazione"
+}

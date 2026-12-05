@@ -12,11 +12,11 @@ In the inspector: the list of the document's materials with a swatch each (new, 
 
 ## Texture slots
 
-A texture can drive a material's base colour, roughness, metalness, specular weight, coat, coat roughness, emission, opacity, normal, bump or displacement. Each slot sets how the image is placed (uv set, box, planar, cylindrical or spherical projection; offset, scale, rotation), repeated (repeat, clamp, mirror), filtered, read (colour space, channel, range, invert, multiply) and how strong a normal or bump map is. Choose an image from disk; imported models bring their maps as slots already.
+A texture can drive a material's base colour, roughness, metalness, specular weight, coat, coat roughness, emission, opacity, normal, bump or displacement. Each slot sets how the image is placed (uv set, box, planar, cylindrical or spherical projection; offset, scale, rotation), repeated (repeat, clamp, mirror), filtered, read (colour space, channel, range, invert, multiply) and how strong a normal or bump map is. Choose an image from disk; imported models bring their maps as slots already. A part whose texture coordinates are missing or poor can be unwrapped and packed in the UV editor (see [Editors](Editors)).
 
 ## The node graph
 
-**Edit graph** opens the node editor: images, mapping, mix, maths, colour ramps, normal maps, bump, and ten procedural patterns (noise, fractal noise, Voronoi, checker, gradient, wave, brushed lines, flakes, wood and marble). Connect node outputs to the material's inputs on the output node; links that cannot work are refused with the reason. Tab adds a node at the pointer, L connects, ? lists the keys. Every change is undoable, and a drag on a value is one step. Procedural patterns fade fine detail to its average when it gets smaller than a pixel, so they do not shimmer.
+**Edit graph** opens the node editor: images, mapping, mix, maths, colour ramps, normal maps, bump, and ten procedural patterns (noise, fractal noise, Voronoi, checker, gradient, wave, brushed lines, flakes, wood and marble). Connect node outputs to the material's inputs on the output node; links that cannot work are refused with the reason. Tab adds a node at the pointer, L connects, ? lists the keys. A node browser with search, six node setups, a live preview of the material on a ball and Tidy are in the same window (see [Editors](Editors)). Every change is undoable, and a drag on a value is one step. Procedural patterns fade fine detail to its average when it gets smaller than a pixel, so they do not shimmer.
 
 ## Where you see it
 
@@ -24,7 +24,7 @@ Both path tracers (processor and graphics card) render slots, graphs and labels,
 
 ## Labels
 
-The **Labels** section of the Material page prints images onto the parts that wear the material, like stickers or printed logos: add one from an image, then **Place on Surface** and click where it goes on the part. Set its width and height (in millimetres, linked to the image's proportions), rotation, depth (how far through the part it reaches), opacity, one- or two-sided, and optionally its own roughness and metalness. Drag rows to change which label prints on top. Every change is undoable.
+The **Labels** section of the Material page prints images onto the parts that wear the material, like stickers or printed logos: add one from an image, then **Place on Surface** and click where it goes on the part. Set its width and height (in millimetres, linked to the image's proportions), rotation, depth (how far through the part it reaches), opacity, one- or two-sided, and optionally its own roughness and metalness. Drag rows to change which label prints on top. Once a label is selected you can also place it in the viewport by dragging its footprint, and an image dropped on a part becomes a label (see [Editors](Editors)). Every change is undoable.
 
 ## Thin film and dispersion
 

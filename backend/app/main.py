@@ -14,7 +14,7 @@ from app.agent import config as agent_config
 from app.agent import router as agent_router
 from app.engine import EngineError, EngineUnavailable, engine
 from app.local_guard import LocalGuard
-from app.routers import cad, denoise, handoff, imports, library, mcp, output, textures, video
+from app.routers import cad, denoise, exchange, handoff, imports, library, mcp, output, textures, video
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
@@ -53,6 +53,7 @@ app.include_router(textures.router)
 app.include_router(denoise.router)
 app.include_router(output.router)
 app.include_router(video.router)
+app.include_router(exchange.router)
 
 
 @app.middleware("http")

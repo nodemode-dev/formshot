@@ -38,5 +38,8 @@
   "That part does not wear this material.": "そのパーツはこのマテリアルを使っていません。",
   "The image could not be uploaded": "画像をアップロードできませんでした",
   "The picked part could not be read.": "選択したパーツを読み取れませんでした。",
-  "Width": "幅"
+  "Width": "幅",
+  "Drop the image onto a part to print it there as a label.": "画像をパーツにドロップすると、そこにラベルとして印刷します。",
+  "Label added where the image was dropped.": "画像をドロップした位置にラベルを追加しました。",
+  "That part has no material to carry a label. Give it a material first.": "そのパーツにはラベルを載せるマテリアルがありません。先にマテリアルを設定してください。"
 }

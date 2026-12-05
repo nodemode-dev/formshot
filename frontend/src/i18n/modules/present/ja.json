@@ -1,0 +1,15 @@
+{
+  "Full Screen": "フルスクリーン",
+  "Full Screen (F11)": "フルスクリーン (F11)",
+  "Full screen is not available: {reason}": "フルスクリーンは使用できません: {reason}",
+  "Leave Full Screen (F11)": "フルスクリーンを終了 (F11)",
+  "Leave Presentation": "プレゼンテーションを終了",
+  "Leave Presentation (Esc)": "プレゼンテーションを終了 (Esc)",
+  "Next Shot": "次のショット",
+  "Presentation": "プレゼンテーション",
+  "Previous Shot": "前のショット",
+  "Show Configuration": "構成を表示",
+  "Show Shot": "ショットを表示",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "黒い背景に画像だけを表示し、ショットと構成を順に切り替えられます。Esc で終了します。",
+  "The presentation could not start": "プレゼンテーションを開始できませんでした"
+}

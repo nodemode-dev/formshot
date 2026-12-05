@@ -40,7 +40,7 @@
   "Millimetres (mm)": "มิลลิเมตร (mm)",
   "No Recent Imports": "ไม่มีรายการนำเข้าล่าสุด",
   "No warnings.": "ไม่มีคำเตือน",
-  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.": "ไม่มีอะไรให้นำเข้า: FormShot นำเข้าไฟล์ GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP และ IGES",
+  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.": "ไม่มีอะไรให้นำเข้า: FormShot นำเข้าไฟล์ GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP และ IGES",
   "One file beside it": "หนึ่งไฟล์ข้างเคียง",
   "Opening {name} will close the open project and discard its unsaved changes.": "การเปิด {name} จะปิดโปรเจกต์ที่เปิดอยู่และละทิ้งการเปลี่ยนแปลงที่ยังไม่ได้บันทึก",
   "Options": "ตัวเลือก",

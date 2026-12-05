@@ -1,0 +1,13 @@
+:root[data-fsh-full] { --fsh-rail-w: 0px; }
+:root[data-fsh-full] .fsh-inspector { border-left: 0; }
+:root[data-fsh-full] .fsh-viewport { --fsh-tl-reserved: 0px !important; }
+:root[data-fsh-full] .fsh-viewport > .fsh-panel.fsh-tl-host { display: none; }
+
+.fsh-wsp-sortable > .fsh-ws-section > .fsh-ws-section-title,
+.fsh-wsp-sortable > .fsh-ws-section > .fsh-img-sec-head,
+.fsh-wsp-sortable > .fsh-ws-section > .fsh-img-sec-head .fsh-img-sec-toggle { cursor: grab; touch-action: none; }
+.fsh-wsp-sortable.is-reordering, .fsh-wsp-sortable.is-reordering :where(*) { cursor: grabbing; }
+.fsh-wsp-sortable > .fsh-ws-section.is-dragging { position: relative; z-index: var(--z-raised); background: var(--surface); box-shadow: var(--shadow-md); pointer-events: none; }
+
+.fsh-wsp-field { display: flex; flex-direction: column; gap: 6px; color: var(--text-secondary); font-size: var(--fs-12); }
+.fsh-wsp-field > .fsh-input { height: var(--ctl); font-size: var(--fs-13); }

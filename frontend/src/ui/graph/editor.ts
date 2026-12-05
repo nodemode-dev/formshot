@@ -8,24 +8,34 @@ import { Committer, placeError, type CommitResult } from './commit';
 import { HelpPopover } from './help';
 import { Interaction } from './interact';
 import { actionFor, type ActionId } from './keys';
-import { groupOf, words } from './labels';
+import { words } from './labels';
 import { LinkLayer, type Point } from './links';
 import { PickMenu, type PickItem } from './menu';
 import {
-  cloneNode, converts, emptyGraph, graphJson, graphSig, inputSpec, linkKey, materialInputType, MAX_NODES, newNode, nextId, OUTPUT_NODE, outputKey,
-  outputType, parseGraph, removeNodes, type Catalogue, type GLink, type GNode, type Graph, type SocketType, type SocketValue,
+  cloneNode, converts, emptyGraph, graphJson, graphSig, inputSpec, linkKey, materialInputType, MAX_NODES, newNode, nextId, nodeJson, OUTPUT_NODE, outputKey,
+  outputType, parseGraph, removeNodes, type Catalogue, type GLink, type GNode, type Graph, type KindSpec, type SocketRef, type SocketType, type SocketValue,
 } from './model';
 import { pickImage } from './images';
+import { NodeBrowser, type BrowserHost, type Payload, type Setup } from './browser';
+import { tidyIcon } from './icons';
+import { layout, unarranged } from './layout';
+import { LivePreview } from './preview';
+import { addEntries, ioFor, socketFor, wireEntries, type AddEntry } from './search';
 import { baseName, GraphSource, type MaterialData, type TextureInfo } from './source';
 import { StatusLine } from './status';
-import { NodeView, OutputView, shapeOf, type NodeHost } from './views';
+import { NODE_W, NodeView, OutputView, shapeOf, type NodeHost } from './views';
 import { EditorWindow } from './window';
 
 interface Session { view: View; out: Point }
 
+export interface WireEnd { node: number; dir: 'in' | 'out'; name: string; ty: SocketType }
+
 const PREVIEW_SIZE = 96;
 const FOLLOW_DELAY_MS = 120;
-const QUIET = /^(scene\.(summary|meshes|mesh_data)|material\.(preview_maps|node_kinds|types|program|get|labels)|render\.|view\.|camera\.|selection\.|app\.|file\.snapshot|history\.(barrier|begin_group|end_group))/;
+const SIDE_W = 248;
+const RAIL_W = 36;
+const INSERT_TOLERANCE = 10;
+const QUIET = /^(scene\.(summary|meshes|mesh_data)|material\.(preview_maps|node_kinds|types|program|get|labels)|graph\.|render\.|view\.|camera\.|selection\.|app\.|file\.snapshot|history\.(barrier|begin_group|end_group))/;
 const OUTSIDE_EVENTS = ['agent.activity', 'scene.changed', 'document.changed', 'history.changed', 'resync', 'hello'];
 
 export class GraphEditor implements NodeHost {
@@ -54,9 +64,25 @@ export class GraphEditor implements NodeHost {
   private previewToken = 0;
   private readTimer: number | undefined;
   private reading = false;
+  private entryList: AddEntry[] = [];
+  private setupList: Setup[] = [];
+  private setupsLoaded = false;
+  private insertKey: string | null = null;
+  readonly split: HTMLElement;
+  readonly stage: HTMLElement;
+  readonly browser: NodeBrowser;
+  readonly live: LivePreview;
 
   constructor(readonly ws: Workspace) {
     this.win = new EditorWindow(ws.ctx.slots.overlayRoot);
+    this.split = el('<div class="fsh-graph-split"><div class="fsh-graph-stage"></div></div>');
+    this.stage = this.split.firstElementChild as HTMLElement;
+    this.browser = new NodeBrowser(this.browserHost(), this.win.root);
+    this.live = new LivePreview(ws, () => this.material);
+    this.browser.body.insertBefore(this.live.el, this.browser.body.firstChild);
+    this.split.insertBefore(this.browser.el, this.stage);
+    this.split.classList.toggle('is-rail', !this.browser.open);
+    this.win.body.appendChild(this.split);
     this.source = new GraphSource(ws);
     this.status = new StatusLine(this.win.status, () => this.revert());
     this.committer = new Committer(ws, () => this.material);
@@ -72,6 +98,7 @@ export class GraphEditor implements NodeHost {
       this.space(false);
       this.menu.close(false);
       this.help.close(false);
+      this.live.stop();
       if (this.committer.open) this.finish();
       this.remember();
     };
@@ -95,7 +122,42 @@ export class GraphEditor implements NodeHost {
       if (r) this.openAddMenu(r.left + r.width / 2 - 130, r.top + 24);
     });
     button('fit', 'Frame all nodes', 'F', () => this.frameAll());
+    const tidy = el<HTMLButtonElement>(`<button type="button" class="fsh-icon-btn">${tidyIcon(16)}</button>`);
+    tidy.setAttribute('aria-label', t('Tidy the graph'));
+    tidy.title = `${t('Tidy the graph')} (Shift+T)`;
+    tidy.addEventListener('click', () => this.tidy());
+    this.win.tools.appendChild(tidy);
     button('help', 'Show these keys', '?', () => this.help.toggle());
+  }
+
+  private browserHost(): BrowserHost {
+    return {
+      entries: () => this.entryList,
+      setups: () => this.setupList,
+      selectionSize: () => [...this.selection].filter((id) => this.graph.nodes.has(id)).length,
+      addAtCentre: (p) => {
+        const c = this.canvas;
+        if (!c) return;
+        const r = c.host.getBoundingClientRect();
+        let x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        const under = document.elementFromPoint(x, y)?.closest<HTMLElement>('.fsh-graph-node');
+        if (under && c.host.contains(under)) x = under.getBoundingClientRect().left - (NODE_W / 2 + 24) * c.view.z;
+        this.dropPayload(p, x, y, false);
+      },
+      dragOver: (x, y, p) => this.markInsert(p.kind === 'entry' ? this.insertAt(x, y, p.entry) : null),
+      drop: (x, y, p) => this.dropPayload(p, x, y, true),
+      dragEnd: () => this.markInsert(null),
+      saveSelection: (name) => { void this.saveSetup(name); },
+      removeSetup: (id) => { void this.removeSetup(id); },
+      toggled: (open) => {
+        const c = this.canvas;
+        const delta = open ? SIDE_W - RAIL_W : RAIL_W - SIDE_W;
+        this.split.classList.toggle('is-rail', !open);
+        if (c) c.setView({ x: c.view.x - delta, y: c.view.y, z: c.view.z });
+        if (open) this.live.schedule(0);
+      },
+    };
   }
 
   private space(on: boolean): void {
@@ -115,6 +177,7 @@ export class GraphEditor implements NodeHost {
       if (token !== this.opening) return;
       this.remember();
       const fresh = this.material !== material || !this.canvas;
+      if (this.cat !== cat) this.entryList = addEntries(cat);
       this.cat = cat;
       this.win.setTitle(data.name ? t('Node editor: {name}', { name: data.name }) : t('Node editor'));
       this.win.show();
@@ -123,8 +186,13 @@ export class GraphEditor implements NodeHost {
       this.material = material;
       this.textureList = data.textures;
       this.adopt(data.graph);
-      if (fresh) this.restore(material);
+      const auto = unarranged(this.graph);
+      if (fresh) this.restore(material, auto);
+      else if (auto) this.arrange();
+      this.browser.refresh();
+      void this.loadSetups();
       this.refreshPreview();
+      this.live.schedule(0);
       this.focus();
     } catch (err) {
       this.ws.ctx.toast(t('The node editor could not open: {reason}', { reason: err instanceof Error ? err.message : String(err) }), 'error');
@@ -135,7 +203,7 @@ export class GraphEditor implements NodeHost {
 
   private ensureCanvas(): void {
     if (this.canvas) return;
-    this.canvas = new GraphCanvas(this.win.body, t('Node canvas'));
+    this.canvas = new GraphCanvas(this.stage, t('Node canvas'));
     this.links = new LinkLayer(this.canvas.links);
     this.out = new OutputView(this.cat);
     this.canvas.nodes.appendChild(this.out.el);
@@ -157,12 +225,20 @@ export class GraphEditor implements NodeHost {
     if (this.material && this.canvas) this.sessions.set(this.material, { view: { ...this.canvas.view }, out: [...this.outPos] });
   }
 
-  private restore(material: string): void {
+  private restore(material: string, auto: boolean): void {
     const s = this.sessions.get(material);
     if (s) {
       this.outPos = [...s.out];
       this.placeOutput();
+      if (auto) this.arrange();
       this.canvas?.setView(s.view);
+      return;
+    }
+    if (auto) {
+      this.outPos = [0, 0];
+      this.placeOutput();
+      this.arrange();
+      this.frameAll();
       return;
     }
     const b = this.bounds(false);
@@ -358,8 +434,10 @@ export class GraphEditor implements NodeHost {
     if (sig === this.goodSig) return;
     const keep = new Set([...this.selection].filter((id) => id === OUTPUT_NODE || data.graph.nodes.has(id)));
     this.adopt(data.graph);
+    if (unarranged(this.graph)) this.arrange();
     this.select(keep);
     this.refreshPreview();
+    this.live.schedule();
   }
 
   select(ids: ReadonlySet<number>): void {
@@ -411,11 +489,30 @@ export class GraphEditor implements NodeHost {
   }
 
   addNode(kind: string, at: Point): number | null {
-    const spec = this.cat.byId.get(kind);
+    const entry = this.entryList.find((e) => e.id === kind);
+    return entry ? this.addEntry(entry, at, null, null) : null;
+  }
+
+  private placeEntry(entry: AddEntry, at: Point): number | null {
+    const spec = this.cat.byId.get(entry.kind);
     if (!spec) return null;
     if (this.graph.nodes.size >= MAX_NODES) { this.ws.ctx.toast(t('A graph holds at most {n} nodes.', { n: MAX_NODES }), 'error'); return null; }
     const id = nextId(this.graph);
-    this.graph.nodes.set(id, newNode(spec, id, [Math.round(at[0]), Math.round(at[1])]));
+    const n = newNode(spec, id, [Math.round(at[0]), Math.round(at[1])]);
+    Object.assign(n.settings, JSON.parse(JSON.stringify(entry.preset)) as Record<string, unknown>);
+    this.graph.nodes.set(id, n);
+    return id;
+  }
+
+  addEntry(entry: AddEntry, at: Point, wire: WireEnd | null, insert: string | null): number | null {
+    const left: Point = wire?.dir === 'in' ? [at[0] - NODE_W - 24, at[1] - 13] : wire ? [at[0] + 24, at[1] - 13] : at;
+    const id = this.placeEntry(entry, left);
+    if (id === null) return null;
+    if (wire) {
+      const sock = socketFor(this.cat, entry, wire);
+      if (sock && wire.dir === 'out') this.link([wire.node, wire.name], id, sock);
+      else if (sock) this.link([id, sock], wire.node, wire.name);
+    } else if (insert) this.insertInto(id, insert);
     this.apply(this.graph);
     this.select(new Set([id]));
     this.views.get(id)?.el.focus({ preventScroll: true });
@@ -423,12 +520,194 @@ export class GraphEditor implements NodeHost {
     return id;
   }
 
+  private link(from: [number, string], toNode: number, toName: string): void {
+    if (toNode === OUTPUT_NODE) { this.graph.outputs.set(toName, [from[0], from[1]]); return; }
+    this.graph.links = this.graph.links.filter((l) => !(l.to[0] === toNode && l.to[1] === toName));
+    this.graph.links.push({ from: [from[0], from[1]], to: [toNode, toName] });
+  }
+
+  private menuItems(list: AddEntry[]): PickItem[] {
+    return list.map((e) => ({ id: e.id, label: e.label, group: e.group, hint: e.hint, deep: e.deep }));
+  }
+
   openAddMenu(clientX: number, clientY: number): void {
     const canvas = this.canvas;
     if (!canvas) return;
     const at = canvas.toCanvas(clientX, clientY);
-    const items: PickItem[] = this.cat.kinds.map((k) => ({ id: k.id, label: t(k.label), group: t(groupOf(k)) }));
-    this.menu.show(t('Add a node'), items, clientX, clientY, (item) => { this.addNode(item.id, at); });
+    const byId = new Map(this.entryList.map((e) => [e.id, e]));
+    this.menu.show(t('Add a node'), this.menuItems(this.entryList), clientX, clientY, (item) => {
+      const e = byId.get(item.id);
+      if (e) this.addEntry(e, at, null, null);
+    });
+  }
+
+  openWireMenu(wire: WireEnd, clientX: number, clientY: number): void {
+    const canvas = this.canvas;
+    if (!canvas) return;
+    const at = canvas.toCanvas(clientX, clientY);
+    const list = wireEntries(this.cat, this.entryList, { dir: wire.dir, ty: wire.ty });
+    const byId = new Map(list.map((e) => [e.id, e]));
+    this.menu.show(t('Add a node that connects here'), this.menuItems(list), clientX, clientY, (item) => {
+      const e = byId.get(item.id);
+      if (e) this.addEntry(e, at, wire, null);
+    });
+  }
+
+  private linkEnds(key: string): { from: SocketRef; to: SocketRef; output: string | null } | null {
+    const l = this.graph.links.find((x) => linkKey(x) === key);
+    if (l) return { from: l.from, to: l.to, output: null };
+    for (const [input, r] of this.graph.outputs) if (outputKey(input, r) === key) return { from: r, to: [OUTPUT_NODE, input], output: input };
+    return null;
+  }
+
+  private insertPlan(kind: string, settings: Record<string, unknown>, key: string): [string, string] | null {
+    const ends = this.linkEnds(key);
+    const fromNode = ends ? this.graph.nodes.get(ends.from[0]) : undefined;
+    if (!ends || !fromNode) return null;
+    const fromTy = outputType(this.cat, fromNode, ends.from[1]) ?? 'float';
+    return ioFor(this.cat, kind, settings, fromTy, this.inputType(ends.to[0], ends.to[1]));
+  }
+
+  private insertInto(id: number, key: string): boolean {
+    const n = this.graph.nodes.get(id);
+    const ends = this.linkEnds(key);
+    const plan = n ? this.insertPlan(n.kind, n.settings, key) : null;
+    if (!n || !ends || !plan) return false;
+    this.dropLink(key);
+    this.graph.links.push({ from: [ends.from[0], ends.from[1]], to: [id, plan[0]] });
+    this.link([id, plan[1]], ends.to[0], ends.to[1]);
+    return true;
+  }
+
+  private free(id: number): boolean {
+    return !this.graph.links.some((l) => l.from[0] === id || l.to[0] === id) && ![...this.graph.outputs.values()].some((r) => r[0] === id);
+  }
+
+  insertCandidate(id: number, clientX: number, clientY: number): string | null {
+    const n = this.graph.nodes.get(id);
+    if (!n || !this.canvas || !this.free(id)) return null;
+    const key = this.links?.nearest(this.canvas.toCanvas(clientX, clientY), INSERT_TOLERANCE / this.canvas.view.z, () => false) ?? null;
+    return key && this.insertPlan(n.kind, n.settings, key) ? key : null;
+  }
+
+  private insertAt(clientX: number, clientY: number, entry: AddEntry): string | null {
+    const c = this.canvas;
+    if (!c || !this.overCanvas(clientX, clientY)) return null;
+    const key = this.links?.nearest(c.toCanvas(clientX, clientY), INSERT_TOLERANCE / c.view.z, () => false) ?? null;
+    return key && this.insertPlan(entry.kind, entry.preset, key) ? key : null;
+  }
+
+  markInsert(key: string | null): void {
+    if (key === this.insertKey) return;
+    if (this.insertKey) this.links?.setClass(this.insertKey, 'is-insert', false);
+    this.insertKey = key;
+    if (key) this.links?.setClass(key, 'is-insert', true);
+  }
+
+  insertMoved(id: number, key: string): void {
+    if (this.insertInto(id, key)) this.relinkAll();
+  }
+
+  private overCanvas(clientX: number, clientY: number): boolean {
+    const r = this.canvas?.host.getBoundingClientRect();
+    return !!r && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+  }
+
+  private dropPayload(p: Payload, clientX: number, clientY: number, needCanvas: boolean): void {
+    const c = this.canvas;
+    if (!c || (needCanvas && !this.overCanvas(clientX, clientY))) return;
+    const at = c.toCanvas(clientX, clientY);
+    const corner: Point = [at[0] - NODE_W / 2, at[1] - 13];
+    if (p.kind === 'entry') this.addEntry(p.entry, corner, null, needCanvas ? this.insertAt(clientX, clientY, p.entry) : null);
+    else this.addSetup(p.setup, corner);
+    this.markInsert(null);
+    this.focus();
+  }
+
+  addSetup(setup: Setup, at: Point): void {
+    const frag = parseGraph(setup.graph);
+    const nodes = [...frag.nodes.values()].filter((n) => this.cat.byId.has(n.kind));
+    if (!nodes.length) return;
+    if (this.graph.nodes.size + nodes.length > MAX_NODES) { this.ws.ctx.toast(t('A graph holds at most {n} nodes.', { n: MAX_NODES }), 'error'); return; }
+    const x0 = Math.min(...nodes.map((n) => n.position[0])), y0 = Math.min(...nodes.map((n) => n.position[1]));
+    const ids = new Map<number, number>();
+    let next = nextId(this.graph);
+    for (const n of nodes) {
+      const id = next++;
+      ids.set(n.id, id);
+      const made = newNode(this.cat.byId.get(n.kind) as KindSpec, id, [Math.round(at[0] + n.position[0] - x0), Math.round(at[1] + n.position[1] - y0)]);
+      Object.assign(made.settings, JSON.parse(JSON.stringify(n.settings)) as Record<string, unknown>);
+      Object.assign(made.inputs, JSON.parse(JSON.stringify(n.inputs)) as Record<string, SocketValue>);
+      made.label = n.label;
+      if (made.kind === 'texture' && made.settings.texture !== null && !this.textureList.some((x) => x.key === String(made.settings.texture))) made.settings.texture = null;
+      this.graph.nodes.set(id, made);
+    }
+    for (const l of frag.links) {
+      const a = ids.get(l.from[0]), b = ids.get(l.to[0]);
+      if (a !== undefined && b !== undefined) this.link([a, l.from[1]], b, l.to[1]);
+    }
+    for (const [input, r] of frag.outputs) {
+      const a = ids.get(r[0]);
+      if (a !== undefined && !this.graph.outputs.has(input) && this.cat.inputs.some((i) => i.name === input && i.graph)) this.graph.outputs.set(input, [a, r[1]]);
+    }
+    this.apply(this.graph);
+    this.select(new Set(ids.values()));
+    this.finish();
+  }
+
+  private async loadSetups(): Promise<void> {
+    if (this.setupsLoaded || !this.ws.client.has('graph.setups')) return;
+    try {
+      const r = await this.ws.client.dispatch('graph.setups', {}) as { setups?: Setup[] } | null;
+      this.setupList = Array.isArray(r?.setups) ? r.setups : [];
+      this.setupsLoaded = true;
+      this.browser.refresh();
+    } catch (err) {
+      this.status.note(err instanceof Error ? err.message : String(err), true);
+    }
+  }
+
+  private async saveSetup(name: string): Promise<void> {
+    const c = this.grab();
+    if (!c) return;
+    const set = new Set(c.nodes.map((n) => n.id));
+    const nodes: Record<string, unknown> = {};
+    for (const n of c.nodes) nodes[String(n.id)] = nodeJson(n);
+    const outputs: Record<string, unknown> = {};
+    for (const [input, r] of this.graph.outputs) if (set.has(r[0])) outputs[input] = [...r];
+    try {
+      const r = await this.ws.client.dispatch('graph.setup_save', { name, graph: { nodes, links: c.links.map((l) => ({ from: [...l.from], to: [...l.to] })), outputs } }) as { setups?: Setup[] } | null;
+      if (Array.isArray(r?.setups)) this.setupList = r.setups;
+      this.browser.refresh();
+      this.status.note(t('Saved the setup {name}.', { name }), true);
+    } catch (err) {
+      this.ws.ctx.toast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  }
+
+  private async removeSetup(id: string): Promise<void> {
+    try {
+      const r = await this.ws.client.dispatch('graph.setup_remove', { id }) as { setups?: Setup[] } | null;
+      if (Array.isArray(r?.setups)) this.setupList = r.setups;
+      this.browser.refresh();
+    } catch (err) {
+      this.ws.ctx.toast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  }
+
+  private arrange(): void {
+    const out = this.out;
+    if (!out) return;
+    const placed = layout(this.graph, (id) => { const v = this.views.get(id); return { w: v?.w ?? NODE_W, h: v?.h ?? 80 }; }, { x: this.outPos[0], y: this.outPos[1], h: out.h }, this.cat.inputs.map((i) => i.name));
+    for (const [id, p] of placed) this.moveTo(id, p);
+    this.relinkAll();
+  }
+
+  tidy(): void {
+    if (!this.graph.nodes.size) return;
+    this.arrange();
+    this.finish();
+    this.frameAll();
   }
 
   changed(live: boolean): void {
@@ -449,6 +728,7 @@ export class GraphEditor implements NodeHost {
       this.goodSig = graphSig(parseGraph(JSON.parse(r.graph)));
       this.showError(null);
       this.refreshPreview();
+      this.live.schedule();
       return;
     }
     this.showError(r.error);
@@ -533,6 +813,9 @@ export class GraphEditor implements NodeHost {
         return first !== null && first !== undefined;
       }
       case 'help': this.help.toggle(); return true;
+      case 'tidy': this.tidy(); return true;
+      case 'browser': this.browser.setOpen(!this.browser.open); return true;
+      case 'search': this.browser.focusSearch(); return true;
       default: return false;
     }
   }

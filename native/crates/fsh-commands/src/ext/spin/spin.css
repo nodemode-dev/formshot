@@ -1,0 +1,194 @@
+:root {
+  --bg: #111111;
+  --surface: #17151b;
+  --surface-2: #222127;
+  --border: #2a2a2a;
+  --text: #f7f7f7;
+  --text-muted: #a4a4a4;
+  --text-faint: #717072;
+  --accent: #f97316;
+  --stage-bg: #17151b;
+  --radius: 8px;
+  --pad: 16px;
+  --gap: 10px;
+  --bar: 36px;
+  --ar: 1.3333;
+  --z-view: 1;
+  --z-full: 2;
+  --z-note: 3;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  width: min(calc(100vw - 2 * var(--pad)), calc((100vh - 2 * var(--pad) - var(--bar) - var(--gap)) * var(--ar)));
+  width: min(calc(100vw - 2 * var(--pad)), calc((100dvh - 2 * var(--pad) - var(--bar) - var(--gap)) * var(--ar)));
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--ar);
+  background: var(--stage-bg);
+  border-radius: var(--radius);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  outline: none;
+}
+
+.stage:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.stage.dragging {
+  cursor: grabbing;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: var(--z-view);
+}
+
+.full {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--stage-bg);
+  z-index: var(--z-full);
+  cursor: move;
+}
+
+.full img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.note {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--text-muted);
+  pointer-events: none;
+  z-index: var(--z-note);
+  white-space: nowrap;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--bar);
+  padding: 0 4px 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.angle {
+  flex: 0 0 auto;
+  min-width: 7.5em;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.hint-tilt,
+.tilt .hint-turn {
+  display: none;
+}
+
+.tilt .hint-tilt {
+  display: inline;
+}
+
+.zoom {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.zoom:hover {
+  color: var(--text);
+}
+
+.zoom:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.zoom[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+@media (max-width: 520px) {
+  .hint {
+    display: none;
+  }
+}

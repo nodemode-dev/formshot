@@ -36,6 +36,10 @@ In EXR and float TIFF files passes are raw values; in other formats they are pre
 
 Agents use `render.queue_add {folder, format, passes, ...}`, follow `render.queue_list`, and cancel, move or pause with the other `render.queue_*` commands.
 
+## Models, spin viewers and web pages
+
+Not every export is a picture. `export.model` writes the document as a GLB, OBJ, STL, PLY, USD or USDZ model; `export.spin` renders views around the product through this same queue and writes a folder that turns it in a browser; `export.web` writes the configurator as a static web page with a 3D viewer, a picture for every configuration, or both. They are described on [Exchange](Exchange), and in `docs/EXPORT.md`, `docs/SPIN-VIEWER.md` and `docs/WEB-CONFIGURATOR.md` in the repository.
+
 ## Known limits
 
 - The queue lives for the engine session; it is not saved with the project.

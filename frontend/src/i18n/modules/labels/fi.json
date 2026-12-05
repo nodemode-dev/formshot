@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Tällä kappaleella ei ole tätä materiaalia.",
   "The image could not be uploaded": "Kuvaa ei voitu ladata",
   "The picked part could not be read.": "Valittua kappaletta ei voitu lukea.",
-  "Width": "Leveys"
+  "Width": "Leveys",
+  "Drop the image onto a part to print it there as a label.": "Pudota kuva kappaleen päälle tulostaaksesi sen siihen tarraksi.",
+  "Label added where the image was dropped.": "Tarra lisätty kohtaan, johon kuva pudotettiin.",
+  "That part has no material to carry a label. Give it a material first.": "Tällä kappaleella ei ole materiaalia, joka voisi kantaa tarraa. Anna sille ensin materiaali."
 }

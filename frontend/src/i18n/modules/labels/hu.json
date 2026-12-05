@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Ez az alkatrész nem viseli ezt az anyagot.",
   "The image could not be uploaded": "A képet nem sikerült feltölteni",
   "The picked part could not be read.": "A kiválasztott alkatrészt nem sikerült beolvasni.",
-  "Width": "Szélesség"
+  "Width": "Szélesség",
+  "Drop the image onto a part to print it there as a label.": "Ejtse a képet egy alkatrészre, hogy címkeként rákerüljön.",
+  "Label added where the image was dropped.": "Címke hozzáadva ott, ahová a képet ejtette.",
+  "That part has no material to carry a label. Give it a material first.": "Ennek az alkatrésznek nincs anyaga, amely a címkét hordozhatná. Előbb adjon neki anyagot."
 }

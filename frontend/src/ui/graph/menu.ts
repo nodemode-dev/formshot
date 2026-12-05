@@ -1,7 +1,23 @@
 import { el, escapeHtml, patchList, q, setAttr, setClass, setHidden, setStyleVar } from '../../shell/dom';
+import { menuCap } from '../../shell/menu';
 import { t } from '../../i18n';
 
-export interface PickItem { id: string; label: string; group: string; hint?: string }
+export interface PickItem { id: string; label: string; group: string; hint?: string; deep?: boolean }
+
+const MENU_W = 260, MENU_H = 340, MENU_PAD = 4;
+const barFloor = (): number => { const r = document.querySelector('.fsh-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD; };
+const MORE_PILL = '<div class="fsh-graph-menu-more" aria-hidden="true"><svg viewBox="0 0 12 8"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+
+function ranked(items: PickItem[], terms: string[]): PickItem[] {
+  const scored: Array<[number, number, PickItem]> = [];
+  items.forEach((i, n) => {
+    const label = i.label.toLowerCase();
+    if (!terms.every((w) => `${label} ${i.group} ${i.hint ?? ''}`.toLowerCase().includes(w))) return;
+    const first = terms[0];
+    scored.push([label === first ? 0 : label.startsWith(first) ? 1 : label.includes(first) ? 2 : 3, n, i]);
+  });
+  return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((s) => s[2]);
+}
 
 export class PickMenu {
   readonly root: HTMLElement;
@@ -19,6 +35,7 @@ export class PickMenu {
 <input class="fsh-input fsh-graph-menu-search" type="search" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="fsh-graph-menu-list">
 <div class="fsh-graph-menu-list fsh-graph-scroll" id="fsh-graph-menu-list" role="listbox"></div>
 <p class="fsh-graph-menu-empty" hidden>${escapeHtml(t('Nothing matches'))}</p>
+${MORE_PILL}
 </div>`);
     this.input = q<HTMLInputElement>(this.root, 'input');
     this.list = q(this.root, '.fsh-graph-menu-list');
@@ -36,6 +53,8 @@ export class PickMenu {
       if (row && Number(row.dataset.index) !== this.active) { this.active = Number(row.dataset.index); this.mark(); }
     });
     this.input.addEventListener('blur', () => { if (!this.root.hidden) window.setTimeout(() => { if (!this.root.contains(document.activeElement)) this.close(false); }, 0); });
+    this.list.addEventListener('scroll', () => this.showMore(), { passive: true });
+    window.addEventListener('resize', () => this.close(false));
   }
 
   get open(): boolean { return !this.root.hidden; }
@@ -49,11 +68,29 @@ export class PickMenu {
     setAttr(this.input, 'placeholder', title);
     setAttr(this.input, 'aria-label', title);
     this.filter();
-    const w = 260, h = 340;
-    setStyleVar(this.root, '--fsh-graph-mx', `${Math.round(Math.min(Math.max(4, x), window.innerWidth - w - 4))}px`);
-    setStyleVar(this.root, '--fsh-graph-my', `${Math.round(Math.min(Math.max(4, y), window.innerHeight - h - 4))}px`);
+    const floor = barFloor();
+    this.root.style.visibility = 'hidden';
     setHidden(this.root, false);
+    this.root.style.maxHeight = `${Math.min(MENU_H, menuCap(floor))}px`;
+    this.list.scrollTop = 0;
+    const { width, height } = this.root.getBoundingClientRect();
+    const w = width || MENU_W, h = height;
+    const fitsRight = x + w <= window.innerWidth - MENU_PAD, fitsBelow = y + h <= window.innerHeight - MENU_PAD;
+    const left = Math.max(MENU_PAD, Math.min(fitsRight ? x : x - w, window.innerWidth - w - MENU_PAD));
+    const top = Math.max(floor, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - MENU_PAD));
+    setStyleVar(this.root, '--fsh-graph-mx', `${Math.round(left)}px`);
+    setStyleVar(this.root, '--fsh-graph-my', `${Math.round(top)}px`);
+    this.showMore(true);
+    this.root.style.visibility = '';
     this.input.focus();
+  }
+
+  private showMore(instant = false): void {
+    const l = this.list;
+    const more = !this.root.hidden && l.scrollHeight - l.clientHeight - l.scrollTop > 1;
+    if (instant) setClass(this.root, 'no-fade', true);
+    setClass(this.root, 'has-more', more);
+    if (instant) { void getComputedStyle(this.root.lastElementChild ?? this.root).opacity; setClass(this.root, 'no-fade', false); }
   }
 
   close(refocus = true): void {
@@ -65,12 +102,14 @@ export class PickMenu {
 
   private filter(): void {
     const words = this.input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    this.shown = this.items.filter((i) => words.every((w) => `${i.label} ${i.group} ${i.hint ?? ''}`.toLowerCase().includes(w)));
+    const searching = words.length > 0;
+    this.shown = searching ? ranked(this.items, words) : this.items.filter((i) => !i.deep);
     const rows: Array<{ key: string; group?: string; item?: PickItem; n: number }> = [];
     let group = '';
     this.shown.forEach((i, n) => {
+      if (searching) { rows.push({ key: `s:${i.id}`, item: { ...i, hint: i.hint ?? i.group }, n }); return; }
       if (i.group !== group) { group = i.group; rows.push({ key: `g:${group}`, group, n: -1 }); }
-      rows.push({ key: `i:${i.id}`, item: i, n });
+      rows.push({ key: `i:${i.id}`, item: { ...i, hint: i.deep ? i.hint : undefined }, n });
     });
     patchList(this.list, rows, {
       key: (r) => r.key,
@@ -85,6 +124,7 @@ export class PickMenu {
     }
     setHidden(this.empty, this.shown.length > 0);
     this.mark();
+    this.showMore();
   }
 
   private mark(): void {

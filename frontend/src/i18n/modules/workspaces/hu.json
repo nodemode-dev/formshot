@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Már létezik {name} nevű munkaterület. Lecseréli?",
+  "Arrange the panels for this kind of work.": "A panelek elrendezése az ilyen jellegű munkához.",
+  "Default": "Alapértelmezett",
+  "Delete Workspace": "Munkaterület törlése",
+  "Delete the workspace {name}? This cannot be undone.": "Törli a(z) {name} munkaterületet? Ez nem vonható vissza.",
+  "Dress": "Anyagozás",
+  "Full View": "Teljes nézet",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Minden panel elrejtése; újbóli kiválasztásnál pontosan az jön vissza, ami látszott.",
+  "Put the inspector sections back in their first order on every page.": "A vizsgáló szakaszai visszakerülnek az eredeti sorrendbe minden oldalon.",
+  "Rename Workspace": "Munkaterület átnevezése",
+  "Replace": "Lecserélés",
+  "Reset Section Order": "Szakaszok sorrendjének visszaállítása",
+  "Save Current as Workspace": "Jelenlegi mentése munkaterületként",
+  "Save Current as Workspace...": "Jelenlegi mentése munkaterületként...",
+  "Store the current panels in the chosen workspace of your own.": "A jelenlegi panelek mentése a választott saját munkaterületbe.",
+  "Update Workspace": "Munkaterület frissítése",
+  "Update {name}": "{name} frissítése",
+  "Viewport Only": "Csak nézetablak",
+  "Workspace {n}": "Munkaterület {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Legfeljebb {n} munkaterületet tarthat meg. Előbb töröljön egyet."
+}

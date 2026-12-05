@@ -7,6 +7,7 @@ import { icon } from './icons';
 import { callCommand, getCommand, registerCommands, registerSettingsPage, runCommand } from './registry';
 import { toast } from './toast';
 import { t } from '../i18n';
+import { barFloor, fitCap, fitMore, FIT_PILL, watchFit } from '../ui/menu-fit';
 import { library, projectPath, registerLibraryCommands, type ProjectSummary, type TemplateSummary, type TrashedProject } from './project-library';
 
 type HomePage = 'start' | 'recent' | 'templates' | 'trash';
@@ -17,7 +18,7 @@ const NAV_KEY = 'formshot.homeNav';
 const NAV_HIDDEN_KEY = 'formshot.homeNavHidden';
 const PREF_LAUNCH = 'homeAtLaunch';
 const PREF_CLOSE = 'homeOnLastClose';
-const MODEL_EXTS = ['glb', 'gltf', 'obj', 'stl', 'ply', '3mf', 'fbx'];
+const MODEL_EXTS = ['glb', 'gltf', 'obj', 'stl', 'ply', '3mf', 'fbx', 'usd', 'usda', 'usdc', 'usdz', '3dm', 'ifc'];
 const PROJECT_EXT = 'fshot';
 const RECENT_ON_START = 6;
 
@@ -165,8 +166,9 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     this.confirmBar = find('.fsh-home-confirm');
     this.back = find('.fsh-home-back');
     this.picker = find('.fsh-home-picker') as HTMLInputElement;
-    this.menu = el('<div class="fsh-home-menu" role="menu" hidden><div class="fsh-home-menu-list" role="none"></div></div>');
+    this.menu = el(`<div class="fsh-home-menu fsh-fit" role="menu" hidden><div class="fsh-home-menu-list fsh-fit-list" role="none"></div>${FIT_PILL}</div>`);
     this.menuList = this.menu.firstElementChild as HTMLElement;
+    watchFit(this.menu, this.menuList);
     ctx.slots.overlayRoot.appendChild(this.menu);
     ctx.slots.home.appendChild(this.root);
     this.greet();
@@ -301,9 +303,10 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     this.menu.addEventListener('contextmenu', (e) => e.preventDefault());
     this.menu.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); this.closeMenu(); this.root.focus({ preventScroll: true }); return; }
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
       e.preventDefault();
       const rows = Array.from(this.menu.querySelectorAll<HTMLElement>('.fsh-home-menu-item'));
+      if (e.key === 'Home' || e.key === 'End') { rows[e.key === 'Home' ? 0 : rows.length - 1]?.focus(); return; }
       const i = rows.indexOf(document.activeElement as HTMLElement);
       rows[(i + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus();
     });
@@ -522,11 +525,15 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
       },
       update: (b, r) => setText(b.firstElementChild, r[0]),
     });
+    const floor = barFloor();
     this.menu.style.visibility = 'hidden';
     setHidden(this.menu, false);
+    fitCap(this.menu, floor);
+    this.menuList.scrollTop = 0;
     const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
     this.menu.style.left = `${Math.round(Math.max(4, Math.min(x, window.innerWidth - w - 4)))}px`;
-    this.menu.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - h - 4)))}px`;
+    this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y, window.innerHeight - h - 4)))}px`;
+    fitMore(this.menu, this.menuList, true);
     this.menu.style.visibility = '';
     (this.menuList.firstElementChild as HTMLElement | null)?.focus();
   }

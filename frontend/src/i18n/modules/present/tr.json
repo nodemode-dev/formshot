@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Tam Ekran",
+  "Full Screen (F11)": "Tam Ekran (F11)",
+  "Full screen is not available: {reason}": "Tam ekran kullanılamıyor: {reason}",
+  "Leave Full Screen (F11)": "Tam Ekrandan Çık (F11)",
+  "Leave Presentation": "Sunumdan Çık",
+  "Leave Presentation (Esc)": "Sunumdan Çık (Esc)",
+  "Next Shot": "Sonraki Çekim",
+  "Presentation": "Sunum",
+  "Previous Shot": "Önceki Çekim",
+  "Show Configuration": "Yapılandırmayı Göster",
+  "Show Shot": "Çekimi Göster",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Görüntüyü siyah zeminde tek başına gösterir; çekimler ve yapılandırmalar arasında geçiş yapılabilir. Esc çıkar.",
+  "The presentation could not start": "Sunum başlatılamadı"
+}

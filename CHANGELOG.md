@@ -2,6 +2,67 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.12.0 · 2026-12-05
+
+Exchange: the document leaves as GLB, OBJ, STL, PLY, usda, usdc and USDZ through one export scene, with FormShot's own material baker for looks a format cannot carry; the configurator leaves as a static web page and the product as a spin viewer; USD, Rhino 3DM and IFC files open with readers of FormShot's own; MaterialX documents and PBR texture sets become materials; and the window gains Export Scene, the two web exports and Import Material.
+
+### Added
+
+- Model export (`export.model`, `export.formats`): one export scene built from the document (nodes with their metadata and visibility, shared meshes with every uv set, tangents and vertex colours, saved cameras, lights in candela, lux or nits converted as the renderer converts them, material variants) that every writer reads. GLB carries the metallic-roughness core with the material extensions (ior, specular, emissive strength, transmission, volume, dispersion, clearcoat, sheen, iridescence, anisotropy), texture transforms, `KHR_materials_variants`, `KHR_lights_punctual`, `KHR_node_visibility` and cameras, and with `native` each material's and light's FormShot JSON, so FormShot reopens it unchanged, area lights included. OBJ comes with its MTL and pictures, STL and PLY as binary or text; the same document gives the same bytes. Each approximation is a warning in the reply; a failed export leaves no half file.
+- USD: a writer and reader of FormShot's own for the usda text form, the usdc crate form (versions 0.4.0 to 0.10.0 read, LZ4 compressed) and USDZ packages, on one neutral stage model. usda and usdc carry each material as a UsdPreviewSurface and an OpenPBR shader; USDZ follows the AR rules (preview surfaces only, shared meshes instanced, the product standing on the ground, no lights), stored and 64-byte aligned. Pixar's library opens what FormShot writes, and published USD layers read and rewrite without value differences.
+- Material baking (fsh-bake, a new crate): node graphs, image labels, projections other than UV, bump maps and slot settings a format cannot map are baked into pictures over the parts' own uvs or a packed atlas, with `export.model {bake, bake_size}`; GLB, USDZ and the web configurator use it.
+- The web configurator (`export.web`, with status and cancel): a static folder that opens from disk or any host, holding FormShot's own small WebGL viewer of a GLB with one variant per configuration, a path-traced picture of every valid configuration through the render queue, or both, with the configurator's rules kept.
+- The spin viewer (`export.spin`, with status and cancel): views around the product from generated cameras rendered through the render queue, a sprite sheet, a manifest and a page that turns the product with the pointer, keys and touch, with inertia; a cancelled export leaves no folder.
+- Readers of FormShot's own for Rhino 3DM (archive versions 5 to 8: meshes, the render meshes of polysurfaces and extrusions, block instances, layers as groups, basic and physically based materials) and IFC (IFC2X3, IFC4 and IFC4X3: the spatial structure as groups; extruded, revolved and swept solids, faceted and advanced B-reps and face sets; mapped items as instances; surface styles as materials; element classes, GlobalIds and property sets as part metadata; openings are not cut yet).
+- Material import (`material.probe_import`, `material.import_mtlx`, `material.import_maps`): MaterialX documents with open_pbr_surface, standard_surface, UsdPreviewSurface and gltf_pbr surfaces (includes and texture placement followed), and PBR texture sets from folders or ZIP archives, with map roles found from file names and real-world sizes from the set's metadata. Each import is one undo step, and its images are kept in the project.
+- The window: File > Export Scene..., Export Web Configurator... and Export Spin Viewer... dialogs with progress and Stop, and Import Material... from the File menu, the Library panel and the Material page's New picker. Drops of MaterialX documents, ZIP archives, folders of maps and images away from the parts open Import Material, and the drop card says what a drop will do. The service gains export folders, downloads and material uploads for the browser window. Every new string is in the 25 languages.
+- `file.import` and `import.start` take `native` (default true); false reads a FormShot GLB or USD with its plain materials only.
+
+### Changed
+
+- The glTF reader reads lights, material variants, node visibility and node metadata, and the import, picker, drops, Home and the desktop shell's file opening accept usd, usda, usdc, usdz, 3dm and ifc. `file.export_model` and `formshot-engine convert` to GLB go through the new GLB writer.
+- 267 catalogue entries (113 document, 38 engine, 101 group, 15 aliases); `formshot-engine catalogue` prints 263.
+
+### Checked
+
+- The exit, by an independent QA pass: seven documents (four templates, the Khronos BoomBox and DamagedHelmet in a studio, and a document with a label, a node graph, variants, a hidden node and point, spot and sun lights with sizes) exported as GLB with the FormShot JSON and reopened render with a mean difference of 0.0 (DamagedHelmet 0.000003, from its tangents). The first pass found area lights and light sizes lost; the lights' FormShot JSON fixes that. Read as plain glTF the same files land within 0.0065, except a label and a node graph that need `bake`. The Khronos validator reports 0 errors and 0 warnings on every GLB, and every export is byte-for-byte repeatable.
+- 63 exports in nine forms read back with equal triangle counts. Pixar's usd-core 26.11 opens every USD file: its validators find nothing in the USDZ files and only the OpenPBR shader id its pip build cannot resolve in usda and usdc.
+- USD files from the usd-wg assets, 3DM files from rhino3dm and openNURBS, and IFC models match the bounds of Pixar's library, rhino3dm and ifcopenshell; each import is one undo step. MaterialX examples and ambientCG sets import with the right slots.
+- The web configurator and spin viewer pages work from disk and from a server with a clean console and no layout shift under 4x CPU throttling; a cancelled spin leaves no folder. The window's exchange dialogs and drops ran in headless Chrome with no layout shift of their own.
+- The templates, the QA document and two Khronos models render byte-identically to 0.11.0 on the CPU, and saved projects match byte for byte. Every new string is translated into the 25 languages.
+- Not yet: the desktop app (its save and open panels, Show in Folder and native drops), a physical GPU, Firefox and Safari, files saved by recent Rhino versions beyond the samples, native review of the new translations.
+
+## 0.11.0 · 2026-12-04
+
+Editors: the material graph window gains a node browser, deep search, wire gestures, setups and a live preview; a UV editor with FormShot's own unwrapping, relaxing, symmetry and packing; label placement in the viewport; Preferences run from one table; a Shortcuts window; workspaces; presentation mode; and every popup menu kept under the menu bar.
+
+### Added
+
+- Graph editor: search that reaches operations inside nodes (typing "multiply" offers the Math node already set to multiply), a node browser with categories and setups (built-in ones and your own, kept with Save Selection as Setup), a wire dropped on empty canvas opening an add menu filtered to what can connect, a node dropped onto a link inserted into it, Tidy and automatic layout of graphs nobody arranged, and a live preview rendered by the engine (`graph.preview`, `graph.setups`, `graph.setup_save`, `graph.setup_remove`). Every edit made in the window is one undo step.
+- UV editor (View > UV Editor): fsh-uv, a new std-only crate, finds seams and charts, unwraps by least squares conformal maps, relaxes, lays mirrored charts on one another and packs at uniform texel density. The window shows the layout over a checker with millimetre rulers, a stretch heatmap, chart selection with move, rotate and scale, seam editing, UV sets, and SVG or PNG layout pictures. Ten `uv.*` commands and the document command `mesh.replace`; each write is one undo step.
+- Label placement in the viewport: the selected label's footprint is drawn on the surface; dragging it slides the label, corner handles scale it (Shift keeps the proportions), a handle rotates it, Ctrl snaps to whole millimetres, the part's centre lines and 15 degree steps, and Escape cancels. An image dropped onto a part becomes a label there.
+- Preferences from one table: a help text under every row, search across every page (Mod+F), reset per row and per page, export and import of one JSON file, new Viewport, Navigation and Import pages for preferences that had no row (the viewport engine, the navigation preset, import and CAD defaults), and `settings.list`. The service's bus gains the window-only `prefs.write_file` and `prefs.read_file` for the desktop's file panels.
+- Shortcuts window (Edit or Help > Keyboard Shortcuts): commands by group, search by name or by pressing keys, recording with exact chords and a Swap, Replace or Cancel prompt when a chord is taken, reset per command or of all, two alternative key maps, and export and import. Menus, the palette and tooltips show a new key at once, with the Command symbol on macOS.
+- Workspaces: a Workspace menu with Default, Dress, Lighting, Shots and Viewport Only, your own workspaces (save, update, rename, delete), inspector sections reordered by dragging their headers, and Space (inspector), M (library) and Tab (full view), which never act while you type.
+- Presentation mode (F5): the window's chrome hides, the picture fills the window in rendered mode, and a strip that fades after two seconds steps through the shots, switches configurations, plays the animation and goes full screen (F11). Leaving restores the document, its history, the camera and the selection exactly.
+
+### Changed
+
+- Every menu that opens at a point or as a dropdown (the viewport islands, the device menu, Home's project menu, the lighting, shots, material and timeline popovers, the graph's add menu) stays under the menu bar, is at most three quarters of the window tall, scrolls the rest and shows the more-below hint.
+- The Measure tool moves to Shift+M, since M toggles the library. A chord holding the modifier that is not Mod on this platform no longer runs a command or toggles the agent dock.
+
+### Fixed
+
+- The graph editor's top-right resize corner covered its close button; a node added from the browser could land under the output node; a click in the viewport left focus on a toolbar button, so Space and Tab did nothing afterwards.
+
+### Checked
+
+- The exit, by an independent QA pass: 15 different graph gestures in the window, each exactly one undo step, one undo restoring the exact graph, with and without the CPU throttled 4 times.
+- UV unwrapping stretch (mean, worst): cube and cylinder 1.00 and 1.00; the Khronos Duck 1.053 and 1.377; Suzanne 1.180 and 3.969, relaxed 1.062 and 1.738. Packing leaves no overlaps and exact 4 px gaps at 1024; Suzanne's symmetry matched 1968 triangles.
+- The sample and two templates render byte-identically to 0.10.0 on the CPU; a 0.10.0 project re-saves byte for byte; a killed session with UV edits recovers from its crash journal with the same UV sets and history.
+- Layout shift 0 in every editor under 4x CPU throttling; every new string translated into the 25 languages.
+- Not yet: the desktop app (its file panels, full screen and menu accelerators), a physical GPU, native review of the new translations.
+
 ## 0.10.0 · 2026-12-03
 
 Advanced light transport: nested media, volumes and subsurface scattering, spectral rendering with dispersion, photon caustics, cutaways with caps, rounded edges and fibres on the CPU; media, motion blur, spectral rendering, cutaways and rounded edges on the GPU, held to the CPU's picture; and a pass over the shots and animation work.

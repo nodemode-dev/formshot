@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "{name} adlı bir çalışma alanı var. Üzerine yazılsın mı?",
+  "Arrange the panels for this kind of work.": "Panelleri bu tür iş için düzenle.",
+  "Default": "Varsayılan",
+  "Delete Workspace": "Çalışma Alanını Sil",
+  "Delete the workspace {name}? This cannot be undone.": "{name} çalışma alanı silinsin mi? Bu geri alınamaz.",
+  "Dress": "Giydirme",
+  "Full View": "Tam Görünüm",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Tüm panelleri gizle; gösterilenleri aynen geri getirmek için yeniden seçin.",
+  "Put the inspector sections back in their first order on every page.": "Denetçi bölümlerini her sayfada ilk sıralarına geri koy.",
+  "Rename Workspace": "Çalışma Alanını Yeniden Adlandır",
+  "Replace": "Üzerine yaz",
+  "Reset Section Order": "Bölüm Sırasını Sıfırla",
+  "Save Current as Workspace": "Geçerliyi Çalışma Alanı Olarak Kaydet",
+  "Save Current as Workspace...": "Geçerliyi Çalışma Alanı Olarak Kaydet...",
+  "Store the current panels in the chosen workspace of your own.": "Geçerli panelleri seçtiğiniz kendi çalışma alanınıza kaydet.",
+  "Update Workspace": "Çalışma Alanını Güncelle",
+  "Update {name}": "{name} alanını güncelle",
+  "Viewport Only": "Yalnızca Görünüm Alanı",
+  "Workspace {n}": "Çalışma Alanı {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "En fazla {n} çalışma alanı tutabilirsiniz. Önce birini silin."
+}

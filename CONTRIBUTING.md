@@ -2,7 +2,7 @@
 
 Thank you for helping. FormShot is the Form family's 3D product renderer: open a model,
 dress its parts in materials, light it and render it in one window, with no account,
-running on your own computer, and open to agents over MCP. It is at 0.10.0 and not
+running on your own computer, and open to agents over MCP. It is at 0.12.0 and not
 released yet, so the most useful help now is careful use and clear reports.
 
 ## Where to start

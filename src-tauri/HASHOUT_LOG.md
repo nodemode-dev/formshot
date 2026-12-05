@@ -1,12 +1,12 @@
 # src-tauri HASHOUT_LOG
 
-Living log for the desktop shell and its service start, _v0.10.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the desktop shell and its service start, _v0.12.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
 ```text
 src-tauri/
-  Cargo.toml                       crate formshot 0.10.0: tauri 2 (macos-private-api), shell, dialog, updater,
+  Cargo.toml                       crate formshot 0.12.0: tauri 2 (macos-private-api), shell, dialog, updater,
                                    single-instance plugins, regex, serde, serde_json; windows-sys; objc2
   build.rs                         the eight app commands for tauri-build's allow-<command> permissions
   tauri.conf.json                  FormShot, ai.nodemode.formshot, devUrl 5300, splash window, sidecar, .fshot, updater;
@@ -31,6 +31,7 @@ src-tauri/
 - [Names and the service contract](#names-and-the-service-contract)
 - [Windows, files and updates](#windows-files-and-updates)
 - [Verification](#verification)
+- [The 0.12.0 model formats](#the-0120-model-formats)
 
 ## Names and the service contract
 
@@ -103,6 +104,13 @@ No file association or URL scheme was added for the family hand-offs: FormPortal
 
 `bundle.resources` gained two lines next to the materials one, `"../assets/library/studios": "library/studios"` and `"../assets/library/templates": "library/templates"`, so the desktop app carries the built-in studio presets (bright catalogue, dark hero, flat lay and the rest of `assets/library/studios`) and the built-in material templates (`assets/library/templates`, for example the CAD materials and colour plastics) beside `library/materials`. Before this the bundle shipped only the materials: the studios, which were already built in, would not have been found in the app, and the templates added for P13 would not have been found either. Nothing else changed in the shell: the engine looks for `studios/` and `templates/` under the same library folder it resolves for `materials/` (`locate.rs`, which honours `FORMSHOT_LIBRARY`, the bundle and `assets/library`), and `setup` in `src/main.rs` already passes `FORMSHOT_LIBRARY` as `<resource_dir>/library` when `library/materials/index.json` exists, so both new folders ride on that variable. User templates are not bundled; the engine writes them under the user data folder. The templates part named this fix as a seam and the lead made it. Checked only by parsing `tauri.conf.json` as JSON; `tauri build`, a bundle and a run of the installed app were not done, so that the app finds the studios and templates inside a real bundle is unverified.
 
+### capabilities/engine-page.json · full screen for presentation mode
+- refers-to: capabilities/engine-page.json :: permissions; frontend/src/ui/present/fullscreen.ts
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Presentation mode's full screen toggle calls the window's `setFullscreen` on the desktop, so the main window's capability gains `core:window:allow-set-fullscreen` (its description says so too). Without it the toggle falls back to the page's own full screen inside the window. Checked only by parsing the file as JSON; the desktop app was not built or run.
+
 ## Verification
 
 ### (shell) · what ran
@@ -122,3 +130,11 @@ CI's desktop-shell job runs `cargo check --locked` and `cargo clippy --locked --
 - kind: verification
 - logged: v0.4.0 · 2026-12-02
 Run on Ubuntu 24.04 with the packages the CI job installs (libwebkit2gtk-4.1-dev 2.52.6 and the rest), the frontend built and the sidecar placeholder in place, Rust 1.99.1: `cargo check --locked` and `cargo clippy --locked -- -D warnings` pass. The first `cargo check` took 1 min 58 s from an empty target folder; the permission files written by hand were left unchanged by it. This is the first compile of the shell anywhere. Not run: `tauri build`, bundling, opening a window, macOS, Windows (the Windows-only code is compiled out here).
+
+## The 0.12.0 model formats
+
+### src/main.rs · USD, USDZ, 3DM and IFC given at launch
+- refers-to: src/main.rs :: OPENABLE_EXTS; tauri.conf.json :: bundle.fileAssociations (unchanged)
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+`OPENABLE_EXTS` gains `usd usda usdc usdz 3dm ifc`, the formats the engine reads since 0.12.0, so a file of one of them given to the app (a launch argument or a second instance) reaches the window's `formshot://open-paths` and opens through the import sheet like the other models. `tauri.conf.json` associates only `.fshot` with FormShot and lists no model format, so it stays as it is. Not run: `cargo check` of the shell (this machine has no webkit2gtk-4.1 development files); the change is one constant's list of string literals.

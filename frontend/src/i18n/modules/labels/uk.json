@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Ця деталь не має цього матеріалу.",
   "The image could not be uploaded": "Не вдалося завантажити зображення",
   "The picked part could not be read.": "Не вдалося прочитати вибрану деталь.",
-  "Width": "Ширина"
+  "Width": "Ширина",
+  "Drop the image onto a part to print it there as a label.": "Перетягніть зображення на деталь, щоб надрукувати його там як етикетку.",
+  "Label added where the image was dropped.": "Етикетку додано туди, куди перетягнуто зображення.",
+  "That part has no material to carry a label. Give it a material first.": "У цієї деталі немає матеріалу для етикетки. Спершу призначте їй матеріал."
 }

@@ -85,6 +85,10 @@ The Configurator page of the inspector shows the options as sections of chips, t
 
 **Through the Final Render window.** In the window, Render all configurations opens Final Render on Output Settings with the configurations as the source; its footer says how many valid configurations will be rendered and with which file name template. Add to Queue and Render Now then send `config.render_all` with the window's options: format and its options, transparent background, replace files, camera, folder, and the document's width, height, samples, passes and denoising passed explicitly, plus the page's own file name template (the window's template is not used, because configurations need `{config}`). The window also offers Draw measurements (see `MEASURE.md`). The same route is available to any client as `render.source`; with `"open": false` it queues at once and answers the engine's reply.
 
+## Exporting for the web
+
+`export.web {folder, mode?, size?, samples?, ...}` turns the configurator into a static folder a customer opens in a browser, with no server and no network: the product in FormShot's own small 3D viewer (`mode` `3d`), a path-traced picture for every valid configuration (`images`), or both with a switch (`both`). The page shows each option as a row of choices (with colour swatches where a choice sets a material), keeps the rules (a choice that would break one takes the exported configuration that keeps the most other choices, as `config.select` does), and switches the product or the picture to match. Configurations are taken in `config.list` order, at most `limit` of them (32 by default); like `config.render_all`, it applies each configuration to a copy of the open document, so the document and its history never change. A document without options exports as one configuration. `export.web_status` follows the picture jobs and `export.web_cancel` stops them. See [`WEB-CONFIGURATOR.md`](WEB-CONFIGURATOR.md) for the folder, the viewer and its limits.
+
 ## In the file
 
 The configurator is the `configurator` block of `scene.json` in a `.fshot` project:

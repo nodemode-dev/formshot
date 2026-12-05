@@ -1,13 +1,13 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.10.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.12.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
 - Scene: `scene.add_group`, `scene.add_part`, `scene.add_primitive`, `scene.add_light`, `scene.add_cutaway`, `scene.remove`, `scene.rename`, `scene.set_transform`, `scene.set_visible`, `scene.set_locked`, `scene.set_ray_visibility`, `scene.set_part_colour`, `scene.set_metadata`, `scene.set_pivot`, `scene.set_part_mesh`, `scene.set_light`, `scene.set_cutaway`, `scene.reparent`, `scene.duplicate`, `scene.import`, `scene.summary`, `scene.meshes`, `scene.mesh_data`, `scene.retessellate`
 - Cutaway: `cutaway.set_enabled`, `cutaway.set_targets`
-- Mesh: `mesh.add`, `mesh.remove`
-- Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`
+- Mesh: `mesh.add`, `mesh.remove`, `mesh.replace`
+- Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`, `material.probe_import`, `material.import_mtlx`, `material.import_maps`
 - Texture: `texture.add`, `texture.remove`
 - Cameras: `camera.add`, `camera.set`, `camera.set_active`, `camera.remove`, `camera.duplicate`, `camera.rename`, `camera.frame`, `camera.pick_focus`, `camera.get`, `camera.lens_kinds`
 - Environment: `environment.set`, `environment.add_pin`, `environment.set_pin`, `environment.remove_pin`, `environment.set_image`, `environment.load_image`
@@ -37,6 +37,9 @@ Generated from the engine's command catalogue (formshot 0.10.0) by `./formshot a
 - Template: `template.list`, `template.get`, `template.save`, `template.remove`, `template.preview`, `template.apply`, `template.capture`
 - Video: `video.ffmpeg`, `video.encode`
 - Transport: `transport.features`
+- Graph: `graph.preview`, `graph.setups`, `graph.setup_save`, `graph.setup_remove`
+- Uv: `uv.layout`, `uv.unwrap`, `uv.relax`, `uv.pack`, `uv.symmetrize`, `uv.transform`, `uv.add_set`, `uv.remove_set`, `uv.copy_set`, `uv.export_layout`
+- Export: `export.formats`, `export.model`, `export.web`, `export.web_status`, `export.web_cancel`, `export.spin`, `export.spin_status`, `export.spin_cancel`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
 - Redo: `redo`
@@ -233,6 +236,14 @@ Add a mesh to the shared mesh store.
 Remove a mesh no part uses.
 
 - `key`: integer; required; range 1 to inf; Mesh
+
+## mesh.replace
+
+Replace a mesh's data in place under the same key, so every part showing it changes; merge true lets continuous edits of the same mesh merge into one undo step until the next barrier.
+
+- `key`: integer; required; range 1 to inf; Mesh to replace
+- `merge`: boolean; Merge with the previous replace of the same mesh until history.barrier
+- `mesh`: object; required; fields colours, indices, name, normals, positions, tangents, uvs
 
 ## material.create
 
@@ -1065,8 +1076,9 @@ Open a .fshot project, or a model file as a new document with the file.import op
 - `center`: boolean; default false; Move the model's footprint centre to the origin
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
+- `native`: boolean; default true; Restore the FormShot materials a FormShot export wrote into the file (GLB extras, USD custom data); false reads the file's own materials only
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
-- `path`: string; required; A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, step, stp, iges, igs) opened as a new document; the other options apply to a model only
+- `path`: string; required; A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, usd, usda, usdc, usdz, 3dm, ifc, step, stp, iges, igs) opened as a new document; the other options apply to a model only
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
 - `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
@@ -1087,8 +1099,9 @@ Import a model (glb, gltf, obj, stl, ply, 3mf, fbx, step, iges) with clean-up as
 - `frame`: boolean; Frame the camera on the result (default: only when the document had no parts)
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
+- `native`: boolean; default true; Restore the FormShot materials a FormShot export wrote into the file (GLB extras, USD custom data); false reads the file's own materials only
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
-- `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, or step, stp, iges, igs through the CAD worker
+- `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, usd, usda, usdc, usdz, 3dm, ifc, or step, stp, iges, igs through the CAD worker
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
 - `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
@@ -1289,8 +1302,9 @@ Start importing a model in the background with the file.import options and retur
 - `frame`: boolean; Frame the camera on the result (default: only when the document had no parts)
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
+- `native`: boolean; default true; Restore the FormShot materials a FormShot export wrote into the file (GLB extras, USD custom data); false reads the file's own materials only
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
-- `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, or step, stp, iges, igs through the CAD worker
+- `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, usd, usda, usdc, usdz, 3dm, ifc, or step, stp, iges, igs through the CAD worker
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
 - `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
@@ -2011,6 +2025,270 @@ Per light transport feature (spectral, nested_media, volume, subsurface, caustic
 
 Note: read-only.
 
+## graph.preview
+
+A material's live preview for the node editor: a ball wearing the material under the studio or the document's environment, CPU path traced and denoised on a background worker (never the live render). Answers the state, and the PNG as base64 when ready; the newest request replaces a queued one.
+
+- `environment`: string (studio | document); default "studio"; Light the ball with the neutral built-in studio or with the document's environment
+- `key`: integer; required; range 1 to inf; Material
+- `samples`: integer; default 32; range 1 to 256; Samples per pixel (then the denoiser)
+- `size`: integer; default 256; range 64 to 512; Width and height in pixels
+- `wait_ms`: integer; default 0; range 0 to 30000; Wait this long for the picture before answering (0 answers at once with the state)
+
+Note: read-only.
+
+## graph.setups
+
+Node setups for the graph editor's browser: FormShot's built-in multi-node setups and the user's saved ones, each a graph fragment (nodes, links, optional outputs).
+
+- no parameters
+
+Note: read-only.
+
+## graph.setup_save
+
+Save a graph fragment (for example the editor's selection) as one of the user's node setups; answers its id.
+
+- `graph`: object; required; The setup as a material graph fragment: nodes by id (kind, settings, inputs, position), links between them, and optionally outputs to material inputs
+- `name`: string; required; Name shown in the browser
+
+## graph.setup_remove
+
+Delete one of the user's node setups.
+
+- `id`: string; required; A user setup id (user/<n>); built-in setups cannot be removed
+
+## uv.layout
+
+One UV set of a mesh (by mesh key or part node) as the UV editor draws it: uvs, indices, the chart of every triangle (charts are islands joined where UVs agree; uv.transform and uv.relax take these ids), the kind of every triangle corner's edge (0 inside a chart, 1 seam, 2 open border), each vertex's welded vertex (geo; seam pairs use these), the seams as vertex pairs, per-triangle stretch (1 is none), stats (area-weighted mean and worst stretch, flipped and degenerate triangles, overlap and outside fractions, UV units per metre and millimetres per UV unit), the set count and the parts that share the mesh.
+
+- `binary`: boolean; default false; Give the arrays as base64 little-endian bytes (uvs_b64 f32, indices_b64 and charts_b64 and geo_b64 u32, edges_b64 u8, stretch_b64 f32)
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `overlap`: boolean; default true; Estimate how much charts overlap (a 256 pixel coverage test)
+- `picture`: boolean; default false; With node, add the part material's base colour image as picture {mime, data_b64, set, flip_y} (PNG or JPEG files up to 24 MB; null otherwise)
+- `set`: integer; default 0; range 0 to 3; UV set index
+
+Note: read-only.
+
+## uv.unwrap
+
+Unwrap one UV set: cut at the given seams, where faces meet at more than angle degrees and (existing) where the layout is cut now, never at joins; cut closed or holed charts until each is a disc; flatten each chart by least squares conformal maps; pack them into the unit square. Vertices split where a seam needs it; tangents follow set 0. One undo step for every part showing the mesh.
+
+- `angle`: number; default 66.0; range 0 to 180; Cut where faces meet at more than this many degrees; 0 for no angle cuts
+- `existing`: boolean; default true; Keep the cuts the set's current layout has
+- `fit`: boolean; default true; Turn each chart to its smallest bounding rectangle first
+- `joins`: array of array; Edges never to cut (wins over angle and existing, not over seams)
+- `margin`: number; default 4.0; range 0 to 256; Gap between charts and to the border, in pixels of a size texture
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `relax`: integer; default 0; range 0 to 100; Relax rounds after the conformal map
+- `rotate`: boolean; default true; Allow quarter turns
+- `seams`: array of array; Edges to cut, as vertex index pairs (any copy of a vertex names the same edge)
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `size`: integer; default 1024; range 16 to 16384; Texture size the margin is measured in
+- `uniform`: boolean; default true; Scale charts by their 3D area so texel density is even
+
+## uv.relax
+
+Relax charts of one UV set towards the least stretch (as-rigid-as-possible rounds), keeping each chart's UV area and centre; every chart or the given chart ids. One undo step.
+
+- `charts`: array of integer; Chart ids from uv.layout; every chart when absent
+- `iterations`: integer; default 10; range 1 to 200; Relax rounds
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `set`: integer; default 0; range 0 to 3; UV set index
+
+## uv.pack
+
+Pack the charts of one UV set into the unit square deterministically: scaled by 3D area for even texel density, turned to their smallest rectangle and by quarter turns, with a margin in pixels of a size texture; charts lying exactly on each other (symmetry copies) stay stacked. One undo step.
+
+- `fit`: boolean; default true; Turn each chart to its smallest bounding rectangle first
+- `margin`: number; default 4.0; range 0 to 256; Gap between charts and to the border, in pixels of a size texture
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `rotate`: boolean; default true; Allow quarter turns
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `size`: integer; default 1024; range 16 to 16384; Texture size the margin is measured in
+- `uniform`: boolean; default true; Scale charts by their 3D area so texel density is even
+
+## uv.symmetrize
+
+Mirror one side's layout onto the other across the plane axis = offset (mesh space): every triangle on the receiving side whose mirror image exists takes that image's UVs, so both halves share one region of the texture. One undo step; answers matched and unmatched triangle counts.
+
+- `axis`: string (x | y | z); default "x"; Normal of the mirror plane, in the mesh's own axes
+- `from`: string (positive | negative); default "positive"; The side whose layout both sides share
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `offset`: number; default 0; Plane position along the axis in metres of the mesh
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `tolerance`: number; range 0 to inf; Largest distance between a vertex and its mirror image in metres; a millionth of the mesh's size when absent
+
+## uv.transform
+
+Move, turn and scale chosen charts (ids from uv.layout) of one UV set about a pivot (their bounds' centre by default). With merge true, edits of the same mesh merge into one undo step until history.barrier, as a drag does.
+
+- `charts`: array of integer; required; Chart ids from uv.layout
+- `merge`: boolean; default false; Merge with the previous merging UV edit of this mesh into one undo step until history.barrier (drags)
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `pivot`: array of number; Pivot in UV units; the centre of the charts' bounds when absent
+- `rotate`: number; default 0; Counter-clockwise turn in degrees about the pivot
+- `scale`: value; Scale about the pivot, one number or [u, v]; negative mirrors
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `translate`: array of number; Offset in UV units
+
+## uv.add_set
+
+Add a UV set to a mesh (at most 4): an automatic unwrap with angle cuts, or zeros with empty true. Answers the new set index. One undo step.
+
+- `angle`: number; default 66.0; range 0 to 180; Angle cuts of the automatic unwrap
+- `empty`: boolean; default false; Fill the new set with zeros instead of unwrapping it
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+
+## uv.remove_set
+
+Remove a UV set from a mesh; later sets move down one index (texture slots that name a set by index then read the next one). One undo step.
+
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `set`: integer; required; default 0; range 0 to 3; UV set index
+
+## uv.copy_set
+
+Copy one UV set of a mesh over another (to) or into a new set. One undo step.
+
+- `from`: integer; required; range 0 to inf; Set to copy
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `to`: integer; range 0 to inf; Set to overwrite; a new set is added when absent
+
+## uv.export_layout
+
+Write a picture of one UV set's layout to path as SVG or PNG (size pixels square, v up), or answer it as data_b64 when no path is given: charts filled (or coloured by stretch), inner edges thin, seams and open borders strong. The document is not changed.
+
+- `background`: ['string', 'null']; Background colour as #rrggbb; transparent when absent
+- `fill`: boolean; default true; Fill the charts
+- `format`: string (svg | png); Picture format; from the path's extension when absent (png otherwise)
+- `grid`: boolean; default false; Draw a grid of eighths
+- `mesh`: ['string', 'integer']; Mesh key (scene.meshes lists them); give this or node
+- `node`: ['string', 'integer']; A part showing the mesh; texel density then follows the part's scale
+- `path`: string; File to write (.svg or .png); without it the picture comes back as data_b64 with its mime type
+- `set`: integer; default 0; range 0 to 3; UV set index
+- `size`: integer; default 2048; range 16 to 8192; Side in pixels
+- `stretch`: boolean; default false; Colour the fill by stretch (blue none, yellow 1.5, red 2 and more)
+
+## export.formats
+
+Model formats export.model writes: for each its extensions, what it carries (hierarchy, materials, textures, cameras, lights, variants), the side files written beside it and the options it reads.
+
+- no parameters
+
+Note: read-only.
+
+## export.model
+
+Write the document as a model file: glb (binary glTF 2.0 with the material extensions, texture transforms, variants, cameras and lights), obj (with its MTL and pictures beside it), stl, ply, usda, usdc, usd or usdz. The format follows the path's extension unless format is given. Files are written whole or not at all. Cutaways are left out; the reply lists everything else left out or approximated in warnings.
+
+- `ascii`: boolean; stl and ply: write text instead of binary (default false)
+- `bake`: boolean; Bake materials a format cannot carry as mapped (graphs, labels, projections, map settings) into pictures (default false)
+- `bake_size`: integer; range 16 to 8192; Square size of baked pictures in pixels (default 1024)
+- `format`: string (glb | obj | stl | ply | usda | usdc | usd | usdz); Model format; by default the path's extension
+- `hidden`: boolean; Keep hidden nodes, marked hidden (default false: they are left out)
+- `native`: boolean; glb: write each material's and light's FormShot JSON into its extras so FormShot reopens them exactly (default false)
+- `path`: string; required; Target file; side files (MTL, pictures, USD textures) are written beside it
+- `selection_only`: boolean; Only the selected nodes, their descendants and their ancestors (default false)
+- `variants`: boolean; Carry material variants (glb: KHR_materials_variants; default true)
+
+## export.web
+
+Write the web configurator: a static folder (index.html, viewer.js, viewer.css, data.js and the embedded product, light and pictures) that opens from disk in a browser. Mode 3d shows the product as GLB with one material variant per valid configuration in FormShot's own WebGL2 viewer, lit by the document's environment and lamps, with its display transform and a soft ground shadow; mode images queues one path-traced picture per valid configuration (follow them with export.web_status); both does the two. The configurator's options are chips and rules disable invalid choices.
+
+- `device`: string; Render device of the pictures: cpu, gpu or gpu:<n>; the session's when absent
+- `folder`: string; required; Absolute folder the page is written into; created when missing. index.html opens from disk without a server.
+- `format`: string (jpeg | png); Picture format; jpeg unless the background is transparent
+- `limit`: integer; default 32; range 1 to 256; Most configurations exported, in list order
+- `mode`: string (3d | images | both); default "3d"; 3d: the product as GLB in an interactive viewer; images: one path-traced picture per valid configuration, queued in the render queue; both: the viewer with a switch to the pictures
+- `samples`: integer; range 1 to 1048576; Samples per pixel of the pictures; the document's when absent
+- `size`: integer; default 1600; range 64 to 8192; Longest side of the pictures in pixels, at the document's aspect
+- `title`: string; Page title; the document's name when absent
+
+## export.web_status
+
+Progress of the pictures a web configurator export queued into a folder: each configuration's render job with its state (queued, running, writing, done, failed, cancelled) and progress, the counts, and whether all have finished.
+
+- `folder`: string; required; The folder given to export.web
+
+Note: read-only.
+
+## export.web_cancel
+
+Cancel the pictures a web configurator export queued into a folder that have not finished; finished pictures stay. Answers like export.web_status.
+
+- `folder`: string; required; The folder given to export.web
+
+## export.spin
+
+Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server. The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.
+
+- `background`: string; document (the default: as the document renders it), transparent (png only) or a colour #rrggbb the product is rendered over; the page uses the colour too
+- `columns`: integer; range 1 to 360; Views around the product per row (default 36: one every 10 degrees)
+- `denoise`: boolean; Denoise each frame with the document's denoiser settings; the document's render.denoise when absent
+- `device`: string; cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent
+- `elevation`: array of number; [lowest, highest] camera elevation in degrees above the target, for rows above 1; the camera's own elevation plus and minus 20 when absent
+- `folder`: string; required; Absolute folder the viewer is written to (index.html, spin.js, spin.css, manifest.json, manifest.js, the sprite sheet and frames/). It appears only when everything is written; an existing folder that is not empty is refused unless overwrite is true.
+- `format`: string (jpg | jpeg | png); default "jpg"; Frame and sprite sheet format
+- `height`: integer; range 1 to 16384; Frame height; the document's when absent
+- `inertia`: boolean; The page keeps turning briefly after a drag is let go (default true)
+- `label`: string; Label of the frame jobs in the render queue (Spin when absent)
+- `overwrite`: boolean; Replace an existing folder
+- `quality`: integer; range 1 to 100; jpg quality (default 85)
+- `rows`: integer; range 1 to 36; Rows of views at different heights (default 1: the camera's own height)
+- `samples`: integer; range 1 to 1048576; Samples per pixel of each frame; the document's when absent
+- `seed`: integer; range 0 to inf; Sampler seed; the document's when absent
+- `sprite_max`: integer; range 256 to 16384; Longest side of the sprite sheet (default 16384); frames are scaled down evenly to fit, and the scale is written to the manifest
+- `start`: number; default 0; range -360 to 360; Degrees added to the camera's direction for the first column
+- `title`: string; Page title; the project's title when absent
+- `width`: integer; range 1 to 16384; Frame width; the document's when absent
+
+## export.spin_status
+
+Spin viewer exports of this session (or one by id): state (rendering, assembling, done, failed, stopping, cancelled), progress 0 to 1, frames rendered and assembled, the frame job ids in the render queue, the folder and, when done, the files written and the sprite sheet's size and scale.
+
+- `id`: integer; range 1 to inf; Spin export id from export.spin; every export of this session when absent
+
+Note: read-only.
+
+## export.spin_cancel
+
+Cancel a spin viewer export: its queued frames are cancelled, a running frame stops between passes, and no folder is left behind (neither the folder asked for nor the hidden staging folder). Answers the export's status.
+
+- `id`: integer; required; range 1 to inf; Spin export id from export.spin
+
+## material.probe_import
+
+Read a MaterialX document or a PBR texture set without changing the document: for .mtlx {kind: materialx, version, colorspace, materials: [{name, model, type, params (OpenPBR names the file sets), maps: [{input, file, path, exists, role, colour_space, channel, projection, scale, offset, rotation, invert, range, multiply, strength, flip_y}], warnings}], skipped, warnings}; for a folder, ZIP or map file {kind: maps, container, sets: [{name, key, size_m, size_from, maps: [{role, file, path, directx, decoded}], skipped}], unmatched, materialx, warnings, drafts (what material.import_maps would add)}.
+
+- `path`: string; required; A .mtlx file, a folder of maps, a ZIP archive of maps, or one map of a set
+
+Note: read-only.
+
+## material.import_mtlx
+
+Add the materials of a MaterialX document (open_pbr_surface, standard_surface, UsdPreviewSurface and gltf_pbr surfaces) as FormShot materials with their texture slots, images kept in the project, as one undo step. Answers {keys, materials: [{key, name, model, type, slots, warnings}], warnings, textures: {embedded, referenced, missing, skipped}}.
+
+- `materials`: array of string; Names of the materials to add; every material the document holds when absent
+- `path`: string; required; The .mtlx file; image paths in it start at its folder
+
+## material.import_maps
+
+Add one material per PBR texture set found in a folder, a ZIP archive or the folder of one map (roles from the last role word of each file name: base colour, roughness or glossiness, metalness, normal OpenGL or DirectX, height, occlusion, opacity, emission, specular, sheen, coat), images kept in the project, as one undo step. Answers {keys, materials: [{key, name, model, type, slots, warnings}], warnings, textures}.
+
+- `name`: string; Material name; with several sets, put before each set's name
+- `path`: string; required; A .mtlx file, a folder of maps, a ZIP archive of maps, or one map of a set
+- `projection`: string (triplanar | uv); default "triplanar"; triplanar: three axis planes in object space, one repeat per the set's real-world size (1 m unless the set declares one); uv: the part's first uv set, one repeat per uv unit
+
 ## node.set_visible
 
 Same as scene.set_visible ({id, visible} -> {ids: [id], visible}).
@@ -2055,8 +2333,9 @@ Same as file.open ({path} unchanged).
 - `center`: boolean; default false; Move the model's footprint centre to the origin
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
+- `native`: boolean; default true; Restore the FormShot materials a FormShot export wrote into the file (GLB extras, USD custom data); false reads the file's own materials only
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
-- `path`: string; required; A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, step, stp, iges, igs) opened as a new document; the other options apply to a model only
+- `path`: string; required; A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, usd, usda, usdc, usdz, 3dm, ifc, step, stp, iges, igs) opened as a new document; the other options apply to a model only
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
 - `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size
@@ -2071,8 +2350,9 @@ Same as file.import ({path, name?, options?} unchanged).
 - `frame`: boolean; Frame the camera on the result (default: only when the document had no parts)
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
+- `native`: boolean; default true; Restore the FormShot materials a FormShot export wrote into the file (GLB extras, USD custom data); false reads the file's own materials only
 - `options`: object; Clean-up details (the top-level units, up_axis, stand_on_floor and center win over unit, up_axis, stand_on_floor and centre here); fields centre, detect_instances, generate_normals, smoothing_angle_deg, stand_on_floor, unit, up_axis, weld, wrap_in_group
-- `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, or step, stp, iges, igs through the CAD worker
+- `path`: string; required; Model file: glb, gltf, obj, stl, ply, 3mf, fbx, usd, usda, usdc, usdz, 3dm, ifc, or step, stp, iges, igs through the CAD worker
 - `stand_on_floor`: boolean; default true; Lift the model so its lowest point rests at height 0
 - `template`: string; Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step
 - `units`: string (auto | mm | cm | m | in | ft); Unit the file is in; auto takes what the file declares, else a guess from its size

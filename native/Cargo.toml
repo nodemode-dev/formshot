@@ -13,6 +13,8 @@ members = [
     "crates/fsh-oidn",
     "crates/fsh-render-cpu",
     "crates/fsh-render-gpu",
+    "crates/fsh-uv",
+    "crates/fsh-bake",
     "crates/fsh-commands",
     "crates/fsh-cli",
     "crates/fsh-py",
@@ -31,6 +33,8 @@ default-members = [
     "crates/fsh-oidn",
     "crates/fsh-render-cpu",
     "crates/fsh-render-gpu",
+    "crates/fsh-uv",
+    "crates/fsh-bake",
     "crates/fsh-commands",
     "crates/fsh-cli",
 ]

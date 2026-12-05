@@ -40,7 +40,7 @@
   "Millimetres (mm)": "Milliméter (mm)",
   "No Recent Imports": "Nincsenek legutóbbi importálások",
   "No warnings.": "Nincsenek figyelmeztetések.",
-  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.": "Nincs mit importálni: a FormShot GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP és IGES fájlokat importál.",
+  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.": "Nincs mit importálni: a FormShot GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP és IGES fájlokat importál.",
   "One file beside it": "Egy fájl mellette",
   "Opening {name} will close the open project and discard its unsaved changes.": "A(z) {name} megnyitása bezárja a megnyitott projektet, és elveti annak nem mentett módosításait.",
   "Options": "Opciók",

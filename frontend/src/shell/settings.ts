@@ -1,11 +1,21 @@
 import '../styles/settings.css';
 import type { ModuleContext } from './app-shell';
-import { el, q, setAttr, setClass, setHidden, setText } from './dom';
+import { api } from './api';
+import { Dialog, confirmDialog } from './dialog';
+import { el, inTauri, patchList, q, setAttr, setClass, setHidden, setStyleVar, setText } from './dom';
 import { icon } from './icons';
 import { onRegistryChange, registerCommands, settingsPages, type SettingsPageSpec } from './registry';
 import { onTheme, onMotion } from './themes';
+import { toast } from './toast';
 import { t } from '../i18n';
-import { PAGES, RAIL_KEY, allSettings, buildPage, loadRemote, onSettingChange, pageIcon, readSetting, writeSetting, type BlockEnv, type PageId, type Row } from './settings-pages';
+import {
+  EXPORT_FORMAT, EXPORT_VERSION, PAGES, RAIL_KEY, allSettings, applyValues, buildPage, exportValues, loadRemote, onSettingChange, pageIcon, readSetting,
+  tableRows, writeSetting, type ApplyReport, type BlockEnv, type PageId, type PageView, type SkipReason,
+} from './settings-pages';
+
+const MARK = 'fsh-settings-find';
+const MARKED = '.fsh-settings-name, .fsh-settings-desc, .fsh-settings-label, .fsh-settings-seclabel, .fsh-settings-tablabel';
+const FILE_LIMIT = 1048576;
 
 interface Section {
   id: string;
@@ -13,7 +23,8 @@ interface Section {
   tab: HTMLButtonElement;
   sec: HTMLElement;
   body: HTMLElement;
-  row?: Row;
+  reset: HTMLButtonElement;
+  row?: PageView;
   spec?: SettingsPageSpec;
   mounted: boolean;
   dispose?: () => void;
@@ -31,6 +42,10 @@ class SettingsWindow {
   private readonly port: HTMLElement;
   private readonly shade: SVGPathElement;
   private readonly line: SVGPathElement;
+  private readonly find: HTMLInputElement;
+  private readonly count: HTMLElement;
+  private readonly none: HTMLElement;
+  private needle = '';
   private readonly sections = new Map<string, Section>();
   private readonly closers = new Set<() => void>();
   private readonly env: BlockEnv;
@@ -52,8 +67,9 @@ class SettingsWindow {
       isOpen: () => this.openNow,
     };
     this.scrim = el(`<div class="fsh-settings-scrim" hidden><div class="fsh-settings" role="dialog" aria-modal="true">
-<header class="fsh-settings-head"><span class="fsh-settings-headicon">${icon('settings', 16)}</span><h2 class="fsh-settings-title"></h2><button type="button" class="fsh-icon-btn fsh-settings-x" data-a="close">${icon('close', 16)}</button></header>
+<header class="fsh-settings-head"><span class="fsh-settings-headicon">${icon('settings', 16)}</span><h2 class="fsh-settings-title"></h2><label class="fsh-settings-find">${icon('search', 14)}<input class="fsh-input" type="search" spellcheck="false" autocomplete="off" data-no-i18n><span class="fsh-settings-find-count fsh-tabular" aria-live="polite"></span></label><button type="button" class="fsh-icon-btn fsh-settings-x" data-a="close">${icon('close', 16)}</button></header>
 <div class="fsh-settings-pages"></div>
+<p class="fsh-settings-none" hidden></p>
 <footer class="fsh-settings-foot"><button type="button" class="fsh-btn is-primary" data-a="done"></button></footer>
 <div class="fsh-settings-rail"><nav class="fsh-settings-nav" role="tablist" aria-orientation="vertical"></nav><button type="button" class="fsh-settings-fold" data-a="fold">${pageIcon('fold', 16)}</button></div>
 <svg class="fsh-settings-wire" aria-hidden="true"><path class="fsh-settings-wire-shade"></path><path class="fsh-settings-wire-line"></path></svg>
@@ -67,6 +83,12 @@ class SettingsWindow {
     this.port = q(this.scrim, '.fsh-settings-port');
     this.shade = q<SVGPathElement>(this.scrim, '.fsh-settings-wire-shade');
     this.line = q<SVGPathElement>(this.scrim, '.fsh-settings-wire-line');
+    this.find = q<HTMLInputElement>(this.scrim, '.fsh-settings-find input');
+    this.count = q(this.scrim, '.fsh-settings-find-count');
+    this.none = q(this.scrim, '.fsh-settings-none');
+    this.find.placeholder = t('Search preferences');
+    this.find.setAttribute('aria-label', t('Search preferences'));
+    setText(this.none, t('No preference matches.'));
     const title = q(this.scrim, '.fsh-settings-title');
     title.id = 'fsh-settings-title';
     setText(title, t('Preferences'));
@@ -99,13 +121,14 @@ class SettingsWindow {
     this.nav.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
       e.preventDefault();
-      const tabs = Array.from(this.nav.children) as HTMLElement[];
+      const tabs = (Array.from(this.nav.children) as HTMLElement[]).filter((b) => !b.hidden);
       const at = tabs.findIndex((b) => b.dataset.section === this.current);
       const next = e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[tabs.length - 1] : tabs[(at + (e.key === 'ArrowDown' ? 1 : tabs.length - 1)) % tabs.length];
       if (!next?.dataset.section) return;
       this.show(next.dataset.section, 'smooth');
       next.focus();
     });
+    this.find.addEventListener('input', () => this.search());
     this.pages.addEventListener('scroll', () => this.queueSpy(), { passive: true });
     new ResizeObserver(() => this.queueWire()).observe(this.frame);
     window.addEventListener('resize', () => this.queueWire());
@@ -118,6 +141,19 @@ class SettingsWindow {
 
   private onKey(e: KeyboardEvent): void {
     const mod = e.metaKey || e.ctrlKey;
+    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.find.focus();
+      this.find.select();
+      return;
+    }
+    if (e.key === 'Escape' && this.find.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.clearSearch();
+      return;
+    }
     if (e.key === 'Escape' || (mod && e.key === ',')) {
       e.preventDefault();
       e.stopPropagation();
@@ -153,13 +189,17 @@ class SettingsWindow {
     tab.id = `fsh-settings-tab-${id}`;
     setText(q(tab, '.fsh-settings-tablabel'), t(title));
     tab.title = t(title);
-    const sec = el(`<section class="fsh-settings-sec" role="tabpanel"><button class="fsh-settings-sechead" type="button" aria-expanded="true"><span class="fsh-settings-secicon">${pageIcon(iconName, 16)}</span><span class="fsh-settings-seclabel"></span><span class="fsh-settings-chev">${icon('chevronDown', 16)}</span></button><div class="fsh-settings-secbody"></div></section>`);
+    const sec = el(`<section class="fsh-settings-sec" role="tabpanel"><div class="fsh-settings-secbar"><button class="fsh-settings-sechead" type="button" aria-expanded="true"><span class="fsh-settings-secicon">${pageIcon(iconName, 16)}</span><span class="fsh-settings-seclabel"></span><span class="fsh-settings-chev">${icon('chevronDown', 16)}</span></button><button class="fsh-btn is-sm fsh-settings-pagereset is-idle" type="button" tabindex="-1"></button></div><div class="fsh-settings-secbody"></div></section>`);
     sec.dataset.section = id;
     sec.setAttribute('aria-labelledby', tab.id);
     setText(q(sec, '.fsh-settings-seclabel'), t(title));
     q(sec, '.fsh-settings-sechead').addEventListener('click', () => this.fold(id));
+    const reset = q<HTMLButtonElement>(sec, '.fsh-settings-pagereset');
+    setText(reset, t('Reset Page'));
+    reset.title = t('Restore the defaults of this page');
+    reset.addEventListener('click', () => this.resetPage(id, title));
     const body = q(sec, '.fsh-settings-secbody');
-    const section: Section = { id, order, tab, sec, body, mounted: false };
+    const section: Section = { id, order, tab, sec, body, reset, mounted: false };
     if (spec) section.spec = spec;
     else {
       section.row = buildPage(id as PageId, this.env);
@@ -240,6 +280,7 @@ class SettingsWindow {
     this.openNow = false;
     for (const fn of this.closers) fn();
     setHidden(this.scrim, true);
+    if (this.find.value) this.clearSearch();
     const back = this.before;
     this.before = null;
     if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
@@ -247,13 +288,101 @@ class SettingsWindow {
 
   get isOpen(): boolean { return this.openNow; }
 
+  refresh(): void { this.queueSync(); }
+
   private queueSync(): void {
     if (!this.openNow || this.syncRaf) return;
     this.syncRaf = requestAnimationFrame(() => { this.syncRaf = 0; this.sync(); });
   }
 
   private sync(): void {
-    for (const s of this.sections.values()) s.row?.sync();
+    for (const s of this.sections.values()) {
+      if (!s.row) { setHidden(s.reset, true); continue; }
+      s.row.sync();
+      const idle = !s.row.changed();
+      setClass(s.reset, 'is-idle', idle);
+      setAttr(s.reset, 'tabindex', idle ? '-1' : '0');
+    }
+    if (this.needle) this.search();
+  }
+
+  private clearSearch(): void {
+    this.find.value = '';
+    this.search();
+  }
+
+  private search(): void {
+    const raw = this.find.value.trim().toLowerCase();
+    const tokens = raw ? raw.split(/\s+/) : [];
+    const moved = raw !== this.needle;
+    if (raw && !this.needle) setStyleVar(this.nav, '--fsh-settings-nav-hold', `${this.nav.getBoundingClientRect().height}px`);
+    else if (!raw && this.needle) setStyleVar(this.nav, '--fsh-settings-nav-hold', '0px');
+    this.needle = raw;
+    let total = 0;
+    let first = '';
+    for (const node of Array.from(this.pages.children) as HTMLElement[]) {
+      const s = this.sections.get(node.dataset.section ?? '');
+      if (!s) continue;
+      const n = s.row ? s.row.filter(tokens) : tokens.every((tk) => this.specHay(s).includes(tk)) ? 1 : 0;
+      const on = !tokens.length || n > 0;
+      setHidden(s.sec, !on);
+      setHidden(s.tab, !on);
+      if (on && !first) first = s.id;
+      if (tokens.length) total += n;
+    }
+    setText(this.count, tokens.length ? (total ? t('{n} found', { n: total }) : t('Nothing found')) : '');
+    setHidden(this.none, !tokens.length || total > 0);
+    if (moved) {
+      this.spyMuted = 0;
+      this.pages.scrollTop = 0;
+      this.queueSpy();
+    }
+    if (first && this.sections.get(this.current)?.tab.hidden) this.mark(first);
+    this.paintMarks(tokens);
+    this.queueWire();
+  }
+
+  private specHay(s: Section): string {
+    const spec = s.spec;
+    if (!spec) return '';
+    return [spec.title, t(spec.title), spec.group ?? '', ...(spec.keywords ?? []), s.body.textContent ?? ''].join(' \n ').toLowerCase();
+  }
+
+  private paintMarks(tokens: readonly string[]): void {
+    const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+    const Mark = (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+    if (!reg || !Mark) return;
+    if (!tokens.length) { reg.delete(MARK); return; }
+    const ranges: Range[] = [];
+    for (const node of Array.from(this.frame.querySelectorAll<HTMLElement>(MARKED))) {
+      if (node.closest('[hidden], [data-filtered]')) continue;
+      const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const text = (n.nodeValue ?? '').toLowerCase();
+        for (const tk of tokens) {
+          for (let at = text.indexOf(tk); at >= 0; at = text.indexOf(tk, at + tk.length)) {
+            const r = document.createRange();
+            r.setStart(n, at);
+            r.setEnd(n, at + tk.length);
+            ranges.push(r);
+          }
+        }
+      }
+    }
+    reg.set(MARK, new Mark(...ranges));
+  }
+
+  private resetPage(id: string, title: string): void {
+    const s = this.sections.get(id);
+    if (!s?.row || !s.row.changed()) return;
+    const row = s.row;
+    void confirmDialog(t('Reset the {page} page?', { page: t(title) }), 'Its preferences go back to how FormShot comes. Other pages keep theirs.', { ok: 'Reset Page', danger: true })
+      .then((ok) => {
+        if (!ok) return;
+        row.reset();
+        this.queueSync();
+        q(s.sec, '.fsh-settings-sechead').focus({ preventScroll: true });
+      });
   }
 
   private show(id: string, scroll: ScrollBehavior): void {
@@ -302,7 +431,7 @@ class SettingsWindow {
       const pages = this.pages;
       if (!pages.clientHeight || performance.now() < this.spyMuted) return;
       const edge = pages.getBoundingClientRect().top + 24;
-      const list = Array.from(pages.children) as HTMLElement[];
+      const list = (Array.from(pages.children) as HTMLElement[]).filter((n) => !n.hidden);
       let best = '', bestD = Infinity;
       if (pages.scrollHeight > pages.clientHeight + 4 && pages.scrollTop + pages.clientHeight >= pages.scrollHeight - 2) best = list[list.length - 1]?.dataset.section ?? '';
       else for (const sec of list) {
@@ -322,7 +451,8 @@ class SettingsWindow {
     if (!this.openNow) return;
     const F = this.frame.getBoundingClientRect();
     const tab = this.sections.get(this.current)?.tab;
-    if (!F.width || !tab) return;
+    if (tab?.hidden && this.wireD) { this.wireD = ''; this.shade.removeAttribute('d'); this.line.removeAttribute('d'); }
+    if (!F.width || !tab || tab.hidden) return;
     const N = this.nav.getBoundingClientRect();
     let T = tab.getBoundingClientRect();
     if (T.top < N.top || T.bottom > N.bottom) {
@@ -340,9 +470,170 @@ class SettingsWindow {
   }
 }
 
+const FILE_NAME = 'formshot-preferences.json';
+const baseName = (p: string): string => p.split(/[\\/]/).pop() ?? p;
+
+async function tauriInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+function download(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.hidden = true;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function browserFile(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.hidden = true;
+    let done = false;
+    const finish = (f: File | null): void => { if (done) return; done = true; input.remove(); resolve(f); };
+    input.addEventListener('change', () => finish(input.files?.[0] ?? null));
+    input.addEventListener('cancel', () => finish(null));
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+const filters = (): Array<Record<string, unknown>> => [{ name: t('FormShot preferences'), extensions: ['json'] }];
+
+async function saveText(text: string): Promise<string | null> {
+  if (inTauri()) {
+    let path: string | null | undefined;
+    try {
+      path = await tauriInvoke<string | null>('plugin:dialog|save', { options: { title: t('Export Preferences'), defaultPath: FILE_NAME, filters: filters() } });
+    } catch {
+      path = undefined;
+    }
+    if (path === null) return null;
+    if (typeof path === 'string') {
+      await api.cmd('prefs.write_file', { path, text });
+      return baseName(path);
+    }
+  }
+  download(FILE_NAME, text);
+  return FILE_NAME;
+}
+
+async function openText(): Promise<{ name: string; text: string } | null> {
+  if (inTauri()) {
+    let path: string | string[] | null | undefined;
+    try {
+      path = await tauriInvoke<string | string[] | null>('plugin:dialog|open', { options: { multiple: false, directory: false, title: t('Import Preferences'), filters: filters() } });
+    } catch {
+      path = undefined;
+    }
+    if (path === null) return null;
+    const one = Array.isArray(path) ? path[0] : path;
+    if (typeof one === 'string') {
+      const r = await api.cmd<{ text?: unknown }>('prefs.read_file', { path: one });
+      return { name: baseName(one), text: typeof r?.text === 'string' ? r.text : '' };
+    }
+  }
+  const file = await browserFile();
+  if (!file) return null;
+  if (file.size > FILE_LIMIT) throw new Error(t('The file is larger than a preferences file can be.'));
+  return { name: file.name, text: await file.text() };
+}
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+function exportDialog(version: string): void {
+  const d = new Dialog('Export Preferences');
+  const p = el('<p class="fsh-settings-filenote"></p>');
+  setText(p, t('Saves every preference in this window to one file, to keep or to take to another computer. Keyboard shortcuts are not in it: export them from the Keyboard Shortcuts page. The render device stays with this computer.'));
+  d.body.appendChild(p);
+  d.action('Cancel', () => d.close());
+  d.action('Export...', async () => {
+    const doc = { format: EXPORT_FORMAT, version: EXPORT_VERSION, app: 'FormShot', appVersion: version, exported: new Date().toISOString(), values: exportValues() };
+    try {
+      const name = await saveText(`${JSON.stringify(doc, null, 2)}\n`);
+      if (name === null) return;
+      d.close();
+      toast(t('Preferences exported to {name}', { name }));
+    } catch (err) {
+      toast(t('Could not export the preferences: {error}', { error: errorText(err) }), 'error');
+    }
+  }, 'primary');
+  d.open();
+}
+
+const SKIP_TEXT: Record<SkipReason, string> = {
+  unknown: 'Not a preference of this FormShot',
+  machine: 'Kept per computer',
+  off: 'Not available here',
+  invalid: 'Not a value this preference takes',
+};
+
+function parsePrefs(text: string): Record<string, unknown> {
+  let doc: unknown;
+  try { doc = JSON.parse(text); } catch { throw new Error(t('This file is not a FormShot preferences file.')); }
+  const o = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc as Record<string, unknown> : null;
+  const values = o?.values;
+  if (!o || o.format !== EXPORT_FORMAT || !values || typeof values !== 'object' || Array.isArray(values)) throw new Error(t('This file is not a FormShot preferences file.'));
+  if (typeof o.version !== 'number' || !Number.isInteger(o.version) || o.version < 1) throw new Error(t('This file is not a FormShot preferences file.'));
+  if (o.version > EXPORT_VERSION) throw new Error(t('This file comes from a newer FormShot (format {version}).', { version: o.version }));
+  return values as Record<string, unknown>;
+}
+
+function importDialog(after: () => void): void {
+  const d = new Dialog('Import Preferences');
+  const intro = el('<p class="fsh-settings-filenote"></p>');
+  setText(intro, t('Applies the preferences in a file exported from FormShot. Preferences this FormShot does not know, or values it cannot use, are skipped and listed here. Keyboard shortcuts are imported from the Keyboard Shortcuts page.'));
+  const report = el('<div class="fsh-settings-report" role="status"><p class="fsh-settings-report-head"></p><ul class="fsh-settings-report-list" data-no-i18n></ul></div>');
+  const head = q(report, '.fsh-settings-report-head');
+  const list = q(report, '.fsh-settings-report-list');
+  d.body.append(intro, report);
+  let pending: ApplyReport['language'] = null;
+  const fill = (n: HTMLElement, s: ApplyReport['skipped'][number]): void => {
+    setText(q(n, '.fsh-settings-report-key'), s.key);
+    setText(q(n, '.fsh-settings-report-why'), t(SKIP_TEXT[s.reason]));
+  };
+  const show = (text: string, skipped: ApplyReport['skipped']): void => {
+    setText(head, text);
+    patchList(list, skipped, {
+      key: (s) => s.key,
+      create: (s) => { const n = el('<li><code class="fsh-settings-report-key"></code><span class="fsh-settings-report-why"></span></li>'); fill(n, s); return n; },
+      update: fill,
+    });
+  };
+  show(t('No file read yet.'), []);
+  d.onClose = () => { pending?.(); };
+  d.action('Close', () => d.close());
+  d.action('Choose File...', async () => {
+    try {
+      const file = await openText();
+      if (!file) return;
+      const r = await applyValues(parsePrefs(file.text));
+      pending = r.language;
+      after();
+      const parts = [t('{name}: applied {n} preferences.', { name: file.name, n: r.applied.length })];
+      if (pending) parts.push(t('FormShot reloads in the new language when you close this.'));
+      if (r.skipped.length) parts.push(t('Skipped {n}:', { n: r.skipped.length }));
+      show(parts.join(' '), r.skipped);
+    } catch (err) {
+      show(errorText(err), []);
+    }
+  }, 'primary');
+  d.open();
+}
+
 export function mount(ctx: ModuleContext): void {
   const win = new SettingsWindow(ctx);
-  onSettingChange((id, value) => ctx.events.emit({ type: 'ui.settings.changed', id, value }));
+  onSettingChange((id, value) => {
+    ctx.events.emit({ type: 'ui.settings.changed', id, value });
+    win.refresh();
+  });
   registerCommands([
     {
       id: 'app.settings', label: 'Preferences...', group: 'App', icon: 'settings', keys: ['Mod+,'], allowInField: true,
@@ -357,6 +648,21 @@ export function mount(ctx: ModuleContext): void {
     {
       id: 'settings.set', label: 'Change a Preference', group: 'App', palette: false,
       run: (args) => (typeof args?.key === 'string' ? writeSetting(args.key, args.value) : undefined),
+    },
+    {
+      id: 'settings.list', label: 'List the Preferences', group: 'App', palette: false,
+      description: 'Every preference in the table: id, page, group, label, help, type, default, current value and where it is kept.',
+      run: () => tableRows(),
+    },
+    {
+      id: 'settings.export', label: 'Export Preferences...', group: 'App', icon: 'export',
+      description: 'Saves every preference in this window to one file, to keep or to take to another computer.',
+      run: () => exportDialog(ctx.version),
+    },
+    {
+      id: 'settings.import', label: 'Import Preferences...', group: 'App', icon: 'import',
+      description: 'Reads a preferences file and applies every setting in it that this FormShot knows.',
+      run: () => importDialog(() => win.refresh()),
     },
   ]);
   ctx.onReady(() => { void loadRemote().catch(() => undefined); });

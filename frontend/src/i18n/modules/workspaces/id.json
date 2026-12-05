@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Ruang kerja bernama {name} sudah ada. Ganti?",
+  "Arrange the panels for this kind of work.": "Atur panel untuk jenis pekerjaan ini.",
+  "Default": "Default",
+  "Delete Workspace": "Hapus Ruang Kerja",
+  "Delete the workspace {name}? This cannot be undone.": "Hapus ruang kerja {name}? Tindakan ini tidak dapat dibatalkan.",
+  "Dress": "Pelapisan",
+  "Full View": "Tampilan Penuh",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Sembunyikan semua panel; pilih lagi untuk mengembalikan persis apa yang tadi ditampilkan.",
+  "Put the inspector sections back in their first order on every page.": "Kembalikan seksi inspektor ke urutan awalnya di setiap halaman.",
+  "Rename Workspace": "Ganti Nama Ruang Kerja",
+  "Replace": "Ganti",
+  "Reset Section Order": "Setel Ulang Urutan Seksi",
+  "Save Current as Workspace": "Simpan Saat Ini sebagai Ruang Kerja",
+  "Save Current as Workspace...": "Simpan Saat Ini sebagai Ruang Kerja...",
+  "Store the current panels in the chosen workspace of your own.": "Simpan panel saat ini ke ruang kerja milik Anda yang dipilih.",
+  "Update Workspace": "Perbarui Ruang Kerja",
+  "Update {name}": "Perbarui {name}",
+  "Viewport Only": "Hanya Viewport",
+  "Workspace {n}": "Ruang Kerja {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Anda dapat menyimpan hingga {n} ruang kerja. Hapus satu terlebih dahulu."
+}

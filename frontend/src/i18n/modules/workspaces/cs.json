@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Pracovní plocha s názvem {name} už existuje. Nahradit ji?",
+  "Arrange the panels for this kind of work.": "Uspořádat panely pro tento druh práce.",
+  "Default": "Výchozí",
+  "Delete Workspace": "Smazat pracovní plochu",
+  "Delete the workspace {name}? This cannot be undone.": "Smazat pracovní plochu {name}? Tuto akci nelze vrátit zpět.",
+  "Dress": "Přiřazení materiálů",
+  "Full View": "Celý pohled",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Skrýt všechny panely; dalším výběrem se vrátí přesně to, co bylo zobrazeno.",
+  "Put the inspector sections back in their first order on every page.": "Vrátit sekce inspektoru na všech stránkách do původního pořadí.",
+  "Rename Workspace": "Přejmenovat pracovní plochu",
+  "Replace": "Nahradit",
+  "Reset Section Order": "Obnovit pořadí sekcí",
+  "Save Current as Workspace": "Uložit aktuální jako pracovní plochu",
+  "Save Current as Workspace...": "Uložit aktuální jako pracovní plochu...",
+  "Store the current panels in the chosen workspace of your own.": "Uložit aktuální panely do zvolené vlastní pracovní plochy.",
+  "Update Workspace": "Aktualizovat pracovní plochu",
+  "Update {name}": "Aktualizovat {name}",
+  "Viewport Only": "Pouze pohled",
+  "Workspace {n}": "Pracovní plocha {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Můžete mít nejvýše {n} pracovních ploch. Nejprve jednu smažte."
+}

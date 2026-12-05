@@ -1,1 +1,5 @@
-{}
+{
+  "Drop the image onto a part to print it there as a label.": "Suelta la imagen sobre una pieza para imprimirla ahí como etiqueta.",
+  "Label added where the image was dropped.": "Etiqueta agregada donde se soltó la imagen.",
+  "That part has no material to carry a label. Give it a material first.": "Esa pieza no tiene un material que lleve una etiqueta. Primero asígnale un material."
+}

@@ -21,6 +21,9 @@ pub(crate) struct Prepared {
 pub(crate) fn prepare(path: &Path, a: &ImportArgs, doc: &Document, watch: &Watch) -> Result<Prepared> {
     watch.set(Stage::Reading, 0.0);
     let mut raw = fsh_io::read_model(path, watch)?;
+    if !a.native {
+        raw.drop_native();
+    }
     let mut report = fsh_io::clean(&mut raw, &a.clean, watch)?;
     let folder = std::fs::canonicalize(path).ok().and_then(|p| p.parent().map(Path::to_path_buf));
     let textures = super::textures::embed(&mut raw, folder.as_deref(), watch);

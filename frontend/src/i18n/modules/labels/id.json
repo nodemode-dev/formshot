@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Bagian itu tidak memakai material ini.",
   "The image could not be uploaded": "Gambar tidak dapat diunggah",
   "The picked part could not be read.": "Bagian yang dipilih tidak dapat dibaca.",
-  "Width": "Lebar"
+  "Width": "Lebar",
+  "Drop the image onto a part to print it there as a label.": "Jatuhkan gambar ke sebuah bagian untuk mencetaknya di sana sebagai label.",
+  "Label added where the image was dropped.": "Label ditambahkan di tempat gambar dijatuhkan.",
+  "That part has no material to carry a label. Give it a material first.": "Bagian itu tidak memiliki material untuk memuat label. Berikan material terlebih dahulu."
 }

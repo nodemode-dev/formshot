@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Koko näyttö",
+  "Full Screen (F11)": "Koko näyttö (F11)",
+  "Full screen is not available: {reason}": "Koko näyttö ei ole käytettävissä: {reason}",
+  "Leave Full Screen (F11)": "Poistu koko näytöstä (F11)",
+  "Leave Presentation": "Poistu esityksestä",
+  "Leave Presentation (Esc)": "Poistu esityksestä (Esc)",
+  "Next Shot": "Seuraava otos",
+  "Presentation": "Esitys",
+  "Previous Shot": "Edellinen otos",
+  "Show Configuration": "Näytä kokoonpano",
+  "Show Shot": "Näytä otos",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Näyttää kuvan yksinään mustalla, ja otokset ja kokoonpanot voi selata läpi. Esc poistuu.",
+  "The presentation could not start": "Esitystä ei voitu käynnistää"
+}

@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Tela cheia",
+  "Full Screen (F11)": "Tela cheia (F11)",
+  "Full screen is not available: {reason}": "A tela cheia não está disponível: {reason}",
+  "Leave Full Screen (F11)": "Sair da tela cheia (F11)",
+  "Leave Presentation": "Sair da apresentação",
+  "Leave Presentation (Esc)": "Sair da apresentação (Esc)",
+  "Next Shot": "Próxima tomada",
+  "Presentation": "Apresentação",
+  "Previous Shot": "Tomada anterior",
+  "Show Configuration": "Mostrar configuração",
+  "Show Shot": "Mostrar tomada",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Mostra a imagem sozinha sobre o preto, com as tomadas e configurações para percorrer. Esc sai.",
+  "The presentation could not start": "Não foi possível iniciar a apresentação"
+}

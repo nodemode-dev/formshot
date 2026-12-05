@@ -40,7 +40,7 @@
   "Millimetres (mm)": "Milimetre (mm)",
   "No Recent Imports": "Son İçe Aktarma Yok",
   "No warnings.": "Uyarı yok.",
-  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.": "İçe aktarılacak bir şey yok: FormShot GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP ve IGES dosyalarını içe aktarır.",
+  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.": "İçe aktarılacak bir şey yok: FormShot GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP ve IGES dosyalarını içe aktarır.",
   "One file beside it": "Yanında bir dosya",
   "Opening {name} will close the open project and discard its unsaved changes.": "{name} dosyasını açmak, açık projeyi kapatır ve kaydedilmemiş değişikliklerini siler.",
   "Options": "Seçenekler",

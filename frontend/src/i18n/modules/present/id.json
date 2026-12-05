@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Layar Penuh",
+  "Full Screen (F11)": "Layar Penuh (F11)",
+  "Full screen is not available: {reason}": "Layar penuh tidak tersedia: {reason}",
+  "Leave Full Screen (F11)": "Keluar dari Layar Penuh (F11)",
+  "Leave Presentation": "Keluar dari Presentasi",
+  "Leave Presentation (Esc)": "Keluar dari Presentasi (Esc)",
+  "Next Shot": "Shot Berikutnya",
+  "Presentation": "Presentasi",
+  "Previous Shot": "Shot Sebelumnya",
+  "Show Configuration": "Tampilkan Konfigurasi",
+  "Show Shot": "Tampilkan Shot",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Tampilkan gambar saja di atas latar hitam, dengan shot dan konfigurasi untuk dijelajahi. Esc untuk keluar.",
+  "The presentation could not start": "Presentasi tidak dapat dimulai"
+}

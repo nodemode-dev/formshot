@@ -5,11 +5,13 @@ import { el, inTauri, isMac, patchList, q, setAttr, setChecked, setClass, setDis
 import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
 import { isLang } from '../i18n/langs';
-import { comboOf, commandChecked, commandEnabled, commandForCombo, commandLabel, commands, defaultKeys, formatKeys, getCommand, resetCommandKeys, runCommand, setCommandKeys, type CommandSpec } from './registry';
+import { commandChecked, commandEnabled, getCommand, runCommand, type CommandSpec } from './registry';
 import { DEFAULT_ACCENT, THEMES, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
 import { toast } from './toast';
+import { NAV_PRESETS } from '../ui/navigation';
+import { PRESETS as CAD_PRESETS, PRESET_LABELS as CAD_LABELS, defaultQuality, isPreset, parseQuality, qualityName, setDefaultQuality } from '../ui/cad/quality';
 
-export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rendering' | 'agents' | 'about';
+export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rendering' | 'viewport' | 'navigation' | 'import' | 'agents' | 'about';
 export type Value = string | number | boolean;
 export type Store = 'local' | 'service' | 'render' | 'prefs' | 'live';
 export type Control = 'toggle' | 'select' | 'segment' | 'number' | 'slider' | 'text' | 'command' | 'action' | 'note' | 'block';
@@ -39,11 +41,13 @@ export interface SettingDef {
   command?: string;
   block?: Block;
   off?: string | (() => string | null);
+  check?: (v: string) => boolean;
+  portable?: false;
   read?: () => Value;
   apply?: (v: Value) => void;
 }
 
-export interface Row { el: HTMLElement; sync(): void }
+export interface Row { el: HTMLElement; sync(): void; reset?(): void }
 
 export interface BlockEnv {
   ctx: ModuleContext;
@@ -54,11 +58,79 @@ export interface BlockEnv {
 
 export const PREFS_KEY = 'formshot.prefs';
 export const RAIL_KEY = 'formshot.prefsRailCollapsed';
-const SHORTCUTS_KEY = 'formshot.shortcuts';
 const UI_STORE = 'nodemode_ui_settings';
 const MCP_ADDRESS = 'http://127.0.0.1:8300/mcp';
 const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
 const PROGRAMS: ReadonlyArray<readonly [string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity']];
+const ENGINE_KEY = 'formshot.viewportEngine';
+const LEGACY_ENGINE_KEY = 'formshot.gpuview';
+const MAX_SIDE_KEY = 'formshot.gpuview.maxSide';
+const GUARD_KEY = 'formshot.viewportEngine.guardMs';
+const VIEW_KEY = 'formshot.viewport';
+const IMPORT_KEY = 'formshot.import.options';
+const HEX = /^#[0-9a-f]{6}$/;
+
+function rawGet(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function rawSet(key: string, v: string): void {
+  try { localStorage.setItem(key, v); } catch { return; }
+}
+
+function jsonOf(key: string): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(rawGet(key) ?? 'null') as unknown;
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  } catch {
+    return {};
+  }
+}
+
+const fieldOf = (key: string, field: string): unknown => jsonOf(key)[field];
+const setField = (key: string, field: string, v: Value): void => rawSet(key, JSON.stringify({ ...jsonOf(key), [field]: v }));
+
+function engineChoice(): Value {
+  const pick = (raw: string | null): string | null => (raw === 'auto' || raw === 'window' || raw === 'streamed' ? raw : raw === 'force' ? 'window' : raw === 'off' ? 'streamed' : null);
+  return pick(rawGet(ENGINE_KEY)) ?? pick(rawGet(LEGACY_ENGINE_KEY)) ?? 'auto';
+}
+
+function storedInt(key: string, min: number, max: number, fallback: number, scale = 1): number {
+  const v = Number(rawGet(key));
+  return Number.isFinite(v) && v >= min * scale ? Math.min(max, Math.round(v / scale)) : fallback;
+}
+
+function navPreset(): Value {
+  const on = NAV_PRESETS.find((p) => { const c = getCommand(`view.navigation.${p.id}`); return !!c && commandChecked(c) === true; });
+  if (on) return on.id;
+  const v = fieldOf(VIEW_KEY, 'nav');
+  return typeof v === 'string' ? v : 'formshot';
+}
+
+function setNavPreset(v: Value): void {
+  const id = `view.navigation.${String(v)}`;
+  if (getCommand(id)) runCommand(id);
+  else setField(VIEW_KEY, 'nav', v);
+}
+
+const navOptions = (): readonly Option[] => NAV_PRESETS.map((p) => [p.id, p.compat ? `${t(p.label)} (${p.compat})` : t(p.label)] as const);
+
+function importOption(field: string, fallback: Value): Value {
+  const v = fieldOf(IMPORT_KEY, field);
+  return typeof v === typeof fallback ? v as Value : fallback;
+}
+
+function cadValue(): Value {
+  const q = defaultQuality();
+  return isPreset(q) ? q : `${q.chord},${q.angle}`;
+}
+
+function cadOptions(): readonly Option[] {
+  const list: Option[] = CAD_PRESETS.map((p) => [p, CAD_LABELS[p]] as const);
+  const q = defaultQuality();
+  if (!isPreset(q)) list.push([`${q.chord},${q.angle}`, qualityName(q)]);
+  return list;
+}
 
 const svgOf = (body: string): string => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
@@ -67,6 +139,8 @@ const LOCAL_ICONS: Record<string, string> = {
   workspace: svgOf('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M9 12h12"/>'),
   keyboard: svgOf('<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/>'),
   fold: svgOf('<path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/>'),
+  viewport: svgOf('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 8l4 2v4l-4 2-4-2v-4z"/><path d="M8 10l4 2 4-2M12 12v4"/>'),
+  navigation: svgOf('<circle cx="12" cy="12" r="2.5"/><path d="M4.5 9.5a8 4 0 0 1 15 0"/><path d="M19.5 14.5a8 4 0 0 1-15 0"/><path d="M17.5 7.5l2 2-2.5 1"/><path d="M6.5 16.5l-2-2 2.5-1"/>'),
 };
 
 export function pageIcon(name: string, size = 16): string {
@@ -80,6 +154,9 @@ export const PAGES: readonly PageDef[] = [
   { id: 'workspace', title: 'Workspace', icon: 'workspace', order: 30 },
   { id: 'keyboard', title: 'Keyboard Shortcuts', icon: 'keyboard', order: 40 },
   { id: 'rendering', title: 'Rendering', icon: 'render', order: 50 },
+  { id: 'viewport', title: 'Viewport', icon: 'viewport', order: 52 },
+  { id: 'navigation', title: 'Navigation', icon: 'navigation', order: 54 },
+  { id: 'import', title: 'Import', icon: 'import', order: 58 },
   { id: 'agents', title: 'Agent Programs', icon: 'terminal', order: 75 },
   { id: 'about', title: 'About', icon: 'info', order: 990 },
 ];
@@ -101,63 +178,130 @@ function engineViewport(args: Record<string, unknown>): void {
 }
 
 export const SETTINGS: readonly SettingDef[] = [
-  { id: 'homeAtLaunch', page: 'general', group: 'Startup', label: 'Show Home screen at launch', control: 'toggle', def: true, store: 'local' },
-  { id: 'homeOnLastClose', page: 'general', group: 'Startup', label: 'Show Home screen when the last project closes', control: 'toggle', def: true, store: 'local' },
-  { id: 'updateAtStart', page: 'general', group: 'Startup', label: 'Look for updates at start', control: 'toggle', def: false, store: 'local', off: 'Not available yet' },
-  { id: 'autosave', page: 'general', group: 'Saving', label: 'Save projects as you work', control: 'toggle', def: true, store: 'service' },
-  { id: 'author', page: 'general', group: 'Saving', label: 'Author', control: 'text', def: '', store: 'service', placeholder: 'Your name, written into exported files' },
-  { id: 'folders', page: 'general', group: 'Folders', label: 'Folders', control: 'block', block: 'folders' },
-  { id: 'reset', page: 'general', group: 'Reset', label: 'Reset', control: 'block', block: 'reset' },
+  { id: 'homeAtLaunch', page: 'general', group: 'Startup', label: 'Show Home screen at launch', control: 'toggle', def: true, store: 'local',
+    description: 'Opens Home, with your recent projects and templates, when FormShot starts.' },
+  { id: 'homeOnLastClose', page: 'general', group: 'Startup', label: 'Show Home screen when the last project closes', control: 'toggle', def: true, store: 'local',
+    description: 'Goes back to Home after you close the last open project.' },
+  { id: 'updateAtStart', page: 'general', group: 'Startup', label: 'Look for updates at start', control: 'toggle', def: false, store: 'local', off: 'Not available yet',
+    description: 'Asks whether a newer FormShot is published each time it starts.' },
+  { id: 'autosave', page: 'general', group: 'Saving', label: 'Save projects as you work', control: 'toggle', def: true, store: 'service',
+    description: 'Keeps saving the open project while you work, so a crash loses little.' },
+  { id: 'author', page: 'general', group: 'Saving', label: 'Author', control: 'text', def: '', store: 'service', placeholder: 'Your name, written into exported files',
+    description: 'Written into the files you export, as their author.' },
+  { id: 'folders', page: 'general', group: 'Folders', label: 'Folders', control: 'block', block: 'folders',
+    description: 'Where FormShot keeps its settings, logs and projects on this computer.' },
+  { id: 'exportPrefs', page: 'general', group: 'Preferences File', label: 'Export Preferences', control: 'action', button: 'Export...', command: 'settings.export',
+    description: 'Saves every preference in this window to one file, to keep or to take to another computer.' },
+  { id: 'importPrefs', page: 'general', group: 'Preferences File', label: 'Import Preferences', control: 'action', button: 'Import...', command: 'settings.import',
+    description: 'Reads a preferences file and applies every setting in it that this FormShot knows.' },
+  { id: 'reset', page: 'general', group: 'Reset', label: 'Reset', control: 'block', block: 'reset',
+    description: 'Puts every preference, the theme, the panel layout and the shortcuts back as FormShot comes.' },
 
-  { id: 'theme', page: 'interface', group: 'Theme', label: 'Theme', control: 'block', block: 'themes' },
-  { id: 'accent', page: 'interface', group: 'Theme', label: 'Accent', control: 'block', block: 'accent' },
+  { id: 'theme', page: 'interface', group: 'Theme', label: 'Theme', control: 'block', block: 'themes', def: 'studio', store: 'live',
+    options: () => THEMES.map(([id, name]) => [id, name] as const), read: () => currentTheme(), apply: (v) => setTheme(String(v)),
+    description: 'The colours of every FormShot window.' },
+  { id: 'accent', page: 'interface', group: 'Theme', label: 'Accent', control: 'block', block: 'accent', def: DEFAULT_ACCENT, store: 'live',
+    check: (v) => HEX.test(v), read: () => currentAccent().toLowerCase(), apply: (v) => setAccent(String(v)),
+    description: 'The colour of active buttons, tabs and selections.' },
   { id: 'accentIntensity', page: 'interface', group: 'Theme', label: 'Accent intensity (%)', control: 'slider', def: 100, min: 0, max: 150, step: 5, store: 'live',
-    read: () => Math.round(readIntensity() * 100), apply: (v) => setAccentIntensity(Number(v) / 100) },
+    read: () => Math.round(readIntensity() * 100), apply: (v) => setAccentIntensity(Number(v) / 100),
+    description: 'How strongly the accent colour shows.' },
   { id: 'themeNote', page: 'interface', group: 'Theme', label: 'Theme and accent are shared with the other Form apps on this device.', control: 'note' },
   { id: 'language', page: 'interface', group: 'Language and Motion', label: 'Language', control: 'select', def: 'en', store: 'live', literal: true,
     options: () => languages().map(([code, name]) => [code, name] as const), read: () => language(), apply: (v) => { if (isLang(v) && v !== language()) setLanguage(v); },
     description: 'FormShot reloads in the new language.' },
   { id: 'motion', page: 'interface', group: 'Language and Motion', label: 'Animations', control: 'segment', def: 'system', store: 'live',
-    options: [['system', 'Follow the system'], ['reduce', 'Reduced'], ['full', 'Full']], read: () => motionPref(), apply: (v) => setMotion(v as Motion) },
+    options: [['system', 'Follow the system'], ['reduce', 'Reduced'], ['full', 'Full']], read: () => motionPref(), apply: (v) => setMotion(v as Motion),
+    description: 'How much panels, menus and the camera animate.' },
 
-  { id: 'showLibrary', page: 'workspace', group: 'Panels', label: 'Show the Library', control: 'command', command: 'view.toggleLibrary' },
-  { id: 'showInspector', page: 'workspace', group: 'Panels', label: 'Show the Inspector', control: 'command', command: 'view.toggleInspector' },
-  { id: 'showDock', page: 'workspace', group: 'Panels', label: 'Show the agent dock', control: 'command', command: 'view.dock' },
+  { id: 'showLibrary', page: 'workspace', group: 'Panels', label: 'Show the Library', control: 'command', command: 'view.toggleLibrary',
+    description: 'The material library on the left of the workspace.' },
+  { id: 'showInspector', page: 'workspace', group: 'Panels', label: 'Show the Inspector', control: 'command', command: 'view.toggleInspector',
+    description: 'The pages on the right of the workspace: scene, material, lighting and more.' },
+  { id: 'showDock', page: 'workspace', group: 'Panels', label: 'Show the agent dock', control: 'command', command: 'view.dock',
+    description: 'Claude Code, Chat and terminals at the edge of the window.' },
   { id: 'menusInWindow', page: 'workspace', group: 'Window', label: 'Menus in the window', control: 'command', command: 'view.menusInWindow', off: menusOff,
     description: 'The macOS desktop app otherwise keeps its menus in the system menu bar.' },
 
   { id: 'shortcuts', page: 'keyboard', group: 'Shortcuts', label: 'Shortcuts', control: 'block', block: 'shortcuts' },
 
-  { id: 'renderDevice', page: 'rendering', group: 'Device', label: 'Render device', control: 'block', block: 'device', def: 'cpu', store: 'render', key: 'device',
+  { id: 'renderDevice', page: 'rendering', group: 'Device', label: 'Render device', control: 'block', block: 'device', def: 'cpu', store: 'render', key: 'device', portable: false,
     description: 'Where previews and final renders are drawn. The choice belongs to this computer and is never saved in the project.' },
-  { id: 'viewportQuality', page: 'rendering', group: 'Viewport', label: 'Viewport quality', control: 'segment', def: 'balanced', store: 'render', key: 'viewportQuality',
-    options: [['smooth', 'Smooth'], ['balanced', 'Balanced'], ['sharp', 'Sharp']], apply: (v) => engineViewport({ quality: v }),
-    description: 'How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.' },
-  { id: 'adaptiveSampling', page: 'rendering', group: 'Viewport', label: 'Adaptive sampling', control: 'toggle', def: true, store: 'render', key: 'adaptiveSampling',
-    apply: (v) => engineViewport({ adaptive: v === true }),
-    description: 'Spends samples where the viewport is still noisy and stops where it is clean.' },
   { id: 'renderSamples', page: 'rendering', group: 'Quality', label: 'Default samples', control: 'number', def: 128, min: 1, max: 65536, step: 1, store: 'render', key: 'samples',
     description: 'How many samples a new render takes before it stops.' },
-  { id: 'viewportDenoise', page: 'rendering', group: 'Quality', label: 'Denoise the viewport', control: 'toggle', def: true, store: 'render', key: 'viewportDenoise',
+
+  { id: 'viewportEngine', page: 'viewport', group: 'Engine', label: 'Viewport engine', control: 'select', def: 'auto', store: 'live', key: ENGINE_KEY,
+    options: [['auto', 'Automatic'], ['window', 'WebGPU in the window'], ['streamed', 'Frames from the service']], read: engineChoice, apply: (v) => rawSet(ENGINE_KEY, String(v)),
+    description: 'Draws the viewport in this window with WebGPU where it can, or shows frames the FormShot service renders. Used when the workspace next opens.' },
+  { id: 'viewportMaxSide', page: 'viewport', group: 'Engine', label: 'Largest frame in the window (px)', control: 'number', def: 1280, min: 64, max: 8192, step: 1, store: 'live', key: MAX_SIDE_KEY,
+    read: () => storedInt(MAX_SIDE_KEY, 64, 8192, 1280), apply: (v) => rawSet(MAX_SIDE_KEY, String(v)),
+    description: 'The longest side of a frame WebGPU draws in the window. Smaller frames come faster.' },
+  { id: 'viewportGuard', page: 'viewport', group: 'Engine', label: 'WebGPU start-up limit (seconds)', control: 'number', def: 45, min: 1, max: 600, step: 1, store: 'live', key: GUARD_KEY,
+    read: () => storedInt(GUARD_KEY, 1, 600, 45, 1000), apply: (v) => rawSet(GUARD_KEY, String(Number(v) * 1000)),
+    description: 'How long the window waits for WebGPU to start before it shows frames from the service instead.' },
+  { id: 'viewportQuality', page: 'viewport', group: 'Frames', label: 'Viewport quality', control: 'segment', def: 'balanced', store: 'render', key: 'viewportQuality',
+    options: [['smooth', 'Smooth'], ['balanced', 'Balanced'], ['sharp', 'Sharp']], apply: (v) => engineViewport({ quality: v }),
+    description: 'How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.' },
+  { id: 'adaptiveSampling', page: 'viewport', group: 'Frames', label: 'Adaptive sampling', control: 'toggle', def: true, store: 'render', key: 'adaptiveSampling',
+    apply: (v) => engineViewport({ adaptive: v === true }),
+    description: 'Spends samples where the viewport is still noisy and stops where it is clean.' },
+  { id: 'viewportDenoise', page: 'viewport', group: 'Frames', label: 'Denoise the viewport', control: 'toggle', def: true, store: 'render', key: 'viewportDenoise',
     description: 'Smooths the viewport preview while it refines.' },
 
-  { id: 'mcp', page: 'agents', group: 'Connection', label: 'MCP address', control: 'block', block: 'mcp' },
-  { id: 'claudeBin', page: 'agents', group: 'Claude Code', label: 'Program', control: 'text', def: '', store: 'prefs', placeholder: 'Found automatically; or the full path to claude' },
-  { id: 'claudeFolder', page: 'agents', group: 'Claude Code', label: 'Starts in folder', control: 'text', def: '', store: 'prefs', placeholder: 'The FormShot Agent folder' },
-  { id: 'claudeFirstMessage', page: 'agents', group: 'Claude Code', label: 'First message', control: 'text', def: '', store: 'prefs', placeholder: 'Sent when Claude Code opens, if set' },
-  { id: 'programs', page: 'agents', group: 'Other Programs', label: 'Found on this computer', control: 'block', block: 'programs' },
-  { id: 'codexBin', page: 'agents', group: 'Other Programs', label: 'Codex', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program' },
-  { id: 'cursorBin', page: 'agents', group: 'Other Programs', label: 'Cursor', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program' },
-  { id: 'antigravityBin', page: 'agents', group: 'Other Programs', label: 'Antigravity', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program' },
-  { id: 'externalEditor', page: 'agents', group: 'Other Apps', label: 'External image editor', control: 'text', def: '', store: 'prefs', placeholder: 'The default app for PNG files' },
+  { id: 'navigationPreset', page: 'navigation', group: 'Mouse', label: 'Mouse navigation', control: 'select', def: 'formshot', store: 'live', literal: true, key: `${VIEW_KEY}.nav`,
+    options: navOptions, read: navPreset, apply: setNavPreset,
+    description: 'Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.' },
 
-  { id: 'about', page: 'about', group: 'FormShot', label: 'FormShot', control: 'block', block: 'about' },
+  { id: 'importUpAxis', page: 'import', group: 'Models', label: 'Up axis', control: 'segment', def: 'auto', store: 'live', key: `${IMPORT_KEY}.up_axis`,
+    options: [['auto', 'Automatic'], ['y', 'Y is up'], ['z', 'Z is up']], read: () => importOption('up_axis', 'auto'), apply: (v) => setField(IMPORT_KEY, 'up_axis', v),
+    description: 'Which axis of a model points up when its file does not say.' },
+  { id: 'importStandOnFloor', page: 'import', group: 'Models', label: 'Stand on the floor', control: 'toggle', def: true, store: 'live', key: `${IMPORT_KEY}.stand_on_floor`,
+    read: () => importOption('stand_on_floor', true), apply: (v) => setField(IMPORT_KEY, 'stand_on_floor', v),
+    description: 'Sets an imported model down with its lowest point on the floor.' },
+  { id: 'importCenter', page: 'import', group: 'Models', label: 'Centre on the origin', control: 'toggle', def: true, store: 'live', key: `${IMPORT_KEY}.center`,
+    read: () => importOption('center', true), apply: (v) => setField(IMPORT_KEY, 'center', v),
+    description: 'Moves an imported model to the middle of the scene.' },
+  { id: 'importFrame', page: 'import', group: 'Models', label: 'Frame the view after import', control: 'toggle', def: true, store: 'live', key: `${IMPORT_KEY}.frame`,
+    read: () => importOption('frame', true), apply: (v) => setField(IMPORT_KEY, 'frame', v),
+    description: 'Turns the camera to show the whole model once it is in.' },
+  { id: 'importMerge', page: 'import', group: 'Models', label: 'Merge into one group', control: 'toggle', def: false, store: 'live', key: `${IMPORT_KEY}.merge`,
+    read: () => importOption('merge', false), apply: (v) => setField(IMPORT_KEY, 'merge', v),
+    description: 'Puts every part of an imported file under one group. The import sheet starts with these choices and remembers what you pick there.' },
+  { id: 'cadQuality', page: 'import', group: 'CAD', label: 'Default CAD quality', control: 'select', def: 'medium', store: 'live', key: 'formshot.cad.quality',
+    options: cadOptions, check: (v) => parseQuality(v) !== null, read: cadValue, apply: (v) => setDefaultQuality(parseQuality(v) ?? 'medium'),
+    description: 'How finely STEP and IGES surfaces become triangles. Finer looks smoother and takes longer.' },
+
+  { id: 'mcp', page: 'agents', group: 'Connection', label: 'MCP address', control: 'block', block: 'mcp',
+    description: 'The address outside agents use to reach FormShot.' },
+  { id: 'claudeBin', page: 'agents', group: 'Claude Code', label: 'Program', control: 'text', def: '', store: 'prefs', placeholder: 'Found automatically; or the full path to claude',
+    description: 'The Claude Code program the dock starts. Leave it empty to find it automatically.' },
+  { id: 'claudeFolder', page: 'agents', group: 'Claude Code', label: 'Starts in folder', control: 'text', def: '', store: 'prefs', placeholder: 'The FormShot Agent folder',
+    description: 'The folder Claude Code works in.' },
+  { id: 'claudeFirstMessage', page: 'agents', group: 'Claude Code', label: 'First message', control: 'text', def: '', store: 'prefs', placeholder: 'Sent when Claude Code opens, if set',
+    description: 'A message sent to Claude Code as soon as it opens.' },
+  { id: 'programs', page: 'agents', group: 'Other Programs', label: 'Found on this computer', control: 'block', block: 'programs',
+    description: 'Which agent programs FormShot found on this computer.' },
+  { id: 'codexBin', page: 'agents', group: 'Other Programs', label: 'Codex', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
+    description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
+  { id: 'cursorBin', page: 'agents', group: 'Other Programs', label: 'Cursor', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
+    description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
+  { id: 'antigravityBin', page: 'agents', group: 'Other Programs', label: 'Antigravity', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
+    description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
+  { id: 'externalEditor', page: 'agents', group: 'Other Apps', label: 'External image editor', control: 'text', def: '', store: 'prefs', placeholder: 'The default app for PNG files',
+    description: 'The program that opens renders and pictures for editing.' },
+
+  { id: 'about', page: 'about', group: 'FormShot', label: 'FormShot', control: 'block', block: 'about',
+    description: 'The version and licence of this FormShot.' },
   { id: 'checkUpdates', page: 'about', group: 'Updates', label: 'Check for updates', control: 'action', button: 'Check Now', command: 'help.checkUpdates',
-    off: () => (getCommand('help.checkUpdates') ? null : 'Only in the desktop app') },
-  { id: 'notices', page: 'about', group: 'Notices', label: 'Third-party notices', control: 'block', block: 'notices' },
+    off: () => (getCommand('help.checkUpdates') ? null : 'Only in the desktop app'),
+    description: 'Asks whether a newer FormShot is published.' },
+  { id: 'notices', page: 'about', group: 'Notices', label: 'Third-party notices', control: 'block', block: 'notices',
+    description: 'The licences of the code FormShot is built with.' },
 ];
 
 const BY_ID = new Map(SETTINGS.map((d) => [d.id, d]));
+const BY_KEY = new Map(SETTINGS.filter((d) => d.key && !BY_ID.has(d.key)).map((d) => [d.key as string, d]));
+const find = (id: string): SettingDef | undefined => BY_ID.get(id) ?? BY_KEY.get(id);
 const PERSISTED: ReadonlySet<Store> = new Set<Store>(['local', 'service', 'render']);
 
 let cache: Record<string, Value> | null = null;
@@ -204,17 +348,39 @@ function coerce(def: SettingDef, v: unknown): Value {
     case 'select':
     case 'segment': {
       const s = String(v ?? '');
+      if (def.check) return def.check(s) ? s : d;
       return optionsOf(def).some(([value, , off]) => value === s && !off) ? s : d;
     }
-    default: return typeof v === 'string' ? v : d;
+    default: {
+      if (typeof v !== 'string') return d;
+      if (def.check) return def.check(v) ? v : d;
+      if (def.options) return optionsOf(def).some(([value]) => value === v) ? v : d;
+      return v;
+    }
   }
 }
 
+export function accept(def: SettingDef, raw: unknown): Value | null {
+  if (def.control === 'toggle') return typeof raw === 'boolean' ? raw : null;
+  if (def.control === 'number' || def.control === 'slider') {
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < (def.min ?? -Infinity) || raw > (def.max ?? Infinity)) return null;
+    return coerce(def, raw);
+  }
+  if (typeof raw !== 'string') return null;
+  return coerce(def, raw) === raw ? raw : null;
+}
+
 export function readSetting(id: string): Value | undefined {
-  const def = BY_ID.get(id);
+  const def = find(id);
   if (!def || !def.store) return undefined;
   if (def.read) return coerce(def, def.read());
-  return coerce(def, local()[id]);
+  return coerce(def, local()[def.id]);
+}
+
+export const resettable = (def: SettingDef): boolean => !!def.store && def.def !== undefined && !offReason(def);
+
+export function atDefault(def: SettingDef): boolean {
+  return !resettable(def) || readSetting(def.id) === def.def;
 }
 
 export function allSettings(): Record<string, Value> {
@@ -248,16 +414,98 @@ let announce: (id: string, value: Value) => void = () => undefined;
 
 export function onSettingChange(fn: (id: string, value: Value) => void): void { announce = fn; }
 
-export function writeSetting(id: string, raw: unknown): Value | undefined {
-  const def = BY_ID.get(id);
-  if (!def || !def.store || offReason(def)) return undefined;
+function stage(def: SettingDef, raw: unknown): Value {
   const v = coerce(def, raw);
-  if (def.store !== 'live') remember(id, v, PERSISTED.has(def.store));
-  dirty.add(id);
+  if (def.store && def.store !== 'live') remember(def.id, v, PERSISTED.has(def.store));
+  dirty.add(def.id);
   def.apply?.(v);
-  announce(id, v);
-  void persist(def, v).catch((err: unknown) => toast(t('Could not save the preference: {error}', { error: errText(err) }), 'error'));
+  announce(def.id, v);
   return v;
+}
+
+const saveFailed = (err: unknown): void => toast(t('Could not save the preference: {error}', { error: errText(err) }), 'error');
+
+export function writeSetting(id: string, raw: unknown): Value | undefined {
+  const def = find(id);
+  if (!def || !def.store || offReason(def)) return undefined;
+  const v = stage(def, raw);
+  void persist(def, v).catch(saveFailed);
+  return v;
+}
+
+export function resetSetting(id: string): Value | undefined {
+  const def = find(id);
+  return def && resettable(def) ? writeSetting(def.id, def.def) : undefined;
+}
+
+async function persistMany(defs: readonly SettingDef[]): Promise<void> {
+  const service: Record<string, unknown> = {};
+  const prefs: Record<string, Value> = {};
+  for (const d of defs) {
+    const key = d.key ?? d.id;
+    if (d.store === 'service') service[key] = readSetting(d.id);
+    else if (d.store === 'render') service.render = renderPatch();
+    else if (d.store === 'prefs') prefs[key] = readSetting(d.id) as Value;
+  }
+  const jobs: Promise<unknown>[] = [];
+  if (Object.keys(service).length) jobs.push(api.post('/api/settings', service));
+  if (Object.keys(prefs).length) jobs.push(api.cmd('prefs.set', { values: prefs }));
+  await Promise.all(jobs);
+}
+
+export const EXPORT_FORMAT = 'formshot.preferences';
+export const EXPORT_VERSION = 1;
+const exportable = (def: SettingDef): boolean => resettable(def) && def.portable !== false;
+
+export function exportValues(): Record<string, Value> {
+  const out: Record<string, Value> = {};
+  for (const def of SETTINGS) {
+    if (!exportable(def)) continue;
+    const v = readSetting(def.id);
+    if (v !== undefined) out[def.id] = v;
+  }
+  return out;
+}
+
+export type SkipReason = 'unknown' | 'machine' | 'off' | 'invalid';
+export interface ApplyReport { applied: string[]; skipped: Array<{ key: string; reason: SkipReason }>; language: (() => void) | null }
+
+export async function applyValues(values: Record<string, unknown>): Promise<ApplyReport> {
+  const done: SettingDef[] = [];
+  const skipped: ApplyReport['skipped'] = [];
+  let language: (() => void) | null = null;
+  for (const [key, raw] of Object.entries(values)) {
+    const def = BY_ID.get(key);
+    const why: SkipReason | null = !def || !def.store || def.def === undefined ? 'unknown' : def.portable === false ? 'machine' : offReason(def) ? 'off' : null;
+    const v = def && !why ? accept(def, raw) : null;
+    if (!def || why || v === null) { skipped.push({ key, reason: why ?? 'invalid' }); continue; }
+    if (def.id === 'language') {
+      if (v !== readSetting(def.id)) language = () => { stage(def, v); };
+      done.push(def);
+      continue;
+    }
+    stage(def, v);
+    done.push(def);
+  }
+  await persistMany(done);
+  return { applied: done.map((d) => d.id), skipped, language };
+}
+
+export function tableRows(): Array<Record<string, unknown>> {
+  return SETTINGS.filter((d) => d.store).map((d) => {
+    const row: Record<string, unknown> = {
+      id: d.id, page: d.page, pageTitle: PAGES.find((p) => p.id === d.page)?.title ?? d.page, group: d.group, label: d.label, help: d.description ?? '',
+      type: d.control === 'toggle' ? 'boolean' : d.control === 'number' || d.control === 'slider' ? 'number' : d.options ? 'choice' : 'text',
+      control: d.control, default: d.def ?? null, value: readSetting(d.id) ?? null, store: d.store, portable: exportable(d), off: offReason(d),
+    };
+    if (d.key) row.key = d.key;
+    if (d.options) row.options = optionsOf(d).map(([value, label, off]) => (off ? { value, label, off } : { value, label }));
+    if (d.min !== undefined) row.min = d.min;
+    if (d.max !== undefined) row.max = d.max;
+    if (d.step !== undefined) row.step = d.step;
+    if (d.unit) row.unit = d.unit;
+    return row;
+  });
 }
 
 export async function loadRemote(): Promise<boolean> {
@@ -280,19 +528,6 @@ export async function loadRemote(): Promise<boolean> {
     else if (def.store === 'prefs' && prefs) take(def, prefs[key]);
   }
   return s.status === 'fulfilled';
-}
-
-function shortcutOverrides(): Record<string, string[]> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SHORTCUTS_KEY) ?? 'null') as unknown;
-    return raw && typeof raw === 'object' ? raw as Record<string, string[]> : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveKeys(): void {
-  void api.post('/api/settings', { keys: shortcutOverrides() }).catch((err: unknown) => toast(t('Could not save the preference: {error}', { error: errText(err) }), 'error'));
 }
 
 async function copy(text: string): Promise<void> {
@@ -344,15 +579,27 @@ function selectRow(def: SettingDef): Row {
   const sel = q<HTMLSelectElement>(root, 'select');
   if (def.literal) sel.setAttribute('translate', 'no');
   sel.setAttribute('aria-label', label(def));
-  for (const [value, text, off] of optionsOf(def)) {
-    const o = document.createElement('option');
-    o.value = value;
-    o.textContent = def.literal ? text : off ? `${t(text)} (${t(off)})` : t(text);
-    o.disabled = !!off;
-    sel.appendChild(o);
-  }
+  const fill = (o: HTMLOptionElement, [value, text, off]: Option): void => {
+    if (o.value !== value) o.value = value;
+    setText(o, def.literal ? text : off ? `${t(text)} (${t(off)})` : t(text));
+    if (o.disabled !== !!off) o.disabled = !!off;
+  };
+  const options = (): void => patchList(sel, optionsOf(def), {
+    key: ([value]) => value,
+    create: (o) => { const n = document.createElement('option'); fill(n, o); return n; },
+    update: (n, o) => fill(n as HTMLOptionElement, o),
+  });
+  options();
   sel.addEventListener('change', () => { writeSetting(def.id, sel.value); });
-  return { el: root, sync: () => { paintHead(root, def); setDisabled(sel, !!offReason(def)); setValue(sel, String(readSetting(def.id))); } };
+  return {
+    el: root,
+    sync: () => {
+      paintHead(root, def);
+      if (typeof def.options === 'function') options();
+      setDisabled(sel, !!offReason(def));
+      setValue(sel, String(readSetting(def.id)));
+    },
+  };
 }
 
 function segmentRow(def: SettingDef): Row {
@@ -460,9 +707,10 @@ function noteRow(def: SettingDef): Row {
   return { el: root, sync: () => undefined };
 }
 
-function themesBlock(): Row {
-  const root = el('<div class="fsh-settings-field is-top"><span class="fsh-settings-text"><span class="fsh-settings-name"></span></span><div class="fsh-settings-themes"><div class="fsh-settings-theme-grid" role="group"></div><div class="fsh-settings-theme-name"></div></div></div>');
+function themesBlock(def: SettingDef): Row {
+  const root = el('<div class="fsh-settings-field is-top"><span class="fsh-settings-text"><span class="fsh-settings-name"></span><span class="fsh-settings-desc"></span></span><div class="fsh-settings-themes"><div class="fsh-settings-theme-grid" role="group"></div><div class="fsh-settings-theme-name"></div></div></div>');
   setText(q(root, '.fsh-settings-name'), t('Theme'));
+  setText(q(root, '.fsh-settings-desc'), t(def.description ?? ''));
   const grid = q(root, '.fsh-settings-theme-grid');
   grid.setAttribute('aria-label', t('Theme'));
   const name = q(root, '.fsh-settings-theme-name');
@@ -497,9 +745,10 @@ function themesBlock(): Row {
   };
 }
 
-function accentBlock(): Row {
-  const root = el('<div class="fsh-settings-field"><span class="fsh-settings-text"><span class="fsh-settings-name"></span></span><div class="fsh-settings-accents"></div></div>');
+function accentBlock(def: SettingDef): Row {
+  const root = el('<div class="fsh-settings-field"><span class="fsh-settings-text"><span class="fsh-settings-name"></span><span class="fsh-settings-desc"></span></span><div class="fsh-settings-accents"></div></div>');
   setText(q(root, '.fsh-settings-name'), t('Accent'));
+  setText(q(root, '.fsh-settings-desc'), t(def.description ?? ''));
   const row = q(root, '.fsh-settings-accents');
   for (const hex of ACCENTS) {
     const b = el<HTMLButtonElement>('<button class="fsh-settings-accent" type="button" aria-pressed="false"></button>');
@@ -610,99 +859,27 @@ function resetBlock(): Row {
 }
 
 function shortcutsBlock(env: BlockEnv): Row {
-  const root = el(`<div class="fsh-settings-keys">
-<div class="fsh-settings-keys-bar"><span class="fsh-settings-keys-find">${icon('search', 14)}<input class="fsh-input" type="search" spellcheck="false"></span><button class="fsh-btn is-sm" type="button" data-a="reset"></button></div>
-<p class="fsh-settings-note"></p>
-<div class="fsh-settings-keys-list" role="list"></div>
-<p class="fsh-settings-note fsh-settings-keys-empty" hidden></p>
-</div>`);
-  const find = q<HTMLInputElement>(root, 'input');
-  find.placeholder = t('Find a command');
-  find.setAttribute('aria-label', t('Find a command'));
-  setText(q(root, '[data-a="reset"]'), t('Reset All'));
-  setText(q(root, '.fsh-settings-note'), t('Click a shortcut, then press the new keys. Escape cancels, Backspace clears.'));
-  const empty = q(root, '.fsh-settings-keys-empty');
-  setText(empty, t('No command matches.'));
-  const list = q(root, '.fsh-settings-keys-list');
-  let recording = '';
-  let release: (() => void) | null = null;
-
-  const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
-  const items = (): CommandSpec[] => commands()
-    .filter((c) => c.palette !== false || (c.keys?.length ?? 0) > 0 || defaultKeys(c.id).length > 0)
-    .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || t(commandLabel(a)).localeCompare(t(commandLabel(b))));
-
-  const stop = (): void => { release?.(); };
-  const record = (id: string): void => {
-    stop();
-    recording = id;
-    const grab = (e: KeyboardEvent): void => {
-      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === 'Escape') { stop(); return; }
-      if ((e.key === 'Backspace' || e.key === 'Delete') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) setCommandKeys(id, []);
-      else {
-        const combo = comboOf(e);
-        const owner = commandForCombo(combo);
-        setCommandKeys(id, [combo]);
-        if (owner && owner.id !== id) toast(t('{keys} was moved from {command}', { keys: formatKeys(combo), command: t(commandLabel(owner)) }));
-      }
-      saveKeys();
-      stop();
-    };
-    window.addEventListener('keydown', grab, true);
-    release = () => {
-      window.removeEventListener('keydown', grab, true);
-      release = null;
-      recording = '';
-      env.sync();
-    };
-    env.sync();
+  const root = el('<div class="fsh-settings-keys"></div>');
+  let editor: KeyMapEditorLike | null = null;
+  let wasOpen = false;
+  const sync = (): void => {
+    if (!editor) return;
+    const open = env.isOpen();
+    if (open && !wasOpen) editor.shown();
+    if (!open && wasOpen) editor.hidden();
+    wasOpen = open;
   };
-  env.onClose(stop);
-
-  list.addEventListener('click', (e) => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
-    const id = row?.dataset.key;
-    if (!id) return;
-    if ((e.target as HTMLElement).closest('[data-a="undo"]')) { setCommandKeys(id, defaultKeys(id)); saveKeys(); env.sync(); return; }
-    if ((e.target as HTMLElement).closest('[data-a="combo"]')) { if (recording === id) stop(); else record(id); }
+  void import('../ui/shortcuts/editor').then(({ KeyMapEditor }) => {
+    editor = new KeyMapEditor('page');
+    editor.sync();
+    root.appendChild(editor.root);
+    sync();
   });
-  q(root, '[data-a="reset"]').addEventListener('click', () => { stop(); resetCommandKeys(); saveKeys(); env.sync(); });
-  find.addEventListener('input', () => env.sync());
-
-  return {
-    el: root,
-    sync: () => {
-      const needle = find.value.trim().toLowerCase();
-      let shown = 0;
-      patchList(list, items(), {
-        key: (c) => c.id,
-        create: () => el(`<div class="fsh-settings-key" role="listitem"><span class="fsh-settings-key-name"></span><span class="fsh-settings-key-group"></span><button class="fsh-settings-key-combo fsh-tabular" type="button" data-a="combo"></button><button class="fsh-icon-btn fsh-settings-key-undo" type="button" data-a="undo">${icon('undo', 14)}</button></div>`),
-        update: (node, c) => {
-          const name = t(commandLabel(c));
-          const group = c.group ? t(c.group) : '';
-          const keys = c.keys ?? [];
-          setText(q(node, '.fsh-settings-key-name'), name);
-          setText(q(node, '.fsh-settings-key-group'), group);
-          const combo = q(node, '.fsh-settings-key-combo');
-          setText(combo, recording === c.id ? t('Press keys') : keys.map(formatKeys).join(', ') || t('None'));
-          setClass(combo, 'is-recording', recording === c.id);
-          setAttr(combo, 'aria-label', t('Shortcut for {command}', { command: name }));
-          const undo = q(node, '.fsh-settings-key-undo');
-          setAttr(undo, 'title', t('Restore the default'));
-          setAttr(undo, 'aria-label', t('Restore the default'));
-          setClass(undo, 'is-idle', same(keys, defaultKeys(c.id)));
-          const hit = !needle || name.toLowerCase().includes(needle) || group.toLowerCase().includes(needle) || keys.some((k) => formatKeys(k).toLowerCase().includes(needle));
-          setHidden(node, !hit);
-          if (hit) shown += 1;
-        },
-      });
-      setHidden(empty, shown > 0);
-    },
-  };
+  env.onClose(() => { editor?.hidden(); wasOpen = false; });
+  return { el: root, sync };
 }
+
+interface KeyMapEditorLike { readonly root: HTMLElement; sync(): void; shown(): void; hidden(): void }
 
 interface ProgramState { installed?: boolean; version?: string | null; install?: string; label?: string; note?: string }
 
@@ -854,13 +1031,17 @@ function deviceBlock(def: SettingDef, env: BlockEnv): Row {
       if (state === 'idle' && env.isOpen()) ask();
       else paint();
     },
+    reset: () => {
+      setValue(sel, String(def.def));
+      sel.dispatchEvent(new Event('change'));
+    },
   };
 }
 
 function blockRow(def: SettingDef, env: BlockEnv): Row {
   switch (def.block) {
-    case 'themes': return themesBlock();
-    case 'accent': return accentBlock();
+    case 'themes': return themesBlock(def);
+    case 'accent': return accentBlock(def);
     case 'folders': return foldersBlock(env);
     case 'reset': return resetBlock();
     case 'shortcuts': return shortcutsBlock(env);
@@ -873,7 +1054,7 @@ function blockRow(def: SettingDef, env: BlockEnv): Row {
   }
 }
 
-export function settingRow(def: SettingDef, env: BlockEnv): Row {
+function controlRow(def: SettingDef, env: BlockEnv): Row {
   switch (def.control) {
     case 'toggle': return toggleRow(def, () => readSetting(def.id) === true, (on) => { writeSetting(def.id, on); });
     case 'select': return selectRow(def);
@@ -888,10 +1069,50 @@ export function settingRow(def: SettingDef, env: BlockEnv): Row {
   }
 }
 
-export function buildPage(page: PageId, env: BlockEnv): Row {
+export function settingRow(def: SettingDef, env: BlockEnv): Row {
+  const row = controlRow(def, env);
+  if (!resettable(def) || !row.el.classList.contains('fsh-settings-field')) return row;
+  const b = el<HTMLButtonElement>(`<button type="button" class="fsh-icon-btn fsh-settings-undo is-idle" tabindex="-1">${icon('undo', 14)}</button>`);
+  const text = t('Restore the default');
+  b.title = text;
+  b.setAttribute('aria-label', `${text}: ${label(def)}`);
+  const reset = (): void => {
+    if (row.reset) row.reset();
+    else resetSetting(def.id);
+    env.sync();
+  };
+  b.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    reset();
+    row.el.querySelector<HTMLElement>('input, select, button:not(.fsh-settings-undo)')?.focus({ preventScroll: true });
+  });
+  row.el.appendChild(b);
+  return {
+    el: row.el,
+    sync: () => {
+      row.sync();
+      const idle = atDefault(def);
+      setClass(b, 'is-idle', idle);
+      setAttr(b, 'tabindex', idle ? '-1' : '0');
+    },
+    reset,
+  };
+}
+
+export interface PageView extends Row {
+  filter(tokens: readonly string[]): number;
+  reset(): void;
+  changed(): boolean;
+}
+
+const words = (...parts: string[]): string => parts.filter(Boolean).join(' \n ').toLowerCase();
+
+export function buildPage(page: PageId, env: BlockEnv): PageView {
   const root = el('<div class="fsh-settings-groups"></div>');
-  const rows: Row[] = [];
+  const entries: Array<{ def: SettingDef; row: Row; group: HTMLElement; hay: string }> = [];
   const groups = new Map<string, HTMLElement>();
+  const title = PAGES.find((p) => p.id === page)?.title ?? '';
   for (const def of SETTINGS) {
     if (def.page !== page) continue;
     let g = groups.get(def.group);
@@ -904,7 +1125,34 @@ export function buildPage(page: PageId, env: BlockEnv): Row {
     const row = settingRow(def, env);
     row.el.dataset.setting = def.id;
     g.appendChild(row.el);
-    rows.push(row);
+    entries.push({ def, row, group: g, hay: '' });
   }
-  return { el: root, sync: () => { for (const r of rows) r.sync(); } };
+  const pending = (): typeof entries => entries.filter((e) => resettable(e.def) && !atDefault(e.def));
+  return {
+    el: root,
+    sync: () => { for (const e of entries) e.row.sync(); },
+    filter: (tokens) => {
+      const shown = new Map<HTMLElement, boolean>();
+      let count = 0;
+      for (const e of entries) {
+        if (!e.hay) {
+          const d = e.def;
+          e.hay = words(title, t(title), d.group, t(d.group), d.label, label(d), d.description ?? '', d.description ? t(d.description) : '', d.id);
+        }
+        const hit = tokens.every((tk) => e.hay.includes(tk));
+        setAttr(e.row.el, 'data-filtered', hit ? null : '');
+        shown.set(e.group, (shown.get(e.group) ?? false) || hit);
+        if (hit) count += 1;
+      }
+      for (const [g, on] of shown) setHidden(g, !on);
+      return count;
+    },
+    reset: () => {
+      const list = pending();
+      for (const e of list) if (e.def.id !== 'language') { if (e.row.reset) e.row.reset(); else resetSetting(e.def.id); }
+      env.sync();
+      if (list.some((e) => e.def.id === 'language')) resetSetting('language');
+    },
+    changed: () => pending().length > 0,
+  };
 }

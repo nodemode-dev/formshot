@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Det finns redan en arbetsyta som heter {name}. Ersätta den?",
+  "Arrange the panels for this kind of work.": "Ordna panelerna för den här typen av arbete.",
+  "Default": "Standard",
+  "Delete Workspace": "Radera arbetsyta",
+  "Delete the workspace {name}? This cannot be undone.": "Radera arbetsytan {name}? Det går inte att ångra.",
+  "Dress": "Ge material",
+  "Full View": "Fullvy",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Dölj alla paneler; välj igen för att få tillbaka exakt det som visades.",
+  "Put the inspector sections back in their first order on every page.": "Sätt tillbaka inspektörens avsnitt i ursprunglig ordning på varje sida.",
+  "Rename Workspace": "Byt namn på arbetsyta",
+  "Replace": "Ersätt",
+  "Reset Section Order": "Återställ avsnittsordning",
+  "Save Current as Workspace": "Spara nuvarande som arbetsyta",
+  "Save Current as Workspace...": "Spara nuvarande som arbetsyta...",
+  "Store the current panels in the chosen workspace of your own.": "Spara de nuvarande panelerna i den valda egna arbetsytan.",
+  "Update Workspace": "Uppdatera arbetsyta",
+  "Update {name}": "Uppdatera {name}",
+  "Viewport Only": "Endast vyfönstret",
+  "Workspace {n}": "Arbetsyta {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Du kan ha upp till {n} arbetsytor. Radera en först."
+}

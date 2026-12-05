@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.10.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.12.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -39,8 +39,11 @@ frontend/
   src/shell/menus.ts            FormShot's menus and the not-yet-built items
   src/shell/topbar.ts           top bar entry: buttons, document name, native menus
   src/styles/menu.css, topbar.css
+  src/ui/menu-fit.ts, menu-fit.css  floor, cap and more-below hint shared by the menus that do not go through PopupMenu
   src/shell/settings.ts         the Preferences window entry
   src/shell/settings-pages.ts   the settings table, storage, row renderers, custom blocks
+  src/shell/settings.ts         the Preferences window entry: search, Reset Page, export and import dialogs, settings.* commands
+  src/shell/settings-pages.ts   the settings table (help, defaults, hooks), storage, row renderers with reset, custom blocks
   src/styles/settings.css
   src/ui/workspace.ts           the workspace entry
   src/ui/context.ts             Workspace object, frameLater, coalesce
@@ -75,6 +78,11 @@ frontend/
   src/ui/graph/                 the node editor window: index.ts, editor.ts, model.ts, source.ts, window.ts, canvas.ts,
                                 views.ts, fields.ts, ramp.ts, colour.ts, links.ts, interact.ts, commit.ts, menu.ts, help.ts,
                                 keys.ts, status.ts, labels.ts, graph.css
+  src/ui/labels/                the Labels section: index.ts (mountLabels), model.ts, image.ts, place.ts (Place on Surface), labels.css;
+                                label placement in the viewport: tool.ts (mountLabelTool), footprint.ts, focus.ts, drop.ts
+                                keys.ts, status.ts, labels.ts, graph.css; since 0.11.0 search.ts (add entries with operations),
+                                browser.ts (the node browser and setups), preview.ts (the live preview), layout.ts (auto-layout
+                                and Tidy), icons.ts (the Tidy icon)
   src/ui/labels/                the Labels section: index.ts (mountLabels), model.ts, image.ts, place.ts (Place on Surface), labels.css
   src/engine/gpu/textures.ts, texture-worker.ts  TextureFeed and its module worker: texture bytes and decoding for the window's engine
   src/ui/library/               the library panel: panel.ts, grid.ts (virtual grid), thumbs.ts, data.ts, state.ts, actions.ts,
@@ -109,6 +117,23 @@ frontend/
   src/ui/render/source.ts, source.css  render.source: sources for Final Render, the Draw measurements check
   src/ui/timeline/follow.ts, keyed-camera.ts, keyed-camera.css  posed reads, the playback preview switch, keyed camera navigation
   src/i18n/modules/             transport namespace added
+  src/ui/shortcuts/             the shortcuts editor: index.ts (window, app.shortcuts), editor.ts (KeyMapEditor, shared with Preferences),
+                                keymap.ts (chords, conflicts, presets, export and import), presets.ts, conflict.ts, files.ts, glyphs.ts, shortcuts.css
+  src/i18n/modules/keys/        the shortcuts editor's strings
+  src/ui/present/               presentation mode: index.ts (commands, View menu), presenter.ts (enter, leave, the history group),
+                                session.ts (engine reads), strip.ts (the control strip), fullscreen.ts, glyphs.ts, present.css
+  src/i18n/modules/present/     present namespace (strings.json only)
+  src/ui/workspaces/            the Workspace menu: index.ts (commands, menu, Full View), store.ts (local and service copies), layouts.ts (built-ins,
+                                capture, apply), keys.ts (the Space, M and Tab gate), sections.ts (inspector section order), dialogs.ts, workspaces.css
+  src/i18n/modules/workspaces/  workspaces namespace added
+  src/ui/uv/                    the UV editor window: index.ts (view.uvEditor, lazy load), editor.ts (UvEditor: toolbar, engine calls, drags, seams, export),
+                                view.ts (UvCanvas: canvas, pan and zoom, rulers, picking, handles), model.ts (uv.layout decoding, hit tests), icons.ts, uv.css
+  src/i18n/modules/uv/          uv namespace (strings.json only)
+  src/ui/exchange/              exchange: index.ts (file.exportScene, file.exportWeb, file.exportSpin, file.importMaterial, File menu),
+                                sheet.ts (ExchangeDialog), files.ts (places, downloads, Show in Folder), model.ts (Export Scene),
+                                web.ts (web configurator), spin.ts (spin viewer), material.ts (Import Material sheet, uploads),
+                                drop.ts (material drops and drop card captions), exchange.css
+  src/i18n/modules/exchange/    exchange namespace (strings.json only)
 ```
 
 ## Contents
@@ -138,6 +163,16 @@ frontend/
 - [Light transport in the window](#light-transport-in-the-window)
 - [The render route and the timeline polish](#the-render-route-and-the-timeline-polish)
 - [The last translations](#the-last-translations)
+- [The shortcuts editor](#the-shortcuts-editor)
+- [Menus under the bar (v0.11.0)](#menus-under-the-bar-v0110)
+- [Presentation mode](#presentation-mode)
+- [Workspaces](#workspaces)
+- [Preferences from one table](#preferences-from-one-table)
+- [Label placement in the viewport](#label-placement-in-the-viewport)
+- [The node editor window at 0.11.0](#the-node-editor-window-at-0110)
+- [The UV editor](#the-uv-editor)
+- [Lead fixes and the editors' translations](#lead-fixes-and-the-editors-translations)
+- [Exchange in the window](#exchange-in-the-window)
 
 ## The frame and the shell
 
@@ -987,3 +1022,401 @@ Six English strings were added to the two namespaces with the window work and th
 - logged: v0.10.0 · 2026-12-03
 
 The last two passes (the final one of the release, 17 strings in all across animation, configurator, render and shots) translated seven render strings and four shots strings into the same 24 tables. Render: "Animation finished with {n} failed: {name}: {reason}", "Animation finished: {name}, {n} frames", "Draw measurements", "Draws the visible measurements into the picture, as the viewport shows them.", "Final Render is not available.", "Render With the Final Render Options" and "Rendering {source} as {name}: {details}"; shots: "{n} shots", "every shot", "one shot" and "Final Render shows the options; add the shots to the queue there.". Placeholders (`{n}`, `{name}`, `{reason}`, `{source}`, `{details}`) are kept in every table, and `setup/i18n.py check` is the gate for placeholder mismatches. Finnish was not part of the pass: `fi.json` of render, shots, animation and configurator kept the English text for these 17 strings until the lead translated them by hand (commit "fix(i18n): translate the last seventeen window strings into Finnish"), with the terms those namespaces already use (otos, Lopullinen renderöinti, Avainkuva, kokoonpano). In da, nl and sv "{n} shots" stays English because "shot" is the loanword there. Not run: reading the translated pages in the window, right-to-left or very long strings.
+
+## The shortcuts editor
+
+### src/ui/shortcuts/index.ts · ShortcutsWindow and app.shortcuts
+- refers-to: src/ui/shortcuts/index.ts :: mount, ShortcutsWindow
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`app.shortcuts` was registered by `shell/settings.ts` (opening Preferences at the Keyboard page); the registry throws on a second registration, so the module takes the command over in place through `getCommand` (the `file.import` pattern) and only registers it when it is missing. The window is the shared `EditorWindow` from `ui/graph/window.ts` (store `formshot.shortcuts.window`, title id `fsh-keys-title`), built on the first open with its list painted before it is unhidden, so it opens complete. Escape inside it closes it unless recording or find mode holds the key first. `graph.css` is imported for the window frame because nothing else guarantees it is loaded. Its top corners are 10 px instead of 18 px (scoped to `.fsh-keys-win` in `shortcuts.css`) because the shared 18 px corner covers the middle of the close button; the graph window has the same overlap.
+
+### src/ui/shortcuts/editor.ts · KeyMapEditor
+- refers-to: src/ui/shortcuts/editor.ts :: KeyMapEditor (record, assign, resetOne, setFinding, sync, paintRow)
+- kind: explainer
+- logged: v0.11.0 · 2026-12-04
+
+One component serves the window (`where: 'window'`) and Preferences (`'page'`). The list is one flat `patchList` of group headings and command rows keyed `g:<group>` and `c:<id>`; filtering hides rows, it never rebuilds them, and each row's key caps are a second keyed `patchList` (`s0`, `s1`, `new`). `patchList` calls `update` only for nodes it already had, so both `create` callbacks paint the node they make (the first build left headings and caps empty until that was fixed). Changes to commands arrive through `onRegistryChange('commands')` and repaint on the next frame while the editor is visible; a hidden editor only marks itself dirty and repaints when shown. The status text sits in a one-line hint of fixed height, so messages never move the list. Recording and find mode listen on `window` in the capture phase and stop every keydown (and the lone Alt, Meta and Control keyups) so neither the shell's command listener nor the menu bar's Alt handling sees them; only one editor records at a time. A pointer down outside the key caps or a window blur cancels recording; one outside the editor ends find mode. The prompt is answered asynchronously, so the plan is recomputed after the answer before it is committed.
+
+### src/ui/shortcuts/keymap.ts · chords, conflicts, presets, files
+- refers-to: src/ui/shortcuts/keymap.ts :: chordOf, normalizeChord, planChord, commitPlan, presetTarget, resetCommand, exportMap, importMap
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The registry's `bind` silently takes a combination from its previous holder; every change here first decides the other command's new list (Replace drops the combination, Swap gives it the combination this command gave up) and sets that before setting the command's own, so the registry never has to steal. A key map is the defaults with the preset's bindings laid over them, and a combination the preset gives away is removed from the command that held it by default (`presetTarget`); applying one is `resetCommandKeys` and then `setCommandKeys` for each command that differs, so the stored overrides stay the plain difference from the defaults. Per-command reset goes back to the current preset's binding, not the bare default, and asks before taking combinations back from other commands. Imports normalise modifier aliases and order, give the listed commands exactly their listed combinations, and keep everything else minus combinations the file claims. Every change mirrors `formshot.shortcuts` to the service key `keys` (the old block's `saveKeys` did the same). The preset id is in `formshot.shortcuts.preset`, which Reset All Preferences clears with the other `formshot.*` keys.
+
+### src/shell/app-shell.ts · exact chord matching in the key listener
+- refers-to: src/shell/app-shell.ts :: Shell.listen, the window keydown listener
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`comboOf` reads only the platform's `Mod` (Meta on a Mac, Ctrl elsewhere) and ignored the other one, so Control+W on a Mac ran the command bound to W. The listener now returns when Ctrl or Meta is held but the combo has no `Mod+` (or both are held), which keeps `registry.ts` untouched and needs no platform test: the combo already says which of the two is `Mod`. `dock-adapter.ts`'s `isDockChord` and `passKey` still use `comboOf` alone, so Control+J on a Mac toggles the dock; that file is not part of this work. The shared dock under `src/dock/` was not touched.
+
+### src/shell/settings-pages.ts · shortcutsBlock
+- refers-to: src/shell/settings-pages.ts :: shortcutsBlock, KeyMapEditorLike
+- kind: removed-code
+- logged: v0.11.0 · 2026-12-04
+
+The Keyboard Shortcuts page now holds the shared `KeyMapEditor`, loaded with a dynamic `import('../ui/shortcuts/editor')` so the file's import list (owned by the Preferences work) is unchanged; the module is already in the main bundle, so the import resolves at once and the page is built before Preferences can be opened. The row's `sync` tells the editor when the page opens and `onClose` when it closes. The removed block (a search, Reset All and one combo button per command) recorded one combination per command with `setCommandKeys(id, [combo])`, which silently took the keys from their holder and toasted afterwards:
+
+```ts
+const combo = comboOf(e);
+const owner = commandForCombo(combo);
+setCommandKeys(id, [combo]);
+if (owner && owner.id !== id) toast(t('{keys} was moved from {command}', { keys: formatKeys(combo), command: t(commandLabel(owner)) }));
+```
+
+`shortcutOverrides`, `saveKeys`, `SHORTCUTS_KEY` and the registry imports `comboOf`, `commandForCombo`, `formatKeys`, `resetCommandKeys`, `setCommandKeys` in that file are now unused by it and are left to the file's owner. The `.fsh-settings-key*` rules in `styles/settings.css` are unused for the same reason.
+
+### Menus, palette and tooltips · live key caps
+- refers-to: src/shell/menu.ts :: PopupMenu.refresh; src/shell/native-menu.ts :: NativeMenus.signature; src/shell/command-palette.ts :: collect; src/shell/topbar.ts :: Topbar.update
+- kind: explainer
+- logged: v0.11.0 · 2026-12-04
+
+No change was needed: `setCommandKeys` notifies `commands`, the open menu repaints its rows from `keyLabel`, the palette collects on open and on `commands`, the top bar's tooltips repaint on `commands`, and the macOS menu's signature includes each command's first combination, so `startNativeMenus` rebuilds it with the new accelerator. All of them format through `formatKeys`, the one formatter. A menu shows only a command's first combination.
+
+### Verification
+- refers-to: src/ui/shortcuts/, src/shell/settings-pages.ts, src/shell/app-shell.ts
+- kind: explainer
+- logged: v0.11.0 · 2026-12-04
+
+`npx tsc --noEmit`, `npx vite build` and `./formshot i18n check` pass. A scratch Playwright script against the service on port 8315 (the built window, CPU throttled 4x) passed 27 checks: the window opens from the Edit and Help menus, search, find by keys (W runs Move; Shift+K is free), Cancel, Swap and Replace on a taken chord, a free chord without a prompt, the foreign modifier refused, the View menu and the palette showing the new keys, the new key toggling the library and the same key with Meta not doing so, export, Reset All, import round trip, an import report of three skipped entries, both presets, Reset All back to FormShot, per-command reset, and the Preferences page showing the editor; the service then held `keys: {}`. A second run with `navigator.platform` set to MacIntel passed 6 checks (Command symbol caps, Command+L recorded as Mod+L, shown in the menu and running the command, Control+L refused and inert). Layout shift without recent input after the workspace loaded: 0.00004 (key caps changing width after an import). With input: the list moving as the search filters it (up to 0.26 per keystroke), the found row moving up in find mode (0.036) and key caps changing width while recording (below 0.0002). Not run: the Tauri desktop app (the macOS system menu, its accelerators and the webview's save and open panels), real keyboards with other layouts, and screen readers.
+
+## Menus under the bar (v0.11.0)
+
+### src/ui/menu-fit.ts, menu-fit.css, island-menu.ts, device-menu.ts, shell/home.ts, ui/{lighting,shots,material,timeline}/popover.ts · floor, cap and the more-below hint
+- refers-to: src/ui/menu-fit.ts, src/ui/menu-fit.css; src/ui/island-menu.ts; src/ui/device-menu.ts; src/shell/home.ts (openMenu); src/ui/lighting/popover.ts, shots/popover.ts, material/popover.ts, timeline/popover.ts; src/styles/home.css, material.css; src/ui/lighting/lighting.css, shots/shots.css, timeline/timeline.css
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+FORM-MENU-OVERLAP-FIX applied to every menu that opens at a point or as a dropdown and does not go through `PopupMenu`. Already covered, unchanged: the Library grid's context menu (`ui/library/grid.ts` calls `menu.context`, which `ContextMenus` in `shell/menu.ts` opens). Not menus, unchanged: `ui/library/details.ts` (a details dialog), the dock's "More agents" panel (a panel inside the dock, vendored), `ui/graph/*` (the graph builder's). `ui/shots/variants.ts` and `ui/timeline/lanes.ts` open through `ShotsPopover` and the timeline `Popover`, so they are covered by those classes.
+
+Each changed menu now has: a floor (top never above the in-window bar's bottom plus 4 px, from `barFloor()`, 4 px when the bar is hidden); an inline `max-height` of `menuCap(floor or top)` (shared with `shell/menu.ts`) set before the card is measured; the card is a non-scrolling glass box with an inner `.fsh-fit-list` that scrolls and carries the fade mask; a `.fsh-fit-more` pill; `has-more` while rows remain below, 490 ms in and 160 ms out, set without a fade on opening (`no-fade` plus one forced style read), no transition under reduced motion. A ResizeObserver on the list and its scroll event keep the hint true when rows arrive after opening (the device list). Placement keeps each menu's own corner: island and device menus hang under their button (top = max(floor, button bottom + 6)), the popovers keep their flip above or below their anchor or pointer, Home's menu keeps the clamp to the window. Popovers re-place on `resize` while open.
+
+The four popover classes keep `root` as the element callers fill (now the inner list, mirrored `hidden`), and the outer `card` carries the glass, the class name and the position variables; `material` overrides `root.remove` so its callers' `picker.root.remove()` removes the card. Removed from CSS: `max-height: min(60vh, 480px); overflow-y: auto` (lighting), `min(70vh, 520px)` (shots), `min(70vh, 560px)` (material and the timeline's `min(70vh, 560px)`), and Home's `max-height: calc(100vh - 8px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none` (the list carries them). Home, End added to the island, device and Home key handlers (arrows only before).
+
+Ran, at 1280x800, 1871x1080 and 1000x480 with the CPU 4x slower, headless Chrome on port 8318, base engine: device menu with 25 mocked devices, before: top 93, 1337 px tall, bottom 1430 on an 800 window, unscrollable. After: 1280x800 top 93, 600 tall (75 percent), bottom 693; 1871x1080 top 93, 810, bottom 903; 1000x480 top 93, 360, bottom 453; the pill shows at opacity 1, scrollTop to the end reaches the last row and hides the hint, End focuses the last row, Home brings the hint back. Guides menu fits and shows no hint. Home context menu opens at or under the bar at all three sizes. The light-type popover opens under the bar at 1280x800 and 1000x300. Not run: the timeline key menu, the shots and material pickers (the base engine has no `anim.key`, a library is not set), the 80/245/380 ms hint timings, reduced motion. Two Edit calls on the first pass replaced whole popover classes at once; they were reverted with `git checkout` and redone region by region.
+
+## Presentation mode
+
+### src/ui/present/index.ts, presenter.ts, present.css · the chrome, the letterboxed picture and the keys
+- refers-to: src/ui/present/index.ts :: mount; presenter.ts :: Presenter.enter, exit, wake, sleep, onKey; present.css; src/modules.ts (the reserved `present` entry, unchanged)
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`view.presentation` (F5, View menu section 3, palette) hides the chrome with one attribute on `#fsh-app`, `data-fsh-present`, whose values are `on`, `idle` (strip and cursor faded), `closing` (leaving, engine restore in flight, strip hidden at once) and `leaving` (chrome back, frame still sized by CSS for three frames). No app-shell code changed: `ShellControls` can only close the library and inspector, which would move the grid and write the user's layout, so the hiding is CSS in `present.css` keyed on that attribute. The viewport becomes `position: fixed; inset: 0` on black and every other app region gets `visibility: hidden; opacity: 0; pointer-events: none` (visibility alone let labels that set their own visibility show through: the shading name and the engine state); the grid keeps its tracks, so nothing else moves. Inside the viewport the timeline panel, the islands and chips, the raster canvas (selection outline, raster hold picture) and the overlay canvas (guides, gizmo) are hidden, and the viewport panel's bottom reserve for the timeline is dropped. The frame is letterboxed by CSS from container units on the stage (`round(down, min(100cqw, 100cqh * aspect), 1px)`, the same floor arithmetic as the viewport's own `layout()`), with the aspect from `scene.summary.render` in `--fsh-present-aspect` on the root; the viewport's ResizeObserver then sets its own variables a frame later to the same values, so entering and leaving never show the picture at its old size in the new layout. The shading is switched with `view.mode {mode: rendered}` and the earlier mode (read with `view.mode` and no arguments) is set back on leaving. Esc, Right, Left, Page Up, Page Down and F11 are registry commands enabled only while presenting (the shell's key handler runs them; when disabled nothing is prevented); while presenting a capture-phase keydown guard swallows every other registry shortcut so Ctrl+S, Delete or Mod+Z cannot act on the hidden window. Full screen is `getCurrentWindow().setFullscreen` in Tauri and `document.documentElement.requestFullscreen()` in a browser (the root element, not `#fsh-app`, because the strip lives in `#overlay-root` outside the app element), and is turned off on leaving unless it was on before. The fade is a 2 s timer re-armed by pointermove, pointerdown, wheel and the strip's own commands; it is re-armed instead of firing while the pointer is over the strip.
+
+### src/ui/present/strip.ts · the control strip
+- refers-to: src/ui/present/strip.ts :: Strip.paint, paintOption, chip; glyphs.ts
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The strip is made once at mount in `#overlay-root` and shown only through the attribute; it is `position: fixed`, centred over the picture's bottom edge from the same aspect variable, at `--z-popover`, a fixed height, and it overlays the picture. Groups: previous, the shot chips and next; per configurator option its name and choice chips; play, full screen and close. Chips are buttons with `data-cmd` (`present.shot {id}`, `present.choose {option, choice}`) run by the shell's click delegation, patched with `patchList` keyed by id and painted when made (patchList only updates nodes that exist, so chips made on entry were empty until the next paint; found in the throttled run). Group visibility and the play button are decided on entry, so the strip keeps its width while presenting; play and full screen swap only their glyph inside a fixed box. A choice that moves other options carries the Configurator page's tooltip ("Choosing {name} moves other options to keep the rules: {rules}", reused through `blockingRules` and `ruleSentence`). Play is the timeline's own `timeline.play` command (enabled and checked from it), so the timeline's player and its preview switch are reused; it is shown when the command is enabled on entry.
+
+### src/ui/present/presenter.ts, session.ts · shots and configurations without changing the document
+- refers-to: src/ui/present/presenter.ts :: enter, exit, restore, shot, choose, enqueue; session.ts :: readBefore, readNow, readTime, readContent
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`shot.apply` and `config.select` are undoable document commands and the engine has no view-only way to show a shot or a configuration, so the presentation groups its changes and throws them away: on entry `history.begin_group {label: Presentation}` (after reading `scene.summary` for the selection and group depth, `anim.status` for the shown time, `shot.list` and `config.get`), then `selection.clear`; each step is `shot.apply {id}` or `config.select {option, choice}` through the shell's `run`, queued one after another (a newer shot request skips an older one still waiting) and followed by `shot.list` and `config.get` so the marks follow the engine. On leaving it pauses playback, reads depth, selection and time in parallel, sends `history.abandon_group` until the depth is the one read on entry, and puts back the selection (`selection.set` replace or `selection.clear`) and the time (`anim.seek`) when they differ. `Editor::abandon_group` restores each step's undo record and commits nothing, so the undo and redo lists and labels and the saved serial (the dirty flag) are untouched; camera, materials, visibility and the configurator's selected choices come back with the document. Reads go through `api.dispatch` (no toasts, no dispatch notices); writes through `run` so the summary refresh and render kick follow. Run in headless Chrome (Playwright, Chrome 158, SwiftShader) against the service on 8317 with the base engine and the CPU throttled 4x, on a document with three shots, a two-option configurator (Colour Red or Blue as material actions, Lid With lid or No lid as show and hide) and a turntable, saved, then two camera edits and one undo, Body selected and Solid shading: F5 went from the normal layout to the final one between two recorded frames (layout shift 0.2, sources the viewport and frame, the single intended jump; no other shift while presenting); Right, Page Down, Right and Left applied Hero front, Detail top, Side left and Detail top (camera positions read back) with group depth 1; Blue and No lid applied; after 2 s the strip faded to opacity 0 and the stage cursor was none, a pointer move brought both back; play moved the shown time; F11 entered and left full screen three times; Esc restored camera position and target, selection ["1"], history depth 17, redo 1 with labels camera.set and camera.set, group depth 0, dirty true, configuration colour=red lid=on, time null and Solid, with one layout shift of 0.2 for the viewport on the way back and no intermediate frame. The engine shared two cores with other builds and the CPU tracer, so a `scene.summary` round trip took 0.5 to 2.9 s and leaving took 10 to 19 s, most of it the closing state waiting for the engine. Not run: the desktop shell (Tauri full screen), a real GPU or the WebGPU engine, dragging to orbit while presenting, an agent editing during a presentation, right-to-left.
+
+### src/i18n/modules/present/ · the present namespace
+- refers-to: src/i18n/modules/present/strings.json
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Thirteen new English strings (command labels, strip titles, the start failure and the full screen error), `strings.json` only, sorted as `setup/i18n.py extract` sorts; the language tables are left to the translators. Reused from other namespaces: Play, Pause, Shots and the configurator's rule tooltip. The desktop window needs `core:window:allow-set-fullscreen` in `src-tauri/capabilities/engine-page.json` for the Tauri route (not in this module's files; without it the page's full screen is used). Ran: `python3 setup/i18n.py check`, exit 0; it reports the 44 root strings per language and does not look at a namespace without language tables.
+
+## Workspaces
+
+### src/ui/workspaces/index.ts, layouts.ts, store.ts · the Workspace menu and per-user layouts
+- refers-to: src/ui/workspaces/index.ts :: mount; layouts.ts :: BUILTINS, capture, applyLayout; store.ts :: workspaces, syncWithService
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The reserved module registers the menu `workspace` (order 45, between Scene 40 and Render 50) with five built-ins (Default, Dress, Lighting, Shots, Viewport Only; the brief's "Light" is named "Lighting" because the English key "Light" already means a lamp in the tables), the person's own workspaces, Save Current as Workspace..., Update, Rename and Delete submenus over the own workspaces, Full View and Reset Section Order. Every workspace is a command (`workspaces.builtin.<id>`, `workspaces.user.<id>`, group Workspace, `checked` when chosen), so the menu marks the chosen one, the palette lists them and the shortcuts editor can key them; own-workspace commands are registered and disposed as the list changes and the menu is re-registered only when ids or names change. A layout is seven optional fields (library, inspector, both widths, page, timeline, dock); a field left out is left alone, so the built-ins never open the dock (opening it starts a terminal) and only Viewport Only closes it. `applyLayout` uses only what exists: `ShellControls.setWidth` and `setOpen`, `inspector.page` (run only when the shown page differs, since running it on the shown page closes the inspector) and the `checked` state of `timeline.toggle` and `view.dock`, all in one task, so no app-shell layout hook was needed. `timeline.toggle` focuses the timeline when it opens it; the focus is put back where it was, or dropped when that element is gone (a closed menu row), so Space keeps working after Shots. Storage is `localStorage['formshot.workspaces']` with a time stamp, mirrored through `POST /api/settings {ui: {key: json}}` (the existing per-user `ui` map, keys matching `formshot.*`, values up to 64 KB) 300 ms after a change; `mount` awaits `GET /api/settings` for at most 400 ms before reveal and the newer copy wins, so the menu and section order are right at first paint. Full View stores what was open (`full`), closes the four panels and sets `data-fsh-full` on the root, whose rules in `workspaces.css` also take the rail and the folded timeline bar away (`--fsh-rail-w: 0` and `--fsh-tl-reserved: 0px !important` over the timeline's inline value); opening any panel by other means ends it (a shell `onLayout` listener and a registry `state` listener), and a reload in Full View stays in it because the attribute is set before reveal.
+
+### src/ui/workspaces/keys.ts, src/shell/app-shell.ts · Space, M and Tab
+- refers-to: src/ui/workspaces/keys.ts :: watchKeys, keyAllowed, gateCommand; src/shell/app-shell.ts :: registerOwnCommands
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`view.toggleInspector` gained the default key Space and `view.toggleLibrary` M (one edit in `registerOwnCommands`); Full View is `workspaces.fullView` on Tab. The shell's single listener stays the only runner; the module adds a window capture-phase keydown listener that remembers the event for one task, and the three commands (and every workspace command) get an `enabled` that refuses while that event is current and: the key repeats, a text field has focus, a scrim dialog is open, focus is inside `#overlay-root` (menus, the graph window, Final Render), the dock or Home. For Space, Tab and Enter, focus must also be on the page body or in the viewport, not on a control or row and not in the timeline. A refused command makes `runCommand` return false, so the shell does not call `preventDefault` and the browser's own action runs (a focused button is pressed by Space, Tab moves focus). Menu and palette runs have no current key event and are never refused. The two shell commands are taken over in place through `getCommand(id).enabled`. Existing bindings checked: the gizmo (Q, W, E, R) and guides (O) do not collide; the timeline plays on Space only when it has focus and stops the event itself; the graph editor's Tab (add node) and Space (pan) act on its surface and stop the event, and its window is inside `#overlay-root`; text fields are excluded by the shell already. One real conflict: `measure.tool` (src/ui/measure/index.ts) has the default key M and registers after the shell, and the registry gives a key to the last registration, so M runs Measure until that default becomes Shift+M (requested from the lead, with the tool button's "(M)" title). With `formshot.shortcuts` set to `{"measure.tool": ["Shift+M"]}` M toggled the library and Shift+M chose Measure.
+
+### src/ui/workspaces/sections.ts · inspector section order
+- refers-to: src/ui/workspaces/sections.ts :: SectionOrder
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+No change to `inspector.ts` was needed: a MutationObserver on the inspector page slot (child list) and on each page (subtree) finds groups of top-level `.fsh-ws-section` elements (a page itself, or a wrapper such as the Image page's `.fsh-img`; sections nested in a section, like Labels in the Material page, move with their parent), stamps each section with `data-order-key` (`s:<data-section>` when the page gives one, else `n<arrival index>`, since titles are translated) and places it from `localStorage['formshot.sectionOrder']` (`pages[<page>]` or `pages[<page>/<wrapper class>]`, mirrored to the service like workspaces) in the same microtask as the page's mount, so a stored order is drawn first time. Sections the store does not name keep their natural slots. Dragging starts from a header (`.fsh-ws-section-title`, or the Image page's `.fsh-img-sec-head` without its reset button) after 4 px, with pointer events and pointer capture, never HTML drag and drop; positions are read once at the start, the dragged section follows the pointer with `transform` and the others step aside by its height with `transform`, the inspector scrolls near its edges, Escape cancels, and the drop clears the transforms and makes one `insertBefore` in the same task, then swallows the click that follows. A section swaps when the dragged top edge passes the midpoint of one above it, or the bottom edge one below. Groups with two or more sections get `fsh-wsp-sortable`, which carries the grab cursor. Reset Section Order empties the store and puts every mounted group back in arrival order.
+
+### (workspaces) · verification
+- refers-to: src/ui/workspaces/ :: (all)
+- kind: verification
+- logged: v0.11.0 · 2026-12-04
+
+`npx tsc --noEmit` and `npx vite build` passed. Headless Chrome (Playwright, `/usr/bin/google-chrome`) against this tree's service on 127.0.0.1:8316 with the 0.10.0 seams engine, "Product on white" open, CPU throttled 4x through CDP: Default, Dress, Lighting, Shots, Viewport Only, Dress and Default applied from the menu, and Tab in and out of Full View, each reached its final library, inspector, viewport, timeline, rail and dock rectangles and page in the first frame after the click, with 22 sampled frames after it all identical (no intermediate layout). The layout-shift entries in those runs are the intended move of the stage in that frame, plus one more entry a frame later from `.fsh-ws-vp-frame`: the viewport fits its picture frame in a `requestAnimationFrame` after its ResizeObserver (src/ui/viewport.ts `layout = frameLater(...)`), which happens the same way for the existing panel toggles; and on the first visit to Material and Shots the pages' own content arrived later (0.022 and 0.005). Full View restored exactly the earlier rectangles; Space in Full View opened the inspector and ended it. Own workspaces: saved "Mine", applied it after Lighting, reloaded (checked in the menu), cleared the local copy and reloaded (taken back from the service), renamed to "Mine 2" and reloaded, deleted and reloaded (gone; Update, Rename and Delete disabled). Keys: typing " m" and Tab in the library search typed and moved focus, toggling nothing; with the name dialog open Space, M and Tab did nothing; Space on a focused rail button pressed it; Tab on it moved focus. Sections: on Lighting, dragging "Light and shadow links" onto "Lights" put it first with no child-list change during the drag, one remove and one add at the drop and zero layout-shift entries; a click without movement and an Escape-cancelled drag changed nothing and left no transform; reload kept the order; Reset Section Order and a reload restored it; on Image, Exposure dragged below Bloom without toggling its fold, kept after reload as `image/fsh-img`. Full View survived a reload (one 0.0001 shift during load, under 4x) and Tab then restored the panels. Not run: a workspace that opens the dock, the desktop web view (Tauri), touch dragging, right-to-left, translated tables.
+
+## Preferences from one table
+
+### src/shell/settings-pages.ts · the table: help, defaults, hooks and the rows that lived elsewhere
+- refers-to: src/shell/settings-pages.ts :: SettingDef (check, portable), PAGES (viewport, navigation, import), SETTINGS, find, coerce, accept, resettable, atDefault, stage, writeSetting, resetSetting, persistMany, exportValues, applyValues, tableRows, engineChoice, navPreset, setNavPreset, cadValue, cadOptions, importOption
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+This changes the v0.2.0 entries above: the table now carries every preference the window keeps, each row with a help text (`description`, shown under the label and read by search), a default, a store and, for values kept outside the table, `read` and `apply` hooks on the key the feature already used (`docs/PREFERENCES.md` lists them). New pages Viewport (52), Navigation (54) and Import (58), with hand-drawn `viewport` and `navigation` icons in `LOCAL_ICONS`. Viewport quality, adaptive sampling and viewport denoising moved from Rendering to Viewport with their service keys unchanged. New rows: `viewportEngine` (`formshot.viewportEngine`, then the older `formshot.gpuview`; the probe already asked `settings.get {key: 'formshot.viewportEngine'}`, so `settings.get` and `settings.set` now also take a row's storage key and `probe.ts` needed no change), `viewportMaxSide` and `viewportGuard` (the probe's `formshot.gpuview.maxSide` and `formshot.viewportEngine.guardMs`, the latter shown in seconds), `navigationPreset` (`formshot.viewport` field `nav`, applied by running `view.navigation.<preset>` when the workspace has registered it, else written to the field; read from the checked command first), five import defaults (fields of `formshot.import.options`, which the import sheet reads when it opens) and `cadQuality` (`formshot.cad.quality` through `defaultQuality`/`setDefaultQuality`, a custom quality as `chord,angle`, which `parseQuality` already accepts). Theme and accent became live rows (`check` tests the hex colour; the theme is checked against `THEMES`). The key strings for the viewport engine are copied rather than imported from `src/engine/gpu/probe.ts`, which would pull the WebGPU loader into the shell's chunk; keep them equal. `navigation.ts` and `view-state.ts` were not edited. `coerce` gained `check` and options for free-form and block rows; `accept` is the strict form for imports (wrong type, out of range or not a choice is refused instead of falling back). `writeSetting` is split into `stage` (store, apply, announce) and the save, so an import stages every value and then saves once per store (`persistMany`): the `render` object is sent whole, and several concurrent posts could have arrived out of order. `renderDevice` is `portable: false`. `settingRow` wraps each renderer and, for a row with a store and a default, appends a reset button in a third grid column every field reserves (so controls stay aligned and nothing moves when it shows); a block may give its own `reset` (the device list replays its change handler so `render.set_device` runs). After a reset the focus goes to the row's control, because the button hides and would drop focus to the body, where Escape no longer reaches the window. `buildPage` returns a `PageView` with `filter(tokens)` (a row matches when every word is in its page, group, label, help or id, English or translated; rows get `data-filtered`, groups `hidden`), `reset()` (language last, since it reloads) and `changed()`. `selectRow` patches its options with `patchList` when they come from a function (the custom CAD quality). Not in the table on purpose: the shortcuts (their own page and export), the Outside agents choice (a permission, never imported) and window state such as places, sizes and counts. The shortcuts block and its helpers were left untouched.
+
+### src/shell/settings.ts · search, Reset Page, export, import and settings.list
+- refers-to: src/shell/settings.ts :: SettingsWindow (find, count, none, needle, search, clearSearch, specHay, paintMarks, resetPage, refresh, onKey, make, sync, drawWire, queueSpy), exportDialog, importDialog, parsePrefs, saveText, openText, mount
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The search field sits in the header between the title and close, so the window gains no row; the match count is drawn inside the field at a fixed width. Typing filters every table page through `PageView.filter` and every registered page by its title, group, keywords and text; empty pages and their tabs get `hidden`, a reserved note says "No preference matches.", the window keeps its size, and the tab rail's height is held in `--fsh-settings-nav-hold` while a search is active (without it the fold button moved up as tabs hid). The current tab moves to the first visible page, the wire is cleared while the current tab is hidden, and scroll-spy and arrow keys skip hidden sections. Matches are marked with the CSS highlight registry (`CSS.highlights`, name `fsh-settings-find`), which writes no DOM; where a webview lacks it, filtering still works unmarked. Mod+F focuses and selects the field; Escape clears a non-empty search and otherwise closes as before; closing clears it. Each page head is now a bar with the fold button and Reset Page (visibility-hidden while the page is at its defaults, `hidden` on registered pages), which asks first. A setting change now queues the window's own sync (`onSettingChange` also calls `refresh`), so reset buttons follow at once. Export Preferences writes `{format: 'formshot.preferences', version: 1, app, appVersion, exported, values}`: a download in a browser; on the desktop the save panel (`plugin:dialog|save`, already allowed) and `prefs.write_file`. Import reads with a file input or the open panel and `prefs.read_file`, refuses another format or a newer version, applies what `applyValues` accepts and lists the skipped keys with their reasons in a reserved report box; a language change waits until the dialog closes. Both dialogs say that keyboard shortcuts are exported and imported from their own page. Commands: `settings.list` (palette false, the table with values), `settings.export` and `settings.import` (palette and the General page's Preferences File group). The two dialogs' file helpers repeat `ui/lighting/files.ts`'s download and file input in a few lines rather than importing a module of another owner. Strings: 78 added to the settings namespace, English only; the language tables are left to the translators.
+
+### (Preferences) · verification
+- refers-to: src/shell/settings.ts; src/shell/settings-pages.ts; src/styles/settings.css
+- kind: verification
+- logged: v0.11.0 · 2026-12-04
+
+`npx tsc --noEmit` and `npx vite build` pass. Run in headless Chrome against the service on 127.0.0.1:8314 (engine at the seams) with the CPU throttled 4x and a slow network, through a script kept outside the repo that reached the command registry with an init script: the three new pages exist and every field row shows its help; Mod+F focused the search; "render" left Rendering, Viewport and Agent Programs with 4 rows and 7 marks; "denoise" left one row on Viewport with its other group hidden; "consent" found the Outside agents page by its keywords; "mouse orbit" left Navigation; a word with no match showed the note and no page; the window stayed 760 by 720 throughout; Escape cleared the field, showed every page again and removed the marks, and with an empty field closed the window. `settings.list` gave 32 rows, each with help, default, value, page and type; `settings.get` answered by storage key. Changing viewport quality, merge, the navigation preset, the viewport engine and the CAD quality showed reset buttons on those rows only and Reset Page on their pages; the existing keys held the new values and `view.navigation.middle-orbit` read as checked; a row reset restored the default and hid its button (a toggle row too, without toggling). Export downloaded 30 values without the render device; Reset Page on Viewport, Navigation, Import and Interface restored the defaults; importing the file with an unknown key, an out-of-range sample count and a render device added applied 29 and listed those 3 with their reasons; every value then matched the values before export, and the service's `settings.json` held the imported render values. With the engine set to frames from the service, a reloaded window's chip said WebGPU in the window is turned off; set back to automatic it tried WebGPU again (and fell back because the wasm package is not built). Layout shift: 0.0000 without recent input during search, row reset, Reset Page, export and import; the window's opening 0.0014, from the workspace's empty state behind the scrim; the filtered rows, groups and tabs moving into place after typing sum to 3.48, all marked as following input. Not run: the desktop app (native panels, `prefs.write_file` from the window), a webview without the highlight registry, right-to-left languages, an import that changes the language.
+
+## Label placement in the viewport
+
+### src/ui/labels/tool.ts, footprint.ts, focus.ts · the footprint, slide, scale and rotate
+- refers-to: src/ui/labels/tool.ts :: LabelTool, mountLabelTool; footprint.ts :: partsWearing, footprintOf, gripAt, planePoint, slideTo, snapOrigin; focus.ts :: setLabelFocus, labelFocus, labelDrag, labelLive, wantLabel, takeWant; src/ui/labels/index.ts :: paint, refresh
+- kind: rationale
+- logged: v0.11.0 · 2026-12-04
+
+The section publishes its selected label (the same object its list holds, so local edits are shared without copying) with the material, whether `label_set` can run and a `shown()` test (`checkVisibility` of the section root, an IntersectionObserver invalidating the overlay when it changes). The tool paints through `addOverlayLayer` with `cameraMatrices(camera.raster(), w/h, null)`, the matrices the gizmo and the measurements use, so it moves with the camera at once. Parts come from the summary's nodes (`kind` part, `shown`, `material`, row-major `world`), cached per summary object; `scene.meshes` is not needed. Corners, centre and top-edge middle are projected; the rotate handle sits 26 px beyond the top edge along the projected up; a footprint whose world normal (inverse transpose) faces away is dashed and not grabbable; knobs are 8 px squares and a 5 px circle filled `#f4f4f5`, accent when hovered. Grips are tested handles first (all footprints), then bodies. Slide: the pick point is the pointer minus the offset to the centre at the press, so the label does not jump; one `view.pick` per animation frame and never two in flight (`d.picking`, `d.wantPick`); the new up is the old up rotated by the minimal rotation from the old normal to the new (Rodrigues with k = a x b, `v c + k x v + k (k.v)/(1+c)`), then made orthogonal; a half-turn falls back to plain projection. Scale works in the label's rotated plane: the pointer's plane coordinates against those at the press scale width and height separately, Shift projects onto the press diagonal (one factor). Rotate measures the angle in the unrotated frame (right0, up0), which is the frame the rotation is defined in. Ctrl: whole millimetres in object space on the two axes other than the one closest to the normal, the bounds centre (world `view.bounds` centre taken into object space) within 10 px converted by metres-per-pixel at the hit over the part's mean axis scale; sizes in whole mm; 15 degree rotation steps. Edits merge into `d.pending`; one queued send task per drag reads the pending fields when it runs, so the chain never holds stale values. The drag's tail (settle picks, last send, `history.undo` on Escape if any set was applied, barrier, `render.interaction` off, the section's refresh) is one chain task, so a new drag can start while the old one finishes and its barrier cannot fall between the new drag's sets; `labelDrag` counts drags so the section's refresh stays off until the last one ends. Escape uses `history.undo` rather than setting the start values back, because the opening barrier makes the merged entry exactly the drag and undo leaves no empty step in the history (a redo entry remains until the next edit). The cursor is set inline on the viewport stage (`style.cursor`), because the stage's own cursor rules have higher specificity than a module stylesheet could rely on. No DOM node is created by the tool: the section's fields are patched by its existing `paint()` on `live`.
+
+### src/ui/viewport-input.ts, src/ui/import/drop.ts · the two hooks
+- refers-to: src/ui/viewport-input.ts :: ViewportGrab, addViewportGrab, attachInput (pointerdown, pointermove, end), withTool; src/ui/import/drop.ts :: NativeDropClaim, claimNativeDrop, mountDropZone (native drop)
+- kind: rationale
+- logged: v0.11.0 · 2026-12-04
+
+viewport-input.ts: an import of `mountLabelTool`, a `grab` member of the `Drag` union, `ViewportGrab` with `addViewportGrab` (a module-level set) above `ViewportTool`, one block in `pointerdown` that offers a left press to the grabs after a pick request and before the gizmo (not while a region is armed) and captures the pointer, one line each in `pointermove` and `end` forwarding to the grab (a cancelled pointer cancels it), and one line in `withTool` mounting the tool beside the measure tool with a no-op `setTool`. The grab is before the gizmo because a dropped image selects its part and that part's gizmo sits over the new label; the gizmo still works outside the footprint. import/drop.ts: `claimNativeDrop(claim)` and one line in the native drop handler that lets a claimant take the paths before they are imported (not while Home is open). Browser drops need no hook: the labels module listens to `drop` on window in the capture phase and calls `preventDefault` only when every file is an image and the point is inside the viewport frame, and the import zone's bubble listener already returns on `defaultPrevented` (its overlay still hides first).
+
+### src/ui/labels/drop.ts, image.ts · an image dropped on a part
+- refers-to: src/ui/labels/drop.ts :: attachImageDrop, addAt, widthFor; image.ts :: uploadImage, isImagePath
+- kind: rationale
+- logged: v0.11.0 · 2026-12-04
+
+`view.pick` at the drop point, the part's material from the summary, `placeFromHit` (the Place on Surface rule) on the node's row-major world, a width of half the `view.bounds` radius clamped to 5..100 mm, then per file: upload (browser, `uploadImage` split out of `pickUpload`) or the path as given (desktop), `material.label_add` through `ws.run` (errors toast) with the image's proportions when the browser could decode it, and `history.barrier`; then `selection.set` on the part (the Material page follows the selection) and `wantLabel` so the section selects the new label once `material.labels` lists it, with the aspect fix of Add from Image for desktop drops. Three strings added to `labels` (43 now): "Drop the image onto a part to print it there as a label.", "Label added where the image was dropped.", "That part has no material to carry a label. Give it a material first.". No projection choice was added: `fsh-scene` labels have one planar projection.
+
+### (label placement) · verification
+- refers-to: src/ui/labels/tool.ts; drop.ts; src/ui/viewport-input.ts
+- kind: verification
+- logged: v0.11.0 · 2026-12-04
+
+`npx tsc --noEmit` and `npx vite build` pass. Headless Chrome (Playwright, 1440 by 900, CPU throttled 4x through CDP) against the service on 8313 with the base engine, a 0.4 m cube wearing a material with a 160 by 80 mm label on its front face, overlay pixels read back from the overlay canvas: the footprint and its five handles were drawn where the streamed picture prints the label, a mouse orbit moved it (centre 627,478 to 737,460) and the reverse orbit brought it back to the same pixel; a slide with 10 picks and 10 merged `label_set` calls moved the origin from (0, 0, 0.2) to (0.102, -0.039, 0.2) and raised the summary's history depth by exactly one (undo label `material.label_set`), and one Undo restored (0, 0, 0.2); Escape mid-drag restored the origin with the depth unchanged; two Ctrl slides ended on (0, -0.072) and (0.080, -0.066), whole millimetres and the centre line; a corner drag scaled 160 by 80 to 224.1 by 108.9 mm with the section reading "Width 224.1 mm, Height 108.9 mm" before release; Shift kept the ratio (0.4858 before and after); Ctrl gave 271 by 146 mm; the rotate handle gave -53.6 degrees (the field read -54 during the drag) and Ctrl rotate -30.000; each of these was one undo step. A synthetic browser drop of a 120 px PNG on the front face added one label at the pick point (0.0733, 0.0600, 0.2000 against the pick's 0.07333, 0.06000, 0.20000), normal (0, 0, 1), 100 by 100 mm, embedded as `fshot:textures/...png`, one undo step, the part selected and the row selected in the section. Layout shift over the whole run: 0.1415, all of it at load and when the Material page first filled its Parameters section on selection; the same steps on a build of the base commit measured 0.1415 with the same 0.1406 entry, and nothing was recorded during any label drag, scale, rotate, Escape or drop. Not run: the desktop drop path (`claimNativeDrop`, no Tauri here), touch input, orthographic and other camera types, a part with a non-uniform scale or a rotated part, many parts sharing one material.
+
+## The node editor window at 0.11.0
+
+### src/ui/graph/search.ts, menu.ts, editor.ts · search that reaches operations, and the filtered add on a dropped wire
+- refers-to: src/ui/graph/search.ts :: addEntries, searchEntries, wireEntries, socketFor, ioFor; menu.ts :: PickItem.deep, ranked; editor.ts :: addEntry, openAddMenu, openWireMenu; interact.ts :: Interaction.up
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The add entries are built once per catalogue: one per node kind, plus one per value of the enum settings that pick an operation or a shape (`op`, `gradient`, `wave`, `profile`, `feature`, `metric`) and a colour constant. Operation entries are `deep`: the add menu and the browser hide them until something is typed, so the grouped list stays the list of kinds, and a search answers "Multiply" with the hint "Math" (the kind) and adds the math node already set to multiply (the entry's `preset` is merged into the new node's default settings). Search results are ranked (exact label, label prefix, label substring, then the kind or hint) and shown flat with the hint, because ranking breaks the group runs the grouped list relies on for its header keys. A wire dropped on empty canvas (a socket drag with no picked link that ends off any node) opens the same menu titled "Add a node that connects here", filtered by `wireEntries` to kinds with a socket that accepts the wire (same-type socket first, then any `converts` match); picking one adds the node beside the drop point (left of it for an input end) and links it in the same graph, so it is one `material.set_graph`. Dragging a linked input off and dropping it on empty canvas still disconnects, as before.
+
+### src/ui/graph/links.ts, interact.ts, editor.ts · inserting a node onto a wire
+- refers-to: src/ui/graph/links.ts :: LinkLayer.nearest; editor.ts :: insertCandidate, insertPlan, insertInto, insertMoved, markInsert, dropPayload; interact.ts :: NodeDrag.insert
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+`LinkLayer` keeps each wire's two end points and `nearest(point, tolerance)` samples the same cubic as `curve` at 32 steps (after a bounding-box reject) to find the wire under the pointer, 10 screen pixels wide at any zoom. A node is inserted when it has no links at all (a node moved alone, or one dragged from the browser) and `ioFor` finds an input that takes the wire's output type and an output the wire's input takes; the candidate wire is drawn 4 px in the accent while dragging (`is-insert`, a stroke change only). The insert, the move or the add and the relink go into one graph, so the gesture is one undo step. Wires into the material output count like any other.
+
+### src/ui/graph/browser.ts, preview.ts, editor.ts, graph.css · the node browser, setups and the live preview
+- refers-to: src/ui/graph/browser.ts :: NodeBrowser, BrowserHost, Payload, Setup; preview.ts :: LivePreview; editor.ts :: browserHost, addSetup, loadSetups, saveSetup, removeSetup; graph.css :: .fsh-graph-split, .fsh-graph-side, .fsh-graph-live
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The window body holds a two-column grid (`.fsh-graph-split`): the browser at a fixed 248 px, or a 36 px rail when collapsed (T, or its button; kept in `sessionStorage['formshot.graph.browser']`), and the canvas. Both widths are fixed, so loading the preview, the setups or a search never moves anything; collapsing moves the canvas's left edge, and the view is shifted by the same amount in the same frame, so the nodes stay where they were on screen (measured: node 1 at 537 px before, collapsed and after). The browser has a search field (Mod+F or /; Enter adds the first row at the canvas centre, arrows move through rows), the kinds by category, and Setups from `graph.setups` with Save Selection as Setup (a small form over the list, `graph.setup_save`) and a remove button on the user's own. Rows are patched with `patchList`; the Setups header is keyed by whether it carries the save button, because `update` does not add the button to a header made during a search. Items are added by double-click, Enter, or a pointer drag onto the canvas (a ghost label follows; it captures the pointer only once the drag starts, so a double-click is not retargeted to the list); a dropped kind onto a wire is inserted. A setup is added as one graph change: ids renumbered from `nextId`, positions relative to the drop point, settings and inputs merged over each kind's defaults, texture settings that name a texture this document lacks cleared, and its outputs applied only to material inputs nothing drives yet. Saved setups are per user in the engine's user data folder (native/HASHOUT_LOG.md), not in the document, so saving makes no history step.
+
+The live preview (`LivePreview`) sits at the top of the browser: a square box, `min(230px, 48cqh)` tall so short windows keep some list, holding an `img` that is only ever swapped with `swapMedia` after the new picture decodes; while a new picture is on its way the old one stays, dimmed only when it belongs to another material, and an "Updating" chip fades in through `delayedIndicator` (300 ms) without taking space. It asks `graph.preview` (256 px, 32 samples, studio or the scene environment from its Light select, kept per session) 450 ms after each committed edit, after an outside change the editor re-reads, and at once on opening; it polls every 250 ms with `wait_ms: 0`, so no request holds the engine bridge, and a token drops answers from older requests. The engine renders on its own worker thread, so the window's main path only sends a small request and decodes a PNG. `graph.` commands are in the editor's quiet list, so preview polls never mark the editor stale. The output node keeps its small `material.preview_maps` swatch.
+
+### src/ui/graph/layout.ts, editor.ts · auto-layout and Tidy
+- refers-to: src/ui/graph/layout.ts :: unarranged, layout; editor.ts :: arrange, tidy, restore
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Node positions are document data: `position` of each node in the material graph JSON, saved in the `.fshot` and changed only through `material.set_graph`; the output node's place and the view are view-only, per material for the session. A graph nobody arranged is one with two or more nodes all at the same position (what an agent or an import that writes no positions leaves, since missing positions read as 0, 0). Such a graph is laid out when the editor opens it or re-reads it, in the window only: opening never adds a history step or dirties the document, and the positions are written with the next edit (whose single undo step then returns the graph exactly as it was, positions included, and the editor lays it out again). Tidy (Shift+T or the header button) lays out the current graph and commits it as one undo step; when nothing moves, nothing is sent. The layout is layered by distance to the output: a node's column is one more than the deepest node it feeds, columns stand 72 px apart at the widest node's width to the left of the output node, column 0 is ordered by the material input it drives (catalogue order) with unlinked nodes last, later columns by the mean height of the nodes they feed, each column centred on the output node's middle with 28 px gaps using measured node heights.
+
+### src/ui/graph/menu.ts, graph.css · the pick menu under the menu bar (FORM-MENU-OVERLAP-FIX 3b)
+- refers-to: src/ui/graph/menu.ts :: PickMenu.show, PickMenu.showMore, barFloor, MORE_PILL; graph.css :: .fsh-graph-menu-list, .fsh-graph-menu-more
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The graph's pick menu (add, wire add, connect or disconnect) keeps opening at the pointer, flipped left or above when there is no room, and now takes the shell menu's three rules: its top is never above `.fsh-menubar`'s bottom edge plus 4 px (the window top when no bar is drawn), its `max-height` is set inline to `min(340, menuCap(floor))` with `menuCap` imported from `shell/menu.ts` before the menu is measured (hidden by `visibility` while measured), and the more-below hint (the list masked into the card's glass with the registered `--fsh-graph-menu-more`, and the 56 by 12 pill) shows when rows remain below, from the first painted frame (`no-fade` while opening), fading out in 160 ms at the end and back in 490 ms, with no fade under reduced motion; `showMore` runs on open, on the list's scroll and after each filter. The 340 px cap of the old look stays as an upper bound under the 75 percent cap. The menu closes on window resize. Removed from `show`:
+
+```ts
+    const w = 260, h = 340;
+    setStyleVar(this.root, '--fsh-graph-mx', `${Math.round(Math.min(Math.max(4, x), window.innerWidth - w - 4))}px`);
+    setStyleVar(this.root, '--fsh-graph-my', `${Math.round(Math.min(Math.max(4, y), window.innerHeight - h - 4))}px`);
+    setHidden(this.root, false);
+```
+
+Measured (right click high and low on the canvas): 1280x800 top 165 and 307 (bar bottom 43), 340 tall (cap 600); 1871x1080 top 207 and 545; 1000x480 top 105 and, flipped above a pointer at 387, top 47 (bar 43 + 4); in every case the top stayed the same in six frames while opening, the hint showed at opacity 1 on the first read, and ArrowUp to the last row hid it with the row inside the list.
+
+### src/ui/graph/graph.css · the close button and the top resize corners
+- refers-to: src/ui/graph/graph.css :: .fsh-graph-edge.is-ne, .is-nw, .is-e, .is-w
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The 18 by 18 px top corners of the shared editor window (graph, UV and shortcuts editors) covered the middle of the close button, so a click there began a resize. The top corners are now 6 px tall like the top edge, and the side edges start under the 36 px header; every edge and corner still resizes, and `EditorWindow` is unchanged. Removed: `.fsh-graph-edge.is-e, .fsh-graph-edge.is-w { top: 8px; ... }` (now `top: 36px`). Measured: `elementFromPoint` at the close button's centre is the close button at 1280x800, 1871x1080 and 1000x480.
+
+### src/ui/graph/ · verification of P16's exit, a graph edit is one undoable command
+- refers-to: src/ui/graph/editor.ts, commit.ts, interact.ts, browser.ts; native/crates/fsh-commands/src/ext/graph.rs
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Run in headless Chrome (Playwright, `/usr/bin/google-chrome`) against the service on 127.0.0.1:8311 with this tree's built window and a debug engine from this tree, the CPU throttled 4x through CDP after the editor opened, on a Generic material whose graph was noise into a colour ramp into base colour. For each gesture the engine's history depth (`scene.summary` `history.depth`; the catalogue has no other history listing) was read before and after, then Mod+Z and Shift+Mod+Z were pressed in the window and `material.get`'s graph compared, as canonical JSON, with the graph before and after. Every gesture grew the history by exactly 1, one undo restored the previous graph exactly and one redo the edited one: add from the Tab search ("multiply" answered Multiply · Math, the node came with op multiply), connect (noise value to math a), move a node (header drag), a value drag (noise scale scrubbed 70 px, merged live sends and one step), insert onto a wire (Mix dragged from the browser onto ramp colour to base colour), a wire dropped on empty canvas (noise colour, the filtered menu had 16 rows, "checker"), delete, add a free node (Tab, "invert"), insert that existing node onto the noise to ramp wire, add a setup (double-click Noise into colour ramp) and Tidy: 11 of 11. Also run once unthrottled with the same result except the setup double-click, which found the pointer-capture fault fixed in browser.ts. Separately: the browser search ("multiply" then Enter, +1), copy and paste (+1), Mod+D (+1), Shift+Right nudge (+1), help listing Tidy, Mod+F focusing the search, saving and removing a user setup (no history step). Layout shift at 4x: none while opening the editor and loading the first preview (678 ms at 1400x900, 1249 ms at 1000x480), none on a value drag and the preview swap; the only entries were with recent input (the browser's collapse and expand by click, 0.066 each, the canvas box moving while its nodes stay put, and the pick menu shrinking while typing, under 0.002), so the cumulative shift without recent input was 0. Not run: an engine error badge (the window refuses every invalid link before sending, and no gesture here produced a refusal), a graph changed by an agent while the editor is open, the HDRI preview, translations of the 25 new strings (English in `src/i18n/modules/graph/strings.json` only), right-to-left.
+
+## The UV editor
+
+### src/ui/uv/index.ts, editor.ts · the window, its commands and what it sends
+- refers-to: src/ui/uv/index.ts :: mount, OPEN_UV_EDITOR; src/ui/uv/editor.ts :: UvEditor (refresh, write, unwrap, symmetrize, addSet, copySet, removeSet, drag, pump, exportLayout, paintAll, paintButtons, paintStatus); src/ui/graph/window.ts :: EditorWindow (imported, not edited); src/ui/graph/graph.css (imported for the window frame)
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+`view.uvEditor` (View menu, section 3, label "UV Editor...") loads `editor.ts` on first use and toggles one `UvEditor`, a floating `EditorWindow(host, 'formshot.uv.window', 'fsh-uv-title')` in the overlay root. The module has no workspace handle, so it calls `ctx.api.dispatch` itself and emits `document.changed` with `source: 'uv'` after every write so the workspace refreshes its summary and kicks the viewport; it ignores its own events and re-reads on the others (scene, document and history changes, hello, resync, and `ui.dispatched` for selection and history commands), debounced 120 ms and never while a write or drag is in flight. It works on the first selected part (summary node of kind part with its `mesh`); no part shows "Select a part to edit its UVs.". Sent: `scene.summary {}`, `uv.layout {node, set, binary: true, picture}` (picture only when the background is the base colour image and not yet loaded for this part and set), `uv.unwrap {node, set, seams, joins, angle: 66}`, `uv.relax {node, set, charts}` (the selection, all when empty), `uv.pack {node, set}`, `uv.symmetrize {node, set, axis}`, `uv.transform {node, set, charts, translate | rotate + pivot | scale + pivot, merge: true}` then `history.barrier {}`, `uv.add_set {node}`, `uv.copy_set {node, from}`, `uv.remove_set {node, set}`, `uv.export_layout {node, set, format, size, stretch, path?}`. A drag is one undo step the way the graph editor's are: deltas are sent one request at a time (the next is the pointer's position minus what the engine already has), merged by the engine under `mesh.replace`'s merge key, and a barrier closes the step at pointer up; the canvas keeps the dragged charts drawn where the pointer left them until the reloaded layout arrives, so nothing snaps back. Seam edits are kept per mesh key for the session (`Map<mesh, Map<"a:b", cut|join>>`, welded vertex pairs from `geo`, which do not change when unwrap appends vertices) and go to every `uv.unwrap`. An unwrap, symmetry or set change renumbers charts, so the chart selection is dropped after those; pack and relax keep it. Export writes to the path in the popover (suggested beside the saved project as `<part>-uv<n>.<ext>`) or, with the field empty, downloads the bytes the engine answers. A shared mesh is named in the status line ("Shared by {n} parts: edits change all of them", the part names in its tooltip).
+
+### src/ui/uv/view.ts, model.ts · the canvas, drawing without DOM changes, and picking
+- refers-to: src/ui/uv/view.ts :: UvCanvas (setLayout, build, heatPaths, paint, paintEdits, paintSelection, paintRulers, handles, down, move, up, dropPreview, frame); src/ui/uv/model.ts :: parseLayout, index, chartAt, nearestCorner, cornerEdge, edgeKey
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+One canvas sized by a ResizeObserver; everything (checker or base colour image, eighths grid, charts, edges, seam edits, selection box and handles, rulers) is drawn in one requestAnimationFrame pass, so a redraw never touches the DOM. Per chart a `Path2D` of triangles and three of edges (inner, seam, border by the corner kinds `uv.layout` sends) are built in UV units once per layout and stroked under a transform with line widths divided by the scale, so pan and zoom never rebuild paths; the heatmap builds 12 stretch bins per chart on first use (blue at 1, yellow at 1.5, red from 2 and up, as fsh-uv's pictures). A drag preview is the selection's affine applied with `ctx.transform`. Rulers are millimetres from `mm_per_uv` (the part's world scale included) with a step from 0.01 to 10000 mm chosen to keep 64 px between labels; a mesh without UVs shows UV units. Picking: chart under the pointer by bounds then point-in-triangle, topmost first; seam mode takes the nearest corner edge within 7 px; handles are four corner squares (uniform scale about the selection's centre) and a circle above the top edge (turn, Shift snaps 15 degrees). Middle or right drag, Alt or Space with the left button pan; the wheel zooms about the pointer; double click or F frames; Ctrl+A selects every chart. Toolbar (40 px) and status (24 px, the window's own row) heights are reserved, and status figures have fixed widths with tabular numbers.
+
+### src/i18n/modules/uv/strings.json · the uv namespace
+- refers-to: src/i18n/modules/uv/strings.json
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+43 English strings, sorted, no language tables yet (translators add them). Reused from other namespaces rather than copied: "None", "Size", "Format", "File", "Background", "Part", "Checker", "UV set" and "Cancel".
+
+### src/ui/uv/ · what ran
+- refers-to: src/ui/uv/*
+- kind: verification
+- logged: v0.11.0 · 2026-12-04
+`npx tsc --noEmit` clean, `npx vite build` built. In headless Chrome (Playwright, `/usr/bin/google-chrome`) with CPU throttling 4x on the service at 127.0.0.1:8312 and the engine from this tree: Dark studio template, Khronos Duck imported and selected, View > UV Editor... opened on it, a chart clicked, dragged 60 px over 12 moves (history depth 2 to 3, the chart's UVs moved by 0.128, 0.051), Seams on and an edge clicked ("10 charts · 1 seam edits"), Unwrap (+1 step, 84 charts, stretch 1.05 mean, 1.38 worst, overlap 0.0%), Pack (+1 step), Stretch on. Layout shift after the window opened: 0 (the first run measured 0.00002 from status figures changing width, fixed with fixed widths; the shifts recorded before opening, 0.0082 in all, are the workspace loading). Console: one 422 from `library.list` (the service had no FORMSHOT_LIBRARY), nothing from the editor. Not run: the base colour image background on a textured part, the export popover in the browser (the engine side ran), rotate and scale handles by pointer (the engine's turn and scale ran through dispatch), light themes, the desktop shell.
+
+## Lead fixes and the editors' translations
+
+### src/shell/dock-adapter.ts, src/ui/measure/index.ts · exact dock chords and the Measure key
+- refers-to: src/shell/dock-adapter.ts :: comboId; src/ui/measure/index.ts :: MODE_KEYS, the measure.tool command
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Two faults the builders' reports named in files they did not own. The dock adapter's `comboId` (behind `isDockChord` and `passKey`) matched a chord holding the modifier that is not Mod on this platform, so Control+J toggled the dock on a Mac after the shell's own listener had become exact; it now applies the listener's rule (a chord with Control or Command counts only when it holds Mod and not both). Workspaces gave the library toggle the key M while the Measure tool, registered later, also claimed M and won it; Measure now defaults to Shift+M and its button title says so. Checked with `tsc --noEmit`; the Measure binding was checked by the workspaces builder through a shortcut override in headless Chrome, the dock chord was not run in a browser.
+
+### src/shell/settings-pages.ts, src/styles/settings.css · the old shortcut block's leftovers
+- refers-to: src/shell/settings-pages.ts :: imports, shortcutsBlock; src/styles/settings.css
+- kind: removed-code
+- logged: v0.11.0 · 2026-12-04
+
+The shortcuts editor replaced the body of `shortcutsBlock`, which left these unused after both branches merged. Removed from settings-pages.ts: the registry imports `comboOf`, `commandForCombo`, `commandLabel`, `commands`, `defaultKeys`, `formatKeys`, `resetCommandKeys` and `setCommandKeys` (the import line now reads `import { commandChecked, commandEnabled, getCommand, runCommand, type CommandSpec } from './registry';`), and:
+
+```ts
+const SHORTCUTS_KEY = 'formshot.shortcuts';
+function shortcutOverrides(): Record<string, string[]> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SHORTCUTS_KEY) ?? 'null') as unknown;
+    return raw && typeof raw === 'object' ? raw as Record<string, string[]> : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveKeys(): void {
+  void api.post('/api/settings', { keys: shortcutOverrides() }).catch((err: unknown) => toast(t('Could not save the preference: {error}', { error: errText(err) }), 'error'));
+}
+```
+
+Removed from settings.css (the container rule `.fsh-settings-keys` stays, the Keyboard page still uses it):
+
+```css
+.fsh-settings-keys-bar { display: flex; align-items: center; gap: var(--space-2); }
+.fsh-settings-keys-find { position: relative; display: flex; flex: 1 1 auto; align-items: center; min-width: 0; color: var(--text-muted); }
+.fsh-settings-keys-find > .fsh-icon { position: absolute; left: var(--space-2); pointer-events: none; }
+.fsh-settings-keys-find .fsh-input { width: 100%; padding-left: 28px; }
+.fsh-settings-keys-list { display: flex; flex-direction: column; min-height: calc(var(--ctl) * 4); }
+.fsh-settings-key { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 7rem) 168px var(--ctl-sm); align-items: center; gap: var(--space-2); min-height: var(--ctl); border-bottom: 1px solid var(--line-1); }
+.fsh-settings-key[hidden] { display: none; }
+.fsh-settings-key-name { min-width: 0; overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-settings-key-group { min-width: 0; overflow: hidden; color: var(--text-faint); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-settings-key-combo { height: var(--ctl-sm); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-field); color: var(--text-secondary); font-family: var(--mono); font-size: var(--fs-11); cursor: pointer; }
+.fsh-settings-key-combo:hover { border-color: var(--accent-line); color: var(--text-primary); }
+.fsh-settings-key-combo.is-recording { border-color: var(--accent-color); background: var(--accent-soft); color: var(--accent-color); }
+.fsh-settings-key-combo:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.fsh-settings-key-undo { width: var(--ctl-sm); height: var(--ctl-sm); }
+.fsh-settings-key-undo.is-idle { visibility: hidden; }
+```
+
+### src/i18n/modules/{graph,labels,settings,uv,keys,workspaces,present}/ · the editors in 25 languages
+- refers-to: src/i18n/modules/graph/, labels/, settings/ (strings added), uv/, keys/, workspaces/, present/ (new tables)
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Five translator passes, five languages each, added the editors' 239 new strings (graph 25, labels 3, settings 78, uv 43, keys 57, workspaces 20, present 13) to all 25 tables: one hand-made edit appending to each existing table, the new namespaces' tables created whole in the order of their `strings.json`. Placeholders are kept in every table and every file has exactly the keys of its `strings.json` (checked by a script outside the repository). es-MX and fr-CA hold full tables in the new namespaces; in graph, labels and settings, whose regional tables were empty and fall back to es and fr, they hold the new strings only. Terms the translators were least sure of, for a native reviewer: the workspace name Dress, UV charts (islands in most languages), node setups and the key map. Kept in English on purpose: product and format names, key caps, units, and in Indonesian the UV and setup vocabulary the existing table already keeps. Not run: reading the translated windows, right-to-left or very long strings. The translators' builder logs note one table set (the Asian languages' new namespaces) generated by a script kept outside the repository, which is allowed for new data files.
+## Exchange in the window
+
+### src/ui/exchange/index.ts · four commands, the File menu and the hooks
+- refers-to: src/ui/exchange/index.ts :: mount, pickMaterialPaths, pickMaterialFiles; src/shell/menus.ts :: PENDING `file.exportScene` (unchanged); src/modules.ts (the reserved `exchange` entry, unchanged)
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+`file.exportScene` was a pending File menu row; it is taken over in place through `getCommand` (as `file.import` is) or registered when absent. `file.exportWeb` and `file.exportSpin` go in File section 3, `file.importMaterial` in section 2 beside Import Model. Each is enabled while the catalogue is unknown or holds its engine command (`export.model`, `export.web`, `export.spin`, `material.probe_import`), so a menu never greys out before the engine has answered, and each refuses with a toast when no project is open (`workspace.state`). Dialogs are built on first use and kept hidden in the overlay root afterwards, so reopening shows the same nodes. Import Material picks files with the Tauri open panel on the desktop (MaterialX, ZIP and the map extensions) and a hidden file input in the browser; a path list in the command's arguments skips the picker. The import's `catalogue` (src/ui/import/engine.ts) is shared rather than loading the catalogue a second time.
+
+### src/ui/exchange/sheet.ts, files.ts · one dialog frame, places and downloads
+- refers-to: src/ui/exchange/sheet.ts :: ExchangeDialog (open, close, setPhase, progress, notes, sync); src/ui/exchange/files.ts :: choosePlace, download, discard, showFolder, documentTitle, safeName
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+Every exchange dialog is one `ExchangeDialog`: a fixed 620 by 660 frame (44 px head, scrolling body, a status block and a footer), so the box never changes size. The progress row (stage, bar, percent) keeps its 22 px and only turns visible through `delayedIndicator` (300 ms delay, 250 ms minimum), the notes box is a fixed 76 px scroller whose warnings are a keyed `patchList`, and the footer's result button (Show in Folder on the desktop, Download in the browser) carries its label from construction and is only hidden with `visibility`, so Close, the result button and Export keep their places; a dialog without one (Import Material) has an empty, `display: none` button from the start. The Cancel button reads Cancel, Stop (while running; disabled with its reason where the engine cannot stop, as for `export.model`) or Close. Inputs are disabled while running and given back afterwards; Escape and the scrim close the dialog without stopping the work, which finishes with a toast. Places: on the desktop the Tauri save panel (`plugin:dialog|save`, filtered to the format's extensions, starting in the last folder used, kept in `formshot.exchange.folder`) gives the file, or for the web and spin exports the folder the engine creates; in the browser `POST /api/exchange/exports` gives a fresh service folder and the window downloads from it through a one-use ticket (`streamTicket`) on an anchor, so a large ZIP streams to disk instead of through a blob. A failed or cancelled browser export deletes its service folder. Show in Folder reuses `POST /api/output/open`. The desktop needs no `prefs.write_file`-style bus command: the engine writes the paths the save panel returns.
+
+### src/ui/exchange/model.ts · Export Scene
+- refers-to: src/ui/exchange/model.ts :: ModelExport (loadFormats, paint, go, finished, fetchResult), parseFormats
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+The format list comes from `export.formats` (read once, on first open); each format's `options` decide which checks are enabled (selection only, hidden parts, variants, FormShot materials for GLB as `native`, text for STL and PLY as `ascii`, bake with its size), and a check a format does not read is disabled with "{format} does not read this option" rather than hidden. The engine's `carries` and `side_files` text sits under the format, with a fixed two-line note for USDZ (AR conventions: stood on the ground at the origin, preview surfaces, no lights; `export.model` has no AR switch, USDZ is always written that way) and STL. Only the options the format reads are sent to `export.model`. The reply's counts, size and side files make the summary, and its `warnings` are listed in the dialog, which then stays open; without warnings it closes. A toast always follows, with Show in Folder or Download. In the browser a file with side files (OBJ, USDA, USDC) downloads as a ZIP of the whole export folder, other formats as the file itself. Choices persist in `formshot.exchange.model`.
+
+### src/ui/exchange/web.ts, spin.ts · folder exports with progress and stop
+- refers-to: src/ui/exchange/web.ts :: WebExport (go, poll, track, done, stop); src/ui/exchange/spin.ts :: SpinExport (go, poll, track, done, cancelled, stop)
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+Web configurator: mode (3D viewer, Pictures, Both), configurations limit, page title, and for pictures the longest side, samples (the document's unless asked otherwise) and JPEG or PNG; picture fields are disabled in 3D mode. `export.web` writes the page synchronously (shown as "Writing the page", indeterminate); when it queued picture jobs the dialog polls `export.web_status {folder}` every 600 ms, shows "Rendering pictures: done of total" with the mean progress, and Stop sends `export.web_cancel {folder}`; pictures that did not render are named in the warnings. Spin viewer: columns, rows, the elevation range (rows above 1), start angle, size and samples (the document's unless asked), JPEG or PNG with quality, background (as rendered, transparent for PNG, or a colour), inertia; over 1296 frames blocks Export with its reason. `export.spin` answers at once with an id; `export.spin_status {id}` is polled every 700 ms (rendering then assembling), Stop sends `export.spin_cancel {id}`, and a cancelled export says no folder was left. `overwrite: true` is sent because the desktop save panel has already asked about replacing, and a browser export always writes into a new folder. Done: the browser downloads the folder as `<name>.zip`, the desktop offers Show in Folder.
+
+### src/ui/exchange/material.ts, drop.ts · Import Material, drops and the drop card
+- refers-to: src/ui/exchange/material.ts :: MaterialImport (start, show, prepare, fill, go), parseProbe, Upload; src/ui/exchange/drop.ts :: mountDrops, caption, pathSources, fileSources, sharedStem; src/ui/import/drop.ts :: captionDrop, claimFileDrop, DropInfo, mountDropZone (caption, sense, over, show, the DOM drop and native enter); src/ui/library/panel.ts :: mountLibraryPanel (head tools); src/ui/material/list.ts :: paintPicker (templates section)
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+The sheet takes a queue of sources (a path, or browser files with an optional main file) and for each: uploads browser files to `POST /api/exchange/materials` (nested names kept, so a dropped folder keeps its layout and a MaterialX document finds its images), runs `material.probe_import {path}`, and lists what will be imported in a fixed 236 px list patched by key: for MaterialX one row per material with a check box (unchecked rows are left out through `materials`), the roles of its maps and its surface model; for map sets one row per set with its roles, real-world size and skipped files. Missing maps, skipped surfaces, unmatched images, duplicate normal maps and MaterialX documents inside a ZIP (which `material.import_mtlx` cannot read in place) are all listed as notes. A folder probe that finds no sets but MaterialX documents is probed again on the first document. Map sets take an optional name and the placement (three planes at real-world size, or the part's UVs). Import sends `material.import_mtlx` or `material.import_maps`, each one undo step in the engine, emits `document.changed` and `scene.changed`, drops the upload (the images are kept in the project by the engine), toasts, and moves to the next source; it stays open when there were notes. Hooks, each one region: the Library panel's head gains an Import Material button (`data-cmd="file.importMaterial"`, before the save button); the Material page's New picker gains an Import Material... button beside Material Templates...; `src/ui/import/drop.ts` gains `claimFileDrop` (browser drops are offered to claims before the import takes them, as `claimNativeDrop` does for the desktop) and `captionDrop` with `DropInfo` (names on the desktop, MIME types in the browser, and whether the pointer is over the viewport). The exchange module claims drops without models or projects that hold MaterialX documents, ZIP archives, folders without models (checked through `/api/imports/scan` on the desktop; a folder with models goes to `file.import`) or images outside the viewport (images over it stay with the labels claim, which runs first). Loose browser images are grouped under a folder named after their shared name prefix, so the undo label reads "Import maps from metal_plate" rather than an upload id. The card's title now says what the drop does: models and unknown files "Drop to import into the scene", images over the viewport "Drop on a part to place it as a label", images elsewhere "Drop to import the maps as a texture set", MaterialX "Drop to import the MaterialX materials", ZIP "Drop to import the texture sets in it", folders "Drop to import what the folders hold". The title is set before the card is unhidden and on every pointer move; it is stretched to the card's width so a shorter caption does not move its box (the rule now sits in `import.css`, see Lead fixes for exchange).
+
+### src/ui/import/formats.ts, src/shell/home.ts · the 0.12.0 model formats
+- refers-to: src/ui/import/formats.ts :: MODEL_EXTS, FORMAT_LABELS; src/shell/home.ts :: MODEL_EXTS
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+usd, usda, usdc, usdz, 3dm and ifc are model extensions in the import module (picker accept list, desktop open panel filter, drops, launch opens) and on Home (picker, drops, format chips); the drop card's chips gain USD, USDZ, 3DM and IFC. Home still leaves out STEP and IGES as before.
+
+### src/i18n/modules/exchange/strings.json · the exchange namespace
+- refers-to: src/i18n/modules/exchange/strings.json
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+175 English strings, sorted, no language tables yet. Reused from other namespaces rather than copied: "Cancel", "Close", "Download", "Export...", "Export Scene...", "Import", "Stop", "Format", "Materials", "File", "File name", "Frames", "Options", "Background", "Colour", "Transparent", "Width", "Height", "Samples", "JPEG quality", "Start angle", "Placement", "Material name", "Material variants", "Selected parts only", "No warnings.", "Uploading", "Reading...", "Could not open the folder: {reason}", "The upload failed ({status})", "The upload was cancelled", "The FormShot service is not reachable", "{n} files", "{n} nodes", "{n} materials", "{n} skipped" and "{i} of {n}".
+
+### src/ui/exchange/ · what ran
+- refers-to: src/ui/exchange/*; src/ui/import/drop.ts; src/ui/import/formats.ts; src/shell/home.ts; src/ui/library/panel.ts; src/ui/material/list.ts
+- kind: verification
+- logged: v0.12.0 · 2026-12-04
+`npx tsc --noEmit` clean, `npx vite build` built. Headless Chrome (Playwright, `/usr/bin/google-chrome`), CPU throttled 4x, against the service on 127.0.0.1:8331 with the engine built from this tree; layout shift measured with a `layout-shift` observer around each step. Export Scene on a new project with the Khronos BoomBox and a cube: GLB (FormShot materials on, 10.6 MB), OBJ (ZIP of OBJ, MTL and pictures), STL as text, PLY, USDA and USDC (each a ZIP with its textures folder) and USDZ (10.5 MB) were each written by the engine into a service folder and downloaded from the dialog, 9 to 13 s each; with the cube hidden, STL listed "1 hidden node was left out" and stayed open; shift 0.00018 over that run, all from the top bar's end zone (not this module). Web configurator, Both at 160 px and 4 samples: page written, one picture rendered and polled, `Empty studio web.zip` (21.4 MB) downloaded; Pictures at 900 px and 256 samples stopped after 4 s: Stop, then "1 of 1 pictures were not rendered" listed; shift 0.00033 and 0.00002. Spin viewer 4 by 1 at 96 by 72, 2 samples: rendered and assembled with progress, `Empty studio spin.zip` downloaded (10 files, sheet 384 by 72); 36 by 1 at 320 by 240 stopped after 5 s: 37 jobs cancelled in the queue, no folder left; shift 0.00003 and 0.00001, sources the footer buttons before their labels were fixed per dialog (since then fixed). Import Material: open_pbr_carpaint.mtlx through File > Import Material... (one row, one undo step: history depth 3 to 4, label "Import materials from open_pbr_carpaint.mtlx", undo removes it); gltf_pbr_boombox.mtlx through the Library panel's button (missing maps listed, cancelled); Metal032_1K-JPG.zip dropped outside the viewport (caption "Drop to import the texture sets in it", one set with five roles, three notes, one undo step); the nine metal_plate maps dropped as loose files (one set, named "Plate", UV placement, one undo step); the captions for an image over the viewport, an image elsewhere and a GLB were read off the card; shift 0 for each of these steps after the list header got a reserved line and the caption a full-width box (before: 0.0012 per sheet from the header and 0.0001 to 0.0002 per caption change). The Material page's New picker shows Import Material.... Import Model with preview.usdz (2 triangles), formshot_test_v8.3dm (148 triangles, 23 nodes) and SimpleWall.ifc (80 triangles, 8 nodes): the picker's accept list held each extension, the import sheet probed and imported them; the shifts in those steps (0.004, 0.015, 0.007) came from the open Material page's sections and parameter rows, not from the import sheet. Console: a 422 from `library.list` (no FORMSHOT_LIBRARY on this service), a 400 from `POST /api/textures` when the Material page opened over imported map materials, and 404s from the render queue's thumbnails of spin frames that the spin assembly had already deleted; none from this module. Not run: the desktop shell (Tauri save and open panels, Show in Folder), native drops, a folder dropped as a directory entry (the synthetic drops carried loose files), light themes, Firefox and Safari.
+
+## Lead fixes for exchange
+
+### src/ui/import/index.ts, upload.ts · the empty-drop toast and USD layers
+- refers-to: src/ui/import/index.ts :: open; src/ui/import/upload.ts :: REFERS, groupFiles; src/i18n/modules/import/strings.json
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+The toast for a pick or drop that holds no model still listed the 0.11.0 formats; it now names USD, USDZ, 3DM and IFC too, so the key in the import namespace changed and the 25 language tables were updated with it. `REFERS` lists the formats whose files point at other files, and only those are uploaded with the files dropped beside them: usd, usda and usdc join gltf and obj, since a USD layer can reference sublayers and textures by relative path (USDZ carries its own, 3DM and IFC embed what they use).
+
+### src/ui/import/import.css, src/ui/exchange/exchange.css · the drop title rule
+- refers-to: src/ui/import/import.css :: .fsh-imp-drop-title; src/ui/exchange/exchange.css
+- kind: removed-code
+- logged: v0.12.0 · 2026-12-04
+The exchange builder stretched the import drop card's title from `exchange.css`, which styled another module's element and left the rule to whichever sheet loaded. Removed from exchange.css: `.fsh-imp-drop-card .fsh-imp-drop-title { justify-self: stretch; }`; `.fsh-imp-drop-title` in import.css now starts with `justify-self: stretch;`. The title appears only in the drop card, so the selector's reach is the same.

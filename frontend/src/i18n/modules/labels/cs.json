@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Tento díl tento materiál nemá.",
   "The image could not be uploaded": "Obrázek se nepodařilo nahrát",
   "The picked part could not be read.": "Vybraný díl se nepodařilo přečíst.",
-  "Width": "Šířka"
+  "Width": "Šířka",
+  "Drop the image onto a part to print it there as a label.": "Přetáhněte obrázek na část a vytiskne se na ni jako štítek.",
+  "Label added where the image was dropped.": "Štítek přidán tam, kam byl obrázek puštěn.",
+  "That part has no material to carry a label. Give it a material first.": "Tato část nemá materiál, který by štítek nesl. Nejprve jí přiřaďte materiál."
 }

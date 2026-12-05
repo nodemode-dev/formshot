@@ -1,7 +1,6 @@
 use crate::alias;
 use crate::catalogue::{catalogue_value, ENGINE_COMMANDS};
 use crate::error::{EngineError, Result};
-use crate::export::raw_scene;
 use crate::journal::CrashJournal;
 use crate::meshes::MeshView;
 use crate::render::{Build, Held, RenderControl};
@@ -870,11 +869,9 @@ impl Engine {
                 Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "format": format, "width": image.width, "height": image.height, "samples": samples, "bytes": bytes.len()}))
             }
             "file.export_model" => {
-                let path = PathBuf::from(get_str(args, "path").ok_or_else(|| EngineError::args("file.export_model needs path"))?);
-                let raw = raw_scene(st.editor.document())?;
-                let bytes = fsh_io::write_glb(&raw)?;
-                write_file(&path, &bytes)?;
-                Ok(json!({"ok": true, "change": "none", "path": path.to_string_lossy(), "meshes": raw.meshes.len(), "nodes": raw.nodes.len(), "bytes": bytes.len()}))
+                let path = get_str(args, "path").ok_or_else(|| EngineError::args("file.export_model needs path"))?;
+                let routed = json!({"path": path, "format": "glb"});
+                crate::ext::dispatch(self, st, "export.model", &routed).unwrap_or_else(|| Err(EngineError::state("export.model is not registered")))
             }
             "file.snapshot" => {
                 let project = Project {

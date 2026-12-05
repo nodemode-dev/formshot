@@ -26,6 +26,7 @@ interface NodeDrag {
   from: Map<number, Point>;
   moved: boolean;
   clickSelect: number | null;
+  insert: string | null;
 }
 
 interface BoxDrag { kind: 'box'; pointer: number; start: Point; add: boolean; base: Set<number>; moved: boolean }
@@ -80,7 +81,7 @@ export class Interaction {
       const ids = [...ed.selection];
       const from = new Map<number, Point>();
       for (const i of ids) { const p = ed.position(i); if (p) from.set(i, p); }
-      this.g = { kind: 'nodes', pointer: e.pointerId, start: at, ids, from, moved: false, clickSelect };
+      this.g = { kind: 'nodes', pointer: e.pointerId, start: at, ids, from, moved: false, clickSelect, insert: null };
       nodeEl.focus({ preventScroll: true });
     } else {
       this.g = { kind: 'box', pointer: e.pointerId, start: at, add: e.shiftKey || e.ctrlKey || e.metaKey, base: new Set(ed.selection), moved: false };
@@ -171,6 +172,8 @@ export class Interaction {
         if (p) ed.moveTo(id, [Math.round(p[0] + dx), Math.round(p[1] + dy)]);
       }
       ed.relinkNodes(new Set(g.ids));
+      g.insert = g.ids.length === 1 ? ed.insertCandidate(g.ids[0], e.clientX, e.clientY) : null;
+      ed.markInsert(g.insert);
       return;
     }
     const x0 = Math.min(g.start[0], at[0]), y0 = Math.min(g.start[1], at[1]);
@@ -205,9 +208,12 @@ export class Interaction {
         const out = g.fixed.dir === 'out' ? g.fixed : g.over, inp = g.fixed.dir === 'out' ? g.over : g.fixed;
         ed.connect([out.node, out.name] as SocketRef, inp.node, inp.name, g.picked);
       } else if (g.picked) ed.disconnect(g.picked);
+      else if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.fsh-graph-node')) ed.openWireMenu(g.fixed, e.clientX, e.clientY);
       return;
     }
     if (g.kind === 'nodes') {
+      ed.markInsert(null);
+      if (g.moved && !cancel && g.insert) ed.insertMoved(g.ids[0], g.insert);
       if (g.moved && !cancel) ed.finishMove(g.ids);
       else if (g.moved) for (const id of g.ids) { const p = g.from.get(id); if (p) ed.moveTo(id, p); }
       else if (g.clickSelect !== null) ed.select(new Set([g.clickSelect]));

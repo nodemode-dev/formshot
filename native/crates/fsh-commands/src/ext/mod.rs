@@ -11,19 +11,25 @@ pub(crate) mod cad;
 mod camera;
 pub(crate) mod configurator;
 pub(crate) mod denoise;
+mod exchange;
+mod graph;
 mod handoff;
 mod image;
 pub(crate) mod import;
 mod library;
 pub(crate) mod lighting;
 mod materials;
+mod matimport;
 pub(crate) mod measure;
 pub(crate) mod output;
 pub(crate) mod shots;
+mod spin;
 pub(crate) mod templates;
 pub(crate) mod transport;
+mod uv;
 pub(crate) mod variants;
 pub(crate) mod video;
+mod web;
 
 /// One command of a group: catalogue fields and a function giving its argument schema.
 pub(crate) struct ExtCommand {
@@ -56,6 +62,12 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(anim::COMMANDS.iter())
         .chain(video::COMMANDS.iter())
         .chain(transport::COMMANDS.iter())
+        .chain(graph::COMMANDS.iter())
+        .chain(uv::COMMANDS.iter())
+        .chain(exchange::COMMANDS.iter())
+        .chain(web::COMMANDS.iter())
+        .chain(spin::COMMANDS.iter())
+        .chain(matimport::COMMANDS.iter())
 }
 
 /// Answers `name` when one of the groups owns it.
@@ -111,5 +123,23 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     if let Some(r) = video::dispatch(engine, st, name, args) {
         return Some(r);
     }
-    transport::dispatch(engine, st, name, args)
+    if let Some(r) = transport::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = graph::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = uv::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = exchange::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = web::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = spin::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    matimport::dispatch(engine, st, name, args)
 }

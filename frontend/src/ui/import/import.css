@@ -49,7 +49,7 @@
 .fsh-imp-drop.is-viewport .fsh-imp-drop-frame { border-color: var(--accent-color); background: var(--accent-wash); }
 .fsh-imp-drop-card { display: grid; justify-items: center; gap: var(--space-2); width: min(440px, calc(100vw - 48px)); padding: var(--space-6) var(--space-6) var(--space-5); border: 1px solid var(--glass-border); border-radius: var(--radius-2xl); background: var(--glass-bg); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); text-align: center; }
 .fsh-imp-drop-icon { display: inline-flex; color: var(--accent-color); }
-.fsh-imp-drop-title { margin: 0; color: var(--text-primary); font-size: var(--fs-16); font-weight: var(--fw-semibold); }
+.fsh-imp-drop-title { justify-self: stretch; margin: 0; color: var(--text-primary); font-size: var(--fs-16); font-weight: var(--fw-semibold); }
 .fsh-imp-drop-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); margin: 0; }
 .fsh-imp-drop-chip { padding: 1px var(--space-2); border: 1px solid var(--line-3); border-radius: var(--radius-sm); color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--fs-10); }
 .fsh-imp-drop-hint { margin: 0; color: var(--text-muted); font-size: var(--fs-12); line-height: var(--lh); }

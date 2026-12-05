@@ -1,0 +1,15 @@
+{
+  "Full Screen": "全螢幕",
+  "Full Screen (F11)": "全螢幕 (F11)",
+  "Full screen is not available: {reason}": "無法使用全螢幕：{reason}",
+  "Leave Full Screen (F11)": "結束全螢幕 (F11)",
+  "Leave Presentation": "結束簡報",
+  "Leave Presentation (Esc)": "結束簡報 (Esc)",
+  "Next Shot": "下一個鏡頭",
+  "Presentation": "簡報",
+  "Previous Shot": "上一個鏡頭",
+  "Show Configuration": "顯示組態",
+  "Show Shot": "顯示鏡頭",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "在黑色背景上單獨顯示畫面，並可逐一切換鏡頭和組態。按 Esc 結束。",
+  "The presentation could not start": "無法開始簡報"
+}

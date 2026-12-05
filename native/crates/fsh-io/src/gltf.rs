@@ -1,6 +1,8 @@
 use crate::error::{malformed, IoError, Result};
 use crate::paths::Siblings;
-use crate::raw::{RawMaterial, RawMaterialExtra, RawMesh, RawNode, RawScene, RawSlot, RawTexture, UpAxis};
+use crate::raw::{
+    RawLight, RawLightKind, RawMaterial, RawMaterialExtra, RawMesh, RawNative, RawNode, RawScene, RawSlot, RawTexture, UpAxis,
+};
 use crate::watch::{Stage, Watch};
 use fsh_core::{LengthUnit, Mat4, Quat, Vec2, Vec3, Vec4};
 use fsh_scene::fsh_materials::{ColourSpace, Filter, Wrap};
@@ -30,6 +32,8 @@ const SUPPORTED_REQUIRED: &[&str] = &[
     "EXT_texture_webp",
     "KHR_lights_punctual",
     "KHR_materials_unlit",
+    "KHR_materials_variants",
+    "KHR_node_visibility",
 ];
 
 /// True when the bytes start like a GLB.
@@ -456,6 +460,19 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
     for (mi, m) in arr(&json, "materials").iter().enumerate() {
         read_material(&reader, siblings, m, mi, &mut tex, &mut scene)?;
     }
+    let root_ext = json.get("extensions");
+    if let Some(v) = root_ext.and_then(|e| e.get("KHR_materials_variants")) {
+        scene.variants = arr(v, "variants")
+            .iter()
+            .enumerate()
+            .map(|(i, x)| x.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("Variant {i}")))
+            .collect();
+    }
+    if let Some(l) = root_ext.and_then(|e| e.get("KHR_lights_punctual")) {
+        for (i, x) in arr(l, "lights").iter().enumerate() {
+            scene.lights.push(read_light(x, i)?);
+        }
+    }
 
     let meshes_json = arr(&json, "meshes");
     let nodes_json = arr(&json, "nodes");
@@ -527,6 +544,21 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
         let name = n.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("Node {ni}"));
         scene.nodes.push(RawNode { name, parent, transform, meshes: parts });
         let me = scene.nodes.len() - 1;
+        let ext = n.get("extensions");
+        if let Some(li) = ext.and_then(|e| e.get("KHR_lights_punctual")).map(|e| idx(e, "light")).transpose()?.flatten() {
+            if li < scene.lights.len() {
+                scene.node_extra_mut(me).light = Some(li);
+            } else {
+                scene.warnings.push(format!("node {ni} names missing light {li}"));
+            }
+        }
+        if ext.and_then(|e| e.get("KHR_node_visibility")).and_then(|v| v.get("visible")).and_then(Value::as_bool) == Some(false) {
+            scene.node_extra_mut(me).visible = false;
+        }
+        if let Some(md) = n.get("extras").and_then(|e| e.get("formshot")).and_then(|f| f.get("metadata")).and_then(Value::as_object) {
+            let pairs: Vec<(String, String)> = md.iter().filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string()))).collect();
+            scene.node_extra_mut(me).metadata.extend(pairs);
+        }
         for c in arr(n, "children").iter().rev() {
             let c = c.as_u64().map(|x| x as usize).ok_or_else(|| IoError::Malformed("a child is not a node index".into()))?;
             stack.push((c, Some(me)));
@@ -538,11 +570,34 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
     if skins_seen || !arr(&json, "animations").is_empty() {
         scene.warnings.push("skins and animations were ignored; meshes are read in their rest pose".into());
     }
-    if json.get("extensions").and_then(|e| e.get("KHR_lights_punctual")).is_some() {
-        scene.warnings.push("lights in the file were ignored".into());
-    }
     watch.step(Stage::Reading, 1.0)?;
     Ok(scene)
+}
+
+fn read_light(x: &Value, i: usize) -> Result<RawLight> {
+    let name = x.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("Light {i}"));
+    let colour = floats::<3>(x, "color")?.unwrap_or([1.0; 3]).map(|v| v.max(0.0));
+    let intensity = num(x, "intensity", 1.0).max(0.0);
+    let kind = match x.get("type").and_then(Value::as_str).unwrap_or("") {
+        "directional" => RawLightKind::Directional,
+        "spot" => {
+            let s = x.get("spot");
+            let outer = s.map(|s| num(s, "outerConeAngle", std::f32::consts::FRAC_PI_4)).unwrap_or(std::f32::consts::FRAC_PI_4);
+            let inner = s.map(|s| num(s, "innerConeAngle", 0.0)).unwrap_or(0.0);
+            let outer = outer.clamp(1.0e-4, std::f32::consts::FRAC_PI_2);
+            RawLightKind::Spot { inner: inner.clamp(0.0, outer), outer }
+        }
+        "point" => RawLightKind::Point,
+        other => return malformed(format!("light {i} has the unknown type {other:?}")),
+    };
+    let native = x
+        .get("extras")
+        .and_then(|e| e.get("formshot"))
+        .filter(|f| f.get("format").and_then(Value::as_str) == Some("formshot.light"))
+        .and_then(|f| f.get("light"))
+        .filter(|v| v.is_object())
+        .map(Value::to_string);
+    Ok(RawLight { name, kind, colour, intensity, native })
 }
 
 fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Watch) -> Result<Vec<usize>> {
@@ -627,6 +682,15 @@ fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Wa
             } else {
                 scene.warnings.push(format!("{mesh_name}: missing material {mat}"));
             }
+        }
+        if let Some(v) = p.get("extensions").and_then(|e| e.get("KHR_materials_variants")) {
+            let mut list = Vec::new();
+            for mp in arr(v, "mappings") {
+                let Some(mat) = idx(mp, "material")?.filter(|&m| m < scene.materials.len()) else { continue };
+                list.extend(arr(mp, "variants").iter().filter_map(Value::as_u64).map(|v| (v as usize, mat)));
+            }
+            scene.variant_materials.resize(scene.meshes.len(), Vec::new());
+            scene.variant_materials.push(list);
         }
         if let Some(ti) = idx(attrs, "TANGENT")? {
             let (f, c) = r.floats(ti)?;
@@ -860,6 +924,11 @@ fn read_material(r: &Reader, siblings: &Siblings, m: &Value, mi: usize, tex: &mu
     } else if has_volume {
         extra.thin_walled = Some(false);
     }
+    let absorbs = extra.attenuation.is_some_and(|(_, d)| d.is_finite() && d > 0.0);
+    let base_textured = pbr.and_then(|p| p.get("baseColorTexture")).is_some();
+    if mat.transmission >= 1.0 && !absorbs && !base_textured && mat.base_colour != [1.0; 3] {
+        extra.transmission_colour = Some(mat.base_colour);
+    }
     if let Some(v) = x("KHR_materials_ior") {
         mat.ior = num(v, "ior", 1.5);
     }
@@ -936,6 +1005,19 @@ fn read_material(r: &Reader, siblings: &Siblings, m: &Value, mi: usize, tex: &mu
     }
     if !unused.is_empty() {
         scene.warnings.push(format!("{}: {} kept with the material but drive no input yet", mat.name, unused.join(", ")));
+    }
+    let native = m.get("extras").and_then(|e| e.get("formshot")).filter(|f| f.get("format").and_then(Value::as_str) == Some("formshot.material"));
+    if let Some(material) = native.and_then(|f| f.get("material")).filter(|v| v.is_object()) {
+        let mut textures = Vec::new();
+        for (k, t) in native.and_then(|f| f.get("textures")).and_then(Value::as_object).into_iter().flatten() {
+            let (Ok(key), Some(image)) = (k.parse::<u64>(), t.get("image").and_then(Value::as_u64)) else { continue };
+            let Some(uri) = image_uri(r, siblings, image as usize, tex, scene)? else { continue };
+            scene.textures.push(RawTexture { uri, role: TextureRole::Other, uv_set: 0, colour_space: "srgb" });
+            let ti = scene.textures.len() - 1;
+            mat.textures.push(ti);
+            textures.push((key, ti, t.get("ref").cloned().unwrap_or(Value::Null).to_string()));
+        }
+        extra.native = Some(RawNative { material: material.to_string(), textures });
     }
     scene.materials.push(mat);
     let i = scene.materials.len() - 1;

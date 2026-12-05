@@ -16,7 +16,7 @@ FormShot has no test suites, by rule, until the owner asks in words. Checks are 
 ## Procedure
 
 1. Environment: `./formshot doctor`.
-2. Engine: `./formshot engine check` (cargo check and clippy), or `cargo check -p <crate>` for one crate on a small machine.
+2. Engine: `./formshot engine check` (cargo check and clippy), or `cargo check -p [crate]` for one crate on a small machine.
 3. Renders: `./formshot render sample.glb out.png --samples 256` with `--threads 1` and `--threads 2`; the two files must be identical (compare hashes).
 3a. GPU: without a graphics card, point `VK_ICD_FILENAMES` at Mesa's lavapipe ICD file; `./formshot cli devices` must list the adapter, and `./formshot cli bench` must show every GPU within 0.005 mean absolute difference of the CPU (`mad_vs_cpu` in `--json`). Say which drivers ran: software Vulkan and GL prove parity, not speed, and say nothing about Metal, Direct3D 12 or ray-tracing hardware.
 3b. Browser engine: `./formshot engine wasm`, then `vite build` with and without `frontend/src/engine/pkg`; in headless Chromium with SwiftShader WebGPU, report whether the kernel compiled or the guard fell back, and read pictures back (a WebGPU canvas is not composited headless).

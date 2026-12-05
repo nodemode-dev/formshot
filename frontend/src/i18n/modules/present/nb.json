@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Fullskjerm",
+  "Full Screen (F11)": "Fullskjerm (F11)",
+  "Full screen is not available: {reason}": "Fullskjerm er ikke tilgjengelig: {reason}",
+  "Leave Full Screen (F11)": "Avslutt fullskjerm (F11)",
+  "Leave Presentation": "Avslutt presentasjonen",
+  "Leave Presentation (Esc)": "Avslutt presentasjonen (Esc)",
+  "Next Shot": "Neste opptak",
+  "Presentation": "Presentasjon",
+  "Previous Shot": "Forrige opptak",
+  "Show Configuration": "Vis konfigurasjon",
+  "Show Shot": "Vis opptak",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Vis bildet alene mot svart bakgrunn, med opptak og konfigurasjoner du kan gå gjennom. Esc avslutter.",
+  "The presentation could not start": "Presentasjonen kunne ikke starte"
+}

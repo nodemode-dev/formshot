@@ -1,0 +1,15 @@
+{
+  "Full Screen": "전체 화면",
+  "Full Screen (F11)": "전체 화면 (F11)",
+  "Full screen is not available: {reason}": "전체 화면을 사용할 수 없습니다: {reason}",
+  "Leave Full Screen (F11)": "전체 화면 종료 (F11)",
+  "Leave Presentation": "프레젠테이션 종료",
+  "Leave Presentation (Esc)": "프레젠테이션 종료 (Esc)",
+  "Next Shot": "다음 샷",
+  "Presentation": "프레젠테이션",
+  "Previous Shot": "이전 샷",
+  "Show Configuration": "구성 보기",
+  "Show Shot": "샷 보기",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "검은 배경에 이미지만 표시하며, 샷과 구성을 차례로 넘길 수 있습니다. Esc로 종료합니다.",
+  "The presentation could not start": "프레젠테이션을 시작하지 못했습니다"
+}

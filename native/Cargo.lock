@@ -229,6 +229,7 @@ name = "fsh-bake"
 version = "0.10.0"
 dependencies = [
  "fsh-core",
+ "fsh-io",
  "fsh-materials",
  "fsh-scene",
 ]

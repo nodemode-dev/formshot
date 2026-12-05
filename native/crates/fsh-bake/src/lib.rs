@@ -3,12 +3,14 @@
 //! uniform pictures collapsed to constants.
 
 mod bake;
+mod export;
 mod layout;
 mod raster;
 mod surface;
 mod world;
 
 pub use bake::{bake, default_padding, BakeJob, BakeOptions, Baked, Group, MAX_SIZE, MIN_SIZE};
+pub use export::bake_export;
 pub use layout::{atlas, layout_tangents, own_layout, Layout, UvIssue};
 pub use surface::{Placement, Surface};
 pub use world::reads_world;

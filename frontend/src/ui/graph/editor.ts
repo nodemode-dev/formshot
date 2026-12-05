@@ -136,8 +136,14 @@ export class GraphEditor implements NodeHost {
       setups: () => this.setupList,
       selectionSize: () => [...this.selection].filter((id) => this.graph.nodes.has(id)).length,
       addAtCentre: (p) => {
-        const r = this.canvas?.host.getBoundingClientRect();
-        if (r) this.dropPayload(p, r.left + r.width / 2, r.top + r.height / 2, false);
+        const c = this.canvas;
+        if (!c) return;
+        const r = c.host.getBoundingClientRect();
+        let x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        const under = document.elementFromPoint(x, y)?.closest<HTMLElement>('.fsh-graph-node');
+        if (under && c.host.contains(under)) x = under.getBoundingClientRect().left - (NODE_W / 2 + 24) * c.view.z;
+        this.dropPayload(p, x, y, false);
       },
       dragOver: (x, y, p) => this.markInsert(p.kind === 'entry' ? this.insertAt(x, y, p.entry) : null),
       drop: (x, y, p) => this.dropPayload(p, x, y, true),

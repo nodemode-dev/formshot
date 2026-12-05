@@ -42,7 +42,7 @@
 
 .fsh-graph-node { position: absolute; left: 0; top: 0; width: 208px; border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: var(--fs-11); outline: none; }
 .fsh-graph-node.is-output { width: 196px; }
-.fsh-graph-node.is-selected { border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color), var(--shadow-md); }
+.fsh-graph-node.is-selected { z-index: var(--z-raised); border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color), var(--shadow-md); }
 .fsh-graph-node:focus-visible { box-shadow: 0 0 0 2px var(--accent-color), var(--shadow-md); }
 .fsh-graph-node.is-error { border-color: var(--danger); }
 .fsh-graph-node-head { display: flex; align-items: center; gap: var(--space-1); height: 26px; padding: 0 var(--space-2); border-bottom: 1px solid var(--line-1); border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--bg-node); cursor: grab; }

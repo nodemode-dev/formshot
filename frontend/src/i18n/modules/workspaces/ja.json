@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "{name} という名前のワークスペースがすでにあります。置き換えますか？",
+  "Arrange the panels for this kind of work.": "この種の作業向けにパネルを配置します。",
+  "Default": "デフォルト",
+  "Delete Workspace": "ワークスペースを削除",
+  "Delete the workspace {name}? This cannot be undone.": "ワークスペース {name} を削除しますか？この操作は元に戻せません。",
+  "Dress": "マテリアル設定",
+  "Full View": "全体表示",
+  "Hide every panel; choose again to bring back exactly what was shown.": "すべてのパネルを隠します。もう一度選ぶと、表示されていた状態にそのまま戻ります。",
+  "Put the inspector sections back in their first order on every page.": "すべてのページで、インスペクターのセクションを最初の順序に戻します。",
+  "Rename Workspace": "ワークスペース名を変更",
+  "Replace": "置き換え",
+  "Reset Section Order": "セクションの順序をリセット",
+  "Save Current as Workspace": "現在の配置をワークスペースとして保存",
+  "Save Current as Workspace...": "現在の配置をワークスペースとして保存...",
+  "Store the current panels in the chosen workspace of your own.": "現在のパネルを、選択した自分のワークスペースに保存します。",
+  "Update Workspace": "ワークスペースを更新",
+  "Update {name}": "{name} を更新",
+  "Viewport Only": "ビューポートのみ",
+  "Workspace {n}": "ワークスペース {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "ワークスペースは最大 {n} 個まで保存できます。先に 1 つ削除してください。"
+}

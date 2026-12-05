@@ -230,6 +230,61 @@ pub struct RawMaterialExtra {
     pub anisotropy: Option<f32>,
     /// Alpha cutoff of a masked material (glTF alphaMode MASK); coverage is soft until a cutoff opcode exists.
     pub alpha_cutoff: Option<f32>,
+    /// Transmission tint (glTF tints full transmission without a volume by the base colour).
+    pub transmission_colour: Option<[f32; 3]>,
+    /// The material as FormShot wrote it, restored exactly on import unless dropped with [`RawScene::drop_native`].
+    pub native: Option<RawNative>,
+}
+
+/// A material's FormShot JSON read from a file, with the scene textures standing for its texture keys.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RawNative {
+    /// The material as FormShot JSON (`fsh_scene::Material`).
+    pub material: String,
+    /// For each texture key the JSON names: the key, the index into `RawScene::textures` holding its picture, and
+    /// its texture reference as FormShot JSON (`fsh_scene::TextureRef`, the path left to the import).
+    pub textures: Vec<(u64, usize, String)>,
+}
+
+/// Kind of a light read from a file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RawLightKind {
+    /// Point light, intensity in candela.
+    Point,
+    /// Spot light with inner and outer cone half angles in radians, intensity in candela.
+    Spot { inner: f32, outer: f32 },
+    /// Directional light along the node's -Z, intensity in lux.
+    Directional,
+}
+
+/// A light read from a file (glTF KHR_lights_punctual), shining along its node's -Z.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RawLight {
+    /// Source name.
+    pub name: String,
+    /// Kind and cone.
+    pub kind: RawLightKind,
+    /// Linear sRGB colour.
+    pub colour: [f32; 3],
+    /// Candela for point and spot lights, lux for directional lights.
+    pub intensity: f32,
+}
+
+/// Node values beyond [`RawNode`], kept beside the nodes (indexed like them) so older callers keep compiling.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RawNodeExtra {
+    /// False for nodes the file marks hidden.
+    pub visible: bool,
+    /// Free text metadata.
+    pub metadata: std::collections::BTreeMap<String, String>,
+    /// Light at this node, an index into `RawScene::lights`.
+    pub light: Option<usize>,
+}
+
+impl Default for RawNodeExtra {
+    fn default() -> Self {
+        Self { visible: true, metadata: Default::default(), light: None }
+    }
 }
 
 /// Everything a reader found, independent of any document.
@@ -252,6 +307,14 @@ pub struct RawScene {
     pub extras: Vec<RawMaterialExtra>,
     /// Images stored inside the file, named by `RawTexture::uri` `#embedded:<index>`.
     pub images: Vec<RawImage>,
+    /// Lights the nodes point at through `node_extras`.
+    pub lights: Vec<RawLight>,
+    /// Node values beyond `RawNode`, indexed like `nodes`; a missing entry means visible, no metadata, no light.
+    pub node_extras: Vec<RawNodeExtra>,
+    /// Material variant names (glTF KHR_materials_variants).
+    pub variants: Vec<String>,
+    /// Material per variant for each mesh, as (variant index, material index), indexed like `meshes`.
+    pub variant_materials: Vec<Vec<(usize, usize)>>,
     /// Unit the file declares, if it declares one.
     pub unit: Option<LengthUnit>,
     /// Up axis the file declares, if it declares one.
@@ -272,6 +335,21 @@ impl RawScene {
             self.extras.resize(material + 1, RawMaterialExtra::default());
         }
         &mut self.extras[material]
+    }
+
+    /// Forgets every material's FormShot JSON, so an import maps the file's own material values instead.
+    pub fn drop_native(&mut self) {
+        for x in &mut self.extras {
+            x.native = None;
+        }
+    }
+
+    /// The extra values of a node, created on first use.
+    pub fn node_extra_mut(&mut self, node: usize) -> &mut RawNodeExtra {
+        if self.node_extras.len() <= node {
+            self.node_extras.resize(node + 1, RawNodeExtra::default());
+        }
+        &mut self.node_extras[node]
     }
 
     /// Adds an embedded image and returns the texture uri that names it.

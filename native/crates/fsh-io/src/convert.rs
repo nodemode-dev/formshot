@@ -1,12 +1,13 @@
 use crate::error::Result;
-use crate::raw::{RawMaterial, RawMaterialExtra, RawScene};
+use crate::raw::{RawLight, RawLightKind, RawMaterial, RawMaterialExtra, RawNative, RawScene};
 use crate::watch::{Stage, Watch};
 use fsh_core::{DocKey, MaterialKey, Mat4, MeshKey, NodeId, Rgb, TextureKey, Vec3};
 use fsh_scene::{
     Command, Document, GraphNode, GraphOp, Import, ImportMaterial, ImportMesh, ImportNode, ImportPayload, ImportTexture,
-    Material, MaterialGraph, MaterialInput, MathOp, Mesh, Node, NodeKind, SceneError, SocketValue, SurfaceParams,
-    TextureRef, TextureSlot, Trs,
+    Light, LightColour, LightShape, Material, MaterialGraph, MaterialInput, MathOp, Mesh, Node, NodeKind, PowerUnit,
+    SceneError, SocketValue, SurfaceParams, TextureRef, TextureSlot, Trs,
 };
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Opacity of a masked material (glTF alphaMode MASK) as a graph: the opacity slot's texture alpha times `factor`,
@@ -74,6 +75,9 @@ fn apply_extra(p: &mut SurfaceParams, x: &RawMaterialExtra) {
             p.fuzz_color = colour(c.map(|v| v / peak));
             p.fuzz_roughness = unit(r, 0.5);
         }
+    }
+    if let Some(c) = x.transmission_colour {
+        p.transmission_color = colour(c);
     }
     if let Some((c, d)) = x.attenuation {
         if d.is_finite() && d > 0.0 {
@@ -162,6 +166,60 @@ fn trs_or_hidden(m: &Mat4) -> (Trs, bool) {
     }
 }
 
+fn native_material(n: &RawNative, tex_key: &[Option<TextureKey>]) -> Option<Material> {
+    let mut m: Material = serde_json::from_str(&n.material).ok()?;
+    let map: BTreeMap<u64, TextureKey> = n.textures.iter().filter_map(|(k, ti, _)| tex_key.get(*ti).copied().flatten().map(|t| (*k, t))).collect();
+    m.map_textures(|k| map.get(&k.raw()).copied());
+    m.validate().ok()?;
+    Some(m)
+}
+
+fn raw_light(l: &RawLight) -> Option<Light> {
+    let (shape, unit) = match l.kind {
+        RawLightKind::Point => (LightShape::Point { radius: 0.0 }, PowerUnit::Candela),
+        RawLightKind::Spot { inner, outer } => {
+            let blend = if outer > 0.0 { (1.0 - inner / outer).clamp(0.0, 1.0) } else { 0.0 };
+            (LightShape::Spot { radius: 0.0, cone_angle: (2.0 * outer).min(std::f32::consts::PI - 1.0e-3), blend }, PowerUnit::Candela)
+        }
+        RawLightKind::Directional => (LightShape::Sun { angular_diameter: 0.0 }, PowerUnit::Lux),
+    };
+    let light = Light {
+        shape,
+        unit,
+        power: l.intensity,
+        colour: LightColour::Rgb { rgb: Rgb::from_linear_srgb(l.colour).non_negative() },
+        ..Light::default()
+    };
+    light.validate().is_ok().then_some(light)
+}
+
+fn node_light(scene: &RawScene, i: usize) -> Option<(String, Light)> {
+    let l = scene.node_extras.get(i).and_then(|x| x.light).and_then(|l| scene.lights.get(l))?;
+    raw_light(l).map(|light| (l.name.clone(), light))
+}
+
+fn dress(node: &mut Node, scene: &RawScene, i: usize) {
+    if let Some(x) = scene.node_extras.get(i) {
+        node.visible &= x.visible;
+        node.metadata.extend(x.metadata.iter().map(|(k, v)| (k.clone(), v.clone())));
+    }
+}
+
+fn variant_metadata(node: &mut Node, scene: &RawScene, mi: usize, mat_key: &[Option<MaterialKey>]) {
+    let list = scene.variant_materials.get(mi).map(Vec::as_slice).unwrap_or(&[]);
+    let pairs: serde_json::Map<String, serde_json::Value> = list
+        .iter()
+        .filter_map(|&(v, m)| Some((scene.variants.get(v)?.clone(), serde_json::Value::from(mat_key.get(m).copied().flatten()?.raw().to_string()))))
+        .collect();
+    if !pairs.is_empty() {
+        node.metadata.insert(VARIANTS_KEY.to_string(), serde_json::Value::Object(pairs).to_string());
+    }
+}
+
+/// Node metadata key set on imported parts whose file gives them a material per variant: a JSON object from variant
+/// name to the material key (as a string) the part wears in it.
+pub const VARIANTS_KEY: &str = "material.variants";
+
 struct Keys(u64);
 
 impl Keys {
@@ -195,6 +253,19 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             emit_mesh[source(mi).0] = true;
             if let Some(m) = scene.meshes[mi].material.filter(|&m| m < used_mat.len()) {
                 used_mat[m] = true;
+            }
+            for &(_, m) in scene.variant_materials.get(mi).map(Vec::as_slice).unwrap_or(&[]) {
+                if let Some(u) = used_mat.get_mut(m) {
+                    *u = true;
+                }
+            }
+        }
+    }
+    let mut native_ref: Vec<Option<TextureRef>> = vec![None; scene.textures.len()];
+    for (_, x) in scene.extras.iter().enumerate().filter(|(i, _)| used_mat.get(*i).copied().unwrap_or(false)) {
+        for (_, ti, r) in x.native.as_ref().map(|n| n.textures.as_slice()).unwrap_or(&[]) {
+            if let (Some(slot), Ok(r)) = (native_ref.get_mut(*ti), serde_json::from_str::<TextureRef>(r)) {
+                *slot = Some(r);
             }
         }
     }
@@ -239,15 +310,11 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         }
         let key: TextureKey = keys.next();
         tex_key[i] = Some(key);
-        payload.textures.push(ImportTexture {
-            key,
-            texture: TextureRef {
-                path: t.uri.clone(),
-                role: t.role,
-                uv_set: t.uv_set,
-                colour_space: Some(t.colour_space.to_string()),
-            },
-        });
+        let texture = match native_ref[i].clone() {
+            Some(r) => TextureRef { path: t.uri.clone(), ..r },
+            None => TextureRef { path: t.uri.clone(), role: t.role, uv_set: t.uv_set, colour_space: Some(t.colour_space.to_string()) },
+        };
+        payload.textures.push(ImportTexture { key, texture });
     }
     let mut mat_key: Vec<Option<MaterialKey>> = vec![None; scene.materials.len()];
     for (i, m) in scene.materials.iter().enumerate() {
@@ -281,6 +348,9 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
                 material.graph = Some(Box::new(cutoff_graph(&slot, material.params.geometry_opacity, c)));
             }
         }
+        if let Some(native) = scene.extras.get(i).and_then(|x| x.native.as_ref()).and_then(|n| native_material(n, &tex_key)) {
+            material = native;
+        }
         payload.materials.push(ImportMaterial { key, material });
     }
 
@@ -301,7 +371,8 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
     let mut node_id: Vec<Option<NodeId>> = vec![None; scene.nodes.len()];
     for (i, n) in scene.nodes.iter().enumerate() {
         let parts: Vec<usize> = n.meshes.iter().copied().filter(|&mi| drawable(mi)).collect();
-        if parts.is_empty() && !has_child[i] {
+        let light = node_light(scene, i);
+        if parts.is_empty() && !has_child[i] && light.is_none() {
             continue;
         }
         let parent = match n.parent {
@@ -318,15 +389,31 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
                 material: scene.meshes[mi].material.and_then(|m| mat_key.get(m).copied().flatten()),
             }
         };
-        if parts.len() == 1 && !has_child[i] {
+        if parts.is_empty() && !has_child[i] {
+            if let Some((_, l)) = light.clone() {
+                let (t, ok) = trs_or_hidden(&n.transform);
+                let mut node = Node::new(n.name.clone(), NodeKind::Light { light: l });
+                node.transform = t;
+                node.visible = ok;
+                node.parent = parent;
+                dress(&mut node, scene, i);
+                let id: NodeId = keys.next();
+                node_id[i] = Some(id);
+                payload.nodes.push(ImportNode { id, node });
+            }
+            continue;
+        }
+        if parts.len() == 1 && !has_child[i] && light.is_none() {
             let mi = parts[0];
             let (_, off) = source(mi);
             let (t, ok) = trs_or_hidden(&(n.transform * off));
             let mut node = Node::new(n.name.clone(), part_of(mi));
             flag_colours(&mut node, mi, scene, source(mi).0);
+            variant_metadata(&mut node, scene, mi, &mat_key);
             node.transform = t;
             node.visible = ok;
             node.parent = parent;
+            dress(&mut node, scene, i);
             let id: NodeId = keys.next();
             node_id[i] = Some(id);
             payload.nodes.push(ImportNode { id, node });
@@ -337,6 +424,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         group.transform = t;
         group.visible = ok;
         group.parent = parent;
+        dress(&mut group, scene, i);
         let gid: NodeId = keys.next();
         node_id[i] = Some(gid);
         payload.nodes.push(ImportNode { id: gid, node: group });
@@ -344,9 +432,16 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             let (_, off) = source(mi);
             let mut node = Node::new(scene.meshes[mi].name.clone(), part_of(mi));
             flag_colours(&mut node, mi, scene, source(mi).0);
+            variant_metadata(&mut node, scene, mi, &mat_key);
             let (t, ok) = trs_or_hidden(&off);
             node.transform = t;
             node.visible = ok;
+            node.parent = Some(gid);
+            let id: NodeId = keys.next();
+            payload.nodes.push(ImportNode { id, node });
+        }
+        if let Some((name, l)) = light {
+            let mut node = Node::new(name, NodeKind::Light { light: l });
             node.parent = Some(gid);
             let id: NodeId = keys.next();
             payload.nodes.push(ImportNode { id, node });

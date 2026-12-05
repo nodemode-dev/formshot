@@ -61,8 +61,8 @@ fn formats_json() -> Value {
         row("obj", &["obj"], "meshes in world space with UVs and normals, MTL materials and their pictures", "<name>.mtl and pictures", &with(&["bake", "bake_size"])),
         row("stl", &["stl"], "triangles in world space", "none", &with(&["ascii"])),
         row("ply", &["ply"], "triangles in world space with normals, UVs and colours", "none", &with(&["ascii"])),
-        row("usda", &["usda"], "hierarchy, meshes, preview surface and OpenPBR materials, cameras, lights", "textures folder", &with(&["variants", "bake", "bake_size"])),
-        row("usdc", &["usdc", "usd"], "as usda, in the binary crate form", "textures folder", &with(&["variants", "bake", "bake_size"])),
+        row("usda", &["usda"], "hierarchy, meshes, preview surface and OpenPBR materials, cameras, lights", "textures folder", &with(&["bake", "bake_size"])),
+        row("usdc", &["usdc", "usd"], "as usda, in the binary crate form", "textures folder", &with(&["bake", "bake_size"])),
         row("usdz", &["usdz"], "an AR package: preview surface materials and their textures inside the file", "none", &with(&["bake", "bake_size"])),
     ]})
 }
@@ -142,6 +142,22 @@ fn glb_warnings(scene: &ExportScene, native: bool) -> Vec<String> {
     out
 }
 
+fn format_warnings(scene: &ExportScene, format: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let plural = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
+    let no_lights = matches!(format, "obj" | "stl" | "ply" | "usdz");
+    if no_lights && !scene.lights.is_empty() {
+        out.push(format!("{} left out ({format} carries no lights)", plural(scene.lights.len(), "light was", "lights were")));
+    }
+    if matches!(format, "obj" | "stl" | "ply") && !scene.cameras.is_empty() {
+        out.push(format!("{} left out ({format} carries no cameras)", plural(scene.cameras.len(), "camera was", "cameras were")));
+    }
+    if matches!(format, "stl" | "ply") && !scene.materials.is_empty() {
+        out.push(format!("{} left out ({format} carries no materials)", plural(scene.materials.len(), "material was", "materials were")));
+    }
+    out
+}
+
 fn export_model(st: &mut State, args: &Value) -> Result<Value> {
     let path = PathBuf::from(get_str(args, "path").filter(|p| !p.is_empty()).ok_or_else(|| EngineError::args("export.model needs path"))?);
     let format = format_of(&path, get_str(args, "format"))?;
@@ -152,7 +168,7 @@ fn export_model(st: &mut State, args: &Value) -> Result<Value> {
     let opts = BuildOptions {
         selection_only: flag(args, "selection_only", false)?,
         hidden: flag(args, "hidden", false)?,
-        variants: flag(args, "variants", true)? && matches!(format.as_str(), "glb" | "usda" | "usdc" | "usd"),
+        variants: flag(args, "variants", true)? && format == "glb",
         bake: flag(args, "bake", false)?,
         bake_size,
         native: flag(args, "native", false)? && format == "glb",
@@ -160,6 +176,7 @@ fn export_model(st: &mut State, args: &Value) -> Result<Value> {
     let ascii = flag(args, "ascii", false)?;
     let scene = build_scene(st, &opts)?;
     let mut warnings = scene.warnings.clone();
+    warnings.extend(format_warnings(&scene, &format));
     let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("model").to_string();
     let mut side: Vec<(PathBuf, Vec<u8>)> = Vec::new();

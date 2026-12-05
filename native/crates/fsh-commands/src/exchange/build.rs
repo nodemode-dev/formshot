@@ -184,6 +184,14 @@ impl Builder<'_> {
         if !l.links.is_empty() {
             self.scene.warnings.push(format!("light {name}: its light and shadow links are left out"));
         }
+        let sized = match l.shape {
+            LightShape::Point { radius } | LightShape::Spot { radius, .. } => radius > 0.0,
+            LightShape::Sun { angular_diameter } => angular_diameter > 0.0,
+            _ => false,
+        };
+        if sized {
+            self.scene.warnings.push(format!("light {name}: its size is left out (model formats write a fixed size or none, so its soft shadows can come out sharper)"));
+        }
         let (kind, intensity) = match l.shape {
             LightShape::Point { radius } => {
                 let r = radius * mean_scale;
@@ -354,7 +362,7 @@ fn build(st: &State, opts: &BuildOptions) -> Result<ExportScene> {
         b.scene.warnings.push(format!("{} hidden node{} left out (set hidden to keep them)", b.hidden_dropped, if b.hidden_dropped == 1 { " was" } else { "s were" }));
     }
     if !opts.variants && !doc.data().variants.sets.is_empty() {
-        b.scene.warnings.push("material variants were left out (set variants to keep them)".into());
+        b.scene.warnings.push("material variants were left out (only glb keeps them, while variants is on)".into());
     }
 
     let base = st.path.as_deref().and_then(Path::parent).map(Path::to_path_buf);

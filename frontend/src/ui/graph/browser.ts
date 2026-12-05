@@ -114,7 +114,7 @@ export class NodeBrowser {
       }
     }
     const setups = this.host.setups().filter((s) => terms.every((w) => s.name.toLowerCase().includes(w)));
-    if (!terms.length || setups.length) rows.push({ key: 'h:setups', head: t('Setups'), save: !terms.length });
+    if (!terms.length || setups.length) rows.push({ key: terms.length ? 'h:setups' : 'h:setups-save', head: t('Setups'), save: !terms.length });
     for (const s of setups) push(`s:${s.id}`, { kind: 'setup', setup: s }, s.builtin ? t(s.name) : s.name, s.builtin ? '' : t('Yours'), !s.builtin);
     if (terms.length && !rows.length) rows.push({ key: 'empty', head: t('Nothing matches') });
     patchList(this.list, rows, {

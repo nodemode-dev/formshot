@@ -40,7 +40,7 @@
   "Millimetres (mm)": "Milimét (mm)",
   "No Recent Imports": "Chưa có tệp nhập gần đây",
   "No warnings.": "Không có cảnh báo.",
-  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.": "Không có gì để nhập: FormShot nhập các tệp GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP và IGES.",
+  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.": "Không có gì để nhập: FormShot nhập các tệp GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP và IGES.",
   "One file beside it": "Một tệp đi kèm",
   "Opening {name} will close the open project and discard its unsaved changes.": "Mở {name} sẽ đóng dự án đang mở và bỏ các thay đổi chưa lưu của dự án đó.",
   "Options": "Tùy chọn",

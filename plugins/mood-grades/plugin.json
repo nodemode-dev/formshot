@@ -1,0 +1,30 @@
+{
+  "id": "mood-grades",
+  "name": "Mood grades",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "One-click image grades: warm, cool, clean, moody, soft, mono and punchy, with a strength slider. Each grade is a single image command.",
+  "author": "FormShot",
+  "main": "plugin.py",
+  "commands": [
+    {"id": "warm-studio", "title": "Grade: warm studio", "menu": "Render"},
+    {"id": "cool-steel", "title": "Grade: cool steel", "menu": "Render"},
+    {"id": "catalogue-clean", "title": "Grade: catalogue clean", "menu": "Render"},
+    {"id": "moody-dark", "title": "Grade: moody dark", "menu": "Render"},
+    {"id": "soft-glow", "title": "Grade: soft glow", "menu": "Render"},
+    {"id": "monochrome", "title": "Grade: monochrome", "menu": "Render"},
+    {"id": "punchy", "title": "Grade: punchy", "menu": "Render"},
+    {"id": "reset", "title": "Grade: reset", "menu": "Render"}
+  ],
+  "panels": [
+    {
+      "id": "mood-grades",
+      "title": "Mood grades",
+      "fields": [
+        {"id": "grade", "kind": "choice", "label": "Grade", "default": "Warm studio", "options": ["Warm studio", "Cool steel", "Catalogue clean", "Moody dark", "Soft glow", "Monochrome", "Punchy"]},
+        {"id": "strength", "kind": "number", "label": "Strength", "default": 1, "min": 0, "max": 1, "step": 0.05},
+        {"id": "reset", "kind": "button", "label": "Reset image"}
+      ]
+    }
+  ]
+}

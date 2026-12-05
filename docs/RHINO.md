@@ -44,7 +44,7 @@ Rhino files are Z up; the scene declares Z up and the clean-up turns it to Y up.
 
 ## What is skipped
 
-Every skipped kind is counted in one warning: curves, points, point clouds, annotations, hatches, text dots, lights, detail views, clipping planes and other non-mesh objects. Polysurfaces and extrusions saved without a render mesh are skipped with the advice to save the file in Rhino with render meshes or to export a mesh format (OBJ, glTF). SubD objects are skipped too: Rhino keeps only their control cage in the file, and FormShot does not subdivide it yet. Untrimmed NURBS surfaces saved on their own are not tessellated yet. Linked block definitions (whose objects live in another file) leave their instances empty with a warning.
+Every skipped kind is counted in one warning: curves, points, point clouds, annotations, hatches, text dots, lights, detail views, clipping planes and other non-mesh objects, objects inside block definitions included (each is counted once, however many instances use it). The lights of the file's light table are not read yet and are counted in a warning of their own. Polysurfaces and extrusions saved without a render mesh are skipped with the advice to save the file in Rhino with render meshes or to export a mesh format (OBJ, glTF). SubD objects are skipped too: Rhino keeps only their control cage in the file, and FormShot does not subdivide it yet. Untrimmed NURBS surfaces saved on their own are not tessellated yet. Linked block definitions (whose objects live in another file) leave their instances empty with a warning.
 
 ## Damaged files
 

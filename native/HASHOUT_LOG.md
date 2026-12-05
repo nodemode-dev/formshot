@@ -2293,3 +2293,29 @@ Three losses had no sentence in `export.model`'s warnings. The USD writer has no
 - kind: decision
 - logged: v0.12.0 · 2026-12-05
 The schema of `export.model` has `additionalProperties: false` but the command ignored keys it did not know, so `hiden: true` exported without the hidden nodes and without a warning. It now refuses an unknown key with `invalid_arguments` naming the arguments it takes, as the document commands and `material.probe_import` do. The window sends only known keys (`frontend/src/ui/exchange/model.ts`) and `file.export_model` routes with path and format. Checked: `{foo: 1}` and `{hiden: true}` are refused, every export of the QA format pass and `export.web` still write.
+
+## Lead fixes after the P17 QA
+
+### crates/fsh-commands/src/exchange/build.rs, crates/fsh-io/src/export/glb.rs, gltf.rs, raw.rs, convert.rs · lights in the FormShot JSON
+- refers-to: fsh-commands src/exchange/build.rs :: Builder::light, native_light_json, BuildOptions::native; src/ext/exchange.rs :: glb_warnings, the native schema text; fsh-io src/export/scene.rs :: ExportLight::native; src/export/glb.rs :: light_json, GlbOptions::native; src/gltf.rs :: read_light; src/raw.rs :: RawLight::native, RawScene::drop_native; src/convert.rs :: node_light
+- kind: decision
+- logged: v0.12.0 · 2026-12-05
+The QA found the P17 exit broken for every template: the FormShot JSON of a native GLB covered materials only, so an area light came back as the wide spot light glTF holds (0.0030 to 0.0062 mean difference against the original, hard shadows) and point, spot and sun sizes came back 0. A light now travels like a material: with `native`, the builder writes the light's FormShot JSON (`fsh_scene::Light`, with its IES profile and links cleared, since both are left out with warnings and name things the file does not hold) into `ExportLight::native`, the GLB writer puts `{"format": "formshot.light", "version": 1, "light": ...}` into the glTF light's `extras.formshot`, the glTF reader keeps the `light` object in `RawLight::native`, and the import uses it when it reads and validates, else the glTF values. `drop_native` clears lights too, so `file.import {native: false}` still reads plain glTF. Light sizes live in node space and the node matrices travel exactly, so no conversion is needed. With `native` the builder no longer warns that a light's size is left out, and the area light warning adds that the JSON keeps it. Ran the QA's round trip script (`scratch/p17qa/tools/roundtrip.py`, unchanged, with the engine built from this tree) on its seven documents: native 0.0 mean difference on spheres, product-white, turntable, sample, BoomBox and the custom document, DamagedHelmet 0.000003 (as with the original lights kept, so it is not the lights); every light reads back equal in `scene.summary`; plain and `native: false` readings unchanged from the QA's numbers. `cargo clippy -p fsh-io -p fsh-commands --all-targets -- -D warnings` clean.
+
+### crates/fsh-io/src/usd/mod.rs, usd/import.rs · not USD, and stages without meshes
+- refers-to: src/usd/mod.rs :: read_usd; src/usd/import.rs :: raw_from_stage
+- kind: decision
+- logged: v0.12.0 · 2026-12-05
+A file chosen by its extension that is none of the three USD forms (an HTML page saved as .usdz) went to the usda parser and failed with "a usda layer starts with #usda"; `read_usd` now refuses it as not a USD file and names the three forms. A stage that yields no mesh imported nothing without a word; it now warns, and says when every root prim is an `over` or a `class` (a layer meant to change another). Checked on the QA's samples: teapot.usdz (HTML) gets the new sentence, triangulated.usda (overs only) the over warning, UsdCookie.usdz imports as before.
+
+### crates/fsh-io/src/rhino/scene.rs, archive.rs · 3DM lights and block contents in the warnings
+- refers-to: src/rhino/scene.rs :: read (the table walk), Builder::read_object (NoMesh, Other); src/rhino/archive.rs :: TC_LIGHT_TABLE, TC_LIGHT_RECORD
+- kind: decision
+- logged: v0.12.0 · 2026-12-05
+Rhino keeps lights in a light table (`0x10000012`, records `0x20008060`, read off light.3dm's chunks), which the reader never walked, so light.3dm imported nothing without a word; the reader now counts its records and warns that 3DM lights are not read yet. Objects inside block definitions (mode 3) that the reader skips (curves, or polysurfaces and extrusions without render meshes) were left out of the counts, so blocks.3dm imported one empty node silently; they are now counted once each like other objects. Checked before and after on the QA's 3DM samples: light.3dm "1 light was skipped", blocks.3dm counts its curve, polysurface and two extrusions, file3dm_stuff.3dm counts its block members too, mesh.3dm and groups.3dm unchanged.
+
+### crates/fsh-commands/src/ext/web.rs, spin.rs, exchange.rs, matimport.rs · unknown arguments of the status, cancel and formats commands
+- refers-to: src/ext/matimport.rs :: check_keys; src/ext/web.rs :: dispatch (export.web_status, export.web_cancel); src/ext/spin.rs :: status, cancel; src/ext/exchange.rs :: dispatch (export.formats)
+- kind: decision
+- logged: v0.12.0 · 2026-12-05
+`export.web_status`, `export.web_cancel`, `export.spin_status`, `export.spin_cancel` and `export.formats` ignored keys their schemas do not allow; they now refuse them with `invalid_arguments`, through `matimport::check_keys` (made `pub(super)`) rather than a second copy. The window sends `{folder}`, `{id}` and `{}`. Checked: `{x: 1}`, `{bogus: true}` and an extra key beside `folder` are refused, `{}` still answers.

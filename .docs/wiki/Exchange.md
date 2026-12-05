@@ -12,13 +12,13 @@ Getting a product out of FormShot as a model, a spin viewer or a web page, and g
 | OBJ | meshes in world space with uvs and normals, a `.mtl` file and the pictures beside it |
 | STL | triangles in world space, binary or text |
 | PLY | triangles in world space with normals, uvs and colours, binary or text |
-| usda, usdc | the hierarchy, meshes, preview surface and OpenPBR materials, cameras, lights and variants, with the textures in a folder beside the file |
+| usda, usdc | the hierarchy, meshes, preview surface and OpenPBR materials, cameras and lights, with the textures in a folder beside the file (variants are left out with a warning) |
 | USDZ | a package for AR viewers: preview surface materials and their textures inside the file |
 
 - **Options.** Only the selected parts (with their ancestors), keep hidden parts (marked hidden), carry material variants, and bake materials.
 - **Baking.** A format that carries a material as plain maps cannot show a node graph, image labels, a box or spherical projection or a slot's channel and range settings. With bake on, FormShot shades such a material with the same program the path tracers run and writes the result as pictures (at the size you choose, 1024 by default), adding a second uv layout when a part's own cannot hold it. Without it the material is written with its constants and the maps that fit, with a warning.
 - **Warnings.** The reply lists everything left out or approximated, one sentence each: cutaways, light profiles, subsurface and other values a format has no field for.
-- **Reopening.** A GLB written with the FormShot material option carries each material's exact values; FormShot restores them on import, and the pictures of seven test scenes came back within 0.002 of the originals. Importing the same file without that option (**native** off) reads its plain glTF values instead.
+- **Reopening.** A GLB written with the FormShot material option carries each material's and light's exact values (area lights included); FormShot restores them on import, and the pictures of seven test scenes came back within 0.002 of the originals. Importing the same file without that option (**native** off) reads its plain glTF values instead.
 - **Safe files.** Each file is written to a part file and renamed, so a failed export leaves nothing half-written.
 
 ## The spin viewer

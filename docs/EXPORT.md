@@ -14,10 +14,10 @@ This page describes how a FormShot document leaves as a model file: the export c
 | `format` | glb, obj, stl, ply, usda, usdc, usd, usdz | the path's extension |
 | `selection_only` | only the selected nodes, their descendants and their ancestors | false |
 | `hidden` | keep hidden nodes, marked hidden (GLB: `KHR_node_visibility`) | false: left out |
-| `variants` | carry material variants (glb, usda, usdc, usd) | true |
+| `variants` | carry material variants (glb; the USD writer has no variant sets, so usda, usdc and usd write the current materials and say so in a warning) | true |
 | `bake` | bake the materials a format cannot carry as mapped into pictures | false |
-| `bake_size` | square size of baked pictures, 16 to 8192 | 1024 |
-| `native` | glb: each material's FormShot JSON in its extras | false |
+| `bake_size` | square size of baked pictures, 16 to 8192; the baker writes at most 4096 texels square and warns when asked for more | 1024 |
+| `native` | glb: each material's and light's FormShot JSON in its extras | false |
 | `ascii` | stl and ply: text instead of binary | false |
 
 The reply gives `path`, `format`, `bytes`, `side_files` (the MTL and pictures of an OBJ, the textures a USD layer names), counts of `nodes`, `meshes`, `materials`, `images`, `cameras`, `lights` and `variants`, and `warnings`: everything left out or approximated, one sentence each. Every file is written through a part file and renamed, so a failed export leaves no half file; a writer that names a side file outside the export's folder is refused. `export.model` changes nothing in the document (no undo step, change level none) but writes files, so it is not marked read only and agents ask before running it.
@@ -114,6 +114,7 @@ Anything a writer cannot carry as a map sets `bake` with its `BakeReason`: `Grap
 - Cameras: perspective (`yfov`, `aspectRatio`, `znear`) or orthographic (`xmag`, `ymag`, `znear`, `zfar`), with the focal length, sensor height, focus distance and f-number in `extras.formshot`.
 - Nodes: name, `matrix` (left out when it is the identity), children, mesh, camera, light; hidden nodes carry `KHR_node_visibility` `{visible: false}`; `extras.formshot` holds the node's id and metadata.
 - `extras.formshot` of a material, with `native`: `{"format": "formshot.material", "version": 1, "material": <the material's FormShot JSON>, "textures": {"<texture key>": {"image": <image index>, "ref": <texture reference>}}}`; every picture of the scene is then written in the export scene's order, so the image index names the glTF image.
+- `extras.formshot` of a light, with `native`: `{"format": "formshot.light", "version": 1, "light": <the light's FormShot JSON>}`, holding its shape and size (an area light's width and height, a point or spot light's radius, the sun's angular diameter), unit, power, colour, visibility flags, spread and edge softness. Its IES profile and links are left out, as they are of the glTF light.
 - `asset.generator` "FormShot <version>", `asset.copyright` from the document's author when set; `extensionsUsed` lists only the extensions written; no extension is required.
 
 Numbers are written in their shortest decimal form for `f32`, maps and objects in a fixed order, so the same document gives the same bytes.
@@ -122,7 +123,7 @@ Numbers are written in their shortest decimal form for `f32`, maps and objects i
 
 The glTF reader reads every extension the writer writes: the material extensions and texture transforms, `KHR_lights_punctual` (lights become point and spot lights in candela and suns in lux on their nodes), `KHR_node_visibility`, node metadata from `extras.formshot`, `KHR_materials_variants` (the materials every variant names are imported, and each part records its material per variant as JSON under the metadata key `material.variants`), and full transmission without a volume tinted by the base colour.
 
-When a material carries `extras.formshot` with format `formshot.material`, the import restores that material exactly: the JSON is read as a FormShot material, its texture keys are remapped to the textures imported from the named pictures, and the texture references (role, uv set, colour space) come back as written. A JSON that does not read or validate falls back to the glTF values. To import a GLB from FormShot with its glTF values instead, the import drops the JSON first (`RawScene::drop_native`); the `file.import` option that asks for it is `native: false` (default true).
+When a material carries `extras.formshot` with format `formshot.material`, the import restores that material exactly: the JSON is read as a FormShot material, its texture keys are remapped to the textures imported from the named pictures, and the texture references (role, uv set, colour space) come back as written. A JSON that does not read or validate falls back to the glTF values. A light that carries `extras.formshot` with format `formshot.light` is restored the same way, so area lights come back as area lights and every light keeps its size (`RawLight::native`). To import a GLB from FormShot with its glTF values instead, the import drops the JSON first (`RawScene::drop_native`, materials and lights alike); the `file.import` option that asks for it is `native: false` (default true).
 
 Cameras in the file are not applied to the document's saved cameras, and variants come back as materials and part metadata rather than a variant set.
 
@@ -141,3 +142,5 @@ The exit check of 0.12.0: seven documents were exported as GLB with and without 
 | maps: linear base colour map, remapped roughness, DirectX normal map, a UV transform, and a box-projected cube | 0 errors, 0 warnings | 0.000091 | 0.040744 | the box projection needs baking (the cube comes back with its constant colour: 0.0761 on that half of the picture); the sphere's repacked maps differ by 0.0025 (8-bit repacking) |
 
 With the FormShot JSON every scene stays within 0.002; the only nonzero case (0.000091, all of it on the normal-mapped sphere) comes from tangents: the reopened mesh carries MikkTSpace tangents from the file while the original was shaded with the tangents the renderer derives for a mesh that has none. Exporting the same document twice gave the same bytes.
+
+An independent check on seven other documents (the spheres, product-white, turntable and sample templates, the BoomBox and DamagedHelmet imported into product-white, and a document with a label, a node graph, variants, a hidden node and point, spot and sun lights with sizes) first found that the FormShot JSON covered materials only: every template's area light came back as the wide spot light glTF holds (0.0030 to 0.0062 mean difference, hard shadows), and light sizes came back 0. With the lights' FormShot JSON (above) all seven reopen at 0.0 mean difference, apart from DamagedHelmet at 0.000003 (its tangents), rendered at 320 x 180 with 32 samples, seed 7; the plain glTF reading lands at 0.0033 to 0.0065 on them, and at 0.054 on the label and graph document without `bake` (0.0069 with it). The validator reported 0 errors and 0 warnings on all fifteen files.

@@ -85,7 +85,7 @@ Light range has no USD counterpart and is dropped.
 - **Units and axes.** `metersPerUnit` of 0.001, 0.01, 1, 0.0254 or 0.3048 sets the unit; any other value scales the scene to metres. `upAxis` Y or Z is passed on. Without them the unit is guessed and Y is assumed.
 - **Not read.** Cameras, lights, points, curves, NURBS, point instancers, volumes and implicit shapes (sphere, cube, cylinder, cone, capsule, plane) give one warning each; skinned meshes are read in their rest pose.
 
-Damaged stages never panic: indices out of range drop their faces with a warning, primvars with too few values are ignored, reference loops and nesting past 256 levels stop.
+A stage that yields no mesh says so in a warning, naming the case where every root prim is an `over` or a `class` (a layer meant to change another one); a file that is none of the three USD forms is refused as not USD rather than parsed as text. Damaged stages never panic: indices out of range drop their faces with a warning, primvars with too few values are ignored, reference loops and nesting past 256 levels stop.
 
 ## Verification
 

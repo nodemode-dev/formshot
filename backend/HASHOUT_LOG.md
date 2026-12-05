@@ -35,6 +35,7 @@ backend/
   app/routers/output.py       /api/output/files, /thumbnail, /open: finished render outputs, cached thumbnails, open folder
   app/routers/video.py        /api/video/ffmpeg, /ffmpeg/fetch, /movie: the engine's ffmpeg view, the family download on request, movie files; CLI main()
   app/ffmpeg_fetch.py         the pinned family ffmpeg record (release 7.1.5-2, SHA-256 and size per target file) and its checked install
+  app/routers/exchange.py     /api/exchange/exports (service export folders, download as file or ZIP, delete), /materials (material uploads)
   app/agent/                  agent bus: config, events, commands, router, terminal, cmd_terminal, claude_code,
                               agent_programs, cmd_agents, cmd_chat, cmd_prefs (with preferences files), external, consent, agent_lookup
 ```
@@ -50,6 +51,7 @@ backend/
 - [ffmpeg and movies](#ffmpeg-and-movies)
 - [Verification](#verification)
 - [Preferences files](#preferences-files)
+- [Exchange routes](#exchange-routes)
 
 ## Layout and names
 
@@ -257,3 +259,23 @@ Venv at /home/claude/targets/backend/venv; requirements.txt installed cleanly; u
 - logged: v0.11.0 · 2026-12-04
 
 The window's Export Preferences and Import Preferences (`docs/PREFERENCES.md`) pick a path with the desktop app's native save and open panels, but the page cannot write or read a file itself and the Tauri shell has no file-system plugin, so the service does it: `prefs.write_file {path, text}` writes UTF-8 text through a `.part` file and a rename, `prefs.read_file {path}` answers `{path, text}`. Both accept only an absolute path ending in `.json` and at most 1 MB (`FILE_LIMIT`), and turn `OSError` and undecodable bytes into a `CommandError` with the file's name (404 for a read). They are bus commands, so `/api/commands/*` already requires the window key and refuses agent tabs, and like every `prefs.*` command they never reach MCP. The browser path of the same features uses a download and a file input and does not call them. Preferences the service keeps for the window (`settings.json`: autosave, author, the three program paths, the `render` object; `prefs.json`: the Claude Code program, folder and first message, the external editor) all have rows in the window's table; `agents` (the outside agents permission) is left out of it on purpose, and `locale`, `theme`, `units`, `defaultTemplate` and `reduceMotion`, which `settings.clean` accepts, are not read by the window. Run: through `commands.dispatch` in the service's venv, a write then a read of a scratch `.json` file round-tripped; a relative path, a `.txt` path and a 1 MB plus one byte text were refused, and a missing file answered 404. The window's export and import ran against the service on 127.0.0.1:8314 in a browser (download and file input), not on the desktop. Not run: the desktop panels in Tauri, Windows paths.
+
+## Exchange routes
+
+### app/routers/exchange.py · export folders and their downloads for the browser window
+- refers-to: app/routers/exchange.py :: root, sweep, folder_for, target, hidden, pack, download_name, create_export, delete_export, download
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+A browser window cannot name a path on the service's machine, so `POST /api/exchange/exports` (window key) makes `<projects>/.exports/<16 hex>/` and answers its absolute path; the window hands that path (plus a file or folder name) to `export.model`, `export.web` or `export.spin`. `GET /api/exchange/exports/{id}/download?path=&zip=&name=` takes the window key or a one-use ticket (`window_key.held_or_ticket`, as image and stream GETs do, so an anchor can stream a large file to the browser's downloads), resolves `path` inside that export folder (`..` refused, anything resolving outside, a link out included, refused with 400, missing 404), and answers a file as it is or, with `zip` or for a folder, a ZIP written in a thread to a temporary file beside the export folders and deleted once sent (stored for PNG, JPEG, ZIP, USDZ, GLB and WebP, deflated otherwise). A folder's ZIP holds the folder by name; the whole export (empty `path`) holds its contents. Names starting with a dot or ending in `.part` (the spin export's staging folder, part files) are never served or zipped. `DELETE /api/exchange/exports/{id}` (window key) removes a failed or cancelled export. Export folders older than 24 hours are swept whenever a new one is made, with the import router's `newest`; no second timer.
+
+### app/routers/exchange.py · material uploads
+- refers-to: app/routers/exchange.py :: MATERIAL_SUFFIXES, MaterialUpload, upload_materials; app/routers/imports.py :: Upload, receive, clean_name (reused, unchanged)
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+The model upload refuses `.mtlx` and `.zip` as a main file and has no main for a folder of maps, so `POST /api/exchange/materials` (window key) takes any number of parts named `files` with nested names (a dropped folder keeps its layout, at most the import's depth of 4 and 256 files), each a `.mtlx`, `.zip`, `.json` (set sizes) or map image, through the import's own streaming parser and name cleaning (`MaterialUpload` overrides only `begin`). It writes into `<projects>/.imports/<id>/`, so the import's hourly sweep and `DELETE /api/imports/{id}` clean it up, and answers `{id, folder, files, bytes}`; the window probes the main file, the single file or the shared top folder.
+
+### app/routers/exchange.py, app/project_library.py · what ran
+- refers-to: app/routers/exchange.py; app/project_library.py :: MESH_SUFFIXES, MESH_WORDS
+- kind: verification
+- logged: v0.12.0 · 2026-12-04
+`MESH_SUFFIXES` and `MESH_WORDS` gained `.3dm` and `.ifc` (the USD suffixes were already there), which the import upload and folder scan read. `python -m py_compile` on both files and `import app.main` clean. Against the service on 127.0.0.1:8331 with curl: create, delete and the material upload answer 403 without the window key; a download without key or ticket 403, with a ticket 200 (the file, `model/obj`), with the key 200; a folder as ZIP held `site/index.html` and `site/images/a.jpg`, the whole export held the file and the folder; `../../x` 400, a link to /etc inside the folder 400, a dot-named staging file 404, an unknown path 404; a material upload of two nested maps 200 with `set/...` names, a `.txt` 400, a name climbing out 400; no temporary ZIP was left after the downloads. The browser window then exported every model format, a web configurator and a spin viewer through these routes and downloaded them (see `frontend/HASHOUT_LOG.md`, Exchange in the window). Not run: Windows paths, a download interrupted halfway.

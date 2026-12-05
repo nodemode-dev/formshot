@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Teljes képernyő",
+  "Full Screen (F11)": "Teljes képernyő (F11)",
+  "Full screen is not available: {reason}": "A teljes képernyő nem érhető el: {reason}",
+  "Leave Full Screen (F11)": "Kilépés a teljes képernyőből (F11)",
+  "Leave Presentation": "Kilépés a bemutatóból",
+  "Leave Presentation (Esc)": "Kilépés a bemutatóból (Esc)",
+  "Next Shot": "Következő felvétel",
+  "Presentation": "Bemutató",
+  "Previous Shot": "Előző felvétel",
+  "Show Configuration": "Konfiguráció megjelenítése",
+  "Show Shot": "Felvétel megjelenítése",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "A kép egyedül, fekete háttéren, a végiglépkedhető felvételekkel és konfigurációkkal. Az Esc kilép.",
+  "The presentation could not start": "A bemutatót nem sikerült elindítani"
+}

@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Робоча область з назвою {name} уже існує. Замінити її?",
+  "Arrange the panels for this kind of work.": "Розташувати панелі для такого виду роботи.",
+  "Default": "Типова",
+  "Delete Workspace": "Видалити робочу область",
+  "Delete the workspace {name}? This cannot be undone.": "Видалити робочу область {name}? Це не можна скасувати.",
+  "Dress": "Оздоблення",
+  "Full View": "Повний вигляд",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Сховати всі панелі; виберіть ще раз, щоб повернути саме те, що було показано.",
+  "Put the inspector sections back in their first order on every page.": "Повернути розділи інспектора в початковий порядок на кожній сторінці.",
+  "Rename Workspace": "Перейменувати робочу область",
+  "Replace": "Замінити",
+  "Reset Section Order": "Скинути порядок розділів",
+  "Save Current as Workspace": "Зберегти поточну як робочу область",
+  "Save Current as Workspace...": "Зберегти поточну як робочу область...",
+  "Store the current panels in the chosen workspace of your own.": "Зберегти поточні панелі у вибраній власній робочій області.",
+  "Update Workspace": "Оновити робочу область",
+  "Update {name}": "Оновити {name}",
+  "Viewport Only": "Лише в'юпорт",
+  "Workspace {n}": "Робоча область {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Можна зберігати до {n} робочих областей. Спершу видаліть одну."
+}

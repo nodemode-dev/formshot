@@ -1,0 +1,15 @@
+{
+  "Full Screen": "На весь екран",
+  "Full Screen (F11)": "На весь екран (F11)",
+  "Full screen is not available: {reason}": "Повноекранний режим недоступний: {reason}",
+  "Leave Full Screen (F11)": "Вийти з повноекранного режиму (F11)",
+  "Leave Presentation": "Вийти з презентації",
+  "Leave Presentation (Esc)": "Вийти з презентації (Esc)",
+  "Next Shot": "Наступний кадр",
+  "Presentation": "Презентація",
+  "Previous Shot": "Попередній кадр",
+  "Show Configuration": "Показати конфігурацію",
+  "Show Shot": "Показати кадр",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Лише зображення на чорному тлі, з кадрами та конфігураціями для перемикання. Esc виходить.",
+  "The presentation could not start": "Не вдалося запустити презентацію"
+}

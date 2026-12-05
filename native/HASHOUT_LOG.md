@@ -165,6 +165,8 @@ native/
   crates/fsh-commands/src/ext/web/        model.rs (GLB with a variant per configuration, basic fallback), light.rs (environment, lamps, GGX levels, harmonics, display table), shadow.rs (ground shadow), index.html, viewer.js, viewer.css (the page, embedded)
   crates/fsh-commands/src/ext/matimport.rs  material.probe_import, material.import_mtlx, material.import_maps
   crates/fsh-commands/src/ext/matimport/  apply.rs (drafts to one scene.import of materials and textures, images through the import's embedding)
+  crates/fsh-commands/src/ext/guide.rs    help.guide: the page list, one page's markdown, its examples from the fenced json blocks
+  crates/fsh-commands/src/ext/guide/      the agent guide's pages (index, rules, practice and nine workflow pages), embedded with include_str
   assets/library/templates/               cad-materials.json, colour-plastics.json: the built-in material templates
   crates/fsh-cli/src/main.rs              formshot-engine: render (--device), info, convert, devices, bench, catalogue, dispatch (--journal), version, help
   crates/fsh-py/src/lib.rs                pyo3 binding fsh_py (python feature, Session(journal=...)), pyproject.toml for maturin
@@ -244,6 +246,7 @@ native/
 - [fsh-bake](#fsh-bake)
 - [exchange: GLB export and the round trip](#exchange-glb-export-and-the-round-trip)
 - [Material import](#material-import)
+- [The agent guide](#the-agent-guide)
 
 ## fsh-core
 
@@ -2319,3 +2322,11 @@ Rhino keeps lights in a light table (`0x10000012`, records `0x20008060`, read of
 - kind: decision
 - logged: v0.12.0 · 2026-12-05
 `export.web_status`, `export.web_cancel`, `export.spin_status`, `export.spin_cancel` and `export.formats` ignored keys their schemas do not allow; they now refuse them with `invalid_arguments`, through `matimport::check_keys` (made `pub(super)`) rather than a second copy. The window sends `{folder}`, `{id}` and `{}`. Checked: `{x: 1}`, `{bogus: true}` and an extra key beside `folder` are refused, `{}` still answers.
+
+## The agent guide
+
+### crates/fsh-commands/src/ext/guide.rs, ext/guide/ · help.guide and its pages
+- refers-to: src/ext/guide.rs :: PAGES, COMMANDS (help.guide), schema, heading, examples, list, page, guide; src/ext/guide/*.md
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The guide lives in the engine so every surface (MCP, the scripting channel's `guide` op, `formshot-engine guide`, the rendering skill) reads the same pages, and a page cannot name a command the engine it ships with lacks without `./formshot agents check` saying so. Pages are plain markdown embedded with `include_str!`; a page's examples are not kept twice but parsed from the lines of its fenced blocks whose info string is exactly `json` (one `{"name", "args"}` object per line), so the markdown an agent reads and the `examples` array it may run are the same text. JSON that is not an example (scripting channel lines, a plugin manifest) sits in `text` fences. The schema's `page` enum is built from `PAGES`, so the catalogue lists the page ids; `help.guide` refuses unknown fields itself, as ext commands do not get serde's check. Every example runs as written on the practice bottle that page `practice` builds (group 7, parts 8 to 11 after `file.open`, material keys from 12), with paths in `/tmp`; ids are deterministic in a fresh session, so the pages can name them, and `index` tells agents to take their own from `scene.summary`. Rule 8 ("search the library and tint") is written as: apply the nearest preset, then change only `base_color` of the material it answered, since no tint command exists. Live link commands (`link.*`) are described in prose, not examples, because they belong to the link group of another builder and the check validates examples against the catalogue of this tree; they can become examples once that group is merged. Ran: an engine built from this tree (`cargo build -p fsh-cli`, debug) dispatched all 94 examples in page order, a fresh session per page with the bottle opened first (`/home/claude/work/scratch/guide/run_guide.py`, records in `scratch/guide/runs/`): 94 ok, 0 failed; queued renders, `config.render_all`, `shot.render`, the 12-view `export.spin` and the background import waited to completion and wrote their files; the look renders were opened and checked by eye (framed bottle, red cap in the configurator render, the top-down camera). Refused as expected: an unknown page, an unknown field, a non-string page. `cargo clippy -p fsh-commands --all-targets -- -D warnings` clean. Not run: the MCP and scripting surfaces (other builders' work), GPU renders.

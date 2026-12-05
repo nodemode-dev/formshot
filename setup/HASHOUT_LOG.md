@@ -26,6 +26,7 @@ setup/agents_python.py          the agents sync part that writes python/formshot
 setup/script.py                 ./formshot script: runs a Python file, -c code or stdin with python/ on the path; --service
 python/formshot/                the Python client (client.py, __init__.py) and its generated commands.md
 python/examples/                render_every_camera.py, dress_by_part_name.py, batch_export.py
+setup/agents_guide.py           agents sync part: the engine's guide pages into the rendering skill, examples checked against the catalogue
 setup/notices.py, notices_crates.py   THIRD-PARTY-NOTICES.txt writer and --check
 setup/locked_version.py         a crate's version from native/Cargo.lock
 mcp/server.py                   stdio to HTTP bridge to the service's /mcp; starts and stops a headless service; profile header
@@ -42,6 +43,7 @@ VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.js
 - [Verification](#verification)
 - [Headless service and the bridge](#headless-service-and-the-bridge)
 - [Python scripting](#python-scripting)
+- [The agent guide sync](#the-agent-guide-sync)
 
 ## The launcher
 
@@ -235,3 +237,10 @@ Standard library only, Python 3.10 syntax (checked with `ast.parse(feature_versi
 - kind: verification
 - logged: v0.13.0 · 2026-12-05
 The real scripting channel was being built in parallel, so every run went against a stand-in server kept in the builder's scratch folder: contract A over a loopback socket, the discovery file (folder 0700, file 0600) in a scratch HOME, commands forwarded to `formshot-engine dispatch` of the base13 engine with `FORMSHOT_LIBRARY` set, batches inside `history.begin_group`/`end_group` with `abandon_group` on failure, and events sent after the matching commands. Ran: hello and capabilities; catalogue (263 commands) and attribute calls; a quick `app.version` answered after 0.1 s while a 1 s request on another thread was still pending; a batch of two renames undone by one `undo`; a failing batch reporting index 1 and leaving the document unchanged; a 0.3 s timeout; a wrong token (`bad_token`); calls after `close` (`ConnectionLost`); a 30 MiB request line accepted and a 65 MiB one refused locally; `render_finished` from a second client caught by `wait_for`; the three examples through `setup/script.py` (two cameras rendered at 320 by 180, three presets applied as one undo step and reverted by one undo, two models exported to glb, usdz, obj and stl with previews in 8.7 s, an unknown format refused); no service (exit 1 with the reason), a stale discovery file, and `--service` with a stand-in launcher; `agents_python` sync, check and `agents.sync(True)` exit 0 with the base13 engine. Not run: the real channel of `backend/app/scripting/`, `./formshot serve --headless`, the `link.*` and `help.guide` commands (absent from base13, so the link helpers were only seen reaching the server and getting `unknown_command`), `formshot.bat script`, Windows and macOS.
+## The agent guide sync
+
+### setup/agents_guide.py · pages copied, examples checked
+- refers-to: setup/agents_guide.py :: sync, validate, errors, examples, PAGES, TARGET
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`sync` copies `native/crates/fsh-commands/src/ext/guide/*.md` byte for byte to `.claude/skills/formshot-rendering/references/guide/` and removes pages there that the engine no longer has; agents.py then mirrors the skill to `.agents/skills`. In check mode it returns True when a page differs or any example is wrong, and prints each problem with its page and line. An example is a line in a fenced block whose info string is exactly `json`, the same rule the engine's `help.guide` uses. Each must be `{"name", "args"}`, name a command of the catalogue it is given (aliases that are not catalogue entries are refused), and have arguments the command's input schema allows; the validator is a small standard-library subset of JSON Schema covering what the catalogue uses (type with lists, const, enum, minimum, maximum, exclusiveMinimum, min and max length, pattern, items, prefixItems, min and max items, uniqueItems, properties, required, additionalProperties, propertyNames, anyOf, oneOf). It also checks that every page file is in `help.guide`'s page enum and the reverse, and says so when the catalogue has no `help.guide` (an engine older than the pages). It is a sync and check tool, not a test: it reads the catalogue agents.py already built. Ran from a scratch driver with the catalogue of the engine built from this tree (agents.py itself builds a release engine, which this slice does not): check before sync named the 12 pages as drift, sync wrote them (94 examples, 0 problems), check after was clean; with the 0.12.0 catalogue it named the missing `help.guide`; broken examples were each named (an unknown command, a missing required field, an index below its minimum, a string for a number, no matching oneOf form, a line that is not JSON, an unknown field where additionalProperties is false, a page outside the enum). `py_compile` clean. Not run: `./formshot agents sync` and `check` end to end (they build the release engine and regenerate `references/tools.md` and `agents/manifest.json`, which the lead does after the merge).

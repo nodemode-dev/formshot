@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/app-icon/formshot-256.png" width="128" height="128" alt="FormShot icon: a light lens ring with a six-blade aperture on a dark rounded square">
+  <img src="assets/app-icon/formshot-256.png" width="128" height="128" alt="FormShot icon: a lens ring around a six-blade aperture in orange, pink, violet and blue on a dark rounded square">
 </p>
 
 <h1 align="center">FormShot</h1>

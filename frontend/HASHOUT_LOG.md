@@ -159,12 +159,14 @@ frontend/
 - [The render route and the timeline polish](#the-render-route-and-the-timeline-polish)
 - [The last translations](#the-last-translations)
 - [The shortcuts editor](#the-shortcuts-editor)
+- [Menus under the bar (v0.11.0)](#menus-under-the-bar-v0110)
 - [Presentation mode](#presentation-mode)
 - [Workspaces](#workspaces)
 - [Preferences from one table](#preferences-from-one-table)
 - [Label placement in the viewport](#label-placement-in-the-viewport)
 - [The node editor window at 0.11.0](#the-node-editor-window-at-0110)
 - [The UV editor](#the-uv-editor)
+- [Lead fixes and the editors' translations](#lead-fixes-and-the-editors-translations)
 
 ## The frame and the shell
 
@@ -1089,6 +1091,7 @@ Each changed menu now has: a floor (top never above the in-window bar's bottom p
 The four popover classes keep `root` as the element callers fill (now the inner list, mirrored `hidden`), and the outer `card` carries the glass, the class name and the position variables; `material` overrides `root.remove` so its callers' `picker.root.remove()` removes the card. Removed from CSS: `max-height: min(60vh, 480px); overflow-y: auto` (lighting), `min(70vh, 520px)` (shots), `min(70vh, 560px)` (material and the timeline's `min(70vh, 560px)`), and Home's `max-height: calc(100vh - 8px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none` (the list carries them). Home, End added to the island, device and Home key handlers (arrows only before).
 
 Ran, at 1280x800, 1871x1080 and 1000x480 with the CPU 4x slower, headless Chrome on port 8318, base engine: device menu with 25 mocked devices, before: top 93, 1337 px tall, bottom 1430 on an 800 window, unscrollable. After: 1280x800 top 93, 600 tall (75 percent), bottom 693; 1871x1080 top 93, 810, bottom 903; 1000x480 top 93, 360, bottom 453; the pill shows at opacity 1, scrollTop to the end reaches the last row and hides the hint, End focuses the last row, Home brings the hint back. Guides menu fits and shows no hint. Home context menu opens at or under the bar at all three sizes. The light-type popover opens under the bar at 1280x800 and 1000x300. Not run: the timeline key menu, the shots and material pickers (the base engine has no `anim.key`, a library is not set), the 80/245/380 ms hint timings, reduced motion. Two Edit calls on the first pass replaced whole popover classes at once; they were reverted with `git checkout` and redone region by region.
+
 ## Presentation mode
 
 ### src/ui/present/index.ts, presenter.ts, present.css · the chrome, the letterboxed picture and the keys
@@ -1118,6 +1121,7 @@ The strip is made once at mount in `#overlay-root` and shown only through the at
 - logged: v0.11.0 · 2026-12-04
 
 Thirteen new English strings (command labels, strip titles, the start failure and the full screen error), `strings.json` only, sorted as `setup/i18n.py extract` sorts; the language tables are left to the translators. Reused from other namespaces: Play, Pause, Shots and the configurator's rule tooltip. The desktop window needs `core:window:allow-set-fullscreen` in `src-tauri/capabilities/engine-page.json` for the Tauri route (not in this module's files; without it the page's full screen is used). Ran: `python3 setup/i18n.py check`, exit 0; it reports the 44 root strings per language and does not look at a namespace without language tables.
+
 ## Workspaces
 
 ### src/ui/workspaces/index.ts, layouts.ts, store.ts · the Workspace menu and per-user layouts
@@ -1147,6 +1151,7 @@ No change to `inspector.ts` was needed: a MutationObserver on the inspector page
 - logged: v0.11.0 · 2026-12-04
 
 `npx tsc --noEmit` and `npx vite build` passed. Headless Chrome (Playwright, `/usr/bin/google-chrome`) against this tree's service on 127.0.0.1:8316 with the 0.10.0 seams engine, "Product on white" open, CPU throttled 4x through CDP: Default, Dress, Lighting, Shots, Viewport Only, Dress and Default applied from the menu, and Tab in and out of Full View, each reached its final library, inspector, viewport, timeline, rail and dock rectangles and page in the first frame after the click, with 22 sampled frames after it all identical (no intermediate layout). The layout-shift entries in those runs are the intended move of the stage in that frame, plus one more entry a frame later from `.fsh-ws-vp-frame`: the viewport fits its picture frame in a `requestAnimationFrame` after its ResizeObserver (src/ui/viewport.ts `layout = frameLater(...)`), which happens the same way for the existing panel toggles; and on the first visit to Material and Shots the pages' own content arrived later (0.022 and 0.005). Full View restored exactly the earlier rectangles; Space in Full View opened the inspector and ended it. Own workspaces: saved "Mine", applied it after Lighting, reloaded (checked in the menu), cleared the local copy and reloaded (taken back from the service), renamed to "Mine 2" and reloaded, deleted and reloaded (gone; Update, Rename and Delete disabled). Keys: typing " m" and Tab in the library search typed and moved focus, toggling nothing; with the name dialog open Space, M and Tab did nothing; Space on a focused rail button pressed it; Tab on it moved focus. Sections: on Lighting, dragging "Light and shadow links" onto "Lights" put it first with no child-list change during the drag, one remove and one add at the drop and zero layout-shift entries; a click without movement and an Escape-cancelled drag changed nothing and left no transform; reload kept the order; Reset Section Order and a reload restored it; on Image, Exposure dragged below Bloom without toggling its fold, kept after reload as `image/fsh-img`. Full View survived a reload (one 0.0001 shift during load, under 4x) and Tab then restored the panels. Not run: a workspace that opens the dock, the desktop web view (Tauri), touch dragging, right-to-left, translated tables.
+
 ## Preferences from one table
 
 ### src/shell/settings-pages.ts · the table: help, defaults, hooks and the rows that lived elsewhere
@@ -1169,6 +1174,7 @@ The search field sits in the header between the title and close, so the window g
 - logged: v0.11.0 · 2026-12-04
 
 `npx tsc --noEmit` and `npx vite build` pass. Run in headless Chrome against the service on 127.0.0.1:8314 (engine at the seams) with the CPU throttled 4x and a slow network, through a script kept outside the repo that reached the command registry with an init script: the three new pages exist and every field row shows its help; Mod+F focused the search; "render" left Rendering, Viewport and Agent Programs with 4 rows and 7 marks; "denoise" left one row on Viewport with its other group hidden; "consent" found the Outside agents page by its keywords; "mouse orbit" left Navigation; a word with no match showed the note and no page; the window stayed 760 by 720 throughout; Escape cleared the field, showed every page again and removed the marks, and with an empty field closed the window. `settings.list` gave 32 rows, each with help, default, value, page and type; `settings.get` answered by storage key. Changing viewport quality, merge, the navigation preset, the viewport engine and the CAD quality showed reset buttons on those rows only and Reset Page on their pages; the existing keys held the new values and `view.navigation.middle-orbit` read as checked; a row reset restored the default and hid its button (a toggle row too, without toggling). Export downloaded 30 values without the render device; Reset Page on Viewport, Navigation, Import and Interface restored the defaults; importing the file with an unknown key, an out-of-range sample count and a render device added applied 29 and listed those 3 with their reasons; every value then matched the values before export, and the service's `settings.json` held the imported render values. With the engine set to frames from the service, a reloaded window's chip said WebGPU in the window is turned off; set back to automatic it tried WebGPU again (and fell back because the wasm package is not built). Layout shift: 0.0000 without recent input during search, row reset, Reset Page, export and import; the window's opening 0.0014, from the workspace's empty state behind the scrim; the filtered rows, groups and tabs moving into place after typing sum to 3.48, all marked as following input. Not run: the desktop app (native panels, `prefs.write_file` from the window), a webview without the highlight registry, right-to-left languages, an import that changes the language.
+
 ## Label placement in the viewport
 
 ### src/ui/labels/tool.ts, footprint.ts, focus.ts · the footprint, slide, scale and rotate
@@ -1198,6 +1204,7 @@ viewport-input.ts: an import of `mountLabelTool`, a `grab` member of the `Drag` 
 - logged: v0.11.0 · 2026-12-04
 
 `npx tsc --noEmit` and `npx vite build` pass. Headless Chrome (Playwright, 1440 by 900, CPU throttled 4x through CDP) against the service on 8313 with the base engine, a 0.4 m cube wearing a material with a 160 by 80 mm label on its front face, overlay pixels read back from the overlay canvas: the footprint and its five handles were drawn where the streamed picture prints the label, a mouse orbit moved it (centre 627,478 to 737,460) and the reverse orbit brought it back to the same pixel; a slide with 10 picks and 10 merged `label_set` calls moved the origin from (0, 0, 0.2) to (0.102, -0.039, 0.2) and raised the summary's history depth by exactly one (undo label `material.label_set`), and one Undo restored (0, 0, 0.2); Escape mid-drag restored the origin with the depth unchanged; two Ctrl slides ended on (0, -0.072) and (0.080, -0.066), whole millimetres and the centre line; a corner drag scaled 160 by 80 to 224.1 by 108.9 mm with the section reading "Width 224.1 mm, Height 108.9 mm" before release; Shift kept the ratio (0.4858 before and after); Ctrl gave 271 by 146 mm; the rotate handle gave -53.6 degrees (the field read -54 during the drag) and Ctrl rotate -30.000; each of these was one undo step. A synthetic browser drop of a 120 px PNG on the front face added one label at the pick point (0.0733, 0.0600, 0.2000 against the pick's 0.07333, 0.06000, 0.20000), normal (0, 0, 1), 100 by 100 mm, embedded as `fshot:textures/...png`, one undo step, the part selected and the row selected in the section. Layout shift over the whole run: 0.1415, all of it at load and when the Material page first filled its Parameters section on selection; the same steps on a build of the base commit measured 0.1415 with the same 0.1406 entry, and nothing was recorded during any label drag, scale, rotate, Escape or drop. Not run: the desktop drop path (`claimNativeDrop`, no Tauri here), touch input, orthographic and other camera types, a part with a non-uniform scale or a rotated part, many parts sharing one material.
+
 ## The node editor window at 0.11.0
 
 ### src/ui/graph/search.ts, menu.ts, editor.ts · search that reaches operations, and the filtered add on a dropped wire
@@ -1259,6 +1266,7 @@ The 18 by 18 px top corners of the shared editor window (graph, UV and shortcuts
 - logged: v0.11.0 · 2026-12-04
 
 Run in headless Chrome (Playwright, `/usr/bin/google-chrome`) against the service on 127.0.0.1:8311 with this tree's built window and a debug engine from this tree, the CPU throttled 4x through CDP after the editor opened, on a Generic material whose graph was noise into a colour ramp into base colour. For each gesture the engine's history depth (`scene.summary` `history.depth`; the catalogue has no other history listing) was read before and after, then Mod+Z and Shift+Mod+Z were pressed in the window and `material.get`'s graph compared, as canonical JSON, with the graph before and after. Every gesture grew the history by exactly 1, one undo restored the previous graph exactly and one redo the edited one: add from the Tab search ("multiply" answered Multiply · Math, the node came with op multiply), connect (noise value to math a), move a node (header drag), a value drag (noise scale scrubbed 70 px, merged live sends and one step), insert onto a wire (Mix dragged from the browser onto ramp colour to base colour), a wire dropped on empty canvas (noise colour, the filtered menu had 16 rows, "checker"), delete, add a free node (Tab, "invert"), insert that existing node onto the noise to ramp wire, add a setup (double-click Noise into colour ramp) and Tidy: 11 of 11. Also run once unthrottled with the same result except the setup double-click, which found the pointer-capture fault fixed in browser.ts. Separately: the browser search ("multiply" then Enter, +1), copy and paste (+1), Mod+D (+1), Shift+Right nudge (+1), help listing Tidy, Mod+F focusing the search, saving and removing a user setup (no history step). Layout shift at 4x: none while opening the editor and loading the first preview (678 ms at 1400x900, 1249 ms at 1000x480), none on a value drag and the preview swap; the only entries were with recent input (the browser's collapse and expand by click, 0.066 each, the canvas box moving while its nodes stay put, and the pick menu shrinking while typing, under 0.002), so the cumulative shift without recent input was 0. Not run: an engine error badge (the window refuses every invalid link before sending, and no gesture here produced a refusal), a graph changed by an agent while the editor is open, the HDRI preview, translations of the 25 new strings (English in `src/i18n/modules/graph/strings.json` only), right-to-left.
+
 ## The UV editor
 
 ### src/ui/uv/index.ts, editor.ts · the window, its commands and what it sends
@@ -1284,3 +1292,62 @@ One canvas sized by a ResizeObserver; everything (checker or base colour image, 
 - kind: verification
 - logged: v0.11.0 · 2026-12-04
 `npx tsc --noEmit` clean, `npx vite build` built. In headless Chrome (Playwright, `/usr/bin/google-chrome`) with CPU throttling 4x on the service at 127.0.0.1:8312 and the engine from this tree: Dark studio template, Khronos Duck imported and selected, View > UV Editor... opened on it, a chart clicked, dragged 60 px over 12 moves (history depth 2 to 3, the chart's UVs moved by 0.128, 0.051), Seams on and an edge clicked ("10 charts · 1 seam edits"), Unwrap (+1 step, 84 charts, stretch 1.05 mean, 1.38 worst, overlap 0.0%), Pack (+1 step), Stretch on. Layout shift after the window opened: 0 (the first run measured 0.00002 from status figures changing width, fixed with fixed widths; the shifts recorded before opening, 0.0082 in all, are the workspace loading). Console: one 422 from `library.list` (the service had no FORMSHOT_LIBRARY), nothing from the editor. Not run: the base colour image background on a textured part, the export popover in the browser (the engine side ran), rotate and scale handles by pointer (the engine's turn and scale ran through dispatch), light themes, the desktop shell.
+
+## Lead fixes and the editors' translations
+
+### src/shell/dock-adapter.ts, src/ui/measure/index.ts · exact dock chords and the Measure key
+- refers-to: src/shell/dock-adapter.ts :: comboId; src/ui/measure/index.ts :: MODE_KEYS, the measure.tool command
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Two faults the builders' reports named in files they did not own. The dock adapter's `comboId` (behind `isDockChord` and `passKey`) matched a chord holding the modifier that is not Mod on this platform, so Control+J toggled the dock on a Mac after the shell's own listener had become exact; it now applies the listener's rule (a chord with Control or Command counts only when it holds Mod and not both). Workspaces gave the library toggle the key M while the Measure tool, registered later, also claimed M and won it; Measure now defaults to Shift+M and its button title says so. Checked with `tsc --noEmit`; the Measure binding was checked by the workspaces builder through a shortcut override in headless Chrome, the dock chord was not run in a browser.
+
+### src/shell/settings-pages.ts, src/styles/settings.css · the old shortcut block's leftovers
+- refers-to: src/shell/settings-pages.ts :: imports, shortcutsBlock; src/styles/settings.css
+- kind: removed-code
+- logged: v0.11.0 · 2026-12-04
+
+The shortcuts editor replaced the body of `shortcutsBlock`, which left these unused after both branches merged. Removed from settings-pages.ts: the registry imports `comboOf`, `commandForCombo`, `commandLabel`, `commands`, `defaultKeys`, `formatKeys`, `resetCommandKeys` and `setCommandKeys` (the import line now reads `import { commandChecked, commandEnabled, getCommand, runCommand, type CommandSpec } from './registry';`), and:
+
+```ts
+const SHORTCUTS_KEY = 'formshot.shortcuts';
+function shortcutOverrides(): Record<string, string[]> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SHORTCUTS_KEY) ?? 'null') as unknown;
+    return raw && typeof raw === 'object' ? raw as Record<string, string[]> : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveKeys(): void {
+  void api.post('/api/settings', { keys: shortcutOverrides() }).catch((err: unknown) => toast(t('Could not save the preference: {error}', { error: errText(err) }), 'error'));
+}
+```
+
+Removed from settings.css (the container rule `.fsh-settings-keys` stays, the Keyboard page still uses it):
+
+```css
+.fsh-settings-keys-bar { display: flex; align-items: center; gap: var(--space-2); }
+.fsh-settings-keys-find { position: relative; display: flex; flex: 1 1 auto; align-items: center; min-width: 0; color: var(--text-muted); }
+.fsh-settings-keys-find > .fsh-icon { position: absolute; left: var(--space-2); pointer-events: none; }
+.fsh-settings-keys-find .fsh-input { width: 100%; padding-left: 28px; }
+.fsh-settings-keys-list { display: flex; flex-direction: column; min-height: calc(var(--ctl) * 4); }
+.fsh-settings-key { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 7rem) 168px var(--ctl-sm); align-items: center; gap: var(--space-2); min-height: var(--ctl); border-bottom: 1px solid var(--line-1); }
+.fsh-settings-key[hidden] { display: none; }
+.fsh-settings-key-name { min-width: 0; overflow: hidden; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-settings-key-group { min-width: 0; overflow: hidden; color: var(--text-faint); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-settings-key-combo { height: var(--ctl-sm); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-field); color: var(--text-secondary); font-family: var(--mono); font-size: var(--fs-11); cursor: pointer; }
+.fsh-settings-key-combo:hover { border-color: var(--accent-line); color: var(--text-primary); }
+.fsh-settings-key-combo.is-recording { border-color: var(--accent-color); background: var(--accent-soft); color: var(--accent-color); }
+.fsh-settings-key-combo:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.fsh-settings-key-undo { width: var(--ctl-sm); height: var(--ctl-sm); }
+.fsh-settings-key-undo.is-idle { visibility: hidden; }
+```
+
+### src/i18n/modules/{graph,labels,settings,uv,keys,workspaces,present}/ · the editors in 25 languages
+- refers-to: src/i18n/modules/graph/, labels/, settings/ (strings added), uv/, keys/, workspaces/, present/ (new tables)
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Five translator passes, five languages each, added the editors' 239 new strings (graph 25, labels 3, settings 78, uv 43, keys 57, workspaces 20, present 13) to all 25 tables: one hand-made edit appending to each existing table, the new namespaces' tables created whole in the order of their `strings.json`. Placeholders are kept in every table and every file has exactly the keys of its `strings.json` (checked by a script outside the repository). es-MX and fr-CA hold full tables in the new namespaces; in graph, labels and settings, whose regional tables were empty and fall back to es and fr, they hold the new strings only. Terms the translators were least sure of, for a native reviewer: the workspace name Dress, UV charts (islands in most languages), node setups and the key map. Kept in English on purpose: product and format names, key caps, units, and in Indonesian the UV and setup vocabulary the existing table already keeps. Not run: reading the translated windows, right-to-left or very long strings. The translators' builder logs note one table set (the Asian languages' new namespaces) generated by a script kept outside the repository, which is allowed for new data files.

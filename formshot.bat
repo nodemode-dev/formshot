@@ -21,6 +21,7 @@ if /i "%CMD%"=="desktop" goto desktop
 if /i "%CMD%"=="app" goto app
 if /i "%CMD%"=="doctor" goto doctor
 if /i "%CMD%"=="mcp" goto mcp
+if /i "%CMD%"=="script" goto script
 if /i "%CMD%"=="cad" goto cad
 if /i "%CMD%"=="i18n" goto i18n
 if /i "%CMD%"=="agents" goto agents
@@ -248,6 +249,9 @@ if "%FAIL%"=="0" ( echo [formshot] ready ) else ( echo [formshot] fix the FAIL l
 exit /b %FAIL%
 :mcp
 python -I mcp\server.py %2 %3 %4 %5 %6 %7 %8 %9
+exit /b %errorlevel%
+:script
+python -I setup\script.py %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %errorlevel%
 :cad
 set "PY=python"

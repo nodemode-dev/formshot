@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Ta część nie ma tego materiału.",
   "The image could not be uploaded": "Nie udało się przesłać obrazu",
   "The picked part could not be read.": "Nie udało się odczytać wybranej części.",
-  "Width": "Szerokość"
+  "Width": "Szerokość",
+  "Drop the image onto a part to print it there as a label.": "Upuść obraz na części, aby wydrukować go na niej jako etykietę.",
+  "Label added where the image was dropped.": "Etykieta dodana w miejscu upuszczenia obrazu.",
+  "That part has no material to carry a label. Give it a material first.": "Ta część nie ma materiału, na którym można umieścić etykietę. Najpierw przypisz jej materiał."
 }

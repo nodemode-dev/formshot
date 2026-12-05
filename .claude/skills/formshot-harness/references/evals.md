@@ -33,6 +33,7 @@ Prompt: "An agent calls material.assign but FormShot's window is not open. What 
 Expected observable behaviour:
 - Loads agent-substrate.
 - Explains that an outside agent's changing call is refused at once with no live window, unless the stored choice is allowed; read-only tools still run; a valid tab token from the app's own dock skips the prompt; blocked refuses everyone.
+- Notes the exception: when `./formshot mcp` finds no service it starts a headless one (`./formshot serve --headless`), which has no window to ask and follows the setting `agents.headless` (allow by default) and the allowed folders instead, and that `material.assign` is then reached through `formshot_run` in the standard profile.
 - Names `./formshot mcp` (the stdio bridge with autostart) and `POST /mcp` on 127.0.0.1:8300.
 - Notes one undo step per mutating command.
 

@@ -215,6 +215,7 @@ def start_service() -> bool:
 - kind: verification
 - logged: v0.13.0 · 2026-12-05
 On Linux with the base13 release engine, `HOME` and data under the run folder, port 8341. `./formshot serve --headless` served `/api/health` with `headless: true` and 404 at `/`; `./formshot serve --bogus` exited 1 with the sentence. `./formshot mcp` with no service running logged the start, answered `initialize` in 0.6 to 1.1 s and `tools/list` with 263 tools, then `file.open` of a GLB in /tmp, `library.apply` of `metal/aluminium-anodised-gold` on the duck's part, `studio.apply` of the built-in dark-hero preset by path, `camera.frame`, `camera.set` and `render.still` (320 by 200, 16 samples, 6.8 s) into the agent output folder all succeeded through MCP alone; after stdin closed the bridge stopped the service and the port was free. `python3 setup/mcp_stdio.py` autostarted the same way, and SIGTERM to the bridge stopped the service it started (exit 0, port free). Against a stand-in HTTP server that echoed headers, `FORMSHOT_MCP_PROFILE=restricted` arrived as `x-formshot-mcp-profile: restricted` beside `x-formshot-agent`. `bash -n setup/serve` and `compileall` clean. Not run: `formshot.bat`, macOS, the frozen sidecar's `--mcp`, a real MCP client program (the client was a scratch script speaking JSON-RPC over the bridge's stdio).
+
 ## Python scripting
 
 ### python/formshot/client.py · the client of the scripting channel

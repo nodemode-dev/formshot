@@ -1,0 +1,25 @@
+{
+  "id": "colourways",
+  "name": "Colourways",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Cycles the selected parts through colour sets of library materials. Each change is one batch and one undo step.",
+  "author": "FormShot",
+  "main": "plugin.py",
+  "commands": [
+    {"id": "next", "title": "Colourways: next set", "menu": "Material"},
+    {"id": "previous", "title": "Colourways: previous set", "menu": "Material"}
+  ],
+  "panels": [
+    {
+      "id": "colourways",
+      "title": "Colourways",
+      "fields": [
+        {"id": "colourway", "kind": "choice", "label": "Colour set", "default": "Nordic", "options": ["Nordic", "Primaries", "Anodised", "Earth", "Studio neutrals"]},
+        {"id": "previous", "kind": "button", "label": "Previous"},
+        {"id": "next", "kind": "button", "label": "Next"},
+        {"id": "status", "kind": "label", "label": "Status"}
+      ]
+    }
+  ]
+}

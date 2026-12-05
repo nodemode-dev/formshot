@@ -17,7 +17,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// How long a record already begun, or a write, may stall before the connection closes.
 const STALL: Duration = Duration::from_secs(120);
 
 pub const MAGIC: &[u8; 8] = b"FSHFARM1";

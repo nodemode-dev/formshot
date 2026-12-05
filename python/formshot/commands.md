@@ -1,6 +1,6 @@
 # FormShot commands from Python
 
-Generated from the engine's command catalogue (FormShot 0.13.0, 269 commands) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (FormShot 0.13.0, 276 commands) by `./formshot agents sync`; do not edit by hand.
 
 Every command is a method of the client: `fs = formshot.connect()`, then `fs.group.command(argument=value)`, or `fs.call("group.command", {...})`. Arguments are keywords; an argument named like a Python keyword takes a trailing underscore (`from_=`, `as_=`), and so does a group (`fs.import_.probe()`). A failing command raises `formshot.CommandError` with the engine's `code` and `message`. `help(fs.group.command)` shows the same text as below.
 
@@ -44,6 +44,7 @@ Every command is a method of the client: `fs = formshot.connect()`, then `fs.gro
 - export: `export.formats`, `export.model`, `export.web`, `export.web_status`, `export.web_cancel`, `export.spin`, `export.spin_status`, `export.spin_cancel`
 - help: `help.guide`
 - link: `link.hello`, `link.sync`, `link.camera`, `link.status`, `link.forget`
+- farm: `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit`, `farm.status`, `farm.cancel`
 - node: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - (top level): `undo`, `redo`
 
@@ -3297,6 +3298,83 @@ Drop a link's bookkeeping and keep its parts as ordinary parts (one undo step): 
 - `source`: string, required. The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
 
 Note: changes the document (undoable).
+
+## farm
+
+### farm.workers
+
+`fs.farm.workers()`
+
+The render farm's workers kept on this machine: {workers: [{address, name, version, state (connecting, ready, busy, unreachable, refused), cores, slots, devices, jobs (ids rendering now), error}]}. An unreachable worker is tried again after 1, 2, 4 and up to 30 seconds; refused most often means another farm token.
+
+- no arguments
+
+Note: reads only.
+
+### farm.add_worker
+
+`fs.farm.add_worker(address=...)`
+
+Add a worker by host or host:port (port 7740 when absent) to the farm settings of this machine and start connecting to it with the farm token. Answers the worker and the list.
+
+- `address`: string, required. host or host:port of a machine running formshot-engine worker (port 7740 when absent); an IPv6 address in brackets, as [::1]:7740
+
+### farm.remove_worker
+
+`fs.farm.remove_worker(address=...)`
+
+Remove a worker from the farm settings of this machine; its running jobs go back to the queue. Answers whether it was there and the list.
+
+- `address`: string, required. host or host:port of a machine running formshot-engine worker (port 7740 when absent); an IPv6 address in brackets, as [::1]:7740
+
+### farm.token
+
+`fs.farm.token(action=..., ...)`
+
+The farm token every machine of one farm shares: status, create (refused when one exists unless replace), import from a file another machine exported, or export to a new file (0600) for another machine. Answers {exists, path, fingerprint (8 hex digits to compare machines), problem}; the token itself is never answered.
+
+- `action`: "status" | "create" | "import" | "export", required. status says whether there is a token; create makes one; import reads a file another machine exported; export writes this machine's token to a new file
+- `path`: string. Absolute path of the token file to import from or export to (export refuses an existing file)
+- `replace`: boolean, default `false`. create only: replace the token there is (every machine of the farm then needs the new one)
+
+### farm.submit
+
+`fs.farm.submit(folder=..., jobs=..., ...)`
+
+Render the open document on the farm's workers: saves it to a temporary project, packs it with the files it references, and queues one job per shot, per valid configuration, per frame of a range, or the current view, named from the name template with the command line's tokens {name} {shot} {config} {frame}. Pictures arrive in folder through part files. Answers the batch id and its status (poll farm.status).
+
+- `device`: "cpu" | "gpu" | "auto". Device on the workers; each worker's own setting when absent
+- `folder`: string, required. Absolute output folder; created when missing. Each picture is written as a part file and renamed when whole.
+- `format`: "png" | "jpeg" | "exr", default `"png"`. Picture format of every job
+- `frames`: string. jobs frames only: A-B or A, frame numbers from 1; every frame of the animation when absent
+- `height`: integer, from 1 to 16384. Picture height; the document's when absent
+- `jobs`: "shots" | "configs" | "frames" | "current", required. shots: one picture per shot; configs: one per valid configuration of the configurator; frames: one per frame of the animation (frames and step); current: the current view
+- `label`: string. Text shown for the batch; the document's title and what it renders when absent
+- `name`: string. File name template without extension; tokens {name} (the shot or configuration, else the document's title), {shot}, {config}, {frame} (4 digits). Default <title>_{name} for shots and configurations, <title>_{frame} for frames, <title> for the current view; equal names get _2, _3
+- `samples`: integer, from 1 to 1048576. Samples per pixel; the document's when absent
+- `seed`: integer, from 0 to inf. Sampler seed; the document's when absent
+- `skip_existing`: boolean, default `false`. Leave out jobs whose picture is already in the folder
+- `step`: integer, from 1 to 100000. jobs frames only: render every step-th frame of the range (default 1)
+- `transparent`: boolean. Transparent background; the document's when absent
+- `width`: integer, from 1 to 16384. Picture width; the document's when absent
+
+### farm.status
+
+`fs.farm.status(...)`
+
+A batch's status, or every batch of this session: {id, label, state (running, done, failed, cancelled), folder, total, done, failed, cancelled, jobs: [{id, name, state (queued, sending, rendering, done, failed, cancelled), worker, progress, attempts, file, error, seconds}]}. A job whose worker drops is queued again, up to 3 tries.
+
+- `batch`: integer, from 1 to inf. Batch id from farm.submit; every batch of this session when absent
+
+Note: reads only.
+
+### farm.cancel
+
+`fs.farm.cancel(batch=...)`
+
+Cancel a batch: queued jobs are dropped and running ones stopped on their workers; pictures already written stay, and no part file is left under a picture's name. Answers whether it was running and its status.
+
+- `batch`: integer, required, from 1 to inf. Batch id from farm.submit
 
 ## node
 

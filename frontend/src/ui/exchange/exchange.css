@@ -22,7 +22,6 @@
 .fsh-xch-result[data-off] { visibility: hidden; }
 .fsh-xch-result:empty { display: none; }
 .fsh-xch-material .fsh-render-sec-head { min-height: calc(var(--fs-11) * var(--lh)); }
-.fsh-imp-drop-card .fsh-imp-drop-title { justify-self: stretch; }
 .fsh-xch-plan { min-width: 0; height: calc(var(--fs-12) * var(--lh)); margin: 0; overflow: hidden; color: var(--text-muted); line-height: var(--lh); text-overflow: ellipsis; white-space: nowrap; }
 .fsh-xch-plan.is-error { color: var(--warn); }
 

@@ -14,6 +14,8 @@ A headless service started by the bridge writes its output to `formshot-headless
 
 `GET /api/health` answers `"headless": true` in a headless service and `false` otherwise; `GET /` and every other window file answer 404 there. The scripting channel's discovery file carries the same field.
 
+The rules on this page are for outside agents (MCP and `/api/agent`). The scripting channel is not an outside agent: whoever holds its token from `~/.formshot/scripting.json` (0600) is the person or a script and plugin they run, so `agents.headless` and the allowed folders do not apply to it ([`SCRIPTING.md`](SCRIPTING.md)).
+
 ## The MCP profile
 
 The bridge passes `FORMSHOT_MCP_PROFILE` (or `FSH_MCP_PROFILE`), when set, as the header `x-formshot-mcp-profile` on every request; the service then lists and runs the tools of that profile (`standard`, `full` or `restricted`, see `docs/MCP.md`). Without it the service uses the setting `agents.mcp_profile`.

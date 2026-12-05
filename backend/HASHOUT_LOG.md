@@ -470,6 +470,24 @@ The headless and MCP builders each checked agents in their own way. `call_tool` 
 - logged: v0.13.0 · 2026-12-05
 In a headless service nothing claims the window key at start, so the first local program to call `POST /api/window/key` got the window's powers: settings (an agent could turn `agents.headless` from refuse to allow), consent answers and plugin management. `claim_key` now answers 404 when `FORMSHOT_HEADLESS` is `1`, as it does in the packaged app's stdout mode. Found by the P18 test plan writer.
 
+### app/plugins/routes.py, app/agent/consent.py · one prompt for a plugin's code (P18 QA)
+- refers-to: app/plugins/routes.py :: _ask; app/agent/consent.py :: public; frontend/src/shell/dock-adapter.ts :: asRequest
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+Enabling a plugin with code showed two prompts at once: the Plugins window's own card and the general agent prompt ("Allow an agent calling itself Plugin ... to make changes"), whose backdrop blocked the card. Both read the same consent request. The plugin request now carries `kind: "plugin"`, `public` passes `kind` on when a request has one, and the dock's consent reader skips plugin requests, so only the Plugins window asks. Plugin requests come only from the enable route, which needs the window key, so the Plugins window is always the one that started them.
+
+### app/agent/paths.py, app/routers/mcp.py · default targets inside formshot_run and formshot_batch (P18 QA)
+- refers-to: app/agent/paths.py :: prepare_curated, _carried; app/routers/mcp.py :: call_curated
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+In a headless service `render.still` without a path got a file in the agent output folder as a dotted tool, but "render.still needs path" through `formshot_run`, because `call_curated` checked folders without preparing targets. `prepare_curated` applies `prepare` to the command inside `formshot_run` and to each command of `formshot_batch`, before the folder check.
+
+### plugins/render-cameras/plugin.py · the agent output folder made private (P18 QA)
+- refers-to: plugins/render-cameras/plugin.py :: target_folder
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+The example made `~/.formshot/agent-output` with `os.makedirs` (0755 under the usual umask) when the window's service had not made it yet; it now asks `formshot.agent_output(make=True)`, which makes the folders 0700 as the headless service does.
+
 ### app/scripting/discovery.py · local time in the discovery file
 - refers-to: app/scripting/discovery.py :: record
 - kind: fix

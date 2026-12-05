@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Den delen har ikke dette materialet.",
   "The image could not be uploaded": "Bildet kunne ikke lastes opp",
   "The picked part could not be read.": "Den valgte delen kunne ikke leses.",
-  "Width": "Bredde"
+  "Width": "Bredde",
+  "Drop the image onto a part to print it there as a label.": "Slipp bildet på en del for å skrive det ut der som etikett.",
+  "Label added where the image was dropped.": "Etikett lagt til der bildet ble sluppet.",
+  "That part has no material to carry a label. Give it a material first.": "Den delen har ikke noe materiale som kan bære en etikett. Gi den et materiale først."
 }

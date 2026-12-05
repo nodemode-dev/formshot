@@ -1,8 +1,33 @@
 //! IFC building models in the ISO 10303-21 text form (0.12.0): storeys as groups, tessellated and extruded
 //! geometry, mapped items as instances, surface styles as materials, property sets as metadata.
 
-use crate::error::{IoError, Result};
+mod classes;
+mod geom;
+mod math;
+mod profile;
+mod step;
+mod style;
+mod tess;
+mod tree;
+mod units;
+
+use crate::error::Result;
+use crate::raw::UpAxis;
+use crate::watch::Stage;
 use crate::{RawScene, Watch};
+use fsh_core::LengthUnit;
+
+pub use tree::Meta;
+
+/// An IFC file read to a raw scene, with each node's metadata (class, GlobalId, name, property sets) indexed like
+/// `scene.nodes`.
+#[derive(Clone, Debug, Default)]
+pub struct IfcRead {
+    /// The scene: spatial structure as groups, elements as parts, Z up.
+    pub scene: RawScene,
+    /// Metadata per node, indexed like `scene.nodes`.
+    pub node_metadata: Vec<Meta>,
+}
 
 /// True when the bytes are an ISO 10303-21 file whose header names an IFC schema.
 pub fn is_ifc(bytes: &[u8]) -> bool {
@@ -13,6 +38,65 @@ pub fn is_ifc(bytes: &[u8]) -> bool {
 }
 
 /// Reads an IFC file.
-pub fn read_ifc(_bytes: &[u8], _name: &str, _watch: &Watch) -> Result<RawScene> {
-    Err(IoError::Unsupported("the IFC reader arrives in 0.12.0".into()))
+pub fn read_ifc(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
+    read_ifc_full(bytes, name, watch).map(|r| r.scene)
+}
+
+fn known_unit(metres: f64) -> Option<LengthUnit> {
+    [LengthUnit::Millimetre, LengthUnit::Centimetre, LengthUnit::Metre, LengthUnit::Inch, LengthUnit::Foot]
+        .into_iter()
+        .find(|u| (u.to_metres() / metres - 1.0).abs() < 1e-6)
+}
+
+/// Reads an IFC file with the metadata of every node.
+pub fn read_ifc_full(bytes: &[u8], name: &str, watch: &Watch) -> Result<IfcRead> {
+    watch.step(Stage::Reading, 0.0)?;
+    let model = step::Model::index(bytes, watch)?;
+    let (length, angle) = units::units(&model);
+    let metre = length.unwrap_or(1.0);
+    let mut ctx = geom::Ctx::new(&model, angle, metre);
+    let built = tree::build(&mut ctx, name, watch)?;
+    let mut scene = built.scene;
+    let mut warnings = Vec::new();
+    if !model.schema.is_empty() && !["IFC2X3", "IFC4"].iter().any(|s| model.schema.starts_with(s)) {
+        warnings.push(format!("schema {} is read as IFC4", model.schema));
+    }
+    if model.truncated {
+        warnings.push("the file ends before its DATA section closes; everything before that point was read".into());
+    }
+    if model.skipped > 0 {
+        warnings.push(format!("{} damaged entity instances were skipped", model.skipped));
+    }
+    for (what, n) in &ctx.notes {
+        warnings.push(if *n > 1 { format!("{what} ({n} times)") } else { what.clone() });
+    }
+    warnings.append(&mut scene.warnings);
+    scene.warnings = warnings;
+    scene.up_axis = Some(UpAxis::Z);
+    scene.unit = match length {
+        None => None,
+        Some(f) => match known_unit(f) {
+            Some(u) => Some(u),
+            None => {
+                let s = f as f32;
+                for m in &mut scene.meshes {
+                    for p in &mut m.positions {
+                        *p = *p * s;
+                    }
+                }
+                for n in &mut scene.nodes {
+                    for r in 0..3 {
+                        n.transform.m[r][3] *= s;
+                    }
+                }
+                scene.warnings.push(format!("the length unit is {f} m; the model was scaled to metres"));
+                Some(LengthUnit::Metre)
+            }
+        },
+    };
+    if scene.meshes.is_empty() {
+        scene.warnings.push("the file holds no geometry FormShot can draw".into());
+    }
+    watch.set(Stage::Reading, 1.0);
+    Ok(IfcRead { scene, node_metadata: built.meta })
 }

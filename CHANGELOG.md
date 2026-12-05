@@ -2,6 +2,32 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.14.0 · 2026-12-05
+
+Render farm: other machines render a project's shots, configurations or frames for this one, over connections that only machines sharing one farm token can open, and every picture equals what this machine would have rendered.
+
+### Added
+
+- The worker (`formshot-engine worker`): renders jobs for dispatchers on other machines, each in its own engine session through the same code as `formshot-engine render`, with slots, cancel, a bundle cache and `--once`. It listens on 127.0.0.1:7740 unless `--bind` names another address: the one listening socket in FormShot that may take a network address, and only by that flag.
+- The farm token (`formshot-engine farm token create`, `export`, `import`, `status`): 32 random bytes in `~/.formshot/farm/token` (0600 in a 0700 folder), shared by every machine of one farm. It never crosses the wire and no reply, log or window shows it, only an 8-digit fingerprint to compare machines.
+- Farm connections: an X25519 handshake whose keys are derived with HKDF-SHA256 from the exchange and the token and confirmed with HMAC, then ChaCha20-Poly1305 records with counter nonces in each direction. A wrong token, a changed, replayed, reordered or reflected byte, or a cut stream closes the connection.
+- Bundles: a project and every file it references from outside (textures and IES files by path, HDRIs, OpenColorIO configs and their LUTs, kept CAD sources) in one deterministic archive named by its SHA-256, sent to each worker once and unpacked into a size-limited cache that refuses paths out of its folder, links and oversized members.
+- The dispatcher: shares a batch between workers by their slots, requeues a job whose worker drops (up to 3 tries), retries unreachable workers with backoff, and writes pictures through part files. Engine commands `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit` (every shot, every configuration, a frame range or the current view of the open document), `farm.status` and `farm.cancel`; `formshot-engine farm workers` and `farm submit` on the command line.
+- The window: Render > Render Farm (token status, import and export; workers with their state; batches with progress per job, cancel and Open Folder) and "Render on farm" in the Final Render window.
+
+### Changed
+
+- New crate fsh-farm, native only, with chacha20poly1305, x25519-dalek, hkdf, hmac, sha2, getrandom and zeroize (MIT, Apache-2.0 or BSD-3-Clause); THIRD-PARTY-NOTICES.txt regenerated.
+- Outside agents may ask `farm.token` for its status only; creating, importing and exporting the token are the person's.
+- 280 catalogue entries (113 document, 38 engine, 114 group, 15 aliases); `formshot-engine catalogue` prints 276.
+
+### Checked
+
+- The exit: two workers, each in its own network namespace standing in for a machine, shared batches of every shot, every configuration and a frame range of a project with an outside texture and HDRI; all 20 pictures were byte-identical to local renders of the same jobs. A worker killed mid-job had its job finished by the other worker, byte-identical again.
+- The wire against 33 tamper cases; the token in no log, process environment, command line, page or browser storage; a worker without `--bind` unreachable from another namespace; another farm's token refused at the handshake; garbage and half handshakes refused without stopping real dispatchers; hostile bundles refused before anything is written.
+- The Render Farm window against the real farm commands in headless Chrome, with the CPU throttled 4 times and a slow network, with no layout shift of its own; every new string translated into the 25 languages.
+- Not yet: separate physical machines, a GPU worker, Windows and macOS, the desktop app's file panels for the token file.
+
 ## 0.13.0 · 2026-12-05
 
 Agents: FormShot runs without its window for agents and scripts, an MCP client gets curated tools under one of three profiles, Python scripts and plugins drive the engine over a local scripting channel, Blender keeps a live link to a FormShot scene, hand-offs from the Form apps stay in sync, and the window gains a console and a plugins panel. The desktop app and the window wear the new FormShot icon.

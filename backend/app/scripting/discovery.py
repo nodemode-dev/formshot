@@ -1,7 +1,7 @@
 import json
 import os
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from app import __version__
@@ -35,7 +35,7 @@ def new_token() -> str:
 
 def record(port: int, token: str) -> dict:
     return {"protocol": PROTOCOL, "port": port, "token": token, "pid": os.getpid(), "version": __version__,
-            "headless": headless(), "started": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            "headless": headless(), "started": datetime.now().astimezone().isoformat(timespec="seconds")}
 
 
 def private_folder() -> Path:

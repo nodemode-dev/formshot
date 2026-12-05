@@ -1,4 +1,4 @@
-import { el, q, setClass, setStyleVar } from '../../shell/dom';
+import { el, q, setClass, setStyleVar, setText } from '../../shell/dom';
 import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import { desktop, listenNativeDrop } from './desktop';
@@ -18,6 +18,23 @@ const claims = new Set<NativeDropClaim>();
 export function claimNativeDrop(claim: NativeDropClaim): () => void {
   claims.add(claim);
   return () => { claims.delete(claim); };
+}
+
+export interface DropInfo { names: string[] | null; types: string[]; viewport: boolean }
+export type DropCaption = (info: DropInfo) => string | null;
+export type FileDropClaim = (items: LocalFile[]) => boolean;
+
+const captions = new Set<DropCaption>();
+const fileClaims = new Set<FileDropClaim>();
+
+export function captionDrop(caption: DropCaption): () => void {
+  captions.add(caption);
+  return () => { captions.delete(caption); };
+}
+
+export function claimFileDrop(claim: FileDropClaim): () => void {
+  fileClaims.add(claim);
+  return () => { fileClaims.delete(claim); };
 }
 
 const DOM_DROP_WINDOW_MS = 600;
@@ -46,13 +63,25 @@ export function mountDropZone(overlayRoot: HTMLElement, viewport: HTMLElement, t
     setStyleVar(frame, '--fsh-imp-drop-w', `${Math.round(r.width)}px`);
     setStyleVar(frame, '--fsh-imp-drop-h', `${Math.round(r.height)}px`);
   };
+  const title = q(root, '.fsh-imp-drop-title');
+  const info: DropInfo = { names: null, types: [], viewport: false };
+  const caption = (): void => {
+    setText(title, [...captions].map((c) => c(info)).find((s): s is string => !!s) ?? t('Drop to import into the scene'));
+  };
+  const sense = (e: DragEvent): void => {
+    info.names = null;
+    info.types = Array.from(e.dataTransfer?.items ?? []).filter((i) => i.kind === 'file').map((i) => i.type);
+  };
   const over = (x: number, y: number): void => {
     const r = viewport.getBoundingClientRect();
-    setClass(root, 'is-viewport', x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    info.viewport = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    setClass(root, 'is-viewport', info.viewport);
+    caption();
   };
   const show = (): void => {
     if (!root.hidden) return;
     place();
+    caption();
     root.hidden = false;
   };
   const hide = (): void => {
@@ -69,12 +98,14 @@ export function mountDropZone(overlayRoot: HTMLElement, viewport: HTMLElement, t
   window.addEventListener('dragenter', (e) => {
     if (!wanted(e) || desktop()) return;
     depth++;
+    sense(e);
     show();
   });
   window.addEventListener('dragover', (e) => {
     if (!wanted(e) || desktop()) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    sense(e);
     show();
     over(e.clientX, e.clientY);
   });
@@ -88,13 +119,13 @@ export function mountDropZone(overlayRoot: HTMLElement, viewport: HTMLElement, t
     hide();
     if (desktop() || e.defaultPrevented || !wanted(e) || !e.dataTransfer) return;
     e.preventDefault();
-    void droppedFiles(e.dataTransfer).then((items) => target.files(items));
+    void droppedFiles(e.dataTransfer).then((items) => { if (![...fileClaims].some((claim) => claim(items))) target.files(items); });
   });
   window.addEventListener('blur', () => { depth = 0; hide(); });
 
   void listenNativeDrop((d) => {
     if (d.type === 'leave') { hide(); return; }
-    if (d.type === 'enter') { if (!homeOpen() && !dialogOpen()) show(); return; }
+    if (d.type === 'enter') { info.names = d.paths; info.types = []; if (!homeOpen() && !dialogOpen()) show(); return; }
     if (d.type === 'over') { if (!root.hidden) over(d.x, d.y); return; }
     hide();
     if (dialogOpen() || !d.paths.length) return;

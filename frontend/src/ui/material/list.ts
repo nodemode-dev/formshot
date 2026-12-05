@@ -74,7 +74,7 @@ export function mountList(host: HTMLElement, ws: Workspace, store: MaterialStore
       const ia = CATEGORY_ORDER.indexOf(a), ib = CATEGORY_ORDER.indexOf(b);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
     });
-    const templates = `<section class="fsh-mat-type-group"><div class="fsh-mat-type-grid"><button type="button" class="fsh-mat-type" data-cmd="templates.open">${escapeHtml(t('Material Templates...'))}</button></div></section>`;
+    const templates = `<section class="fsh-mat-type-group"><div class="fsh-mat-type-grid"><button type="button" class="fsh-mat-type" data-cmd="templates.open">${escapeHtml(t('Material Templates...'))}</button><button type="button" class="fsh-mat-type" data-cmd="file.importMaterial">${escapeHtml(t('Import Material...'))}</button></div></section>`;
     const html = cats.map((cat) => {
       const items = (groups.get(cat) ?? []).map((ty) => `<button type="button" class="fsh-mat-type" data-type="${escapeHtml(ty.id)}">${escapeHtml(t(ty.name))}</button>`).join('');
       const metals = cat === 'Metal' && store.metals.length

@@ -1,6 +1,6 @@
 # The command line: `formshot-engine`
 
-`formshot-engine` is FormShot's engine as a program: it renders, reads and converts files, lists devices, checks itself and answers engine commands as JSON lines, with no service and no window. It is built from `native/crates/fsh-cli` (`./formshot engine build`); every subcommand drives the same engine commands as the window, so a render here matches a render there. This page covers every subcommand, the render setups of a project (cameras, shots, configurations and studio presets by name), file names and skipping, the self-test and the guide. The render queue, its formats and passes are described in [`OUTPUT.md`](OUTPUT.md), sequences and movies in [`VIDEO.md`](VIDEO.md); the rationale is in [`native/HASHOUT_LOG.md`](../native/HASHOUT_LOG.md) under fsh-cli.
+`formshot-engine` is FormShot's engine as a program: it renders, reads and converts files, lists devices, checks itself and answers engine commands as JSON lines, with no service and no window. It is built from `native/crates/fsh-cli` (`./formshot engine build`); every subcommand drives the same engine commands as the window, so a render here matches a render there. This page covers every subcommand, the render setups of a project (cameras, shots, configurations and studio presets by name), file names and skipping, the self-test, the guide and the render farm's `worker` and `farm` subcommands. The render queue, its formats and passes are described in [`OUTPUT.md`](OUTPUT.md), sequences and movies in [`VIDEO.md`](VIDEO.md); the rationale is in [`native/HASHOUT_LOG.md`](../native/HASHOUT_LOG.md) under fsh-cli.
 
 ## Subcommands
 
@@ -17,6 +17,10 @@
 | `guide [PAGE] [--json]` | The guide for agents and scripts: its pages, or one page with its examples. |
 | `catalogue` | Every engine command with its arguments as JSON. |
 | `dispatch [--journal DIR]` | Engine commands as JSON lines on stdin, one reply line each. |
+| `worker [--bind ADDR] [--port N] [--name NAME] [--slots N] [--threads N] [--device D] [--cache DIR] [--once]` | Renders jobs for dispatchers on other machines (the render farm). |
+| `farm token status\|create\|import\|export` | The farm token every machine of one farm shares. |
+| `farm workers HOST[:PORT],...` | Connects to each worker, shakes hands and prints what it answered. |
+| `farm submit <project.fshot> --workers ... --out DIR (--all-shots \| --all-configs \| --frames A-B \| --current)` | Renders a project's jobs on the workers and waits for every picture. |
 | `version`, `help` | The version and the usage text. |
 
 Exit codes: 0 when the work is done, 1 when it failed (the reason on stderr), 2 for a usage mistake (the reason, then the usage text). Progress goes to stderr, results to stdout. Options without a value (`--denoise`, `--all-shots`, `--skip-existing`, ...) also take `=yes` or `=no`.
@@ -107,10 +111,33 @@ formshot-engine: this engine has no guide: its catalogue has no help.guide comma
 
 `formshot-engine dispatch` reads `{"id", "name", "args"}` lines on stdin and answers `{"id", "result", "meta"}` or `{"id", "error", "meta"}` lines, `meta` being `{revision, content_revision}` after the command. `--journal DIR` keeps a crash journal (default `FORMSHOT_JOURNAL_DIR`). The service runs the engine this way when the Python binding is not built.
 
+## The render farm
+
+`worker` and `farm` are the two ends of the render farm ([`FARM.md`](FARM.md) has the wire, the bundle and the engine commands). Both need the farm token of `<home>/.formshot/farm/token`, where `<home>` is `FORMSHOT_HOME`, else the user's home folder.
+
+```text
+formshot-engine farm token create
+formshot-engine farm token export /media/usb/farm.token      # then, on each worker machine:
+formshot-engine farm token import /media/usb/farm.token
+formshot-engine worker --bind 192.168.1.20 --slots 2 --name studio-1
+formshot-engine farm workers 192.168.1.20,192.168.1.21
+formshot-engine farm submit chair.fshot --workers 192.168.1.20,192.168.1.21 --frames 1-48 --step 2 --out /renders/chair
+```
+
+**`worker`.** Listens for dispatchers until it is stopped. `--bind` takes an IP address (default `127.0.0.1`, this machine only; anything else prints a note that every machine that reaches it and holds the token can send jobs), `--port` 1 to 65535 (default 7740), `--slots` 1 to 64 jobs at once (default 1), `--threads` CPU threads per job (default 0, every core), `--device` `cpu` (default), `gpu` or `auto`, `--cache` the bundle cache folder, `--once` to exit when the first dispatcher leaves, `--name` the name dispatchers show (default the host name). Each job renders through the code of `render`, so a picture equals the local render of the same job. `worker --help` prints the list. Without a token it exits 1 and says to run `farm token create` or `farm token import FILE`; Ctrl-C ends it.
+
+**`farm token`.** `status` (the default) prints whether there is a token, its path and an 8-digit fingerprint, the same on every machine of one farm; `--json` prints those as one object. `create` makes the token (`--replace` replaces an existing one), `export FILE` writes it to a new file with mode 0600 and refuses an existing file, and `import FILE` reads a file another machine exported. The token itself is never printed.
+
+**`farm workers`.** Takes comma-separated `HOST[:PORT]` addresses (port 7740 when absent; an IPv6 address in brackets), connects to each for up to `--timeout S` seconds (default 5, 0.5 to 120), and prints its name, version, cores, slots and devices or why it did not answer: unreachable when nothing listens there, refused when it answered but the handshake failed (most often another token) or it speaks another protocol. Exit 1 when any worker did not answer.
+
+**`farm submit`.** Needs a saved `.fshot` project, `--workers` and `--out` (an output folder, made when missing), and exactly one of `--all-shots`, `--all-configs`, `--frames A-B` (with `--step N`) and `--current`. It opens the project only to list its shots, configurations and animation, packs it into a bundle, sends the batch, prints a line each time a worker or a job changes state, and waits for the end. The options `--width`, `--height`, `--samples`, `--seed`, `--transparent`, `--format png|jpeg|exr`, `--device`, `--camera` and `--studio` apply to every job as the same `render` options do; `--name T` and `--skip-existing` name and skip pictures as in [File names](#file-names) and [Skipping what exists](#skipping-what-exists), with the project's file name as the title and the default names `<project>_<shot or configuration>`, `<project>_<frame>` and `<project>`. `--json` prints the final batch status. Exit 1 when a job failed. A worker that does not answer is tried again after 1, 2, 4 seconds and so on up to every 30, so with no worker answering the command keeps waiting until it is stopped; run `farm workers` first to check the addresses.
+
 ## Environment
 
 | Variable | Meaning |
 | --- | --- |
+| `FORMSHOT_HOME` | For the farm, the folder holding `.formshot/farm/` (the token and the kept workers); the user's home folder when unset. |
+| `FORMSHOT_FARM_CACHE_MB` | The size a worker's bundle cache is trimmed to (default 4096). |
 | `FORMSHOT_LIBRARY` | The material library and studio presets folder (`assets/library`); found beside the program or above it otherwise. `--studio` by name needs it. |
 | `FORMSHOT_JOURNAL_DIR` | Default crash journal folder of `dispatch`. |
 | `FORMSHOT_FFMPEG` | The ffmpeg program for movie outputs. |

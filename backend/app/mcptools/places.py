@@ -1,25 +1,11 @@
-import os
 import re
 import tempfile
 from pathlib import Path
 
-from app.agent import config
-
-OUTPUT = "agent-output"
-
-
-def home() -> Path:
-    raw = os.environ.get("FORMSHOT_HOME", "").strip()
-    return Path(raw).expanduser() if raw else Path.home()
-
+from app.agent import config, paths
 
 def agent_output() -> Path:
-    base = home() / ".formshot"
-    base.mkdir(mode=0o700, parents=True, exist_ok=True)
-    folder = base / OUTPUT
-    folder.mkdir(mode=0o700, exist_ok=True)
-    os.chmod(folder, 0o700)
-    return folder
+    return paths.output_dir()
 
 
 def roots() -> list[Path]:

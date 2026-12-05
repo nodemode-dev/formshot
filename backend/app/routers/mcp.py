@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app import __version__
-from app.agent import agent_programs, consent, events
+from app.agent import agent_programs, consent, events, paths
 from app.engine import EngineError, EngineUnavailable, engine, frame_bytes
 from app.mcptools import curated, profiles
 
@@ -73,6 +73,10 @@ def _text(payload, error: bool = False) -> dict:
 async def call_curated(spec: curated.Tool, args: dict, tab: bool, ctx: curated.Context) -> dict:
     try:
         curated.check(spec, args, ctx.profile)
+        if paths.headless():
+            refused = await run_in_threadpool(paths.refusal, spec.name, args)
+            if refused:
+                return {"content": [{"type": "text", "text": refused}], "isError": True}
         if not tab and await run_in_threadpool(curated.needs_consent, spec, args):
             refusal = await consent.permit(ctx.agent, f"run {spec.name} in FormShot")
             if refusal:
@@ -92,10 +96,9 @@ async def call_tool(name: str, args: dict, tab: bool, agent: str, ctx: curated.C
     spec = curated.TOOLS.get(name)
     if spec is not None:
         return await call_curated(spec, args, tab, ctx or curated.Context("full", agent))
-    if not tab and not await run_in_threadpool(engine.read_only, name):
-        refusal = await consent.permit(agent, f"run {name} in FormShot")
-        if refusal:
-            return {"content": [{"type": "text", "text": refusal}], "isError": True}
+    args, refusal = await consent.outside(agent, name, args, tab)
+    if refusal:
+        return {"content": [{"type": "text", "text": refusal}], "isError": True}
     try:
         reply = await run_in_threadpool(engine.dispatch_outside, name, args, "mcp")
     except (EngineUnavailable, EngineError) as error:

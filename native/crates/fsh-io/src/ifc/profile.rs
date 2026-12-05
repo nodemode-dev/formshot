@@ -383,24 +383,9 @@ impl Ctx<'_, '_> {
                         from_pt.or(from_par)
                     }
                 };
-                let a0 = angle_of(t1)?;
-                let mut a1 = angle_of(t2)?;
-                if sense {
-                    while a1 <= a0 {
-                        a1 += TAU;
-                    }
-                    while a1 - a0 > TAU + 1e-12 {
-                        a1 -= TAU;
-                    }
-                } else {
-                    while a1 >= a0 {
-                        a1 -= TAU;
-                    }
-                    while a0 - a1 > TAU + 1e-12 {
-                        a1 += TAU;
-                    }
-                }
-                let sweep = a1 - a0;
+                let a0 = angle_of(t1).filter(|v| v.abs() < 1e9)?;
+                let a1 = angle_of(t2).filter(|v| v.abs() < 1e9)?;
+                let sweep = sweep_between(a0, a1, sense);
                 let n = self.segments(rx.max(ry), sweep).max(1);
                 let mut out: Vec<P3> = (0..=n)
                     .map(|i| {
@@ -469,17 +454,10 @@ impl Ctx<'_, '_> {
                 (l[1] / ry).atan2(l[0] / rx)
             };
             let a0 = ang(p0);
-            let mut a1 = ang(p1);
-            if sense {
-                while a1 <= a0 + 1e-12 {
-                    a1 += TAU;
-                }
-            } else {
-                while a1 >= a0 - 1e-12 {
-                    a1 -= TAU;
-                }
+            let sweep = sweep_between(a0, ang(p1), sense);
+            if !a0.is_finite() || !sweep.is_finite() {
+                return None;
             }
-            let sweep = a1 - a0;
             let n = self.segments(rx.max(ry), sweep).max(1);
             let mut out: Vec<P3> = (0..=n)
                 .map(|i| {
@@ -500,6 +478,16 @@ impl Ctx<'_, '_> {
         c[0] = p0;
         c[n - 1] = p1;
         Some(c)
+    }
+}
+
+fn sweep_between(a0: f64, a1: f64, sense: bool) -> f64 {
+    let d = if sense { (a1 - a0).rem_euclid(TAU) } else { (a0 - a1).rem_euclid(TAU) };
+    let d = if d < 1e-9 { TAU } else { d };
+    if sense {
+        d
+    } else {
+        -d
     }
 }
 

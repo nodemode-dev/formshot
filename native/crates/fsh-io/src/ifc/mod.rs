@@ -34,8 +34,13 @@ pub struct IfcRead {
 pub fn is_ifc(bytes: &[u8]) -> bool {
     let head = &bytes[..bytes.len().min(8192)];
     let start = head.iter().position(|b| !b.is_ascii_whitespace()).map(|i| &head[i..]).unwrap_or(&[]);
-    start.starts_with(b"ISO-10303-21;") && head.windows(13).any(|w| w.eq_ignore_ascii_case(b"FILE_SCHEMA(("))
-        && head.windows(4).any(|w| w.eq_ignore_ascii_case(b"'IFC"))
+    if !start.starts_with(b"ISO-10303-21;") {
+        return false;
+    }
+    let Some(at) = head.windows(11).position(|w| w.eq_ignore_ascii_case(b"FILE_SCHEMA")) else { return false };
+    let rest = &head[at + 11..];
+    let Some(q) = rest.iter().position(|&c| c == b'\'' || c == b';') else { return false };
+    rest[q] == b'\'' && rest.get(q + 1..q + 4).is_some_and(|s| s.eq_ignore_ascii_case(b"IFC"))
 }
 
 /// Reads an IFC file.
@@ -82,7 +87,7 @@ pub fn read_ifc_full(bytes: &[u8], name: &str, watch: &Watch) -> Result<IfcRead>
                 let s = f as f32;
                 for m in &mut scene.meshes {
                     for p in &mut m.positions {
-                        *p = *p * s;
+                        *p *= s;
                     }
                 }
                 for n in &mut scene.nodes {

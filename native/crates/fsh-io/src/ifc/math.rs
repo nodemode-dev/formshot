@@ -83,7 +83,7 @@ impl Aff {
 
     pub fn inverse(&self) -> Option<Aff> {
         let d = self.det();
-        if !(d.abs() > 1e-300) || !d.is_finite() {
+        if d.abs() <= 1e-300 || !d.is_finite() {
             return None;
         }
         let m = &self.0;
@@ -118,7 +118,7 @@ impl Aff {
     pub fn is_orthogonal(&self) -> bool {
         let (x, y, z) = (self.col(0), self.col(1), self.col(2));
         let s = len(x).max(len(y)).max(len(z));
-        if !(s > 0.0) {
+        if s.is_nan() || s <= 0.0 {
             return false;
         }
         let tol = 1e-5 * s * s;
@@ -129,7 +129,7 @@ impl Aff {
         self.0.iter().flatten().all(|v| v.is_finite())
     }
 
-    pub fn to_mat4(&self) -> Mat4 {
+    pub fn to_mat4(self) -> Mat4 {
         let m = &self.0;
         let f = |v: f64| v as f32;
         Mat4::from_rows([

@@ -146,6 +146,10 @@ impl<'c, 'm, 'a> Build<'c, 'm, 'a> {
             .iter()
             .map(|p| Vec3::new((p[0] - offset[0]) as f32, (p[1] - offset[1]) as f32, (p[2] - offset[2]) as f32))
             .collect();
+        if positions.iter().any(|p| !p.is_finite()) {
+            self.ctx.note("shapes with coordinates beyond the single-precision range were skipped");
+            return None;
+        }
         let normals: Vec<Vec3> = if t.nrm.len() == t.pos.len() { t.nrm.iter().map(|n| Vec3::new(n[0], n[1], n[2])).collect() } else { Vec::new() };
         self.scene.meshes.push(RawMesh {
             name: name.to_string(),
@@ -517,20 +521,24 @@ pub(crate) fn build(ctx: &mut Ctx, name: &str, watch: &Watch) -> Result<Built> {
             }
         }
     }
-    let mut far = [0.0f64; 3];
-    let mut count = 0.0;
+    let mut origins: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for (i, o) in order.iter().enumerate() {
         if !pieces[i].is_empty() {
             let w = o.world.then(&pieces[i][0].1).origin();
-            for j in 0..3 {
-                far[j] += w[j];
+            if w.iter().all(|v| v.is_finite() && v.abs() < 1e15) {
+                for j in 0..3 {
+                    origins[j].push(w[j]);
+                }
             }
-            count += 1.0;
         }
     }
     let mut shift = [0.0; 3];
-    if count > 0.0 {
-        let c = [far[0] / count, far[1] / count, far[2] / count];
+    if !origins[0].is_empty() {
+        let mid = |v: &mut Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        };
+        let c = [mid(&mut origins[0]), mid(&mut origins[1]), mid(&mut origins[2])];
         if len(c) * b.ctx.metre > FAR_METRES {
             shift = [c[0].round(), c[1].round(), c[2].round()];
             b.scene.warnings.push(format!(
@@ -556,11 +564,14 @@ pub(crate) fn build(ctx: &mut Ctx, name: &str, watch: &Watch) -> Result<Built> {
         let ps = &pieces[i];
         let same = ps.windows(2).all(|w| w[0].1 == w[1].1);
         let mut node = RawNode::new(names[i].clone(), parent_node, Vec::new());
+        let own = if same && !ps.is_empty() { base.then(&ps[0].1) } else { base };
+        node.transform = own.to_mat4();
+        if node.transform.m.iter().flatten().any(|v| !v.is_finite()) {
+            b.ctx.note("objects placed beyond the single-precision range were left out");
+            continue;
+        }
         if same && !ps.is_empty() {
-            node.transform = base.then(&ps[0].1).to_mat4();
             node.meshes = ps.iter().map(|p| p.0).collect();
-        } else {
-            node.transform = base.to_mat4();
         }
         let id = b.scene.nodes.len();
         b.scene.nodes.push(node);
@@ -570,6 +581,9 @@ pub(crate) fn build(ctx: &mut Ctx, name: &str, watch: &Watch) -> Result<Built> {
             for (mi, xf) in ps {
                 let mut child = RawNode::new(b.scene.meshes[*mi].name.clone(), Some(id), vec![*mi]);
                 child.transform = xf.to_mat4();
+                if child.transform.m.iter().flatten().any(|v| !v.is_finite()) {
+                    continue;
+                }
                 b.scene.nodes.push(child);
                 meta.push(Vec::new());
             }

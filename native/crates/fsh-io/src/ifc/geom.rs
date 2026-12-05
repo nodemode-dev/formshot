@@ -5,7 +5,7 @@ use super::tess::{dedup3, triangulate2, triangulate3};
 use std::collections::{BTreeMap, HashMap};
 
 pub(crate) const MAX_DEPTH: usize = 24;
-pub(crate) const MAX_TRIANGLES: usize = 60_000_000;
+pub(crate) const MAX_TRIANGLES: usize = 30_000_000;
 
 /// One planar region: an outer loop and its holes.
 #[derive(Clone, Debug, Default)]
@@ -56,7 +56,7 @@ impl Tris {
     pub fn append(&mut self, o: &Tris, xf: &Aff) {
         let mut c = o.clone();
         c.transform(xf);
-        let tris: Vec<[usize; 3]> = c.idx.chunks_exact(3).map(|t| [t[0] as usize, t[1] as usize, t[2] as usize]).collect();
+        let tris: Vec<[usize; 3]> = c.idx.as_chunks::<3>().0.iter().map(|t| [t[0] as usize, t[1] as usize, t[2] as usize]).collect();
         let n = (!c.nrm.is_empty() && c.nrm.len() == c.pos.len()).then_some(c.nrm.as_slice());
         self.add(&c.pos, n, &tris);
     }
@@ -81,7 +81,7 @@ impl Tris {
             *n = [w[0] as f32, w[1] as f32, w[2] as f32];
         }
         if xf.det() < 0.0 {
-            for t in self.idx.chunks_exact_mut(3) {
+            for t in self.idx.as_chunks_mut::<3>().0 {
                 t.swap(1, 2);
             }
         }
@@ -297,7 +297,7 @@ impl<'m, 'a> Ctx<'m, 'a> {
             }
         }
         if !self.budget(out.tri_count().saturating_sub(before)) {
-            self.note("the model passed 60 million triangles; the rest was skipped");
+            self.note("the model passed 30 million triangles; the rest was skipped");
         }
     }
 
@@ -630,7 +630,7 @@ impl<'m, 'a> Ctx<'m, 'a> {
             return;
         }
         let normals: Vec<[f32; 3]> = match self.m.arg_raw(k, 1).and_then(|r| self.m.tuples(r)) {
-            Some((v, l)) if l.iter().all(|&x| x == 3) => v.chunks_exact(3).map(|c| [c[0] as f32, c[1] as f32, c[2] as f32]).collect(),
+            Some((v, l)) if l.iter().all(|&x| x == 3) => v.as_chunks::<3>().0.iter().map(|c| [c[0] as f32, c[1] as f32, c[2] as f32]).collect(),
             _ => Vec::new(),
         };
         let Some((idx, lens)) = self.index_lists(k, 3) else { return };
@@ -841,7 +841,7 @@ pub(crate) fn prism(p: &Poly, d: P3, up: bool, out: &mut Tris) {
         local.push(&pts, &tris);
     }
     if !up {
-        for t in local.idx.chunks_exact_mut(3) {
+        for t in local.idx.as_chunks_mut::<3>().0 {
             t.swap(1, 2);
         }
     }

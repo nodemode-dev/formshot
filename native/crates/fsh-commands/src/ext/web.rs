@@ -26,7 +26,9 @@ const DEFAULT_LIMIT: u32 = 32;
 const MAX_LIMIT: u32 = 256;
 const DEFAULT_SIZE: u32 = 1600;
 
-static JOBS: Mutex<BTreeMap<String, Vec<(u64, String, String)>>> = Mutex::new(BTreeMap::new());
+type ExportJobs = BTreeMap<String, Vec<(u64, String, String)>>;
+
+static JOBS: Mutex<ExportJobs> = Mutex::new(BTreeMap::new());
 
 fn export_schema() -> Value {
     json!({"type": "object", "properties": {

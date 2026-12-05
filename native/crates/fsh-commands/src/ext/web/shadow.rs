@@ -68,7 +68,7 @@ fn env_directions(table: &EnvTable) -> (Vec<V3>, f32) {
         }
     }
     let total: f32 = weights.iter().sum();
-    if !(total > 0.0) {
+    if total.is_nan() || total <= 0.0 {
         return (Vec::new(), 0.0);
     }
     let mut cdf = Vec::with_capacity(weights.len());

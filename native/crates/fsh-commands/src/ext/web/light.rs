@@ -175,12 +175,11 @@ impl<'a> Env<'a> {
         let j0 = (yf as usize).min(h - 1);
         let j1 = (j0 + 1).min(h - 1);
         let p = |i: usize, j: usize| t.pixels[j * w + i];
-        let mut a = [0.0f32; 3];
-        for k in 0..3 {
+        let a = [0usize, 1, 2].map(|k| {
             let top = p(i0, j0)[k] * (1.0 - fx) + p(i1, j0)[k] * fx;
             let bot = p(i0, j1)[k] * (1.0 - fx) + p(i1, j1)[k] * fx;
-            a[k] = (top * (1.0 - fy) + bot * fy) * t.scale;
-        }
+            (top * (1.0 - fy) + bot * fy) * t.scale
+        });
         srgb_of(a).map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 })
     }
 
@@ -445,7 +444,7 @@ pub(super) fn emitters(lamps: &[LampRecord]) -> Vec<[[f32; 4]; 3]> {
     let areas = lit.iter().filter(|l| matches!(l.kind, LampKind::Rect | LampKind::Disc)).count();
     let others = lit.len() - areas;
     let budget = MAX_EMITTERS.saturating_sub(others);
-    let n = if areas == 0 { 1 } else { ((budget / areas) as f32).sqrt().floor().clamp(1.0, 3.0) as usize };
+    let n = budget.checked_div(areas).map_or(1, |per| (per as f32).sqrt().floor().clamp(1.0, 3.0) as usize);
     let mut out = Vec::new();
     for l in lit {
         let e = srgb_of(l.emission).map(|v| v.max(0.0));
@@ -491,7 +490,7 @@ pub(super) fn rgbe(maps: &[&Map]) -> Vec<u8> {
     for m in maps {
         for p in &m.px {
             let v = p[0].max(p[1]).max(p[2]);
-            if !(v > 1.0e-32) || !v.is_finite() {
+            if v.is_nan() || v <= 1.0e-32 || !v.is_finite() {
                 out.extend_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
@@ -507,7 +506,7 @@ pub(super) fn rgbe(maps: &[&Map]) -> Vec<u8> {
 /// The document's grade and display transform as a `LUT_SIZE` cube of 8-bit display codes, red fastest; input is
 /// linear sRGB after exposure, placed by `(log2(c / 0.18) - LUT_LOW) / (LUT_HIGH - LUT_LOW)` on each axis.
 pub(super) fn display_table(style: &ImageStyle) -> Vec<u8> {
-    let mut s = style.clone();
+    let mut s = *style;
     s.exposure = 0.0;
     s.bloom = 0.0;
     s.sharpen = 0.0;
@@ -525,5 +524,5 @@ pub(super) fn display_table(style: &ImageStyle) -> Vec<u8> {
     }
     let alpha = vec![1.0; radiance.len()];
     let img = fsh_render_cpu::develop(&radiance, &alpha, n as u32, (n * n) as u32, &s, false);
-    img.rgba8.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect()
+    img.rgba8.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect()
 }

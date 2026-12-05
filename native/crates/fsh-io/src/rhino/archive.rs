@@ -5,7 +5,6 @@ pub const TC_SHORT: u32 = 0x8000_0000;
 pub const TC_CRC: u32 = 0x8000;
 pub const TC_COMMENT: u32 = 0x0000_0001;
 pub const TC_EOF: u32 = 0x0000_7FFF;
-pub const TC_END_OF_TABLE: u32 = 0xFFFF_FFFF;
 pub const TC_ANON: u32 = 0x4000_8000;
 pub const TC_MODEL_ATTRIBUTES: u32 = 0x4000_8002;
 
@@ -24,14 +23,12 @@ pub const TC_IDEF_RECORD: u32 = 0x2000_8076;
 pub const TC_OBJECT_RECORD: u32 = 0x2000_8070;
 pub const TC_OBJECT_TYPE: u32 = 0x8200_0071;
 pub const TC_OBJECT_ATTRIBUTES: u32 = 0x0200_8072;
-pub const TC_OBJECT_END: u32 = 0x8200_007F;
 
 pub const TC_CLASS: u32 = 0x0002_7FFA;
 pub const TC_CLASS_UUID: u32 = 0x0002_FFFB;
 pub const TC_CLASS_DATA: u32 = 0x0002_FFFC;
 pub const TC_CLASS_USERDATA: u32 = 0x0002_7FFD;
 pub const TC_CLASS_USERDATA_HEADER: u32 = 0x0002_FFF9;
-pub const TC_CLASS_END: u32 = 0x8002_7FFF;
 
 /// Largest buffer a single compressed block may expand to.
 const MAX_BUFFER: usize = 1 << 31;
@@ -86,12 +83,26 @@ pub struct Chunk<'a> {
     pub tc: u32,
     pub value: i64,
     pub body: &'a [u8],
-    pub crc_ok: bool,
+    /// The stored checksum: CRC-32 over the bytes written straight into this chunk, not those of chunks nested in it.
+    pub crc: Option<u32>,
 }
 
 impl Chunk<'_> {
-    pub fn is_short(&self) -> bool {
-        self.tc & TC_SHORT != 0
+    /// Checks the checksum of a chunk that holds no nested chunks.
+    pub fn leaf_ok(&self) -> bool {
+        self.crc.is_none_or(|c| crc32(self.body) == c)
+    }
+
+    /// Checks the checksum of a chunk whose body is a run of chunks: only the bytes after the last one count.
+    pub fn container_ok(&self, big: bool) -> bool {
+        let Some(stored) = self.crc else { return true };
+        let mut c = Cursor::new(self.body, big);
+        while c.left() >= if big { 12 } else { 8 } {
+            if c.chunk().is_err() {
+                return false;
+            }
+        }
+        crc32(&self.body[c.pos.min(self.body.len())..]) == stored
     }
 }
 
@@ -205,22 +216,8 @@ impl<'a> Cursor<'a> {
             return malformed("a 3DM string is longer than its chunk");
         }
         let b = self.bytes(n * 2, "a string")?;
-        let units: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+        let units: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&u| u != 0).collect();
         Ok(String::from_utf16_lossy(&units))
-    }
-
-    /// A byte string with an element count that includes the terminator.
-    pub fn string8(&mut self) -> Result<String> {
-        let n = self.u32()? as usize;
-        if n == 0 {
-            return Ok(String::new());
-        }
-        if n > self.left() {
-            return malformed("a 3DM string is longer than its chunk");
-        }
-        let b = self.bytes(n, "a string")?;
-        let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
-        Ok(String::from_utf8_lossy(&b[..end]).into_owned())
     }
 
     /// An array of 32 bit integers with its count in front.
@@ -247,12 +244,12 @@ impl<'a> Cursor<'a> {
         Ok((v >> 4, v & 0x0F))
     }
 
-    /// Reads the next chunk header and its body, checking the body's checksum when the typecode carries one.
+    /// Reads the next chunk header and its body; the checksum of a chunk that has one is kept for the caller.
     pub fn chunk(&mut self) -> Result<Chunk<'a>> {
         let tc = self.u32()?;
         let value = if self.big { self.i64()? } else { self.u32()? as i64 };
         if tc & TC_SHORT != 0 {
-            return Ok(Chunk { tc, value, body: &[], crc_ok: true });
+            return Ok(Chunk { tc, value, body: &[], crc: None });
         }
         if value < 0 || value as u64 > self.left() as u64 {
             return Err(IoError::Malformed(format!("a 3DM chunk ({tc:#010x}) is longer than the data around it")));
@@ -261,9 +258,9 @@ impl<'a> Cursor<'a> {
         if tc & TC_CRC != 0 && all.len() >= 4 {
             let (body, tail) = all.split_at(all.len() - 4);
             let stored = u32::from_le_bytes([tail[0], tail[1], tail[2], tail[3]]);
-            return Ok(Chunk { tc, value, body, crc_ok: true }.with_crc(stored));
+            return Ok(Chunk { tc, value, body, crc: Some(stored) });
         }
-        Ok(Chunk { tc, value, body: all, crc_ok: true })
+        Ok(Chunk { tc, value, body: all, crc: None })
     }
 
     /// Reads a chunk that must have the given typecode and returns a cursor over its body.
@@ -308,6 +305,9 @@ impl<'a> Cursor<'a> {
                 if c.tc != TC_ANON {
                     return malformed("a 3DM compressed buffer is missing its data chunk");
                 }
+                if size / 1032 > c.body.len() {
+                    return malformed("a 3DM compressed buffer claims more data than it can hold");
+                }
                 zlib_decompress(c.body, size)?
             }
             _ => return malformed("a 3DM buffer names an unknown compression method"),
@@ -322,13 +322,6 @@ impl<'a> Cursor<'a> {
     }
 }
 
-impl<'a> Chunk<'a> {
-    fn with_crc(mut self, stored: u32) -> Self {
-        self.crc_ok = crc32(self.body) == stored;
-        self
-    }
-}
-
 /// Splits a chunk body into the chunks it holds, stopping at the first that does not fit.
 pub fn children<'a>(body: &'a [u8], big: bool) -> Result<Vec<Chunk<'a>>> {
     let mut c = Cursor::new(body, big);
@@ -339,10 +332,19 @@ pub fn children<'a>(body: &'a [u8], big: bool) -> Result<Vec<Chunk<'a>>> {
     Ok(out)
 }
 
-pub fn f32_values(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
-    bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+/// Like [`children`], but keeps the chunks read before damage and says whether there was any.
+pub fn children_lossy(body: &[u8], big: bool) -> (Vec<Chunk<'_>>, bool) {
+    let mut c = Cursor::new(body, big);
+    let mut out = Vec::new();
+    while c.left() >= if big { 12 } else { 8 } {
+        match c.chunk() {
+            Ok(ch) => out.push(ch),
+            Err(_) => return (out, true),
+        }
+    }
+    (out, false)
 }
 
-pub fn u32_values(bytes: &[u8]) -> impl Iterator<Item = u32> + '_ {
-    bytes.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+pub fn f32_values(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
+    bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c))
 }

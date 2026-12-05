@@ -1,4 +1,4 @@
-use super::archive::{children, Chunk, Cursor, Uuid, TC_CLASS, TC_COMMENT, TC_EOF, TC_IDEF_RECORD, TC_IDEF_TABLE, TC_LAYER_RECORD, TC_LAYER_TABLE, TC_MATERIAL_RECORD, TC_MATERIAL_TABLE, TC_OBJECT_ATTRIBUTES, TC_OBJECT_RECORD, TC_OBJECT_TABLE, TC_OBJECT_TYPE, TC_PROPERTIES_TABLE, TC_SETTINGS_TABLE};
+use super::archive::{children, children_lossy, Chunk, Cursor, Uuid, TC_CLASS, TC_COMMENT, TC_EOF, TC_IDEF_RECORD, TC_IDEF_TABLE, TC_LAYER_RECORD, TC_LAYER_TABLE, TC_MATERIAL_RECORD, TC_MATERIAL_TABLE, TC_OBJECT_ATTRIBUTES, TC_OBJECT_RECORD, TC_OBJECT_TABLE, TC_OBJECT_TYPE, TC_PROPERTIES_TABLE, TC_SETTINGS_TABLE};
 use super::geometry::{class_object, read_geometry, Geometry, CLASS_BREP, CLASS_EXTRUSION, CLASS_SUBD};
 use super::tables::{read_attributes, read_idef, read_layer, read_material, read_properties, read_settings, Archive, Attributes, Idef, Layer, Material};
 use crate::error::{IoError, Result};
@@ -8,7 +8,8 @@ use fsh_core::{srgb_decode, Mat4};
 use std::collections::{BTreeMap, HashMap};
 
 const MAX_DEPTH: usize = 32;
-const MAX_NODES: usize = 4_000_000;
+const MAX_LAYER_DEPTH: usize = 128;
+const MAX_NODES: usize = 1_000_000;
 
 /// What an object record held.
 enum Geom {
@@ -45,9 +46,9 @@ struct Builder {
     mesh_by_key: HashMap<(usize, Option<usize>), usize>,
     scene_material: HashMap<usize, usize>,
     colour_material: HashMap<[u8; 3], usize>,
-    skipped: BTreeMap<&'static str, usize>,
+    skipped: BTreeMap<Kind, usize>,
     damaged: BTreeMap<&'static str, usize>,
-    no_mesh: BTreeMap<&'static str, usize>,
+    no_mesh: BTreeMap<Kind, usize>,
     partial: usize,
     hidden: usize,
     hidden_layer: usize,
@@ -57,18 +58,35 @@ struct Builder {
     scene: RawScene,
 }
 
-fn top_chunks<'a>(c: &mut Cursor<'a>) -> Result<Vec<Chunk<'a>>> {
+/// The top level chunks; a table cut short by the end of the file keeps what is there, and the flag says so.
+fn top_chunks<'a>(c: &mut Cursor<'a>) -> Result<(Vec<Chunk<'a>>, bool)> {
     let mut out = Vec::new();
     let head = if c.big { 12 } else { 8 };
+    let mut eof = false;
     while c.left() >= head {
-        let ch = c.chunk()?;
-        let eof = ch.tc == TC_EOF;
-        out.push(ch);
-        if eof {
-            break;
+        let at = c.pos;
+        match c.chunk() {
+            Ok(ch) => {
+                eof = ch.tc == TC_EOF;
+                out.push(ch);
+                if eof {
+                    break;
+                }
+            }
+            Err(e) => {
+                c.pos = at;
+                let tc = c.u32()?;
+                if tc & 0xFFFF_0000 != 0x1000_0000 || out.is_empty() {
+                    return Err(e);
+                }
+                c.skip(head - 4, "a table header")?;
+                let body = &c.data[c.pos..];
+                out.push(Chunk { tc, value: body.len() as i64, body, crc: None });
+                return Ok((out, true));
+            }
         }
     }
-    Ok(out)
+    Ok((out, !eof))
 }
 
 /// Reads the archive version from the start section ("3D Geometry File Format" and a right aligned number).
@@ -88,7 +106,7 @@ pub fn read(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
     }
     let big = version >= 50;
     let mut c = Cursor::new(&bytes[32..], big);
-    let chunks = top_chunks(&mut c)?;
+    let (chunks, cut) = top_chunks(&mut c)?;
     if chunks.first().map(|ch| ch.tc) != Some(TC_COMMENT) {
         return Err(IoError::Malformed("the 3DM start section has no comment block".into()));
     }
@@ -124,6 +142,9 @@ pub fn read(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
     };
     if version > 80 {
         b.scene.warnings.push(format!("3DM version {version} is newer than this reader (5 to 8); parts may be missing"));
+    }
+    if cut {
+        b.scene.warnings.push("the 3DM file is cut short (it has no end mark); what was there was read".into());
     }
     let mut units = None;
     for ch in &chunks {
@@ -161,8 +182,8 @@ pub fn read(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
     b.build(watch)?;
     b.report();
     watch.step(Stage::Reading, 1.0)?;
-    if b.scene.meshes.is_empty() && b.scene.warnings.iter().all(|w| !w.contains("skipped")) && !b.damaged.is_empty() {
-        return Err(IoError::Malformed("no object in the 3DM file could be read".into()));
+    if b.scene.meshes.is_empty() && (!b.damaged.is_empty() || cut) {
+        return Err(IoError::Malformed("the 3DM file is damaged or cut short, and none of its objects could be read".into()));
     }
     Ok(b.scene)
 }
@@ -178,28 +199,48 @@ fn unit_name(u: fsh_core::LengthUnit) -> &'static str {
     }
 }
 
-fn kind_of_type(t: i64) -> &'static str {
+/// A kind of object in warnings: its singular and plural names.
+type Kind = (&'static str, &'static str);
+
+fn kind_of_type(t: i64) -> Kind {
     match t {
-        1 => "points",
-        2 => "point clouds",
-        4 => "curves",
-        8 => "surfaces",
-        0x100 => "lights",
-        0x200 => "annotations",
-        0x2000 => "text dots",
-        0x8000 => "detail views",
-        0x10000 => "hatches",
-        0x20000 => "morph controls",
-        0x0800_0000 => "cages",
-        0x2000_0000 => "clipping planes",
-        _ => "other objects",
+        1 => ("point", "points"),
+        2 => ("point cloud", "point clouds"),
+        4 => ("curve", "curves"),
+        8 => ("surface", "surfaces"),
+        0x10 => ("polysurface", "polysurfaces"),
+        0x20 => ("mesh", "meshes"),
+        0x100 => ("light", "lights"),
+        0x200 => ("annotation", "annotations"),
+        0x1000 => ("block instance", "block instances"),
+        0x2000 => ("text dot", "text dots"),
+        0x8000 => ("detail view", "detail views"),
+        0x10000 => ("hatch", "hatches"),
+        0x20000 => ("morph control", "morph controls"),
+        0x40000 => ("SubD object", "SubD objects"),
+        0x0800_0000 => ("cage", "cages"),
+        0x2000_0000 => ("clipping plane", "clipping planes"),
+        0x4000_0000 => ("extrusion", "extrusions"),
+        _ => ("object of another kind", "objects of other kinds"),
+    }
+}
+
+/// "1 curve was" or "3 curves were".
+fn counted(n: usize, k: Kind) -> String {
+    if n == 1 {
+        format!("1 {} was", k.0)
+    } else {
+        format!("{n} {} were", k.1)
     }
 }
 
 impl Builder {
     fn read_table(&mut self, body: &[u8], record: u32, what: &'static str, watch: &Watch) -> Result<()> {
         let big = self.archive.version >= 50;
-        let recs = children(body, big).map_err(|e| IoError::Malformed(format!("the 3DM {what} table is damaged: {e}")))?;
+        let (recs, damaged) = children_lossy(body, big);
+        if damaged {
+            *self.damaged.entry(what).or_default() += 1;
+        }
         for (i, r) in recs.iter().enumerate() {
             watch.poll(i)?;
             if r.tc != record {
@@ -215,15 +256,12 @@ impl Builder {
     }
 
     fn read_record(&mut self, r: &Chunk<'_>, record: u32, order: usize, big: bool) -> Result<()> {
-        if !r.crc_ok {
+        if !r.container_ok(big) {
             return Err(IoError::Malformed("checksum".into()));
         }
         let mut c = Cursor::new(r.body, big);
         let class = c.expect(TC_CLASS, "a table record")?;
         let Some(obj) = class_object(class)? else { return Ok(()) };
-        if !obj.data_crc_ok {
-            return Err(IoError::Malformed("checksum".into()));
-        }
         let mut d = obj.data;
         match record {
             TC_LAYER_RECORD => {
@@ -252,7 +290,10 @@ impl Builder {
 
     fn read_objects(&mut self, body: &[u8], watch: &Watch) -> Result<()> {
         let big = self.archive.version >= 50;
-        let recs = children(body, big).map_err(|e| IoError::Malformed(format!("the 3DM object table is damaged: {e}")))?;
+        let (recs, damaged) = children_lossy(body, big);
+        if damaged {
+            *self.damaged.entry("object").or_default() += 1;
+        }
         let n = recs.len().max(1);
         for (i, r) in recs.iter().enumerate() {
             if i % 64 == 0 {
@@ -271,7 +312,7 @@ impl Builder {
     }
 
     fn read_object(&mut self, r: &Chunk<'_>, big: bool, watch: &Watch) -> Result<()> {
-        if !r.crc_ok {
+        if !r.container_ok(big) {
             return Err(IoError::Malformed("checksum".into()));
         }
         let parts = children(r.body, big)?;
@@ -288,9 +329,6 @@ impl Builder {
         }
         let Some(class) = class else { return Err(IoError::Malformed("an object record has no object".into())) };
         let Some(obj) = class_object(Cursor::new(class, big))? else { return Ok(()) };
-        if !obj.data_crc_ok {
-            return Err(IoError::Malformed("checksum".into()));
-        }
         let geom = match read_geometry(&obj, watch)? {
             Geometry::Mesh(m, partial) => {
                 if m.indices.is_empty() {
@@ -312,10 +350,10 @@ impl Builder {
             Geometry::Instance(id, x) => Geom::Instance(id, x),
             Geometry::NoMesh(c) => {
                 let k = match c {
-                    CLASS_BREP => "polysurfaces",
-                    CLASS_EXTRUSION => "extrusions",
-                    CLASS_SUBD => "SubD objects",
-                    _ => "surfaces",
+                    CLASS_BREP => ("polysurface", "polysurfaces"),
+                    CLASS_EXTRUSION => ("extrusion", "extrusions"),
+                    CLASS_SUBD => ("SubD object", "SubD objects"),
+                    _ => ("surface", "surfaces"),
                 };
                 if attrs.mode != 3 {
                     *self.no_mesh.entry(k).or_default() += 1;
@@ -344,7 +382,7 @@ impl Builder {
         let s = s as f32;
         for m in &mut self.pool {
             for p in &mut m.positions {
-                *p = *p * s;
+                *p *= s;
             }
         }
         for o in &mut self.objects {
@@ -384,7 +422,7 @@ impl Builder {
             return Some(n);
         }
         let l = self.layers.get(li)?.clone();
-        let parent = if l.parent.is_nil() || depth > self.layers.len() {
+        let parent = if l.parent.is_nil() || depth > MAX_LAYER_DEPTH {
             None
         } else {
             self.layer_by_id.get(&l.parent).copied().filter(|&p| p != li).and_then(|p| self.layer_node(p, depth + 1))
@@ -563,30 +601,38 @@ impl Builder {
     fn report(&mut self) {
         let w = &mut self.scene.warnings;
         for (k, n) in &self.no_mesh {
-            if *k == "SubD objects" {
+            if k.0 == "SubD object" {
                 w.push(format!(
-                    "{n} SubD objects were skipped: the file keeps only their control cages; export a mesh format (OBJ, glTF) from Rhino to bring them"
+                    "{} skipped: the file keeps only SubD control cages, which FormShot does not subdivide yet; export a mesh format (OBJ, glTF) from Rhino instead",
+                    counted(*n, *k)
                 ));
             } else {
                 w.push(format!(
-                    "{n} {k} were skipped because the file has no render mesh for them: save the file in Rhino with render meshes, or export a mesh format (OBJ, glTF)"
+                    "{} skipped because the file holds no render mesh: save the file in Rhino with render meshes, or export a mesh format (OBJ, glTF)",
+                    counted(*n, *k)
                 ));
             }
         }
         if self.partial > 0 {
-            w.push(format!("{} polysurfaces have render meshes for only some of their faces; the faces without one are missing", self.partial));
+            w.push(format!(
+                "{} read with render meshes for only some faces; the faces without one are missing",
+                counted(self.partial, ("polysurface", "polysurfaces"))
+            ));
         }
         for (k, n) in &self.skipped {
-            w.push(format!("{n} {k} were skipped (FormShot imports meshes and the render meshes of surfaces)"));
+            w.push(format!("{} skipped (FormShot imports meshes and the render meshes of surfaces)", counted(*n, *k)));
         }
         if self.hidden > 0 {
-            w.push(format!("{} hidden objects were skipped", self.hidden));
+            w.push(format!("{} skipped", counted(self.hidden, ("hidden object", "hidden objects"))));
         }
         if self.hidden_layer > 0 {
-            w.push(format!("{} objects on hidden layers were skipped", self.hidden_layer));
+            w.push(format!("{} skipped", counted(self.hidden_layer, ("object on a hidden layer", "objects on hidden layers"))));
         }
         if self.missing_members > 0 {
-            w.push(format!("{} block parts name objects or definitions that are not in the file (linked blocks are not read)", self.missing_members));
+            w.push(format!(
+                "{} not found in the file (linked blocks are not read)",
+                counted(self.missing_members, ("block part or definition", "block parts or definitions"))
+            ));
         }
         if self.deep {
             w.push(format!("blocks nested deeper than {MAX_DEPTH} levels, or nested in themselves, were cut"));
@@ -595,7 +641,9 @@ impl Builder {
             w.push(format!("the blocks place more than {MAX_NODES} objects; the rest were left out"));
         }
         for (k, n) in &self.damaged {
-            w.push(format!("{n} damaged {k} records were skipped (failed checksum or unreadable data)"));
+            let one = format!("damaged {k} record");
+            let text = if *n == 1 { format!("1 {one} was") } else { format!("{n} {one}s were") };
+            w.push(format!("{text} skipped (failed checksum or unreadable data)"));
         }
     }
 }

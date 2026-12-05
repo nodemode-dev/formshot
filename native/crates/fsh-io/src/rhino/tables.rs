@@ -80,7 +80,7 @@ pub fn read_properties(body: &[u8], big: bool) -> Result<u64> {
 /// Reads the unit system and tolerances from the settings table body.
 pub fn read_settings(body: &[u8], big: bool) -> Result<Option<Units>> {
     for c in children(body, big)? {
-        if c.tc != TC_UNITS_AND_TOLERANCES || !c.crc_ok {
+        if c.tc != TC_UNITS_AND_TOLERANCES || !c.leaf_ok() {
             continue;
         }
         let mut d = Cursor::new(c.body, big);
@@ -399,8 +399,6 @@ pub struct Idef {
     pub id: Uuid,
     pub name: String,
     pub objects: Vec<Uuid>,
-    /// 0 static, 1 static, 2 linked and embedded, 3 linked.
-    pub kind: u32,
 }
 
 /// Reads a block definition's class data.
@@ -421,9 +419,7 @@ pub fn read_idef(d: &mut Cursor<'_>, a: &Archive) -> Result<Idef> {
         d.wstring()?;
         d.wstring()?;
         d.wstring()?;
-        d.skip(48, "a block definition")?;
-        let kind = d.u32().unwrap_or(0);
-        return Ok(Idef { id, name, objects, kind });
+        return Ok(Idef { id, name, objects });
     }
     let (major, _, mut c) = d.versioned_chunk("a block definition")?;
     if major != 1 {
@@ -449,12 +445,12 @@ pub fn read_idef(d: &mut Cursor<'_>, a: &Archive) -> Result<Idef> {
             name = attrs.wstring()?;
         }
     }
-    let kind = c.u32()?;
+    c.u32()?;
     c.chunk()?;
     c.wstring()?;
     c.wstring()?;
     c.wstring()?;
     c.skip(48, "a block definition")?;
     let objects = if c.bool()? { c.uuid_array()? } else { Vec::new() };
-    Ok(Idef { id, name, objects, kind })
+    Ok(Idef { id, name, objects })
 }

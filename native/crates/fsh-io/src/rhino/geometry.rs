@@ -5,11 +5,14 @@ use fsh_core::{srgb_decode, Mat4, Vec2, Vec3, Vec4};
 
 pub const CLASS_MESH: Uuid = Uuid::parse("4ED7D4E4-E947-11d3-BFE5-0010830122F0");
 pub const CLASS_BREP: Uuid = Uuid::parse("60B5DBC5-E660-11d3-BFE4-0010830122F0");
+const BREP_ALIASES: [Uuid; 3] = [
+    Uuid::parse("F06FC243-A32A-4608-9DD8-A7D2C4CE2A36"),
+    Uuid::parse("0705FDEF-3E2A-11d4-800E-0010830122F0"),
+    Uuid::parse("2D4CFEDB-3E2A-11d4-800E-0010830122F0"),
+];
 pub const CLASS_EXTRUSION: Uuid = Uuid::parse("36F53175-72B8-4d47-BF1F-B4E6FC24F4B9");
 pub const CLASS_SUBD: Uuid = Uuid::parse("F09BA4D9-455B-42C3-BA3B-E6CCACEF853B");
 pub const CLASS_INSTANCE_REF: Uuid = Uuid::parse("F9CFB638-B9D4-4340-87E3-C56E7865D96A");
-pub const CLASS_NURBS_SURFACE: Uuid = Uuid::parse("4ED7D4DE-E947-11d3-BFE5-0010830122F0");
-pub const CLASS_PLANE_SURFACE: Uuid = Uuid::parse("4ED7D4DF-E947-11d3-BFE5-0010830122F0");
 const V5_EXTRUSION_MESHES: Uuid = Uuid::parse("A8130A3E-E4F3-4CB0-BB8A-F10A473912D0");
 const RENDER_MESH_ID: Uuid = Uuid::parse("F5E3BAA9-A7A2-49FD-B8A1-66EB274A5F91");
 
@@ -17,7 +20,6 @@ const RENDER_MESH_ID: Uuid = Uuid::parse("F5E3BAA9-A7A2-49FD-B8A1-66EB274A5F91")
 pub struct ClassObject<'a> {
     pub class: Uuid,
     pub data: Cursor<'a>,
-    pub data_crc_ok: bool,
     pub userdata: Vec<&'a [u8]>,
 }
 
@@ -28,15 +30,21 @@ pub fn class_object<'a>(body: Cursor<'a>) -> Result<Option<ClassObject<'a>>> {
     let Some(id) = it.next().filter(|c| c.tc == TC_CLASS_UUID) else {
         return malformed("a 3DM object has no class id");
     };
-    let class = body.sub(id.body).uuid()?;
+    if !id.leaf_ok() {
+        return malformed("a 3DM class id failed its checksum");
+    }
+    let mut class = body.sub(id.body).uuid()?;
     if class.is_nil() {
         return Ok(None);
+    }
+    if BREP_ALIASES.contains(&class) {
+        class = CLASS_BREP;
     }
     let Some(data) = it.next().filter(|c| c.tc == TC_CLASS_DATA) else {
         return malformed("a 3DM object has no class data");
     };
     let userdata = it.filter(|c| c.tc == TC_CLASS_USERDATA).map(|c| c.body).collect();
-    Ok(Some(ClassObject { class, data: body.sub(data.body), data_crc_ok: data.crc_ok, userdata }))
+    Ok(Some(ClassObject { class, data: body.sub(data.body), userdata }))
 }
 
 /// Reads a class chunk at the cursor.
@@ -273,8 +281,8 @@ pub fn read_mesh(d: &mut Cursor<'_>, watch: &Watch) -> Result<RawMesh> {
         _ => return malformed("a 3DM mesh has an unknown face index size"),
     };
     let fbytes = d.bytes(fcount.saturating_mul(4 * width), "the mesh faces")?;
-    let mut faces = Vec::with_capacity(fcount);
-    for (k, f) in fbytes.chunks_exact(4 * width).enumerate() {
+    let mut faces = Vec::with_capacity(if width == 0 { 0 } else { fcount });
+    for (k, f) in fbytes.chunks_exact(4 * width.max(1)).enumerate() {
         watch.poll(k)?;
         let idx = |i: usize| -> u32 {
             match width {
@@ -335,7 +343,9 @@ pub fn read_mesh(d: &mut Cursor<'_>, watch: &Watch) -> Result<RawMesh> {
     }
     if col.len() == nv * 4 && nv > 0 {
         m.colours = col
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| {
                 Vec4::new(
                     srgb_decode(c[0] as f32 / 255.0),

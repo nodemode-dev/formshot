@@ -7,6 +7,8 @@ The viewport in the middle of the workspace has four shading modes: Rendered (th
 - **Select.** Click a part; Shift adds, Ctrl toggles, Ctrl+Shift removes, Alt or a double click takes the whole group. Box-select with Shift or Ctrl and a left drag in the FormShot navigation preset. The selection is outlined in every mode.
 - **Move.** The gizmo has universal (Q), move (W), rotate (E) and scale (R) modes in world or local space; hold Ctrl to snap. A drag is one undo step.
 - **Look.** Left drag orbits, middle or right drag pans, the wheel zooms, Alt and the wheel change the focal length; other navigation presets, a trackpad and touch are supported. F frames the selection, Shift+F everything, Home resets the camera, Alt+Mod+1 to 6 give the six views, O toggles the rule-of-thirds guide.
+- **Place labels.** With a label selected in the Material page, its footprint is drawn on the part: drag inside it to slide, a corner to scale, the round handle to turn, Ctrl to snap. It takes the press before the gizmo, so it can be dragged even under the gizmo of its part. Dropping an image file on a part prints it there as a label. See [Editors](Editors).
+- **Present.** F5 shows the path-traced picture alone on black with a strip for shots and configurations; Esc leaves, with the document unchanged. See [Editors](Editors).
 
 ## The path tracer while you work
 

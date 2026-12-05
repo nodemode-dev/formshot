@@ -1,3 +1,4 @@
+.fsh-keys-win .fsh-graph-edge.is-ne, .fsh-keys-win .fsh-graph-edge.is-nw { width: 10px; height: 10px; }
 .fsh-keys { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .fsh-keys.is-window { position: absolute; inset: 0; padding: var(--space-3) var(--space-3) 0; box-sizing: border-box; }
 .fsh-keys-bar { display: flex; flex: none; align-items: center; gap: var(--space-2); min-width: 0; }

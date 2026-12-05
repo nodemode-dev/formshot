@@ -359,19 +359,24 @@ export class KeyMapEditor {
       hits.set(it.cmd.id, hit);
       if (hit) visibleGroups.add(it.group);
     }
+    const paint = (node: HTMLElement, it: Item): void => {
+      if (it.kind === 'group') {
+        setText(node, t(it.group));
+        setHidden(node, !visibleGroups.has(it.group));
+        return;
+      }
+      this.paintRow(node, it.cmd, hits.get(it.cmd.id) === true);
+    };
     patchList(this.list, items, {
       key: (it) => it.key,
-      create: (it) => (it.kind === 'group'
-        ? el('<h4 class="fsh-keys-group" role="presentation"></h4>')
-        : el(`<div class="fsh-keys-row" role="listitem"><span class="fsh-keys-name"></span><span class="fsh-keys-caps"></span><button class="fsh-icon-btn fsh-keys-add" type="button" data-a="add">${icon('plus', 14)}</button><button class="fsh-icon-btn fsh-keys-undo" type="button" data-a="undo">${icon('undo', 14)}</button></div>`)),
-      update: (node, it) => {
-        if (it.kind === 'group') {
-          setText(node, t(it.group));
-          setHidden(node, !visibleGroups.has(it.group));
-          return;
-        }
-        this.paintRow(node, it.cmd, hits.get(it.cmd.id) === true);
+      create: (it) => {
+        const node = it.kind === 'group'
+          ? el('<h4 class="fsh-keys-group" role="presentation"></h4>')
+          : el(`<div class="fsh-keys-row" role="listitem"><span class="fsh-keys-name"></span><span class="fsh-keys-caps"></span><button class="fsh-icon-btn fsh-keys-add" type="button" data-a="add">${icon('plus', 14)}</button><button class="fsh-icon-btn fsh-keys-undo" type="button" data-a="undo">${icon('undo', 14)}</button></div>`);
+        paint(node, it);
+        return node;
       },
+      update: paint,
     });
     setHidden(this.empty, visibleGroups.size > 0);
     const p = currentPreset();
@@ -399,17 +404,22 @@ export class KeyMapEditor {
     const rec = this.recording?.id === cmd.id ? this.recording.slot : null;
     const caps: Cap[] = keys.map((k, i) => ({ key: `s${i}`, slot: i, text: rec === i ? t('Press keys') : formatKeys(k), pending: rec === i }));
     if (rec === -1 || (keys.length === 0 && rec === null)) caps.push({ key: 'new', slot: -1, text: rec === -1 ? t('Press keys') : t('None'), pending: rec === -1 });
+    const paintCap = (cap: HTMLElement, c: Cap): void => {
+      if (cap.dataset.slot !== String(c.slot)) cap.dataset.slot = String(c.slot);
+      setText(cap, c.text);
+      setClass(cap, 'is-recording', c.pending);
+      setClass(cap, 'is-empty', c.slot < 0 && !c.pending);
+      setAttr(cap, 'aria-label', c.slot < 0 ? t('Add a shortcut for {command}', { command: name }) : t('Change the shortcut {keys} of {command}', { keys: c.text, command: name }));
+      setTitle(cap, c.slot < 0 ? t('Add a shortcut') : t('Click, then press the new keys. Backspace clears.'));
+    };
     patchList(q(node, '.fsh-keys-caps'), caps, {
       key: (c) => c.key,
-      create: () => el('<button class="fsh-keys-cap fsh-tabular" type="button" data-a="cap" data-no-i18n></button>'),
-      update: (cap, c) => {
-        if (cap.dataset.slot !== String(c.slot)) cap.dataset.slot = String(c.slot);
-        setText(cap, c.text);
-        setClass(cap, 'is-recording', c.pending);
-        setClass(cap, 'is-empty', c.slot < 0 && !c.pending);
-        setAttr(cap, 'aria-label', c.slot < 0 ? t('Add a shortcut for {command}', { command: name }) : t('Change the shortcut {keys} of {command}', { keys: c.text, command: name }));
-        setTitle(cap, c.slot < 0 ? t('Add a shortcut') : t('Click, then press the new keys. Backspace clears.'));
+      create: (c) => {
+        const cap = el('<button class="fsh-keys-cap fsh-tabular" type="button" data-a="cap" data-no-i18n></button>');
+        paintCap(cap, c);
+        return cap;
       },
+      update: paintCap,
     });
     const add = q(node, '.fsh-keys-add');
     setClass(add, 'is-idle', keys.length === 0 || keys.length >= MAX_KEYS || rec === -1);

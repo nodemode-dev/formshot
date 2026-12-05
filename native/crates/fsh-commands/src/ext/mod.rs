@@ -11,6 +11,7 @@ pub(crate) mod cad;
 mod camera;
 pub(crate) mod configurator;
 pub(crate) mod denoise;
+mod graph;
 mod handoff;
 mod image;
 pub(crate) mod import;
@@ -22,6 +23,7 @@ pub(crate) mod output;
 pub(crate) mod shots;
 pub(crate) mod templates;
 pub(crate) mod transport;
+mod uv;
 pub(crate) mod variants;
 pub(crate) mod video;
 
@@ -56,6 +58,8 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(anim::COMMANDS.iter())
         .chain(video::COMMANDS.iter())
         .chain(transport::COMMANDS.iter())
+        .chain(graph::COMMANDS.iter())
+        .chain(uv::COMMANDS.iter())
 }
 
 /// Answers `name` when one of the groups owns it.
@@ -111,5 +115,11 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     if let Some(r) = video::dispatch(engine, st, name, args) {
         return Some(r);
     }
-    transport::dispatch(engine, st, name, args)
+    if let Some(r) = transport::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = graph::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    uv::dispatch(engine, st, name, args)
 }

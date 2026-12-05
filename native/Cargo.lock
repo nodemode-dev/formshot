@@ -256,6 +256,7 @@ dependencies = [
  "fsh-render-cpu",
  "fsh-render-gpu",
  "fsh-scene",
+ "fsh-uv",
  "pollster",
  "serde_json",
 ]
@@ -359,6 +360,13 @@ dependencies = [
  "fsh-materials",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "fsh-uv"
+version = "0.10.0"
+dependencies = [
+ "fsh-core",
 ]
 
 [[package]]

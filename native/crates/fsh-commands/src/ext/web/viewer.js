@@ -401,6 +401,10 @@ uniform vec4 u_att;
 uniform vec4 u_emit;
 uniform int u_pass;
 uniform vec3 u_sh[9];
+uniform int u_lampCount;
+uniform vec4 u_lampP[48];
+uniform vec4 u_lampN[48];
+uniform vec4 u_lampC[48];
 uniform sampler2DArray u_env;
 uniform float u_levels;
 uniform sampler2D u_brdf;
@@ -426,6 +430,27 @@ vec3 irradiance(vec3 n) {
     + u_sh[4] * (1.092548 * n.x * n.y) + u_sh[5] * (1.092548 * n.y * n.z) + u_sh[6] * (0.315392 * (3.0 * n.z * n.z - 1.0))
     + u_sh[7] * (1.092548 * n.x * n.z) + u_sh[8] * (0.546274 * (n.x * n.x - n.y * n.y));
   return max(c, vec3(0.0));
+}
+vec3 lampIrradiance(vec3 p, vec3 n) {
+  vec3 e = vec3(0.0);
+  for (int i = 0; i < 48; i++) {
+    if (i >= u_lampCount) break;
+    vec4 P = u_lampP[i], D = u_lampN[i], C = u_lampC[i];
+    if (P.w > 1.5) { e += C.rgb * max(dot(n, P.xyz), 0.0); continue; }
+    vec3 d = P.xyz - p;
+    float d2 = max(dot(d, d), 1.0e-8);
+    vec3 l = d * inversesqrt(d2);
+    float cp = max(dot(n, l), 0.0);
+    if (P.w < 0.5) {
+      float cl = -dot(D.xyz, l);
+      cl = D.w > 0.5 ? abs(cl) : max(cl, 0.0);
+      e += C.rgb * C.w * cl * cp / (d2 + C.w * 0.3);
+    } else {
+      float s = dot(D.xyz, D.xyz) > 0.5 ? smoothstep(D.w, C.w, dot(D.xyz, -l)) : 1.0;
+      e += C.rgb * cp * s / d2;
+    }
+  }
+  return e;
 }
 vec2 brdf(float nv, float r) { return texture(u_brdf, (vec2(nv, r) * 31.0 + 0.5) / 32.0).rg; }
 float maxc(vec3 c) { return max(c.r, max(c.g, c.b)); }
@@ -472,7 +497,7 @@ void main() {
   vec3 spec = envSpec(R, rough) * mix(dielF, metF, metallic);
   float trans = u_spec.z;
   if (has(5)) trans *= texture(u_m5, tuv(5)).r;
-  vec3 body = base.rgb * irradiance(N);
+  vec3 body = base.rgb * (irradiance(N) + lampIrradiance(v_pos, N) / PI);
   vec3 sheenCol = u_sheen;
   if (has(8)) sheenCol *= texture(u_m8, tuv(8)).rgb;
   float sheenR = u_coat.z;
@@ -594,6 +619,8 @@ void main() {
     }
 
     const state = { ready: false, items: [], models: [], model: -1, variant: null, hidden: new Set(), shadow: null, dirty: true };
+    const lampList = (D.lamps || []).slice(0, 48);
+    const lamps = { count: lampList.length, p: new Float32Array(lampList.flatMap((l) => l[0])), n: new Float32Array(lampList.flatMap((l) => l[1])), c: new Float32Array(lampList.flatMap((l) => l[2])) };
     const res = {};
 
     async function upload() {
@@ -977,6 +1004,12 @@ void main() {
         gl.uniform1f(pbr.u.u_exposure, exposure);
         gl.uniform3fv(pbr.u.u_lutRange, lutRange);
         gl.uniform3fv(pbr.u.u_sh, S.sh);
+        gl.uniform1i(pbr.u.u_lampCount, lamps.count);
+        if (lamps.count) {
+          gl.uniform4fv(pbr.u.u_lampP, lamps.p);
+          gl.uniform4fv(pbr.u.u_lampN, lamps.n);
+          gl.uniform4fv(pbr.u.u_lampC, lamps.c);
+        }
         gl.uniform1f(pbr.u.u_levels, res.levels);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, res.env);

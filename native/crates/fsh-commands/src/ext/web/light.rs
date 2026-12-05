@@ -17,6 +17,7 @@ pub(super) const LUT_HIGH: f32 = 10.0;
 const BASE_W: usize = 512;
 const BASE_H: usize = 256;
 const SAMPLES: u32 = 96;
+pub(super) const MAX_EMITTERS: usize = 48;
 
 pub(super) type V3 = [f32; 3];
 
@@ -413,8 +414,8 @@ pub(super) struct Lighting {
 pub(super) fn lighting(table: &EnvTable, lamps: &[LampRecord], centre: V3, background: bool) -> Lighting {
     let env = Env::new(table);
     let mut base = env_map(&env, BASE_W, BASE_H);
-    add_lamps(&mut base, lamps, centre);
     let sh = spherical_harmonics(&base);
+    add_lamps(&mut base, lamps, centre);
     let mut levels = vec![base];
     while levels.last().is_some_and(|m| m.w > 8) {
         let next = levels.last().map(Map::half).unwrap_or_else(|| Map::new(8, 4));
@@ -433,6 +434,55 @@ pub(super) fn lighting(table: &EnvTable, lamps: &[LampRecord], centre: V3, backg
     }
     let background = background.then(|| env_map(&env, BACK_W, BACK_H));
     Lighting { specular, sh, background }
+}
+
+/// The lamps as points for the viewer's diffuse light, at most `MAX_EMITTERS`, each `[x, y, z, kind]`,
+/// `[nx, ny, nz, w]`, `[r, g, b, k]` in linear sRGB: kind 0 is a patch of an area lamp (radiance, area `k`, `w` 1
+/// when two-sided), kind 1 a point (intensity; with a beam direction, `w` and `k` are the outer and inner cone
+/// cosines), kind 2 a distant light (irradiance toward `x, y, z`).
+pub(super) fn emitters(lamps: &[LampRecord]) -> Vec<[[f32; 4]; 3]> {
+    let lit: Vec<&LampRecord> = lamps.iter().filter(|l| l.flags & lamp_flags::LIGHTS_SURFACES != 0).collect();
+    let areas = lit.iter().filter(|l| matches!(l.kind, LampKind::Rect | LampKind::Disc)).count();
+    let others = lit.len() - areas;
+    let budget = MAX_EMITTERS.saturating_sub(others);
+    let n = if areas == 0 { 1 } else { ((budget / areas) as f32).sqrt().floor().clamp(1.0, 3.0) as usize };
+    let mut out = Vec::new();
+    for l in lit {
+        let e = srgb_of(l.emission).map(|v| v.max(0.0));
+        let two = if l.flags & lamp_flags::TWO_SIDED != 0 { 1.0 } else { 0.0 };
+        let p = l.position;
+        match l.kind {
+            LampKind::Rect | LampKind::Disc => {
+                let a = l.params[0] / (n * n) as f32;
+                for i in 0..n {
+                    for j in 0..n {
+                        let q = if l.kind == LampKind::Rect {
+                            let (s, t) = ((i as f32 + 0.5) / n as f32 - 0.5, (j as f32 + 0.5) / n as f32 - 0.5);
+                            add(p, add(mul(l.u, s), mul(l.v, t)))
+                        } else {
+                            let r = if n == 1 { 0.0 } else { ((i as f32 + 0.5) / n as f32).sqrt() };
+                            let phi = (j as f32 + 0.5) / n as f32 * 2.0 * PI;
+                            add(p, add(mul(l.u, r * phi.cos()), mul(l.v, r * phi.sin())))
+                        };
+                        out.push([[q[0], q[1], q[2], 0.0], [l.normal[0], l.normal[1], l.normal[2], two], [e[0], e[1], e[2], a]]);
+                    }
+                }
+            }
+            LampKind::Sphere => {
+                let k = PI * l.params[0] * l.params[0];
+                out.push([[p[0], p[1], p[2], 1.0], [0.0; 4], [e[0] * k, e[1] * k, e[2] * k, 0.0]]);
+            }
+            LampKind::Point => out.push([[p[0], p[1], p[2], 1.0], [0.0; 4], [e[0], e[1], e[2], 0.0]]),
+            LampKind::Spot => out.push([[p[0], p[1], p[2], 1.0], [l.normal[0], l.normal[1], l.normal[2], l.params[1]], [e[0], e[1], e[2], l.params[0]]]),
+            LampKind::Directional | LampKind::Sun => {
+                let d = norm(l.normal);
+                let k = if l.kind == LampKind::Sun { 2.0 * PI * (1.0 - l.params[0].clamp(-1.0, 1.0)) } else { 1.0 };
+                out.push([[d[0], d[1], d[2], 2.0], [0.0; 4], [e[0] * k, e[1] * k, e[2] * k, 0.0]]);
+            }
+        }
+    }
+    out.truncate(MAX_EMITTERS);
+    out
 }
 
 /// Shared exponent bytes (Ward's RGBE) of a map, row 0 at the zenith.

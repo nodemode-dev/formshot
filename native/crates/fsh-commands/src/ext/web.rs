@@ -361,6 +361,7 @@ fn export(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             "colour": bg.background_colour.to_linear_srgb(),
         }));
         data.insert("ground".into(), json!({"shadow_catcher": doc.ground().shadow_catcher, "height": doc.ground().height}));
+        data.insert("lamps".into(), json!(light::emitters(&lamps)));
         data.insert("variants".into(), json!(product.variants));
         data.insert("with_variants".into(), json!(product.with_variants));
         model_info = json!({"models": product.models.len(), "with_variants": product.with_variants, "bytes": product.models.iter().map(Vec::len).sum::<usize>(), "shadows": shadows.len()});

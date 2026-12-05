@@ -18,7 +18,7 @@ const QUIET = /^(measure\.(list|pick)|view\.|camera\.|render\.|selection\.|scene
 const MODES: readonly ToolMode[] = ['distance', 'angle', 'size'];
 const MODE_COMMAND: Record<ToolMode, string> = { distance: ADD_DISTANCE, angle: ADD_ANGLE, size: ADD_SIZE };
 const MODE_LABEL: Record<ToolMode, string> = { distance: 'Measure Distance', angle: 'Measure Angle', size: 'Measure Size Box' };
-const MODE_KEYS: Record<ToolMode, string> = { distance: ' (M)', angle: '', size: '' };
+const MODE_KEYS: Record<ToolMode, string> = { distance: ' (Shift+M)', angle: '', size: '' };
 
 interface Stored { panel: boolean; ownAxes: boolean }
 
@@ -86,7 +86,7 @@ class MeasureTool {
       mode: this.mode, highlight: this.highlight, accent: this.accent,
     }));
     registerCommands([
-      { id: 'measure.tool', label: 'Measure', group: 'View', keys: ['M'], description: 'Measure distances in the viewport; choose again to stop.', run: () => this.choose(this.mode ?? 'distance') },
+      { id: 'measure.tool', label: 'Measure', group: 'View', keys: ['Shift+M'], description: 'Measure distances in the viewport; choose again to stop.', run: () => this.choose(this.mode ?? 'distance') },
       { id: 'measure.panel', label: 'Measurements List', group: 'View', checked: () => this.panel.open, run: () => this.setPanel(!this.panel.open) },
     ]);
     const client = this.ws.client;

@@ -92,7 +92,11 @@ Usage:
       --report FILE    also write the report to FILE
   formshot-engine guide [PAGE] [--json]           the guide for agents and scripts (help.guide): its pages, or one
                                                   page with its examples
-  formshot-engine worker [options]                render jobs for dispatchers on other machines (the render farm)
+  formshot-engine worker [--bind ADDR] [--port N] [--name NAME] [--slots N] [--threads N] [--device D]
+                         [--cache DIR] [--once]
+                                                  render jobs for dispatchers on other machines (the render farm);
+                                                  listens on 127.0.0.1:7740 unless --bind names another address;
+                                                  worker --help explains each option
   formshot-engine farm token|workers|submit ...   the farm token, the workers and batches sent to them
   formshot-engine catalogue                       every command as JSON
   formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\",\"meta\"} or {\"id\",\"error\",\"meta\"};

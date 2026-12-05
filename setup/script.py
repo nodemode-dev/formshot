@@ -60,6 +60,8 @@ def main(argv: list[str]) -> int:
         return 2
     cwd = os.environ.get("FSH_CWD") or os.getcwd()
     os.chdir(cwd)
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path[:] = [entry for entry in sys.path if os.path.abspath(entry or os.curdir) != here]
     sys.path.insert(0, PYTHON)
     import formshot
     problem = answers(formshot)

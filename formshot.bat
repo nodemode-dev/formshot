@@ -262,7 +262,7 @@ exit /b %FAIL%
 python -I mcp\server.py %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %errorlevel%
 :script
-python -I setup\script.py %2 %3 %4 %5 %6 %7 %8 %9
+python setup\script.py %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %errorlevel%
 :cad
 set "PY=python"

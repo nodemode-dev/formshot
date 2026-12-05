@@ -14,7 +14,7 @@ for camera in summary["cameras"]:
 
 ## Running a script
 
-`./formshot script FILE [args ...]` runs a file with `python/` on its import path, so `import formshot` works without installing anything. The script runs in the folder the command was typed in, sees its own arguments in `sys.argv`, and can import modules that sit beside it. `./formshot script -c CODE` runs a line of code, and `./formshot script -` reads the script from standard input.
+`./formshot script FILE [args ...]` runs a file with `python/` on its import path, so `import formshot` works without installing anything. The script runs in the folder the command was typed in, sees its own arguments in `sys.argv`, and can import modules that sit beside it. `./formshot script -c CODE` runs a line of code, and `./formshot script -` reads the script from standard input. It runs with the `python3` on your path, so packages you installed for that Python (with `pip install --user` or in an active virtual environment) and `PYTHONPATH` are available to the script.
 
 Before the script starts, the command checks that a FormShot service answers on the channel. When none does, it stops with a sentence saying why; with `--service` it starts one without a window (`./formshot serve --headless`), waits for it to answer, and leaves it running for the next script. The service's log goes to `formshot-service.log` in the system temporary folder.
 

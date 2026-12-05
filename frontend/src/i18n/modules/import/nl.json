@@ -40,7 +40,7 @@
   "Millimetres (mm)": "Millimeter (mm)",
   "No Recent Imports": "Geen recente imports",
   "No warnings.": "Geen waarschuwingen.",
-  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.": "Niets te importeren: FormShot importeert GLB-, glTF-, OBJ-, STL-, PLY-, 3MF-, FBX-, STEP- en IGES-bestanden.",
+  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.": "Niets te importeren: FormShot importeert GLB-, glTF-, OBJ-, STL-, PLY-, 3MF-, FBX-, USD-, USDZ-, 3DM-, IFC-, STEP- en IGES-bestanden.",
   "One file beside it": "Eén bestand ernaast",
   "Opening {name} will close the open project and discard its unsaved changes.": "Als je {name} opent, wordt het geopende project gesloten en gaan de niet-opgeslagen wijzigingen verloren.",
   "Options": "Opties",

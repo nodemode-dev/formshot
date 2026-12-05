@@ -394,7 +394,7 @@ fn attr_value(out: &mut String, v: &Value, as_quat: bool, depth: usize) {
         Value::Float2Array(a) => list(out, a, |o, v| tuple_f32(o, v)),
         Value::Float3Array(a) => list(out, a, |o, v| tuple_f32(o, v)),
         Value::Float4Array(a) => list(out, a, |o, v| four(o, v, as_quat)),
-        Value::Matrix4dArray(a) => list(out, a, |o, m| matrix(o, m)),
+        Value::Matrix4dArray(a) => list(out, a, matrix),
         Value::TokenArray(a) | Value::StringArray(a) => list(out, a, |o, s| quote(o, s)),
         Value::AssetArray(a) => list(out, a, |o, s| asset(o, s)),
         Value::Dictionary(d) => dictionary(out, d, depth),

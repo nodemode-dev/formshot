@@ -79,7 +79,7 @@ fn f3(v: &Value) -> Option<Vec<[f32; 3]>> {
         Value::Float3Array(a) => Some(a.clone()),
         Value::Float3(a) => Some(vec![*a]),
         Value::Double3(a) => Some(vec![a.map(|x| x as f32)]),
-        Value::DoubleArray(a) if a.len() % 3 == 0 => Some(a.chunks_exact(3).map(|c| [c[0] as f32, c[1] as f32, c[2] as f32]).collect()),
+        Value::DoubleArray(a) if a.len() % 3 == 0 => Some(a.as_chunks::<3>().0.iter().map(|c| c.map(|x| x as f32)).collect()),
         _ => None,
     }
 }
@@ -87,7 +87,7 @@ fn f3(v: &Value) -> Option<Vec<[f32; 3]>> {
 fn f2(v: &Value) -> Option<Vec<[f32; 2]>> {
     match v {
         Value::Float2Array(a) => Some(a.clone()),
-        Value::DoubleArray(a) if a.len() % 2 == 0 => Some(a.chunks_exact(2).map(|c| [c[0] as f32, c[1] as f32]).collect()),
+        Value::DoubleArray(a) if a.len() % 2 == 0 => Some(a.as_chunks::<2>().0.iter().map(|c| c.map(|x| x as f32)).collect()),
         _ => None,
     }
 }

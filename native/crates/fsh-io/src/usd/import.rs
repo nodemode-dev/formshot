@@ -440,13 +440,12 @@ pub fn raw_from_stage(stage: &Stage, name: &str, assets: &Assets<'_>, watch: &Wa
             }
         }
     }
-    match stage.meta("upAxis") {
-        Some(Value::Token(a) | Value::String(a)) => match a.as_str() {
+    if let Some(Value::Token(a) | Value::String(a)) = stage.meta("upAxis") {
+        match a.as_str() {
             "Y" | "y" => scene.up_axis = Some(UpAxis::Y),
             "Z" | "z" => scene.up_axis = Some(UpAxis::Z),
             other => note(&mut notes, format!("upAxis {other:?} is not Y or Z and was ignored")),
-        },
-        _ => {}
+        }
     }
     let layer = Layer { index, default_prim };
     let mesh_total = layer.index.values().filter(|p| p.type_name == "Mesh").count();

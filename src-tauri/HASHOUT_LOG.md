@@ -103,6 +103,13 @@ No file association or URL scheme was added for the family hand-offs: FormPortal
 
 `bundle.resources` gained two lines next to the materials one, `"../assets/library/studios": "library/studios"` and `"../assets/library/templates": "library/templates"`, so the desktop app carries the built-in studio presets (bright catalogue, dark hero, flat lay and the rest of `assets/library/studios`) and the built-in material templates (`assets/library/templates`, for example the CAD materials and colour plastics) beside `library/materials`. Before this the bundle shipped only the materials: the studios, which were already built in, would not have been found in the app, and the templates added for P13 would not have been found either. Nothing else changed in the shell: the engine looks for `studios/` and `templates/` under the same library folder it resolves for `materials/` (`locate.rs`, which honours `FORMSHOT_LIBRARY`, the bundle and `assets/library`), and `setup` in `src/main.rs` already passes `FORMSHOT_LIBRARY` as `<resource_dir>/library` when `library/materials/index.json` exists, so both new folders ride on that variable. User templates are not bundled; the engine writes them under the user data folder. The templates part named this fix as a seam and the lead made it. Checked only by parsing `tauri.conf.json` as JSON; `tauri build`, a bundle and a run of the installed app were not done, so that the app finds the studios and templates inside a real bundle is unverified.
 
+### capabilities/engine-page.json · full screen for presentation mode
+- refers-to: capabilities/engine-page.json :: permissions; frontend/src/ui/present/fullscreen.ts
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+Presentation mode's full screen toggle calls the window's `setFullscreen` on the desktop, so the main window's capability gains `core:window:allow-set-fullscreen` (its description says so too). Without it the toggle falls back to the page's own full screen inside the window. Checked only by parsing the file as JSON; the desktop app was not built or run.
+
 ## Verification
 
 ### (shell) · what ran

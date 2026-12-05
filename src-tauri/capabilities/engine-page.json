@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "engine-page",
-  "description": "The main window shows the page the engine serves on 127.0.0.1, a remote origin to Tauri. It sets its menus in the macOS menu bar and hears the shell's events (core:default holds the core menu and event permissions), drags, maximizes, minimizes and closes its own window, opens the native open and save panels, opens links in the system browser, and calls the app's own commands: set_window_title, app_ready, text_edit, listen_for_exit, confirm_exit, take_pending_opens, check_for_update and install_update.",
+  "description": "The main window shows the page the engine serves on 127.0.0.1, a remote origin to Tauri. It sets its menus in the macOS menu bar and hears the shell's events (core:default holds the core menu and event permissions), drags, maximizes, minimizes and closes its own window and puts it in full screen, opens the native open and save panels, opens links in the system browser, and calls the app's own commands: set_window_title, app_ready, text_edit, listen_for_exit, confirm_exit, take_pending_opens, check_for_update and install_update.",
   "windows": ["main"],
   "remote": { "urls": ["http://127.0.0.1:*"] },
   "permissions": [
@@ -11,6 +11,7 @@
     "core:window:allow-is-maximized",
     "core:window:allow-minimize",
     "core:window:allow-close",
+    "core:window:allow-set-fullscreen",
     "core:window:allow-set-title",
     "dialog:allow-open",
     "dialog:allow-save",

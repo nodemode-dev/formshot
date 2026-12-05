@@ -12,10 +12,13 @@ This page describes how a model gets into a FormShot document: the formats read,
 | PLY | .ply | fsh-io | polygons ear-clipped; vertex colours |
 | 3MF | .3mf | fsh-io (roxmltree, own ZIP reader) | unit from the file, Z up, build items and components, base materials, colour groups, composites, texture groups, multiproperties (first layer) |
 | FBX | .fbx | fsh-io on ufbx, desktop engine only | the file's unit, Y up after conversion, Lambert, Phong and PBR materials, texture slots, embedded images; not in the browser engine |
+| USD | .usda, .usdc, .usdz | fsh-io (own text parser, crate reader and package reader) | one layer's prims, transforms, meshes, materials and textures; see [`USD.md`](USD.md) and [`USDZ.md`](USDZ.md) |
+| Rhino 3DM | .3dm | fsh-io (own reader) | archive versions 5 to 8: meshes, render meshes of polysurfaces and extrusions, block instances, layers and materials; see [`RHINO.md`](RHINO.md) |
+| IFC | .ifc | fsh-io (own Part 21 reader) | the building's structure as groups, element geometry, class and style colours, properties as metadata; see [`IFC.md`](IFC.md) |
 | STEP | .step, .stp | fsh-cad through FormCAD's kernel worker | assemblies, body colours, face colours read from the file, shared shapes |
 | IGES | .iges, .igs | fsh-cad through the worker | solid colours and names read from the file |
 
-Detection looks at content first (3MF a ZIP holding a `.model` part, FBX its binary magic or `FBXHeaderExtension`, STEP `ISO-10303-21;`, IGES an `S` in column 73), then the extension. Not read: 3MF slice, beam lattice, volumetric and boolean extensions; FBX NURBS, skins, blend shapes, cameras, lights and animation (reported as warnings); STEP PMI and layers.
+Detection looks at content first (3MF a ZIP holding a `.model` part, USD the crate file's signature, a package's first member or the text form's header, 3DM its start section, FBX its binary magic or `FBXHeaderExtension`, IFC and STEP `ISO-10303-21;` with an IFC schema for the first, IGES an `S` in column 73), then the extension. Not read: 3MF slice, beam lattice, volumetric and boolean extensions; FBX NURBS, skins, blend shapes, cameras, lights and animation (reported as warnings); STEP PMI and layers; the USD, 3DM and IFC limits are on their own pages.
 
 ## Options
 
@@ -31,7 +34,10 @@ Detection looks at content first (3MF a ZIP holding a `.model` part, FBX its bin
 | `frame` | frame the camera on the result | when the scene had no parts |
 | `merge` | put everything under one group | false (several roots get a wrap group) |
 | `cad_quality` | draft, medium, high, ultra, or `{chord, angle}` | medium |
+| `native` | read the FormShot materials a GLB from FormShot carries in its extras; false imports the file's plain glTF values instead | true |
 | `options` | the older clean-up object (`unit`, `up_axis`, `centre`, `stand_on_floor`, ...) | read first; top-level names win |
+
+`native` matters only for a GLB that FormShot exported with its material JSON (`export.model` with `native`): by default each such material comes back exactly as it was, and with `native` false the import reads the glTF values alone. How the JSON is written and read is in [`EXPORT.md`](EXPORT.md).
 
 Calls written for earlier engines keep working and give the same documents, apart from the new source metadata. The window's import sheet remembers up axis, the switches and the CAD quality in the browser, and defaults units to the probed unit with a warning when it was guessed.
 
@@ -65,6 +71,8 @@ Readers turn each material's maps into texture slots ([`MATERIALS.md`](MATERIALS
 - **FBX.** base colour, roughness or glossiness, metalness, normal, emission, specular, bump, displacement and opacity maps, UV sets by name, the texture transform and embedded content.
 
 The import then reads each image it can find (beside the model or inside it: GLB buffers, data URIs, 3MF parts, FBX content) and embeds PNG, JPEG, Radiance HDR and OpenEXR files in the project as `fshot:textures/<sha256-32>.<ext>`, once per distinct content. Other formats (WebP, KTX2, DDS, GIF, BMP, TIFF) are skipped and their slots dropped; files above 256 MiB stay referenced by path; missing files and files outside the model's folder keep their reference and sample the slot's fallback. The reply's `textures` block lists what was embedded, referenced, missing and skipped. Both path tracers sample these textures; how they are loaded and filtered is in [`MATERIALS.md`](MATERIALS.md).
+
+**Materials made elsewhere.** MaterialX documents (`.mtlx`) and PBR texture sets (folders or ZIP archives of maps) are not models: they become materials through `material.import_mtlx` and `material.import_maps`, with their images kept in the project the same way. [`MATERIAL-IMPORT.md`](MATERIAL-IMPORT.md) has the commands, the MaterialX models read and the naming rules for texture sets. The USD reader fills texture slots from the textures a stage or package names; 3DM and IFC bring colours and values only, with no texture maps.
 
 ## CAD: STEP and IGES
 

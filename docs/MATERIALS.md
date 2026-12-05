@@ -96,6 +96,8 @@ A graph is a set of nodes, links between their sockets, and outputs that connect
 | wood | seed | vector, scale 1, rings 20 (per metre), distortion 0.5, colour1, colour2 | colour, value |
 | marble | seed | vector, scale 1, veins 4, distortion 1, colour1, colour2 | colour, value |
 
+The window edits a graph in the node editor, described in [`GRAPH-EDITOR.md`](GRAPH-EDITOR.md): adding nodes, wires, node setups, layout and the live preview.
+
 An unlinked `vector` input of a procedural is the object-space position in metres; of a texture node, its projection. `material.node_kinds` returns this table with every socket and setting; `material.set_graph {key, graph, merge?}` replaces a material's graph (or removes it with null) as one undo step; with `merge: true`, consecutive merging calls on one material stay one undo step until `history.barrier` or another command, which is how a value drag in the graph editor stays one step.
 
 The flakes `normal` output is in tangent space (a procedural sees no frame). The compiler therefore encodes any procedural output typed Normal as a normal-map colour (`0.5 n + 0.5`) and passes it through a NormalMap step at strength 1, so linking `normal` straight into the material's normal gives the same result as routing the `colour` output through a normal_map node, as the paint_metallic preset does.
@@ -209,7 +211,7 @@ A label is an image projected onto the part wearing the material, like a printed
 
 The frame is right = up x normal (so the image reads unmirrored from the front), rotated about the normal. Labels compile after slots and graph, in list order: each visible label with an image is a `Label` op on the object position and object normal, a `Tex` with clamp wrap, trilinear filter and a transparent fallback (a missing image prints nothing), then `a = alpha * mask * opacity`, `base_color = lerp(base_color, label colour, a)` and, when set, `specular_roughness` and `base_metalness` lerped the same way. Later labels print over earlier ones. A material whose labels are all hidden or without images stays a constant program.
 
-Commands (undoable, merged while a value is dragged): `material.label_add {key, label, index?, path?, colour_space?}` (with `path` the texture is added in the same step; answers the new id), `material.label_set {key, id, label, path?}`, `material.label_remove {key, id}`, `material.label_move {key, id, index}`. Partial labels with unknown fields are refused. `texture.remove` leaves a label without its image. In the window the Labels section of the Material page lists them, edits sizes in millimetres and rotation in degrees, and places a label with Place on Surface (click a point on the part).
+Commands (undoable, merged while a value is dragged): `material.label_add {key, label, index?, path?, colour_space?}` (with `path` the texture is added in the same step; answers the new id), `material.label_set {key, id, label, path?}`, `material.label_remove {key, id}`, `material.label_move {key, id, index}`. Partial labels with unknown fields are refused. `texture.remove` leaves a label without its image. In the window the Labels section of the Material page lists them, edits sizes in millimetres and rotation in degrees, and places a label with Place on Surface (click a point on the part); a label is then moved, scaled and turned by dragging its footprint in the viewport, and an image dropped on a part becomes a label, as [`LABELS.md`](LABELS.md) describes.
 
 ## Thin film and dispersion
 

@@ -628,6 +628,10 @@ fn schema(name: &str) -> Value {
         ),
         "mesh.add" => obj(vec![("key", key("Key; allocated when absent")), ("mesh", mesh_schema())], &["mesh"]),
         "mesh.remove" => obj(vec![("key", key("Mesh"))], &["key"]),
+        "mesh.replace" => obj(
+            vec![("key", key("Mesh to replace")), ("mesh", mesh_schema()), ("merge", boolean("Merge with the previous replace of the same mesh until history.barrier"))],
+            &["key", "mesh"],
+        ),
         "material.create" => obj(
             vec![
                 ("key", key("Key; allocated when absent")),

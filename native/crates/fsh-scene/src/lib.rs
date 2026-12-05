@@ -19,6 +19,7 @@ pub mod lighting;
 mod material;
 pub mod measure;
 mod mesh;
+pub mod mesh_replace;
 mod motion;
 mod node;
 mod preview;

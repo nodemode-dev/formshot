@@ -138,6 +138,12 @@ frontend/
                                 log, input, history, completion, help, filters, resize), parse.ts (typed lines), traffic.ts (bus events to rows),
                                 icons.ts, console.css
   src/i18n/modules/console/     console namespace (strings.json only)
+  src/ui/plugins/               the Plugins window and plugin UI: index.ts (plugins.window, the Plugins menu, the controller),
+                                service.ts (contract E's routes, typed), store.ts (list, logs, panel values, bus events),
+                                window.ts (PluginsWindow), permission.ts (PermissionCard), commands.ts (plugin commands and menus,
+                                key normalising), panels.ts (PanelWindow and the nine field kinds), install.ts (template and
+                                example dialogs), icons.ts, plugins.css
+  src/i18n/modules/plugins/     plugins namespace (strings.json only)
 ```
 
 ## Contents
@@ -179,6 +185,7 @@ frontend/
 - [Exchange in the window](#exchange-in-the-window)
 - [Hand-off sync in the window](#hand-off-sync-in-the-window)
 - [The console and the Agents and Scripting page](#the-console-and-the-agents-and-scripting-page)
+- [Plugins in the window](#plugins-in-the-window)
 
 ## The frame and the shell
 
@@ -1485,3 +1492,58 @@ Contract B's three service settings are rows of the one table on a new page `scr
 - kind: decision
 - logged: v0.13.0 · 2026-12-05
 The owner's icon replaces the hand-drawn hexagon mark everywhere the window shows FormShot's own mark: the favicon, the top bar (18 px), Home's brand line (26 px), About in Preferences (40 px) and the starting splash (72 px). They all use `public/formshot-icon.png`, the icon's lens without its tile (`formshot_dark_transparent_noshadow.png` at 256 px), since a tile in a tile reads poorly at 18 px; the desktop app's icon is the tile (see `src-tauri/HASHOUT_LOG.md`). `brandMark(size, label)` now gives an `img` with its width and height set and `decoding="sync"`, and the page shell preloads the picture, so the mark's box is reserved before it loads. A coloured picture no longer takes the accent colour; the `color` rules of `.fsh-mark` and `.fsh-settings-about-mark` are left as they are, harmless. Removed: `public/formshot-logo.svg` and the `logo` entry of `icons.ts`, which nothing used afterwards. Ran: `tsc --noEmit` and `vite build` pass; in headless Chrome with the CPU throttled 4 times, the top bar and Home marks were loaded at 18 and 26 px on first paint, the favicon link pointed at the new file, and layout shift was 0. Not run: the desktop app, light themes (the lens has its own dark ring and reads on light grounds in the owner's light variants).
+## Plugins in the window
+
+### src/ui/plugins/index.ts · the Plugins menu, plugins.window and the controller
+- refers-to: src/ui/plugins/index.ts :: mount (enable, installed, openPanel, hooks, syncPanels); src/modules.ts (the reserved `plugins` entry, unchanged)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The reserved stub's `mount` now builds the module. A top-level `plugins` menu (order 65, between Window and Agent) holds `plugins.window` ("Plugins...", also in the palette; `{select: id}` opens it on one plugin). Everything else is built on first use and kept hidden afterwards: the window, each panel. Every action ends with a list refresh, so the window, the menus and the panels follow the service rather than a guess. Installing never turns a plugin on; the toast says so.
+
+### src/ui/plugins/service.ts · contract E's routes, read tolerantly
+- refers-to: src/ui/plugins/service.ts :: asPlugin, enablePlugin, requestOf, readLog, readPanel, installZip
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Written against contract E while the plugin-host builder wrote the routes, so the shapes the contract leaves open are read loosely: the consent request id of an enable reply from `request`, `consent`, `request_id`, `consent_id` (string or `{id}`); the log as a list or `{lines|log|entries}` of strings or `{level, text}`; panel values as `{values}` or the bare object; an installed id from `id` or `plugin.id`. The ZIP goes as multipart with one file part named `file` (the service's other upload routes parse multipart by hand; the host should take that name or the first file part). Unknown field kinds are dropped, unknown menus become Plugins.
+
+### src/ui/plugins/store.ts · one store for the list, logs and panel values
+- refers-to: src/ui/plugins/store.ts :: PluginStore (refresh, onState, loadLog, onLog, loadPanel, onPanel)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Bus events `plugin.state`, `plugin.log`, `plugin.toast` and `plugin.panel` arrive on the window's event stream. A state event patches the entry at once and then re-reads the list (the event carries no `enabled`); refreshes coalesce, so a burst of events costs one request in flight and one after. Logs are kept only for plugins whose log was opened, capped at 500 lines (the service's own cap), each line keyed by a sequence number so the log view appends with `patchList` and never rebuilds. A restart forgets the cached log so the next look reads it fresh. `hello` and `resync` re-read the list.
+
+### src/ui/plugins/window.ts · PluginsWindow
+- refers-to: src/ui/plugins/window.ts :: PluginsWindow (paint, paintRow, paintDetail, paintItems, paintLog), stateLabel, stateTone
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+An `EditorWindow` (the node editor's frame, as the shortcuts window uses it) with a fixed two-column body: a list of 48 px rows (mark, name and description, a 120 px state chip, the on switch) and a detail column of fixed rows (52 px head with the state line and its reason on one ellipsised line, a scrolling middle with author, description, actions, commands and panels, and a log box of at least 120 px). Every list is a keyed `patchList`; switching plugins changes text in place and swaps the log's keyed lines. The Allow... button is always laid out and only made visible (`visibility`) when the plugin needs or was refused permission, so the action row never moves. Chips: Off, On (a material pack), Starting, Running, Stopped, Crashed, Needs permission, Not allowed; the chip's title carries the reason. "Reading the plugins folder..." appears only after 300 ms (`pendingClass`).
+
+### src/ui/plugins/permission.ts · PermissionCard instead of a modal
+- refers-to: src/ui/plugins/permission.ts :: PermissionCard (ask, show, send, settle)
+- kind: alternative
+- logged: v0.13.0 · 2026-12-05
+The first version asked in a modal `Dialog`. Against the stand-in it sat under the dock's own consent modal, which answers every `consent.asked` the service publishes, and the dock's scrim took the clicks. The prompt is now a non-modal card laid over the bottom of the detail column (over the log, so nothing moves), shown while the chosen plugin has a pending request: who, what it is allowed to do, what it adds to the menus, Don't Allow (focused) and Allow, answering `POST /api/agent/consent/{id}` with `deny` or `once` (never `always`, which would allow every outside agent). `consent.answered` and `consent.withdrawn` settle it, so an answer given in the dock closes the card and the plugin goes on as if answered here. The pending request survives choosing another plugin and closing the window.
+
+### src/ui/plugins/commands.ts · plugin commands in the registry and the menus
+- refers-to: src/ui/plugins/commands.ts :: PluginCommands (sync, register), normaliseKeys, commandId, panelCommandId
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Each enabled plugin registers `plugin.<id>.<command>` (label the manifest title, group the plugin name, enabled while it runs or has no code) and `plugin.<id>.panel.<panel>` for its panels, re-registered only when the plugin's name, commands or panels change. Menus: a submenu named after the plugin in Plugins (its Plugins and Material commands, then its panels), Render and Scene commands in section 8 of those menus. FormShot has no Material menu, so Material commands go to the plugin's submenu and to the part context menu (`context.part`, section 9). Keys such as `Mod+Shift+K` are rewritten to the registry's order (`Shift+Mod+K`, Ctrl and Cmd read as Mod) and bound only when no command holds the combination, so a plugin never takes a key from FormShot. Turning a plugin off disposes its commands and menu parts.
+
+### src/ui/plugins/panels.ts · PanelWindow and the field kinds
+- refers-to: src/ui/plugins/panels.ts :: PanelWindow (show, sync, paintValues, send, flush), makeField and the nine field builders, toHex, fromHex
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+A 300 px floating panel in the overlay root (`--z-popover`), dragged by its head, placed at the right under the top bar and cascaded by 24 px per panel, its place kept for the session. All field rows are built once from the declaration with their defaults, so values arriving later only patch them: number is the shared `NumberField` (scrub, keys, typed entry), text sends 250 ms after typing stops and on change, toggle is a switch, choice a select, colour a swatch and a hex field that send the value back in the form the plugin used (a hex string, or a list of three numbers, 0 to 1 or 0 to 255), file and folder are a path field with the desktop's open panel (the Choose button is not drawn in a browser), label shows the plugin's value or the declared label, button sends `true`. Sends go out at most once per frame with one request in flight per field (the latest value waits, older ones are dropped). Incoming `plugin.panel` values never overwrite a focused field or a running scrub. While the plugin is off, starting, crashed or waiting, fields are disabled and the status line says why. A panel whose declaration changed is disposed and built again on next open.
+
+### src/i18n/modules/plugins/strings.json · the plugins namespace
+- refers-to: src/i18n/modules/plugins/strings.json
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+99 English strings, sorted, no language tables. Generated from the module with `setup/i18n.py`'s own patterns by a scratch script, then the strings that only reach `t()` through `Dialog` and `confirmDialog` (dialog titles, Cancel, Create, Add, Remove, Don't Allow) added by hand. Plugin names, titles, labels, options and log lines are the plugin's own text and are marked `data-no-i18n`.
+
+### src/ui/plugins/ · what ran
+- refers-to: src/ui/plugins/*
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+`npx tsc --noEmit` clean, `npx vite build` built. The real routes were being written in another worktree, so every path ran against a stand-in: a copy of this tree's service with `app/plugins/__init__.py` replaced by contract E's routes and bus events over fake processes (plugins read from `<home>/.formshot/plugins` and an examples folder, consent requests put on the real consent routes, timed state changes, logs, toasts, panel echoes), on 127.0.0.1:8347 with the base13 engine. Headless Chrome (Playwright, `/usr/bin/google-chrome`) at 1440 by 900, CPU throttled 4x, a `layout-shift` observer around each step, in a project from the Empty studio template. 27 steps, all passed, layout shift 0.00000 in each: the list of four (two examples, a material pack, a plugin with every menu and field kind); a material pack on with no prompt; a plugin with code on through the card (Allow; chip "Needs permission" meanwhile; one `once` answer); Don't Allow (chip "Not allowed", toast, then Allow... and Allow); the card kept across choosing another plugin; the log (2 lines, 40 more pushed live, 42 shown, scrolled to the end); commands from Plugins > plugin submenu, Render, Scene, the Material entry, the palette ("Next Colourway", path "Plugins > Colourways", key Alt+]) and Ctrl+Shift+K; the panel with all nine kinds (13 live sends during one scrub, last 0.98; Count by arrow key; text, toggle, choice; colour as hex text and as an rgb list from the swatch, sent back as `[1,0,0]`; file and folder paths; the button's toast); a `plugin.panel` event patching name, mode, toggle, colour, count and the label; dragging the panel; Restart; a crash (chip Crashed, reason in the state line, panel fields disabled with the reason) and Restart; closing and reopening the panel from the menu; install from a ZIP, from the template (a bad id keeps Create disabled) and from an example; Remove (confirm) and an example refusing removal with the service's message; turning a plugin off removes its submenu and disables its panel; reopening the window keeps the same row nodes. A second run with the stand-in also publishing `consent.asked`: the dock's modal and the card both showed, the answer given in the dock closed the card and the plugin ran, shift 0. Console errors in these runs: the expected 400 of the example removal and the existing 422 of `library.list` from the engine; none from this module. Not run: the real plugin host and plugin processes (the stand-in replaces them), the desktop shell (the Choose buttons through the Tauri open panel), the macOS native menu with plugin submenus, translations, light themes, Firefox and Safari.

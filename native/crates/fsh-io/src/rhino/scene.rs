@@ -1,4 +1,4 @@
-use super::archive::{children, children_lossy, Chunk, Cursor, Uuid, TC_CLASS, TC_COMMENT, TC_EOF, TC_IDEF_RECORD, TC_IDEF_TABLE, TC_LAYER_RECORD, TC_LAYER_TABLE, TC_MATERIAL_RECORD, TC_MATERIAL_TABLE, TC_OBJECT_ATTRIBUTES, TC_OBJECT_RECORD, TC_OBJECT_TABLE, TC_OBJECT_TYPE, TC_PROPERTIES_TABLE, TC_SETTINGS_TABLE};
+use super::archive::{children, children_lossy, Chunk, Cursor, Uuid, TC_CLASS, TC_COMMENT, TC_EOF, TC_IDEF_RECORD, TC_IDEF_TABLE, TC_LAYER_RECORD, TC_LAYER_TABLE, TC_LIGHT_RECORD, TC_LIGHT_TABLE, TC_MATERIAL_RECORD, TC_MATERIAL_TABLE, TC_OBJECT_ATTRIBUTES, TC_OBJECT_RECORD, TC_OBJECT_TABLE, TC_OBJECT_TYPE, TC_PROPERTIES_TABLE, TC_SETTINGS_TABLE};
 use super::geometry::{class_object, read_geometry, Geometry, CLASS_BREP, CLASS_EXTRUSION, CLASS_SUBD};
 use super::tables::{read_attributes, read_idef, read_layer, read_material, read_properties, read_settings, Archive, Attributes, Idef, Layer, Material};
 use crate::error::{IoError, Result};
@@ -160,6 +160,12 @@ pub fn read(bytes: &[u8], name: &str, watch: &Watch) -> Result<RawScene> {
             TC_LAYER_TABLE => b.read_table(ch.body, TC_LAYER_RECORD, "layer", watch)?,
             TC_IDEF_TABLE => b.read_table(ch.body, TC_IDEF_RECORD, "block definition", watch)?,
             TC_OBJECT_TABLE => b.read_objects(ch.body, watch)?,
+            TC_LIGHT_TABLE => {
+                let n = children_lossy(ch.body, big).0.iter().filter(|r| r.tc == TC_LIGHT_RECORD).count();
+                if n > 0 {
+                    b.scene.warnings.push(format!("{} skipped (FormShot does not read 3DM lights yet)", counted(n, ("light", "lights"))));
+                }
+            }
             _ => {}
         }
     }
@@ -355,15 +361,11 @@ impl Builder {
                     CLASS_SUBD => ("SubD object", "SubD objects"),
                     _ => ("surface", "surfaces"),
                 };
-                if attrs.mode != 3 {
-                    *self.no_mesh.entry(k).or_default() += 1;
-                }
+                *self.no_mesh.entry(k).or_default() += 1;
                 Geom::None
             }
             Geometry::Other => {
-                if attrs.mode != 3 {
-                    *self.skipped.entry(kind_of_type(kind)).or_default() += 1;
-                }
+                *self.skipped.entry(kind_of_type(kind)).or_default() += 1;
                 Geom::None
             }
         };

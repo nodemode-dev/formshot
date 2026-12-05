@@ -464,6 +464,12 @@ The headless and MCP builders each checked agents in their own way. `call_tool` 
 - logged: v0.13.0 · 2026-12-05
 `preset` was one of the path keys, so a headless `formshot_studio_apply {preset: "bright-catalogue"}` and every templates command with a library id (`metal/aluminium-brushed`) were refused as "not an absolute path". `preset` now counts as a path only for `studio.apply` (where a string is always a file), and for `formshot_studio_apply` when it is absolute or ends in `.json`. `_found` carries the command name down, and switches to the inner name for `{name, args}` objects, so commands inside `formshot_run` and `formshot_batch` are judged under their own names. Removed: `PATH_KEYS = ("path", "folder", "out", "project", "preset")`.
 
+### app/window_key.py · no window key in a headless service
+- refers-to: app/window_key.py :: claim_key
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+In a headless service nothing claims the window key at start, so the first local program to call `POST /api/window/key` got the window's powers: settings (an agent could turn `agents.headless` from refuse to allow), consent answers and plugin management. `claim_key` now answers 404 when `FORMSHOT_HEADLESS` is `1`, as it does in the packaged app's stdout mode. Found by the P18 test plan writer.
+
 ### app/scripting/discovery.py · local time in the discovery file
 - refers-to: app/scripting/discovery.py :: record
 - kind: fix

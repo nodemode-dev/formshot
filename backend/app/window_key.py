@@ -7,6 +7,8 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket
 
+from app.agent import config
+
 HEADER = "x-formshot-window-key"
 STDOUT_ENV = "FORMSHOT_WINDOW_KEY_STDOUT"
 LINE = "formshot-window-key: "
@@ -78,7 +80,7 @@ async def socket_admitted(ws: WebSocket) -> bool:
 
 @router.post("/key")
 def claim_key() -> dict:
-    if stdout_mode():
+    if stdout_mode() or config.env("HEADLESS") == "1":
         raise HTTPException(404, "Not Found")
     key = claim()
     if key is None:

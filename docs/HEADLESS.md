@@ -67,6 +67,8 @@ Routes that run engine commands for outside callers call `consent.outside(agent,
 
 They are written through `POST /api/settings` (window key required) and validated there; Preferences shows them on the page Agents and scripting.
 
+A headless service gives no window key: `POST /api/window/key` answers 404, so no local program can claim the window's powers (settings, consent answers, plugin management) while no window is there to hold them. Set these keys in the window before starting a headless service, or edit `settings.json` in the data folder while no service runs.
+
 ## What has run
 
 On Linux with the release engine: `./formshot mcp` with no service running started a headless one, an MCP client opened a GLB from the temporary folder, applied a library preset and a studio preset by path, set the camera and rendered a picture into the agent output folder, and the service stopped when the bridge's input ended or it got SIGTERM. Through `/api/agent`, files outside the folders, relative paths, symbolic links that leave them and OpenColorIO configs elsewhere were refused; renders, exports and queue jobs without a target landed in the agent output folder. Not run: Windows and macOS, and the frozen desktop sidecar.

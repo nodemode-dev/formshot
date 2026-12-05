@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "มีพื้นที่ทำงานชื่อ {name} อยู่แล้ว ต้องการแทนที่หรือไม่",
+  "Arrange the panels for this kind of work.": "จัดวางแผงสำหรับงานประเภทนี้",
+  "Default": "ค่าเริ่มต้น",
+  "Delete Workspace": "ลบพื้นที่ทำงาน",
+  "Delete the workspace {name}? This cannot be undone.": "ลบพื้นที่ทำงาน {name} หรือไม่ การกระทำนี้ย้อนกลับไม่ได้",
+  "Dress": "การตกแต่ง",
+  "Full View": "มุมมองเต็ม",
+  "Hide every panel; choose again to bring back exactly what was shown.": "ซ่อนทุกแผง เลือกอีกครั้งเพื่อนำสิ่งที่แสดงอยู่เดิมกลับมาตามเดิม",
+  "Put the inspector sections back in their first order on every page.": "คืนลำดับส่วนต่าง ๆ ของตัวตรวจสอบเป็นลำดับแรกเริ่มในทุกหน้า",
+  "Rename Workspace": "เปลี่ยนชื่อพื้นที่ทำงาน",
+  "Replace": "แทนที่",
+  "Reset Section Order": "รีเซ็ตลำดับส่วน",
+  "Save Current as Workspace": "บันทึกปัจจุบันเป็นพื้นที่ทำงาน",
+  "Save Current as Workspace...": "บันทึกปัจจุบันเป็นพื้นที่ทำงาน...",
+  "Store the current panels in the chosen workspace of your own.": "เก็บแผงปัจจุบันไว้ในพื้นที่ทำงานของคุณเองที่เลือก",
+  "Update Workspace": "อัปเดตพื้นที่ทำงาน",
+  "Update {name}": "อัปเดต {name}",
+  "Viewport Only": "เฉพาะวิวพอร์ต",
+  "Workspace {n}": "พื้นที่ทำงาน {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "เก็บพื้นที่ทำงานได้สูงสุด {n} รายการ ลบหนึ่งรายการก่อน"
+}

@@ -1,0 +1,15 @@
+{
+  "Full Screen": "เต็มหน้าจอ",
+  "Full Screen (F11)": "เต็มหน้าจอ (F11)",
+  "Full screen is not available: {reason}": "ใช้โหมดเต็มหน้าจอไม่ได้: {reason}",
+  "Leave Full Screen (F11)": "ออกจากโหมดเต็มหน้าจอ (F11)",
+  "Leave Presentation": "ออกจากการนำเสนอ",
+  "Leave Presentation (Esc)": "ออกจากการนำเสนอ (Esc)",
+  "Next Shot": "ช็อตถัดไป",
+  "Presentation": "การนำเสนอ",
+  "Previous Shot": "ช็อตก่อนหน้า",
+  "Show Configuration": "แสดงคอนฟิกกูเรชัน",
+  "Show Shot": "แสดงช็อต",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "แสดงภาพเดี่ยว ๆ บนพื้นสีดำ พร้อมช็อตและคอนฟิกกูเรชันให้เลื่อนดู กด Esc เพื่อออก",
+  "The presentation could not start": "เริ่มการนำเสนอไม่ได้"
+}

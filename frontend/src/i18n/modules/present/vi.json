@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Toàn màn hình",
+  "Full Screen (F11)": "Toàn màn hình (F11)",
+  "Full screen is not available: {reason}": "Không dùng được toàn màn hình: {reason}",
+  "Leave Full Screen (F11)": "Thoát toàn màn hình (F11)",
+  "Leave Presentation": "Thoát trình chiếu",
+  "Leave Presentation (Esc)": "Thoát trình chiếu (Esc)",
+  "Next Shot": "Cảnh chụp kế tiếp",
+  "Presentation": "Trình chiếu",
+  "Previous Shot": "Cảnh chụp trước",
+  "Show Configuration": "Hiện cấu hình",
+  "Show Shot": "Hiện cảnh chụp",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Hiện riêng ảnh trên nền đen, kèm các cảnh chụp và cấu hình để chuyển qua lại. Nhấn Esc để thoát.",
+  "The presentation could not start": "Không thể bắt đầu trình chiếu"
+}

@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Đã có không gian làm việc tên {name}. Thay thế?",
+  "Arrange the panels for this kind of work.": "Sắp xếp các bảng cho loại công việc này.",
+  "Default": "Mặc định",
+  "Delete Workspace": "Xóa không gian làm việc",
+  "Delete the workspace {name}? This cannot be undone.": "Xóa không gian làm việc {name}? Không thể hoàn tác.",
+  "Dress": "Gán vật liệu",
+  "Full View": "Toàn khung",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Ẩn mọi bảng; chọn lại để khôi phục đúng những gì đã hiện.",
+  "Put the inspector sections back in their first order on every page.": "Đưa các mục của Trình kiểm tra về thứ tự ban đầu trên mọi trang.",
+  "Rename Workspace": "Đổi tên không gian làm việc",
+  "Replace": "Thay thế",
+  "Reset Section Order": "Đặt lại thứ tự mục",
+  "Save Current as Workspace": "Lưu hiện tại thành không gian làm việc",
+  "Save Current as Workspace...": "Lưu hiện tại thành không gian làm việc...",
+  "Store the current panels in the chosen workspace of your own.": "Lưu các bảng hiện tại vào không gian làm việc riêng đã chọn.",
+  "Update Workspace": "Cập nhật không gian làm việc",
+  "Update {name}": "Cập nhật {name}",
+  "Viewport Only": "Chỉ khung nhìn",
+  "Workspace {n}": "Không gian làm việc {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Bạn có thể giữ tối đa {n} không gian làm việc. Hãy xóa bớt một không gian trước."
+}

@@ -9,6 +9,8 @@ formshot's engine holds one document on this computer: a tree of groups, parts, 
 
 The tool list comes from the engine's catalogue. `references/tools.md`, when present, is generated from it by `./formshot agents sync`; otherwise call `tools/list` and read each tool's description and input schema. Never guess a tool name: use the names the catalogue gives.
 
+Read the agent guide before the first change: `help.guide` lists its pages and `help.guide {page}` gives one (`references/guide/` holds the same pages); start with `index` and `rules`.
+
 ## Conventions
 
 - Lengths are metres, Y is up, angles inside the engine are radians unless a field name says `_deg` or `_mm`.

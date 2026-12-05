@@ -202,7 +202,7 @@ pub(crate) fn pack_classes(geometry: &[ChartGeometry], class_uv: &mut [P2], opts
     let margin = if opts.size > 0 { (opts.margin_px.max(0.0) / opts.size as f64).min(0.25) } else { 0.0 };
     let mut places = vec![Place::default(); geometry.len()];
     let mut leader: Vec<Option<usize>> = vec![None; geometry.len()];
-    let mut seen: std::collections::HashMap<(usize, [i64; 4]), usize> = std::collections::HashMap::new();
+    let mut seen: std::collections::HashMap<(usize, [i64; 4], bool), usize> = std::collections::HashMap::new();
     let mut boxes = Vec::new();
     let mut total_area = 0.0;
     for (id, g) in geometry.iter().enumerate() {
@@ -212,12 +212,13 @@ pub(crate) fn pack_classes(geometry: &[ChartGeometry], class_uv: &mut [P2], opts
         }
         let (lo, hi) = bounds(&pts);
         let q = |x: f64| (x * 1e6).round() as i64;
-        let key = (g.tris.len(), [q(lo[0]), q(lo[1]), q(hi[0]), q(hi[1])]);
-        if let Some(&first) = seen.get(&key) {
+        let signed: f64 = g.tris.iter().map(|t| area2d(pts[t[0] as usize], pts[t[1] as usize], pts[t[2] as usize])).sum();
+        let bbox = [q(lo[0]), q(lo[1]), q(hi[0]), q(hi[1])];
+        if let Some(&first) = seen.get(&(g.tris.len(), bbox, signed < 0.0)) {
             leader[id] = Some(first);
             continue;
         }
-        seen.insert(key, id);
+        seen.entry((g.tris.len(), bbox, signed >= 0.0)).or_insert(id);
         let a2: f64 = g.tris.iter().map(|t| area2d(pts[t[0] as usize], pts[t[1] as usize], pts[t[2] as usize]).abs()).sum();
         let a3: f64 = g.tris.iter().filter_map(|t| tri_local(t.map(|i| g.pos[i as usize])).map(|x| x.1)).sum();
         let scale = if opts.uniform && a2 > 1e-300 && a3 > 0.0 { (a3 / a2).sqrt() } else { 1.0 };

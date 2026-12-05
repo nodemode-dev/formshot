@@ -7,7 +7,7 @@ use crate::util::{base64, get_bool, get_f32, get_str, get_u32, key_of, num};
 use fsh_core::{DocKey, MeshKey, NodeId, Vec2, Vec3};
 use fsh_scene::fsh_materials::MAX_UV_SETS;
 use fsh_scene::mesh_replace::MeshReplace;
-use fsh_scene::{ChangeLevel, Command, Document, Mesh, NodeKind};
+use fsh_scene::{ChangeLevel, Command, Document, MapProjection, MaterialInput, Mesh, NodeKind};
 use fsh_uv::{
     accumulate_tangents, layout_charts, measure, overlap_fraction, uv_cuts, Axis, ChartTransform, MeshView, Measures, PackOptions,
     PictureOptions, Rebuilt, RelaxOptions, SymmetryOptions, Topology, UnwrapOptions, NO_EDGE,
@@ -56,7 +56,8 @@ fn layout_schema() -> Value {
     schema_with(
         json!({
             "binary": {"type": "boolean", "default": false, "description": "Give the arrays as base64 little-endian bytes (uvs_b64 f32, indices_b64 and charts_b64 and geo_b64 u32, edges_b64 u8, stretch_b64 f32)"},
-            "overlap": {"type": "boolean", "default": true, "description": "Estimate how much charts overlap (a 256 pixel coverage test)"}
+            "overlap": {"type": "boolean", "default": true, "description": "Estimate how much charts overlap (a 256 pixel coverage test)"},
+            "picture": {"type": "boolean", "default": false, "description": "With node, add the part material's base colour image as picture {mime, data_b64, set, flip_y} (PNG or JPEG files up to 24 MB; null otherwise)"}
         }),
         &[],
     )
@@ -137,7 +138,7 @@ fn copy_set_schema() -> Value {
 fn export_schema() -> Value {
     schema_with(
         json!({
-            "path": {"type": "string", "minLength": 1, "description": "File to write (.svg or .png)"},
+            "path": {"type": "string", "minLength": 1, "description": "File to write (.svg or .png); without it the picture comes back as data_b64 with its mime type"},
             "format": {"type": "string", "enum": ["svg", "png"], "description": "Picture format; from the path's extension when absent (png otherwise)"},
             "size": {"type": "integer", "minimum": 16, "maximum": MAX_PICTURE, "default": DEFAULT_PICTURE, "description": "Side in pixels"},
             "fill": {"type": "boolean", "default": true, "description": "Fill the charts"},
@@ -145,7 +146,7 @@ fn export_schema() -> Value {
             "grid": {"type": "boolean", "default": false, "description": "Draw a grid of eighths"},
             "background": {"type": ["string", "null"], "description": "Background colour as #rrggbb; transparent when absent"}
         }),
-        &["path"],
+        &[],
     )
 }
 
@@ -224,7 +225,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "uv.export_layout",
-        description: "Write a picture of one UV set's layout to path as SVG or PNG (size pixels square, v up): charts filled (or coloured by stretch), inner edges thin, seams and open borders strong. The document is not changed.",
+        description: "Write a picture of one UV set's layout to path as SVG or PNG (size pixels square, v up), or answer it as data_b64 when no path is given: charts filled (or coloured by stretch), inner edges thin, seams and open borders strong. The document is not changed.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -397,6 +398,9 @@ fn layout(st: &State, args: &Value) -> Result<Value> {
         "seams": seams,
         "stats": stats_json(&measures, overlap, t.scale),
     });
+    if get_bool(args, "picture").unwrap_or(false) {
+        out["picture"] = base_picture(st, t.node);
+    }
     if get_bool(args, "binary").unwrap_or(false) {
         out["uvs_b64"] = json!(bytes_f32(v.uvs.iter().flat_map(|w| [w.x, w.y])));
         out["indices_b64"] = json!(bytes_u32(m.indices.iter().copied()));
@@ -413,6 +417,34 @@ fn layout(st: &State, args: &Value) -> Result<Value> {
         out["stretch"] = Value::Array(measures.stretch.iter().map(|s| num(*s)).collect());
     }
     Ok(out)
+}
+
+const PICTURE_LIMIT: usize = 24 << 20;
+
+fn base_picture(st: &State, node: Option<NodeId>) -> Value {
+    let doc = st.editor.document();
+    let Some(material) = node.and_then(|n| doc.node(n)).and_then(|n| n.material()).and_then(|k| doc.material(k)) else { return Value::Null };
+    let Some(slot) = material.slots.get(&MaterialInput::BaseColor) else { return Value::Null };
+    let Some(tex) = doc.textures().get(&slot.texture) else { return Value::Null };
+    let bytes: Option<Vec<u8>> = if tex.path.starts_with(fsh_format::EMBED_SCHEME) {
+        st.kept.texture_bytes(&tex.path).map(<[u8]>::to_vec)
+    } else {
+        let base = st.path.as_deref().and_then(std::path::Path::parent);
+        std::fs::read(crate::textures::texture_location(&tex.path, base)).ok()
+    };
+    let Some(bytes) = bytes.filter(|b| b.len() <= PICTURE_LIMIT) else { return Value::Null };
+    let mime = if bytes.starts_with(b"\x89PNG") {
+        "image/png"
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        "image/jpeg"
+    } else {
+        return Value::Null;
+    };
+    let set = match slot.projection {
+        MapProjection::Uv { set } => json!(set),
+        _ => Value::Null,
+    };
+    json!({"mime": mime, "data_b64": base64(&bytes), "set": set, "flip_y": slot.flip_y})
 }
 
 fn pick<T: Copy>(v: &[T], source: &[u32]) -> Vec<T> {
@@ -660,12 +692,12 @@ fn export_cmd(st: &State, args: &Value) -> Result<Value> {
     let doc = st.editor.document();
     let t = target(doc, args)?;
     let set = set_of(args, &t.mesh, false)?;
-    let path = get_str(args, "path").filter(|p| !p.trim().is_empty()).ok_or_else(|| EngineError::args("uv.export_layout needs path"))?;
+    let path = get_str(args, "path").filter(|p| !p.trim().is_empty());
     let format = match get_str(args, "format") {
         Some("svg") => "svg",
         Some("png") => "png",
         Some(other) => return Err(EngineError::args(format!("format {other:?} must be svg or png"))),
-        None if path.to_ascii_lowercase().ends_with(".svg") => "svg",
+        None if path.is_some_and(|p| p.to_ascii_lowercase().ends_with(".svg")) => "svg",
         None => "png",
     };
     let size = get_u32(args, "size")?.unwrap_or(DEFAULT_PICTURE).clamp(16, MAX_PICTURE);
@@ -685,8 +717,18 @@ fn export_cmd(st: &State, args: &Value) -> Result<Value> {
         let rgba = fsh_uv::raster(&v, &topo, &charts, stretch.as_deref(), &opts);
         fsh_io::write_png_rgba8(size, size, &rgba)?
     };
-    std::fs::write(path, &bytes).map_err(|e| EngineError::File(format!("the layout could not be written to {path}: {e}")))?;
-    Ok(json!({"ok": true, "change": "none", "path": path, "format": format, "size": size, "bytes": bytes.len(), "charts": charts.count, "set": set}))
+    let mut out = json!({"ok": true, "change": "none", "format": format, "size": size, "bytes": bytes.len(), "charts": charts.count, "set": set});
+    match path {
+        Some(p) => {
+            std::fs::write(p, &bytes).map_err(|e| EngineError::File(format!("the layout could not be written to {p}: {e}")))?;
+            out["path"] = json!(p);
+        }
+        None => {
+            out["mime"] = json!(if format == "svg" { "image/svg+xml" } else { "image/png" });
+            out["data_b64"] = json!(base64(&bytes));
+        }
+    }
+    Ok(out)
 }
 
 pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {

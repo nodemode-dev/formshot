@@ -167,7 +167,9 @@ async function projectNote(): Promise<string> {
 }
 
 function comboId(e: KeyboardEvent): string | undefined {
-  return commandForCombo(comboOf(e))?.id;
+  const combo = comboOf(e);
+  if ((e.ctrlKey || e.metaKey) && ((e.ctrlKey && e.metaKey) || !combo.includes('Mod+'))) return undefined;
+  return commandForCombo(combo)?.id;
 }
 
 function formshotDock(ctx: ModuleContext, dock: () => Dock<AgentKind>, builtin: () => Kind[]): DockAdapter<AgentKind> {

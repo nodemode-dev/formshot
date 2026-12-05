@@ -40,7 +40,7 @@
   "Millimetres (mm)": "Milimeter (mm)",
   "No Recent Imports": "Tidak Ada Impor Terbaru",
   "No warnings.": "Tidak ada peringatan.",
-  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.": "Tidak ada yang diimpor: FormShot mengimpor file GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP, dan IGES.",
+  "Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.": "Tidak ada yang diimpor: FormShot mengimpor file GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP, dan IGES.",
   "One file beside it": "Satu file di sebelahnya",
   "Opening {name} will close the open project and discard its unsaved changes.": "Membuka {name} akan menutup proyek yang terbuka dan membuang perubahannya yang belum disimpan.",
   "Options": "Opsi",

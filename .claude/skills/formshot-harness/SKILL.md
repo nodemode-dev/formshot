@@ -1,6 +1,6 @@
 ---
 name: formshot-harness
-description: "Guides work on formshot, the Form-family 3D product renderer by nodemode-ai: Rust engine workspace (fsh-*), CPU and GPU (wgpu, WGSL) path tracers, the live viewport (WebGL2 raster modes, the WebAssembly engine on WebGPU), layered materials, the .fshot project file, MCP tools, FastAPI service, Tauri desktop. Use whenever a task touches the document, commands, undo, the render snapshot, the BVH, BSDFs, sampling, tone mapping, model import (glTF, OBJ, 3MF, FBX, STEP, IGES), hand-offs, material types, slots and graphs, the material library, the .fshot format or journal, the command registry or catalogue, the MCP endpoint or consent, the agent dock, the window shell, Home, the workspace, the service, the Tauri sidecar, doctor and notices runs, version bumps (0.x from 0.11.0), or any file under native/, frontend/src, backend/app, src-tauri or setup/. Enforces project laws (SEDO, zero DOM flicker, z-index tokens, no tests). Not for formsculpt or formsurface."
+description: "Guides work on formshot, the Form-family 3D product renderer by nodemode-ai. Use whenever a task touches its Rust engine (fsh-*), CPU or GPU (wgpu, WGSL) path tracers, the live viewport (WebGL2, WebAssembly on WebGPU), layered materials, the .fshot file, MCP tools, the FastAPI service or Tauri desktop: the document, commands, undo, the render snapshot, BVH, BSDFs, sampling, tone mapping, model import (glTF, OBJ, 3MF, FBX, STEP, IGES, 3DM, IFC, USD), MaterialX, hand-offs, material slots and graphs, the material library, the journal, the command catalogue, MCP consent, the agent dock, the window shell, Home, the graph editor, UV editor, shortcuts, workspaces, presentation, export (GLB, USD, USDZ, web configurator, spin viewer), the service, the Tauri sidecar, doctor and notices runs, version bumps (0.x from 0.11.0), or any file under native/, frontend/src, backend/app, src-tauri or setup/. Enforces project laws (SEDO, zero DOM flicker, z-index tokens, no tests). Not for formsculpt or formsurface."
 license: Apache-2.0
 metadata:
   nodemode.author: nodemode-ai
@@ -72,7 +72,7 @@ backend/app/routers/mcp.py  ->  the engine catalogue, through consent
 window (frontend/src/engine)  ->  /api/engine/* (incl. mesh/{key}, snapshot), /api/render/*, /api/projects/*
 window (frontend/src/engine/gpu)  ->  frontend/src/engine/pkg/fsh_wasm.js when built (optional)
 src-tauri  ->  frozen service sidecar  ->  built frontend
-catalogue (from fsh-commands)  ->  MCP tools, palette entries engine.<name>, agents sync
+catalogue (from fsh-commands)  ->  MCP tools, palette entries engine.[name], agents sync
 ```
 
 Confirm an edge against the Cargo.toml files before relying on it.

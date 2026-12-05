@@ -21,7 +21,7 @@ State at 0.2.0: the frame, Home, the workspace, menus, Preferences and the dock 
 4. Patch in place: `patchList`, `setText`, `setAttr`, `swapMedia`. Reserve the space a later value fills.
 5. Colours, spacing and stacking only from tokens; z-index only as `var(--z-*)`.
 6. Icons are inline currentColor SVG in `src/shell/icons.ts`; no icon library.
-7. A new string goes into the module's `src/i18n/modules/<namespace>/strings.json` and every language table, then `./formshot i18n check`.
+7. A new string goes into the module's `src/i18n/modules/[namespace]/strings.json` and every language table, then `./formshot i18n check`.
 8. Engine calls go through `src/engine/client.ts`; it never touches the DOM. Controls whose command is missing are disabled with the reason as tooltip.
 9. A command id another module already registered (the workspace's `file.import`) is taken over in place through `getCommand(id)`, never registered twice (the registry throws). Home owns the `library.*` window ids, so the material library's are `preset.*`.
 10. Edits that drag send live commands at most once per frame and close with `history.barrier` or a `history.begin_group`/`end_group` pair, so a drag is one undo step. Overlays (sheets, prompts, the graph window, drag hints) live in `#overlay-root` with a `--z-*` token and reserve their full size before the first paint; long lists are virtual (a fixed node pool rebound in place).

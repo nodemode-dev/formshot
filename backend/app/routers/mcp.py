@@ -73,6 +73,9 @@ def _text(payload, error: bool = False) -> dict:
 async def call_curated(spec: curated.Tool, args: dict, tab: bool, ctx: curated.Context) -> dict:
     try:
         curated.check(spec, args, ctx.profile)
+        refused = paths.person_only_curated(spec.name, args)
+        if refused:
+            return {"content": [{"type": "text", "text": refused}], "isError": True}
         if paths.headless():
             args = await run_in_threadpool(paths.prepare_curated, spec.name, args)
             refused = await run_in_threadpool(paths.refusal, spec.name, args)

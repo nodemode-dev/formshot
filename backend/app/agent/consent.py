@@ -94,6 +94,9 @@ def answer(rid: str, reply: str) -> dict:
 async def outside(agent: str, name: str, args: dict, tab: bool = False) -> tuple[dict, str | None]:
     if blocked():
         return args, BLOCKED
+    refused = paths.person_only(name, args)
+    if refused:
+        return args, refused
     if paths.headless():
         args = await run_in_threadpool(paths.prepare, name, args)
         refused = await run_in_threadpool(paths.refusal, name, args)

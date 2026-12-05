@@ -161,6 +161,25 @@ def _carried(command):
     return command
 
 
+def person_only(name: str, args) -> str | None:
+    if name == "farm.token" and not (isinstance(args, dict) and args.get("action") == "status"):
+        return ("farm.token was refused: only the person creates, imports or exports the farm token, in the Render Farm window "
+                "or with formshot-engine farm token. Agents may ask for its status.")
+    return None
+
+
+def person_only_curated(name: str, args: dict) -> str | None:
+    if name == "formshot_run":
+        return person_only(str(args.get("name") or ""), args.get("args") or {})
+    if name == "formshot_batch" and isinstance(args.get("commands"), list):
+        for command in args["commands"]:
+            if isinstance(command, dict):
+                refused = person_only(str(command.get("name") or ""), command.get("args") or {})
+                if refused:
+                    return refused
+    return None
+
+
 def prepare_curated(name: str, args: dict) -> dict:
     if name == "formshot_run":
         return _carried(args)

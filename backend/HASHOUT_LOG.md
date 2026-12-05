@@ -70,6 +70,7 @@ backend/
 - [Plugins](#plugins)
 - [Hand-off sync](#hand-off-sync)
 - [Lead fixes for P18](#lead-fixes-for-p18)
+- [The farm token is the person's](#the-farm-token-is-the-persons)
 
 ## Layout and names
 
@@ -499,3 +500,11 @@ The example made `~/.formshot/agent-output` with `os.makedirs` (0755 under the u
 - kind: verification
 - logged: v0.13.0 · 2026-12-05
 The p18 release engine, services on scratch `FORMSHOT_DATA` and `FORMSHOT_HOME`. The exit: an MCP client on `./formshot mcp` with no service on its port; the bridge started a headless service, and over tools only the client opened textured_plain.glb, applied `metal/stainless-steel-brushed` to the part, applied the `bright-catalogue` studio, turned the camera to `three_quarter`, rendered 480x320 to a file and looked at it (the picture showed the brushed-steel boombox on the catalogue floor); the service was gone when the bridge's input closed. Refused as expected: `/etc/passwd` as a studio preset, `document.save` to a folder outside the allowed ones through `formshot_run`. Listening sockets of the service and the channel were on 127.0.0.1 only; the discovery file was 0600 in a 0700 folder and was removed when the service stopped. The three Python examples against the real channel (dress by name with a rules file, then one undo restored both parts; one picture per camera; glb, obj and usdz export). The mood-grades plugin through the real host: consent answered `always` came back `once`, the warm-studio command set the image's exposure, a killed plugin process showed `crashed` while the service stayed healthy, and restart ran it again. The Blender add-on in bpy 4.5 against the real channel: connect, send all (7 parts), unchanged send, auto sync, a duplicate given its own key, hiding, camera mirroring, unit scale 0.01, disconnect; the received scene rendered upright with its materials. `link.status` still says `connected: true` after the add-on disconnects: it means the source said hello in this engine session, not that its channel is open.
+
+## The farm token is the person's
+
+### app/agent/paths.py, app/agent/consent.py, app/routers/mcp.py · agents may read the token's status only
+- refers-to: app/agent/paths.py :: person_only, person_only_curated; app/agent/consent.py :: outside; app/routers/mcp.py :: call_curated
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+`farm.token` never answers the token, but `export` writes it to a file, and an outside agent could export it into a folder it may read and so learn it; `create` and `import` would replace a farm's token. For outside agents (MCP dotted tools, `formshot_run`, `formshot_batch`, `/api/agent`, the window's agent tab) every `farm.token` action but `status` is refused, before the headless rules and the consent prompt, with a sentence pointing at the Render Farm window and `formshot-engine farm token`. The window's own routes and the scripting channel are the person and are not limited. Found by the P19 docs writer.

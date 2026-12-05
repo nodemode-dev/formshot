@@ -159,6 +159,10 @@ fn format_warnings(scene: &ExportScene, format: &str) -> Vec<String> {
 }
 
 fn export_model(st: &mut State, args: &Value) -> Result<Value> {
+    const KNOWN: [&str; 9] = ["path", "format", "selection_only", "hidden", "variants", "bake", "bake_size", "native", "ascii"];
+    if let Some(k) = args.as_object().and_then(|o| o.keys().find(|k| !KNOWN.contains(&k.as_str()))) {
+        return Err(EngineError::args(format!("unknown argument \"{k}\" (export.model takes {})", KNOWN.join(", "))));
+    }
     let path = PathBuf::from(get_str(args, "path").filter(|p| !p.is_empty()).ok_or_else(|| EngineError::args("export.model needs path"))?);
     let format = format_of(&path, get_str(args, "format"))?;
     let bake_size = get_u32(args, "bake_size")?.unwrap_or(1024);

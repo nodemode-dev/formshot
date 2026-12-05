@@ -52,7 +52,7 @@ export function mount(ctx: ModuleContext): void {
 
   const open = (sources: Source[]): void => {
     if (!sources.length) {
-      ctx.toast(t('Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, STEP and IGES files.'), 'error');
+      ctx.toast(t('Nothing to import: FormShot imports GLB, glTF, OBJ, STL, PLY, 3MF, FBX, USD, USDZ, 3DM, IFC, STEP and IGES files.'), 'error');
       return;
     }
     if (catalogue.state !== 'ready') reload();

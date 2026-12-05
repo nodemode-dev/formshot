@@ -10,7 +10,7 @@ export interface LocalFile { file: File; rel: string }
 export interface BrowserJob { main: File; siblings: Array<{ file: File; name: string }> }
 
 const ROUTE = '/api/imports';
-const REFERS: readonly string[] = ['gltf', 'obj'];
+const REFERS: readonly string[] = ['gltf', 'obj', 'usd', 'usda', 'usdc'];
 
 const dirOf = (rel: string): string => { const i = rel.lastIndexOf('/'); return i > 0 ? rel.slice(0, i) : ''; };
 

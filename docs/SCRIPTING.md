@@ -99,6 +99,6 @@ Every request that can change the document (a `command` or `link` op the catalog
 
 The plugin host and other service modules use `app.scripting`: `endpoint()` gives `{port, token}` of the running channel (or None), for a child process's environment (`FORMSHOT_SCRIPTING_PORT`, `FORMSHOT_SCRIPTING_TOKEN`); `listen(fn)` and `unlisten(fn)` register `fn(name, data)` for the events above, called on the thread that ran the command, so it must return quickly.
 
-## Python client
+## [Python client](PYTHON.md)
 
-The standard-library Python client, `./formshot script` and the generated command reference are described in `docs/PYTHON.md`.
+The standard-library Python client, `./formshot script` and the generated command reference are described in [`PYTHON.md`](PYTHON.md).

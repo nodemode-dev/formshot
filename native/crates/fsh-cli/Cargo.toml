@@ -11,5 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 fsh-commands = { path = "../fsh-commands" }
+fsh-farm = { path = "../fsh-farm" }
 fsh-io = { path = "../fsh-io" }
 serde_json = "1"

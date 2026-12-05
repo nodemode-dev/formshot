@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
+mod farm_cli;
 mod guide;
 mod selftest;
 mod setups;
+mod worker_cli;
 
 const USAGE: &str = "formshot-engine 0.13.0, the FormShot engine
 
@@ -90,6 +92,8 @@ Usage:
       --report FILE    also write the report to FILE
   formshot-engine guide [PAGE] [--json]           the guide for agents and scripts (help.guide): its pages, or one
                                                   page with its examples
+  formshot-engine worker [options]                render jobs for dispatchers on other machines (the render farm)
+  formshot-engine farm token|workers|submit ...   the farm token, the workers and batches sent to them
   formshot-engine catalogue                       every command as JSON
   formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\",\"meta\"} or {\"id\",\"error\",\"meta\"};
                                                   meta is {\"revision\",\"content_revision\"} after the command
@@ -138,6 +142,8 @@ fn main() -> ExitCode {
         Some("reimport") => reimport(&args[1..]),
         Some("convert") => convert(&args[1..]),
         Some("dispatch") => dispatch(&args[1..]),
+        Some("worker") => worker_cli::run(&args[1..]),
+        Some("farm") => farm_cli::run(&args[1..]),
         Some(other) => Err(Failure::Usage(format!("unknown command \"{other}\""))),
     };
     match result {

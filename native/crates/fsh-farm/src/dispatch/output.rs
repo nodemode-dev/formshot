@@ -46,6 +46,11 @@ pub(super) fn place(arrived: &Arrived, folder: &Path, name: &str, format: Format
             return Err(FarmError::Protocol("the picture changed size while it was written".into()));
         }
         f.sync_all()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&part, fs::Permissions::from_mode(0o644))?;
+        }
         let done = target(folder, name, format);
         fs::rename(&part, &done)?;
         Ok(done)

@@ -211,8 +211,12 @@ fn new_private(p: &Path) -> std::io::Result<File> {
 fn make_folder(home: &Path) -> Result<PathBuf> {
     let dir = folder(home);
     let fail = |e: std::io::Error| problem(format!("the farm folder {} cannot be made: {e}", dir.display()));
-    if let Some(parent) = dir.parent() {
-        fs::create_dir_all(parent).map_err(fail)?;
+    if let Some(parent) = dir.parent().filter(|p| !p.is_dir()) {
+        let mut outer = fs::DirBuilder::new();
+        outer.recursive(true);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut outer, 0o700);
+        outer.create(parent).map_err(fail)?;
     }
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]

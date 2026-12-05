@@ -231,6 +231,11 @@ native/
   crates/fsh-farm/src/bundle/archive.rs, refs.rs, ocio.rs, pack.rs, cache.rs  FSHBNDL1 writer and checking reader; outside references of scene.json; OpenColorIO configs and their LUTs; packing; the worker's cache
   crates/fsh-farm/src/worker.rs           worker::serve: the listener, one thread per dispatcher, bundles asked for and unpacked, first-come slots, working once a second, cancel, stop (0.14.0)
   crates/fsh-cli/src/worker_cli.rs        formshot-engine worker: options, the token check, EngineRunner (setups::render in an engine per job), the cancel and progress hooks of render
+  crates/fsh-farm/src/dispatch.rs         Farm, Submit, WorkerInfo, BatchStatus, parse_address, probe: the farm's dispatcher (0.14.0)
+  crates/fsh-farm/src/dispatch/run.rs     Shared, worker_loop, serve, receive, handle, finish, send_bundle: connections, slots, requeue, backoff
+  crates/fsh-farm/src/dispatch/names.rs, output.rs  plan, Choice, Jobs, check_template, safe_name; place: pictures through part files
+  crates/fsh-commands/src/ext/farm.rs, farm/run.rs, farm/schema.rs  farm.workers, add_worker, remove_worker, token, submit, status, cancel (native only)
+  crates/fsh-cli/src/farm_cli.rs, farm_cli/submit.rs  formshot-engine farm token, workers, submit
 ```
 
 ## Contents
@@ -265,6 +270,7 @@ native/
 - [P19 Farm: bundles](#p19-farm-bundles)
 - [P19 Farm: the worker](#p19-farm-the-worker)
 - [Lead fixes for P19](#lead-fixes-for-p19)
+- [P19 Farm: the dispatcher](#p19-farm-the-dispatcher)
 
 ## fsh-core
 
@@ -2515,3 +2521,42 @@ Every accepted connection got its own thread for the handshake (10 s to finish),
 - kind: fix
 - logged: v0.14.0 · 2026-12-05
 The usage named `worker [options]` only; it now lists the options, says the worker listens on 127.0.0.1:7740 unless `--bind` names another address, and points at `worker --help`.
+## P19 Farm: the dispatcher
+
+Contract E of P19 (0.14.0): the dispatcher in `fsh-farm`, the `farm.*` engine commands and `formshot-engine farm`.
+
+### crates/fsh-farm/src/dispatch.rs, dispatch/run.rs · one thread per worker, one per connection's receiving side
+- refers-to: src/dispatch.rs :: Farm, parse_address, probe; src/dispatch/run.rs :: Shared, St, W, B, J, worker_loop, serve, receive, handle, finish, send_bundle, requeue, drop_connection, MAX_ATTEMPTS
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+`Farm` is an `Arc` over one mutex-guarded state and a condvar. Each worker has a thread that connects (token loaded from `<home>/.formshot/farm/token` on every try, so a token created later is picked up), trades hellos and then hands queued jobs to the connection while the worker has a free slot (`slots`, else `cores`, at least 1), oldest batch first; a second thread per connection reads the worker's messages. A failed connect is `unreachable` (I/O) or `refused` (handshake, protocol or token) and is retried after 1, 2, 4, 8, 16, then every 30 s; a lost connection is retried after 1 s. Each connection has a generation number: everything a thread of an older connection does is ignored, so a dropped connection can never touch the jobs its successor runs. The `Sender` sits in its own mutex, outside the state lock; a bundle is sent from a short-lived thread so a 4 GiB send never blocks the reader. The `wire::Sender` cannot be shut down while another thread is inside `send`, so a connection that is dropped during a bundle send is closed by that thread when the send ends. A worker that has jobs and says nothing for 30 s (no `working`, no result; not counted while a bundle is going out) is taken as gone. A job taken back from a dropped worker is queued again until its third try, then fails with the last reason and "(tried 3 times)"; a `failed` with `retry: false` fails it at once; removing a worker gives the try back. Cancel marks every unfinished job cancelled at once and sends `cancel` for the running ones; they stay in the worker's slot until it answers, so a worker is never handed more jobs than its slots. Job ids are unique across batches of one `Farm`. Kept workers are `workers.json` (`{"workers": [...]}`), written through a part file in the 0700 farm folder. `parse_address` accepts a host name, an IPv4 address or a bracketed IPv6 address with an optional port, lower-cases the host and refuses schemes, paths and spaces.
+
+### crates/fsh-farm/src/dispatch/output.rs · a picture's name only ever holds a whole picture
+- refers-to: src/dispatch/output.rs :: place, target, discard
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+A result payload arrives in the dispatcher's spool (`<temp>/formshot-farm-<pid>-<n>`). `place` checks its first bytes against the asked format (PNG, JPEG or OpenEXR signature) and refuses an empty one, renames it (or copies it, when the spool is on another file system) to `.<name>.<ext>.<job>.part` in the batch's folder, checks the length, syncs, and renames it over `<name>.<ext>`. Every failure removes the part file and the payload; a picture that cannot be written counts as a try (`retry`). A result for a job that is cancelled or no longer this worker's is discarded.
+
+### crates/fsh-farm/src/dispatch/names.rs · job names as the command line names setups
+- refers-to: src/dispatch/names.rs :: plan, Plan, Jobs, Choice, shot_choices, config_choices, check_template, safe_name, parse_frames
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+The tokens, the safe-name rule, the template checks and the `_2`, `_3` rule are copied from `fsh-cli/src/setups.rs` (private there, and fsh-cli is not a dependency of fsh-commands), so `farm.submit` and `farm submit` name pictures as `render --name` does, and a farm batch and a local render of the same template give the same file names. Defaults: `<title>_<shot or configuration>`, `<title>_<frame>` for a frame range (a template without `{frame}` gets `_{frame}`, as a sequence stem does), `<title>` for the current view; the window sends no template, so these are what it gets. The title is the document's name, else its file's stem, else Untitled (as the render queue titles it); the command line uses the project's file stem. A shot or configuration is sent as its name, or its id when two share the name, because the worker resolves selectors as `render --shot` does and refuses an ambiguous name. These are public (`dispatch::plan` and the rest) so the engine group and the command line share one copy.
+
+### crates/fsh-commands/src/ext/farm.rs, farm/run.rs, farm/schema.rs · the farm commands
+- refers-to: src/ext/farm.rs :: COMMANDS, dispatch; src/ext/farm/run.rs :: FARM, PACKED, workers, add_worker, remove_worker, token, submit, status, cancel, tidy, engine_error; src/ext/farm/schema.rs
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+Everything is behind `cfg(not(target_arch = "wasm32"))`; the wasm build keeps an empty `COMMANDS` and a `dispatch` that answers `None`. One `Farm` per process in a `OnceLock` (kept workers loaded), so `State` gains no field. Replies are the shapes the lead fixed for the window (`workers`; `worker`; `removed`; `exists, fingerprint, problem, path` for every token action; `batch, jobs`; `batches` or `batch`; `cancelled`), each beside the usual `ok`, `name`, `change: "none"`, and with a few extra fields kept (`workers` after add and remove, `skipped`, `bundle`, `status` and `warnings` from submit, `batch` from cancel). `farm.submit` plans and checks every job before saving: the document is serialized as `file.snapshot` does (path and saved state unchanged) into `<temp>/formshot-farm-pack-<pid>-<n>/`, packed there with `bundle::pack_from` with the document's own folder as the base for relative paths (the temporary folder for an unsaved document), the temporary project removed; the folder is removed by `tidy` once its batch stops running (on the next submit, status or cancel). `farm.submit` refuses a batch when the farm has no workers and a frame range past the animation's end. `farm.status` and `farm.workers` are read only. Farm errors map to `invalid_arguments` (bad address, template, range), `file` (I/O) and render-class codes `farm_token`, `farm_bundle`, `farm_handshake`, `farm_protocol`.
+
+### crates/fsh-cli/src/farm_cli.rs, farm_cli/submit.rs · formshot-engine farm
+- refers-to: src/farm_cli.rs :: run, token_cmd, workers, Args, addresses, load_token, describe; src/farm_cli/submit.rs :: run, send
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+`farm` has its own small option parser because main.rs's `FLAGS` list (not this builder's file) lacks `--current` and `--replace`. `farm token status|create|import|export` print the path and the 8-digit fingerprint, never the token. `farm workers` runs `dispatch::probe` per address and exits 1 when any did not answer. `farm submit` opens the project in an engine only to list shots, configurations and the animation, plans the names, packs the saved project with `bundle::pack`, runs a `Farm` that keeps no workers, prints a line when a worker or job changes state (the retry countdown is not repeated), and exits 1 when a job failed.
+
+### crates/fsh-farm/src/dispatch/, ext/farm/, farm_cli/ · what ran
+- refers-to: crates/fsh-farm/src/dispatch.rs, crates/fsh-commands/src/ext/farm.rs, crates/fsh-cli/src/farm_cli.rs :: (modules)
+- kind: verification
+- logged: v0.14.0 · 2026-12-05
+Every run used stand-ins, because the wire, token and worker builders had not landed: a scratch copy of the workspace (`scratch/fdisp/ws`) with this branch's files linked in, a plain unencrypted `wire.rs` (the handshake compares a hash of the token), a `token.rs` keeping the hex token in a 0600 file, and a scratch `worker.rs` plus `worker_cli.rs` whose runner renders each job by running `formshot-engine render` on the unpacked project with the spec's selectors. The first runs used a trivial bundle (the .fshot itself); the later ones (render error, bad picture, the engine-command batch with an unsaved document, the final batch) used the real `bundle.rs` of the bundle builder's 49a29e91. The two "machines" were two worker processes on 127.0.0.2:7771 and 127.0.0.3:7772: network namespaces could be made but this machine has no `ip` tool to connect them. Project: the command line builder's setups project plus a 6-frame turntable (4 shots, two named "Hero front"; 3 configurations), 256 by 160, 8 samples, `--threads 1`. Ran: every shot, every configuration (`{config} {frame}`) and frames 1-6 each spread over both workers, and all 13 pictures were byte-identical (`cmp`) to `formshot-engine render` of the same jobs; frames 1-6 step 2 and configurations as JPEG through `farm.submit`; shots through `farm.submit` with the real bundle, again identical to the local render. A worker killed (SIGKILL) mid-job: its job was queued again and done on try 2, the batch complete. A worker killed three times under one job: failed with "(tried 3 times)", no picture. An address with no worker: unreachable, retried at 1, 2, 4, 8 and 16 s, ready once a worker started there. A worker with another token: `refused`. Cancel of a 512-sample batch with two jobs rendering: all 4 jobs cancelled, both workers back to ready with no jobs, the folder empty. A render error (`--camera Nope`): failed at once on try 1. A worker sending bytes that are not a PNG: 3 tries, failed, the folder empty. No part file was ever left in an output folder. Command replies read: catalogue `readOnlyHint` true for `farm.workers` and `farm.status` only; refusals of an unknown argument, a relative folder and token path, a path for status, `create` over an existing token, a URL as address, a frame range past the end, `{shot}` in a frame batch, a folder or unknown token in the template, frames with shots, unknown `jobs`, an unknown batch, cancel without a batch, submit without workers. `workers.json` kept three workers and a new engine process loaded them. `cargo clippy --locked -p fsh-farm --all-targets -- -D warnings` and `cargo clippy --locked -p fsh-wasm --target wasm32-unknown-unknown -- -D warnings` clean on this branch; `fsh-commands` and `fsh-cli` need `bundle::pack_from` (49a29e91) and were linted with `--all-targets -D warnings`, clean, in the scratch copy that has it. Not run: the real wire, token and worker; separate machines or namespaces; a GPU device; Windows and macOS; the window.

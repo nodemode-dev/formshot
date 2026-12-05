@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Dat onderdeel heeft dit materiaal niet.",
   "The image could not be uploaded": "De afbeelding kon niet worden geüpload",
   "The picked part could not be read.": "Het gekozen onderdeel kon niet worden gelezen.",
-  "Width": "Breedte"
+  "Width": "Breedte",
+  "Drop the image onto a part to print it there as a label.": "Zet de afbeelding neer op een onderdeel om deze daar als label af te drukken.",
+  "Label added where the image was dropped.": "Label toegevoegd waar de afbeelding is neergezet.",
+  "That part has no material to carry a label. Give it a material first.": "Dat onderdeel heeft geen materiaal om een label te dragen. Geef het eerst een materiaal."
 }

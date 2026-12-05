@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Volledig scherm",
+  "Full Screen (F11)": "Volledig scherm (F11)",
+  "Full screen is not available: {reason}": "Volledig scherm is niet beschikbaar: {reason}",
+  "Leave Full Screen (F11)": "Volledig scherm verlaten (F11)",
+  "Leave Presentation": "Presentatie verlaten",
+  "Leave Presentation (Esc)": "Presentatie verlaten (Esc)",
+  "Next Shot": "Volgende shot",
+  "Presentation": "Presentatie",
+  "Previous Shot": "Vorige shot",
+  "Show Configuration": "Configuratie tonen",
+  "Show Shot": "Shot tonen",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Toont de afbeelding alleen op zwart, met de shots en configuraties om doorheen te stappen. Esc verlaat.",
+  "The presentation could not start": "De presentatie kon niet worden gestart"
+}

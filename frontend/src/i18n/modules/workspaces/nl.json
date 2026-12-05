@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "Er bestaat al een werkruimte met de naam {name}. Vervangen?",
+  "Arrange the panels for this kind of work.": "Rangschikt de panelen voor dit soort werk.",
+  "Default": "Standaard",
+  "Delete Workspace": "Werkruimte verwijderen",
+  "Delete the workspace {name}? This cannot be undone.": "De werkruimte {name} verwijderen? Dit kan niet ongedaan worden gemaakt.",
+  "Dress": "Aankleden",
+  "Full View": "Volledig beeld",
+  "Hide every panel; choose again to bring back exactly what was shown.": "Verbergt alle panelen; kies opnieuw om precies terug te brengen wat getoond werd.",
+  "Put the inspector sections back in their first order on every page.": "Zet de secties van de inspecteur op elke pagina terug in hun oorspronkelijke volgorde.",
+  "Rename Workspace": "Werkruimte hernoemen",
+  "Replace": "Vervangen",
+  "Reset Section Order": "Volgorde van secties resetten",
+  "Save Current as Workspace": "Huidige opslaan als werkruimte",
+  "Save Current as Workspace...": "Huidige opslaan als werkruimte...",
+  "Store the current panels in the chosen workspace of your own.": "Slaat de huidige panelen op in de gekozen eigen werkruimte.",
+  "Update Workspace": "Werkruimte bijwerken",
+  "Update {name}": "{name} bijwerken",
+  "Viewport Only": "Alleen viewport",
+  "Workspace {n}": "Werkruimte {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "Je kunt maximaal {n} werkruimten bewaren. Verwijder er eerst een."
+}

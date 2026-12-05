@@ -1095,7 +1095,12 @@ export function settingRow(def: SettingDef, env: BlockEnv): Row {
     else resetSetting(def.id);
     env.sync();
   };
-  b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); reset(); });
+  b.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    reset();
+    row.el.querySelector<HTMLElement>('input, select, button:not(.fsh-settings-undo)')?.focus({ preventScroll: true });
+  });
   row.el.appendChild(b);
   return {
     el: row.el,

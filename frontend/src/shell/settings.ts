@@ -2,7 +2,7 @@ import '../styles/settings.css';
 import type { ModuleContext } from './app-shell';
 import { api } from './api';
 import { Dialog, confirmDialog } from './dialog';
-import { el, inTauri, patchList, q, setAttr, setClass, setHidden, setText } from './dom';
+import { el, inTauri, patchList, q, setAttr, setClass, setHidden, setStyleVar, setText } from './dom';
 import { icon } from './icons';
 import { onRegistryChange, registerCommands, settingsPages, type SettingsPageSpec } from './registry';
 import { onTheme, onMotion } from './themes';
@@ -315,6 +315,8 @@ class SettingsWindow {
     const raw = this.find.value.trim().toLowerCase();
     const tokens = raw ? raw.split(/\s+/) : [];
     const moved = raw !== this.needle;
+    if (raw && !this.needle) setStyleVar(this.nav, '--fsh-settings-nav-hold', `${this.nav.getBoundingClientRect().height}px`);
+    else if (!raw && this.needle) setStyleVar(this.nav, '--fsh-settings-nav-hold', '0px');
     this.needle = raw;
     let total = 0;
     let first = '';
@@ -375,7 +377,12 @@ class SettingsWindow {
     if (!s?.row || !s.row.changed()) return;
     const row = s.row;
     void confirmDialog(t('Reset the {page} page?', { page: t(title) }), 'Its preferences go back to how FormShot comes. Other pages keep theirs.', { ok: 'Reset Page', danger: true })
-      .then((ok) => { if (ok) { row.reset(); this.queueSync(); } });
+      .then((ok) => {
+        if (!ok) return;
+        row.reset();
+        this.queueSync();
+        q(s.sec, '.fsh-settings-sechead').focus({ preventScroll: true });
+      });
   }
 
   private show(id: string, scroll: ScrollBehavior): void {
@@ -588,12 +595,16 @@ function importDialog(after: () => void): void {
   const list = q(report, '.fsh-settings-report-list');
   d.body.append(intro, report);
   let pending: ApplyReport['language'] = null;
+  const fill = (n: HTMLElement, s: ApplyReport['skipped'][number]): void => {
+    setText(q(n, '.fsh-settings-report-key'), s.key);
+    setText(q(n, '.fsh-settings-report-why'), t(SKIP_TEXT[s.reason]));
+  };
   const show = (text: string, skipped: ApplyReport['skipped']): void => {
     setText(head, text);
     patchList(list, skipped, {
       key: (s) => s.key,
-      create: () => el('<li><code class="fsh-settings-report-key"></code><span class="fsh-settings-report-why"></span></li>'),
-      update: (n, s) => { setText(q(n, '.fsh-settings-report-key'), s.key); setText(q(n, '.fsh-settings-report-why'), t(SKIP_TEXT[s.reason])); },
+      create: (s) => { const n = el('<li><code class="fsh-settings-report-key"></code><span class="fsh-settings-report-why"></span></li>'); fill(n, s); return n; },
+      update: fill,
     });
   };
   show(t('No file read yet.'), []);
@@ -619,7 +630,10 @@ function importDialog(after: () => void): void {
 
 export function mount(ctx: ModuleContext): void {
   const win = new SettingsWindow(ctx);
-  onSettingChange((id, value) => ctx.events.emit({ type: 'ui.settings.changed', id, value }));
+  onSettingChange((id, value) => {
+    ctx.events.emit({ type: 'ui.settings.changed', id, value });
+    win.refresh();
+  });
   registerCommands([
     {
       id: 'app.settings', label: 'Preferences...', group: 'App', icon: 'settings', keys: ['Mod+,'], allowInField: true,
@@ -633,11 +647,7 @@ export function mount(ctx: ModuleContext): void {
     },
     {
       id: 'settings.set', label: 'Change a Preference', group: 'App', palette: false,
-      run: (args) => {
-        const v = typeof args?.key === 'string' ? writeSetting(args.key, args.value) : undefined;
-        win.refresh();
-        return v;
-      },
+      run: (args) => (typeof args?.key === 'string' ? writeSetting(args.key, args.value) : undefined),
     },
     {
       id: 'settings.list', label: 'List the Preferences', group: 'App', palette: false,

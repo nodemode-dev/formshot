@@ -8,7 +8,7 @@
 .fsh-settings-find { position: relative; display: flex; flex: 0 1 240px; align-items: center; min-width: 120px; color: var(--text-muted); }
 .fsh-settings-find > .fsh-icon { position: absolute; left: var(--space-2); pointer-events: none; }
 .fsh-settings-find .fsh-input { width: 100%; height: var(--ctl-sm); padding-left: 28px; padding-right: 9ch; }
-.fsh-settings-find-count { position: absolute; right: var(--space-2); max-width: 8ch; overflow: hidden; color: var(--text-faint); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.fsh-settings-find-count { position: absolute; right: var(--space-2); width: 8ch; overflow: hidden; text-align: right; color: var(--text-faint); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .fsh-settings-none { position: absolute; top: 76px; left: 0; right: 0; margin: 0; color: var(--text-muted); text-align: center; pointer-events: none; }
 .fsh-settings-none[hidden] { display: none; }
 ::highlight(fsh-settings-find) { background-color: var(--accent-soft); color: var(--text-primary); }
@@ -22,7 +22,7 @@
 
 .fsh-settings-rail { position: absolute; top: 0; right: calc(100% + var(--space-7)); display: flex; flex-direction: column; gap: var(--space-2); width: 232px; max-height: 100%; padding: var(--space-2); box-sizing: border-box; border: 1px solid var(--line-3); border-radius: var(--radius-xl); background: var(--surface-2); box-shadow: var(--shadow-window); }
 .fsh-settings.is-rail-collapsed .fsh-settings-rail { width: 76px; }
-.fsh-settings-nav { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 auto; min-height: 0; padding: 6px; border: 1px solid var(--line-1); border-radius: var(--radius-lg); background: var(--surface-1); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+.fsh-settings-nav { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 auto; min-height: var(--fsh-settings-nav-hold, 0px); padding: 6px; border: 1px solid var(--line-1); border-radius: var(--radius-lg); background: var(--surface-1); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 .fsh-settings.is-rail-collapsed .fsh-settings-nav { align-items: center; }
 .fsh-settings-tab { position: relative; z-index: var(--z-raised); display: flex; align-items: center; gap: 10px; flex: none; width: 100%; height: 40px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: var(--shadow-sm); color: var(--text-secondary); font-size: var(--fs-12); font-weight: var(--fw-medium); text-align: left; white-space: nowrap; cursor: pointer; }
 .fsh-settings-tab:hover { background: var(--bg-hover); color: var(--text-primary); }

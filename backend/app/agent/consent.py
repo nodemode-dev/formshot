@@ -35,7 +35,7 @@ def window_live() -> bool:
 
 
 def public(request: dict) -> dict:
-    return {k: request[k] for k in ("id", "agent", "what", "offers", "always", "expires", "escape")}
+    return {k: request[k] for k in ("id", "agent", "what", "offers", "always", "expires", "escape", "kind") if k in request}
 
 
 def pending() -> list[dict]:

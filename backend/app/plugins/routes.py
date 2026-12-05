@@ -279,7 +279,7 @@ async def _ask(pid: str, folder: Path) -> str:
     request = {"id": rid, "agent": f"Plugin {m.get('name', pid)}"[:80],
                "what": f"run the code of the plugin {m.get('name', pid)} {m.get('version', '')} ({pid}) as its own program, with the powers of a script"[:300],
                "offers": OFFERS, "always": "none", "expires": int((time.time() + consent.ASK_SECONDS) * 1000), "escape": "deny",
-               "event": asyncio.Event(), "answer": None}
+               "kind": "plugin", "event": asyncio.Event(), "answer": None}
     asked = await run_in_threadpool(host.code_hash, folder)
     consent._waiting[rid] = request
     _pending[pid] = rid

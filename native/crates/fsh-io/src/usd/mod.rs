@@ -71,7 +71,8 @@ pub fn read_usd(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) ->
             let stage = layer_stage(&package.layer)?;
             raw_from_stage(&stage, name, &Assets::Package(&package.assets), watch)
         }
-        Some(_) | None => raw_from_stage(&layer_stage(bytes)?, name, &Assets::Folder(siblings), watch),
+        Some(_) => raw_from_stage(&layer_stage(bytes)?, name, &Assets::Folder(siblings), watch),
+        None => Err(IoError::Malformed(format!("{name} is not a USD file: it is neither a usdc crate, usda text starting with #usda, nor a USDZ package holding a USD layer"))),
     }
 }
 

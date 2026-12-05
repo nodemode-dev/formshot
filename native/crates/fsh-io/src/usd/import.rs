@@ -479,6 +479,14 @@ pub fn raw_from_stage(stage: &Stage, name: &str, assets: &Assets<'_>, watch: &Wa
     let mut scene = r.scene;
     prune(&mut scene);
     scene.warnings.extend(r.notes);
+    if scene.meshes.is_empty() {
+        let overs = !stage.roots.is_empty() && stage.roots.iter().all(|p| p.specifier != Specifier::Def);
+        scene.warnings.push(if overs {
+            "the stage holds no mesh FormShot can draw: its root prims are overs or classes, which only change prims another layer defines".into()
+        } else {
+            "the stage holds no mesh FormShot can draw".into()
+        });
+    }
     watch.step(Step::Reading, 1.0)?;
     Ok(scene)
 }

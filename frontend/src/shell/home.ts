@@ -18,7 +18,7 @@ const NAV_KEY = 'formshot.homeNav';
 const NAV_HIDDEN_KEY = 'formshot.homeNavHidden';
 const PREF_LAUNCH = 'homeAtLaunch';
 const PREF_CLOSE = 'homeOnLastClose';
-const MODEL_EXTS = ['glb', 'gltf', 'obj', 'stl', 'ply', '3mf', 'fbx'];
+const MODEL_EXTS = ['glb', 'gltf', 'obj', 'stl', 'ply', '3mf', 'fbx', 'usd', 'usda', 'usdc', 'usdz', '3dm', 'ifc'];
 const PROJECT_EXT = 'fshot';
 const RECENT_ON_START = 6;
 

@@ -16,7 +16,7 @@ mod traffic_lights;
 #[cfg(windows)]
 mod win_job;
 
-const OPENABLE_EXTS: &[&str] = &["fshot", "glb", "gltf", "obj", "stl", "ply", "3mf", "fbx", "step", "stp", "iges", "igs"];
+const OPENABLE_EXTS: &[&str] = &["fshot", "glb", "gltf", "obj", "stl", "ply", "3mf", "fbx", "usd", "usda", "usdc", "usdz", "3dm", "ifc", "step", "stp", "iges", "igs"];
 const EXIT_EVENT: &str = "formshot://exit-requested";
 const OPEN_EVENT: &str = "formshot://open-paths";
 const ENGINE_GONE: &str = "The FormShot engine stopped while the app was running, so the window can no longer save, render or export. FormShot will close now; start it again to continue from the last saved project.";

@@ -1,7 +1,7 @@
-export const MODEL_EXTS = ['glb', 'gltf', 'obj', 'stl', 'ply', '3mf', 'fbx', 'step', 'stp', 'iges', 'igs'] as const;
+export const MODEL_EXTS = ['glb', 'gltf', 'obj', 'stl', 'ply', '3mf', 'fbx', 'usd', 'usda', 'usdc', 'usdz', '3dm', 'ifc', 'step', 'stp', 'iges', 'igs'] as const;
 export const CAD_EXTS: readonly string[] = ['step', 'stp', 'iges', 'igs'];
 export const SIBLING_EXTS: readonly string[] = ['bin', 'mtl', 'png', 'jpg', 'jpeg', 'webp', 'ktx2', 'tga', 'bmp', 'tif', 'tiff', 'exr', 'hdr', 'dds', 'gif'];
-export const FORMAT_LABELS: readonly string[] = ['GLB', 'glTF', 'OBJ', 'STL', 'PLY', '3MF', 'FBX', 'STEP', 'IGES'];
+export const FORMAT_LABELS: readonly string[] = ['GLB', 'glTF', 'OBJ', 'STL', 'PLY', '3MF', 'FBX', 'USD', 'USDZ', '3DM', 'IFC', 'STEP', 'IGES'];
 
 export const extOf = (name: string): string => (/\.([a-z0-9]+)$/i.exec(name)?.[1] ?? '').toLowerCase();
 export const baseName = (p: string): string => p.split(/[\\/]/).pop() ?? p;

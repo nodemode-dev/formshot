@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="FormShot">
+<title>{{title}}</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<main class="fs-app">
+  <section class="fs-stage" id="fs-stage" aria-label="Product view">
+    <canvas class="fs-canvas" id="fs-canvas" tabindex="0" aria-label="3D view. Drag to turn, right drag or Shift drag to move, wheel or pinch to zoom. Arrow keys turn, Shift with arrow keys moves, plus and minus zoom, R resets the view."></canvas>
+    <div class="fs-pictures" id="fs-pictures" hidden>
+      <img class="fs-picture" id="fs-picture-a" alt="" decoding="async">
+      <img class="fs-picture" id="fs-picture-b" alt="" decoding="async">
+    </div>
+    <p class="fs-note" id="fs-note" role="status" aria-live="polite">Loading</p>
+    <div class="fs-tools">
+      <button type="button" class="fs-tool" id="fs-reset" title="Reset view" aria-label="Reset view">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>
+      </button>
+      <div class="fs-switch" id="fs-switch" role="group" aria-label="View" hidden>
+        <button type="button" class="fs-switch-item" id="fs-show-3d" aria-pressed="true">3D</button>
+        <button type="button" class="fs-switch-item" id="fs-show-picture" aria-pressed="false">Picture</button>
+      </div>
+    </div>
+  </section>
+  <aside class="fs-panel" aria-label="Configuration">
+    <header class="fs-head">
+      <h1 class="fs-title" id="fs-title">{{title}}</h1>
+      <p class="fs-current" id="fs-current">&nbsp;</p>
+    </header>
+    <div class="fs-options" id="fs-options"></div>
+    <p class="fs-message" id="fs-message" role="status" aria-live="polite">&nbsp;</p>
+    <footer class="fs-foot">Made with FormShot</footer>
+  </aside>
+</main>
+<script src="data.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

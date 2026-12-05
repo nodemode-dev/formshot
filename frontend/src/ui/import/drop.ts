@@ -11,6 +11,15 @@ export interface DropTarget {
   onHome(paths: string[]): void;
 }
 
+export type NativeDropClaim = (paths: string[], x: number, y: number) => boolean;
+
+const claims = new Set<NativeDropClaim>();
+
+export function claimNativeDrop(claim: NativeDropClaim): () => void {
+  claims.add(claim);
+  return () => { claims.delete(claim); };
+}
+
 const DOM_DROP_WINDOW_MS = 600;
 const NATIVE_SETTLE_MS = 300;
 
@@ -89,6 +98,7 @@ export function mountDropZone(overlayRoot: HTMLElement, viewport: HTMLElement, t
     if (d.type === 'over') { if (!root.hidden) over(d.x, d.y); return; }
     hide();
     if (dialogOpen() || !d.paths.length) return;
+    if (!homeOpen() && [...claims].some((claim) => claim(d.paths, d.x, d.y))) return;
     if (!homeOpen()) { target.paths(d.paths); return; }
     const at = performance.now();
     window.setTimeout(() => {

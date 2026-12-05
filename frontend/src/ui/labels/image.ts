@@ -60,9 +60,17 @@ async function pixelSize(file: File): Promise<[number, number] | null> {
   }
 }
 
+export function isImagePath(name: string): boolean {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  return (IMAGE_EXTS as readonly string[]).includes(ext);
+}
+
 async function pickUpload(): Promise<PickedImage | null> {
   const file = await chooseFile();
-  if (!file) return null;
+  return file ? uploadImage(file) : null;
+}
+
+export async function uploadImage(file: File): Promise<PickedImage> {
   const size = await pixelSize(file);
   const form = new FormData();
   form.append('file', file, file.name);

@@ -1,3 +1,4 @@
+import { mountLabelTool } from './labels/tool';
 import { mountMeasure } from './measure';
 import { looksLikeTrackpad, modsOf, navAction, preset, type Mods, type NavAction } from './navigation';
 import type { ViewCamera } from './view-camera';
@@ -30,6 +31,7 @@ export interface InputHooks {
 type Drag =
   | { kind: 'nav'; action: NavAction; last: Point; start: Point; moved: boolean; button: number; mods: Mods; dollyPoint: [number, number, number] | null }
   | { kind: 'gizmo' }
+  | { kind: 'grab'; grab: ViewportGrab }
   | { kind: 'select'; start: Point; last: Point; moved: boolean; mods: Mods; box: boolean; region?: boolean };
 
 export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewState, given: InputHooks): void {
@@ -92,6 +94,14 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
       drag = { kind: 'select', start: p, last: p, moved: false, mods: m, box: true, region: true };
       return;
     }
+    const grab = e.button === 0 ? [...grabs].find((g) => g.hit(p, m)) : undefined;
+    if (grab) {
+      e.preventDefault();
+      pointer = e.pointerId;
+      target.setPointerCapture(e.pointerId);
+      drag = { kind: 'grab', grab };
+      return;
+    }
     const action = camera.editable ? navAction(nav, e.button, m) : null;
     if (action) {
       e.preventDefault();
@@ -122,6 +132,7 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
     const p = local(e);
     if (e.pointerId !== pointer || !drag) { if (pointer === -1) hooks.hover(p); return; }
     if (drag.kind === 'gizmo') { hooks.gizmoMove(p, modsOf(e)); return; }
+    if (drag.kind === 'grab') { drag.grab.move(p, modsOf(e)); return; }
     if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < DRAG_SLOP_PX) return;
     if (drag.kind === 'select') {
       drag.moved = true;
@@ -151,6 +162,7 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
     drag = null;
     pointer = -1;
     if (d.kind === 'gizmo') { hooks.gizmoEnd(); return; }
+    if (d.kind === 'grab') { d.grab.end(cancelled); return; }
     if (d.kind === 'nav') {
       if (d.moved) endInteraction();
       else if (!cancelled && d.button === 0) hooks.click(d.start, d.mods, false);
@@ -205,6 +217,19 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
   });
 }
 
+export interface ViewportGrab {
+  hit(p: Point, m: Mods): boolean;
+  move(p: Point, m: Mods): void;
+  end(cancelled: boolean): void;
+}
+
+const grabs = new Set<ViewportGrab>();
+
+export function addViewportGrab(grab: ViewportGrab): () => void {
+  grabs.add(grab);
+  return () => { grabs.delete(grab); };
+}
+
 export interface ViewportTool {
   click(p: Point, m: Mods, double: boolean): boolean;
   hover?(p: Point | null): void;
@@ -221,6 +246,7 @@ export interface ViewportSession {
 function withTool(target: HTMLElement, camera: ViewCamera, view: ViewState, hooks: InputHooks): InputHooks {
   let tool: ViewportTool | null = null;
   mountMeasure({ target, camera, view, frame: () => hooks.frame(), setTool: (next) => { tool = next; } });
+  mountLabelTool({ target, camera, view, frame: () => hooks.frame(), setTool: () => undefined });
   return {
     ...hooks,
     click: (p, m, double) => { if (!tool?.click(p, m, double)) hooks.click(p, m, double); },

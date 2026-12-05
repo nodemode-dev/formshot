@@ -4,6 +4,8 @@ import { icon } from '../../shell/icons';
 import { t } from '../../i18n';
 import { coalesce, type Workspace } from '../context';
 import { NumberField } from '../number-field';
+import { invalidateOverlays } from '../overlay';
+import { labelDragging, onLabelFocus, setLabelFocus, takeWant } from './focus';
 import { imageSource, noSourceReason, pickImage, type ImageSource } from './image';
 import { baseName, fileName, parseLabels, type LabelView } from './model';
 import { PlaceMode } from './place';
@@ -66,6 +68,7 @@ export function mountLabels(host: HTMLElement, ws: Workspace): LabelsSection {
   const note = q(root, '.fsh-lbl-note');
   const addBtn = q<HTMLButtonElement>(root, '.fsh-lbl-add');
   const placeMode = new PlaceMode(ws);
+  const shown = (): boolean => root.isConnected && (typeof root.checkVisibility !== 'function' || root.checkVisibility());
 
   let material: string | null = null;
   let labels: LabelView[] = [];
@@ -364,6 +367,7 @@ export function mountLabels(host: HTMLElement, ws: Workspace): LabelsSection {
     setClass(f.root, 'is-empty', l === null);
     setAttr(f.root, 'aria-hidden', l === null ? 'true' : null);
     const editable = l !== null && can(SET);
+    setLabelFocus(l && material !== null ? { material, label: l, editable, shown } : null);
     const why = l === null ? '' : can(SET) ? '' : ws.why(SET);
     for (const n of [f.width, f.height, f.rotation, f.depth, f.opacity]) n.setDisabled(!editable, why);
     for (const input of [f.name, f.twoSided, f.roughOn, f.metalOn]) setDisabled(input, !editable);
@@ -409,8 +413,13 @@ export function mountLabels(host: HTMLElement, ws: Workspace): LabelsSection {
       if (seq === fetchSeq) say(err instanceof Error ? err.message : String(err), true);
       return;
     }
-    if (seq !== fetchSeq || key !== material || dragging) return;
+    if (seq !== fetchSeq || key !== material || dragging || labelDragging()) return;
     labels = next;
+    const wanted = takeWant(key, (id) => labels.some((l) => l.id === id));
+    if (wanted) {
+      select(wanted.id);
+      if (wanted.fixAspect) aspectFix = wanted.id;
+    }
     if (selected === null || !labels.some((l) => l.id === selected)) select(labels[0]?.id ?? null);
     const l = current();
     if (l?.imageSize) ratio = l.imageSize[1] / l.imageSize[0];
@@ -435,6 +444,8 @@ export function mountLabels(host: HTMLElement, ws: Workspace): LabelsSection {
   ws.client.onSummary(queueRefresh);
   ws.client.onCatalogue(() => { paint(); queueRefresh(); });
   ws.client.onState(paint);
+  onLabelFocus((e) => { if (e === 'live') paint(); else queueRefresh(); });
+  new IntersectionObserver(() => invalidateOverlays()).observe(root);
   paint();
 
   return {

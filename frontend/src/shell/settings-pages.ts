@@ -2,6 +2,7 @@ import type { ModuleContext } from './app-shell';
 import { api, ApiError } from './api';
 import { confirmDialog } from './dialog';
 import { el, inTauri, isMac, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setText, setTitle, setValue } from './dom';
+import { brandMark } from './brand';
 import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
 import { isLang } from '../i18n/langs';
@@ -939,7 +940,7 @@ function mcpBlock(): Row {
 }
 
 function aboutBlock(env: BlockEnv): Row {
-  const root = el(`<div class="fsh-settings-about"><span class="fsh-settings-about-mark">${icon('logo', 40)}</span><div class="fsh-settings-about-text"><div class="fsh-settings-about-name" translate="no">FormShot</div><div class="fsh-settings-about-version fsh-tabular" data-no-i18n></div><p class="fsh-settings-note" data-a="what"></p><p class="fsh-settings-note" data-a="legal"></p></div></div>`);
+  const root = el(`<div class="fsh-settings-about"><span class="fsh-settings-about-mark">${brandMark(40, '')}</span><div class="fsh-settings-about-text"><div class="fsh-settings-about-name" translate="no">FormShot</div><div class="fsh-settings-about-version fsh-tabular" data-no-i18n></div><p class="fsh-settings-note" data-a="what"></p><p class="fsh-settings-note" data-a="legal"></p></div></div>`);
   setText(q(root, '.fsh-settings-about-version'), t('Version {version}', { version: env.ctx.version }));
   setText(q(root, '[data-a="what"]'), t('Product shots and renders from 3D models, on a Rust engine.'));
   setText(q(root, '[data-a="legal"]'), t('Copyright 2026 NodeAgentc, Inc. Apache License 2.0.'));

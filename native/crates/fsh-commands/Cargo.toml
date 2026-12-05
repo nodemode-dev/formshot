@@ -14,6 +14,7 @@ fsh-format = { path = "../fsh-format" }
 fsh-render-cpu = { path = "../fsh-render-cpu" }
 fsh-denoise = { path = "../fsh-denoise" }
 fsh-uv = { path = "../fsh-uv" }
+fsh-bake = { path = "../fsh-bake" }
 serde_json = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

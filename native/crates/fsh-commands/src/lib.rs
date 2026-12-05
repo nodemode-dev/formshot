@@ -7,6 +7,7 @@ mod clock;
 mod device;
 mod engine;
 mod error;
+mod exchange;
 mod export;
 mod ext;
 mod gpu;

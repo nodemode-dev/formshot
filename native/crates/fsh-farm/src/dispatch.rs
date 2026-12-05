@@ -6,6 +6,14 @@ use crate::msg::JobSpec;
 use crate::{FarmError, Result};
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::Arc;
+
+mod names;
+mod output;
+mod run;
+
+pub use names::{check_template, config_choices, parse_frames, plan, safe_name, shot_choices, Choice, Jobs, Plan};
+pub use run::MAX_ATTEMPTS;
 
 /// Port a worker listens on when an address names none.
 pub use crate::DEFAULT_PORT;
@@ -157,67 +165,106 @@ pub struct Submit {
 /// The farm as one machine sees it: its workers and its batches. Cheap to clone; threads run behind it.
 #[derive(Clone)]
 pub struct Farm {
-    _private: (),
+    inner: Arc<run::Shared>,
 }
 
 impl Farm {
     /// The farm of `<home>/.formshot/farm`: the kept workers (`workers.json`) when `keep` is true, none otherwise
     /// (the command line passes its workers each time).
     pub fn new(home: PathBuf, keep: bool) -> Farm {
-        let _ = (home, keep);
-        Farm { _private: () }
+        Farm { inner: run::Shared::new(home, keep) }
     }
 
     pub fn workers(&self) -> Vec<WorkerInfo> {
-        Vec::new()
+        self.inner.workers()
     }
 
     /// Adds a worker by `host[:port]` and starts connecting to it.
     pub fn add_worker(&self, address: &str) -> Result<WorkerInfo> {
-        let _ = address;
-        Err(FarmError::Unsupported("dispatch::Farm::add_worker"))
+        self.inner.add_worker(address, true)
     }
 
     /// Answers whether it was there. Its running jobs are requeued.
     pub fn remove_worker(&self, address: &str) -> Result<bool> {
-        let _ = address;
-        Err(FarmError::Unsupported("dispatch::Farm::remove_worker"))
+        self.inner.remove_worker(address)
     }
 
     /// Queues a batch and answers its id.
     pub fn submit(&self, submit: Submit) -> Result<u64> {
-        let _ = submit;
-        Err(FarmError::Unsupported("dispatch::Farm::submit"))
+        self.inner.submit(submit)
     }
 
     /// Every batch of this run, newest last.
     pub fn batches(&self) -> Vec<BatchStatus> {
-        Vec::new()
+        self.inner.batches()
     }
 
     pub fn batch(&self, id: u64) -> Option<BatchStatus> {
-        let _ = id;
-        None
+        self.inner.batch(id)
     }
 
     /// Cancels a batch's queued and running jobs; answers whether it was running.
     pub fn cancel(&self, id: u64) -> Result<bool> {
-        let _ = id;
-        Err(FarmError::Unsupported("dispatch::Farm::cancel"))
+        self.inner.cancel(id)
     }
 
     /// Says bye to every worker and stops the threads.
-    pub fn shutdown(&self) {}
+    pub fn shutdown(&self) {
+        self.inner.shutdown()
+    }
 }
 
 /// `host[:port]` made canonical (port 7740 when absent); refuses anything else.
 pub fn parse_address(address: &str) -> Result<String> {
-    let _ = address;
-    Err(FarmError::Unsupported("dispatch::parse_address"))
+    let a = address.trim();
+    let bad = |why: &str| FarmError::Invalid(format!("\"{address}\" is not a worker address: {why}"));
+    if a.is_empty() {
+        return Err(bad("give host or host:port"));
+    }
+    if a.len() > 300 || a.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '@' | '?' | '#')) {
+        return Err(bad("give host or host:port, without a scheme, a path or spaces"));
+    }
+    let port_of = |p: &str| -> Result<u16> { p.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| bad("the port is a number from 1 to 65535")) };
+    if let Some(rest) = a.strip_prefix('[') {
+        let (host, after) = rest.split_once(']').ok_or_else(|| bad("an IPv6 address needs its closing ]"))?;
+        let ip: std::net::Ipv6Addr = host.parse().map_err(|_| bad("the part in brackets is not an IPv6 address"))?;
+        let port = match after {
+            "" => DEFAULT_PORT,
+            p => port_of(p.strip_prefix(':').ok_or_else(|| bad("put :port after the brackets"))?)?,
+        };
+        return Ok(format!("[{ip}]:{port}"));
+    }
+    let (host, port) = match a.split_once(':') {
+        None => (a, DEFAULT_PORT),
+        Some((_, p)) if p.contains(':') => return Err(bad("write an IPv6 address in brackets, as [::1]:7740")),
+        Some((h, p)) => (h, port_of(p)?),
+    };
+    let host = host.to_ascii_lowercase();
+    let label_ok = |l: &str| !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if host.is_empty() || host.len() > 253 || !host.trim_end_matches('.').split('.').all(label_ok) {
+        return Err(bad("the host is a name or an IPv4 address"));
+    }
+    Ok(format!("{host}:{port}"))
 }
 
 /// Connects, shakes hands and reads the worker's hello, for `formshot-engine farm workers`.
 pub fn probe(address: &str, token: &crate::token::Token, timeout: std::time::Duration) -> Result<WorkerInfo> {
-    let _ = (address, token, timeout);
-    Err(FarmError::Unsupported("dispatch::probe"))
+    let address = parse_address(address)?;
+    let spool = std::env::temp_dir().join(format!("formshot-farm-probe-{}", std::process::id()));
+    let connected = run::connect(&address, token, &spool, timeout);
+    let _ = std::fs::remove_dir_all(&spool);
+    let (mut tx, _rx, hello) = connected?;
+    let _ = tx.send(&crate::msg::Message::Bye { reason: Some("checked".into()) }, crate::wire::Outgoing::None);
+    tx.shutdown();
+    Ok(WorkerInfo {
+        address,
+        name: hello.name,
+        version: hello.version,
+        state: if hello.busy > 0 { WorkerState::Busy } else { WorkerState::Ready },
+        cores: hello.cores,
+        slots: hello.slots,
+        devices: hello.devices,
+        jobs: Vec::new(),
+        error: (hello.busy > 0).then(|| format!("rendering {} jobs for another dispatcher", hello.busy)),
+    })
 }

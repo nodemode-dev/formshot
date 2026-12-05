@@ -45,13 +45,13 @@ export class KeyMapEditor {
     this.root = el(`<div class="fsh-keys is-${where}">
 <div class="fsh-keys-bar">
 <span class="fsh-keys-find">${icon('search', 14)}<input class="fsh-input" type="search" spellcheck="false" autocomplete="off"></span>
-<button class="fsh-btn is-sm fsh-keys-findkeys" type="button" data-a="findkeys" aria-pressed="false">${glyph('findKeys', 14)}<span></span></button>
+<button class="fsh-btn is-sm fsh-keys-findkeys" type="button" data-a="findkeys" aria-pressed="false">${glyph('findKeys', 14)}<span class="fsh-keys-btn-text"></span></button>
 </div>
 <div class="fsh-keys-bar">
 <label class="fsh-keys-map"><span class="fsh-keys-map-label"></span><select class="fsh-input fsh-keys-preset"></select></label>
 <span class="fsh-keys-gap"></span>
-<button class="fsh-btn is-sm" type="button" data-a="export">${icon('export', 14)}<span></span></button>
-<button class="fsh-btn is-sm" type="button" data-a="import">${icon('import', 14)}<span></span></button>
+<button class="fsh-btn is-sm" type="button" data-a="export">${icon('export', 14)}<span class="fsh-keys-btn-text"></span></button>
+<button class="fsh-btn is-sm" type="button" data-a="import">${icon('import', 14)}<span class="fsh-keys-btn-text"></span></button>
 <button class="fsh-btn is-sm" type="button" data-a="resetall"></button>
 </div>
 <p class="fsh-keys-hint" aria-live="polite"></p>
@@ -79,13 +79,13 @@ export class KeyMapEditor {
   private label(): void {
     this.find.placeholder = this.finding ? t('Press keys to see what they run') : t('Find a command');
     setAttr(this.find, 'aria-label', t('Find a command'));
-    setText(q(this.findBtn, 'span'), t('Find by keys'));
+    setText(q(this.findBtn, '.fsh-keys-btn-text'), t('Find by keys'));
     setTitle(this.findBtn, t('Press a key combination to see which command it runs'));
     setText(q(this.root, '.fsh-keys-map-label'), t('Key map'));
     for (const o of Array.from(this.preset.options)) setText(o, t(presetById(o.value)?.label ?? o.value));
-    setText(q(this.root, '[data-a="export"] span'), t('Export...'));
+    setText(q(this.root, '[data-a="export"] .fsh-keys-btn-text'), t('Export...'));
     setTitle(q(this.root, '[data-a="export"]'), t('Save the key map as a JSON file'));
-    setText(q(this.root, '[data-a="import"] span'), t('Import...'));
+    setText(q(this.root, '[data-a="import"] .fsh-keys-btn-text'), t('Import...'));
     setTitle(q(this.root, '[data-a="import"]'), t('Read a key map from a JSON file'));
     setText(q(this.root, '[data-a="resetall"]'), t('Reset All'));
     setTitle(q(this.root, '[data-a="resetall"]'), t('Every shortcut goes back to the FormShot key map'));

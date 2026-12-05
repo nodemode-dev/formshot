@@ -36,7 +36,7 @@ class ShortcutsWindow {
   private paintStatus(): void {
     const p = currentPreset();
     setText(this.count, this.editor.changed
-      ? t('{name} key map · {n} commands changed', { name: t(p.label), n: this.editor.changed })
+      ? t('{name} key map · changed for {n}', { name: t(p.label), n: this.editor.changed })
       : t('{name} key map', { name: t(p.label) }));
   }
 

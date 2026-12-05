@@ -7,7 +7,7 @@ FormShot's service opens a local scripting channel: a socket on 127.0.0.1 that s
 At startup the service listens on a free port and writes `<home>/.formshot/scripting.json`, where `<home>` is `FORMSHOT_HOME` when set and the user's home folder otherwise. The folder is made 0700 and the file 0600, because the token in it is the key to the channel.
 
 ```json
-{"protocol": 1, "port": 40317, "token": "<64 hex digits>", "pid": 9100, "version": "0.13.0", "headless": false, "started": "2026-12-05T19:04:50+00:00"}
+{"protocol": 1, "port": 40317, "token": "<64 hex digits>", "pid": 9100, "version": "0.14.0", "headless": false, "started": "2026-12-05T19:04:50+00:00"}
 ```
 
 | Field | Meaning |
@@ -34,7 +34,7 @@ The channel is off when `FORMSHOT_SCRIPTING=0` is set or the preference `scripti
 
 ```text
 > {"id": 1, "token": "...", "op": "hello", "client": "my-script", "capabilities": []}
-< {"id": 1, "result": {"protocol": 1, "version": "0.13.0", "headless": false, "capabilities": ["command", "batch", "catalogue", "guide", "events", "link"]}}
+< {"id": 1, "result": {"protocol": 1, "version": "0.14.0", "headless": false, "capabilities": ["command", "batch", "catalogue", "guide", "events", "link"]}}
 > {"id": 2, "token": "...", "op": "command", "name": "file.new", "args": {"template": "spheres"}}
 < {"id": 2, "result": {"change": "full", "ok": true, "revision": 2, "template": "spheres", "title": "Untitled"}}
 ```

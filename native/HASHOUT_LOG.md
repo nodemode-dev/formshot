@@ -2521,6 +2521,7 @@ Every accepted connection got its own thread for the handshake (10 s to finish),
 - kind: fix
 - logged: v0.14.0 · 2026-12-05
 The usage named `worker [options]` only; it now lists the options, says the worker listens on 127.0.0.1:7740 unless `--bind` names another address, and points at `worker --help`.
+
 ## P19 Farm: the dispatcher
 
 Contract E of P19 (0.14.0): the dispatcher in `fsh-farm`, the `farm.*` engine commands and `formshot-engine farm`.

@@ -12,6 +12,7 @@ import { mount as uv } from './ui/uv/index';
 import { mount as shortcuts } from './ui/shortcuts/index';
 import { mount as workspaces } from './ui/workspaces/index';
 import { mount as present } from './ui/present/index';
+import { mount as exchange } from './ui/exchange/index';
 
 export const MODULES: readonly ShellModule[] = [
   { id: 'workspace', mount: workspace },
@@ -27,4 +28,5 @@ export const MODULES: readonly ShellModule[] = [
   { id: 'shortcuts', mount: shortcuts },
   { id: 'workspaces', mount: workspaces },
   { id: 'present', mount: present },
+  { id: 'exchange', mount: exchange },
 ];

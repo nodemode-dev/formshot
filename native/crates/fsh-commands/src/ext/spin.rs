@@ -592,6 +592,7 @@ fn spin_json(spin: &Spin) -> Value {
 }
 
 fn status(engine: &Engine, args: &Value) -> Result<Value> {
+    super::matimport::check_keys(args, &["id"])?;
     sync_all(engine);
     if args.get("id").is_some_and(|v| !v.is_null()) {
         let spin = find(engine, spin_id(args)?)?;
@@ -611,6 +612,7 @@ fn wait(mut until: impl FnMut() -> bool) {
 }
 
 fn cancel(engine: &Engine, args: &Value) -> Result<Value> {
+    super::matimport::check_keys(args, &["id"])?;
     let spin = find(engine, spin_id(args)?)?;
     sync(engine, &spin);
     let assembling = {

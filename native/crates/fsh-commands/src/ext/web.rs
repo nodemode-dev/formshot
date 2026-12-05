@@ -79,8 +79,8 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
 pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     Some(match name {
         "export.web" => export(engine, st, args),
-        "export.web_status" => folder_arg(args).map(|f| status(engine, &f)),
-        "export.web_cancel" => folder_arg(args).map(|f| cancel(engine, &f)),
+        "export.web_status" => super::matimport::check_keys(args, &["folder"]).and_then(|_| folder_arg(args)).map(|f| status(engine, &f)),
+        "export.web_cancel" => super::matimport::check_keys(args, &["folder"]).and_then(|_| folder_arg(args)).map(|f| cancel(engine, &f)),
         _ => return None,
     })
 }

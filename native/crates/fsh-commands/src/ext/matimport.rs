@@ -84,7 +84,7 @@ fn is_mtlx(p: &Path) -> bool {
     mtlx::is_mtlx(&head)
 }
 
-fn check_keys(args: &Value, allowed: &[&str]) -> Result<()> {
+pub(super) fn check_keys(args: &Value, allowed: &[&str]) -> Result<()> {
     if let Some(o) = args.as_object() {
         if let Some(k) = o.keys().find(|k| !allowed.contains(&k.as_str())) {
             return Err(EngineError::args(format!("unknown argument \"{k}\"")));

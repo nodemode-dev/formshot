@@ -244,7 +244,7 @@ fn export_model(st: &mut State, args: &Value) -> Result<Value> {
 
 pub(super) fn dispatch(_engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     Some(match name {
-        "export.formats" => Ok(formats_json()),
+        "export.formats" => super::matimport::check_keys(args, &[]).map(|_| formats_json()),
         "export.model" => export_model(st, args),
         _ => return None,
     })

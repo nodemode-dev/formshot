@@ -1,0 +1,22 @@
+{
+  "A workspace named {name} exists. Replace it?": "已存在名为 {name} 的工作区。要替换吗？",
+  "Arrange the panels for this kind of work.": "为此类工作排布面板。",
+  "Default": "默认",
+  "Delete Workspace": "删除工作区",
+  "Delete the workspace {name}? This cannot be undone.": "删除工作区 {name}？此操作无法撤销。",
+  "Dress": "赋材质",
+  "Full View": "全视图",
+  "Hide every panel; choose again to bring back exactly what was shown.": "隐藏所有面板；再次选择即可恢复原来显示的内容。",
+  "Put the inspector sections back in their first order on every page.": "在每个页面上将检查器各区段恢复为最初的顺序。",
+  "Rename Workspace": "重命名工作区",
+  "Replace": "替换",
+  "Reset Section Order": "重置区段顺序",
+  "Save Current as Workspace": "将当前布局存为工作区",
+  "Save Current as Workspace...": "将当前布局存为工作区...",
+  "Store the current panels in the chosen workspace of your own.": "把当前面板存入你所选的自建工作区。",
+  "Update Workspace": "更新工作区",
+  "Update {name}": "更新 {name}",
+  "Viewport Only": "仅视口",
+  "Workspace {n}": "工作区 {n}",
+  "You can keep up to {n} workspaces. Delete one first.": "最多可保留 {n} 个工作区。请先删除一个。"
+}

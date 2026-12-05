@@ -10,6 +10,7 @@ import time
 from collections import deque
 from pathlib import Path
 
+from app import scripting
 from app.agent import config, events
 from app.plugins import manifest
 
@@ -343,7 +344,7 @@ class Registry:
                 if isinstance(entry, dict) and isinstance(entry.get("panels"), dict):
                     self.get(pid).panels = {k: dict(v) for k, v in entry["panels"].items() if isinstance(v, dict)}
         if not self.listening:
-            events.listen(self.bus)
+            scripting.listen(self.bus)
             self.listening = True
 
     def get(self, pid: str) -> Plugin:

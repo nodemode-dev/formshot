@@ -80,7 +80,10 @@ def answer(rid: str, reply: str) -> dict:
     if reply not in ANSWERS:
         raise HTTPException(400, f"answer is one of {', '.join(OFFERS)}")
     if reply == "always":
-        settings.write({"agents": "allowed"})
+        if request.get("always") == "none":
+            reply = "once"
+        else:
+            settings.write({"agents": "allowed"})
     request["answer"] = reply
     _waiting.pop(rid, None)
     request["event"].set()

@@ -9,9 +9,9 @@ const MIN_W = 520;
 const MIN_H = 360;
 const EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const;
 
-function stored(): Box | null {
+function stored(key: string): Box | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(STORE) ?? 'null') as Partial<Box> | null;
+    const v = JSON.parse(sessionStorage.getItem(key) ?? 'null') as Partial<Box> | null;
     if (v && [v.x, v.y, v.w, v.h].every((n) => typeof n === 'number' && Number.isFinite(n))) return v as Box;
   } catch { return null; }
   return null;
@@ -27,11 +27,11 @@ export class EditorWindow {
   private before: Element | null = null;
   onClose: (() => void) | null = null;
 
-  constructor(host: HTMLElement) {
-    this.root = el(`<section class="fsh-graph-win" role="dialog" aria-modal="false" aria-labelledby="fsh-graph-title" hidden>
+  constructor(host: HTMLElement, private readonly store = STORE, titleId = 'fsh-graph-title') {
+    this.root = el(`<section class="fsh-graph-win" role="dialog" aria-modal="false" aria-labelledby="${titleId}" hidden>
 <header class="fsh-graph-head">
 <span class="fsh-graph-grip" aria-hidden="true"></span>
-<h2 class="fsh-graph-title" id="fsh-graph-title"></h2>
+<h2 class="fsh-graph-title" id="${titleId}"></h2>
 <div class="fsh-graph-tools"></div>
 <button type="button" class="fsh-icon-btn fsh-graph-close" aria-label="${t('Close')}" title="${t('Close')} (Esc)">${icon('close', 16)}</button>
 </header>
@@ -43,7 +43,7 @@ ${EDGES.map((e) => `<span class="fsh-graph-edge is-${e}" data-edge="${e}" aria-h
     this.body = q(this.root, '.fsh-graph-body');
     this.tools = q(this.root, '.fsh-graph-tools');
     this.status = q(this.root, '.fsh-graph-status');
-    this.box = this.clamp(stored() ?? this.initial());
+    this.box = this.clamp(stored(this.store) ?? this.initial());
     this.place();
     host.appendChild(this.root);
     q(this.root, '.fsh-graph-close').addEventListener('click', () => this.close());
@@ -95,7 +95,7 @@ ${EDGES.map((e) => `<span class="fsh-graph-edge is-${e}" data-edge="${e}" aria-h
   }
 
   private save(): void {
-    try { sessionStorage.setItem(STORE, JSON.stringify(this.box)); } catch { return; }
+    try { sessionStorage.setItem(this.store, JSON.stringify(this.box)); } catch { return; }
   }
 
   private listen(): void {

@@ -8,6 +8,10 @@ import { mount as importer } from './ui/import/index';
 import { mount as handoff } from './ui/handoff/index';
 import { mount as cad } from './ui/cad/index';
 import { mount as render } from './ui/render/index';
+import { mount as uv } from './ui/uv/index';
+import { mount as shortcuts } from './ui/shortcuts/index';
+import { mount as workspaces } from './ui/workspaces/index';
+import { mount as present } from './ui/present/index';
 
 export const MODULES: readonly ShellModule[] = [
   { id: 'workspace', mount: workspace },
@@ -19,4 +23,8 @@ export const MODULES: readonly ShellModule[] = [
   { id: 'handoff', mount: handoff },
   { id: 'cad', mount: cad },
   { id: 'render', mount: render },
+  { id: 'uv', mount: uv },
+  { id: 'shortcuts', mount: shortcuts },
+  { id: 'workspaces', mount: workspaces },
+  { id: 'present', mount: present },
 ];

@@ -201,16 +201,17 @@ pub(super) fn f32_to_half(v: f32) -> u16 {
     sign | r.min(0x7c00) as u16
 }
 
+const RENAMED: [(&str, &str); 4] = [
+    ("doc", "documentation"),
+    ("inherits", "inheritPaths"),
+    ("variantSets", "variantSetNames"),
+    ("variants", "variantSelection"),
+];
+
 pub(super) fn field_name(stage_name: &str) -> &str {
-    match stage_name {
-        "doc" => "documentation",
-        n => n,
-    }
+    RENAMED.iter().find(|r| r.0 == stage_name).map_or(stage_name, |r| r.1)
 }
 
 pub(super) fn stage_name(field: &str) -> &str {
-    match field {
-        "documentation" => "doc",
-        n => n,
-    }
+    RENAMED.iter().find(|r| r.1 == field).map_or(field, |r| r.0)
 }

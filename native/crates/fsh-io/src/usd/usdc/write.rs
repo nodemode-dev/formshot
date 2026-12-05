@@ -176,7 +176,7 @@ fn int8(x: f64) -> Option<i8> {
 
 fn inline_numeric(e: Elem, src: &Src) -> Option<u64> {
     match e.shape {
-        Shape::Scalar if e.num.size() <= 4 => {
+        _ if e.num.size() * e.dim <= 4 => {
             let mut b = Vec::with_capacity(4);
             emit(src, e.num, &mut b);
             b.resize(4, 0);
@@ -423,7 +423,8 @@ impl Writer {
                 if a.is_empty() {
                     return Ok(rep(t, 0) | ARRAY | INLINED);
                 }
-                let ix: Vec<u32> = a.iter().map(|s| self.text(t, s)).collect();
+                let element = if t == ty::ASSET { ty::STRING } else { t };
+                let ix: Vec<u32> = a.iter().map(|s| self.text(element, s)).collect();
                 let at = self.here();
                 self.u64(ix.len() as u64);
                 for i in ix {
@@ -570,7 +571,7 @@ impl Writer {
         };
         match (name, v) {
             ("apiSchemas", Value::TokenArray(t)) => self.text_list(ty::TOKEN_LIST_OP, t),
-            ("variantSetNames", Value::StringArray(t) | Value::TokenArray(t)) => self.text_list(ty::STRING_LIST_OP, t),
+            ("variantSets", Value::StringArray(t) | Value::TokenArray(t)) => self.text_list(ty::STRING_LIST_OP, t),
             ("references", Value::References(r)) => self.references(ty::REFERENCE_LIST_OP, r),
             ("payload", Value::References(r)) => self.references(ty::PAYLOAD_LIST_OP, r),
             ("references" | "payload", Value::Path(p)) => {
@@ -578,7 +579,7 @@ impl Writer {
                 self.references(if name == "payload" { ty::PAYLOAD_LIST_OP } else { ty::REFERENCE_LIST_OP }, &r)
             }
             ("inherits" | "specializes", v) if prims(v).is_some() => self.path_list(&prims(v).unwrap_or_default(), false),
-            ("variantSelection", Value::Dictionary(d)) => self.dictionary(d, ty::VARIANT_SELECTION_MAP),
+            ("variants", Value::Dictionary(d)) => self.dictionary(d, ty::VARIANT_SELECTION_MAP),
             ("subLayers", Value::StringArray(s)) => {
                 let ix: Vec<u32> = s.iter().map(|x| self.string(x)).collect();
                 let at = self.here();
@@ -663,6 +664,7 @@ impl Writer {
                 spec::ATTRIBUTE
             }
             PropertyKind::Relationship { targets } => {
+                fields.push(("variability", rep(ty::VARIABILITY, 1) | INLINED));
                 if !targets.is_empty() {
                     fields.push(("targetPaths", self.path_list(targets, true)?));
                 }

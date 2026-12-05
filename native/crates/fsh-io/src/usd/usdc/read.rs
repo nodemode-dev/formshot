@@ -66,8 +66,10 @@ impl<'a> Crate<'a> {
 
     fn count(&self, at: usize, each: usize, what: &str) -> Result<usize> {
         let n = self.u64(at)?;
+        let room = self.b.len().saturating_sub(at + 8);
+        let fits = |n: usize| if each == 0 { n / 1024 <= room } else { n.saturating_mul(each) <= room };
         match usize::try_from(n) {
-            Ok(n) if n.saturating_mul(each.max(1)) <= self.b.len().saturating_sub(at + 8) => Ok(n),
+            Ok(n) if fits(n) => Ok(n),
             _ => malformed(format!("usdc: {what} claims {n} entries, more than the file holds")),
         }
     }
@@ -260,7 +262,7 @@ impl<'a> Crate<'a> {
     }
 
     fn dict_at(&self, at: usize, depth: usize) -> Result<(Vec<(String, Value)>, usize)> {
-        let n = self.count(at, 20, "a dictionary")?;
+        let n = self.count(at, 12, "a dictionary")?;
         let mut at = at + 8;
         let mut out = Vec::with_capacity(n);
         for _ in 0..n {
@@ -324,7 +326,7 @@ impl<'a> Crate<'a> {
         }
         let v = match t {
             ty::STRING | ty::TOKEN | ty::ASSET | ty::PATH_EXPRESSION if array => {
-                let a = self.text_array(if t == ty::STRING || t == ty::PATH_EXPRESSION { ty::STRING } else { t }, r)?;
+                let a = self.text_array(if t == ty::TOKEN { ty::TOKEN } else { ty::STRING }, r)?;
                 match t {
                     ty::TOKEN => Value::TokenArray(a),
                     ty::ASSET => Value::AssetArray(a),
@@ -548,7 +550,7 @@ fn read_tables(c: &mut Crate) -> Result<()> {
     }
 
     let at = section(c, &toc, "TOKENS")?;
-    let n = c.count(at, 1, "the token table")?;
+    let n = c.count(at, 0, "the token table")?;
     let raw = usize::try_from(c.u64(at + 8)?).unwrap_or(usize::MAX);
     let packed = usize::try_from(c.u64(at + 16)?).unwrap_or(usize::MAX);
     let body = c.bytes(at + 24, packed, "the token table")?;

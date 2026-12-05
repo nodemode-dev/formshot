@@ -343,7 +343,8 @@ fn prepare(scene: &mut ExportScene, mesh: usize, doc_mesh: Option<Arc<Mesh>>, at
     let s = source.surface();
     let same = s.positions.iter().zip(&em.positions).all(|(a, b)| a.x == b[0] && a.y == b[1] && a.z == b[2]);
     let flip = flips_v(&s, &em);
-    let own = own_layout(&s, size);
+    let carries_uvs = em.uvs.first().is_some_and(|u| u.len() == em.positions.len() && !u.is_empty());
+    let own = if carries_uvs { own_layout(&s, size) } else { Err(UvIssue::Missing) };
     let layout = match &own {
         Ok(l) => l.clone(),
         Err(issue) => match atlas(&s, size, padding) {

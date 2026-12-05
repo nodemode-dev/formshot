@@ -153,3 +153,17 @@ def prepare(name: str, args: dict) -> dict:
         folder = output_dir() if stem is None else _fresh(output_dir(), stem, "")
         return {**args, "folder": str(folder)}
     return args
+
+
+def _carried(command):
+    if isinstance(command, dict) and isinstance(command.get("name"), str) and isinstance(command.get("args", {}), dict):
+        return {**command, "args": prepare(command["name"], command.get("args") or {})}
+    return command
+
+
+def prepare_curated(name: str, args: dict) -> dict:
+    if name == "formshot_run":
+        return _carried(args)
+    if name == "formshot_batch" and isinstance(args.get("commands"), list):
+        return {**args, "commands": [_carried(c) for c in args["commands"]]}
+    return args

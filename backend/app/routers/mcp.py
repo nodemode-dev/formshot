@@ -74,6 +74,7 @@ async def call_curated(spec: curated.Tool, args: dict, tab: bool, ctx: curated.C
     try:
         curated.check(spec, args, ctx.profile)
         if paths.headless():
+            args = await run_in_threadpool(paths.prepare_curated, spec.name, args)
             refused = await run_in_threadpool(paths.refusal, spec.name, args)
             if refused:
                 return {"content": [{"type": "text", "text": refused}], "isError": True}

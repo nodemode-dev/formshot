@@ -85,6 +85,14 @@ The tool list comes from the engine's catalogue. `references/tools.md`, when pre
 2. `uv.unwrap {node, angle, margin, size}` cuts seams, flattens each chart and packs them in one undo step; `uv.relax {iterations}` lowers stretch, `uv.pack` lays the charts out again, `uv.symmetrize {axis, from}` makes both halves share a region of the texture. `uv.add_set`, `uv.copy_set` and `uv.remove_set` manage the sets; `uv.export_layout {path}` writes an SVG or PNG picture.
 3. `graph.preview {key, wait_ms}` renders a ball wearing a material for a quick look without touching the live render; `graph.setups` lists saved node setups, `graph.setup_save` and `graph.setup_remove` change them.
 
+## Workflow 10: exchange
+
+1. `export.formats` lists what `export.model` writes (glb, obj, stl, ply, usda, usdc, usdz) with what each carries, its side files and its options. `export.model {path, format, selection_only, hidden}` writes the document as a model file; the format follows the path's extension, a file is written whole or not at all, and the reply's warnings list every approximation.
+2. For GLB add `native: true` to keep each material's and light's FormShot JSON so FormShot reopens the file unchanged, and `bake: true` (with `bake_size`) so graphs, labels, projections and slot settings a format cannot map are baked into pictures. OBJ, usda, usdc and USDZ read `bake` too; `ascii` makes STL and PLY text.
+3. `export.web {folder, mode: "3d" | "images" | "both"}` writes the web configurator, a static folder that opens from disk; while its pictures render, `export.web_status {folder}` shows each job and `export.web_cancel {folder}` stops the unfinished ones. `export.spin {folder, columns, rows}` renders views around the product through the render queue into a spin viewer; follow it with `export.spin_status {id}` and stop it with `export.spin_cancel {id}`, which leaves no folder.
+4. `material.probe_import {path}` reads a MaterialX document, a folder or ZIP of PBR maps without changing the document. Then `material.import_mtlx {path, materials}` adds the materials of a `.mtlx`, or `material.import_maps {path, name, projection}` adds one material per texture set, each in one undo step; neither assigns the new materials, so `material.assign` does.
+5. `file.import {path, native: false}` reads a FormShot GLB or USD with its plain materials only; USD, USDZ, 3DM and IFC files open like any other model.
+
 ## When something fails
 
 - "locked": the node or a group above it is locked; `scene.set_locked` unlocks it.

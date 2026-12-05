@@ -112,9 +112,12 @@ struct Pack<'a> {
     slots: &'a BTreeMap<MaterialInput, TextureSlot>,
 }
 
+/// Reads a texture's file bytes (embedded member or file on disk).
+type Loader<'a> = dyn Fn(&TextureRef) -> Option<Vec<u8>> + 'a;
+
 /// Pictures gathered for one export: the source pictures of the document's textures and the pictures packed for maps.
 pub(crate) struct Pictures<'a> {
-    load: Box<dyn Fn(&TextureRef) -> Option<Vec<u8>> + 'a>,
+    load: Box<Loader<'a>>,
     refs: &'a BTreeMap<TextureKey, TextureRef>,
     pub(crate) images: Vec<ExportImage>,
     original: BTreeMap<TextureKey, Option<usize>>,
@@ -211,6 +214,9 @@ impl<'a> Pictures<'a> {
         let stem = file_stem(&path);
         match detect_image(&path, &bytes) {
             Some(ImageFormat::Png) | Some(ImageFormat::Jpeg) => {
+                if let Some(same) = self.images.iter().position(|im| im.bytes == bytes) {
+                    return Some(same);
+                }
                 let d = decode_image(&path, &bytes).ok()?;
                 let png = detect_image(&path, &bytes) == Some(ImageFormat::Png);
                 let name = self.unique(&stem, if png { "png" } else { "jpg" });
@@ -363,7 +369,11 @@ impl<'a> Pictures<'a> {
 }
 
 fn srgb_of(c: Rgb) -> [f32; 3] {
-    c.to_linear_srgb().map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 })
+    c.to_linear_srgb().map(|v| match v {
+        v if !v.is_finite() || v < 1.0e-6 => 0.0,
+        v if (v - 1.0).abs() < 1.0e-6 => 1.0,
+        v => v,
+    })
 }
 
 fn clamp3(c: [f32; 3]) -> [f32; 3] {

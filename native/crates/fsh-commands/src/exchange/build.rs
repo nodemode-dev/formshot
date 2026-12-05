@@ -33,7 +33,7 @@ pub(crate) struct BuildOptions {
 /// Builds the export scene of the open document, baking the materials that need it when `opts.bake` is set.
 pub(crate) fn build_scene(st: &mut State, opts: &BuildOptions) -> Result<ExportScene> {
     let mut scene = build(st, opts)?;
-    if opts.bake && scene.materials.iter().any(|m| m.bake.is_some()) {
+    if opts.bake {
         let left = super::bake::apply(st, &mut scene, opts.bake_size.clamp(16, 8192))?;
         scene.warnings.extend(left);
     }

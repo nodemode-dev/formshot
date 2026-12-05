@@ -137,6 +137,50 @@ fn attributes(bin: &mut Bin, m: &ExportMesh) -> Value {
     Value::Object(a)
 }
 
+fn with_tangents(m: &ExportMesh) -> Option<ExportMesh> {
+    use fsh_core::{Vec2, Vec3, Vec4};
+    let mut raw = crate::raw::RawMesh {
+        name: m.name.clone(),
+        positions: m.positions.iter().map(|p| Vec3::new(p[0], p[1], p[2])).collect(),
+        normals: m.normals.iter().map(|p| Vec3::new(p[0], p[1], p[2])).collect(),
+        uvs: m.uvs.iter().map(|set| set.iter().map(|t| Vec2::new(t[0], t[1])).collect()).collect(),
+        colours: m.colours.iter().map(|c| Vec4::new(c[0], c[1], c[2], c[3])).collect(),
+        indices: m.indices.clone(),
+        ..Default::default()
+    };
+    let t = crate::tangents::mikktspace(&mut raw);
+    if t.len() != raw.positions.len() {
+        return None;
+    }
+    Some(ExportMesh {
+        name: m.name.clone(),
+        positions: raw.positions.iter().map(|p| [p.x, p.y, p.z]).collect(),
+        normals: raw.normals.iter().map(|p| [p.x, p.y, p.z]).collect(),
+        uvs: raw.uvs.iter().map(|set| set.iter().map(|t| [t.x, t.y]).collect()).collect(),
+        tangents: t.iter().map(|v| [v.x, v.y, v.z, v.w]).collect(),
+        colours: raw.colours.iter().map(|c| [c.x, c.y, c.z, c.w]).collect(),
+        indices: raw.indices,
+    })
+}
+
+fn tangent_meshes(scene: &ExportScene) -> BTreeMap<usize, ExportMesh> {
+    let normal_mapped = |m: usize| scene.materials.get(m).is_some_and(|m| m.normal_map.is_some() || m.clearcoat_normal_map.is_some());
+    let mut out = BTreeMap::new();
+    for n in &scene.nodes {
+        let Some(mi) = n.mesh else { continue };
+        let Some(mesh) = scene.meshes.get(mi) else { continue };
+        let n_v = mesh.positions.len();
+        let lacks = mesh.tangents.len() != n_v && mesh.normals.len() == n_v && mesh.uvs.first().is_some_and(|uv| uv.len() == n_v);
+        let wants = n.material.is_some_and(normal_mapped) || n.variants.iter().any(|(_, m)| normal_mapped(*m));
+        if lacks && wants && !out.contains_key(&mi) {
+            if let Some(m) = with_tangents(mesh) {
+                out.insert(mi, m);
+            }
+        }
+    }
+    out
+}
+
 fn wrap_code(w: ExportWrap) -> u32 {
     match w {
         ExportWrap::Repeat => 10497,
@@ -337,9 +381,7 @@ impl Out<'_> {
             let mut b = Map::new();
             b.insert("iridescenceFactor".into(), num(clamp01(m.iridescence)));
             b.insert("iridescenceIor".into(), num(m.iridescence_ior.max(1.0)));
-            let t = m.iridescence_thickness.max(0.0);
-            b.insert("iridescenceThicknessMinimum".into(), num(t));
-            b.insert("iridescenceThicknessMaximum".into(), num(t));
+            b.insert("iridescenceThicknessMaximum".into(), num(m.iridescence_thickness.max(0.0)));
             self.extension(&mut ext, "KHR_materials_iridescence", b);
         }
         if m.anisotropy > 0.0 {
@@ -448,6 +490,9 @@ fn light_json(l: &ExportLight, world: &[f32; 16]) -> Value {
     Value::Object(v)
 }
 
+/// A glTF mesh's identity: (export mesh, material, sorted variant mappings).
+type MeshUse = (usize, usize, Vec<(usize, usize)>);
+
 fn matrix_value(m: &[f32; 16]) -> Option<Value> {
     const IDENTITY: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
     if *m == IDENTITY || m.iter().any(|v| !v.is_finite()) {
@@ -487,10 +532,11 @@ pub fn write_glb_scene(scene: &ExportScene, opts: &GlbOptions) -> Result<Vec<u8>
         None
     };
 
+    let generated = tangent_meshes(scene);
     let mut attrs: Vec<Option<Value>> = vec![None; scene.meshes.len()];
     let mut index_acc: Vec<Option<usize>> = vec![None; scene.meshes.len()];
     let mut meshes: Vec<Value> = Vec::new();
-    let mut mesh_of: BTreeMap<(usize, usize, Vec<(usize, usize)>), usize> = BTreeMap::new();
+    let mut mesh_of: BTreeMap<MeshUse, usize> = BTreeMap::new();
     let mut nodes = Vec::with_capacity(scene.nodes.len());
     let mut lights = Vec::new();
     let mut light_of: BTreeMap<usize, usize> = BTreeMap::new();
@@ -518,7 +564,7 @@ pub fn write_glb_scene(scene: &ExportScene, opts: &GlbOptions) -> Result<Vec<u8>
             let gm = match mesh_of.get(&key) {
                 Some(g) => *g,
                 None => {
-                    let src = &scene.meshes[mi];
+                    let src = generated.get(&mi).unwrap_or(&scene.meshes[mi]);
                     if attrs[mi].is_none() {
                         attrs[mi] = Some(attributes(&mut out.bin, src));
                         let mut idx = src.indices.clone();

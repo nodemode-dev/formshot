@@ -132,7 +132,7 @@ fn glb_warnings(scene: &ExportScene, native: bool) -> Vec<String> {
         if opb(m, "base_diffuse_roughness") > 0.0 {
             lost.push("diffuse roughness");
         }
-        if colour_not_white(m, "transmission_scatter") {
+        if matches!(m.openpbr.get("transmission_scatter"), Some(ExportValue::Colour(c)) if c.iter().any(|v| *v > 0.0)) {
             lost.push("volume scattering");
         }
         if !lost.is_empty() {

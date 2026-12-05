@@ -1,0 +1,26 @@
+{
+  "id": "template",
+  "name": "Template",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "A starting point with one command, one panel and one event handler. Copy the folder and change the id.",
+  "author": "FormShot",
+  "main": "plugin.py",
+  "commands": [
+    {"id": "count", "title": "Template: count parts", "menu": "Plugins"}
+  ],
+  "panels": [
+    {
+      "id": "template",
+      "title": "Template",
+      "fields": [
+        {"id": "note", "kind": "text", "label": "Note", "default": ""},
+        {"id": "loud", "kind": "toggle", "label": "Tell me when the selection changes", "default": false},
+        {"id": "mode", "kind": "choice", "label": "Count", "default": "parts", "options": ["parts", "selected"]},
+        {"id": "status", "kind": "label", "label": "Status"},
+        {"id": "go", "kind": "button", "label": "Count now"}
+      ]
+    }
+  ],
+  "events": ["selection"]
+}

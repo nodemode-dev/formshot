@@ -2,11 +2,18 @@
 
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool
 
-router = APIRouter()
+from app.plugins.host import registry
+from app.plugins.routes import router
+
+__all__ = ["router", "lifespan", "registry"]
 
 
 @asynccontextmanager
 async def lifespan(_app):
-    yield
+    await run_in_threadpool(registry.boot)
+    try:
+        yield
+    finally:
+        await run_in_threadpool(registry.stop_all)

@@ -38,5 +38,8 @@
   "That part does not wear this material.": "該零件未使用此材質。",
   "The image could not be uploaded": "無法上傳影像",
   "The picked part could not be read.": "無法讀取所選零件。",
-  "Width": "寬度"
+  "Width": "寬度",
+  "Drop the image onto a part to print it there as a label.": "把影像拖放到零件上，即可在該處印上標籤。",
+  "Label added where the image was dropped.": "已在放下影像的位置新增標籤。",
+  "That part has no material to carry a label. Give it a material first.": "該零件沒有可承載標籤的材質。請先為它指定材質。"
 }

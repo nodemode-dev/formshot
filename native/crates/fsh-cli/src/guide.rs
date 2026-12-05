@@ -61,7 +61,9 @@ pub(crate) fn run(args: &[String]) -> Outcome {
     let r = if r["page"].is_object() { r["page"].clone() } else { r };
     if let Some(md) = text(&r, &["markdown", "text", "content", "body"]) {
         println!("{}", md.trim_end());
-        print_examples(&r);
+        if !md.contains("```json") {
+            print_examples(&r);
+        }
         if let Some(next) = text(&r, &["next"]) {
             println!("\nNext: formshot-engine guide {next}");
         }

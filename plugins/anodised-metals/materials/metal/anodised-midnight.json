@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "user/anodised-midnight",
+  "name": "Anodised aluminium, midnight blue",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.0222, 0.0273, 0.0862],
+    "base_metalness": 1.0,
+    "specular_color": [0.3933, 0.3964, 0.4317],
+    "specular_roughness": 0.34,
+    "coat_weight": 0.4,
+    "coat_color": [1.0, 1.0, 1.0],
+    "coat_roughness": 0.12,
+    "coat_ior": 1.65
+  },
+  "tags": ["anodised", "satin", "coat", "electronics", "blue"],
+  "source": {
+    "kind": "authored",
+    "reference": "Written for the FormShot anodised metals plugin; no measured data.",
+    "urls": [],
+    "notes": "Aluminium dyed in its oxide layer and sealed. base_color is the dyed metal's look, picked as sRGB #1f2e57 and converted to ACEScg, kept metallic (base_metalness 1) because the dye sits over bright metal. specular_color is that colour lifted 40 percent toward white, so edges and highlights stay lighter than the face as on real anodised parts. The sealed oxide is a thin clear coat: coat_weight 0.4, coat_ior 1.65 (amorphous alumina), coat_roughness 0.12. specular_roughness 0.34 is a satin finish.",
+    "authored": ["base_color", "specular_color", "specular_roughness", "coat_weight", "coat_color", "coat_roughness", "coat_ior"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -59,6 +59,8 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
   };
 
   target.addEventListener('pointerdown', (e) => {
+    const held = document.activeElement;
+    if (held instanceof HTMLElement && held !== document.body && !target.contains(held)) held.blur();
     if (e.pointerType === 'touch') {
       touches.set(e.pointerId, local(e));
       target.setPointerCapture(e.pointerId);

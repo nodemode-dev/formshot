@@ -69,6 +69,7 @@ backend/
 - [MCP tool profiles](#mcp-tool-profiles)
 - [Plugins](#plugins)
 - [Hand-off sync](#hand-off-sync)
+- [Lead fixes for P18](#lead-fixes-for-p18)
 
 ## Layout and names
 
@@ -442,3 +443,35 @@ A link is the model file of a hand-off (a GoF entry's file, a FormSurface export
 - kind: verification
 - logged: v0.13.0 · 2026-12-05
 The base13 release engine (`file.reimport` unchanged). Writers outside the repo (`scratch/hwatch/family.py`) wrote a GoF folder the way FormSculpt does (the GLB in place, then `gof.json` with revision and sent moved on), FormCAD GLBs (generator `FormCAD 0.9.0`, title and sourceUnit extras, the `FormCAD Z-up to Y-up` root) and FormCAD 3MFs (Application and Title metadata, millimetres), each version adding or moving parts. Against the service on 127.0.0.1:8350 with an SSE listener and curl-like calls: `/sync` 403 without the key; a GoF change re-imported once in 3.6 s (matched 3, added 1, ids kept, one Re-import step, no offer raised); six writes 0.3 s apart gave one re-import and one undo step; a half GLB and a half 3MF stayed `writing` with the document untouched, then one re-import when whole; a removed GLB gave `missing` with the document untouched, and its return one re-import; an open history group, a running render queue job and a running 200k-triangle OBJ import each paused (`group`, `render`, `import`) and re-imported once released; undo removed the step; a blocked app gave `blocked` and re-imported 2.2 s after unblocking; with the switch off a change raised the usual offer again; a maps-only FormSurface folder was refused with 400. `python -c "import app.main"` clean. Not run: a real FormSculpt, FormCAD or FormSurface writing (stand-in writers only), OBJ from FormSurface with maps, Windows and macOS, the frozen build. Read in the engine code, not run: `file.reimport` re-reads with the stored import options, and `handoff.open` stores none, so an OBJ whose GoF entry declares cm is re-read with the unit guessed (GLB is metres either way).
+
+## Lead fixes for P18
+
+### app/routers/mcp.py, app/agent/consent.py · one consent path for every outside tool
+- refers-to: app/routers/mcp.py :: call_tool, call_curated; app/agent/consent.py :: outside, answer
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The headless and MCP builders each checked agents in their own way. `call_tool` (dotted catalogue commands) now takes `args, refusal = await consent.outside(agent, name, args, tab)`, which prepares default output targets and applies the headless path refusal before the read-only test and the consent prompt. `call_curated` runs `paths.refusal(spec.name, args)` in the thread pool when the service is headless, before its own consent need. A consent request that carries `"always": "none"` (plugins) turns an answer of `always` into `once`, so a plugin's code is never allowed for every future version from one click; any other request still stores `agents: allowed`.
+
+### app/mcptools/places.py, app/plugins/host.py, app/engine.py · shared pieces instead of copies
+- refers-to: app/mcptools/places.py :: agent_output; app/plugins/host.py :: start; app/engine.py :: EngineError, Process.dispatch
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`agent_output` returns `paths.output_dir()` (one agent-output folder for MCP, headless defaults and Python). The plugin host listens to the scripting channel's bus through `scripting.listen(self.bus)` instead of a second subscription. `EngineError` carries the engine's error `code`, and `Process.dispatch` passes it on, so the channel and the curated tools can answer `unknown_command` and the like.
+
+### app/agent/paths.py · preset ids are not paths
+- refers-to: app/agent/paths.py :: PATH_KEYS, PRESET_PATHS, _preset_path, _found, refusal
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+`preset` was one of the path keys, so a headless `formshot_studio_apply {preset: "bright-catalogue"}` and every templates command with a library id (`metal/aluminium-brushed`) were refused as "not an absolute path". `preset` now counts as a path only for `studio.apply` (where a string is always a file), and for `formshot_studio_apply` when it is absolute or ends in `.json`. `_found` carries the command name down, and switches to the inner name for `{name, args}` objects, so commands inside `formshot_run` and `formshot_batch` are judged under their own names. Removed: `PATH_KEYS = ("path", "folder", "out", "project", "preset")`.
+
+### app/scripting/discovery.py · local time in the discovery file
+- refers-to: app/scripting/discovery.py :: record
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+`started` was `datetime.now(timezone.utc).isoformat(timespec="seconds")`; it is now `datetime.now().astimezone()`, the computer's local time with its offset, which is what a person reading the file expects.
+
+### P18 lead smoke · what ran
+- refers-to: mcp/server.py; app/routers/mcp.py; app/scripting/; app/plugins/; integrations/blender/formshot_link
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+The p18 release engine, services on scratch `FORMSHOT_DATA` and `FORMSHOT_HOME`. The exit: an MCP client on `./formshot mcp` with no service on its port; the bridge started a headless service, and over tools only the client opened textured_plain.glb, applied `metal/stainless-steel-brushed` to the part, applied the `bright-catalogue` studio, turned the camera to `three_quarter`, rendered 480x320 to a file and looked at it (the picture showed the brushed-steel boombox on the catalogue floor); the service was gone when the bridge's input closed. Refused as expected: `/etc/passwd` as a studio preset, `document.save` to a folder outside the allowed ones through `formshot_run`. Listening sockets of the service and the channel were on 127.0.0.1 only; the discovery file was 0600 in a 0700 folder and was removed when the service stopped. The three Python examples against the real channel (dress by name with a rules file, then one undo restored both parts; one picture per camera; glb, obj and usdz export). The mood-grades plugin through the real host: consent answered `always` came back `once`, the warm-studio command set the image's exposure, a killed plugin process showed `crashed` while the service stayed healthy, and restart ran it again. The Blender add-on in bpy 4.5 against the real channel: connect, send all (7 parts), unchanged send, auto sync, a duplicate given its own key, hiding, camera mirroring, unit scale 0.01, disconnect; the received scene rendered upright with its materials. `link.status` still says `connected: true` after the add-on disconnects: it means the source said hello in this engine session, not that its channel is open.

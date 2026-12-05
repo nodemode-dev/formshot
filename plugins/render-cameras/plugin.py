@@ -1,6 +1,7 @@
 import os
 import re
 
+from formshot import agent_output
 from formshot.plugin import Plugin
 
 p = Plugin()
@@ -10,8 +11,7 @@ settings = {"folder": "", "width": 1280, "samples": 64}
 def target_folder():
     folder = settings["folder"]
     if not folder:
-        home = os.environ.get("FORMSHOT_HOME") or os.path.expanduser("~")
-        folder = os.path.join(home, ".formshot", "agent-output")
+        return str(agent_output(make=True))
     os.makedirs(folder, exist_ok=True)
     return folder
 

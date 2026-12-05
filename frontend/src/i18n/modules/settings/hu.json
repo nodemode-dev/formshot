@@ -131,7 +131,7 @@
   "Asks whether a newer FormShot is published.": "Megkérdezi, megjelent-e újabb FormShot.",
   "CAD": "CAD",
   "Choose File...": "Fájl kiválasztása...",
-  "Claude Code, Chat and terminals at the edge of the window.": "Claude Code, csevegés és terminálok az ablak szélén.",
+  "Claude Code, Chat and terminals at the edge of the window.": "Claude Code, Chat és terminálok az ablak szélén.",
   "Could not export the preferences: {error}": "A beállítások exportálása nem sikerült: {error}",
   "Draws the viewport in this window with WebGPU where it can, or shows frames the FormShot service renders. Used when the workspace next opens.": "A nézetablakot ebben az ablakban WebGPU-val rajzolja, ahol lehet, vagy a FormShot szolgáltatás által renderelt képkockákat mutatja. A munkaterület következő megnyitásakor lép érvénybe.",
   "Every preference in the table: id, page, group, label, help, type, default, current value and where it is kept.": "A táblázat minden beállítása: azonosító, oldal, csoport, címke, súgó, típus, alapérték, jelenlegi érték és a tárolás helye.",

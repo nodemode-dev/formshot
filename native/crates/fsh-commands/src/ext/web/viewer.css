@@ -73,6 +73,7 @@ body {
 
 .fs-pictures[hidden],
 .fs-switch[hidden],
+.fs-tool[hidden],
 .fs-canvas[hidden] {
   display: none;
 }

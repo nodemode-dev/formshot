@@ -38,5 +38,8 @@
   "That part does not wear this material.": "Bu parça bu malzemeyi taşımıyor.",
   "The image could not be uploaded": "Görüntü yüklenemedi",
   "The picked part could not be read.": "Seçilen parça okunamadı.",
-  "Width": "Genişlik"
+  "Width": "Genişlik",
+  "Drop the image onto a part to print it there as a label.": "Görüntüyü bir parçanın üzerine bırakın, orada etiket olarak basılsın.",
+  "Label added where the image was dropped.": "Etiket, görüntünün bırakıldığı yere eklendi.",
+  "That part has no material to carry a label. Give it a material first.": "Bu parçada etiketi taşıyacak malzeme yok. Önce ona bir malzeme verin."
 }

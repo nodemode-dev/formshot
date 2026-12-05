@@ -45,7 +45,7 @@ fn export_args() -> Value {
         "variants": {"type": "boolean", "description": "Carry material variants (glb: KHR_materials_variants; default true)"},
         "bake": {"type": "boolean", "description": "Bake materials a format cannot carry as mapped (graphs, labels, projections, map settings) into pictures (default false)"},
         "bake_size": {"type": "integer", "minimum": 16, "maximum": 8192, "description": "Square size of baked pictures in pixels (default 1024)"},
-        "native": {"type": "boolean", "description": "glb: write each material's FormShot JSON into its extras so FormShot reopens it exactly (default false)"},
+        "native": {"type": "boolean", "description": "glb: write each material's and light's FormShot JSON into its extras so FormShot reopens them exactly (default false)"},
         "ascii": {"type": "boolean", "description": "stl and ply: write text instead of binary (default false)"}
     }, "required": ["path"], "additionalProperties": false})
 }
@@ -117,7 +117,8 @@ fn glb_warnings(scene: &ExportScene, native: bool) -> Vec<String> {
     let mut out = Vec::new();
     for l in &scene.lights {
         if matches!(l.kind, ExportLightKind::Rect { .. } | ExportLightKind::Disc { .. }) {
-            out.push(format!("area light {} is written as a wide spot light of the same on-axis intensity (glTF has no area lights)", l.name));
+            let note = if native { "; the FormShot JSON in its extras keeps the area light for FormShot" } else { "" };
+            out.push(format!("area light {} is written as a wide spot light of the same on-axis intensity (glTF has no area lights){note}", l.name));
         }
     }
     let kept = if native { "; the FormShot JSON in its extras keeps it" } else { "" };

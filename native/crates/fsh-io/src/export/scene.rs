@@ -380,4 +380,6 @@ pub struct ExportLight {
     pub intensity: f32,
     /// Range in metres; infinite when none.
     pub range: f32,
+    /// The light as FormShot JSON, written by GLB with `native` so FormShot restores shape, size and unit exactly.
+    pub native: Option<String>,
 }

@@ -15,7 +15,7 @@ const UNSIGNED_INT: u32 = 5125;
 /// GLB writer options.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GlbOptions {
-    /// Write each material's FormShot JSON into its extras, so FormShot can reopen it exactly.
+    /// Write each material's and light's FormShot JSON into its extras, so FormShot can reopen them exactly.
     pub native: bool,
 }
 
@@ -457,7 +457,7 @@ fn area_light_candela(light: &ExportLight, world: &[f32; 16]) -> Option<f32> {
     Some(light.intensity * area * world_area_scale(world))
 }
 
-fn light_json(l: &ExportLight, world: &[f32; 16]) -> Value {
+fn light_json(l: &ExportLight, world: &[f32; 16], native: bool) -> Value {
     let peak = l.colour.iter().copied().filter(|v| v.is_finite()).fold(0.0f32, f32::max);
     let colour = if peak > 0.0 { l.colour.map(|v| clamp01(v / peak)) } else { [1.0; 3] };
     let intensity = area_light_candela(l, world).unwrap_or(l.intensity);
@@ -486,6 +486,10 @@ fn light_json(l: &ExportLight, world: &[f32; 16]) -> Value {
     }
     if l.range.is_finite() && l.range > 0.0 && !matches!(l.kind, ExportLightKind::Directional) {
         v.insert("range".into(), num(l.range));
+    }
+    if let Some(n) = l.native.as_ref().filter(|_| native) {
+        let body = serde_json::from_str::<Value>(n).unwrap_or_else(|_| json!(n));
+        v.insert("extras".into(), json!({ "formshot": body }));
     }
     Value::Object(v)
 }
@@ -598,7 +602,7 @@ pub fn write_glb_scene(scene: &ExportScene, opts: &GlbOptions) -> Result<Vec<u8>
         let mut ext = Map::new();
         if let Some(li) = n.light.filter(|l| *l < scene.lights.len()) {
             let g = *light_of.entry(li).or_insert_with(|| {
-                lights.push(light_json(&scene.lights[li], &n.world));
+                lights.push(light_json(&scene.lights[li], &n.world, opts.native));
                 lights.len() - 1
             });
             ext.insert("KHR_lights_punctual".into(), json!({ "light": g }));

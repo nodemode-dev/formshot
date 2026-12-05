@@ -26,7 +26,7 @@ pub(crate) struct BuildOptions {
     pub bake: bool,
     /// Square size of baked pictures in pixels.
     pub bake_size: u32,
-    /// Write each material's FormShot JSON into `ExportMaterial::native`.
+    /// Write each material's and light's FormShot JSON into `ExportMaterial::native` and `ExportLight::native`.
     pub native: bool,
 }
 
@@ -192,7 +192,7 @@ impl Builder<'_> {
             LightShape::Sun { angular_diameter } => angular_diameter > 0.0,
             _ => false,
         };
-        if sized {
+        if sized && !self.opts.native {
             self.scene.warnings.push(format!("light {name}: its size is left out (model formats write a fixed size or none, so its soft shadows can come out sharper)"));
         }
         let (kind, intensity) = match l.shape {
@@ -234,7 +234,8 @@ impl Builder<'_> {
                 (ExportLightKind::Disc { radius }, area_nits(area * sides))
             }
         };
-        ExportLight { name: name.to_string(), kind, colour, intensity, range: f32::INFINITY }
+        let native = self.opts.native.then(|| native_light_json(l));
+        ExportLight { name: name.to_string(), kind, colour, intensity, range: f32::INFINITY, native }
     }
 
     fn cameras(&mut self) {
@@ -311,6 +312,12 @@ fn native_json(m: &Material, pics: &mut maps::Pictures) -> String {
     }
     let material = serde_json::to_value(m).unwrap_or(Value::Null);
     json!({"format": "formshot.material", "version": 1, "material": material, "textures": Value::Object(textures)}).to_string()
+}
+
+fn native_light_json(l: &Light) -> String {
+    let light = Light { ies: None, links: Default::default(), ..l.clone() };
+    let light = serde_json::to_value(&light).unwrap_or(Value::Null);
+    json!({"format": "formshot.light", "version": 1, "light": light}).to_string()
 }
 
 fn pics_ref(pics: &maps::Pictures, key: fsh_core::TextureKey) -> Option<Value> {

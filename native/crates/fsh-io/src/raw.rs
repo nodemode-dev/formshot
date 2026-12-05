@@ -268,6 +268,9 @@ pub struct RawLight {
     pub colour: [f32; 3],
     /// Candela for point and spot lights, lux for directional lights.
     pub intensity: f32,
+    /// The light as FormShot wrote it (`fsh_scene::Light` JSON), restored exactly on import unless dropped with
+    /// [`RawScene::drop_native`].
+    pub native: Option<String>,
 }
 
 /// Node values beyond [`RawNode`], kept beside the nodes (indexed like them) so older callers keep compiling.
@@ -337,10 +340,13 @@ impl RawScene {
         &mut self.extras[material]
     }
 
-    /// Forgets every material's FormShot JSON, so an import maps the file's own material values instead.
+    /// Forgets every material's and light's FormShot JSON, so an import maps the file's own values instead.
     pub fn drop_native(&mut self) {
         for x in &mut self.extras {
             x.native = None;
+        }
+        for l in &mut self.lights {
+            l.native = None;
         }
     }
 

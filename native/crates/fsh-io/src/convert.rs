@@ -195,7 +195,8 @@ fn raw_light(l: &RawLight) -> Option<Light> {
 
 fn node_light(scene: &RawScene, i: usize) -> Option<(String, Light)> {
     let l = scene.node_extras.get(i).and_then(|x| x.light).and_then(|l| scene.lights.get(l))?;
-    raw_light(l).map(|light| (l.name.clone(), light))
+    let native = l.native.as_deref().and_then(|j| serde_json::from_str::<Light>(j).ok()).filter(|n| n.validate().is_ok());
+    native.or_else(|| raw_light(l)).map(|light| (l.name.clone(), light))
 }
 
 fn dress(node: &mut Node, scene: &RawScene, i: usize) {

@@ -590,7 +590,14 @@ fn read_light(x: &Value, i: usize) -> Result<RawLight> {
         "point" => RawLightKind::Point,
         other => return malformed(format!("light {i} has the unknown type {other:?}")),
     };
-    Ok(RawLight { name, kind, colour, intensity })
+    let native = x
+        .get("extras")
+        .and_then(|e| e.get("formshot"))
+        .filter(|f| f.get("format").and_then(Value::as_str) == Some("formshot.light"))
+        .and_then(|f| f.get("light"))
+        .filter(|v| v.is_object())
+        .map(Value::to_string);
+    Ok(RawLight { name, kind, colour, intensity, native })
 }
 
 fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Watch) -> Result<Vec<usize>> {

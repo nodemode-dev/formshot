@@ -4,7 +4,7 @@ FormShot is licensed under the Apache License 2.0 (see `LICENSE`). Copyright 202
 
 This file is the human list: what each component is and why it is there. `THIRD-PARTY-NOTICES.txt` lists every package that ships with its version and licence; `./formshot notices` replaces it with the full licence texts (copyright lines, conditions and disclaimers) from the installed Python packages, `frontend/package-lock.json`, `native/Cargo.lock`, `src-tauri/Cargo.lock` and the cargo registry, and `./formshot notices --check` checks it covers what ships. It ships in every installer beside this file, is frozen into the service, and is shown in Preferences under About.
 
-FormShot 0.12.0 is unreleased. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
+FormShot 0.14.0 is unreleased. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
 
 ## Included in this repository
 
@@ -17,7 +17,7 @@ FormShot 0.12.0 is unreleased. Licences marked "to confirm" below were not read 
 | formsurface and formsculpt desktop shell (nodemode-ai) | Apache-2.0 | `src-tauri/src/` (adapted) |
 | Form family window shell: tokens, themes, registry, menus, palette, toast, dialog, Home, Preferences, Chat pane and macOS menu (nodemode-ai) | Apache-2.0 | `frontend/src/shell/`, `frontend/src/styles/`, `frontend/index.html` (adapted) |
 | NodeMode design system tokens | MIT | `frontend/src/styles/tokens.css` (values) |
-| Hosek-Wilkie sky model 1.4a coefficient tables (`ArHosekSkyModelData_Spectral.h`: sky, radiance, solar radiance and limb darkening datasets), Copyright (c) 2012 - 2013 Lukas Hosek and Alexander Wilkie, converted to f32 | BSD-3-Clause (the notice is reproduced at the top of the file and in `THIRD-PARTY-NOTICES.txt`) | `native/crates/fsh-render-cpu/src/hosek_data.rs`; the evaluation in `hosek.rs` is our own code written from the papers (Hosek and Wilkie, ACM TOG 31(4) 2012 and IEEE CG&A 33(3) 2013) |
+| FormShot Link, the Blender add-on (nodemode-ai), our own code; it imports Blender's Python API only when Blender runs it, and nothing of Blender is included or linked | Apache-2.0 | `integrations/blender/formshot_link/` || Hosek-Wilkie sky model 1.4a coefficient tables (`ArHosekSkyModelData_Spectral.h`: sky, radiance, solar radiance and limb darkening datasets), Copyright (c) 2012 - 2013 Lukas Hosek and Alexander Wilkie, converted to f32 | BSD-3-Clause (the notice is reproduced at the top of the file and in `THIRD-PARTY-NOTICES.txt`) | `native/crates/fsh-render-cpu/src/hosek_data.rs`; the evaluation in `hosek.rs` is our own code written from the papers (Hosek and Wilkie, ACM TOG 31(4) 2012 and IEEE CG&A 33(3) 2013) |
 | Academy Color Encoding System (ACES) 1.3 CTL transforms (RRT, the sRGB 100 nit dim ODT, ACESlib tone scales and colour utilities; the ACES 1.x output transforms and built-ins), Copyright 2015 Academy of Motion Picture Arts and Sciences, ported operation for operation with their constants | the A.M.P.A.S. ACES licence (permissive; copies must keep the copyright notice, conditions and disclaimer, reproduced in `THIRD-PARTY-NOTICES.txt`) | `native/crates/fsh-render-cpu/src/develop/aces.rs`, `native/crates/fsh-ocio/src/aces.rs`, `native/crates/fsh-wasm/src/develop.wgsl` |
 | AgX inset and outset matrices and sigmoid parameters (T. Sobotka's AgX as built for Blender by E. Chow, AgX_LUT_Gen), as published in Filament's `ToneMapper.cpp`, Copyright (C) 2021 The Android Open Source Project | Apache-2.0 (Filament's file header); the licence of the AgX_LUT_Gen repository itself was not read when this list was written and is to confirm | `native/crates/fsh-render-cpu/src/develop/agx.rs`, `native/crates/fsh-wasm/src/develop.wgsl` |
 | Studio presets (seven built-in studios) | Apache-2.0, our own work | `assets/library/studios/` |
@@ -41,6 +41,8 @@ FormShot 0.12.0 is unreleased. Licences marked "to confirm" below were not read 
 | crossbeam-deque, crossbeam-epoch, crossbeam-utils, either | MIT OR Apache-2.0 | pulled in by rayon |
 | itoa, zmij, memchr | MIT OR Apache-2.0; MIT; Unlicense OR MIT (used under MIT) | pulled in by serde_json |
 | serde_core, serde_derive, proc-macro2, quote, syn, unicode-ident | MIT OR Apache-2.0; unicode-ident (MIT OR Apache-2.0) AND Unicode-3.0 | serde's derive, compiled at build time |
+| chacha20poly1305 0.11.0, x25519-dalek 3.0.0, hkdf 0.13.0, hmac 0.13.0, sha2 0.11.3, getrandom 0.4.3, zeroize 1.9.2 | MIT OR Apache-2.0; x25519-dalek BSD-3-Clause (read from the cargo registry) | the render farm's sealed connections and its token (fsh-farm, native builds only) |
+| aead 0.6.1, chacha20 0.10.2, poly1305 0.9.1, cipher 0.5.2, universal-hash 0.6.1, inout 0.2.6, crypto-common 0.2.2, digest 0.11.3, block-buffer 0.12.1, hybrid-array 0.4.15, typenum 1.20.1, cpufeatures 0.3.1, const-oid 0.10.3, cmov 0.5.4, ctutils 0.4.8, rand_core 0.10.1, curve25519-dalek 5.1.0, subtle 2.6.1 | MIT OR Apache-2.0; curve25519-dalek and subtle BSD-3-Clause (read from the cargo registry) | pulled in by the farm's crypto crates |
 | FastAPI 0.143.0, Starlette 1.10.0, uvicorn 0.54.0, websockets 17.2 | MIT (FastAPI), BSD-3-Clause (Starlette, uvicorn, websockets) | the service |
 | ptyprocess 0.7.0 (Unix), pywinpty 3.0.5 (Windows) | ISC; MIT (to confirm) | terminal sessions in the service |
 | Other Python packages frozen into the service | MIT: annotated-doc, annotated-types, anyio, h11, pydantic, pydantic-core, typing-inspection; BSD-3-Clause: click, idna; Apache-2.0: opentelemetry-api; PSF-2.0: typing-extensions and the CPython runtime | read from the installed metadata of `backend/requirements.txt`, 2026-12-02 |
@@ -55,6 +57,7 @@ FormShot 0.12.0 is unreleased. Licences marked "to confirm" below were not read 
 | TypeScript 7.0.2 | Apache-2.0 | type check |
 | @tauri-apps/cli 2.13.0 | Apache-2.0 OR MIT | desktop builds |
 | cc 1.12.0, find-msvc-tools 0.1.16, shlex 2.0.1 | MIT OR Apache-2.0 | compile ufbx's C source when the engine is built; none of it is in the app |
+| curve25519-dalek-derive 0.1.1, rustc_version 0.4.1, semver 1.0.28 | MIT OR Apache-2.0 | curve25519-dalek's derive macro and build script, run when the engine is built; none of it is in the app |
 
 ## Downloaded on request, not shipped
 

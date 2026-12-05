@@ -1,0 +1,28 @@
+{
+  "id": "auto-materials",
+  "name": "Auto materials",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Dresses parts with library materials from the words in their names, material names and a metadata value, in English, German, French, Spanish and Japanese.",
+  "author": "FormShot",
+  "main": "plugin.py",
+  "commands": [
+    {"id": "dress", "title": "Auto materials: dress by names", "menu": "Material"},
+    {"id": "preview", "title": "Auto materials: preview", "menu": "Material"}
+  ],
+  "panels": [
+    {
+      "id": "auto-materials",
+      "title": "Auto materials",
+      "fields": [
+        {"id": "key", "kind": "text", "label": "Metadata key to read as well", "default": "source.node"},
+        {"id": "selected", "kind": "toggle", "label": "Selected parts only (all parts when none are selected)", "default": true},
+        {"id": "imports", "kind": "toggle", "label": "Dress every new import", "default": false},
+        {"id": "status", "kind": "label", "label": "Status"},
+        {"id": "preview", "kind": "button", "label": "Preview"},
+        {"id": "dress", "kind": "button", "label": "Dress"}
+      ]
+    }
+  ],
+  "events": ["imported"]
+}

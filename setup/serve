@@ -1,9 +1,27 @@
 #!/usr/bin/env bash
 set -e
 source "$(dirname "$0")/lib.sh"
-[ -f "$FSH_ROOT/frontend/dist/index.html" ] || "$FSH_ROOT/setup/build_frontend"
+headless=0
+for arg in "$@"; do
+  case "$arg" in
+    --headless) headless=1 ;;
+    *) fsh_die "unknown option $arg (serve takes --headless)" ;;
+  esac
+done
+port="${FORMSHOT_PORT:-${FSH_PORT:-8300}}"
+if [ "$headless" = 1 ]; then
+  unset FORMSHOT_STATIC FSH_STATIC FORMSHOT_DIST FSH_DIST FSH_HEADLESS
+  export FORMSHOT_HEADLESS=1
+else
+  unset FORMSHOT_HEADLESS FSH_HEADLESS
+  [ -f "$FSH_ROOT/frontend/dist/index.html" ] || "$FSH_ROOT/setup/build_frontend"
+  export FSH_DIST="$FSH_ROOT/frontend/dist"
+fi
 fsh_venv
 cd "$FSH_ROOT/backend"
-export FSH_DIST="$FSH_ROOT/frontend/dist"
-fsh_say "serving http://127.0.0.1:${FSH_PORT:-8300}"
-exec uvicorn app.main:app --host 127.0.0.1 --port "${FSH_PORT:-8300}"
+if [ "$headless" = 1 ]; then
+  fsh_say "serving http://127.0.0.1:$port without the window (headless)"
+else
+  fsh_say "serving http://127.0.0.1:$port"
+fi
+exec uvicorn app.main:app --host 127.0.0.1 --port "$port"

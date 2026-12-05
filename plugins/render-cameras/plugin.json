@@ -1,0 +1,25 @@
+{
+  "id": "render-cameras",
+  "name": "Render every camera",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Renders one picture per saved camera into a folder, by default the agent output folder, and puts the active camera back.",
+  "author": "FormShot",
+  "main": "plugin.py",
+  "commands": [
+    {"id": "render", "title": "Render every camera", "menu": "Render"}
+  ],
+  "panels": [
+    {
+      "id": "render-cameras",
+      "title": "Render every camera",
+      "fields": [
+        {"id": "folder", "kind": "folder", "label": "Folder (empty for the agent output folder)", "default": ""},
+        {"id": "width", "kind": "number", "label": "Width in pixels", "default": 1280, "min": 64, "max": 8192, "step": 16},
+        {"id": "samples", "kind": "number", "label": "Samples", "default": 64, "min": 1, "max": 4096, "step": 1},
+        {"id": "status", "kind": "label", "label": "Status"},
+        {"id": "render", "kind": "button", "label": "Render"}
+      ]
+    }
+  ]
+}

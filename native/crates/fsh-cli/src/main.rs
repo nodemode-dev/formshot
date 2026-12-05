@@ -5,7 +5,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "formshot-engine 0.12.0, the FormShot engine
+mod farm_cli;
+mod guide;
+mod selftest;
+mod setups;
+mod worker_cli;
+
+const USAGE: &str = "formshot-engine 0.14.0, the FormShot engine
 
 Usage:
   formshot-engine render <input> <output.png|.hdr|.exr|.jpg|.tif|.psd|.mp4|.webm|.mov|.gif> [options]
@@ -39,6 +45,19 @@ Usage:
       --motion-blur[=no]  turn the document's motion blur on (or off): frames of an animation blur what moves
                        while the shutter is open (CPU and GPU)
       --spectral[=no]  turn spectral rendering on (or off) for this render (CPU and GPU)
+      render setups of a project, by name (exact, else the id, else ignoring case); an unknown name is refused
+      before anything renders and the message lists the names there are:
+      --studio S       apply a studio preset (id, name or a preset .json file) first
+      --shot S         apply a shot (by name or id)
+      --config C       apply a configuration of the configurator (config.list names them; after the shot,
+                       so its materials win over a shot that keeps variants)
+      --camera C       render through this saved camera (applied last)
+      --all-configs    render every valid configuration, one output each
+      --all-shots      render every shot, one output each (with --all-configs, every pair)
+      --name T         file name without extension for each output, in the output's folder; tokens {name}
+                       (the configuration and shot), {shot}, {config} and {frame} (4 digits); default
+                       <output stem>_{name} for --all-shots and --all-configs
+      --skip-existing  leave out every output (and every frame of a sequence) whose file exists
       every option without a value (--denoise, --transparent, --float, ...) also takes =yes or =no
       and the import options below
   formshot-engine info <file> [import options] [--json]
@@ -66,6 +85,19 @@ Usage:
       --json           the table as JSON
       FORMSHOT_GPU_FEATURES=allow lets the GPU engine draw scenes it lists only feature refusals for
       FORMSHOT_GPU_FAULT=refuse|open|pass forces a GPU refusal, a failed open or a lost device (development)
+  formshot-engine selftest [options]              render a built-in 256x160 scene on every device and print a
+                                                  Markdown report: time and RMS difference from the CPU picture
+      --samples N      samples per pixel (default 32)
+      --threads T      CPU worker threads, 0 for every core (default 0)
+      --report FILE    also write the report to FILE
+  formshot-engine guide [PAGE] [--json]           the guide for agents and scripts (help.guide): its pages, or one
+                                                  page with its examples
+  formshot-engine worker [--bind ADDR] [--port N] [--name NAME] [--slots N] [--threads N] [--device D]
+                         [--cache DIR] [--once]
+                                                  render jobs for dispatchers on other machines (the render farm);
+                                                  listens on 127.0.0.1:7740 unless --bind names another address;
+                                                  worker --help explains each option
+  formshot-engine farm token|workers|submit ...   the farm token, the workers and batches sent to them
   formshot-engine catalogue                       every command as JSON
   formshot-engine dispatch [--journal DIR]        JSON lines on stdin: {\"id\",\"name\",\"args\"} -> {\"id\",\"result\",\"meta\"} or {\"id\",\"error\",\"meta\"};
                                                   meta is {\"revision\",\"content_revision\"} after the command
@@ -106,12 +138,16 @@ fn main() -> ExitCode {
         }
         Some("devices") => devices(&args[1..]),
         Some("bench") => bench(&args[1..]),
+        Some("selftest") => selftest::run(&args[1..]),
+        Some("guide") => guide::run(&args[1..]),
         Some("render") => render(&args[1..]),
         Some("info") => info(&args[1..]),
         Some("probe") => probe(&args[1..]),
         Some("reimport") => reimport(&args[1..]),
         Some("convert") => convert(&args[1..]),
         Some("dispatch") => dispatch(&args[1..]),
+        Some("worker") => worker_cli::run(&args[1..]),
+        Some("farm") => farm_cli::run(&args[1..]),
         Some(other) => Err(Failure::Usage(format!("unknown command \"{other}\""))),
     };
     match result {
@@ -133,7 +169,9 @@ struct Parsed {
 }
 
 /// Options that take no value: `--name` is yes, `--name=yes` or `--name=no` (also true, false, on, off, 1, 0) say so.
-const FLAGS: &[&str] = &["denoise", "transparent", "json", "floor", "center", "merge", "float", "motion-blur", "spectral"];
+const FLAGS: &[&str] = &[
+    "denoise", "transparent", "json", "floor", "center", "merge", "float", "motion-blur", "spectral", "all-shots", "all-configs", "skip-existing",
+];
 
 const IMPORT_OPTIONS: &[&str] = &["units", "up", "floor", "center", "merge"];
 
@@ -230,7 +268,10 @@ impl Parsed {
 }
 
 fn run(engine: &Engine, name: &str, args: Value) -> Result<Value, Failure> {
-    engine.dispatch_value(name, args).map_err(|e| Failure::Run(format!("{name}: {e}")))
+    worker_cli::checkpoint()?;
+    let reply = engine.dispatch_value(name, args).map_err(|e| Failure::Run(format!("{name}: {e}")))?;
+    worker_cli::observe(name, &reply);
+    Ok(reply)
 }
 
 fn is_project(input: &str) -> bool {
@@ -282,7 +323,8 @@ fn load(engine: &Engine, input: &str, import: &Value) -> Result<Value, Failure> 
 fn render(args: &[String]) -> Outcome {
     let known = with_import_options(&[
         "samples", "width", "height", "threads", "seed", "exposure", "tonemap", "denoise", "environment", "transparent", "device", "passes", "format", "depth", "float",
-        "frames", "turntable", "fps", "quality", "keep-frames", "motion-blur", "spectral",
+        "frames", "turntable", "fps", "quality", "keep-frames", "motion-blur", "spectral", "camera", "shot", "config", "studio", "all-shots",
+        "all-configs", "name", "skip-existing",
     ]);
     let p = parse(args, &known)?;
     let [input, output] = p.positional.as_slice() else {
@@ -293,28 +335,50 @@ fn render(args: &[String]) -> Outcome {
     let engine = Engine::with_options(EngineOptions { threaded: false, threads });
     load(&engine, input, &import)?;
     let selected = select_device(&engine, p.value("device").unwrap_or("cpu"))?;
+    setups::render(&engine, &p, output, selected)
+}
+
+fn is_movie(ext: &str) -> bool {
+    MOVIES.contains(&ext)
+}
+
+fn is_sequence(p: &Parsed, ext: &str) -> bool {
+    is_movie(ext) || ["frames", "turntable"].iter().any(|k| p.value(k).is_some())
+}
+
+fn is_queued(p: &Parsed, ext: &str) -> bool {
+    ["passes", "format", "depth"].iter().any(|k| p.value(k).is_some()) || p.flag("float") || matches!(ext, "jpg" | "jpeg" | "tif" | "tiff" | "psd")
+}
+
+/// The document overrides of the command line, applied after a setup so they win over a shot's capture.
+fn apply_overrides(engine: &Engine, p: &Parsed) -> Outcome {
     if let Some(env) = p.value("environment") {
         match env {
             "studio" | "sky" => {
-                run(&engine, "environment.set", json!({"mode": env}))?;
+                run(engine, "environment.set", json!({"mode": env}))?;
             }
             other => return Err(Failure::Usage(format!("--environment must be studio or sky, got \"{other}\""))),
         }
     }
     if let Some(on) = p.switch("motion-blur")? {
-        run(&engine, "render.set_settings", json!({"values": {"motion_blur": {"enabled": on}}}))?;
+        run(engine, "render.set_settings", json!({"values": {"motion_blur": {"enabled": on}}}))?;
     }
     if let Some(on) = p.switch("spectral")? {
-        run(&engine, "render.set_settings", json!({"values": {"transport": {"spectral": {"enabled": on}}}}))?;
+        run(engine, "render.set_settings", json!({"values": {"transport": {"spectral": {"enabled": on}}}}))?;
     }
+    Ok(())
+}
+
+/// One render of the document as it is now to `output`: a sequence or movie, the queue, or the still path.
+fn render_one(engine: &Engine, p: &Parsed, output: &str, selected: Option<String>, skip_existing: bool) -> Outcome {
     let ext = Path::new(output).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
-    if MOVIES.contains(&ext.as_str()) || ["frames", "turntable"].iter().any(|k| p.value(k).is_some()) {
-        return render_sequence(&engine, &p, output, &ext, selected);
+    if is_sequence(p, &ext) {
+        return render_sequence(engine, p, output, &ext, selected, skip_existing);
     }
-    let layered =["passes", "format", "depth"].iter().any(|k| p.value(k).is_some()) || p.flag("float");
-    if layered || matches!(ext.as_str(), "jpg" | "jpeg" | "tif" | "tiff" | "psd") {
-        return render_queued(&engine, &p, output, &ext, selected);
+    if is_queued(p, &ext) {
+        return render_queued(engine, p, output, &ext, selected);
     }
+    let threads: usize = p.number("threads")?.unwrap_or(0);
     let opts = StillOptions {
         path: PathBuf::from(output),
         format: None,
@@ -331,6 +395,7 @@ fn render(args: &[String]) -> Outcome {
     let start = Instant::now();
     let mut last = 0u32;
     let report = engine.render_still(&opts, &mut |done, target| {
+        worker_cli::still_pass(done, target);
         if done == target || done >= last.saturating_mul(2).max(1) {
             eprintln!("formshot-engine: {done}/{target} samples, {:.1} s", start.elapsed().as_secs_f64());
             last = done;
@@ -459,10 +524,42 @@ fn frame_range(v: &str) -> Result<[u32; 2], Failure> {
     Ok([a, b])
 }
 
+/// The runs of frames whose beauty file under the sequence's folder, name and format does not exist yet, as
+/// `frames` ranges for anim.render; the frames that exist are named on stdout.
+fn missing_frames(engine: &Engine, p: &Parsed, args: &Value) -> Result<Vec<Option<[u32; 2]>>, Failure> {
+    let [first, last] = match p.value("frames") {
+        Some(f) => frame_range(f)?,
+        None => {
+            let n = run(engine, "anim.status", json!({}))?["frames"].as_u64().unwrap_or(1).max(1) as u32;
+            [1, n]
+        }
+    };
+    let folder = PathBuf::from(args["folder"].as_str().unwrap_or("."));
+    let name = args["name"].as_str().unwrap_or("{frame}");
+    let ext = fsh_io::write::Format::from_extension(args["format"].as_str().unwrap_or("png")).map(|f| f.extension()).unwrap_or("png");
+    let mut runs: Vec<Option<[u32; 2]>> = Vec::new();
+    let mut open: Option<[u32; 2]> = None;
+    let mut present = 0u32;
+    for f in first..=last {
+        if folder.join(format!("{}.{ext}", name.replace("{frame}", &format!("{f:04}")))).exists() {
+            present += 1;
+            runs.extend(open.take().map(Some));
+        } else {
+            open = Some(open.map_or([f, f], |[a, _]| [a, f]));
+        }
+    }
+    runs.extend(open.map(Some));
+    if present > 0 {
+        println!("skipped {present} of {} frames (the files exist)", last - first + 1);
+    }
+    Ok(runs)
+}
+
 /// `render` of an animation through anim.render: frames named `<output>_<frame>`, or, for an .mp4, .webm, .mov or
 /// .gif output, a movie encoded by ffmpeg from frames in a hidden folder beside it (removed after, unless
-/// `--keep-frames DIR` keeps them there).
-fn render_sequence(engine: &Engine, p: &Parsed, output: &str, ext: &str, selected: Option<String>) -> Outcome {
+/// `--keep-frames DIR` keeps them there). An output stem holding `{frame}` places the frame number there instead;
+/// with `skip_existing` the frames whose beauty file exists are left out.
+fn render_sequence(engine: &Engine, p: &Parsed, output: &str, ext: &str, selected: Option<String>, skip_existing: bool) -> Outcome {
     if let Some(e) = p.number::<f32>("exposure")? {
         run(engine, "image.set", json!({"exposure": e}))?;
     }
@@ -515,7 +612,7 @@ fn render_sequence(engine: &Engine, p: &Parsed, output: &str, ext: &str, selecte
         });
         args["format"] = json!(format);
         args["folder"] = json!(folder);
-        args["name"] = json!(format!("{stem}_{{frame}}"));
+        args["name"] = json!(if stem.contains("{frame}") { stem.clone() } else { format!("{stem}_{{frame}}") });
         if p.flag("float") {
             args["float"] = json!(true);
         }
@@ -523,9 +620,22 @@ fn render_sequence(engine: &Engine, p: &Parsed, output: &str, ext: &str, selecte
             args["passes"] = json!(list.split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>());
         }
     }
-    let added = run(engine, "anim.render", args)?;
-    let ids: Vec<u64> = added["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
-    let movie_id = added["movie"]["id"].as_u64();
+    let runs = if skip_existing && !movie { missing_frames(engine, p, &args)? } else { vec![None] };
+    if runs.is_empty() {
+        println!("skipped every frame of {} (the files exist)", out.display());
+        return Ok(());
+    }
+    let mut ids: Vec<u64> = Vec::new();
+    let mut movie_id = None;
+    for range in runs {
+        let mut a = args.clone();
+        if let Some(r) = range {
+            a["frames"] = json!(r);
+        }
+        let added = run(engine, "anim.render", a)?;
+        ids.extend(added["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64));
+        movie_id = movie_id.or(added["movie"]["id"].as_u64());
+    }
     let start = Instant::now();
     let mut shown = (usize::MAX, -1i64);
     let list = loop {

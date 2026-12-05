@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/app-icon/formshot-256.png" width="128" height="128" alt="FormShot icon: a light lens ring with a six-blade aperture on a dark rounded square">
+  <img src="assets/app-icon/formshot-256.png" width="128" height="128" alt="FormShot icon: a lens ring around a six-blade aperture in orange, pink, violet and blue on a dark rounded square">
 </p>
 
 <h1 align="center">FormShot</h1>
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.12.0" src="https://img.shields.io/badge/version-0.12.0-eef0f4?style=flat-square">
+  <img alt="version 0.14.0" src="https://img.shields.io/badge/version-0.14.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -56,7 +56,7 @@
     </td>
     <td width="25%" valign="top">
       <h3>Agent-ready</h3>
-      The window, the command line and the MCP server call the same commands from one registry.
+      The window, the command line, the MCP server, Python scripts and plugins call the same commands from one registry.
     </td>
   </tr>
 </table>
@@ -65,7 +65,7 @@
 
 ## Features
 
-FormShot is at 0.12.0 and has not been released. This is what exists in the repository today:
+FormShot is at 0.14.0 and has not been released. This is what exists in the repository today:
 
 - **The window.** Home with recent projects, four starting templates and a Trash you can restore from; the workspace with the live viewport, a material library panel, an inspector (Scene, Camera, Environment, Image and more) and a status bar; menus, a command palette, Preferences built from one searchable table, a shortcut editor with key maps, workspaces, 29 themes and the interface in English and 23 more languages.
 - **The live viewport.** Rendered, Material preview, Solid and Wireframe modes (the last three drawn in the window with WebGL2); click and box selection with a selection outline; a move, rotate and scale gizmo in world or local space with snapping; navigation presets for mouse, trackpad and touch; Frame Selection, Frame All, the six views and composition guides; light and camera outlines. While you move the camera the path tracer drops to fast low-resolution passes and climbs back to full resolution when you stop. A chip says what is drawing, on which device, and why the window is not drawing itself when it is not; the island menu picks the device, the viewport quality and adaptive sampling.
@@ -104,7 +104,15 @@ FormShot is at 0.12.0 and has not been released. This is what exists in the repo
 - **The spin viewer.** `export.spin` renders views around the product through the render queue and writes a folder with a sprite sheet and a page that turns the product as the viewer drags. See [`docs/SPIN-VIEWER.md`](docs/SPIN-VIEWER.md).
 - **USD, Rhino 3DM and IFC.** Readers of FormShot's own for USD (usda, usdc and USDZ packages), Rhino 3DM files and IFC building models, through the same clean-up and import sheet as every other model. See [`docs/USD.md`](docs/USD.md), [`docs/USDZ.md`](docs/USDZ.md), [`docs/RHINO.md`](docs/RHINO.md) and [`docs/IFC.md`](docs/IFC.md).
 - **Material import.** MaterialX documents and PBR texture sets (folders or ZIP archives of maps) become ordinary materials with their images kept in the project, in one undo step. See [`docs/MATERIAL-IMPORT.md`](docs/MATERIAL-IMPORT.md).
-- **The command line.** `./formshot render model.glb out.png --samples 256` renders a picture without the window. `./formshot cli render model.glb out.mp4 --turntable 36` renders a turntable movie, and `--frames A-B` renders part of a project's animation. `./formshot cli` runs the engine's own program, `formshot-engine`, with `render`, `info`, `convert` (with import options), `probe`, `reimport`, `devices`, `bench`, `catalogue`, `dispatch`, `version` and `help`. Run so far: the sample scene renders byte-identical on 1 and 2 threads, a GLB and `.fshot` round trip renders the same picture from both files, and `bench` renders it on the processor, software Vulkan and software OpenGL within 0.00001 mean difference of each other.
+- **The command line.** `./formshot render model.glb out.png --samples 256` renders a picture without the window. `./formshot cli render model.glb out.mp4 --turntable 36` renders a turntable movie, and `--frames A-B` renders part of a project's animation. `./formshot cli` runs the engine's own program, `formshot-engine`, with `render`, `info`, `convert` (with import options), `probe`, `reimport`, `devices`, `bench`, `selftest`, `guide`, `catalogue`, `dispatch`, `version` and `help`. Run so far: the sample scene renders byte-identical on 1 and 2 threads, a GLB and `.fshot` round trip renders the same picture from both files, and `bench` renders it on the processor, software Vulkan and software OpenGL within 0.00001 mean difference of each other.
+- **Render setups and the self-test.** `render` takes a studio preset, a shot, a configuration and a saved camera by name (`--studio`, `--shot`, `--config`, `--camera`), every shot or configuration in one run (`--all-shots`, `--all-configs`), a file name template (`--name "{config} - {shot}"`) and `--skip-existing`, so a stopped batch is finished by running it again. `formshot-engine selftest` renders a built-in 256 by 160 scene on every device `devices` lists and prints each device's difference from the CPU picture and its time as a short Markdown report. See [`docs/CLI.md`](docs/CLI.md).
+- **The headless service and MCP profiles.** `./formshot serve --headless` runs the service with no window, and `./formshot mcp` starts one when none answers, so an MCP client with no window open can open a model, dress it, light it and render it. With no window to ask, the setting `agents.headless` (allow or refuse) decides, and files are read and written only in the projects folder, `~/.formshot/agent-output`, the temporary folder and the folders in `FORMSHOT_AGENT_PATHS`. Outside agents get one of three tool profiles, `standard` by default (curated `formshot_*` tools plus every read-only command), `full` or `restricted`. See [`docs/HEADLESS.md`](docs/HEADLESS.md) and [`docs/MCP.md`](docs/MCP.md).
+- **The agent guide.** The engine carries a guide for agents in twelve short pages with examples that run (`help.guide`, `formshot_guide`, `formshot-engine guide`): the rules first, then opening and framing, dressing parts, studio and lights, camera, rendering, shots, export, scripting and plugins. `./formshot agents sync` copies the pages into the rendering skill and `./formshot agents check` checks that every example names a command and arguments the catalogue allows.
+- **The scripting channel and Python.** The service listens on a free port of 127.0.0.1 and writes a discovery file with a token in `~/.formshot/scripting.json`; a program that reads it runs any catalogue command, runs a batch as one undo step and subscribes to document events. `./formshot script my_script.py` runs a Python script with FormShot's standard-library client, which makes every command a method (`fs.material.apply(...)`), and `python/examples/` holds three scripts. See [`docs/SCRIPTING.md`](docs/SCRIPTING.md) and [`docs/PYTHON.md`](docs/PYTHON.md).
+- **The console.** View > Console (Ctrl or Cmd+backquote) opens a console over the bottom of the viewport: type `material.apply key=3 part=12` or a raw JSON line, with history and completion, and see the commands scripts, plugins, links and MCP agents send, each source in its own colour. Preferences has a page, Agents and Scripting, for the three agent settings.
+- **Plugins.** A plugin is a folder with a manifest that adds a material pack, commands, panels or event handlers. Each plugin with code runs as its own process with the powers of a script, starts disabled and asks for your yes when you enable it. The Plugins window lists, enables, restarts, installs and removes them; five examples and a template are in `plugins/`. See [`docs/PLUGINS.md`](docs/PLUGINS.md).
+- **Live links and the Blender add-on.** `link.sync` keeps the objects of another program in a group of FormShot's own, one undo step per change, while FormShot keeps what the person did to materials, names and visibility. FormShot Link, a Blender 4.2 add-on in `integrations/blender/`, sends meshes, placement, a first material and custom properties, syncs after a quarter second of quiet and mirrors Blender's camera. It has been run in headless Blender 4.2 and 4.5 against a stand-in for the channel, not in Blender's window. See [`docs/LIVE-LINK.md`](docs/LIVE-LINK.md) and [`integrations/blender/README.md`](integrations/blender/README.md).
+- **Keep in sync for hand-offs.** A switch on a hand-off from FormSculpt, FormSurface (when it sends a mesh) or FormCAD reads its model file again whenever the app saves a new version, keeping part ids and materials, as one undo step, and waits while an import, a render or an open edit would conflict. See [`docs/IMPORT.md`](docs/IMPORT.md).
 - **The agent dock.** A shell, Chat and tabs for Claude Code, Codex, Cursor and Antigravity, each connected to FormShot's MCP server.
 
 Everything else in this README marked planned is on the plan with the version it is due in, and is not built yet.
@@ -139,6 +147,7 @@ The output names the device that drew the picture, and adds a `note:` line when 
 - Playback in the streamed viewport shows two or three pictures per second; the window's own WebGPU engine does not use the lighter playback preview.
 - MP4 from the Form family's ffmpeg build is H.264 only through a hardware encoder and otherwise MPEG-4 Part 2; an ffmpeg with libx264 that the person installed gives H.264. Movies have been encoded on Linux only.
 - The UV editor unwraps one very large chart slowly (about 40 s for 65000 triangles in a debug build) and packs chart bounding boxes, not their outlines; label footprints are drawn as for a pinhole camera, so on fisheye and panoramic cameras they are approximate.
+- **The render farm.** `formshot-engine worker` on other machines renders the jobs of a batch (every shot, every configuration, a frame range or the current view) for the machine you work on: the project and the files it references travel once as one bundle, pictures come back through part files into one folder, and each equals the local render of the same job. One shared farm token guards the connections (sealed with X25519, HKDF and ChaCha20-Poly1305); a worker listens on 127.0.0.1 unless you pass `--bind`. The Render Farm window, the Final Render window's Render on farm section, seven `farm.*` commands and `formshot-engine farm token`, `workers` and `submit` drive it. Run so far on loopback addresses, never on two separate machines. See [`docs/FARM.md`](docs/FARM.md).
 - The Tauri desktop build has been built and run only by the owner, on macOS, at 0.6.0.
 
 ## Everything in the box
@@ -146,12 +155,12 @@ The output names the device that drew the picture, and adds a `note:` line when 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <h4>Today (0.12.0)</h4>
-      Home and projects · Scene tree · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Lights with spread, softness, IES and linking · Environment pins, dome, backplate and background image · Physical sky · Studio presets · Every common lens, bladed apertures and Pick focus · Grade, lens effects and display transforms · OpenColorIO configs · WebGPU self-check · 23 render passes with Cryptomatte · The Final Render window and the render queue · PNG, JPEG, TIFF, OpenEXR and PSD output · Own denoiser on CPU and GPU · Open Image Denoise on request · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Shots · Material variants and model sets · The configurator with rules and render-all · Material templates · Measurements · Keyed animation and the timeline · Turntables, orbits and camera paths · Motion blur on both tracers · Frame sequences and movies through ffmpeg · Nested media, volumes and subsurface · Spectral rendering · Photon caustics · Cutaways with caps · Rounded edges · Fibres · Node editor with setups and a live preview · UV editor · Label placement in the viewport · Preferences table with search and export · Shortcut editor with key maps · Workspaces · Presentation mode · Model export (GLB, OBJ, STL, PLY, USD, USDZ) with material baking · The web configurator · The spin viewer · USD, Rhino 3DM and IFC readers · MaterialX and texture set import · Command line render · MCP · Agent dock
+      <h4>Today (0.14.0)</h4>
+      Home and projects · Scene tree · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Lights with spread, softness, IES and linking · Environment pins, dome, backplate and background image · Physical sky · Studio presets · Every common lens, bladed apertures and Pick focus · Grade, lens effects and display transforms · OpenColorIO configs · WebGPU self-check · 23 render passes with Cryptomatte · The Final Render window and the render queue · PNG, JPEG, TIFF, OpenEXR and PSD output · Own denoiser on CPU and GPU · Open Image Denoise on request · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Shots · Material variants and model sets · The configurator with rules and render-all · Material templates · Measurements · Keyed animation and the timeline · Turntables, orbits and camera paths · Motion blur on both tracers · Frame sequences and movies through ffmpeg · Nested media, volumes and subsurface · Spectral rendering · Photon caustics · Cutaways with caps · Rounded edges · Fibres · Node editor with setups and a live preview · UV editor · Label placement in the viewport · Preferences table with search and export · Shortcut editor with key maps · Workspaces · Presentation mode · Model export (GLB, OBJ, STL, PLY, USD, USDZ) with material baking · The web configurator · The spin viewer · USD, Rhino 3DM and IFC readers · MaterialX and texture set import · Command line render with setups by name and a self-test · MCP with profiles · Headless service · Agent guide · Scripting channel and Python · Console · Plugins · Live links and the Blender add-on · Keep in sync for hand-offs · Agent dock · The render farm: workers on other machines, one shared farm token, bundles of a project and its files, batches of shots, configurations or frames, the Render Farm window and <code>formshot-engine worker</code> and <code>farm</code>
     </td>
     <td width="33%" valign="top">
       <h4>Planned</h4>
-      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Caustics and fibres on the GPU (not scheduled yet) · Agents, render farm and release (0.13.0 to 0.14.0)
+      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Caustics and fibres on the GPU (not scheduled yet) · The release pipeline (P20)
     </td>
     <td width="33%" valign="top">
       <h4>Formats</h4>
@@ -162,18 +171,20 @@ The output names the device that drew the picture, and adds a `note:` line when 
 
 ## Built for agents
 
-The engine's 267 commands (113 document commands, 38 engine commands, 101 import, CAD, hand-off, material, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export and material import commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
+The engine's 280 commands (113 document commands, 38 engine commands, 114 import, CAD, hand-off, material, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
-./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
+./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity; starts a headless service when none answers
+./formshot serve --headless          # the service alone, with no window, for agents and scripts
+./formshot script my_script.py       # run a Python script against the scripting channel (--service starts a headless service)
 ./formshot agents install --dry-run  # say what registering the MCP server would change, and change nothing
 ./formshot agents install            # register FormShot with Claude Code, Codex, Cursor and Antigravity
-./formshot agents sync               # write the rendering skill's tool reference, its mirror and agents/manifest.json
-./formshot agents check              # check the mirror, the skills, the MCP configs, the manifest and the dock module
+./formshot agents sync               # write the rendering skill's tool reference and guide pages, python/formshot/commands.md, the skill mirror and agents/manifest.json
+./formshot agents check              # check the same files for drift, plus the skills, the MCP configs and the dock module
 ./formshot cli catalogue             # print the engine's command catalogue as JSON
 ```
 
-`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and the skills live in `.claude/skills` and `.agents/skills`. Reading tools run without asking; the first change from an outside agent needs the person's yes in the FormShot window, and with no window open it is refused. See [`AGENTS.md`](AGENTS.md).
+`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and the skills live in `.claude/skills` and `.agents/skills`. Reading tools run without asking; the first change from an outside agent needs the person's yes in the FormShot window, and with no window open it is refused. A headless service has no window to ask, so it follows the setting `agents.headless` instead (allow by default, or refuse), and keeps agents to the allowed folders; the `blocked` choice still refuses everyone. Outside agents get the `standard` MCP profile unless they ask for another with `FORMSHOT_MCP_PROFILE` or the setting `agents.mcp_profile`: the curated `formshot_*` tools and every read-only command, with other commands reached through `formshot_run`. An agent should read `formshot_guide` first. See [`AGENTS.md`](AGENTS.md), [`docs/HEADLESS.md`](docs/HEADLESS.md) and [`docs/MCP.md`](docs/MCP.md).
 
 The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Claude Code, Codex, Cursor and Antigravity programs installed on your computer, each with a token of its own that ends when its tab closes. A program that is not installed shows its install line.
 
@@ -181,19 +192,20 @@ The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Cl
 
 - **Engine:** Rust crates for maths and sampling, the document and its commands, ray tracing, materials, file formats, the project file, the CPU renderer and the GPU renderer on wgpu compute shaders (`native/`); the same engine builds as WebAssembly for the window.
 - **Window:** vanilla TypeScript and Vite (`frontend/`), no UI framework, icons drawn inline; the raster modes are plain WebGL2.
-- **Service:** FastAPI on 127.0.0.1:8300 (`backend/`): projects, the engine bridge, MCP, terminals and the agent programs.
+- **Service:** FastAPI on 127.0.0.1:8300 (`backend/`): projects, the engine bridge, MCP, the scripting channel, plugins, hand-off watching, terminals and the agent programs.
 - **Desktop:** a Tauri 2 shell (`src-tauri/`) with the Form family splash and the `.fshot` file association.
 - **Checks:** no test suites yet; changes are checked by building and running (`./formshot doctor`, `./formshot engine check`, `./formshot i18n check`, `./formshot notices --check`).
 
 | Port | What listens there |
 |---|---|
+| 7740 | a render farm worker (`formshot-engine worker`): 127.0.0.1 unless `--bind` names another address, the one socket that may |
 | 5300 | the window in development (`./formshot frontend`, Vite, loopback only) |
 | 5301 | the window's production preview (`npm run preview`, loopback only) |
 | 8300 | the FormShot service on 127.0.0.1 (`./formshot backend`) |
 
 ## Download
 
-There is no download yet. FormShot is unreleased; its builds will be compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler) when the first release is made (planned for 0.13.0 to 0.14.0). Until then, run it from source.
+There is no download yet. FormShot is unreleased; its builds will be compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler) when the first release is made. The render farm landed in 0.14.0, and the release pipeline (P20) comes next. Until then, run it from source.
 
 ## Run it from source
 
@@ -210,7 +222,7 @@ cd formshot
 Render from the command line with `./formshot render model.glb out.png --samples 256` (also `--width`, `--height`, `--threads`, `--seed`, `--denoise` and `--device`). `./formshot engine wasm` builds the optional in-window engine; the window works without it. `./formshot desktop dev` opens the desktop window instead, after `./formshot install-desktop`. On Windows use `formshot_oc_install.bat` and `formshot.bat`. `FORMSHOT_DATA` moves the data folder and `FORMSHOT_PROJECTS` the projects folder (`~/Documents/FormShot` by default).
 
 > [!IMPORTANT]
-> **Status:** pre-release. FormShot 0.12.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport, import, materials and the library, lighting, cameras and the picture, render passes and the queue, denoising, shots, variants and the configurator, measurements, animation and movies, advanced light transport, the graph and UV editors, label placement, preferences, shortcuts, workspaces and presentation mode, model export, the web configurator and spin viewer, USD, 3DM and IFC import, material import, and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
+> **Status:** pre-release. FormShot 0.14.0 has the shell, the document and project file, the CPU and GPU path tracers, the live viewport, import, materials and the library, lighting, cameras and the picture, render passes and the queue, denoising, shots, variants and the configurator, measurements, animation and movies, advanced light transport, the graph and UV editors, label placement, preferences, shortcuts, workspaces and presentation mode, model export, the web configurator and spin viewer, USD, 3DM and IFC import, material import, the headless service, MCP profiles, the agent guide, the scripting channel with its Python client, plugins, live links with the Blender add-on, and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see [Known limits](#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 
@@ -222,8 +234,9 @@ Render from the command line with `./formshot render model.glb out.png --samples
 | `frontend/` | Vite app: shell, Home, workspace, engine client, agent dock |
 | `backend/` · `src-tauri/` | FastAPI service · Tauri 2 desktop shell |
 | `setup/` · `mcp/` | the scripts behind `./formshot` · the MCP stdio bridge |
+| `python/` · `plugins/` · `integrations/` | the Python client and its examples · plugin examples and the template · the Blender add-on |
 
-Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/GPU-ENGINE.md`](docs/GPU-ENGINE.md), [`docs/VIEWPORT.md`](docs/VIEWPORT.md), [`docs/IMPORT.md`](docs/IMPORT.md), [`docs/MATERIALS.md`](docs/MATERIALS.md), [`docs/LIBRARY.md`](docs/LIBRARY.md), [`docs/LIGHTING.md`](docs/LIGHTING.md), [`docs/IMAGE.md`](docs/IMAGE.md), [`docs/OUTPUT.md`](docs/OUTPUT.md), [`docs/DENOISE.md`](docs/DENOISE.md), [`docs/SHOTS.md`](docs/SHOTS.md), [`docs/CONFIGURATOR.md`](docs/CONFIGURATOR.md), [`docs/TEMPLATES.md`](docs/TEMPLATES.md), [`docs/MEASURE.md`](docs/MEASURE.md), [`docs/ANIMATION.md`](docs/ANIMATION.md), [`docs/VIDEO.md`](docs/VIDEO.md), [`docs/TRANSPORT.md`](docs/TRANSPORT.md), [`docs/GRAPH-EDITOR.md`](docs/GRAPH-EDITOR.md), [`docs/UV-EDITOR.md`](docs/UV-EDITOR.md), [`docs/LABELS.md`](docs/LABELS.md), [`docs/PREFERENCES.md`](docs/PREFERENCES.md), [`docs/SHORTCUTS.md`](docs/SHORTCUTS.md), [`docs/WORKSPACES.md`](docs/WORKSPACES.md), [`docs/PRESENTATION.md`](docs/PRESENTATION.md), [`docs/EXPORT.md`](docs/EXPORT.md), [`docs/BAKE.md`](docs/BAKE.md), [`docs/USD.md`](docs/USD.md), [`docs/USDZ.md`](docs/USDZ.md), [`docs/WEB-CONFIGURATOR.md`](docs/WEB-CONFIGURATOR.md), [`docs/SPIN-VIEWER.md`](docs/SPIN-VIEWER.md), [`docs/RHINO.md`](docs/RHINO.md), [`docs/IFC.md`](docs/IFC.md), [`docs/MATERIAL-IMPORT.md`](docs/MATERIAL-IMPORT.md), [`docs/FILE-FORMAT.md`](docs/FILE-FORMAT.md), [`.docs/wiki`](.docs/wiki), [`CHANGELOG.md`](CHANGELOG.md) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
+Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/GPU-ENGINE.md`](docs/GPU-ENGINE.md), [`docs/VIEWPORT.md`](docs/VIEWPORT.md), [`docs/IMPORT.md`](docs/IMPORT.md), [`docs/MATERIALS.md`](docs/MATERIALS.md), [`docs/LIBRARY.md`](docs/LIBRARY.md), [`docs/LIGHTING.md`](docs/LIGHTING.md), [`docs/IMAGE.md`](docs/IMAGE.md), [`docs/OUTPUT.md`](docs/OUTPUT.md), [`docs/DENOISE.md`](docs/DENOISE.md), [`docs/SHOTS.md`](docs/SHOTS.md), [`docs/CONFIGURATOR.md`](docs/CONFIGURATOR.md), [`docs/TEMPLATES.md`](docs/TEMPLATES.md), [`docs/MEASURE.md`](docs/MEASURE.md), [`docs/ANIMATION.md`](docs/ANIMATION.md), [`docs/VIDEO.md`](docs/VIDEO.md), [`docs/TRANSPORT.md`](docs/TRANSPORT.md), [`docs/GRAPH-EDITOR.md`](docs/GRAPH-EDITOR.md), [`docs/UV-EDITOR.md`](docs/UV-EDITOR.md), [`docs/LABELS.md`](docs/LABELS.md), [`docs/PREFERENCES.md`](docs/PREFERENCES.md), [`docs/SHORTCUTS.md`](docs/SHORTCUTS.md), [`docs/WORKSPACES.md`](docs/WORKSPACES.md), [`docs/PRESENTATION.md`](docs/PRESENTATION.md), [`docs/EXPORT.md`](docs/EXPORT.md), [`docs/BAKE.md`](docs/BAKE.md), [`docs/USD.md`](docs/USD.md), [`docs/USDZ.md`](docs/USDZ.md), [`docs/WEB-CONFIGURATOR.md`](docs/WEB-CONFIGURATOR.md), [`docs/SPIN-VIEWER.md`](docs/SPIN-VIEWER.md), [`docs/RHINO.md`](docs/RHINO.md), [`docs/IFC.md`](docs/IFC.md), [`docs/MATERIAL-IMPORT.md`](docs/MATERIAL-IMPORT.md), [`docs/FILE-FORMAT.md`](docs/FILE-FORMAT.md), [`docs/CLI.md`](docs/CLI.md), [`docs/HEADLESS.md`](docs/HEADLESS.md), [`docs/MCP.md`](docs/MCP.md), [`docs/SCRIPTING.md`](docs/SCRIPTING.md), [`docs/PYTHON.md`](docs/PYTHON.md), [`docs/PLUGINS.md`](docs/PLUGINS.md), [`docs/LIVE-LINK.md`](docs/LIVE-LINK.md), [`docs/FARM.md`](docs/FARM.md), [`integrations/blender/README.md`](integrations/blender/README.md), [`plugins/README.md`](plugins/README.md), [`.docs/wiki`](.docs/wiki), [`CHANGELOG.md`](CHANGELOG.md) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
 
 <br>
 

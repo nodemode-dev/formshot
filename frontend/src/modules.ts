@@ -13,6 +13,9 @@ import { mount as shortcuts } from './ui/shortcuts/index';
 import { mount as workspaces } from './ui/workspaces/index';
 import { mount as present } from './ui/present/index';
 import { mount as exchange } from './ui/exchange/index';
+import { mount as scriptConsole } from './ui/console/index';
+import { mount as plugins } from './ui/plugins/index';
+import { mount as farm } from './ui/farm/index';
 
 export const MODULES: readonly ShellModule[] = [
   { id: 'workspace', mount: workspace },
@@ -29,4 +32,7 @@ export const MODULES: readonly ShellModule[] = [
   { id: 'workspaces', mount: workspaces },
   { id: 'present', mount: present },
   { id: 'exchange', mount: exchange },
+  { id: 'console', mount: scriptConsole },
+  { id: 'plugins', mount: plugins },
+  { id: 'farm', mount: farm },
 ];

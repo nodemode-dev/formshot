@@ -74,6 +74,7 @@ export class RenderWindow {
     void import('../movie/index').then((m) => m.mountMovie(this));
     window.addEventListener('resize', () => { if (!this.root.hidden) this.applyPlace(); });
     mountTransport(this);
+    void import('../farm/section').then((m) => m.mountFarmSection(this));
   }
 
   get isOpen(): boolean { return !this.root.hidden; }

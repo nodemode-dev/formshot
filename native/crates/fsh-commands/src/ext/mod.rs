@@ -12,12 +12,15 @@ mod camera;
 pub(crate) mod configurator;
 pub(crate) mod denoise;
 mod exchange;
+mod farm;
 mod graph;
+mod guide;
 mod handoff;
 mod image;
 pub(crate) mod import;
 mod library;
 pub(crate) mod lighting;
+mod link;
 mod materials;
 mod matimport;
 pub(crate) mod measure;
@@ -68,6 +71,9 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(web::COMMANDS.iter())
         .chain(spin::COMMANDS.iter())
         .chain(matimport::COMMANDS.iter())
+        .chain(guide::COMMANDS.iter())
+        .chain(link::COMMANDS.iter())
+        .chain(farm::COMMANDS.iter())
 }
 
 /// Answers `name` when one of the groups owns it.
@@ -141,5 +147,14 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     if let Some(r) = spin::dispatch(engine, st, name, args) {
         return Some(r);
     }
-    matimport::dispatch(engine, st, name, args)
+    if let Some(r) = matimport::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = guide::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = link::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    farm::dispatch(engine, st, name, args)
 }

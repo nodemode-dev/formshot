@@ -33,9 +33,10 @@ class EngineUnavailable(RuntimeError):
 
 
 class EngineError(RuntimeError):
-    def __init__(self, message: str, status: int = 422) -> None:
+    def __init__(self, message: str, status: int = 422, code: str | None = None) -> None:
         super().__init__(message)
         self.status = status
+        self.code = code
 
 
 def timeout() -> float:
@@ -209,7 +210,8 @@ class Process:
             if "error" in reply:
                 error = reply.get("error")
                 message = error.get("message") if isinstance(error, dict) else str(error)
-                raise EngineError(str(message or f"{name} failed"))
+                code = error.get("code") if isinstance(error, dict) else None
+                raise EngineError(str(message or f"{name} failed"), code=code if isinstance(code, str) else None)
             return reply.get("result")
 
     def close(self) -> None:

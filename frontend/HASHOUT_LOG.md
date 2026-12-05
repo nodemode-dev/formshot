@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.12.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.14.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -10,7 +10,7 @@ frontend/
   public/splash.html            the desktop splash window's page, copied into dist/ by vite build
   vite.config.ts                host false, dev 5300 and preview 5301 strictPort, /api proxied to 127.0.0.1:8300 with ws
   package.json, package-lock.json  version 0.6.0, the family's pinned set, no icon libraries, no three.js
-  public/formshot-logo.svg      hand-drawn mark (hexagon with lens), the favicon
+  public/formshot-icon.png      the FormShot icon's lens (256 px), the favicon and every brand mark in the window
   src/main.ts                   boot order: window key, language, shell, modules, translator, reveal, events
   src/version.ts                VERSION, a version site
   src/modules.ts                the fixed list of entry modules
@@ -70,7 +70,7 @@ frontend/
                                 recent.ts, formats.ts, import.css
   src/ui/cad/                   index.ts, quality.ts, service.ts, picker.ts, settings.ts (CAD Import page), offer.ts (sheet hook),
                                 parts.ts (which parts are CAD), retess.ts (the re-tessellate dialog), cad.css
-  src/ui/handoff/               index.ts, service.ts, describe.ts, prompt.ts (the consent dialog), browse.ts, settings.ts, handoff.css
+  src/ui/handoff/               index.ts, service.ts, describe.ts, prompt.ts (the consent dialog), browse.ts (with Keep in sync), settings.ts, handoff.css
   src/ui/pages/material.ts      the Material inspector page: Materials, Parameters, Textures, Graph, Labels, Library sections
   src/ui/material/              model.ts, store.ts, edits.ts, swatch.ts, list.ts, popover.ts, glyphs.ts, rows.ts,
                                 params.ts, slots.ts, image.ts, graph.ts, library.ts
@@ -134,6 +134,21 @@ frontend/
                                 web.ts (web configurator), spin.ts (spin viewer), material.ts (Import Material sheet, uploads),
                                 drop.ts (material drops and drop card captions), exchange.css
   src/i18n/modules/exchange/    exchange namespace (strings.json only)
+  src/ui/console/               the console: index.ts (console.toggle, console.clear, console.run, View menu, bus listeners), panel.ts (Console:
+                                log, input, history, completion, help, filters, resize), parse.ts (typed lines), traffic.ts (bus events to rows),
+                                icons.ts, console.css
+  src/i18n/modules/console/     console namespace (strings.json only)
+  src/ui/plugins/               the Plugins window and plugin UI: index.ts (plugins.window, the Plugins menu, the controller),
+                                service.ts (contract E's routes, typed), store.ts (list, logs, panel values, bus events),
+                                window.ts (PluginsWindow), permission.ts (PermissionCard), commands.ts (plugin commands and menus,
+                                key normalising), panels.ts (PanelWindow and the nine field kinds), install.ts (template and
+                                example dialogs), icons.ts, plugins.css
+  src/i18n/modules/plugins/     plugins namespace (strings.json only)
+  src/ui/farm/                  the render farm: index.ts (render.farm, Render menu, hooks, end toasts), service.ts (farm.* commands,
+                                dispatch.rs shapes read tolerantly), store.ts (FarmStore: workers, batches, token, polling),
+                                window.ts (FarmWindow), form.ts (PlanForm), plan.ts (jobs choice, refusals, submit args),
+                                section.ts (Render on farm in Final Render), actions.ts (send, blocked, follow), labels.ts, icons.ts, farm.css
+  src/i18n/modules/farm/        farm namespace (strings.json only)
 ```
 
 ## Contents
@@ -173,6 +188,10 @@ frontend/
 - [The UV editor](#the-uv-editor)
 - [Lead fixes and the editors' translations](#lead-fixes-and-the-editors-translations)
 - [Exchange in the window](#exchange-in-the-window)
+- [Hand-off sync in the window](#hand-off-sync-in-the-window)
+- [The console and the Agents and Scripting page](#the-console-and-the-agents-and-scripting-page)
+- [Plugins in the window](#plugins-in-the-window)
+- [The render farm in the window](#the-render-farm-in-the-window)
 
 ## The frame and the shell
 
@@ -1357,6 +1376,7 @@ Removed from settings.css (the container rule `.fsh-settings-keys` stays, the Ke
 - logged: v0.11.0 · 2026-12-04
 
 Five translator passes, five languages each, added the editors' 239 new strings (graph 25, labels 3, settings 78, uv 43, keys 57, workspaces 20, present 13) to all 25 tables: one hand-made edit appending to each existing table, the new namespaces' tables created whole in the order of their `strings.json`. Placeholders are kept in every table and every file has exactly the keys of its `strings.json` (checked by a script outside the repository). es-MX and fr-CA hold full tables in the new namespaces; in graph, labels and settings, whose regional tables were empty and fall back to es and fr, they hold the new strings only. Terms the translators were least sure of, for a native reviewer: the workspace name Dress, UV charts (islands in most languages), node setups and the key map. Kept in English on purpose: product and format names, key caps, units, and in Indonesian the UV and setup vocabulary the existing table already keeps. Not run: reading the translated windows, right-to-left or very long strings. The translators' builder logs note one table set (the Asian languages' new namespaces) generated by a script kept outside the repository, which is allowed for new data files.
+
 ## Exchange in the window
 
 ### src/ui/exchange/index.ts · four commands, the File menu and the hooks
@@ -1420,3 +1440,175 @@ The toast for a pick or drop that holds no model still listed the 0.11.0 formats
 - kind: removed-code
 - logged: v0.12.0 · 2026-12-04
 The exchange builder stretched the import drop card's title from `exchange.css`, which styled another module's element and left the rule to whichever sheet loaded. Removed from exchange.css: `.fsh-imp-drop-card .fsh-imp-drop-title { justify-self: stretch; }`; `.fsh-imp-drop-title` in import.css now starts with `justify-self: stretch;`. The title appears only in the drop card, so the selector's reach is the same.
+
+## Hand-off sync in the window
+
+### src/ui/handoff/browse.ts, service.ts, describe.ts, index.ts, handoff.css · Keep in sync
+- refers-to: src/ui/handoff/browse.ts :: row, linkRow, browse (shown, toggle, the keep box); service.ts :: SyncState, SyncLink, setSync, open; describe.ts :: PAUSED, syncText; index.ts :: handoff.synced and handoff.sync listeners, the browse host's onSync; handoff.css :: .fsh-handoff-item, -sync, -switch, -track, -sync-state, -keep
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Open a Hand-off is where the switch lives, because it is the list of hand-off sources: each row is now the pick button plus a fixed 21ch cell holding a switch (its own `fsh-handoff-switch`, drawn like the Preferences switch, input over the track at `var(--z-raised)`) and one line of state. Rows for files kept in sync that are not in the watched folders (FormCAD's GLB and 3MF opened by path) come from the reply's `links` and are keyed `file:<path>`; a row's `data-file` is its model path, which is how `handoff.sync {link}` events find it, and `shown` patches only the checkbox, the state text, its title (the error) and `data-sync` (the state's colour: ok, warn or danger tokens). The box "Keep in sync" under Open it sends `sync: true` with the open; if the link cannot be made the dialog stays open with the reason. A FormSurface row without a mesh has the switch disabled with a tooltip. The module toasts Updated <title> from <app> on `handoff.synced`, and on a link turning to error or missing. To keep the dialog still while the list loads, `.fsh-handoff-list` has a fixed 240px height (was min 120px, max 280px), the empty note keeps its line while hidden, and the sources block keeps two lines. 19 strings added to the `handoff` namespace (79 now); the 25 language tables are left to the translators. Run: `npx tsc --noEmit` and `npx vite build` clean; headless Chrome with the CPU throttled 4 times and a layout-shift observer against the service on 127.0.0.1:8350 (scratch `hwatch/verify.js`): opening with the box, opening a FormCAD GLB by path, the list with both switches on and the maps row disabled, a GoF change (Watching, Change seen, Updating..., Updated just now, row box unchanged), six quick FormCAD exports (one update), a half-written GLB (Being written, then updated), a removed source (Source removed and a toast), a held history group (Paused during an edit) and a running render (Paused while rendering), the switch off and on; layout shift from the dialog 0 in every step (before the fixed list height the dialog moved by 0.009 to 0.019 when its list loaded). The scene tree's own rows moving when a re-import adds a part (0.001) are that panel's, not this module's. Not run: light themes, a real FormCAD or FormSculpt, the desktop app.
+
+## The console and the Agents and Scripting page
+
+### src/ui/console/index.ts · commands, the View menu and the bus
+- refers-to: src/ui/console/index.ts :: mount, CONSOLE_COMMANDS; src/modules.ts (the reserved `console` entry, unchanged)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The reserved stub became the module. The console is a viewport panel (`slot: 'viewport'`, `overlay: true`, order 90), so it floats over the bottom of the viewport above the timeline (its root sits at `bottom: var(--fsh-tl-reserved)`, the variable the timeline sets on the viewport slot) and opening, closing or resizing it moves nothing else; a docked panel would have needed the timeline's and the viewport's reservations, which are not this module's. A dock tab was not taken because the dock is the shared FormVis copy, edited by no FormShot module. Commands: `console.toggle` (View menu section 1 beside Timeline, `Mod+backquote`, `allowInField`; when the console is open but focus is elsewhere the key focuses its line instead of closing it), `console.clear`, and `console.run {line}` (kept out of the palette) so another module can open the console on a line. Contract F: `agent.traffic` arrives by type; `plugin.*` and `link.*` through the `*` handler of the existing event stream, so no new route. The console listens from mount, so traffic that comes while it is closed is there when it opens.
+
+### src/ui/console/panel.ts · Console
+- refers-to: src/ui/console/panel.ts :: Console (constructor, mount, setOpen, toggle, clear, push, run, exec, announce, help, complete, recall, flush, row, grip)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The whole DOM is built once in the constructor and only rows are added: `push` queues entries and `flush` appends them once per animation frame as one fragment, drops the oldest rows past 500 and keeps the log at the bottom only when it already was there, so reading older rows during a burst is not interrupted. A row is written once and never patched. The busy ring of the line keeps its place and turns visible through `pendingClass` (300 ms delay, 250 ms minimum). Typed lines run one after another through `api.dispatch` (`/api/engine/dispatch`, the window's own route, so no consent and no traffic event); a reply with `ok: false` or an HTTP error is a red row with the time taken. After a success `announce` emits the change event the service would have published for an outside edit (`document.changed` for `file.` and `document.`, `selection.changed`, `history.changed`, otherwise `scene.changed`, the mapping of `change_event` in `backend/app/engine.py`), skipped for catalogue entries with `mutates: false` except `selection.*`, so the summary, the Material page and the render restart as after any edit; aliases are resolved through the catalogue's `aliases` list first. Help reads the catalogue once (descriptions, argument schemas with `?` for optional ones and enum choices; `help prefix.` lists names). Tab completes the first word to the unique name or the common prefix and lists the candidates otherwise. History: 200 lines in `formshot.console.history`, Up and Down with the unsent draft kept; open state, height and hidden sources in `formshot.console.open`, `.height` and `.hidden`. Esc clears the line, or closes when it is empty; Ctrl+L clears. The log carries `data-no-i18n`, so engine replies are never run through the translator; its interface strings are translated when written.
+
+### src/ui/console/parse.ts · typed lines
+- refers-to: src/ui/console/parse.ts :: parse, tokens, value, splitLines
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`material.apply key=3 part=12` gives `{"key": 3, "part": 12}`: each value is `JSON.parse`d and kept as text when that fails, so `name=Front` is a string and `name="12"` the string 12; single quotes always make text. Spaces split only outside quotes and brackets, so `ids=[1, 2]` and `values={"roughness": 0.2}` stay one value, and `values.roughness=0.2` fills a nested object. A name followed by `{` takes the rest as the JSON arguments; a line starting with `{` is a raw JSON line `{"name", "args"}`, the shape `formshot-engine dispatch` reads. `help` and `clear` are the only words the console keeps for itself; every other line goes to the engine, which answers unknown names itself.
+
+### src/ui/console/traffic.ts, console.css · rows and source colours
+- refers-to: src/ui/console/traffic.ts :: fromTraffic, fromPlugin, fromLink, SOURCES, SOURCE_LABEL; src/ui/console/console.css :: .fsh-con custom properties
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+A traffic row reads time, source chip, client, command name with its label, and time taken, and "failed" when `ok` is false. Each source has its own colour token on `.fsh-con`: `--fsh-con-window` (the accent), `--fsh-con-script`, `--fsh-con-plugin`, `--fsh-con-link`, `--fsh-con-mcp`, set per row through `[data-source]`; the filter chips show the same dot and hide a source with `data-hide` on the root and CSS, without touching rows. plugin.state shows the state's words and reason (crashed and refused in red), plugin.log the level before warnings and errors, plugin.toast its text, plugin.panel the panel and its values in one line. Contract D names no `link.*` bus events, so `fromLink` reads what may come (`source`, `label`, `txn`, `upserts` and `deletes` as lists or counts, `ms`, `ok`, `error`) and shows any other payload as compact JSON. A traffic event with an unknown source is shown as a script.
+
+### src/shell/settings-pages.ts · the Agents and Scripting page
+- refers-to: src/shell/settings-pages.ts :: PageId, PAGES (scripting), SETTINGS (agentsHeadless, agentsMcpProfile, scriptingEnabled, consoleNote)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Contract B's three service settings are rows of the one table on a new page `scripting` ("Agents and Scripting", order 76, the `link` icon) after Agent Programs: `agents.headless` (segment Allow or Refuse, default allow), `agents.mcp_profile` (select Standard, Full or Restricted, default standard) and `scripting.enabled` (toggle, default on, read at the next start), each `store: 'service'` with the dotted key, so `/api/settings` gets `{"agents.headless": "refuse"}` and so on, and search, reset, export and import cover them like every row. The keys are flat and dotted because `agents` is already the consent choice string in the service settings. The service of this base drops keys it does not know, so until the headless builder's region of `backend/app/settings.py` lands, a change is kept in `formshot.prefs` and not on the service. Three new regions: the page id, the page entry and the four rows; settings.ts needed no change.
+
+### src/i18n/modules/console/strings.json · the console namespace
+- refers-to: src/i18n/modules/console/strings.json
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+70 English strings, sorted, no language tables yet, including the Preferences page's. Reused rather than copied: "Allow", "Full", "Outside Agents", "Starting", "Stopped" and "Window".
+
+### src/ui/console/ · what ran
+- refers-to: src/ui/console/*; src/shell/settings-pages.ts
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+`npx tsc --noEmit` clean, `npx vite build` built. The service from this tree ran on 127.0.0.1:8345 with the base13 engine, started by a scratch launcher that also publishes JSON events from a spool folder on `app.agent.events` (the bus the scripting, plugin and link builders publish on). Headless Chrome (Playwright, `/usr/bin/google-chrome`), CPU throttled 4x, a `layout-shift` observer around each step, on a project from the Empty studio template. Ctrl+backquote opened the console at 796 by 260 px over the viewport with the line focused; shift 0. Typed: `help`; `scene.summary` (391 ms, reply shown); `camera.set focal_length_mm=85`; `selection.set {"ids": []}`; `{"name": "history.undo", "args": {}}`; `nosuch.command a=1` (the engine's "unknown command" in red); `scene.summary oops` and an unclosed quote (refused before sending); `help camera.set`; `help light.` (4 commands); Tab on `scene.summ` gave `scene.summary `; Up and Down walked the history and back to the empty draft; the history survived a reload; shift 0. Published on the bus: agent.traffic from script, plugin, link and mcp (one failed), plugin.state running and crashed with a reason, plugin.log error and warning, plugin.toast, plugin.panel, link.sync with counts and link.status; each row had its source and computed colour (script 96 165 250, plugin 192 132 252, link 45 212 191, mcp 244 114 182); shift 0. Hiding Typed and Scripts left 10 of 31 rows shown; shift 0. 700 traffic events in one burst: all shown in 3.1 s, 500 rows kept, scrolled to the bottom; shift 0. The grip drag made the console 380 px and stored it. Esc closed it. With the console stored open, its root was in the page unhidden at 260 px before `app-ready`, and no load shift came from it. View menu showed "Console Ctrl+`"; the palette found Console and Clear the Console. Preferences: the Agents and Scripting page opened from the rail (shift 0); Refuse, Restricted and switching the channel off posted `{"agents.headless":"refuse"}`, `{"agents.mcp_profile":"restricted"}` and `{"scripting.enabled":false}`, and `GET /api/settings` still answered `{"agents": "ask"}` because this base's service drops unknown keys. Console errors: only the 422 of `library.list` (no FORMSHOT_LIBRARY on this service). Not run: real traffic from the scripting channel, plugins, live links or MCP (built at the same time elsewhere), the three settings stored and read by the service, the desktop shell, light themes, other browsers.
+
+## The FormShot icon in the window
+
+### index.html, public/formshot-icon.png, public/splash.html, src/shell/brand.ts, settings-pages.ts · one brand image
+- refers-to: index.html (the icon link, its preload, the top bar's mark); public/formshot-icon.png; public/splash.html; src/shell/brand.ts :: BRAND_IMAGE, brandMark; src/shell/settings-pages.ts :: the About block; src/shell/icons.ts
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The owner's icon replaces the hand-drawn hexagon mark everywhere the window shows FormShot's own mark: the favicon, the top bar (18 px), Home's brand line (26 px), About in Preferences (40 px) and the starting splash (72 px). They all use `public/formshot-icon.png`, the icon's lens without its tile (`formshot_dark_transparent_noshadow.png` at 256 px), since a tile in a tile reads poorly at 18 px; the desktop app's icon is the tile (see `src-tauri/HASHOUT_LOG.md`). `brandMark(size, label)` now gives an `img` with its width and height set and `decoding="sync"`, and the page shell preloads the picture, so the mark's box is reserved before it loads. A coloured picture no longer takes the accent colour; the `color` rules of `.fsh-mark` and `.fsh-settings-about-mark` are left as they are, harmless. Removed: `public/formshot-logo.svg` and the `logo` entry of `icons.ts`, which nothing used afterwards. Ran: `tsc --noEmit` and `vite build` pass; in headless Chrome with the CPU throttled 4 times, the top bar and Home marks were loaded at 18 and 26 px on first paint, the favicon link pointed at the new file, and layout shift was 0. Not run: the desktop app, light themes (the lens has its own dark ring and reads on light grounds in the owner's light variants).
+
+## Plugins in the window
+
+### src/ui/plugins/index.ts · the Plugins menu, plugins.window and the controller
+- refers-to: src/ui/plugins/index.ts :: mount (enable, installed, openPanel, hooks, syncPanels); src/modules.ts (the reserved `plugins` entry, unchanged)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The reserved stub's `mount` now builds the module. A top-level `plugins` menu (order 65, between Window and Agent) holds `plugins.window` ("Plugins...", also in the palette; `{select: id}` opens it on one plugin). Everything else is built on first use and kept hidden afterwards: the window, each panel. Every action ends with a list refresh, so the window, the menus and the panels follow the service rather than a guess. Installing never turns a plugin on; the toast says so.
+
+### src/ui/plugins/service.ts · contract E's routes, read tolerantly
+- refers-to: src/ui/plugins/service.ts :: asPlugin, enablePlugin, requestOf, readLog, readPanel, installZip
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Written against contract E while the plugin-host builder wrote the routes, so the shapes the contract leaves open are read loosely: the consent request id of an enable reply from `request`, `consent`, `request_id`, `consent_id` (string or `{id}`); the log as a list or `{lines|log|entries}` of strings or `{level, text}`; panel values as `{values}` or the bare object; an installed id from `id` or `plugin.id`. The ZIP goes as multipart with one file part named `file` (the service's other upload routes parse multipart by hand; the host should take that name or the first file part). Unknown field kinds are dropped, unknown menus become Plugins.
+
+### src/ui/plugins/store.ts · one store for the list, logs and panel values
+- refers-to: src/ui/plugins/store.ts :: PluginStore (refresh, onState, loadLog, onLog, loadPanel, onPanel)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Bus events `plugin.state`, `plugin.log`, `plugin.toast` and `plugin.panel` arrive on the window's event stream. A state event patches the entry at once and then re-reads the list (the event carries no `enabled`); refreshes coalesce, so a burst of events costs one request in flight and one after. Logs are kept only for plugins whose log was opened, capped at 500 lines (the service's own cap), each line keyed by a sequence number so the log view appends with `patchList` and never rebuilds. A restart forgets the cached log so the next look reads it fresh. `hello` and `resync` re-read the list.
+
+### src/ui/plugins/window.ts · PluginsWindow
+- refers-to: src/ui/plugins/window.ts :: PluginsWindow (paint, paintRow, paintDetail, paintItems, paintLog), stateLabel, stateTone
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+An `EditorWindow` (the node editor's frame, as the shortcuts window uses it) with a fixed two-column body: a list of 48 px rows (mark, name and description, a 120 px state chip, the on switch) and a detail column of fixed rows (52 px head with the state line and its reason on one ellipsised line, a scrolling middle with author, description, actions, commands and panels, and a log box of at least 120 px). Every list is a keyed `patchList`; switching plugins changes text in place and swaps the log's keyed lines. The Allow... button is always laid out and only made visible (`visibility`) when the plugin needs or was refused permission, so the action row never moves. Chips: Off, On (a material pack), Starting, Running, Stopped, Crashed, Needs permission, Not allowed; the chip's title carries the reason. "Reading the plugins folder..." appears only after 300 ms (`pendingClass`).
+
+### src/ui/plugins/permission.ts · PermissionCard instead of a modal
+- refers-to: src/ui/plugins/permission.ts :: PermissionCard (ask, show, send, settle)
+- kind: alternative
+- logged: v0.13.0 · 2026-12-05
+The first version asked in a modal `Dialog`. Against the stand-in it sat under the dock's own consent modal, which answers every `consent.asked` the service publishes, and the dock's scrim took the clicks. The prompt is now a non-modal card laid over the bottom of the detail column (over the log, so nothing moves), shown while the chosen plugin has a pending request: who, what it is allowed to do, what it adds to the menus, Don't Allow (focused) and Allow, answering `POST /api/agent/consent/{id}` with `deny` or `once` (never `always`, which would allow every outside agent). `consent.answered` and `consent.withdrawn` settle it, so an answer given in the dock closes the card and the plugin goes on as if answered here. The pending request survives choosing another plugin and closing the window.
+
+### src/ui/plugins/commands.ts · plugin commands in the registry and the menus
+- refers-to: src/ui/plugins/commands.ts :: PluginCommands (sync, register), normaliseKeys, commandId, panelCommandId
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Each enabled plugin registers `plugin.<id>.<command>` (label the manifest title, group the plugin name, enabled while it runs or has no code) and `plugin.<id>.panel.<panel>` for its panels, re-registered only when the plugin's name, commands or panels change. Menus: a submenu named after the plugin in Plugins (its Plugins and Material commands, then its panels), Render and Scene commands in section 8 of those menus. FormShot has no Material menu, so Material commands go to the plugin's submenu and to the part context menu (`context.part`, section 9). Keys such as `Mod+Shift+K` are rewritten to the registry's order (`Shift+Mod+K`, Ctrl and Cmd read as Mod) and bound only when no command holds the combination, so a plugin never takes a key from FormShot. Turning a plugin off disposes its commands and menu parts.
+
+### src/ui/plugins/panels.ts · PanelWindow and the field kinds
+- refers-to: src/ui/plugins/panels.ts :: PanelWindow (show, sync, paintValues, send, flush), makeField and the nine field builders, toHex, fromHex
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+A 300 px floating panel in the overlay root (`--z-popover`), dragged by its head, placed at the right under the top bar and cascaded by 24 px per panel, its place kept for the session. All field rows are built once from the declaration with their defaults, so values arriving later only patch them: number is the shared `NumberField` (scrub, keys, typed entry), text sends 250 ms after typing stops and on change, toggle is a switch, choice a select, colour a swatch and a hex field that send the value back in the form the plugin used (a hex string, or a list of three numbers, 0 to 1 or 0 to 255), file and folder are a path field with the desktop's open panel (the Choose button is not drawn in a browser), label shows the plugin's value or the declared label, button sends `true`. Sends go out at most once per frame with one request in flight per field (the latest value waits, older ones are dropped). Incoming `plugin.panel` values never overwrite a focused field or a running scrub. While the plugin is off, starting, crashed or waiting, fields are disabled and the status line says why. A panel whose declaration changed is disposed and built again on next open.
+
+### src/i18n/modules/plugins/strings.json · the plugins namespace
+- refers-to: src/i18n/modules/plugins/strings.json
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+99 English strings, sorted, no language tables. Generated from the module with `setup/i18n.py`'s own patterns by a scratch script, then the strings that only reach `t()` through `Dialog` and `confirmDialog` (dialog titles, Cancel, Create, Add, Remove, Don't Allow) added by hand. Plugin names, titles, labels, options and log lines are the plugin's own text and are marked `data-no-i18n`.
+
+### src/ui/plugins/ · what ran
+- refers-to: src/ui/plugins/*
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+`npx tsc --noEmit` clean, `npx vite build` built. The real routes were being written in another worktree, so every path ran against a stand-in: a copy of this tree's service with `app/plugins/__init__.py` replaced by contract E's routes and bus events over fake processes (plugins read from `<home>/.formshot/plugins` and an examples folder, consent requests put on the real consent routes, timed state changes, logs, toasts, panel echoes), on 127.0.0.1:8347 with the base13 engine. Headless Chrome (Playwright, `/usr/bin/google-chrome`) at 1440 by 900, CPU throttled 4x, a `layout-shift` observer around each step, in a project from the Empty studio template. 28 steps, all passed, layout shift 0.00000 in each: the list of four (two examples, a material pack, a plugin with every menu and field kind); a material pack on with no prompt; a plugin with code on through the card (Allow; chip "Needs permission" meanwhile; one `once` answer); Don't Allow (chip "Not allowed", toast, then Allow... and Allow); the card kept across choosing another plugin; the log (2 lines, 40 more pushed live, 42 shown, scrolled to the end); commands from Plugins > plugin submenu, Render, Scene, the Material entry, the palette ("Next Colourway", path "Plugins > Colourways", key Alt+]) and Ctrl+Shift+K; the panel with all nine kinds (13 live sends during one scrub, last 0.98; Count by arrow key; text, toggle, choice; colour as hex text and as an rgb list from the swatch, sent back as `[1,0,0]`; file and folder paths; the button's toast); a `plugin.panel` event patching name, mode, toggle, colour, count and the label; dragging the panel; Restart; a crash (chip Crashed, reason in the state line, panel fields disabled with the reason) and Restart; closing and reopening the panel from the menu; install from a ZIP, from the template (a bad id keeps Create disabled) and from an example; Remove (confirm) and an example refusing removal with the service's message; turning a plugin off removes its submenu and disables its panel; reopening the window keeps the same row nodes. A second run with the stand-in also publishing `consent.asked`: the dock's modal and the card both showed, the answer given in the dock closed the card and the plugin ran, shift 0. Console errors in these runs: the expected 400 of the example removal and the existing 422 of `library.list` from the engine; none from this module. Not run: the real plugin host and plugin processes (the stand-in replaces them), the desktop shell (the Choose buttons through the Tauri open panel), the macOS native menu with plugin submenus, translations, light themes, Firefox and Safari.
+
+## The render farm in the window
+
+### src/ui/farm/index.ts · render.farm, the Render menu and the hooks
+- refers-to: src/ui/farm/index.ts :: mount (pathProblem, tokenStep, hooks, openWindow), pickTokenFile; src/modules.ts (the reserved `farm` entry, unchanged)
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+The reserved stub's `mount` now builds the module. `render.farm` ("Render Farm...", group Render, in the palette) sits in section 2 of the Render menu beside Final Render; it toggles the window, and `{open: true}` (the section's button) only opens it. The window is built on first use and kept hidden afterwards. Token import and export take a full path typed into the window; on the desktop a Choose button fills it from the Tauri open or save panel (`plugin:dialog|open`, `|save`), and in a browser that button is hidden. Removing a worker that renders now asks first (its jobs go back to the queue); one with no jobs goes at once. A batch that ends while anything watches the farm gives a toast: finished with the picture count and Open Folder, finished with failures (error), or cancelled. Open Folder reuses `POST /api/output/open` through `jobs.openFolder`.
+
+### src/ui/farm/service.ts · the farm commands and their shapes
+- refers-to: src/ui/farm/service.ts :: COMMANDS, asWorker, asBatch, readWorkers, addWorker, removeWorker, readToken, tokenAction, submitBatch, readBatches, readBatch, cancelBatch
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+Written against contract E and fsh-farm's `dispatch.rs` before the engine commands existed. Workers are `WorkerInfo::to_json` (`address, name, version, state, cores, slots, devices, jobs, error`) and batches `BatchStatus::to_json` (`id, label, state, folder, total, done, failed, cancelled, jobs[id, name, state, worker, progress, attempts, file, error, seconds]`); unknown states read as the first of their list, and missing counts are counted from the jobs. Where contract E names no reply shape the reader accepts each likely form: `farm.workers` a list or `{workers}`; `farm.add_worker` a worker or `{worker}`; `farm.token` `{exists, fingerprint, problem}` alone or under `status` (any other field, such as `path`, is ignored; there is no field the window would show as a token); `farm.submit` a number, `{batch}`, `{id}` or `{batch: {id}}`; `farm.status {}` a list, `{batches}` or one batch; `farm.status {batch}` one batch. `farm.submit` sends only the contract's keys: `jobs`, `frames` (`A-B`) and `step` for a frame range, `folder`, `width`, `height`, `samples`, `format`; no `name`, so the dispatcher's own name template applies (the Final Render file-name template uses other variables). The engine's error message is shown after a leading `farm.<command>: ` is cut off.
+
+### src/ui/farm/store.ts · FarmStore and polling
+- refers-to: src/ui/farm/store.ts :: FarmStore (use, schedule, tick, checkAvailable, readWorkers, readBatches, readToken, setToken, putWorker, dropWorker, onEnded)
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+One store for the workers, the batches and the token status, read only while someone uses it (`use()` counts users: the window while open, the Final Render section while that window is open, and `follow()` while a batch runs, so the end toast still comes with both closed). It polls `farm.workers` and `farm.status {}` together every second while a batch runs or a worker is connecting, else every 3 s; the token status is read once and after each token action. Listeners get a topic (`workers`, `batches`, `token`, `available`) and fire only when that topic's JSON changed, so an idle farm paints nothing. Whether the engine has a farm comes from the shared catalogue (`farm.workers` and `farm.submit`); without one the lists count as loaded and every place says so.
+
+### src/ui/farm/window.ts · FarmWindow
+- refers-to: src/ui/farm/window.ts :: FarmWindow (label, wire, add, remove, cancel, tokenRun, paintToken, paintWorkers, paintWorker, paintBatches, paintBatch, paintJob)
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+An `EditorWindow` (as the plugins and shortcuts windows) with two fixed columns: token and workers on the left, batches on the right. Every box keeps its size: the token line has three lines reserved and its note two, the add note two, the form's status two, the lists fill the rest and scroll. Workers are 48 px rows patched by address (mark, name and address and version, a detail line with cores, slots, devices and `rendering #id` or the error, a 96 px chip, remove); batches are keyed by id with a head (name, chip, open folder, cancel), a bar with the counts, and 26 px job rows keyed by job id (name, worker, bar, percent, seconds, the error or `try n`, chip). Progress moves only the `--fsh-farm-p` variable of a bar (a `scaleX`, no layout). Chips are 96 px wide whatever the word, since a right-aligned chip that changed width registered as a layout shift in the first run. Batches are listed oldest first and a new one is scrolled into view, because putting the newest on top pushed the others down (0.023 in the first run). The token row's buttons stay laid out: Create is disabled once a token exists (with the reason in its title), Import and Export need a path, Export needs a token. Chips: worker Connecting, Ready, Rendering, Unreachable, Refused; job Queued, Sending, Rendering, Done, Failed, Cancelled; batch Running, Done, Failed, Cancelled. "Reading the workers..." appears only after 300 ms (`pendingClass`), and the empty text under it stays hidden while it shows. Typing a second address while the first is being added keeps the typed text.
+
+### src/ui/farm/form.ts, plan.ts, actions.ts · one plan, two forms
+- refers-to: src/ui/farm/form.ts :: PlanForm (paint, send, problem, addButton); src/ui/farm/plan.ts :: plan, planProblem, rangeProblem, submitArgs, planSummary, farmFolder; src/ui/farm/actions.ts :: sendPlan, blocked, follow, reasonOf
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+The window and the Final Render section each hold a `PlanForm` over one shared plan (jobs, frame range, every nth frame; kept in `formshot.farm.plan`), so a choice made in one shows in the other. The frame and step rows are always laid out and only disabled outside Frame range. Size, samples, format and folder come from the Final Render window (`render/store`, `render/output`), the folder as Final Render resolves it (its field, else the project's `renders` folder). Refusals, in order, each a sentence in the status line with Send disabled: no farm in the engine; no farm token yet; no workers; Final Render settings still reading; no open document; a format the farm does not write (TIFF, PSD: "The farm writes PNG, JPEG or OpenEXR..."); no folder; a relative folder; a malformed or reversed range. A sent batch says "Batch n sent to the farm: m jobs." for 6 s, and the engine's refusal reads "The farm did not take the batch: reason".
+
+### src/ui/farm/section.ts, src/ui/render/window.ts · Render on farm in Final Render
+- refers-to: src/ui/farm/section.ts :: mountFarmSection; src/ui/render/window.ts :: RenderWindow constructor (one line after `mountTransport(this)`)
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+The one region of `render/window.ts` is a single line in the constructor, `void import('../farm/section').then((m) => m.mountFarmSection(this))`, beside the movie and transport mounts. The section ("Render on farm") holds a line on the workers ("2 of 3 workers ready, 48 cores..."), the plan form with Render Farm... beside Send to Farm, and the newest batch's bar and counts, a row reserved with `visibility` until there is a batch. It uses the farm store only while the Final Render window is open.
+
+### src/i18n/modules/farm/strings.json · the farm namespace
+- refers-to: src/i18n/modules/farm/strings.json
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+104 English strings, sorted, no language tables. Generated from the module with `setup/i18n.py`'s own patterns by a scratch script, then the four that only reach `t()` through `section`, `Segmented` and `confirmDialog` added by hand (Render on farm, Jobs, Remove worker, Remove). Addresses, worker names, job and batch names, folders and engine messages are data and marked `data-no-i18n`.
+
+### src/ui/farm/ · what ran
+- refers-to: src/ui/farm/*; src/ui/render/window.ts
+- kind: verification
+- logged: v0.14.0 · 2026-12-05
+`npx tsc --noEmit` clean, `npx vite build` built. The engine's farm commands were being built in another worktree and are not in this base, so every path ran against a stand-in, not the engine: a Playwright route on `/api/engine/dispatch` answering only `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit`, `farm.status` and `farm.cancel` with the shapes of `dispatch.rs` (timed connecting, ready, busy, unreachable and refused workers with 2 slots, jobs sending then rendering over 4 to 7 s, requeue when a worker goes, cancel, one configuration job that fails, unknown arguments refused, 250 to 450 ms per reply), and the catalogue answer given the seven names; every other command went to this tree's service on 127.0.0.1:8371 with the base13 engine. Headless Chrome (`/usr/bin/google-chrome`) at 1440 by 900, in a project from the Empty studio template, a `layout-shift` observer for the whole run and mutation observers on the lists. The same script ran unthrottled and with the CPU throttled 4x and the network at 300 ms and 400 KiB/s (load 12.7 s); 11 checks passed in each, none failed: the empty states; the refusal without a token; Create (fingerprint 9b2c41d7, Create then disabled); import of a missing file refused with the engine's sentence; a relative path refused; export and import (fingerprint 5e1f09ab); no token bytes in the DOM, sessionStorage or localStorage; a bad address refused; a worker going Connecting to Ready on the same row node; unreachable and refused workers with their sentences; removing one worker keeps the other row nodes; in Final Render, a relative folder, then TIFF refused (Send disabled), All shots sent (batch 1, 4 jobs, args `{jobs: shots, folder, width 1920, height 1080, samples 128, format png}`) and the newest-batch row; Render Farm... from the section opens the window; a reversed range refused, `1-12` every 2nd frame sent (6 jobs, `frames: "1-12", step: 2`); per-job progress changing 6 times (0, 21, 43, 68, 87 percent) on the same 6 row nodes with 0 nodes added or removed; removing a worker that renders asked first and its jobs went back to the queue; cancel (chip Cancelled, "4 of 6 done, 2 cancelled", Cancel disabled); a configurations batch with one failed job (its sentence in the row, batch Failed); the finish toasts; Open Folder on a folder that is not there gave the service's "is not a folder" toast. Layout shift from the module: 0 in both runs; the whole page logged 0.00106 at load (the Home and workspace sections, before the window opened). A run with the catalogue not given the farm names: the window, the lists, the form and the section all said "This engine has no render farm...", Add and Send disabled. With reduced motion asked for, the bars' transition was 0 s (0.25 s without). Console errors: none from this module (one 422 from an engine dispatch at load, before the farm was opened; this service has no material library). Not run: the real farm commands, dispatcher and workers (the stand-in replaces them), the desktop shell (the Choose button through the Tauri panels), translations, light themes, Firefox and Safari.
+
+### ui/farm/index.ts, ui/farm/actions.ts · the farm form follows the open document (lead fix after the P19 QA)
+- refers-to: src/ui/farm/index.ts :: mount, openWindow; src/ui/farm/actions.ts :: sendPlan
+- kind: fix
+- logged: v0.14.0 · 2026-12-05
+The farm form read the Final Render store, which refreshes only while Final Render is open, and reloaded it only when it had never loaded. After another project was opened the form showed, and Send would have submitted, the earlier project's size, samples and folder, and a saved project read as unsaved until Final Render had been opened once. Opening Render Farm now reloads the store, document, scene and workspace changes schedule a reload while the farm window is open, and `sendPlan` reloads before it checks and submits. The form's fields are repainted in place by the store's change listener, as before. Found by the P19 QA.

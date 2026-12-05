@@ -24,6 +24,8 @@ A `.mtlx` document, a folder or ZIP archive of PBR maps, or one map file is not 
 
 **File > Reimport** reads the files of the selected parts again (all imported parts when nothing is selected). Parts are matched by their place in the file, then by name, then by shape: they keep their position and material, take the new shape, and keep their identity; new parts arrive and parts gone from the file are hidden, not deleted. **File > Recent Imports** lists the last eight. A model uploaded from a browser is kept for 24 hours for this.
 
+**Keep in sync.** A hand-off from FormSculpt, FormSurface (when it sends a mesh) or FormCAD can be switched to Keep in sync in File > Open a Hand-off: whenever the app saves a new version, FormShot reads the file again as one undo step, with the parts keeping their ids and materials, and waits while an import, a render or an open edit would conflict. See [Agents and Scripting](Agents-and-Scripting) and `docs/IMPORT.md`.
+
 ## Limits
 
 glTF materials with masked alpha cut sharply at their cutoff; blended ones fade. FBX NURBS, skins, blend shapes, cameras and lights are not read. USD references to other files are not followed, and cameras and lights in USD are left out with a warning. Rhino curves, points and SubD objects are skipped, and its texture maps are not read; IFC texture maps are not read either. Files given to the desktop app when it starts open in the import sheet; folders given that way do not.

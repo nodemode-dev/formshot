@@ -8,8 +8,8 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from app import __version__, engine_routes, notices, projects, settings, window_key
-from app.agent import agent_programs, consent
+from app import __version__, engine_routes, notices, plugins, projects, scripting, settings, window_key
+from app.agent import agent_programs, consent, paths
 from app.agent import config as agent_config
 from app.agent import router as agent_router
 from app.engine import EngineError, EngineUnavailable, engine
@@ -30,7 +30,7 @@ WINDOW = "window"
 
 @asynccontextmanager
 async def lifespan(app):
-    async with agent_router.lifespan(app):
+    async with agent_router.lifespan(app), scripting.lifespan(app), plugins.lifespan(app):
         try:
             yield
         finally:
@@ -54,6 +54,8 @@ app.include_router(denoise.router)
 app.include_router(output.router)
 app.include_router(video.router)
 app.include_router(exchange.router)
+app.include_router(scripting.router)
+app.include_router(plugins.router)
 
 
 @app.middleware("http")
@@ -146,13 +148,15 @@ async def agent(request: Request):
     except (TypeError, ValueError):
         raise HTTPException(400, "timeout is a number of seconds") from None
     target = body.get("target") or "engine"
-    if consent.blocked():
-        raise HTTPException(403, consent.BLOCKED)
-    if tab is None and not (target != WINDOW and await run_in_threadpool(engine.read_only, command)):
-        who = str(request.headers.get(AGENT_HEADER) or body.get("agent") or "")
-        refusal = await consent.permit(who, f"run {command} in FormShot")
-        if refusal:
-            raise HTTPException(403, refusal)
+    who = str(request.headers.get(AGENT_HEADER) or body.get("agent") or "")
+    if target != WINDOW:
+        args, refusal = await consent.outside(who, command, args, tab is not None)
+    elif consent.blocked():
+        refusal = consent.BLOCKED
+    else:
+        refusal = None if tab is not None else await consent.permit(who, f"run {command} in FormShot")
+    if refusal:
+        raise HTTPException(403, refusal)
     if target == WINDOW:
         return {"command": command, "result": await relay.send(command, args, timeout)}
     try:
@@ -167,7 +171,7 @@ async def agent(request: Request):
 @app.get("/api/health")
 def health():
     return {"ok": True, "name": NAME, "version": VERSION, "data": str(agent_config.data_dir()), "projects": str(agent_config.projects_dir()),
-            "window_linked": relay.socket is not None, "contract": agent_programs.CONTRACT}
+            "window_linked": relay.socket is not None, "contract": agent_programs.CONTRACT, "headless": paths.headless()}
 
 
 STATIC = Path(agent_config.env("STATIC") or agent_config.env("DIST") or agent_config.REPO_DIR / "frontend" / "dist").expanduser()
@@ -175,7 +179,7 @@ STATIC = Path(agent_config.env("STATIC") or agent_config.env("DIST") or agent_co
 
 @app.get("/{path:path}", include_in_schema=False)
 def frontend_files(path: str):
-    if path.startswith("api/") or not (STATIC / "index.html").is_file():
+    if paths.headless() or path.startswith("api/") or not (STATIC / "index.html").is_file():
         raise HTTPException(404, "Not found")
     target = (STATIC / path).resolve()
     if path and target.is_file() and STATIC.resolve() in target.parents:

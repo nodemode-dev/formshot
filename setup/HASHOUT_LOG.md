@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.12.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.14.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -19,12 +19,18 @@ setup/install_all, install_engine, install_desktop
 setup/engine_build, engine_check, engine_cli
 setup/engine_wasm               fsh-wasm for wasm32 and wasm-bindgen at the locked version into frontend/src/engine/pkg
 setup/build_frontend, serve, freeze_backend, desktop_dev, desktop_build, clean, doctor
-setup/mcp_stdio.py              server.py with autostart; not called by the launcher (agents.py reads its presence)
+setup/mcp_stdio.py              server.serve with server.start_service; not called by the launcher (agents.py reads its presence)
 setup/i18n.py                   extract and check the language tables
 setup/agents.py                 sync, check, install for the agent kit
+setup/agents_python.py          the agents sync part that writes python/formshot/commands.md and reports its drift
+setup/script.py                 ./formshot script: runs a Python file, -c code or stdin with python/ on the path; --service
+python/formshot/                the Python client (client.py, __init__.py) and its generated commands.md
+python/examples/                render_every_camera.py, dress_by_part_name.py, batch_export.py
+setup/agents_guide.py           agents sync part: the engine's guide pages into the rendering skill, examples checked against the catalogue
 setup/notices.py, notices_crates.py   THIRD-PARTY-NOTICES.txt writer and --check
 setup/locked_version.py         a crate's version from native/Cargo.lock
-mcp/server.py                   stdio to HTTP bridge to the service's /mcp
+mcp/server.py                   stdio to HTTP bridge to the service's /mcp; starts and stops a headless service; profile header
+setup/serve --headless          the service without the window (FORMSHOT_HEADLESS=1, no frontend build, no static files)
 VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.json, .github/workflows/ci.yml
 ```
 
@@ -35,6 +41,9 @@ VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.js
 - [Agents, notices and languages](#agents-notices-and-languages)
 - [Configuration and CI](#configuration-and-ci)
 - [Verification](#verification)
+- [Headless service and the bridge](#headless-service-and-the-bridge)
+- [Python scripting](#python-scripting)
+- [The agent guide sync](#the-agent-guide-sync)
 
 ## The launcher
 
@@ -153,3 +162,100 @@ The triggers stay the family's (pushes to main and compile_v*, every pull reques
 - kind: verification
 - logged: v0.4.0 · 2026-12-02
 Each job's steps were run on Ubuntu 24.04 from a clean checkout, as the workflow writes them: frontend (npm ci, `npm audit --audit-level=low` with 0 vulnerabilities, typecheck, build), engine (`./formshot engine check`), backend (Python 3.12 venv, compileall, `import app.main`), desktop-shell (its apt packages, frontend build, sidecar placeholder, `cargo check --locked`, clippy `-D warnings`), scripts (`bash -n`, `py_compile`, the em dash and emoji scan over every tracked file): all pass. Not run: the workflow on GitHub itself.
+
+## Headless service and the bridge
+
+### setup/serve · --headless
+- refers-to: setup/serve
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`./formshot serve --headless` exports `FORMSHOT_HEADLESS=1`, unsets every static folder variable and skips the frontend build, so a computer without node can still run a service for agents; any other option now stops with a sentence instead of being ignored. The port is `FORMSHOT_PORT`, else `FSH_PORT`, else 8300, the same order as the service's `config.port()`, so the bridge can start a service on the port it will call. Without the flag `FORMSHOT_HEADLESS` and `FSH_HEADLESS` are unset, so an inherited variable cannot turn the window's service headless. The launcher's usage line for `serve` and `formshot.bat` are not part of this change.
+
+### mcp/server.py, setup/mcp_stdio.py · the bridge starts a headless service
+- refers-to: mcp/server.py :: start_service, stop_service, healthy, serve, PROFILE, PROFILE_HEADER, LAUNCHER, NOT_RUNNING; setup/mcp_stdio.py
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`./formshot mcp` runs `mcp/server.py` itself, so the autostart moved into it: when the first request finds nothing at the bridge's address, `start_service` runs `<root>/formshot serve --headless` (`formshot.bat` on Windows) with `FORMSHOT_PORT`, `FSH_PORT` and `FORMSHOT_HEADLESS=1` in its environment, in a session of its own, logging to `formshot-headless-<port>.log` in the temporary folder, and waits up to 90 s for `/api/health` (giving up at once if the process ends). It tries once per bridge, never when `FORMSHOT_SERVICE` is given (an address chosen on purpose, as the agent tabs get), never with `FORMSHOT_MCP_AUTOSTART=0`, and never without the launcher beside `mcp/` (the frozen `--mcp` mode, whose bundle has none). The service it started is its own engine document, so `serve` stops it when stdin ends, on SIGTERM (turned into `SystemExit` so the `finally` runs) or on Ctrl-C: SIGTERM to its process group, SIGKILL after 10 s; uvicorn's shutdown runs the lifespans, so the scripting channel can remove its discovery file. A service that was already answering is never stopped. Leaving it running would hold port 8300 against the window's own service the next time the person starts FormShot. `FORMSHOT_MCP_PROFILE` (or `FSH_MCP_PROFILE`) travels as `x-formshot-mcp-profile` on every request. `setup/mcp_stdio.py` now only calls `server.serve(server.start_service)`, so both entries share one autostart that starts the headless service. Removed from it, quoted in full:
+
+```python
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+_started = False
+
+
+def start_service() -> bool:
+    global _started
+    if _started or server.env("MCP_AUTOSTART", "1") == "0" or server.env("SERVICE"):
+        return False
+    _started = True
+    command = "serve" if os.path.isfile(os.path.join(ROOT, "frontend", "dist", "index.html")) else "backend"
+    path = os.path.join(tempfile.gettempdir(), "formshot-service.log")
+    with open(path, "ab") as out:
+        server.log(f"starting the service (./formshot {command}); its log: {path}")
+        launcher = os.path.join(ROOT, "formshot.bat" if os.name == "nt" else "formshot")
+        subprocess.Popen([launcher, command], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                         start_new_session=(os.name != "nt"), creationflags=(0x208 if os.name == "nt" else 0))
+    probe = server.SERVICE + "/api/health"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for _ in range(120):
+        time.sleep(0.5)
+        try:
+            with opener.open(probe, timeout=2) as r:
+                if r.status == 200:
+                    return True
+        except (urllib.error.URLError, OSError):
+            continue
+    return False
+```
+
+### Headless service and the bridge · what ran
+- refers-to: setup/serve; mcp/server.py; setup/mcp_stdio.py
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+On Linux with the base13 release engine, `HOME` and data under the run folder, port 8341. `./formshot serve --headless` served `/api/health` with `headless: true` and 404 at `/`; `./formshot serve --bogus` exited 1 with the sentence. `./formshot mcp` with no service running logged the start, answered `initialize` in 0.6 to 1.1 s and `tools/list` with 263 tools, then `file.open` of a GLB in /tmp, `library.apply` of `metal/aluminium-anodised-gold` on the duck's part, `studio.apply` of the built-in dark-hero preset by path, `camera.frame`, `camera.set` and `render.still` (320 by 200, 16 samples, 6.8 s) into the agent output folder all succeeded through MCP alone; after stdin closed the bridge stopped the service and the port was free. `python3 setup/mcp_stdio.py` autostarted the same way, and SIGTERM to the bridge stopped the service it started (exit 0, port free). Against a stand-in HTTP server that echoed headers, `FORMSHOT_MCP_PROFILE=restricted` arrived as `x-formshot-mcp-profile: restricted` beside `x-formshot-agent`. `bash -n setup/serve` and `compileall` clean. Not run: `formshot.bat`, macOS, the frozen sidecar's `--mcp`, a real MCP client program (the client was a scratch script speaking JSON-RPC over the bridge's stdio).
+
+## Python scripting
+
+### python/formshot/client.py · the client of the scripting channel
+- refers-to: python/formshot/client.py :: Client, connect, discover, Command, Namespace, Batch, Link, upsert, CommandError; python/formshot/__init__.py
+- kind: rationale
+- logged: v0.13.0 · 2026-12-05
+Standard library only, Python 3.10 syntax (checked with `ast.parse(feature_version=(3, 10))`, run on 3.11 and 3.13). It speaks contract A of the P18 brief: one socket, newline-delimited JSON, a reader thread routing replies by id to waiting callers, so several threads share one client and answers may come out of order; unsolicited `{"event"}` lines go to a queue served by a second thread, so a callback may itself call commands. The endpoint comes from explicit arguments, then `FORMSHOT_SCRIPTING_PORT` and `FORMSHOT_SCRIPTING_TOKEN` (what the plugin host gives its processes), then `<home>/.formshot/scripting.json` with `FORMSHOT_HOME` honoured, a protocol check and a dead-pid check. Commands are attributes built at run time from the catalogue (`fs.material.assign(...)`), with keyword names taking a trailing underscore (`fs.import_`, `from_=`) and docstrings from the schema. The client does not check arguments itself: the engine's own refusal (`invalid_arguments`, naming the expected fields) is better, and a local schema check refused the alias short forms the engine accepts (`camera.set` with `position` and `target`). `call`, `request` and `Batch.add` take their own parameters positional-only because `name`, `id`, `label`, `op` and `timeout` are real command arguments. Errors keep the engine's `code`; a batch failure carries `index` and the command's name. `fs.link` is both a callable (`fs.link("source")` gives the link helpers over the `link.*` ops) and the `link.*` command group. Requests over 64 MiB are refused before sending.
+
+### setup/script.py, setup/agents_python.py · the script command and the command reference
+- refers-to: setup/script.py :: main, answers, start_service; setup/agents_python.py :: sync, render; python/formshot/commands.md
+- kind: rationale
+- logged: v0.13.0 · 2026-12-05
+`./formshot script FILE|-c CODE|- [args]` runs in `FSH_CWD` with the script's folder and `python/` on the path, after a hello on the channel; with nothing answering it says why and exits 1, and `--service` starts `./formshot serve --headless` (the headless builder's flag) detached, logging to `formshot-service.log` in the temporary folder, and waits up to 90 s for the channel to answer. A `FormShotError` escaping the script prints one line and exits 1. `agents_python.sync` writes `python/formshot/commands.md` (every command with its Python call, its arguments with types, ranges and defaults, and whether it reads only) and in check mode prints the drift and returns True. The committed commands.md was generated from the base13 engine (263 commands, no `help.guide` or `link.*` yet), so it drifts once the guide and link groups land: run `./formshot agents sync` after the merge. Paths in examples are made absolute because the service, not the script, resolves them.
+
+### python/formshot, setup/script.py, python/examples · run and not run
+- refers-to: python/formshot/client.py; setup/script.py; setup/agents_python.py; python/examples/render_every_camera.py, dress_by_part_name.py, batch_export.py
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+The real scripting channel was being built in parallel, so every run went against a stand-in server kept in the builder's scratch folder: contract A over a loopback socket, the discovery file (folder 0700, file 0600) in a scratch HOME, commands forwarded to `formshot-engine dispatch` of the base13 engine with `FORMSHOT_LIBRARY` set, batches inside `history.begin_group`/`end_group` with `abandon_group` on failure, and events sent after the matching commands. Ran: hello and capabilities; catalogue (263 commands) and attribute calls; a quick `app.version` answered after 0.1 s while a 1 s request on another thread was still pending; a batch of two renames undone by one `undo`; a failing batch reporting index 1 and leaving the document unchanged; a 0.3 s timeout; a wrong token (`bad_token`); calls after `close` (`ConnectionLost`); a 30 MiB request line accepted and a 65 MiB one refused locally; `render_finished` from a second client caught by `wait_for`; the three examples through `setup/script.py` (two cameras rendered at 320 by 180, three presets applied as one undo step and reverted by one undo, two models exported to glb, usdz, obj and stl with previews in 8.7 s, an unknown format refused); no service (exit 1 with the reason), a stale discovery file, and `--service` with a stand-in launcher; `agents_python` sync, check and `agents.sync(True)` exit 0 with the base13 engine. Not run: the real channel of `backend/app/scripting/`, `./formshot serve --headless`, the `link.*` and `help.guide` commands (absent from base13, so the link helpers were only seen reaching the server and getting `unknown_command`), `formshot.bat script`, Windows and macOS.
+
+### setup/script, formshot.bat, setup/script.py · scripts run with their own Python's packages (lead fix)
+- refers-to: setup/script; formshot.bat :: script; setup/script.py :: main
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+The launchers ran `python3 -I setup/script.py` (and `python -I setup\script.py` on Windows). `-I` hides the user's site packages and `PYTHONPATH`, so a script importing a package installed with `pip install --user` failed. They now run plain `python3` (`python`), and `main` drops the launcher's own `setup/` folder from `sys.path` before it puts `python/` first, so the launcher's modules cannot shadow a script's. The other launcher commands (`mcp`, `i18n`, `agents`) keep `-I`: they run only the repo's own code. The real channel run (the three examples against a headless service, with the dress-by-name example fixed to read `scene.summary`'s flat node list) is logged under "Lead fixes for P18" in `backend/HASHOUT_LOG.md`.
+
+## The agent guide sync
+
+### setup/agents_guide.py · pages copied, examples checked
+- refers-to: setup/agents_guide.py :: sync, validate, errors, examples, PAGES, TARGET
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`sync` copies `native/crates/fsh-commands/src/ext/guide/*.md` byte for byte to `.claude/skills/formshot-rendering/references/guide/` and removes pages there that the engine no longer has; agents.py then mirrors the skill to `.agents/skills`. In check mode it returns True when a page differs or any example is wrong, and prints each problem with its page and line. An example is a line in a fenced block whose info string is exactly `json`, the same rule the engine's `help.guide` uses. Each must be `{"name", "args"}`, name a command of the catalogue it is given (aliases that are not catalogue entries are refused), and have arguments the command's input schema allows; the validator is a small standard-library subset of JSON Schema covering what the catalogue uses (type with lists, const, enum, minimum, maximum, exclusiveMinimum, min and max length, pattern, items, prefixItems, min and max items, uniqueItems, properties, required, additionalProperties, propertyNames, anyOf, oneOf). It also checks that every page file is in `help.guide`'s page enum and the reverse, and says so when the catalogue has no `help.guide` (an engine older than the pages). It is a sync and check tool, not a test: it reads the catalogue agents.py already built. Ran from a scratch driver with the catalogue of the engine built from this tree (agents.py itself builds a release engine, which this slice does not): check before sync named the 12 pages as drift, sync wrote them (94 examples, 0 problems), check after was clean; with the 0.12.0 catalogue it named the missing `help.guide`; broken examples were each named (an unknown command, a missing required field, an index below its minimum, a string for a number, no matching oneOf form, a line that is not JSON, an unknown field where additionalProperties is false, a page outside the enum). `py_compile` clean. Not run: `./formshot agents sync` and `check` end to end (they build the release engine and regenerate `references/tools.md` and `agents/manifest.json`, which the lead does after the merge).
+
+## Notices without an em dash
+
+### setup/notices.py · the notices file passes the CI text scan
+- refers-to: setup/notices.py :: render
+- kind: fix
+- logged: v0.14.0 · 2026-12-05
+The regenerated THIRD-PARTY-NOTICES.txt carried one U+2014: a line holding only that character, the separator ICU4X's licence file puts between the Unicode-3.0 text and its note on ICU4C and ICU4J, so CI's "No em dash in tracked text" step would have failed. `render` writes every U+2014 as a hyphen; nothing else in the file changed (the separator line only). `--check` still lists the 45 Windows and webview crates that carry no licence file, as before 0.14.0.

@@ -91,8 +91,8 @@ async function channel(id: string): Promise<DockChannel> {
 function asRequest(raw: unknown): ConsentRequest | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (typeof r.id !== 'string' || !r.id) return null;
-  const offers = (Array.isArray(r.offers) ? r.offers : []).filter((o): o is ConsentChoice => o === 'deny' || o === 'once' || o === 'always');
+  if (typeof r.id !== 'string' || !r.id || r.kind === 'plugin') return null;
+  const offers =(Array.isArray(r.offers) ? r.offers : []).filter((o): o is ConsentChoice => o === 'deny' || o === 'once' || o === 'always');
   const request: ConsentRequest = {
     id: r.id,
     agent: typeof r.agent === 'string' ? r.agent : '',

@@ -1,0 +1,9 @@
+{
+  "id": "anodised-metals",
+  "name": "Anodised metals",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Twelve dyed anodised aluminium presets for the material library, from champagne and graphite to ruby and violet. Materials only, no code.",
+  "author": "FormShot",
+  "materials": "materials/"
+}

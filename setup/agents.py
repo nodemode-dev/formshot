@@ -10,6 +10,12 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import agents_guide  # noqa: E402
+import agents_python  # noqa: E402
+
+EXTRAS = (agents_guide, agents_python)
 SKILL_NAME = "formshot-rendering"
 SKILL = ROOT / ".claude" / "skills" / SKILL_NAME
 MIRROR = ROOT / ".agents" / "skills" / SKILL_NAME
@@ -157,6 +163,7 @@ def files_under(base: Path) -> dict:
 
 def sync(check: bool) -> int:
     cat = catalogue()
+    extra = [part.sync(ROOT, cat, check) for part in EXTRAS]
     manifest = manifest_text(cat)
     stale = not MANIFEST.exists() or MANIFEST.read_text(encoding="utf-8") != manifest
     if not SKILL.is_dir():
@@ -173,7 +180,7 @@ def sync(check: bool) -> int:
             say("the rendering skill's tool reference has drifted; run ./formshot agents sync" if drift else "tool reference up to date")
         if stale:
             say("agents/manifest.json is not what the engine's commands and the skills folder say; run ./formshot agents sync")
-        return 1 if drift or stale else 0
+        return 1 if drift or stale or any(extra) else 0
     wrote = []
     if SKILL.is_dir():
         REFERENCE.parent.mkdir(parents=True, exist_ok=True)

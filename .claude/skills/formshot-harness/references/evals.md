@@ -33,6 +33,7 @@ Prompt: "An agent calls material.assign but FormShot's window is not open. What 
 Expected observable behaviour:
 - Loads agent-substrate.
 - Explains that an outside agent's changing call is refused at once with no live window, unless the stored choice is allowed; read-only tools still run; a valid tab token from the app's own dock skips the prompt; blocked refuses everyone.
+- Notes the exception: when `./formshot mcp` finds no service it starts a headless one (`./formshot serve --headless`), which has no window to ask and follows the setting `agents.headless` (allow by default) and the allowed folders instead, and that `material.assign` is then reached through `formshot_run` in the standard profile.
 - Names `./formshot mcp` (the stdio bridge with autostart) and `POST /mcp` on 127.0.0.1:8300.
 - Notes one undo step per mutating command.
 
@@ -72,6 +73,15 @@ Expected observable behaviour:
 - Looks in `fsh-io/src/usd/usdz.rs` and `usdc/read.rs` for a count or offset used before it was checked, and fixes it so the file gives `malformed` or `unsupported` with a sentence.
 - Runs thousands of truncated and bit-flipped copies from a scratch folder outside the repo and reports zero panics; adds no test file.
 
+### Eval 8: a worker that draws a different picture
+
+Prompt: "A farm picture from the formshot worker differs from the local render of the same shot."
+Expected observable behaviour:
+- Loads render-farm, then command-registry or io-formats as the finding needs.
+- Starts two workers on separate loopback addresses with their own `FORMSHOT_HOME`, renders the shot through `formshot-engine farm submit` and through `formshot-engine render` with the same flags, and compares the files with `cmp`.
+- Looks first at the job's selectors in `fsh-cli/src/worker_cli.rs` against `setups.rs` and at the bundle's rewritten references, not at the tracer.
+- Never prints, logs or searches for the token except to check that its hex appears in no log; adds no test file.
+
 ## Should trigger
 
 - Add a sun light to formshot
@@ -99,6 +109,10 @@ Expected observable behaviour:
 - Import an IFC building model into formshot
 - A Rhino 3DM file imports with missing parts in formshot
 - Import a MaterialX material into formshot
+- Send a formshot batch of every shot to two worker machines
+- The formshot worker accepts a dispatcher that has a different farm token
+- Let a formshot worker listen on the local network
+- Add a name token to the farm.submit job names in formshot
 
 ## Should not trigger
 
@@ -117,3 +131,5 @@ Expected observable behaviour:
 - Write a MaterialX shading graph for a game engine (no formshot import)
 - Read IFC quantities with ifcopenshell for a cost estimate (no formshot)
 - Build a 360 product spin page from photographs (no formshot render)
+- Set up a Blender render farm with Flamenco (another app's farm)
+- Choose a TCP encryption scheme for a chat server (no formshot)

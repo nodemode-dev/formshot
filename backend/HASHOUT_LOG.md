@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.12.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.14.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -25,10 +25,14 @@ backend/
                               frame_bytes, mesh_bytes (FSHM v1), snapshot_bytes, journal_dir, apply_preferences,
                               change_event, Engine.dispatch_outside (relays outside edits to the window)
   app/engine_routes.py        /api/engine/* (catalogue, dispatch, status, mesh/{key}, snapshot, texture) and /api/render/*
-  app/routers/mcp.py          HTTP MCP endpoint /mcp over the engine catalogue
+  app/routers/mcp.py          HTTP MCP endpoint /mcp: profiles, the curated tools and the engine catalogue, agent.traffic
+  app/mcptools/profiles.py    MCP profiles full, standard, restricted: choice, catalogue filter, restricted refusals
+  app/mcptools/curated.py     the formshot_* tools: schemas, argument checks, consent need, handlers over the engine
+  app/mcptools/places.py      the agent output folder, the restricted roots, free file names
   app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
   app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its checked download; CLI main()
-  app/routers/handoff.py      /api/handoff/*: watched family folders, held offers, per-app choices, inspect and open
+  app/routers/handoff.py      /api/handoff/*: watched family folders, held offers, per-app choices, inspect and open, sync
+  app/handoff_watch.py        Keep in sync: watches linked hand-off files and re-imports them with file.reimport
   app/routers/textures.py     /api/textures: texture image uploads for material slots (and .ies light profiles)
   app/routers/library.py      /api/library/*: preset thumbnails from the engine's cache, the index, batch queueing
   app/routers/denoise.py      /api/denoise/oidn and /oidn/fetch: Open Image Denoise's status and its pinned, checked download; CLI main()
@@ -36,8 +40,16 @@ backend/
   app/routers/video.py        /api/video/ffmpeg, /ffmpeg/fetch, /movie: the engine's ffmpeg view, the family download on request, movie files; CLI main()
   app/ffmpeg_fetch.py         the pinned family ffmpeg record (release 7.1.5-2, SHA-256 and size per target file) and its checked install
   app/routers/exchange.py     /api/exchange/exports (service export folders, download as file or ZIP, delete), /materials (material uploads)
+  app/scripting/              the scripting channel: __init__ (router GET /api/scripting, lifespan, endpoint, listen),
+                              channel (socket, ops, batch, traffic), discovery (<home>/.formshot/scripting.json),
+                              observe (engine bridge observer, document events, job poller)
+  app/plugins/                plugin host (0.13.0): manifest.py (plugin.json checks, paths kept inside), host.py (folders, state,
+                              one python3 -I process per plugin, logs, bus events), materials.py (packs as user presets), routes.py
+                              (/api/plugins/*, consent for code, ZIP, template and example installs)
+  ../python/formshot/         plugin.py (the author API) and plugin_host.py (runs one plugin) belong to the plugin host
   app/agent/                  agent bus: config, events, commands, router, terminal, cmd_terminal, claude_code,
                               agent_programs, cmd_agents, cmd_chat, cmd_prefs (with preferences files), external, consent, agent_lookup
+  app/agent/paths.py          headless flag, <home>/.formshot and agent-output, the folders agents may use, default output targets
 ```
 
 ## Contents
@@ -52,6 +64,13 @@ backend/
 - [Verification](#verification)
 - [Preferences files](#preferences-files)
 - [Exchange routes](#exchange-routes)
+- [Headless service](#headless-service)
+- [Scripting channel](#scripting-channel)
+- [MCP tool profiles](#mcp-tool-profiles)
+- [Plugins](#plugins)
+- [Hand-off sync](#hand-off-sync)
+- [Lead fixes for P18](#lead-fixes-for-p18)
+- [The farm token is the person's](#the-farm-token-is-the-persons)
 
 ## Layout and names
 
@@ -279,3 +298,213 @@ The model upload refuses `.mtlx` and `.zip` as a main file and has no main for a
 - kind: verification
 - logged: v0.12.0 · 2026-12-04
 `MESH_SUFFIXES` and `MESH_WORDS` gained `.3dm` and `.ifc` (the USD suffixes were already there), which the import upload and folder scan read. `python -m py_compile` on both files and `import app.main` clean. Against the service on 127.0.0.1:8331 with curl: create, delete and the material upload answer 403 without the window key; a download without key or ticket 403, with a ticket 200 (the file, `model/obj`), with the key 200; a folder as ZIP held `site/index.html` and `site/images/a.jpg`, the whole export held the file and the folder; `../../x` 400, a link to /etc inside the folder 400, a dot-named staging file 404, an unknown path 404; a material upload of two nested maps 200 with `set/...` names, a `.txt` 400, a name climbing out 400; no temporary ZIP was left after the downloads. The browser window then exported every model format, a web configurator and a spin viewer through these routes and downloaded them (see `frontend/HASHOUT_LOG.md`, Exchange in the window). Not run: Windows paths, a download interrupted halfway.
+
+## Headless service
+
+### app/agent/paths.py, app/main.py · a service without its window
+- refers-to: app/agent/paths.py :: headless, home, formshot_dir, output_dir, allowed, library, refusal, prepare, FILE_DEFAULTS, FOLDER_DEFAULTS; app/main.py :: health, frontend_files, agent
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`FORMSHOT_HEADLESS=1` (or `FSH_HEADLESS`, through `config.env`) makes the service headless: `/api/health` answers `headless: true` and `frontend_files` answers 404 for every path, so no window can be served from it. `paths.headless()` is the one test, so the scripting channel's discovery file and the MCP endpoint read the same flag. `<home>` is `FORMSHOT_HOME` else the user's home (contract A's rule), and `output_dir()` makes `<home>/.formshot/agent-output` with mode 0700 and resets the mode of both folders on every call, since a folder made earlier by another part may have been made 0755. The allowed folders are the projects folder, the output folder, `tempfile.gettempdir()`, `FORMSHOT_AGENT_PATHS` split on `os.pathsep`, and the library folders: built-in studio presets are applied by file path (`studio.apply {preset: "<library>/studios/x.json"}`, the path `studio.list` gives), so without the library an agent could not apply a studio at all. Those folders come from the engine's own `studio.list` (`library` and the parent of `user_folder`), asked once and kept, because only the engine knows where it found its library (`FORMSHOT_LIBRARY`, beside the program, or above it). Every candidate and every checked path goes through `os.path.realpath`, so a link inside an allowed folder that points out of it is refused. The keys checked were found by walking every catalogue schema at 0.12.0: `path`, `folder`, `out`, `project` and `preset` string values at any depth, `config` under `ocio`, and the config part of `ocio:` tone map strings; nothing else names a file. Relative paths are refused rather than resolved, because the engine resolves some against the document's folder (`light.ies_info`, `studio.capture`), which the service does not know; `fshot:` project members pass. `prepare` fills a missing target of the writing commands into the output folder with a time stamp and a free suffix, using `format` as the extension when it is a plain word; folder renders share the output folder (their names come from the job's template), while frame sequences, web pages and spin viewers get a fresh folder each since they write many files.
+
+### app/agent/consent.py, app/settings.py · consent when no window can ask
+- refers-to: app/agent/consent.py :: permit, outside, HEADLESS_REFUSED; app/settings.py :: HEADLESS, MCP_PROFILE, SCRIPTING, read, clean, headless_choice, mcp_profile, scripting_enabled; app/main.py :: agent
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The three settings of contract B are flat keys with a dot in `settings.json` (`agents.headless`, `agents.mcp_profile`, `scripting.enabled`), because `agents` is already the consent choice string and cannot hold an object; `read()` fills their defaults (allow, standard, true) and `clean()` refuses other values with 400 so a bad Preferences row cannot store one. `permit` keeps its order: `blocked` refuses, `allowed` passes, and only then does a headless service answer from `agents.headless` (allow passes, refuse gives `HEADLESS_REFUSED`) where a window service would look for a live window; so a window-attached service behaves exactly as before. `outside(agent, name, args, tab)` is the whole gate for engine commands from outside: `blocked` first, then in a headless service `paths.prepare` and `paths.refusal` for every command, read-only ones too (a read can leak a file), then read-only commands and tab tokens pass and the rest go to `permit`. It returns the arguments to dispatch with the refusal, so a filled-in render target reaches the engine. `/api/agent` now calls it for engine targets; the window target keeps its old branch (blocked, then a prompt unless a tab token). `routers/mcp.py` belongs to the MCP tools work; its `call_tool` still calls `permit` directly, which gives the headless consent but not the folder rule until it calls `outside` instead.
+
+### Headless service · what ran
+- refers-to: app/agent/paths.py; app/agent/consent.py; app/settings.py; app/main.py
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+With the base13 release engine, `HOME` and the data folder under the run folder, on 127.0.0.1:8341 (curl to `/api/agent`): headless health answered `headless: true` and `GET /` 404; `file.open` of a GLB in /tmp ran; the same file in a scratch folder, a relative path, `import.probe /etc/passwd` (read-only), a link in /tmp pointing at the scratch folder, `render.still` with an `ocio:/etc/config.ocio` tone map, `image.set` with an `ocio.config` outside and `studio.apply` with a preset outside were each refused with the sentence naming the folders; `studio.apply` of the built-in `dark-hero.json` by path ran; `render.still`, `export.model {format: obj}` and `render.queue_add` without targets wrote `render-<time>.png`, `model-<time>.obj` (with its MTL) and the queue job's picture into `agent-output`, made 0700; `file.save` into the projects folder ran. With `FORMSHOT_AGENT_PATHS` naming the scratch folder, the refused probe ran. Settings: without the window key 403, `agents.headless: maybe` 400, `refuse` then made `camera.frame` refused and `scene.summary` still run, `allow` let `camera.frame` run again. Window mode (no `FORMSHOT_HEADLESS`): health `headless: false`, `GET /` 200, an outside change refused with the no-window sentence, a read-only probe of a file outside every allowed folder still ran, and with the event stream open a change raised a request that `once` released. Through `./formshot mcp` (see the setup log) the MCP path ran headless with consent from `agents.headless`. `python -m compileall backend/app` clean. Not run: Windows and macOS paths, the frozen sidecar, a library outside the repository.
+
+## Scripting channel
+
+### app/scripting/channel.py, app/scripting/discovery.py · the socket and its discovery file
+- refers-to: app/scripting/channel.py :: Channel.start, Channel.stop, Channel.accept, Connection.next_line, Connection.read_loop, Connection.pump, Channel.handle, enabled; app/scripting/discovery.py :: home, write, remove_own; app/scripting/__init__.py :: lifespan, endpoint, scripting_status
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+
+Contract A of the agents phase (`docs/SCRIPTING.md`). `asyncio.start_server` on 127.0.0.1 port 0 inside the service's own loop, started from the package's lifespan after the agent bus has bound its loop; no thread of its own. The discovery file is written through a `.part` file opened 0600 and `os.replace`, in `<home>/.formshot` made and chmodded 0700, where `<home>` is `FORMSHOT_HOME` or `Path.home()`; `remove_own` deletes it at shutdown only when its pid and token are still this process's (`secrets.compare_digest`), so a second service that started later keeps its file. The token is `secrets.token_hex(32)` per start, compared with `hmac.compare_digest`. `enabled` reads `FORMSHOT_SCRIPTING` (also `FSH_SCRIPTING` through `config.env`) and the setting `scripting.enabled`, accepting both a `scripting` object with `enabled` and a flat `scripting.enabled` key, since the headless builder owns how settings.py stores it. Each connection has one writer task draining an asyncio queue (replies and events never interleave inside a line) and one asyncio task per request, at most 256 in flight, so replies come back in completion order. Lines are split by `next_line` over the connection's own buffer rather than `StreamReader.readline`, whose limit overrun leaves the stream misaligned: a line over 64 MiB is discarded up to its newline (at most 1 GiB skipped, then the connection closes) and answered `too_large` with id null while the connection stays open. A bad or missing token and a non-object line close the connection after one reply (nothing proves the sender); a missing id only answers `bad_request`. `consent.blocked()` is checked per request, so changing the setting takes effect at once. The client name from `hello` decides the traffic source: a name starting `plugin` or the capability `plugin` is `plugin`, else `script`; link ops are always `link`. That convention is ours, not the brief's, and the plugin host and Python client need to follow it. `GET /api/scripting` (window key) answers `describe()` without the token; `endpoint()` hands the plugin host the port and token for a child's environment.
+
+### app/scripting/channel.py · command, batch, guide and link ops
+- refers-to: app/scripting/channel.py :: Channel.command, Channel.batch, run_batch, Channel.after_batch, Channel.guide, Channel.link, LINK_COMMANDS, engine_refusal, result_refusal, Channel.traffic
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+
+`command` and changing link ops go through `engine.dispatch_outside` with the source, so the window gets its usual change events with `source` script, plugin or link; read-only ones (by the catalogue's `readOnlyHint`, and `link.hello`, `link.status`) go through `engine.dispatch` and publish no traffic. Names the catalogue lacks are refused as `unknown_command` before the engine is asked for `command` and `batch`; `guide` and the link ops are forwarded as they are, so a newer engine answers them without a service change. `run_batch` holds `engine.lock` for the whole batch and calls the transport directly (`engine._connect()`), so no window or agent command lands inside the group; it opens `history.begin_group` with the label, stops at the first engine error or `ok: false` result, then `history.abandon_group` (which reverts and closes, one engine call) or `history.end_group`. Observed events and the window's change events (one per kind) are published after the lock is released, because `engine.read_only` and the catalogue take the same non-reentrant lock. The engine bridge's `EngineError` carries no code (`Process.dispatch` keeps only the message), so `engine_refusal` uses an attribute `code` when one appears, `unknown_command` for the engine's "unknown command" sentence, the HTTP-like status (502, 503, 504) otherwise, else `command_failed`. Asked of the lead: `app/engine.py` `Process.dispatch` could raise `EngineError` with the engine's `error.code` kept as an attribute, which this code then passes on unchanged. Requests that need the engine still wait for each other because `Engine` runs one command at a time; out-of-order answers matter for `hello`, `events` and `catalogue` (served from the observer's cached catalogue) during a long command.
+
+### app/scripting/observe.py · document events from the engine bridge
+- refers-to: app/scripting/observe.py :: install, uninstall, _dispatch, _dispatch_meta, _dispatch_outside, SOURCE, classify, _track_queue, _track_imports, _track_preview, pending, poll_once, listen, catalogue
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+
+The window's own commands reach the engine through `/api/engine/dispatch` without publishing anything, so bus events alone cannot say "selection changed" or "saved" for every client. With the channel on, `install` replaces the `engine` singleton's `dispatch`, `dispatch_meta` and `dispatch_outside` with instance attributes that call the originals (`dispatch` goes through `dispatch_meta` to get the meta atomically) and then `observe`; `uninstall` deletes the attributes at shutdown, and the class code in `app/engine.py` is untouched. `dispatch_outside` sets the context variable `SOURCE`, which `run_in_threadpool` copies into the worker thread, so events carry `window` unless an outside caller named itself. `classify` turns a command and its result into events: `file.open`, `file.new`, `file.recover` opened; `file.import`, `file.reimport`, a finished `import.start` job imported; `file.save` saved; `render.still`, a queue job reaching done or failed, a preview reaching converged after running render_finished; any changing command with a `selection` list selection; a rising `content_revision` in meta document_changed (or a non-`none` change when the transport carries no meta). Queue jobs, import jobs and preview renders end on their own, so the channel's poller asks `render.queue_list`, `import.status` or `render.status` once a second, only while a connection is subscribed to render_finished or imported (or a second in-process listener exists) and such work is under way. `preparing: true` from `render.start` counts as running, because a large scene answers `render.start` before its first pass. Asked of the lead: a hook in `Engine.dispatch_meta` calling registered observers would let `install` go.
+
+### app/scripting · what ran
+- refers-to: app/scripting/*.py
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+
+Service from this tree on 127.0.0.1:8342, `FORMSHOT_ENGINE` the base13 release engine (263 commands, no guide or link groups), `HOME` and data under the builder's run folder. The discovery file appeared 0600 in a 0700 folder with protocol 1, the port, a 64-digit token, pid, 0.12.0, headless false; with `FORMSHOT_HEADLESS=1` headless true; with `FORMSHOT_HOME` set it went there; with `FORMSHOT_SCRIPTING=0` or `{"scripting": {"enabled": false}}` in settings.json no file was written and `/api/scripting` gave the reason; after SIGTERM the file was gone, and a file rewritten with another pid was left in place. A scratch client passed 43 of 43 checks: a wrong token and a missing token each got `unauthorized` and EOF; hello; catalogue; subscribe and an unknown event refused; unknown op; a missing id answered with id null on an open connection; opened, document_changed, selection, saved events; an engine error as `command_failed`; a two-rename batch undone by one `history.undo`; a batch failing at entry 1 answered with `index: 1` and its first rename reverted; a batch with an unknown command refused before running; `hello` and `catalogue` answered before a 200 by 120 `render.still` sent earlier on the same connection; render_finished for a still, a queue job (files listed) and a preview (both polled); imported for an `import.start` job (polled); `agent.traffic` on `/api/events` with sources script, plugin (client `plugin:colourways`) and link, the batch's label, none for read-only commands, and `scene.changed` with source script; `/api/scripting` listed the clients without the token; consent `blocked` answered `blocked`, back to `ask` the channel ran without a prompt; a 65 MiB line answered `too_large` with the connection still usable, and a line just under 64 MiB was read. Window-made `file.new`, `selection.set` and `file.save` through `/api/engine/dispatch` reached a subscribed client as opened, document_changed, selection and saved with source window. Forwarding of `guide` and the four link ops was checked in a scratch launcher that pointed them at existing commands (`render.devices`, `render.status`, `render.passes`, `scene.rename`, `selection.set`): arguments given as top-level fields and as `args` reached the engine unchanged (`scene.rename` refused the forwarded `label`), and against the real catalogue all five answer `unknown_command`. Not run: the real `help.guide` and `link.*` commands (not in this engine), the fsh_py transport, Windows and macOS (file modes, `Path.home()`), the Python client and plugins of the other builders.
+
+## MCP tool profiles
+
+### app/mcptools/profiles.py, app/routers/mcp.py · three profiles over one endpoint
+- refers-to: app/mcptools/profiles.py :: choose, catalogue_tool, restricted_refusal; app/routers/mcp.py :: tools, mcp
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Contract C of P18. `full` keeps the old list (every catalogue command under its dotted name) and adds the curated tools; `standard` is the curated tools plus every read-only catalogue command; `restricted` drops `formshot_run`, `formshot_import`, `formshot_save_as`, `formshot_export`, the `path` of `formshot_render` (from the schema as well, through `Tool.caller_paths`) and every read-only catalogue command whose schema has a path-like key (`PATH_KEYS`). The profile is read per request from `x-formshot-mcp-profile`, then `?profile=`; without either, an agent tab (it carries `x-formshot-tab`) keeps `full` so the dock's agents and the rendering skill's dotted names work as before, and an outside agent gets the flat setting key `agents.mcp_profile` (the headless builder's store) or `standard`. An unknown name answers -32602 with HTTP 400 for every method, before the notification shortcut, so a misconfigured bridge fails at `initialize`. In a restricted batch each command is checked before anything runs: denied prefixes (file, document, export, import, handoff, video, prefs), library, template, graph-setup and studio writes, `render.set_device`, any command whose schema takes a path, and any argument tree carrying a path-like key with a string or an `ocio:` string (the OCIO config is a caller-chosen file read). `studio.apply` with a string preset passes only when the string is a path `studio.list` gives. `formshot_open` stays in restricted, confined to the projects folder, the agent output folder and the temporary folder, because the phase's restricted agent still needs to open what it saved.
+
+### app/mcptools/curated.py · the formshot_* tools
+- refers-to: app/mcptools/curated.py :: Tool, check, needs_consent, run, grouped, condensed, look, render, camera_set, studio_apply, library_apply, batch
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Each tool is a `Tool` registered by the `tool` decorator with a closed schema, annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint` false) and an async handler over `engine.dispatch` (reads, no change event) or `engine.dispatch_outside(..., "mcp")` (changes, so the window refreshes as before). `check` refuses unknown, missing and wrongly typed arguments before consent is asked. Consent stays in `consent.permit`, once per tool call; read-only tools never ask, and `formshot_run` and `formshot_batch` ask only when a carried command is not read-only by the catalogue. `formshot_look` renders with `render.still` into a temporary folder at most 768 pixels on the long side (default 512 at 8 samples, the document's aspect) rather than the progressive viewport job, so it never disturbs the window's preview; it is marked read-only for that reason although `render.still` is not. `formshot_render` queues through `render.queue_add` and polls `render.queue_list` every 0.5 s with the engine lock free between polls, so a long render never blocks other tools; at the timeout it answers the running jobs instead of an error, and the picture is `render.output_thumbnail` at 768. The engine's `studio.apply` takes a file path, so `formshot_studio_apply` resolves an id or name through `studio.list`. `formshot_camera_set` places a named view at four bounding radii along a fixed direction (front is +Z, the studio presets' front) and lets `view.frame` set the distance; all its steps and a tinted `formshot_library_apply` run inside `history.begin_group`/`end_group`, with `history.abandon_group` on a failure, which is also how a failing `formshot_batch` undoes what ran. The tint converts `#rrggbb` (display sRGB) to linear and then to ACEScg with the Bradford-adapted matrix, into `scene.set_part_colour`. `formshot_guide` checks the catalogue for `help.guide` and, when it is missing, answers a plain sentence pointing at the other reading tools, not an error.
+
+### app/mcptools/places.py · the agent output folder
+- refers-to: app/mcptools/places.py :: home, agent_output, roots, free
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`<home>/.formshot/agent-output` with `<home>` from `FORMSHOT_HOME` or the user's home, both folders made 0700, as contract B names it. The headless builder's `app/agent/paths.py` defines the same folder for consent; when both land, `places.agent_output` can call it instead. Files written there by default take the document's title through `stem` and never replace a file (`free` adds `_2`, `_3`); a never-saved document saved by `formshot_save` goes there too and the path becomes its own.
+
+### app/routers/mcp.py · agent.traffic
+- refers-to: app/routers/mcp.py :: mcp (tools/call branch)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Every `tools/call`, read or change, success or failure (a tool outside the profile included), publishes `agent.traffic {source: "mcp", client, name, ok, ms, label?}` on the bus for the console (contract F); `client` is `x-formshot-agent` or `mcp`, `label` the batch label carried back through `Context.notes`. The older `agent.activity` event for tab calls is unchanged.
+
+### app/mcptools/, app/routers/mcp.py · what ran
+- refers-to: app/mcptools/*.py; app/routers/mcp.py; ../docs/MCP.md
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+`py_compile` clean. The service on 127.0.0.1:8343 with the base13 release engine, no window, `agents: allowed`, `FORMSHOT_LIBRARY` at the tree's library, driven by a scratch JSON-RPC client over HTTP. Phase exit with MCP tools only: `formshot_guide` (plain answer, this engine has no guide), `formshot_open` of a three-part glTF sample (Lantern), `formshot_nodes`, `formshot_look` (384 by 216, 8 samples, a PNG image part, 15 to 23 s on the shared CPU), `formshot_library_search`, `formshot_library_apply` twice (one tinted `#c0392b`), `formshot_studio_list`, `formshot_studio_apply dark-hero`, `formshot_camera_set {view: three_quarter, focal_length_mm: 70}`, `formshot_look` (512 by 341), `formshot_render` 480 by 480 at 16 samples into the agent output folder (33 s, the file and a downscaled image returned), `formshot_queue`, `formshot_scene`. Tool counts: standard 88 (25 curated), full 288, restricted 77 (21 curated); `?profile=` and the header agree; `bogus` and `Wide` answered 400 with -32602; the setting `agents.mcp_profile: restricted` gave 77 without a header. Also ran: command help with close names, materials list and one material, select, frame, a batch as one undo step then undo and redo, a failing batch undone with its index, `formshot_run`, unknown argument, missing and wrongly typed argument errors, save of a never-saved document into the agent output folder then to its own path, save_as (a relative path refused), model export glb and obj, a picture export with its image, import, camera by a wrong name, a camera view, a studio by name and an unknown studio, a render at a 2 s timeout answered as running then cancelled by `formshot_stop`, a dotted tool outside standard refused, the modern protocol listing with `resultType` and cache hints. Restricted: a render path, an open outside the roots, a batch with `render.queue_add`, with an OCIO config, with `file.save` and with an unlisted studio file all refused; a batch with a listed studio file, a render into the agent output folder and an open of a saved project ran. Consent: with `ask` and no window a change was refused with the no-window sentence while reads ran; `blocked` refused a read tool; with the window's event stream open and `once` answered, open and batch ran after `consent.asked`, and `agent.traffic` arrived for open, scene, the batch (with its label) and a refused call (`ok` false). With the guide builder's engine copied to scratch, `formshot_guide` listed 12 pages, gave `rules` with its examples and passed an unknown page's error through. Not run: `./formshot mcp` over stdio (the headless builder's bridge), a headless service with `agents.headless`, a tab token, the GPU, Windows and macOS.
+
+## Plugins
+
+### app/plugins/ · one process per plugin, threads not asyncio
+- refers-to: app/plugins/host.py :: Process, Plugin, Registry, registry; app/plugins/__init__.py :: lifespan
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Each enabled plugin with code is a `subprocess.Popen` of `python3 -I python/formshot/plugin_host.py <folder>` with three daemon threads (a writer draining an outbox queue, a stdout reader, a stderr reader), because asyncio subprocesses need the proactor loop on Windows and a bus listener (`events.listen`, called on whatever thread publishes) must never block on a full pipe: it only puts on the outbox. The program is `FORMSHOT_PLUGIN_PYTHON`, else `python3` or `python` on the path, else the service's own interpreter when not frozen. The working folder is the plugin's data folder; the environment is the service's plus `FORMSHOT_PLUGIN_ID`, `FORMSHOT_PLUGIN_DATA` and, read fresh at each start from `<home>/.formshot/scripting.json` when it parses, `FORMSHOT_SCRIPTING_PORT` and `FORMSHOT_SCRIPTING_TOKEN` (stale values in the service's own environment are dropped first). The scripting lifespan is entered before this one in `main.py`, so the discovery file is there when plugins boot. Stopping closes the input, waits 3 s, terminates, waits 3 s, kills; the lifespan's exit stops every plugin in a thread. A process that ends without being stopped is `crashed` with its exit code and is not restarted on its own: a plugin that crashes at start would otherwise loop, and the window has Restart. States and log lines (deque of 500 per plugin, each line cut at 4000 characters) are published as `plugin.state` and `plugin.log`.
+
+### app/plugins/manifest.py · strict manifest, paths resolved
+- refers-to: app/plugins/manifest.py :: check, inside, _field, initial
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Unknown keys anywhere in `plugin.json` are refused (as engine commands refuse unknown arguments), so a misspelt `comands` is an error the author sees in the list instead of a plugin with no commands. `inside` refuses absolute paths, drive letters, backslashes and `..` parts, then resolves the path with links followed and requires it under the resolved plugin folder: a `materials` folder that is a link to `/tmp` is refused the same way as `../outside.py`. A user plugin whose manifest fails is listed with state `refused` and the sentence, under its folder's name. Commands, panels and events without `main` are refused, and a plugin with neither `main` nor `materials` is refused. `plugin_host.py` checks `main` again on its own before running anything, so a manifest changed between the service's check and the start runs nothing.
+
+### app/plugins/routes.py · consent for code through the existing prompt
+- refers-to: app/plugins/routes.py :: _ask, _await, _withdraw, enable; app/agent/consent.py :: _waiting, public, answer (read, unchanged)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+Contract E says the window answers through the existing consent routes, and `consent.permit` asks only when the outside agents choice is `ask` and refuses with no window, which is the wrong rule for a person enabling a plugin in the window. So the host puts its own request into `consent._waiting` in the same shape (`agent` "Plugin <name>", `offers` deny and once, `always` "none") and publishes `consent.asked`; `POST /api/agent/consent/{id}` answers it unchanged. `answer` still accepts `always` for any request and then sets the agents choice to allowed; the window should offer only what `offers` lists. A yes stores the SHA-256 over the plugin's `.py` files and `plugin.json` as `granted` in `<home>/.formshot/plugin-state.json` (0600): restarts and service starts need no new prompt, changed code (an edit, a reinstall with other code) disables the plugin until it is enabled and allowed again, and the hash is taken again after the answer so code changed during the prompt is not run. `blocked` in the agents choice refuses plugins with code (403 and state `refused`), since they use the scripting channel that the choice also closes. No answer within `consent.ASK_SECONDS` leaves the plugin stopped; disable or remove withdraws an open prompt.
+
+### app/plugins/materials.py · packs become user presets
+- refers-to: app/plugins/materials.py :: install, remove, collect; app/plugins/routes.py :: _materials_on, _materials_off
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The engine reads built-in presets from one library root and the user's from `<user data>/formshot/library/materials/<category>/`, and knows no third place; this slice changes no Rust. So enabling a pack copies each preset JSON (at most 500, 1 MB each, links skipped) into the user folder as `user/<plugin id>-<slug>` with its `id` rewritten, then asks the engine for `library.get` of each and removes any it refuses, logging the reason. The record (file, id, SHA-256 of what was written) lives in the state file; disable, remove and a reinstall delete only files still equal to what the plugin wrote, and never overwrite a user preset of the same name. The user data folder is found by the engine's rules (`FORMSHOT_USER_DATA`, `%APPDATA%`, `~/Library/Application Support`, `$XDG_DATA_HOME`, `~/.local/share`). A later engine with plugin shelves can replace this without a change to the format.
+
+### app/plugins/routes.py · installs
+- refers-to: app/plugins/routes.py :: ZipUpload, _unzip, _install_staged, _place, _install_template, _install_example; app/routers/imports.py :: Upload, receive (reused, unchanged)
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+A ZIP comes through the import's streaming parser with a subclass that takes one `.zip` part (64 MB) into `<plugins>/.staging-<hex>/` (dot folders are never listed). Unpacking refuses more than 4000 entries or 256 MB, any entry with a backslash, a leading slash, a drive or a `..` part, and any link entry (from the Unix mode in `external_attr`); `__MACOSX` is skipped. The manifest is checked in the staging folder, which is then renamed into place; an installed plugin of the same id is stopped and moved aside first, then kept running if its code hash is still the allowed one. Template installs copy `plugins/template/` and set `id` and a name from it; example installs copy `plugins/<id>/` and mark `origin: example` in the state so the list still says `source: example`. Copies skip links, dot files and `__pycache__`. Remove keeps `<home>/.formshot/plugin-data/<id>/`.
+
+### python/formshot/plugin.py · the author API and a small private client
+- refers-to: python/formshot/plugin.py :: Plugin, Message, _Channel, _take_stdio, _Printed; python/formshot/plugin_host.py :: main
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`plugin_host.py` adds `python/` and the plugin folder to the path itself (`-I` drops the script folder and `PYTHON*` variables), turns off bytecode files so plugin folders stay as installed (their code hash too), and moves the protocol to private copies of descriptors 0 and 1: descriptor 1 then points at standard error and 0 at the null device, `print` becomes `info` log lines, so a stray print or a C library writing to standard output cannot break the protocol. It reads the start message before running `main`, so `Plugin()` at module level already knows its manifest and data folder; a plugin that never calls `run()` is run after its module returns. Messages are handled one at a time on the main thread in arrival order. `p.client` uses `formshot.client.Client(port=, token=, name="plugin:<id>")` when the pyclient module is there and otherwise `_Channel`, about 50 lines that speak contract A for `hello`, `command`, `batch`, `catalogue` and `guide` only; the lead can delete `_Channel` once `client.py` is merged, nothing else refers to it.
+
+### app/plugins/ · what ran
+- refers-to: app/plugins/*.py; python/formshot/plugin.py; python/formshot/plugin_host.py
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+`python -m compileall backend/app python/formshot` clean. The service from this tree on 127.0.0.1:8346 with `HOME`, `FORMSHOT_USER_DATA` and `FORMSHOT_PLUGIN_EXAMPLES` in a run folder, the base13 release engine, and a stand-in scripting channel in scratch that wrote the discovery file and echoed commands (the real channel was not merged). With curl and urllib: every route 403 without the window key. Listing: a plugin with `main: "../outside.py"`, one with `main: "/etc/passwd"` and one whose `materials` is a link to `/tmp` were all `refused` with their sentence, and `plugin_host.py` run by hand on the first refused to run it (exit 2). A materials-only plugin enabled with no prompt, its preset became `user/mats-only-ano-black` and the engine's `library.get` accepted it; disable removed the file. A code plugin: enable answered `needs_permission` with a request id that `GET /api/agent/consent` listed; `deny` made it `refused`; enabling again and `once` started it (`running` after `ready`); its environment held the channel port and token, and `ctx.client` reached the stand-in (`hello` as `plugin:hello-code`, then `command scene.summary`); the same ran with the pyclient builder's `client.py` copied beside it. Commands: a toast and a log line arrived as bus events, an unknown command 404, a raising handler logged its traceback and the plugin kept running. Panels: initial values from defaults, a number clamped to its max (42 to 10), a bad choice 400, a label 400, a button delivered with no stored value, `set_panel` from the plugin updated the stored values, `panel_opened` reached the plugin, values survived a service restart. A `selection.clear` through `/api/agent` reached the plugin as a `selection` event. Crash: a command calling `os._exit(3)` left the plugin `crashed` with exit code 3, the materials plugin untouched, a command then 409; Restart ran a new process. A service restart started the allowed plugin again with no prompt; after its `plugin.py` changed, the next start left it stopped with the changed-code sentence. Blocked agents: enable 403 and `refused`. An unanswered prompt left the plugin `stopped` after 90 s; disable during a prompt withdrew it. Installs: a ZIP with one top folder installed; a `../../evil.py` entry, a link entry and an absolute `main` were refused and wrote nothing outside; reinstalling a running plugin's same ZIP restarted it; a template install renamed id and name, a second one 409, a bad id 400; enabling an example not yet installed installed it with `source: example`; delete stopped the process, removed folder and presets, kept the data folder. Not run: the real scripting channel and its `agent.traffic`, the window's Plugins UI and prompt, Windows and macOS, the frozen build, the examples of the plugin-examples builder.
+
+## Hand-off sync
+
+### app/handoff_watch.py · Keep in sync for hand-offs
+- refers-to: app/handoff_watch.py :: signature, complete, set_link, step, _apply, _busy, _nodes_from, ensure
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+A link is the model file of a hand-off (a GoF entry's file, a FormSurface export's OBJ, a FormCAD GLB or 3MF opened by path), found with `handoff.inspect {read: false}` and kept under `sync` in `<data>/handoff.json` keyed by that path: `{file, path, item, app, app_name, title, on, applied, updated}`. Turning a link on takes the file as it is now as the baseline, so nothing is re-read until the next save. A daemon thread ticks every second while the window is live (the router's `_window_live`, the same rule as the folder scan, so a headless service never re-imports). Per link: the app blocked in Hand-off Settings gives `blocked`; a missing file `missing` (the parts stay, nothing is hidden); the signature (mtime in ns, size, and for GoF the entry's revision and sent) equal to `applied` gives `watching`; a new signature waits until it has not moved for 1.5 s and the file is 1.5 s old (`waiting`, so quick repeated saves are one re-import), then until the file is whole (`writing`: a GLB's header length equals the file size, a 3MF, USDZ or ZIP has its end of central directory); a signature that failed is not retried until the file changes again. Applying holds `engine.lock` across the busy check, the lookup and the re-import, so no window call slips between them: `history.group_depth > 0` (a script batch, presentation mode, a drag) pauses with `group`, a running `import.status` job with `import`, a running or writing render queue job, or a queued one while the queue is not paused, with `render`; each is retried every tick. The engine has no read of node metadata, so the nodes are found in `file.snapshot`'s `scene.json`: every node whose `source.path` is the file and whose parent's is not, passed as `file.reimport {nodes}` (matching by source.node, name, then shape; part ids, materials and transforms kept; one undo step labelled Re-import). No such node gives `absent`, remembered per document key (content revision, path, title, counts) so the snapshot is not taken again until the document changes. A reply whose file carries an error and changed nothing gives `error`. Success stores `applied` and `updated`, publishes `document.changed` (source handoff) and `handoff.synced {file, app, app_name, title, matched, added, hidden, updated}`; every state change publishes `handoff.sync {link}`. Consent: the switch is the window's own choice (window key), as `/open` is, so the re-import asks nothing; a blocked app is never re-read. Alternative not taken: remembering node ids at open time, which goes wrong when another document reuses the ids.
+
+### app/routers/handoff.py · the sync routes and offers of linked items
+- refers-to: app/routers/handoff.py :: model_of, scan, ensure_watcher, get_available, post_open, get_sync, post_sync
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`GET /api/handoff/sync` (window key) lists the links; `POST /api/handoff/sync {path, item?, on}` (window key) turns one on or off and answers `{link, links}`; a FormSurface folder of maps without a mesh is refused with 400, a path that is no hand-off with the engine's 422. `POST /open` takes `sync: true` and answers the link (or `{on: false, error}`) under `sync`. `/available` adds `model` (`model_of`) and `sync` to each item and `links` to the reply. `scan()` still records the mark of a changed item whose model is linked but no longer offers it, since the link re-reads it; with the app allowed it would otherwise have been added a second time. `ensure_watcher` starts the sync thread with the scan thread.
+
+### app/handoff_watch.py, app/routers/handoff.py · what ran
+- refers-to: app/handoff_watch.py; app/routers/handoff.py
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+The base13 release engine (`file.reimport` unchanged). Writers outside the repo (`scratch/hwatch/family.py`) wrote a GoF folder the way FormSculpt does (the GLB in place, then `gof.json` with revision and sent moved on), FormCAD GLBs (generator `FormCAD 0.9.0`, title and sourceUnit extras, the `FormCAD Z-up to Y-up` root) and FormCAD 3MFs (Application and Title metadata, millimetres), each version adding or moving parts. Against the service on 127.0.0.1:8350 with an SSE listener and curl-like calls: `/sync` 403 without the key; a GoF change re-imported once in 3.6 s (matched 3, added 1, ids kept, one Re-import step, no offer raised); six writes 0.3 s apart gave one re-import and one undo step; a half GLB and a half 3MF stayed `writing` with the document untouched, then one re-import when whole; a removed GLB gave `missing` with the document untouched, and its return one re-import; an open history group, a running render queue job and a running 200k-triangle OBJ import each paused (`group`, `render`, `import`) and re-imported once released; undo removed the step; a blocked app gave `blocked` and re-imported 2.2 s after unblocking; with the switch off a change raised the usual offer again; a maps-only FormSurface folder was refused with 400. `python -c "import app.main"` clean. Not run: a real FormSculpt, FormCAD or FormSurface writing (stand-in writers only), OBJ from FormSurface with maps, Windows and macOS, the frozen build. Read in the engine code, not run: `file.reimport` re-reads with the stored import options, and `handoff.open` stores none, so an OBJ whose GoF entry declares cm is re-read with the unit guessed (GLB is metres either way).
+
+## Lead fixes for P18
+
+### app/routers/mcp.py, app/agent/consent.py · one consent path for every outside tool
+- refers-to: app/routers/mcp.py :: call_tool, call_curated; app/agent/consent.py :: outside, answer
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+The headless and MCP builders each checked agents in their own way. `call_tool` (dotted catalogue commands) now takes `args, refusal = await consent.outside(agent, name, args, tab)`, which prepares default output targets and applies the headless path refusal before the read-only test and the consent prompt. `call_curated` runs `paths.refusal(spec.name, args)` in the thread pool when the service is headless, before its own consent need. A consent request that carries `"always": "none"` (plugins) turns an answer of `always` into `once`, so a plugin's code is never allowed for every future version from one click; any other request still stores `agents: allowed`.
+
+### app/mcptools/places.py, app/plugins/host.py, app/engine.py · shared pieces instead of copies
+- refers-to: app/mcptools/places.py :: agent_output; app/plugins/host.py :: start; app/engine.py :: EngineError, Process.dispatch
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`agent_output` returns `paths.output_dir()` (one agent-output folder for MCP, headless defaults and Python). The plugin host listens to the scripting channel's bus through `scripting.listen(self.bus)` instead of a second subscription. `EngineError` carries the engine's error `code`, and `Process.dispatch` passes it on, so the channel and the curated tools can answer `unknown_command` and the like.
+
+### app/agent/paths.py · preset ids are not paths
+- refers-to: app/agent/paths.py :: PATH_KEYS, PRESET_PATHS, _preset_path, _found, refusal
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+`preset` was one of the path keys, so a headless `formshot_studio_apply {preset: "bright-catalogue"}` and every templates command with a library id (`metal/aluminium-brushed`) were refused as "not an absolute path". `preset` now counts as a path only for `studio.apply` (where a string is always a file), and for `formshot_studio_apply` when it is absolute or ends in `.json`. `_found` carries the command name down, and switches to the inner name for `{name, args}` objects, so commands inside `formshot_run` and `formshot_batch` are judged under their own names. Removed: `PATH_KEYS = ("path", "folder", "out", "project", "preset")`.
+
+### app/window_key.py · no window key in a headless service
+- refers-to: app/window_key.py :: claim_key
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+In a headless service nothing claims the window key at start, so the first local program to call `POST /api/window/key` got the window's powers: settings (an agent could turn `agents.headless` from refuse to allow), consent answers and plugin management. `claim_key` now answers 404 when `FORMSHOT_HEADLESS` is `1`, as it does in the packaged app's stdout mode. Found by the P18 test plan writer.
+
+### app/plugins/routes.py, app/agent/consent.py · one prompt for a plugin's code (P18 QA)
+- refers-to: app/plugins/routes.py :: _ask; app/agent/consent.py :: public; frontend/src/shell/dock-adapter.ts :: asRequest
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+Enabling a plugin with code showed two prompts at once: the Plugins window's own card and the general agent prompt ("Allow an agent calling itself Plugin ... to make changes"), whose backdrop blocked the card. Both read the same consent request. The plugin request now carries `kind: "plugin"`, `public` passes `kind` on when a request has one, and the dock's consent reader skips plugin requests, so only the Plugins window asks. Plugin requests come only from the enable route, which needs the window key, so the Plugins window is always the one that started them.
+
+### app/agent/paths.py, app/routers/mcp.py · default targets inside formshot_run and formshot_batch (P18 QA)
+- refers-to: app/agent/paths.py :: prepare_curated, _carried; app/routers/mcp.py :: call_curated
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+In a headless service `render.still` without a path got a file in the agent output folder as a dotted tool, but "render.still needs path" through `formshot_run`, because `call_curated` checked folders without preparing targets. `prepare_curated` applies `prepare` to the command inside `formshot_run` and to each command of `formshot_batch`, before the folder check.
+
+### plugins/render-cameras/plugin.py · the agent output folder made private (P18 QA)
+- refers-to: plugins/render-cameras/plugin.py :: target_folder
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+The example made `~/.formshot/agent-output` with `os.makedirs` (0755 under the usual umask) when the window's service had not made it yet; it now asks `formshot.agent_output(make=True)`, which makes the folders 0700 as the headless service does.
+
+### app/scripting/discovery.py · local time in the discovery file
+- refers-to: app/scripting/discovery.py :: record
+- kind: fix
+- logged: v0.13.0 · 2026-12-05
+`started` was `datetime.now(timezone.utc).isoformat(timespec="seconds")`; it is now `datetime.now().astimezone()`, the computer's local time with its offset, which is what a person reading the file expects.
+
+### P18 lead smoke · what ran
+- refers-to: mcp/server.py; app/routers/mcp.py; app/scripting/; app/plugins/; integrations/blender/formshot_link
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+The p18 release engine, services on scratch `FORMSHOT_DATA` and `FORMSHOT_HOME`. The exit: an MCP client on `./formshot mcp` with no service on its port; the bridge started a headless service, and over tools only the client opened textured_plain.glb, applied `metal/stainless-steel-brushed` to the part, applied the `bright-catalogue` studio, turned the camera to `three_quarter`, rendered 480x320 to a file and looked at it (the picture showed the brushed-steel boombox on the catalogue floor); the service was gone when the bridge's input closed. Refused as expected: `/etc/passwd` as a studio preset, `document.save` to a folder outside the allowed ones through `formshot_run`. Listening sockets of the service and the channel were on 127.0.0.1 only; the discovery file was 0600 in a 0700 folder and was removed when the service stopped. The three Python examples against the real channel (dress by name with a rules file, then one undo restored both parts; one picture per camera; glb, obj and usdz export). The mood-grades plugin through the real host: consent answered `always` came back `once`, the warm-studio command set the image's exposure, a killed plugin process showed `crashed` while the service stayed healthy, and restart ran it again. The Blender add-on in bpy 4.5 against the real channel: connect, send all (7 parts), unchanged send, auto sync, a duplicate given its own key, hiding, camera mirroring, unit scale 0.01, disconnect; the received scene rendered upright with its materials. `link.status` still says `connected: true` after the add-on disconnects: it means the source said hello in this engine session, not that its channel is open.
+
+## The farm token is the person's
+
+### app/agent/paths.py, app/agent/consent.py, app/routers/mcp.py · agents may read the token's status only
+- refers-to: app/agent/paths.py :: person_only, person_only_curated; app/agent/consent.py :: outside; app/routers/mcp.py :: call_curated
+- kind: decision
+- logged: v0.14.0 · 2026-12-05
+`farm.token` never answers the token, but `export` writes it to a file, and an outside agent could export it into a folder it may read and so learn it; `create` and `import` would replace a farm's token. For outside agents (MCP dotted tools, `formshot_run`, `formshot_batch`, `/api/agent`, the window's agent tab) every `farm.token` action but `status` is refused, before the headless rules and the consent prompt, with a sentence pointing at the Render Farm window and `formshot-engine farm token`. The window's own routes and the scripting channel are the person and are not limited. Found by the P19 docs writer.

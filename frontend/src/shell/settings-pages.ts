@@ -2,6 +2,7 @@ import type { ModuleContext } from './app-shell';
 import { api, ApiError } from './api';
 import { confirmDialog } from './dialog';
 import { el, inTauri, isMac, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setText, setTitle, setValue } from './dom';
+import { brandMark } from './brand';
 import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
 import { isLang } from '../i18n/langs';
@@ -11,7 +12,7 @@ import { toast } from './toast';
 import { NAV_PRESETS } from '../ui/navigation';
 import { PRESETS as CAD_PRESETS, PRESET_LABELS as CAD_LABELS, defaultQuality, isPreset, parseQuality, qualityName, setDefaultQuality } from '../ui/cad/quality';
 
-export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rendering' | 'viewport' | 'navigation' | 'import' | 'agents' | 'about';
+export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rendering' | 'viewport' | 'navigation' | 'import' | 'agents' | 'scripting' | 'about';
 export type Value = string | number | boolean;
 export type Store = 'local' | 'service' | 'render' | 'prefs' | 'live';
 export type Control = 'toggle' | 'select' | 'segment' | 'number' | 'slider' | 'text' | 'command' | 'action' | 'note' | 'block';
@@ -158,6 +159,7 @@ export const PAGES: readonly PageDef[] = [
   { id: 'navigation', title: 'Navigation', icon: 'navigation', order: 54 },
   { id: 'import', title: 'Import', icon: 'import', order: 58 },
   { id: 'agents', title: 'Agent Programs', icon: 'terminal', order: 75 },
+  { id: 'scripting', title: 'Agents and Scripting', icon: 'link', order: 76 },
   { id: 'about', title: 'About', icon: 'info', order: 990 },
 ];
 
@@ -289,6 +291,16 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
   { id: 'externalEditor', page: 'agents', group: 'Other Apps', label: 'External image editor', control: 'text', def: '', store: 'prefs', placeholder: 'The default app for PNG files',
     description: 'The program that opens renders and pictures for editing.' },
+
+  { id: 'agentsHeadless', page: 'scripting', group: 'Outside Agents', label: 'When no window is open', control: 'segment', def: 'allow', store: 'service', key: 'agents.headless',
+    options: [['allow', 'Allow'], ['refuse', 'Refuse']],
+    description: 'Whether agents may change a project while FormShot runs without its window. Allowed agents still read and write files only in the projects folder, the agent output folder, the temporary folder and folders you list.' },
+  { id: 'agentsMcpProfile', page: 'scripting', group: 'Outside Agents', label: 'Tools offered to agents', control: 'select', def: 'standard', store: 'service', key: 'agents.mcp_profile',
+    options: [['standard', 'Standard'], ['full', 'Full'], ['restricted', 'Restricted']],
+    description: 'Standard offers the tools made for agents and every command that only reads. Full offers every engine command. Restricted is Standard without paths the agent chooses: renders go to the agent output folder.' },
+  { id: 'scriptingEnabled', page: 'scripting', group: 'Scripting', label: 'Scripting channel', control: 'toggle', def: true, store: 'service', key: 'scripting.enabled',
+    description: 'Lets Python scripts, plugins and live links on this computer drive FormShot. Takes effect the next time FormShot starts.' },
+  { id: 'consoleNote', page: 'scripting', group: 'Scripting', label: 'What scripts, plugins, live links and agents do is shown in the Console (View > Console).', control: 'note' },
 
   { id: 'about', page: 'about', group: 'FormShot', label: 'FormShot', control: 'block', block: 'about',
     description: 'The version and licence of this FormShot.' },
@@ -928,7 +940,7 @@ function mcpBlock(): Row {
 }
 
 function aboutBlock(env: BlockEnv): Row {
-  const root = el(`<div class="fsh-settings-about"><span class="fsh-settings-about-mark">${icon('logo', 40)}</span><div class="fsh-settings-about-text"><div class="fsh-settings-about-name" translate="no">FormShot</div><div class="fsh-settings-about-version fsh-tabular" data-no-i18n></div><p class="fsh-settings-note" data-a="what"></p><p class="fsh-settings-note" data-a="legal"></p></div></div>`);
+  const root = el(`<div class="fsh-settings-about"><span class="fsh-settings-about-mark">${brandMark(40, '')}</span><div class="fsh-settings-about-text"><div class="fsh-settings-about-name" translate="no">FormShot</div><div class="fsh-settings-about-version fsh-tabular" data-no-i18n></div><p class="fsh-settings-note" data-a="what"></p><p class="fsh-settings-note" data-a="legal"></p></div></div>`);
   setText(q(root, '.fsh-settings-about-version'), t('Version {version}', { version: env.ctx.version }));
   setText(q(root, '[data-a="what"]'), t('Product shots and renders from 3D models, on a Rust engine.'));
   setText(q(root, '[data-a="legal"]'), t('Copyright 2026 NodeAgentc, Inc. Apache License 2.0.'));

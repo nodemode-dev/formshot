@@ -4,10 +4,28 @@ export type AppChoice = 'ask' | 'allowed' | 'blocked';
 export type Answer = 'deny' | 'once' | 'always';
 export type OpenMode = 'add' | 'new';
 
+export type SyncState = 'off' | 'watching' | 'waiting' | 'writing' | 'syncing' | 'paused' | 'missing' | 'absent' | 'blocked' | 'error';
+
+export interface SyncLink {
+  file: string;
+  path: string;
+  item: string | null;
+  app: string | null;
+  app_name: string;
+  title: string;
+  on: boolean;
+  state: SyncState;
+  reason: 'group' | 'import' | 'render' | null;
+  error: string | null;
+  updated: number | null;
+}
+
 export interface Offer {
   id: string;
   key: string;
-  source: 'gof' | 'formsurface';
+  source: 'gof' | 'formsurface' | 'file';
+  model?: string | null;
+  sync?: SyncLink | null;
   path: string;
   item: string | null;
   file: string;
@@ -54,14 +72,15 @@ export interface Inspection {
   contents?: { meshes: number; triangles: number; nodes: number; materials: string[]; textures: number; unit: string | null; warnings: string[]; error?: string };
 }
 
-export interface OpenResult { title?: string; app_name?: string; created?: unknown[] }
+export interface OpenResult { title?: string; app_name?: string; created?: unknown[]; sync?: { on: boolean; error?: string } }
 
 export const service = {
   offers: () => api.get<OffersReply>('/api/handoff/offers'),
   answer: (id: string, answer: Answer, mode: OpenMode) => api.post<{ ok: boolean; result?: OpenResult }>(`/api/handoff/offers/${encodeURIComponent(id)}`, { answer, as: mode }, { timeoutMs: 600_000 }),
   apps: () => api.get<{ apps: Record<string, AppChoice>; names: Record<string, string> }>('/api/handoff/apps'),
   setApp: (app: string, choice: AppChoice) => api.post<{ apps: Record<string, AppChoice> }>('/api/handoff/apps', { app, choice }),
-  available: () => api.get<{ items: Offer[]; sources: Source[] }>('/api/handoff/available'),
+  available: () => api.get<{ items: Offer[]; sources: Source[]; links: SyncLink[] }>('/api/handoff/available'),
   inspect: (path: string, item: string | null) => api.post<Inspection>('/api/handoff/inspect', item ? { path, item } : { path }, { timeoutMs: 120_000 }),
-  open: (path: string, item: string | null, mode: OpenMode) => api.post<OpenResult>('/api/handoff/open', item ? { path, item, as: mode } : { path, as: mode }, { timeoutMs: 600_000 }),
+  open: (path: string, item: string | null, mode: OpenMode, sync = false) => api.post<OpenResult>('/api/handoff/open', { path, ...(item ? { item } : {}), as: mode, ...(sync ? { sync } : {}) }, { timeoutMs: 600_000 }),
+  setSync: (path: string, item: string | null, on: boolean) => api.post<{ link: SyncLink; links: SyncLink[] }>('/api/handoff/sync', item ? { path, item, on } : { path, on }, { timeoutMs: 120_000 }),
 };

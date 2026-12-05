@@ -1,5 +1,5 @@
 import { t } from '../../i18n';
-import type { Inspection, Offer } from './service';
+import type { Inspection, Offer, SyncLink } from './service';
 
 const ROLES: Record<string, string> = {
   base_colour: 'Base colour',
@@ -43,6 +43,27 @@ export function mapsText(i: Inspection): string {
   if (!i.maps.length) return t('None');
   const roles = i.roles.map((r) => t(ROLES[r] ?? 'Other maps'));
   return t('{count} maps: {roles}', { count: i.maps.length, roles: roles.join(', ') });
+}
+
+const PAUSED: Record<string, string> = {
+  render: 'Paused while rendering',
+  import: 'Paused while importing',
+  group: 'Paused during an edit',
+};
+
+export function syncText(link: SyncLink | null | undefined): string {
+  if (!link || !link.on) return t('Off');
+  switch (link.state) {
+    case 'waiting': return t('Change seen');
+    case 'writing': return t('Being written');
+    case 'syncing': return t('Updating...');
+    case 'paused': return t(PAUSED[link.reason ?? ''] ?? 'Paused');
+    case 'missing': return t('Source removed');
+    case 'absent': return t('Not in this document');
+    case 'blocked': return t('App blocked');
+    case 'error': return t('Could not be read');
+    default: return link.updated ? t('Updated {when}', { when: ago(link.updated) }) : t('Watching');
+  }
 }
 
 export function ago(ms: number): string {

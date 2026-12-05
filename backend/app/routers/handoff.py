@@ -18,7 +18,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from app import window_key
+from app import handoff_watch, window_key
 from app.agent import config, events
 from app.engine import EngineError, EngineUnavailable, engine
 
@@ -197,6 +197,12 @@ def available() -> list[dict]:
     return sorted(gof_items() + surface_items(), key=lambda i: i["changed"], reverse=True)
 
 
+def model_of(item: dict) -> str | None:
+    if item.get("source") == "formsurface":
+        return str(Path(item["path"]) / f"{item['title']}.obj") if item.get("mesh") else None
+    return item.get("file")
+
+
 def run_engine(name: str, args: dict):
     try:
         return engine.dispatch(name, args)
@@ -260,7 +266,7 @@ def scan() -> int:
                 if seen.get(key) == item["mark"]:
                     continue
                 seen[key] = item["mark"]
-                if not first:
+                if not first and not handoff_watch.linked(model_of(item)):
                     fresh.append(item)
             if folder.is_dir():
                 started[place] = int(time.time())
@@ -292,6 +298,7 @@ def ensure_watcher() -> None:
         if _watch["thread"] is None:
             _watch["thread"] = threading.Thread(target=_loop, name="formshot-handoff-watch", daemon=True)
             _watch["thread"].start()
+    handoff_watch.ensure()
 
 
 @router.get("/apps")
@@ -373,7 +380,11 @@ async def post_answer(oid: str, request: Request) -> dict:
 @router.get("/available")
 async def get_available(request: Request) -> dict:
     window_key.require(request)
-    return {"items": await run_in_threadpool(available), "sources": await run_in_threadpool(sources)}
+    items = await run_in_threadpool(available)
+    for item in items:
+        item["model"] = model_of(item)
+        item["sync"] = handoff_watch.find(item["model"])
+    return {"items": items, "sources": await run_in_threadpool(sources), "links": handoff_watch.links()}
 
 
 def _target(body: dict) -> dict:
@@ -400,4 +411,30 @@ async def post_open(request: Request) -> dict:
     if mode not in MODES:
         raise HTTPException(400, f"as is one of {', '.join(MODES)}")
     args = _target(body)
-    return await run_in_threadpool(open_offer, {**args, "title": Path(args["path"]).name}, mode)
+    result = await run_in_threadpool(open_offer, {**args, "title": Path(args["path"]).name}, mode)
+    if body.get("sync") is True:
+        try:
+            link = await run_in_threadpool(handoff_watch.set_link, args["path"], args.get("item"), True)
+        except HTTPException as error:
+            link = {"on": False, "error": str(error.detail)}
+        if isinstance(result, dict):
+            result = {**result, "sync": link}
+    return result
+
+
+@router.get("/sync")
+def get_sync(request: Request) -> dict:
+    window_key.require(request)
+    return {"links": handoff_watch.links()}
+
+
+@router.post("/sync")
+async def post_sync(request: Request) -> dict:
+    window_key.require(request)
+    body = await _body(request)
+    args = _target(body)
+    on = body.get("on")
+    if not isinstance(on, bool):
+        raise HTTPException(400, "on is true or false")
+    link = await run_in_threadpool(handoff_watch.set_link, args["path"], args.get("item"), on)
+    return {"link": link, "links": handoff_watch.links()}

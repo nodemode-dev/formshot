@@ -2,6 +2,72 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.14.0 · 2026-12-05
+
+Render farm: other machines render a project's shots, configurations or frames for this one, over connections that only machines sharing one farm token can open, and every picture equals what this machine would have rendered.
+
+### Added
+
+- The worker (`formshot-engine worker`): renders jobs for dispatchers on other machines, each in its own engine session through the same code as `formshot-engine render`, with slots, cancel, a bundle cache and `--once`. It listens on 127.0.0.1:7740 unless `--bind` names another address: the one listening socket in FormShot that may take a network address, and only by that flag.
+- The farm token (`formshot-engine farm token create`, `export`, `import`, `status`): 32 random bytes in `~/.formshot/farm/token` (0600 in a 0700 folder), shared by every machine of one farm. It never crosses the wire and no reply, log or window shows it, only an 8-digit fingerprint to compare machines.
+- Farm connections: an X25519 handshake whose keys are derived with HKDF-SHA256 from the exchange and the token and confirmed with HMAC, then ChaCha20-Poly1305 records with counter nonces in each direction. A wrong token, a changed, replayed, reordered or reflected byte, or a cut stream closes the connection.
+- Bundles: a project and every file it references from outside (textures and IES files by path, HDRIs, OpenColorIO configs and their LUTs, kept CAD sources) in one deterministic archive named by its SHA-256, sent to each worker once and unpacked into a size-limited cache that refuses paths out of its folder, links and oversized members.
+- The dispatcher: shares a batch between workers by their slots, requeues a job whose worker drops (up to 3 tries), retries unreachable workers with backoff, and writes pictures through part files. Engine commands `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit` (every shot, every configuration, a frame range or the current view of the open document), `farm.status` and `farm.cancel`; `formshot-engine farm workers` and `farm submit` on the command line.
+- The window: Render > Render Farm (token status, import and export; workers with their state; batches with progress per job, cancel and Open Folder) and "Render on farm" in the Final Render window.
+
+### Changed
+
+- New crate fsh-farm, native only, with chacha20poly1305, x25519-dalek, hkdf, hmac, sha2, getrandom and zeroize (MIT, Apache-2.0 or BSD-3-Clause); THIRD-PARTY-NOTICES.txt regenerated.
+- Outside agents may ask `farm.token` for its status only; creating, importing and exporting the token are the person's.
+- 280 catalogue entries (113 document, 38 engine, 114 group, 15 aliases); `formshot-engine catalogue` prints 276.
+
+### Checked
+
+- The exit: two workers, each in its own network namespace standing in for a machine, shared batches of every shot, every configuration and a frame range of a project with an outside texture and HDRI; all 20 pictures were byte-identical to local renders of the same jobs. A worker killed mid-job had its job finished by the other worker, byte-identical again.
+- The wire against 33 tamper cases; the token in no log, process environment, command line, page or browser storage; a worker without `--bind` unreachable from another namespace; another farm's token refused at the handshake; garbage and half handshakes refused without stopping real dispatchers; hostile bundles refused before anything is written.
+- The Render Farm window against the real farm commands in headless Chrome, with the CPU throttled 4 times and a slow network, with no layout shift of its own; every new string translated into the 25 languages.
+- Not yet: separate physical machines, a GPU worker, Windows and macOS, the desktop app's file panels for the token file.
+
+## 0.13.0 · 2026-12-05
+
+Agents: FormShot runs without its window for agents and scripts, an MCP client gets curated tools under one of three profiles, Python scripts and plugins drive the engine over a local scripting channel, Blender keeps a live link to a FormShot scene, hand-offs from the Form apps stay in sync, and the window gains a console and a plugins panel. The desktop app and the window wear the new FormShot icon.
+
+### Added
+
+- A headless service (`./formshot serve --headless`, `FORMSHOT_HEADLESS=1`): no window and no frontend files, its own engine document, `headless: true` in the health route. `./formshot mcp` starts one when no service answers and stops it when its input ends. Agents may use files only in the projects folder, `~/.formshot/agent-output`, the temporary folder, the library and the folders listed in `FORMSHOT_AGENT_PATHS`; anything else is refused with a sentence naming the folders. Renders and exports without a target go to the agent output folder. Settings > Agents and Scripting chooses whether a headless service allows or refuses changes.
+- MCP profiles (`standard` by default, `full`, `restricted`; Settings or `FORMSHOT_MCP_PROFILE`) and 25 curated `formshot_*` tools written for agents: the guide, the scene, nodes and materials, command help, run and batch (one undo step), undo and redo, select, frame, look (a picture of the view returned to the agent), library search and apply, studio list and apply, camera, open, import, save, save as, render (the picture returned too), export, the render queue and stop.
+- The scripting channel: a local NDJSON socket on 127.0.0.1 with a per-start token in `~/.formshot/scripting.json` (0600 in a 0700 folder, removed when the service stops), with hello, catalogue, command, batch (one undo step, all or nothing), guide, events and the live link ops. Every outside call shows in the console's traffic view.
+- Python: the `formshot` package in `python/` (standard library only, Python 3.10 or later) with `connect`, attribute access to every command, batches, events and live links; `./formshot script FILE`, `-c` and `-`, `--service` to start a headless service; examples that dress parts by name, render every camera and export models in several formats; a command reference in `python/formshot/commands.md`.
+- Plugins: a folder with `plugin.json` (commands, panels, events, material packs) in `~/.formshot/plugins`, run as its own Python process with the powers of a script after the person allows its code (deny or once; changed code asks again), materials-only plugins without code, install from a ZIP or the template, crash isolation and a log per plugin, and five examples (anodised metals, colourways, render cameras, auto materials, mood grades). The window's plugins panel lists, enables, runs and installs them.
+- Live links (`link.hello`, `link.sync`, `link.camera`, `link.status`, `link.forget`): an outside application keeps a group of parts in step with its scene, one undo step per sync, with its camera mirrored. The FormShot Link add-on for Blender 4.2 and later (`integrations/blender`) sends meshes, materials, instances and the camera, with Auto Sync.
+- Keep in sync for hand-offs: a model handed over by FormSculpt, FormCAD or FormSurface is re-imported when its file changes, switched on in the hand-off browser or when the hand-off is opened.
+- The console panel: engine commands typed with completion and history, and the traffic of agents, scripts and plugins.
+- `help.guide`: an agent guide of twelve pages with 94 checked examples inside the engine, also as `formshot_guide`.
+- The engine's command line renders a project's setups by name (cameras, shots, configurations, studio presets) with file name tokens, and `formshot-engine selftest` checks every device against the CPU.
+
+### Changed
+
+- The app icon, the window's top bar, the splash and Settings > About show the owner's FormShot icon (a lens ring around a six-blade aperture); the bundle icons are made from it.
+- An outside MCP client sees the `standard` profile unless the settings say otherwise, where before it saw every catalogue command under its dotted name.
+- A consent answer of always to a plugin is kept as once.
+- 273 catalogue entries (113 document, 38 engine, 107 group, 15 aliases); `formshot-engine catalogue` prints 269.
+
+### Fixed
+
+- A headless service no longer hands its window key to the first local program that asks for it.
+- Headless agents' studio preset ids and library ids are no longer refused as paths, and `formshot_run` and `formshot_batch` get the same default output targets as the dotted tools.
+- Turning on a plugin with code asks once, in the Plugins window, instead of also opening the general agent prompt over it.
+- `./formshot script` runs with the packages installed for the user's Python and with `PYTHONPATH`.
+
+### Checked
+
+- The exit, twice: an MCP client with no window open started FormShot headless through `./formshot mcp` and, with MCP tools only, opened a model, dressed its parts with library materials, applied a studio and a camera view, rendered a picture to a file and looked at it, under the standard and the restricted profiles; the service stopped when the client's input ended.
+- Every listening socket of the service, the scripting channel and the plugin hosts is on 127.0.0.1; the discovery file is 0600 in a 0700 folder and is removed when the service stops; a wrong token is refused; headless path refusals hold for every tool that takes a path, including links and `..`; plugin manifests and ZIPs that climb out of their folder are refused.
+- The scripting channel's operations, batches as one undo step, events between clients, the three Python examples, all five example plugins with crash isolation, and the Blender add-on in bpy 4.2 and 4.5 against the real channel, with the received scene rendered upright.
+- The console, the Plugins window, the Agents and Scripting page and Keep in sync in headless Chrome with the CPU throttled 4 times and a slow network, with no layout shift of their own; the new icon in the top bar, the splash and About.
+- The command line's render setups and the self-test; glb, obj and usdz round trips and a plain render as in 0.12.0. Every new string is translated into the 25 languages.
+- Not yet: Windows and macOS, the desktop app, the Form apps themselves writing hand-offs (stand-in writers only), Blender's window, a physical GPU, native review of the new translations.
+
 ## 0.12.0 · 2026-12-05
 
 Exchange: the document leaves as GLB, OBJ, STL, PLY, usda, usdc and USDZ through one export scene, with FormShot's own material baker for looks a format cannot carry; the configurator leaves as a static web page and the product as a spin viewer; USD, Rhino 3DM and IFC files open with readers of FormShot's own; MaterialX documents and PBR texture sets become materials; and the window gains Export Scene, the two web exports and Import Material.

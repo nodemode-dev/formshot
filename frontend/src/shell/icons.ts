@@ -1,7 +1,6 @@
 const s = (body: string): string => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
 export const ICONS = {
-  logo: s('<path stroke-width="1.8" d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4z"/><circle cx="12" cy="12" r="3.4"/><path fill="currentColor" stroke="none" opacity=".55" d="M12 8.6a3.4 3.4 0 0 1 3.4 3.4H12z"/>'),
   scene: s('<path d="M12 3.5 19 7.5v8L12 19.5 5 15.5v-8z"/><path d="m5 7.5 7 4 7-4M12 11.5v8"/>'),
   material: s('<circle cx="12" cy="12" r="8"/><path fill="currentColor" stroke="none" opacity=".45" d="M19.4 9A8 8 0 0 1 9 19.5a7 7 0 0 0 10.4-10.5z"/><path d="M7.8 9.4a4.8 4.8 0 0 1 3.4-2.6"/>'),
   environment: s('<path d="M3.5 16.5a8.5 8.5 0 0 1 17 0"/><path d="M2.5 16.5h19"/><path d="M8 16.5a4 4 0 0 1 8 0"/><path d="M6 20h12"/>'),

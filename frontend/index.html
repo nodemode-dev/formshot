@@ -80,7 +80,8 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="icon" type="image/svg+xml" href="/formshot-logo.svg">
+  <link rel="icon" type="image/png" href="/formshot-icon.png">
+  <link rel="preload" href="/formshot-icon.png" as="image">
   <style>
     html, body { background: #111111; }
     html[data-oled], html[data-oled] body { background: #000000; }
@@ -91,7 +92,7 @@
 <body>
 <div class="fsh-app" id="fsh-app">
   <header class="fsh-topbar" id="fsh-topbar">
-    <div class="fsh-brand" id="fsh-brand" translate="no" role="button" tabindex="0" title="Home" data-cmd="app.home"><svg class="fsh-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4z"/><circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="currentColor" opacity=".55" d="M12 8.6a3.4 3.4 0 0 1 3.4 3.4H12z"/></svg>FormShot</div>
+    <div class="fsh-brand" id="fsh-brand" translate="no" role="button" tabindex="0" title="Home" data-cmd="app.home"><img class="fsh-mark" src="/formshot-icon.png" width="18" height="18" alt="" aria-hidden="true" decoding="sync" draggable="false">FormShot</div>
     <nav class="fsh-menubar" id="fsh-menubar" aria-label="Menu"></nav>
     <div class="fsh-topbar-start" id="fsh-topbar-start"></div>
     <div class="fsh-topbar-drag" id="fsh-topbar-drag"></div>

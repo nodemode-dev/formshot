@@ -18,13 +18,14 @@ usage: ./formshot [command] [options]
   render IN OUT [..]  render a model to a picture with formshot-engine (--samples N --width W --height H ...)
   cli [args]          run formshot-engine directly (render, info, convert, catalogue, dispatch)
   build               production build of the frontend into frontend/dist
-  serve               serve the built frontend from the backend on 127.0.0.1:8300
+  serve [--headless]  serve the built frontend from the backend on 127.0.0.1:8300 (--headless: the service alone, for agents)
   freeze              freeze the backend into the Tauri sidecar (src-tauri/binaries/formshot-engine-backend-*)
   desktop dev|build   run or bundle the desktop app; extra arguments such as --config FILE go to tauri
   app [flags]         build the installable desktop app start to finish (same as ./build_app)
   cad [fetch|status]  download and verify the STEP and IGES reader (OpenCASCADE worker), or show whether it is installed
   oidn [fetch|status] download and verify Intel Open Image Denoise (the optional denoiser), or show whether it is installed
   mcp                 formshot over MCP's stdio transport, bridged to the running service's /mcp
+  script FILE [args]  run a Python script against FormShot's scripting channel
   i18n extract|check  collect the English interface strings, or check each language table against strings.json
   agents sync|check|install [--dry-run]  write agents/manifest.json and the skill's tool reference (sync), validate
                       the kit (check), or register formshot with Claude Code, Codex, Cursor and Antigravity (install)
@@ -68,6 +69,7 @@ case "$cmd" in
     esac ;;
   app) exec ./build_app "$@" ;;
   mcp) exec python3 -I mcp/server.py "$@" ;;
+  script) FSH_CWD="${OLDPWD:-$PWD}" exec setup/script "$@" ;;
   i18n) exec python3 -I setup/i18n.py "$@" ;;
   agents) exec python3 -I setup/agents.py "$@" ;;
   notices)

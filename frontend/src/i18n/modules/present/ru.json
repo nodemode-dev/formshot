@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Во весь экран",
+  "Full Screen (F11)": "Во весь экран (F11)",
+  "Full screen is not available: {reason}": "Полноэкранный режим недоступен: {reason}",
+  "Leave Full Screen (F11)": "Выйти из полноэкранного режима (F11)",
+  "Leave Presentation": "Выйти из презентации",
+  "Leave Presentation (Esc)": "Выйти из презентации (Esc)",
+  "Next Shot": "Следующий кадр",
+  "Presentation": "Презентация",
+  "Previous Shot": "Предыдущий кадр",
+  "Show Configuration": "Показать конфигурацию",
+  "Show Shot": "Показать кадр",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Показывает только изображение на чёрном фоне, с кадрами и конфигурациями для переключения. Esc выходит из режима.",
+  "The presentation could not start": "Не удалось запустить презентацию"
+}

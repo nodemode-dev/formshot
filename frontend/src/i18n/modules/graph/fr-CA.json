@@ -1,1 +1,27 @@
-{}
+{
+  "Add a node that connects here": "Ajouter un nœud qui se connecte ici",
+  "Cells with dark edges": "Cellules aux bords sombres",
+  "Drag onto the canvas or a wire, or double-click to add": "Faites glisser sur le canevas ou sur un lien, ou double-cliquez pour ajouter",
+  "Fine bumps from fractal noise": "Bump fin à partir de bruit fractal",
+  "Hide the node browser": "Masquer le navigateur de nœuds",
+  "Live preview": "Aperçu en direct",
+  "Node browser": "Navigateur de nœuds",
+  "Noise into colour ramp": "Bruit vers rampe de couleurs",
+  "Preview light": "Lumière de l'aperçu",
+  "Remove this setup": "Retirer ce schéma",
+  "Roughness variation": "Variation de rugosité",
+  "Save Selection as Setup": "Enregistrer la sélection comme schéma",
+  "Saved the setup {name}.": "Schéma {name} enregistré.",
+  "Scene environment": "Environnement de la scène",
+  "Search nodes, operations and setups": "Rechercher des nœuds, des opérations et des schémas",
+  "Setup name": "Nom du schéma",
+  "Setups": "Schémas",
+  "Show or hide the node browser": "Afficher ou masquer le navigateur de nœuds",
+  "Show the node browser": "Afficher le navigateur de nœuds",
+  "The preview could not be rendered: {reason}": "L'aperçu n'a pas pu être rendu : {reason}",
+  "This engine has no live preview.": "Ce moteur n'a pas d'aperçu en direct.",
+  "Tidy the graph": "Ranger le graphe",
+  "Tiled texture with scale": "Texture en mosaïque avec échelle",
+  "Two colours by checker": "Deux couleurs en damier",
+  "Updating": "Mise à jour"
+}

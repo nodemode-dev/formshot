@@ -28,6 +28,16 @@ something outside it could get in:
 - **The service** binds to loopback (127.0.0.1, port 8300 from source). Anything
   that makes it reachable from another machine, lets a web page you visit call it, or
   changes anything without the window's key.
+- **The render farm's worker** (`formshot-engine worker`): the one socket in
+  FormShot that may take a network address, and only by the `--bind` flag; it
+  listens on 127.0.0.1 otherwise, and no setting, window or service starts one.
+  A worker that listens on anything but loopback without the flag, accepts a
+  dispatcher that does not hold the farm token, takes a connection past its
+  handshake with a wrong or replayed record, writes outside its bundle cache and
+  spool folder, unpacks a bundle member outside the cache, or lets the token
+  appear in a log, a reply, an argument list or a file readable by others
+  (`docs/FARM.md`). Someone who holds the token can send a worker projects to
+  render by design; that alone is not a vulnerability.
 - **Agents over MCP** (`./formshot mcp` and the service's `/mcp` endpoint): an
   agent changing the scene without the person's yes in the window, with no window
   open and no earlier permission, or after the person chose Blocked.

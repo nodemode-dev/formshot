@@ -36,7 +36,7 @@ backend/
   app/routers/video.py        /api/video/ffmpeg, /ffmpeg/fetch, /movie: the engine's ffmpeg view, the family download on request, movie files; CLI main()
   app/ffmpeg_fetch.py         the pinned family ffmpeg record (release 7.1.5-2, SHA-256 and size per target file) and its checked install
   app/agent/                  agent bus: config, events, commands, router, terminal, cmd_terminal, claude_code,
-                              agent_programs, cmd_agents, cmd_chat, cmd_prefs, external, consent, agent_lookup
+                              agent_programs, cmd_agents, cmd_chat, cmd_prefs (with preferences files), external, consent, agent_lookup
 ```
 
 ## Contents
@@ -49,6 +49,7 @@ backend/
 - [Denoiser download and render outputs](#denoiser-download-and-render-outputs)
 - [ffmpeg and movies](#ffmpeg-and-movies)
 - [Verification](#verification)
+- [Preferences files](#preferences-files)
 
 ## Layout and names
 
@@ -247,3 +248,12 @@ The Form family's LGPL ffmpeg 7.1.5 (release `7.1.5-2`, licence LGPL-2.1-or-late
 - kind: verification
 - logged: v0.2.0 · 2026-12-02
 Venv at /home/claude/targets/backend/venv; requirements.txt installed cleanly; uvicorn on 127.0.0.1:8300. `GET /api/health` 200 with name formshot, version 0.2.0, contract 2.2.1; `GET /api/engine/catalogue` 503 with the not-built sentence. Window key claimed once, refused a second time (409); a POST without the key 403; a foreign Host or Origin 403. Project create, file save (a non-ZIP refused with 400), list, trash, restore, library counts, settings filter (a bad ui key dropped). Terminal open and socket echo; a wrong key closed with 4403. `agents.status` found Claude Code 2.1.334. Consent: with the window's event stream open, an outside `/api/agent` call raised a request, `once` released it, and the call then got the engine's 503. With a stand-in JSON-lines engine outside the repo: catalogue, dispatch, an error mapped to 422, render start, status and stop, a real PNG frame, read-only agent calls skipping consent, MCP tools/list and tools/call, SIGTERM stopping the service and its child. Not verified: the fsh_py transport, Windows and macOS, the frozen build, a real Claude Code or Chat tab, Codex, Cursor and Antigravity tabs.
+
+## Preferences files
+
+### app/agent/cmd_prefs.py · prefs.write_file and prefs.read_file
+- refers-to: app/agent/cmd_prefs.py :: FILE_LIMIT, _file, write_file, read_file
+- kind: decision
+- logged: v0.11.0 · 2026-12-04
+
+The window's Export Preferences and Import Preferences (`docs/PREFERENCES.md`) pick a path with the desktop app's native save and open panels, but the page cannot write or read a file itself and the Tauri shell has no file-system plugin, so the service does it: `prefs.write_file {path, text}` writes UTF-8 text through a `.part` file and a rename, `prefs.read_file {path}` answers `{path, text}`. Both accept only an absolute path ending in `.json` and at most 1 MB (`FILE_LIMIT`), and turn `OSError` and undecodable bytes into a `CommandError` with the file's name (404 for a read). They are bus commands, so `/api/commands/*` already requires the window key and refuses agent tabs, and like every `prefs.*` command they never reach MCP. The browser path of the same features uses a download and a file input and does not call them. Preferences the service keeps for the window (`settings.json`: autosave, author, the three program paths, the `render` object; `prefs.json`: the Claude Code program, folder and first message, the external editor) all have rows in the window's table; `agents` (the outside agents permission) is left out of it on purpose, and `locale`, `theme`, `units`, `defaultTemplate` and `reduceMotion`, which `settings.clean` accepts, are not read by the window. Run: through `commands.dispatch` in the service's venv, a write then a read of a scratch `.json` file round-tripped; a relative path, a `.txt` path and a 1 MB plus one byte text were refused, and a missing file answered 404. The window's export and import ran against the service on 127.0.0.1:8314 in a browser (download and file input), not on the desktop. Not run: the desktop panels in Tauri, Windows paths.

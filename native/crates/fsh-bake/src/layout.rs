@@ -259,6 +259,67 @@ fn shelf(charts: &[Chart], order: &[usize], scale: f32, pad: u32, size: u32) -> 
     Some(at)
 }
 
+/// Charts above which the skyline gives way to shelves (the skyline costs charts times segments).
+const SKYLINE_CHARTS: usize = 2048;
+
+fn skyline(charts: &[Chart], order: &[usize], scale: f32, pad: u32, size: u32) -> Option<Vec<(u32, u32)>> {
+    let mut at = vec![(0, 0); charts.len()];
+    let mut line: Vec<(u32, u32, u32)> = vec![(0, 0, size)];
+    for &i in order {
+        let (w, h) = cell(&charts[i], scale, pad);
+        if w > size || h > size {
+            return None;
+        }
+        let mut best: Option<(u32, u32, usize)> = None;
+        for s in 0..line.len() {
+            let x = line[s].0;
+            if x + w > size {
+                break;
+            }
+            let mut y = 0;
+            let mut k = s;
+            while k < line.len() && line[k].0 < x + w {
+                y = y.max(line[k].1);
+                k += 1;
+            }
+            if y + h <= size && best.is_none_or(|(by, bx, _)| (y, x) < (by, bx)) {
+                best = Some((y, x, s));
+            }
+        }
+        let (y, x, s) = best?;
+        at[i] = (x, y);
+        let end = x + w;
+        let mut next: Vec<(u32, u32, u32)> = Vec::with_capacity(line.len() + 2);
+        next.extend_from_slice(&line[..s]);
+        next.push((x, y + h, w));
+        for &(sx, sy, sw) in &line[s..] {
+            let sx_end = sx + sw;
+            if sx_end <= end {
+                continue;
+            }
+            let nx = sx.max(end);
+            next.push((nx, sy, sx_end - nx));
+        }
+        let mut merged: Vec<(u32, u32, u32)> = Vec::with_capacity(next.len());
+        for seg in next {
+            match merged.last_mut() {
+                Some(last) if last.1 == seg.1 && last.0 + last.2 == seg.0 => last.2 += seg.2,
+                _ => merged.push(seg),
+            }
+        }
+        line = merged;
+    }
+    Some(at)
+}
+
+fn arrange(charts: &[Chart], order: &[usize], scale: f32, pad: u32, size: u32) -> Option<Vec<(u32, u32)>> {
+    if charts.len() <= SKYLINE_CHARTS {
+        skyline(charts, order, scale, pad, size)
+    } else {
+        shelf(charts, order, scale, pad, size)
+    }
+}
+
 fn pack(charts: &[Chart], size: u32, pad: u32) -> Option<Placed> {
     let mut order: Vec<usize> = (0..charts.len()).collect();
     order.sort_by(|&a, &b| charts[b].size.y.total_cmp(&charts[a].size.y).then(charts[b].size.x.total_cmp(&charts[a].size.x)).then(a.cmp(&b)));
@@ -269,13 +330,13 @@ fn pack(charts: &[Chart], size: u32, pad: u32) -> Option<Placed> {
         hi = hi.min(size as f32 / widest);
     }
     let mut lo = 0.0f32;
-    let mut best = shelf(charts, &order, lo, pad, size)?;
-    if let Some(at) = shelf(charts, &order, hi, pad, size) {
+    let mut best = arrange(charts, &order, lo, pad, size)?;
+    if let Some(at) = arrange(charts, &order, hi, pad, size) {
         return Some(Placed { at, scale: hi });
     }
     for _ in 0..24 {
         let mid = 0.5 * (lo + hi);
-        match shelf(charts, &order, mid, pad, size) {
+        match arrange(charts, &order, mid, pad, size) {
             Some(at) => {
                 lo = mid;
                 best = at;

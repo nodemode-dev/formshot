@@ -45,6 +45,14 @@ pub(crate) fn display(upper: &[u8]) -> String {
     if let Some(n) = NAMES.iter().find(|n| n.as_bytes().eq_ignore_ascii_case(upper)) {
         return (*n).to_string();
     }
+    for suffix in [&b"TYPE"[..], b"STYLE"] {
+        if let Some(stem) = upper.strip_suffix(suffix) {
+            if let Some(n) = NAMES.iter().find(|n| n.as_bytes().eq_ignore_ascii_case(stem)) {
+                let s = String::from_utf8_lossy(suffix);
+                return format!("{n}{}{}", &s[..1], s[1..].to_ascii_lowercase());
+            }
+        }
+    }
     let s = String::from_utf8_lossy(upper);
     if s.len() > 3 && s[..3].eq_ignore_ascii_case("IFC") {
         let rest = &s[3..];

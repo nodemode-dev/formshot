@@ -1,4 +1,5 @@
 use super::geom::{Ctx, Poly, MAX_DEPTH};
+use super::nurbs;
 use super::math::{len, norm, sub, Aff, P2, P3};
 use super::step::{at, V};
 use super::tess::{dedup2, dedup3, signed_area};
@@ -237,6 +238,21 @@ impl Ctx<'_, '_> {
                 out
             }
             b"IFCTRIMMEDCURVE" => self.trimmed(&a, depth)?,
+            b"IFCBSPLINECURVEWITHKNOTS" | b"IFCRATIONALBSPLINECURVEWITHKNOTS" => {
+                let p = usize::try_from(at(&a, 0).int()?).ok()?;
+                let ctrl: Vec<P3> = at(&a, 1).list().iter().filter_map(|v| self.point(v)).collect();
+                let mults: Vec<i64> = at(&a, 5).list().iter().filter_map(V::int).collect();
+                let vals: Vec<f64> = at(&a, 6).list().iter().filter_map(V::num).collect();
+                let k = nurbs::knots(&vals, &mults, p, ctrl.len())?;
+                let w: Vec<f64> = at(&a, 8).list().iter().filter_map(V::num).collect();
+                let w = if w.len() == ctrl.len() { w } else { Vec::new() };
+                let steps = if p == 1 { ctrl.len() - 1 } else { (ctrl.len() * 4).clamp(8, 128) };
+                if p == 1 && w.is_empty() {
+                    ctrl
+                } else {
+                    nurbs::sample_curve(&ctrl, &w, p, &k, steps)
+                }
+            }
             b"IFCCIRCLE" | b"IFCELLIPSE" => {
                 let m = self.placement(at(&a, 0)).unwrap_or(Aff::ID);
                 let rx = at(&a, 1).num()?;
@@ -431,6 +447,59 @@ impl Ctx<'_, '_> {
                 Some(c)
             }
         }
+    }
+
+    /// Points along an edge's curve from one vertex to the other (`sense` false runs against the curve).
+    pub fn edge_curve(&mut self, v: &V, p0: P3, p1: P3, sense: bool) -> Option<Vec<P3>> {
+        let (k, t) = self.kind(v)?;
+        if t == b"IFCLINE" {
+            return Some(vec![p0, p1]);
+        }
+        if t == b"IFCCIRCLE" || t == b"IFCELLIPSE" {
+            let a = self.m.args(k);
+            let m = self.placement(at(&a, 0)).unwrap_or(Aff::ID);
+            let rx = at(&a, 1).num()?;
+            let ry = if t == b"IFCELLIPSE" { at(&a, 2).num()? } else { rx };
+            if !(rx > 0.0 && ry > 0.0) {
+                return None;
+            }
+            let inv = m.inverse()?;
+            let ang = |p: P3| {
+                let l = inv.point(p);
+                (l[1] / ry).atan2(l[0] / rx)
+            };
+            let a0 = ang(p0);
+            let mut a1 = ang(p1);
+            if sense {
+                while a1 <= a0 + 1e-12 {
+                    a1 += TAU;
+                }
+            } else {
+                while a1 >= a0 - 1e-12 {
+                    a1 -= TAU;
+                }
+            }
+            let sweep = a1 - a0;
+            let n = self.segments(rx.max(ry), sweep).max(1);
+            let mut out: Vec<P3> = (0..=n)
+                .map(|i| {
+                    let t = a0 + sweep * i as f64 / n as f64;
+                    m.point([rx * t.cos(), ry * t.sin(), 0.0])
+                })
+                .collect();
+            out[0] = p0;
+            out[n] = p1;
+            return Some(out);
+        }
+        let mut c = self.curve(v, 1)?;
+        let d = |a: P3, b: P3| len(sub(a, b));
+        if d(c[c.len() - 1], p0) + d(c[0], p1) < d(c[0], p0) + d(c[c.len() - 1], p1) {
+            c.reverse();
+        }
+        let n = c.len();
+        c[0] = p0;
+        c[n - 1] = p1;
+        Some(c)
     }
 }
 

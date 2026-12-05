@@ -4,6 +4,7 @@
 mod classes;
 mod geom;
 mod math;
+mod nurbs;
 mod profile;
 mod step;
 mod style;

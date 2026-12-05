@@ -1,4 +1,5 @@
 use super::math::{add, cross, dot, frame, len, mul, norm, sub, Aff, P2, P3};
+use super::nurbs;
 use super::step::{at, Model, V};
 use super::tess::{dedup3, triangulate2, triangulate3};
 use std::collections::{BTreeMap, HashMap};
@@ -235,7 +236,7 @@ impl<'m, 'a> Ctx<'m, 'a> {
         match t {
             b"IFCEXTRUDEDAREASOLID" | b"IFCEXTRUDEDAREASOLIDTAPERED" => self.extrusion(&a, out),
             b"IFCREVOLVEDAREASOLID" | b"IFCREVOLVEDAREASOLIDTAPERED" => self.revolution(&a, out),
-            b"IFCFACETEDBREP" | b"IFCFACETEDBREPWITHVOIDS" => {
+            b"IFCFACETEDBREP" | b"IFCFACETEDBREPWITHVOIDS" | b"IFCADVANCEDBREP" | b"IFCADVANCEDBREPWITHVOIDS" => {
                 if let Some((s, _)) = self.kind(at(&a, 0)) {
                     self.shell(s, out);
                 }
@@ -253,7 +254,7 @@ impl<'m, 'a> Ctx<'m, 'a> {
                     }
                 }
             }
-            b"IFCFACE" | b"IFCFACESURFACE" => self.face(k, out),
+            b"IFCFACE" | b"IFCFACESURFACE" | b"IFCADVANCEDFACE" => self.face(k, out),
             b"IFCTRIANGULATEDFACESET" | b"IFCTRIANGULATEDIRREGULARNETWORK" => self.triangulated(k, &a, out),
             b"IFCPOLYGONALFACESET" => self.polygonal(k, &a, out),
             b"IFCBOOLEANCLIPPINGRESULT" | b"IFCBOOLEANRESULT" => {
@@ -419,31 +420,151 @@ impl<'m, 'a> Ctx<'m, 'a> {
         }
     }
 
-    fn poly_loop(&self, v: &V) -> Option<Vec<P3>> {
+    fn bound_loop(&mut self, v: &V) -> Option<Vec<P3>> {
         let (k, t) = self.kind(v)?;
-        if t != b"IFCPOLYLOOP" {
-            return None;
-        }
         let a = self.m.args(k);
-        let mut pts: Vec<P3> = at(&a, 0).list().iter().filter_map(|p| self.point(p)).collect();
+        let mut pts: Vec<P3> = match t {
+            b"IFCPOLYLOOP" => at(&a, 0).list().iter().filter_map(|p| self.point(p)).collect(),
+            b"IFCEDGELOOP" => self.edge_loop(&a)?,
+            _ => {
+                self.note("face bounds that are neither polygon nor edge loops were skipped");
+                return None;
+            }
+        };
         dedup3(&mut pts);
         (pts.len() >= 3).then_some(pts)
     }
 
+    fn vertex(&self, v: &V) -> Option<P3> {
+        let (k, t) = self.kind(v)?;
+        if t != b"IFCVERTEXPOINT" {
+            return None;
+        }
+        self.point(at(&self.m.args(k), 0))
+    }
+
+    fn edge_loop(&mut self, a: &[V]) -> Option<Vec<P3>> {
+        let mut out: Vec<P3> = Vec::new();
+        for (i, oe) in at(a, 0).list().iter().enumerate() {
+            if i > 100_000 {
+                break;
+            }
+            let Some((ok, ot)) = self.kind(oe) else { continue };
+            let oa = self.m.args(ok);
+            let (edge, orient) = if ot == b"IFCORIENTEDEDGE" { (at(&oa, 2).clone(), at(&oa, 3).is_true().unwrap_or(true)) } else { (oe.clone(), true) };
+            let Some((ek, et)) = self.kind(&edge) else { continue };
+            let ea = self.m.args(ek);
+            let (Some(p0), Some(p1)) = (self.vertex(at(&ea, 0)), self.vertex(at(&ea, 1))) else { continue };
+            let mut seg = if et == b"IFCEDGECURVE" {
+                let same = at(&ea, 3).is_true().unwrap_or(true);
+                let (s, e) = if same { (p0, p1) } else { (p1, p0) };
+                let mut c = self.edge_curve(at(&ea, 2), s, e, true).unwrap_or_else(|| vec![s, e]);
+                if !same {
+                    c.reverse();
+                }
+                c
+            } else {
+                vec![p0, p1]
+            };
+            if !orient {
+                seg.reverse();
+            }
+            if out.last().is_some_and(|l| seg.first().is_some_and(|f| len(sub(*l, *f)) < 1e-9)) {
+                seg.remove(0);
+            }
+            out.extend(seg);
+        }
+        Some(out)
+    }
+
+    fn spline_face(&mut self, sk: u32, same: bool, out: &mut Tris) {
+        let a = self.m.args(sk);
+        let (Some(pu), Some(pv)) = (at(&a, 0).int(), at(&a, 1).int()) else { return };
+        let (Ok(pu), Ok(pv)) = (usize::try_from(pu), usize::try_from(pv)) else { return };
+        let rows: Vec<Vec<P3>> = at(&a, 2).list().iter().map(|r| r.list().iter().filter_map(|p| self.point(p)).collect()).collect();
+        let cv = rows.first().map(|r| r.len()).unwrap_or(0);
+        if rows.is_empty() || cv == 0 || rows.iter().any(|r| r.len() != cv) || rows.len() * cv > 1 << 16 {
+            return;
+        }
+        let ints = |i: usize| -> Vec<i64> { at(&a, i).list().iter().filter_map(V::int).collect() };
+        let nums = |i: usize| -> Vec<f64> { at(&a, i).list().iter().filter_map(V::num).collect() };
+        let (Some(ku), Some(kv)) = (nurbs::knots(&nums(9), &ints(7), pu, rows.len()), nurbs::knots(&nums(10), &ints(8), pv, cv)) else {
+            self.note("B-spline faces with inconsistent knots were skipped");
+            return;
+        };
+        let w: Vec<Vec<f64>> = at(&a, 12).list().iter().map(|r| r.list().iter().filter_map(V::num).collect()).collect();
+        let w = if w.len() == rows.len() && w.iter().all(|r| r.len() == cv) { w } else { Vec::new() };
+        let steps = |c: usize, p: usize| if p == 1 { c - 1 } else { (c * 3).clamp(4, 48) };
+        let (nu, nv) = (steps(rows.len(), pu), steps(cv, pv));
+        let pts = nurbs::sample_surface(&rows, &w, pu, pv, &ku, &kv, nu, nv);
+        let mut tris = Vec::with_capacity(nu * nv * 2);
+        for i in 0..nu {
+            for j in 0..nv {
+                let (a0, b0) = (i * (nv + 1) + j, i * (nv + 1) + j + 1);
+                let (a1, b1) = (a0 + nv + 1, b0 + nv + 1);
+                if same {
+                    tris.push([a0, a1, b1]);
+                    tris.push([a0, b1, b0]);
+                } else {
+                    tris.push([a0, b1, a1]);
+                    tris.push([a0, b0, b1]);
+                }
+            }
+        }
+        self.note("B-spline faces were drawn over their whole surface, without trimming");
+        out.push(&pts, &tris);
+    }
+
+    fn cylinder_face(&self, sk: u32, outer: &[P3], holes: &[Vec<P3>]) -> Option<Vec<[usize; 3]>> {
+        let a = self.m.args(sk);
+        let pos = self.placement(at(&a, 0))?;
+        let r = at(&a, 1).num().filter(|r| *r > 0.0)?;
+        let inv = pos.inverse()?;
+        let map = |l: &[P3]| -> Vec<P2> {
+            let mut prev: Option<f64> = None;
+            l.iter()
+                .map(|p| {
+                    let q = inv.point(*p);
+                    let mut t = q[1].atan2(q[0]);
+                    if let Some(pt) = prev {
+                        while t - pt > std::f64::consts::PI {
+                            t -= std::f64::consts::TAU;
+                        }
+                        while pt - t > std::f64::consts::PI {
+                            t += std::f64::consts::TAU;
+                        }
+                    }
+                    prev = Some(t);
+                    [t * r, q[2]]
+                })
+                .collect()
+        };
+        let o2 = map(outer);
+        let h2: Vec<Vec<P2>> = holes.iter().map(|h| map(h)).collect();
+        let mut tris = triangulate2(&o2, &h2);
+        if super::tess::signed_area(&o2) < 0.0 {
+            tris = flip_tris(&tris);
+        }
+        Some(tris)
+    }
+
     fn face(&mut self, k: u32, out: &mut Tris) {
         let a = self.m.args(k);
+        let t = self.ty(k);
+        let surface = if t == b"IFCFACESURFACE" || t == b"IFCADVANCEDFACE" { self.kind(at(&a, 1)) } else { None };
+        if let Some((sk, st)) = surface {
+            if st == b"IFCBSPLINESURFACEWITHKNOTS" || st == b"IFCRATIONALBSPLINESURFACEWITHKNOTS" {
+                self.spline_face(sk, at(&a, 2).is_true().unwrap_or(true), out);
+                return;
+            }
+        }
         let mut outer: Option<Vec<P3>> = None;
         let mut holes: Vec<Vec<P3>> = Vec::new();
         let mut first: Option<Vec<P3>> = None;
         for b in at(&a, 0).list() {
             let Some((bk, bt)) = self.kind(b) else { continue };
             let ba = self.m.args(bk);
-            let Some(mut l) = self.poly_loop(at(&ba, 0)) else {
-                if self.kind(at(&ba, 0)).is_some_and(|(_, t)| t != b"IFCPOLYLOOP") {
-                    self.note("face bounds that are not polygon loops were skipped");
-                }
-                continue;
-            };
+            let Some(mut l) = self.bound_loop(at(&ba, 0)) else { continue };
             if at(&ba, 1).is_true() == Some(false) {
                 l.reverse();
             }
@@ -464,7 +585,15 @@ impl<'m, 'a> Ctx<'m, 'a> {
             (None, Some(f)) => f,
             (None, None) => return,
         };
-        let tris = triangulate3(&outer, &holes);
+        let tris = match surface {
+            Some((sk, b"IFCCYLINDRICALSURFACE")) => self.cylinder_face(sk, &outer, &holes).unwrap_or_else(|| triangulate3(&outer, &holes)),
+            Some((_, b"IFCPLANE")) | None => triangulate3(&outer, &holes),
+            Some((_, st)) => {
+                let name = super::classes::display(st);
+                self.note(format!("faces on {name} surfaces were drawn flat between their edges"));
+                triangulate3(&outer, &holes)
+            }
+        };
         let mut pts = outer;
         for h in holes {
             pts.extend(h);

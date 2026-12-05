@@ -31,6 +31,7 @@ src-tauri/
 - [Names and the service contract](#names-and-the-service-contract)
 - [Windows, files and updates](#windows-files-and-updates)
 - [Verification](#verification)
+- [The 0.12.0 model formats](#the-0120-model-formats)
 
 ## Names and the service contract
 
@@ -129,3 +130,11 @@ CI's desktop-shell job runs `cargo check --locked` and `cargo clippy --locked --
 - kind: verification
 - logged: v0.4.0 · 2026-12-02
 Run on Ubuntu 24.04 with the packages the CI job installs (libwebkit2gtk-4.1-dev 2.52.6 and the rest), the frontend built and the sidecar placeholder in place, Rust 1.99.1: `cargo check --locked` and `cargo clippy --locked -- -D warnings` pass. The first `cargo check` took 1 min 58 s from an empty target folder; the permission files written by hand were left unchanged by it. This is the first compile of the shell anywhere. Not run: `tauri build`, bundling, opening a window, macOS, Windows (the Windows-only code is compiled out here).
+
+## The 0.12.0 model formats
+
+### src/main.rs · USD, USDZ, 3DM and IFC given at launch
+- refers-to: src/main.rs :: OPENABLE_EXTS; tauri.conf.json :: bundle.fileAssociations (unchanged)
+- kind: decision
+- logged: v0.12.0 · 2026-12-04
+`OPENABLE_EXTS` gains `usd usda usdc usdz 3dm ifc`, the formats the engine reads since 0.12.0, so a file of one of them given to the app (a launch argument or a second instance) reaches the window's `formshot://open-paths` and opens through the import sheet like the other models. `tauri.conf.json` associates only `.fshot` with FormShot and lists no model format, so it stays as it is. Not run: `cargo check` of the shell (this machine has no webkit2gtk-4.1 development files); the change is one constant's list of string literals.

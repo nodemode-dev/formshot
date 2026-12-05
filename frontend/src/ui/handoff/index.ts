@@ -3,7 +3,7 @@ import type { ModuleContext } from '../../shell/app-shell';
 import { browse } from './browse';
 import { appName } from './describe';
 import { Prompt } from './prompt';
-import { service, type Offer } from './service';
+import { service, type Offer, type SyncLink } from './service';
 import { settingsPage } from './settings';
 
 const SETTINGS_PAGE = 'handoff';
@@ -29,6 +29,13 @@ export function mount(ctx: ModuleContext): void {
   ctx.events.on('handoff.offered', (e) => { if (e.offer && typeof e.offer === 'object') prompt.add(e.offer as Offer); });
   ctx.events.on('handoff.withdrawn', (e) => prompt.withdraw(String(e.id ?? '')));
   ctx.events.on('handoff.opened', (e) => { if (e.auto === true) ctx.toast(said(e, String(e.mode ?? 'add'))); });
+  ctx.events.on('handoff.synced', (e) => ctx.toast(ctx.t('Updated {title} from {app}', { title: String(e.title ?? ''), app: appName({ app: String(e.app ?? ''), app_name: String(e.app_name ?? '') }) })));
+  ctx.events.on('handoff.sync', (e) => {
+    const link = e.link as SyncLink | undefined;
+    if (!link || !link.on) return;
+    if (link.state === 'error') ctx.toast(ctx.t('Could not update {title}: {reason}', { title: link.title, reason: link.error ?? '' }), 'error');
+    if (link.state === 'missing') ctx.toast(ctx.t('The source of {title} was removed; its parts stay as they are', { title: link.title }));
+  });
   ctx.events.on('hello', () => void sync());
   ctx.events.on('resync', () => void sync());
   ctx.onReady(() => void sync());
@@ -36,7 +43,10 @@ export function mount(ctx: ModuleContext): void {
   ctx.registry.registerCommand({
     id: 'handoff.browse', label: 'Open a Hand-off...', group: 'File', icon: 'import',
     description: 'Open what FormSculpt, FormFabric, FormSurface or FormCAD handed over',
-    run: () => browse({ opened: (o, mode) => ctx.toast(said(o, mode)) }),
+    run: () => browse({
+      opened: (o, mode) => ctx.toast(said(o, mode)),
+      onSync: (fn) => ctx.events.on('handoff.sync', (e) => { if (e.link && typeof e.link === 'object') fn(e.link as SyncLink); }),
+    }),
   });
   ctx.registry.registerCommand({ id: 'handoff.settings', label: 'Hand-off Settings', group: 'File', palette: false, run: () => ctx.registry.runCommand('app.settings', { page: SETTINGS_PAGE }) });
   ctx.registry.registerMenu({ id: 'file', items: [{ command: 'handoff.browse', section: 3 }] });

@@ -13,7 +13,7 @@
 .fsh-handoff-error { margin: var(--space-2) 0 0; color: var(--danger-text); font-size: var(--fs-12); }
 .fsh-handoff-browse { display: grid; gap: var(--space-3); }
 .fsh-handoff-browse > .fsh-note { margin: 0; }
-.fsh-handoff-list { display: grid; gap: var(--space-1); max-height: 280px; min-height: 120px; margin: 0; padding: var(--space-1); overflow-y: auto; list-style: none; border: 1px solid var(--line-1); border-radius: var(--radius-md); background: var(--surface-field); }
+.fsh-handoff-list { display: grid; align-content: start; gap: var(--space-1); height: 240px; margin: 0; padding: var(--space-1); overflow-y: auto; list-style: none; border: 1px solid var(--line-1); border-radius: var(--radius-md); background: var(--surface-field); }
 .fsh-handoff-pick { display: grid; grid-template-columns: 12ch minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--space-3); width: 100%; height: 44px; padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; }
 .fsh-handoff-pick:hover { background: var(--bg-hover); }
 .fsh-handoff-item.is-chosen .fsh-handoff-pick { border-color: var(--accent-line); background: var(--accent-tint); }
@@ -27,3 +27,21 @@
 .fsh-handoff-settings > .fsh-note { margin: 0; }
 .fsh-handoff-apps { display: grid; gap: var(--space-2); }
 .fsh-handoff-app { display: grid; grid-template-columns: minmax(0, 1fr) 16ch; align-items: center; gap: var(--space-3); min-height: var(--ctl); color: var(--text-primary); font-size: var(--fs-13); }
+.fsh-handoff-item { display: grid; grid-template-columns: minmax(0, 1fr) 21ch; align-items: center; column-gap: var(--space-2); }
+.fsh-handoff-sync { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: var(--space-2); height: 44px; padding-right: var(--space-2); }
+.fsh-handoff-switch { position: relative; display: inline-flex; width: 34px; height: 20px; }
+.fsh-handoff-switch input { position: absolute; inset: 0; z-index: var(--z-raised); width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.fsh-handoff-switch input:disabled { cursor: default; }
+.fsh-handoff-switch input:disabled + .fsh-handoff-track { opacity: 0.45; }
+.fsh-handoff-track { position: absolute; inset: 0; border: 1px solid var(--line-3); border-radius: var(--radius-pill); background: var(--bg-input); transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease; }
+.fsh-handoff-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--radius-pill); background: var(--text-muted); transition: translate var(--dur-fast) ease, background var(--dur-fast) ease; }
+.fsh-handoff-switch input:checked + .fsh-handoff-track { border-color: var(--accent-color); background: var(--accent-color); }
+.fsh-handoff-switch input:checked + .fsh-handoff-track::after { background: var(--text-on-accent); translate: 14px 0; }
+.fsh-handoff-switch input:focus-visible + .fsh-handoff-track { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.fsh-handoff-sync-state { overflow: hidden; color: var(--text-faint); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
+.fsh-handoff-item:is([data-sync="watching"], [data-sync="syncing"]) .fsh-handoff-sync-state { color: var(--ok); }
+.fsh-handoff-item:is([data-sync="waiting"], [data-sync="writing"], [data-sync="paused"], [data-sync="absent"], [data-sync="blocked"]) .fsh-handoff-sync-state { color: var(--warn); }
+.fsh-handoff-item:is([data-sync="missing"], [data-sync="error"]) .fsh-handoff-sync-state { color: var(--danger-text); }
+.fsh-handoff-keep { align-self: start; }
+.fsh-handoff-browse .fsh-handoff-empty[hidden] { display: block; visibility: hidden; }
+.fsh-handoff-browse .fsh-handoff-sources { min-height: calc(var(--fs-11) * var(--lh) * 2); line-height: var(--lh); }

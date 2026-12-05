@@ -13,7 +13,7 @@ export interface LabelWant { material: string; id: number; fixAspect: boolean }
 type Event = 'live' | 'end' | 'want';
 
 let focus: LabelFocus | null = null;
-let busy = false;
+let busy = 0;
 let want: LabelWant | null = null;
 const fns = new Set<(e: Event) => void>();
 
@@ -32,11 +32,11 @@ export function onLabelFocus(fn: (e: Event) => void): () => void {
   return () => { fns.delete(fn); };
 }
 
-export function labelDragging(): boolean { return busy; }
+export function labelDragging(): boolean { return busy > 0; }
 
 export function labelDrag(on: boolean): void {
-  busy = on;
-  if (!on) for (const fn of fns) fn('end');
+  busy = Math.max(0, busy + (on ? 1 : -1));
+  if (!on && busy === 0) for (const fn of fns) fn('end');
 }
 
 export function labelLive(): void {

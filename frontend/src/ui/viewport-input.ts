@@ -79,6 +79,14 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
       hooks.pick?.(p);
       return;
     }
+    const grab = e.button === 0 && !hooks.regionArmed?.() ? [...grabs].find((g) => g.hit(p, m)) : undefined;
+    if (grab) {
+      e.preventDefault();
+      pointer = e.pointerId;
+      target.setPointerCapture(e.pointerId);
+      drag = { kind: 'grab', grab };
+      return;
+    }
     if (e.button === 0 && hooks.gizmoHit(p)) {
       e.preventDefault();
       pointer = e.pointerId;
@@ -92,14 +100,6 @@ export function attachInput(target: HTMLElement, camera: ViewCamera, view: ViewS
       pointer = e.pointerId;
       target.setPointerCapture(e.pointerId);
       drag = { kind: 'select', start: p, last: p, moved: false, mods: m, box: true, region: true };
-      return;
-    }
-    const grab = e.button === 0 ? [...grabs].find((g) => g.hit(p, m)) : undefined;
-    if (grab) {
-      e.preventDefault();
-      pointer = e.pointerId;
-      target.setPointerCapture(e.pointerId);
-      drag = { kind: 'grab', grab };
       return;
     }
     const action = camera.editable ? navAction(nav, e.button, m) : null;

@@ -39,9 +39,12 @@ interface Drag {
   ending: boolean;
   cancelled: boolean;
   applied: number;
+  pending: Record<string, unknown> | null;
+  queued: boolean;
+  picking: Promise<void> | null;
+  wantPick: boolean;
+  pickQueued: boolean;
 }
-
-interface Job { args: Record<string, unknown>; drag: Drag }
 
 const cloneStart = (l: LabelView): Start => ({ origin: [...l.origin], normal: [...l.normal], up: [...l.up], size: [l.size[0], l.size[1]], rotation: l.rotation });
 
@@ -57,11 +60,6 @@ class LabelTool {
   private readonly ws: Workspace;
   private drag: Drag | null = null;
   private chain: Promise<unknown> = Promise.resolve();
-  private pending: Job | null = null;
-  private sending = false;
-  private picking: Promise<void> | null = null;
-  private wantPick = false;
-  private pickQueued = false;
   private accent = '#f97316';
   private cursor = '';
   private hot: { node: string; grip: string } | null = null;
@@ -166,6 +164,7 @@ class LabelTool {
     const d: Drag = {
       grip, focus: f, label: l, part: fp.part, start: cloneStart(l), at: p, mods: m,
       offset: [p.x - fp.centre[0], p.y - fp.centre[1]], grab, centre: null, ending: false, cancelled: false, applied: 0,
+      pending: null, queued: false, picking: null, wantPick: false, pickQueued: false,
     };
     this.drag = d;
     labelDrag(true);
@@ -191,7 +190,7 @@ class LabelTool {
       e.preventDefault();
       e.stopPropagation();
       d.cancelled = true;
-      void this.finish(d);
+      this.finish(d);
       return;
     }
     if (e.key !== 'Control' && e.key !== 'Meta' && e.key !== 'Shift') return;
@@ -203,11 +202,11 @@ class LabelTool {
     const d = this.drag;
     if (!d || d.ending) return;
     d.cancelled = cancelled;
-    void this.finish(d);
+    this.finish(d);
   }
 
   private update(d: Drag): void {
-    if (d.grip.kind === 'slide') { this.wantPick = true; this.schedulePick(); return; }
+    if (d.grip.kind === 'slide') { d.wantPick = true; this.schedulePick(d); return; }
     const v = this.view();
     const l = d.label;
     const fr = frameOf(l);
@@ -243,49 +242,47 @@ class LabelTool {
   private apply(d: Drag, patch: Partial<Start>): void {
     if (d.cancelled) return;
     Object.assign(d.label, patch);
-    const args = { key: d.focus.material, id: d.label.id, label: { ...((this.pending?.args.label as Record<string, unknown> | undefined) ?? {}), ...patch } };
-    this.pending = { args, drag: d };
+    d.pending = { ...(d.pending ?? {}), ...patch };
     labelLive();
-    this.pump();
-  }
-
-  private pump(): void {
-    if (this.sending || !this.pending) return;
-    const job = this.pending;
-    this.pending = null;
-    this.sending = true;
+    if (d.queued) return;
+    d.queued = true;
     this.enqueue(async () => {
-      try {
-        await this.ws.client.dispatch(SET, job.args);
-        job.drag.applied++;
-      } catch (err) {
-        this.ws.client.message(err instanceof Error ? err.message : String(err), 'error');
-      }
-      this.sending = false;
-      this.pump();
+      d.queued = false;
+      await this.send(d);
     });
   }
 
-  private schedulePick(): void {
-    if (this.pickQueued) return;
-    this.pickQueued = true;
-    requestAnimationFrame(() => { this.pickQueued = false; this.firePick(); });
+  private async send(d: Drag): Promise<void> {
+    const label = d.pending;
+    d.pending = null;
+    if (!label || d.cancelled) return;
+    try {
+      await this.ws.client.dispatch(SET, { key: d.focus.material, id: d.label.id, label });
+      d.applied++;
+    } catch (err) {
+      this.ws.client.message(err instanceof Error ? err.message : String(err), 'error');
+    }
   }
 
-  private firePick(): void {
-    const d = this.drag;
-    if (!d || d.cancelled || this.picking || !this.wantPick) return;
-    this.wantPick = false;
+  private schedulePick(d: Drag): void {
+    if (d.pickQueued) return;
+    d.pickQueued = true;
+    requestAnimationFrame(() => { d.pickQueued = false; this.firePick(d); });
+  }
+
+  private firePick(d: Drag): void {
+    if (d.cancelled || d.picking || !d.wantPick) return;
+    d.wantPick = false;
     const r = this.s.frame();
     if (r.width <= 0 || r.height <= 0) return;
     const x = Math.min(r.width - 1, Math.max(0, d.at.x - d.offset[0]));
     const y = Math.min(r.height - 1, Math.max(0, d.at.y - d.offset[1]));
     const mods = d.mods;
-    this.picking = this.ws.client.dispatch<Record<string, unknown>>(PICK, { x, y, width: r.width, height: r.height })
+    d.picking = this.ws.client.dispatch<Record<string, unknown>>(PICK, { x, y, width: r.width, height: r.height })
       .then((reply) => this.picked(d, reply, mods), () => undefined)
       .finally(() => {
-        this.picking = null;
-        if (this.wantPick && !d.ending) this.schedulePick();
+        d.picking = null;
+        if (d.wantPick && !d.ending) this.schedulePick(d);
       });
   }
 
@@ -314,31 +311,30 @@ class LabelTool {
     }, () => undefined);
   }
 
-  private async finish(d: Drag): Promise<void> {
+  private finish(d: Drag): void {
     d.ending = true;
-    while (!d.cancelled && (this.picking || this.wantPick)) {
-      if (this.picking) await this.picking;
-      else this.firePick();
-    }
-    while (this.sending || this.pending) {
-      if (d.cancelled) this.pending = null;
-      this.pump();
-      await this.chain;
-    }
+    if (this.drag === d) this.drag = null;
+    this.setCursor('');
     if (d.cancelled) {
+      d.pending = null;
       Object.assign(d.label, d.start);
-      if (d.applied > 0) {
+      labelLive();
+    }
+    this.enqueue(async () => {
+      while (!d.cancelled && (d.picking || d.wantPick)) {
+        if (d.picking) await d.picking;
+        else this.firePick(d);
+      }
+      await this.send(d);
+      if (d.cancelled && d.applied > 0) {
         if (this.ws.canRun(UNDO)) await this.quiet(UNDO, {});
         else await this.quiet(SET, { key: d.focus.material, id: d.label.id, label: { ...d.start } });
       }
-    }
-    await this.quiet(BARRIER, {});
-    await this.quiet(INTERACTION, { active: false });
-    this.wantPick = false;
-    if (this.drag === d) this.drag = null;
-    this.setCursor('');
-    labelLive();
-    labelDrag(false);
+      await this.quiet(BARRIER, {});
+      await this.quiet(INTERACTION, { active: false });
+      labelLive();
+      labelDrag(false);
+    });
   }
 
   private enqueue(fn: () => Promise<unknown>): void {

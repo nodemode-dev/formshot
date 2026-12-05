@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Helskärm",
+  "Full Screen (F11)": "Helskärm (F11)",
+  "Full screen is not available: {reason}": "Helskärm är inte tillgängligt: {reason}",
+  "Leave Full Screen (F11)": "Lämna helskärm (F11)",
+  "Leave Presentation": "Lämna presentationen",
+  "Leave Presentation (Esc)": "Lämna presentationen (Esc)",
+  "Next Shot": "Nästa shot",
+  "Presentation": "Presentation",
+  "Previous Shot": "Föregående shot",
+  "Show Configuration": "Visa konfiguration",
+  "Show Shot": "Visa shot",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Visa bilden ensam på svart, med shots och konfigurationer att stega igenom. Esc avslutar.",
+  "The presentation could not start": "Presentationen kunde inte starta"
+}

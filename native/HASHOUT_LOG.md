@@ -271,6 +271,7 @@ native/
 - [P19 Farm: the worker](#p19-farm-the-worker)
 - [Lead fixes for P19](#lead-fixes-for-p19)
 - [P19 Farm: the dispatcher](#p19-farm-the-dispatcher)
+- [Lead fixes after the P19 QA](#lead-fixes-after-the-p19-qa)
 
 ## fsh-core
 
@@ -2561,3 +2562,29 @@ Everything is behind `cfg(not(target_arch = "wasm32"))`; the wasm build keeps an
 - kind: verification
 - logged: v0.14.0 · 2026-12-05
 Every run used stand-ins, because the wire, token and worker builders had not landed: a scratch copy of the workspace (`scratch/fdisp/ws`) with this branch's files linked in, a plain unencrypted `wire.rs` (the handshake compares a hash of the token), a `token.rs` keeping the hex token in a 0600 file, and a scratch `worker.rs` plus `worker_cli.rs` whose runner renders each job by running `formshot-engine render` on the unpacked project with the spec's selectors. The first runs used a trivial bundle (the .fshot itself); the later ones (render error, bad picture, the engine-command batch with an unsaved document, the final batch) used the real `bundle.rs` of the bundle builder's 49a29e91. The two "machines" were two worker processes on 127.0.0.2:7771 and 127.0.0.3:7772: network namespaces could be made but this machine has no `ip` tool to connect them. Project: the command line builder's setups project plus a 6-frame turntable (4 shots, two named "Hero front"; 3 configurations), 256 by 160, 8 samples, `--threads 1`. Ran: every shot, every configuration (`{config} {frame}`) and frames 1-6 each spread over both workers, and all 13 pictures were byte-identical (`cmp`) to `formshot-engine render` of the same jobs; frames 1-6 step 2 and configurations as JPEG through `farm.submit`; shots through `farm.submit` with the real bundle, again identical to the local render. A worker killed (SIGKILL) mid-job: its job was queued again and done on try 2, the batch complete. A worker killed three times under one job: failed with "(tried 3 times)", no picture. An address with no worker: unreachable, retried at 1, 2, 4, 8 and 16 s, ready once a worker started there. A worker with another token: `refused`. Cancel of a 512-sample batch with two jobs rendering: all 4 jobs cancelled, both workers back to ready with no jobs, the folder empty. A render error (`--camera Nope`): failed at once on try 1. A worker sending bytes that are not a PNG: 3 tries, failed, the folder empty. No part file was ever left in an output folder. Command replies read: catalogue `readOnlyHint` true for `farm.workers` and `farm.status` only; refusals of an unknown argument, a relative folder and token path, a path for status, `create` over an existing token, a URL as address, a frame range past the end, `{shot}` in a frame batch, a folder or unknown token in the template, frames with shots, unknown `jobs`, an unknown batch, cancel without a batch, submit without workers. `workers.json` kept three workers and a new engine process loaded them. `cargo clippy --locked -p fsh-farm --all-targets -- -D warnings` and `cargo clippy --locked -p fsh-wasm --target wasm32-unknown-unknown -- -D warnings` clean on this branch; `fsh-commands` and `fsh-cli` need `bundle::pack_from` (49a29e91) and were linted with `--all-targets -D warnings`, clean, in the scratch copy that has it. Not run: the real wire, token and worker; separate machines or namespaces; a GPU device; Windows and macOS; the window.
+
+## Lead fixes after the P19 QA
+
+### fsh-farm/src/token.rs · a new `.formshot` folder is private
+- refers-to: native/crates/fsh-farm/src/token.rs :: make_folder
+- kind: fix
+- logged: v0.14.0 · 2026-12-05
+`make_folder` made the parent `<home>/.formshot` with `create_dir_all` under the usual umask (0755) and only the `farm` folder 0700. When the parent does not exist yet, it is now made 0700 too, as the service's scripting discovery makes it; an existing `.formshot` keeps its mode. Found by the P19 test plan writer.
+
+### fsh-farm/src/dispatch/output.rs · pictures readable like local renders
+- refers-to: native/crates/fsh-farm/src/dispatch/output.rs :: place
+- kind: fix
+- logged: v0.14.0 · 2026-12-05
+A picture that came back was the wire's spool file (0600) renamed into place, so farm pictures were 0600 where a local render writes 0644. `place` sets the part file to 0644 before the final rename. Found by the P19 test plan writer.
+
+### fsh-farm/src/worker.rs · a crowded worker says so
+- refers-to: native/crates/fsh-farm/src/worker.rs :: serve, CROWD_NOTE, Hub::connection
+- kind: fix
+- logged: v0.14.0 · 2026-12-05
+With 32 connections open the worker closed every further one without a word, so a flood of idle connections looked like nothing in the log while dispatchers read the worker as refused. It now logs the dropped connection's address at most every 10 s. The connect line read "dispatcher dispatcher connected" for the probe, whose hello name is `dispatcher`; it now reads "a dispatcher named <name> connected from <address>". Found by the P19 QA.
+
+### P19 QA · what ran
+- refers-to: fsh-farm; fsh-commands/src/ext/farm; fsh-cli worker_cli, farm_cli; frontend/src/ui/farm
+- kind: verification
+- logged: v0.14.0 · 2026-12-05
+An independent QA pass on the merged farm (debug engine): two workers, each in its own network namespace (10.77.1.2 and 10.77.2.2 with veth pairs to the host, standing in for two machines), shared every batch: farm.fshot's 4 shots, 3 configurations and frames 1 to 6, and a project with a relative outside texture and an absolute HDRI; all 20 pictures were byte-identical to `formshot-engine render` of the same project and flags on the host. A worker without `--bind` was unreachable from the host and the other namespace; another farm's token was refused at the handshake; garbage, HTTP and half handshakes closed with no byte while a real dispatcher was still served; a worker killed mid-job had its job requeued and finished byte-identically on the other worker; a worker down at the start was taken once it came up; `farm.cancel` cancelled every job; a missing camera or studio failed every job on the first try; no part file was left. The token was in no log, strace, output, DOM, browser storage, command line or environment of any engine. The Render Farm window ran against the real commands under CPU 4x and a slow network with no layout shift of its own. Its findings fixed by the lead: the stale form (frontend log), the crowded worker's silence and the connect line (above), the folder and picture modes; documented as limits in `docs/FARM.md`: no `farm cancel` on the command line, no shot and configuration pairs, leftovers of a killed dispatcher in the temporary folder, and the GPU driver's shader cache.

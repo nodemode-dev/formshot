@@ -284,6 +284,10 @@ Render > Render Farm... (also in the command palette as Render Farm) opens the f
 - The worker has no signal handler: Ctrl-C ends the process, and its spool folder is emptied at the next start on that port.
 - A batch of every configuration lists at most 10,000.
 - The window cannot start a worker, set a name template, pick a camera or a studio preset, or resume a batch.
+- The command line has no `farm cancel` (Ctrl-C ends the submit, and the workers stop its jobs when it leaves), and `farm submit` takes one of `--all-shots`, `--all-configs`, `--frames` or `--current`, not shot and configuration pairs as `render` does.
+- 32 idle connections from anyone who reaches a worker's port keep real dispatchers out for as long as they are held (each is closed 10 s after it fails to shake hands); a dispatcher turned away then reads the worker as refused. Keep workers on a network you trust.
+- A dispatcher that is killed (a service restart, Ctrl-C) leaves its temporary bundle folder (`formshot-farm-cli-<pid>` or `formshot-farm-pack-<pid>-<n>`) in the system temporary folder; a submit that finishes leaves nothing.
+- Apart from its cache and spool, a worker writes only what the GPU driver keeps on its own: listing the devices at start lets a Mesa driver write its shader cache under `$XDG_CACHE_HOME`.
 
 ## What has run
 

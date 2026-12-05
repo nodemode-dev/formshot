@@ -113,7 +113,7 @@ pub(crate) fn file_open_schema() -> Value {
     p.remove("frame");
     p.insert(
         "path".into(),
-        json!({"type": "string", "description": "A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, step, stp, iges, igs) opened as a new document; the other options apply to a model only"}),
+        json!({"type": "string", "description": "A .fshot project, or a model file (glb, gltf, obj, stl, ply, 3mf, fbx, usd, usda, usdc, usdz, 3dm, ifc, step, stp, iges, igs) opened as a new document; the other options apply to a model only"}),
     );
     object(p, &["path"])
 }

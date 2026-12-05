@@ -50,6 +50,7 @@ pub(crate) struct ImportArgs {
     pub name: Option<String>,
     pub geometry: Map<String, Value>,
     pub template: Option<String>,
+    pub native: bool,
 }
 
 const GEOMETRY_KEYS: &[&str] = &["options", "units", "up_axis", "stand_on_floor", "center", "merge", "cad_quality"];
@@ -119,6 +120,7 @@ impl ImportArgs {
                 Some(Value::String(t)) => Some(crate::ext::templates::load(t)?.0.id),
                 Some(_) => return Err(EngineError::args("template must be a material template id")),
             },
+            native: flag(args, "native")?.unwrap_or(true),
         })
     }
     /// The options as the reply reports them.
@@ -141,7 +143,8 @@ fn enum_of(values: &[&str], desc: &str) -> Value {
 /// Schema properties shared by `file.import` and `import.start`.
 pub(crate) fn properties() -> Map<String, Value> {
     let mut p = Map::new();
-    p.insert("path".into(), json!({"type": "string", "description": "Model file: glb, gltf, obj, stl, ply, 3mf, fbx, or step, stp, iges, igs through the CAD worker"}));
+    p.insert("path".into(), json!({"type": "string", "description": "Model file: glb, gltf, obj, stl, ply, 3mf, fbx, usd, usda, usdc, usdz, 3dm, ifc, or step, stp, iges, igs through the CAD worker"}));
+    p.insert("native".into(), json!({"type": "boolean", "default": true, "description": "Restore the FormShot materials a FormShot export wrote into the file (GLB extras, USD custom data); false reads the file's own materials only"}));
     p.insert("name".into(), json!({"type": "string", "description": "Name for the imported group (the original file name)"}));
     p.insert("units".into(), enum_of(UNITS, "Unit the file is in; auto takes what the file declares, else a guess from its size"));
     p.insert("up_axis".into(), enum_of(UP_AXES, "Axis that points up in the file; auto takes what the file declares, else y"));

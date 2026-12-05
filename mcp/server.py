@@ -1,6 +1,10 @@
 import json
 import os
+import signal
+import subprocess
 import sys
+import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,8 +22,16 @@ SERVICE = env("SERVICE", "http://127.0.0.1:" + env("PORT", "8300")).rstrip("/")
 URL = SERVICE + "/mcp"
 TAB = env("TAB_TOKEN")
 AGENT = env("AGENT")
+PROFILE = env("MCP_PROFILE")
+PROFILE_HEADER = "x-formshot-mcp-profile"
 NOT_YET = "This FormShot service has no MCP endpoint yet. ./formshot cli catalogue lists the engine's commands today."
-NOT_RUNNING = "The FormShot service is not running: open FormShot, or run ./formshot backend in the formshot folder, then retry."
+NOT_RUNNING = "The FormShot service is not running: open FormShot, or run ./formshot serve --headless in the formshot folder, then retry."
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LAUNCHER = os.path.join(ROOT, "formshot.bat" if os.name == "nt" else "formshot")
+START_WAIT = 90.0
+STOP_WAIT = 10.0
+_service: subprocess.Popen | None = None
+_tried = False
 
 if urllib.parse.urlsplit(SERVICE).hostname not in ("127.0.0.1", "localhost", "::1"):
     raise SystemExit("FormShot MCP only talks to the local FormShot service")
@@ -43,6 +55,8 @@ def post(line: str, msg) -> str:
         headers["x-formshot-tab"] = TAB
     if AGENT:
         headers["x-formshot-agent"] = AGENT
+    if PROFILE:
+        headers[PROFILE_HEADER] = PROFILE
     req = urllib.request.Request(URL, data=line.encode(), method="POST", headers=headers)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=660) as r:
@@ -71,15 +85,75 @@ def forward(line: str, restart=None) -> str | None:
     return body.strip() or None
 
 
+def healthy() -> bool:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(SERVICE + "/api/health", timeout=2) as r:
+            return r.status == 200
+    except (urllib.error.URLError, OSError):
+        return False
+
+
+def start_service() -> bool:
+    global _service, _tried
+    if _tried or env("MCP_AUTOSTART", "1") == "0" or env("SERVICE") or not os.path.isfile(LAUNCHER):
+        return False
+    _tried = True
+    port = str(urllib.parse.urlsplit(SERVICE).port or 8300)
+    path = os.path.join(tempfile.gettempdir(), f"formshot-headless-{port}.log")
+    child = {**os.environ, "FORMSHOT_PORT": port, "FSH_PORT": port, "FORMSHOT_HEADLESS": "1"}
+    with open(path, "ab") as out:
+        log(f"no FormShot service answered, so a headless one is starting (./formshot serve --headless on port {port}); its log: {path}")
+        _service = subprocess.Popen([LAUNCHER, "serve", "--headless"], cwd=ROOT, env=child, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                                    start_new_session=(os.name != "nt"), creationflags=(0x208 if os.name == "nt" else 0))
+    end = time.monotonic() + START_WAIT
+    while time.monotonic() < end:
+        if _service.poll() is not None:
+            log(f"the headless service stopped at once (exit {_service.returncode}); see {path}")
+            _service = None
+            return False
+        if healthy():
+            return True
+        time.sleep(0.5)
+    log(f"the headless service did not answer within {START_WAIT:.0f} s; see {path}")
+    return False
+
+
+def stop_service() -> None:
+    global _service
+    started, _service = _service, None
+    if started is None or started.poll() is not None:
+        return
+    log("stopping the headless service this bridge started")
+    try:
+        if os.name == "nt":
+            started.terminate()
+        else:
+            os.killpg(started.pid, signal.SIGTERM)
+        started.wait(STOP_WAIT)
+    except (OSError, subprocess.TimeoutExpired):
+        try:
+            if os.name == "nt":
+                started.kill()
+            else:
+                os.killpg(started.pid, signal.SIGKILL)
+        except OSError:
+            return
+
+
 def serve(restart=None) -> None:
-    for line in sys.stdin:
-        if not line.strip():
-            continue
-        out = forward(line, restart)
-        if out:
-            sys.stdout.write(out + "\n")
-            sys.stdout.flush()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        for line in sys.stdin:
+            if not line.strip():
+                continue
+            out = forward(line, restart)
+            if out:
+                sys.stdout.write(out + "\n")
+                sys.stdout.flush()
+    finally:
+        stop_service()
 
 
 if __name__ == "__main__":
-    serve()
+    serve(start_service)

@@ -19,12 +19,13 @@ setup/install_all, install_engine, install_desktop
 setup/engine_build, engine_check, engine_cli
 setup/engine_wasm               fsh-wasm for wasm32 and wasm-bindgen at the locked version into frontend/src/engine/pkg
 setup/build_frontend, serve, freeze_backend, desktop_dev, desktop_build, clean, doctor
-setup/mcp_stdio.py              server.py with autostart; not called by the launcher (agents.py reads its presence)
+setup/mcp_stdio.py              server.serve with server.start_service; not called by the launcher (agents.py reads its presence)
 setup/i18n.py                   extract and check the language tables
 setup/agents.py                 sync, check, install for the agent kit
 setup/notices.py, notices_crates.py   THIRD-PARTY-NOTICES.txt writer and --check
 setup/locked_version.py         a crate's version from native/Cargo.lock
-mcp/server.py                   stdio to HTTP bridge to the service's /mcp
+mcp/server.py                   stdio to HTTP bridge to the service's /mcp; starts and stops a headless service; profile header
+setup/serve --headless          the service without the window (FORMSHOT_HEADLESS=1, no frontend build, no static files)
 VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.json, .github/workflows/ci.yml
 ```
 
@@ -35,6 +36,7 @@ VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.js
 - [Agents, notices and languages](#agents-notices-and-languages)
 - [Configuration and CI](#configuration-and-ci)
 - [Verification](#verification)
+- [Headless service and the bridge](#headless-service-and-the-bridge)
 
 ## The launcher
 
@@ -153,3 +155,58 @@ The triggers stay the family's (pushes to main and compile_v*, every pull reques
 - kind: verification
 - logged: v0.4.0 · 2026-12-02
 Each job's steps were run on Ubuntu 24.04 from a clean checkout, as the workflow writes them: frontend (npm ci, `npm audit --audit-level=low` with 0 vulnerabilities, typecheck, build), engine (`./formshot engine check`), backend (Python 3.12 venv, compileall, `import app.main`), desktop-shell (its apt packages, frontend build, sidecar placeholder, `cargo check --locked`, clippy `-D warnings`), scripts (`bash -n`, `py_compile`, the em dash and emoji scan over every tracked file): all pass. Not run: the workflow on GitHub itself.
+
+## Headless service and the bridge
+
+### setup/serve · --headless
+- refers-to: setup/serve
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`./formshot serve --headless` exports `FORMSHOT_HEADLESS=1`, unsets every static folder variable and skips the frontend build, so a computer without node can still run a service for agents; any other option now stops with a sentence instead of being ignored. The port is `FORMSHOT_PORT`, else `FSH_PORT`, else 8300, the same order as the service's `config.port()`, so the bridge can start a service on the port it will call. Without the flag `FORMSHOT_HEADLESS` and `FSH_HEADLESS` are unset, so an inherited variable cannot turn the window's service headless. The launcher's usage line for `serve` and `formshot.bat` are not part of this change.
+
+### mcp/server.py, setup/mcp_stdio.py · the bridge starts a headless service
+- refers-to: mcp/server.py :: start_service, stop_service, healthy, serve, PROFILE, PROFILE_HEADER, LAUNCHER, NOT_RUNNING; setup/mcp_stdio.py
+- kind: decision
+- logged: v0.13.0 · 2026-12-05
+`./formshot mcp` runs `mcp/server.py` itself, so the autostart moved into it: when the first request finds nothing at the bridge's address, `start_service` runs `<root>/formshot serve --headless` (`formshot.bat` on Windows) with `FORMSHOT_PORT`, `FSH_PORT` and `FORMSHOT_HEADLESS=1` in its environment, in a session of its own, logging to `formshot-headless-<port>.log` in the temporary folder, and waits up to 90 s for `/api/health` (giving up at once if the process ends). It tries once per bridge, never when `FORMSHOT_SERVICE` is given (an address chosen on purpose, as the agent tabs get), never with `FORMSHOT_MCP_AUTOSTART=0`, and never without the launcher beside `mcp/` (the frozen `--mcp` mode, whose bundle has none). The service it started is its own engine document, so `serve` stops it when stdin ends, on SIGTERM (turned into `SystemExit` so the `finally` runs) or on Ctrl-C: SIGTERM to its process group, SIGKILL after 10 s; uvicorn's shutdown runs the lifespans, so the scripting channel can remove its discovery file. A service that was already answering is never stopped. Leaving it running would hold port 8300 against the window's own service the next time the person starts FormShot. `FORMSHOT_MCP_PROFILE` (or `FSH_MCP_PROFILE`) travels as `x-formshot-mcp-profile` on every request. `setup/mcp_stdio.py` now only calls `server.serve(server.start_service)`, so both entries share one autostart that starts the headless service. Removed from it, quoted in full:
+
+```python
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+_started = False
+
+
+def start_service() -> bool:
+    global _started
+    if _started or server.env("MCP_AUTOSTART", "1") == "0" or server.env("SERVICE"):
+        return False
+    _started = True
+    command = "serve" if os.path.isfile(os.path.join(ROOT, "frontend", "dist", "index.html")) else "backend"
+    path = os.path.join(tempfile.gettempdir(), "formshot-service.log")
+    with open(path, "ab") as out:
+        server.log(f"starting the service (./formshot {command}); its log: {path}")
+        launcher = os.path.join(ROOT, "formshot.bat" if os.name == "nt" else "formshot")
+        subprocess.Popen([launcher, command], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                         start_new_session=(os.name != "nt"), creationflags=(0x208 if os.name == "nt" else 0))
+    probe = server.SERVICE + "/api/health"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for _ in range(120):
+        time.sleep(0.5)
+        try:
+            with opener.open(probe, timeout=2) as r:
+                if r.status == 200:
+                    return True
+        except (urllib.error.URLError, OSError):
+            continue
+    return False
+```
+
+### Headless service and the bridge · what ran
+- refers-to: setup/serve; mcp/server.py; setup/mcp_stdio.py
+- kind: verification
+- logged: v0.13.0 · 2026-12-05
+On Linux with the base13 release engine, `HOME` and data under the run folder, port 8341. `./formshot serve --headless` served `/api/health` with `headless: true` and 404 at `/`; `./formshot serve --bogus` exited 1 with the sentence. `./formshot mcp` with no service running logged the start, answered `initialize` in 0.6 to 1.1 s and `tools/list` with 263 tools, then `file.open` of a GLB in /tmp, `library.apply` of `metal/aluminium-anodised-gold` on the duck's part, `studio.apply` of the built-in dark-hero preset by path, `camera.frame`, `camera.set` and `render.still` (320 by 200, 16 samples, 6.8 s) into the agent output folder all succeeded through MCP alone; after stdin closed the bridge stopped the service and the port was free. `python3 setup/mcp_stdio.py` autostarted the same way, and SIGTERM to the bridge stopped the service it started (exit 0, port free). Against a stand-in HTTP server that echoed headers, `FORMSHOT_MCP_PROFILE=restricted` arrived as `x-formshot-mcp-profile: restricted` beside `x-formshot-agent`. `bash -n setup/serve` and `compileall` clean. Not run: `formshot.bat`, macOS, the frozen sidecar's `--mcp`, a real MCP client program (the client was a scratch script speaking JSON-RPC over the bridge's stdio).

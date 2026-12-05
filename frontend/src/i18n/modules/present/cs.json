@@ -1,0 +1,15 @@
+{
+  "Full Screen": "Celá obrazovka",
+  "Full Screen (F11)": "Celá obrazovka (F11)",
+  "Full screen is not available: {reason}": "Celá obrazovka není k dispozici: {reason}",
+  "Leave Full Screen (F11)": "Ukončit celou obrazovku (F11)",
+  "Leave Presentation": "Ukončit prezentaci",
+  "Leave Presentation (Esc)": "Ukončit prezentaci (Esc)",
+  "Next Shot": "Další záběr",
+  "Presentation": "Prezentace",
+  "Previous Shot": "Předchozí záběr",
+  "Show Configuration": "Zobrazit konfiguraci",
+  "Show Shot": "Zobrazit záběr",
+  "Show the picture alone on black, with the shots and configurations to step through. Esc leaves.": "Zobrazí samotný obraz na černém pozadí, se záběry a konfiguracemi k procházení. Esc ukončí.",
+  "The presentation could not start": "Prezentaci se nepodařilo spustit"
+}

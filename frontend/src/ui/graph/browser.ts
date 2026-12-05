@@ -209,7 +209,6 @@ export class NodeBrowser {
       const p = this.payloadOf(e.target);
       if (!p) return;
       this.drag = { pointer: e.pointerId, x: e.clientX, y: e.clientY, payload: p, moving: false };
-      this.list.setPointerCapture(e.pointerId);
     });
     this.list.addEventListener('pointermove', (e) => {
       const d = this.drag;
@@ -217,6 +216,7 @@ export class NodeBrowser {
       if (!d.moving && Math.hypot(e.clientX - d.x, e.clientY - d.y) < SLOP) return;
       if (!d.moving) {
         d.moving = true;
+        this.list.setPointerCapture(e.pointerId);
         setText(this.ghost, d.payload.kind === 'entry' ? d.payload.entry.label : (d.payload.setup.builtin ? t(d.payload.setup.name) : d.payload.setup.name));
         setHidden(this.ghost, false);
       }

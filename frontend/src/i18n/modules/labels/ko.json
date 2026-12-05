@@ -38,5 +38,8 @@
   "That part does not wear this material.": "그 부품은 이 머티리얼을 사용하지 않습니다.",
   "The image could not be uploaded": "이미지를 업로드할 수 없습니다",
   "The picked part could not be read.": "선택한 부품을 읽을 수 없습니다.",
-  "Width": "너비"
+  "Width": "너비",
+  "Drop the image onto a part to print it there as a label.": "이미지를 파트 위에 놓으면 그곳에 라벨로 인쇄됩니다.",
+  "Label added where the image was dropped.": "이미지를 놓은 위치에 라벨을 추가했습니다.",
+  "That part has no material to carry a label. Give it a material first.": "해당 파트에는 라벨을 얹을 머티리얼이 없습니다. 먼저 머티리얼을 적용하세요."
 }

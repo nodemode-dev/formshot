@@ -2,6 +2,20 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.15.1 · 2026-12-05
+
+Windows build: the install step no longer stops before the desktop build on Windows.
+
+### Fixed
+
+- `./formshot install` on Windows: the backend's install script looked only for `venv/bin/activate`, which a Windows Python does not make, so FormCompiler's Windows build stopped at "installing backend". It now activates `venv/Scripts/activate` when there is no `venv/bin/activate`, and makes the venv with the Python the setup suite chose. `./formshot backend` takes the same two places.
+- The farm's token folder is built without an unused `mut` warning on Windows, where the 0700 mode does not apply.
+
+### Checked
+
+- The native workspace and the desktop shell type-check for `x86_64-pc-windows-msvc` with no warnings; the Linux engine builds and the service imports at 0.15.1.
+- Not yet: the Windows desktop build itself, which only FormCompiler's Windows runner can run.
+
 ## 0.15.0 · 2026-12-05
 
 Showcase: five demo projects replace Home's templates, the README takes the Form family layout with screenshots and renders of the demos, and the app wears the owner's new icon.

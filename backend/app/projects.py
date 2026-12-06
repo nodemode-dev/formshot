@@ -53,7 +53,13 @@ async def save_settings(request: Request):
 
 @router.get("/api/project-templates")
 def list_templates():
-    return {"categories": library.TEMPLATE_CATEGORIES, "templates": [{**t, "source": "builtin"} for t in library.TEMPLATES], "default": library.DEFAULT_TEMPLATE}
+    builtin = [{**t, "source": "builtin"} for t in library.TEMPLATES]
+    return {"categories": library.TEMPLATE_CATEGORIES, "templates": builtin + [{**t, "source": "demo"} for t in library.demos()], "default": library.DEFAULT_TEMPLATE}
+
+
+@router.get("/api/project-templates/demo/{demo}/thumb")
+def demo_thumb(demo: str):
+    return FileResponse(guarded(library.demo_thumb, demo), media_type="image/webp", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/api/projects")

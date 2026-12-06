@@ -12,7 +12,7 @@ import { library, projectPath, registerLibraryCommands, type ProjectSummary, typ
 
 type HomePage = 'start' | 'recent' | 'templates' | 'trash';
 
-interface ShotTemplate { id: string; name: string; category: string; description: string; tags: string[]; service: string[]; art: string }
+interface ShotTemplate { id: string; name: string; category: string; description: string; tags: string[]; service: string[]; art: string; demo?: string }
 
 const NAV_KEY = 'formshot.homeNav';
 const NAV_HIDDEN_KEY = 'formshot.homeNavHidden';
@@ -49,9 +49,30 @@ const TEMPLATES: ShotTemplate[] = [
     description: 'A round plinth with a camera that orbits once, ready for a 360 render.',
     art: art('turntable', '<rect class="wall" width="160" height="90"/><path class="floor" d="M0 64Q80 58 160 64V90H0z"/><path class="plinth" d="M48 66v6a32 7 0 0 0 64 0v-6"/><ellipse class="plinth-top" cx="80" cy="66" rx="32" ry="7"/><path class="subject" d="M80 34 94 42v16L80 66 66 58V42z"/><path class="facet" d="M66 42l14 8 14-8M80 50v16"/><path class="orbit" d="M26 52a54 15 0 0 0 108 0"/><path class="orbit-head" d="m129 47 5 5-6 3"/>'),
   },
+  {
+    id: 'demo-headphones', name: 'Headphones', category: 'Demo', tags: ['headphones', 'audio', 'metal', 'leather', 'variants', 'floating'], service: ['demo:headphones'], demo: 'headphones', art: '',
+    description: 'Over-ear headphones floating in the studio, with a black and a silver finish.',
+  },
+  {
+    id: 'demo-helmet', name: 'Racing helmet', category: 'Demo', tags: ['helmet', 'motorcycle', 'goggles', 'chrome', 'leather', 'floating'], service: ['demo:helmet'], demo: 'helmet', art: '',
+    description: 'An open-face helmet with aviator goggles and leather chin straps.',
+  },
+  {
+    id: 'demo-chess', name: 'Chess set', category: 'Demo', tags: ['chess', 'glass', 'transmission', 'textured', 'board game'], service: ['demo:chess'], demo: 'chess', art: '',
+    description: 'A carved chess set on its board, the pawns topped with glass.',
+  },
+  {
+    id: 'demo-shoe', name: 'Running shoe', category: 'Demo', tags: ['shoe', 'sneaker', 'fabric', 'variants', 'colourway'], service: ['demo:shoe'], demo: 'shoe', art: '',
+    description: 'A running shoe with three colourways to switch between.',
+  },
+  {
+    id: 'demo-toycar', name: 'Toy car', category: 'Demo', tags: ['car', 'toy', 'clearcoat', 'chrome', 'glass'], service: ['demo:toycar'], demo: 'toycar', art: '',
+    description: 'A toy car in clear-coated paint with chrome trim and glass windows.',
+  },
 ];
 const DEFAULT_TEMPLATE = 'empty-studio';
-const CATEGORIES = ['All', ...Array.from(new Set(TEMPLATES.map((x) => x.category)))];
+const GALLERY = TEMPLATES.filter((x) => !!x.demo);
+const CATEGORIES = ['All', ...Array.from(new Set(GALLERY.map((x) => x.category)))];
 
 function pref(key: string): boolean {
   return getCommand('settings.get')?.run({ key }) !== false;
@@ -152,7 +173,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
 </div>
 <div data-page="recent" hidden><div class="fsh-home-head"><div><h1 class="fsh-home-title">Recent projects</h1><p class="fsh-home-sub">Everything in your library, newest first. A project is saved when you choose Save.</p></div><div class="fsh-home-head-actions">${search('fsh-home-project-search', 'Search projects')}</div></div><div class="fsh-home-grid fsh-home-recent-full"></div><p class="fsh-note fsh-home-recent-none" hidden>No projects yet. Import a model or start from a template, then save.</p><p class="fsh-note fsh-home-project-none" hidden>No projects match.</p></div>
 <div data-page="trash" hidden><div class="fsh-home-head"><div><h1 class="fsh-home-title">Trash</h1><p class="fsh-home-sub">Deleted projects wait here until you restore them or delete them permanently.</p></div><div class="fsh-home-head-actions"><button class="fsh-btn fsh-home-empty-trash" type="button" data-a="empty-trash" disabled>${icon('trash', 14)}Empty Trash</button></div></div><div class="fsh-home-trash"></div><p class="fsh-note fsh-home-trash-none" hidden>Trash is empty.</p></div>
-<div data-page="templates" hidden><div class="fsh-home-head"><div><h1 class="fsh-home-title">Templates</h1><p class="fsh-home-sub">Starting scenes FormShot builds itself. Each one opens as a new project in your library.</p></div></div>
+<div data-page="templates" hidden><div class="fsh-home-head"><div><h1 class="fsh-home-title">Templates</h1><p class="fsh-home-sub">Ready-made projects to start from. Each one opens as a copy in your library.</p></div></div>
 <div class="fsh-home-section-head"><div class="fsh-home-filters fsh-home-cats"></div>${search('fsh-home-tpl-search', 'Search templates')}</div><div class="fsh-home-grid fsh-home-tpl-full"></div><p class="fsh-note fsh-home-tpl-none" hidden>No templates match.</p></div>
 </div>
 <input class="fsh-home-picker" type="file" tabindex="-1" aria-hidden="true" hidden>
@@ -414,9 +435,10 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     const cards = Array.from(this.root.querySelectorAll<HTMLElement>(`.fsh-home-card[data-template="${CSS.escape(tpl.id)}"]`));
     const undo = cards.map((c) => { c.setAttribute('aria-busy', 'true'); return pendingClass(c); });
     try {
-      const made = await library.create({ title: title || t(tpl.name), template: this.serviceId(tpl.id) });
+      const made = await library.create({ title: title || t(tpl.name), template: tpl.demo ? tpl.service[0] : this.serviceId(tpl.id) });
       this.ctx.events.emit({ type: 'ui.home.created', project: made.id, template: tpl.id });
-      await this.load(made.id, { title: made.title, saved: false, isNew: true, template: tpl.id, sample: made.sample || tpl.id });
+      if (tpl.demo) await this.load(made.id, { title: made.title, saved: true, isNew: false, template: tpl.id });
+      else await this.load(made.id, { title: made.title, saved: false, isNew: true, template: tpl.id, sample: made.sample || tpl.id });
     } catch (e) {
       toast(t('Could not start the project: {reason}', { reason: why(e) }), 'error');
     } finally {
@@ -431,6 +453,12 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     const d = new Dialog(tpl.name);
     const form = el(`<div class="fsh-home-form"><p class="fsh-home-form-about"></p><label class="fsh-home-field"><span>Title</span><input class="fsh-input fsh-home-form-title" type="text" maxlength="120" spellcheck="false" placeholder="Project title"></label></div>`);
     setText(form.querySelector('.fsh-home-form-about'), t(tpl.description));
+    const credit = tpl.demo ? this.service.find((s) => s.id === tpl.service[0])?.credit : '';
+    if (credit) {
+      const line = el('<p class="fsh-note fsh-home-form-credit" data-no-i18n></p>');
+      setText(line, credit);
+      form.insertBefore(line, form.querySelector('.fsh-home-field'));
+    }
     const title = form.querySelector('.fsh-home-form-title') as HTMLInputElement;
     title.value = t(tpl.name);
     d.body.appendChild(form);
@@ -630,7 +658,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
 
   private renderCounts(): void {
     setText(this.root.querySelector('.fsh-home-project-count'), String(this.projects.length));
-    setText(this.root.querySelector('.fsh-home-tpl-count'), String(TEMPLATES.length));
+    setText(this.root.querySelector('.fsh-home-tpl-count'), String(GALLERY.length));
     setText(this.root.querySelector('.fsh-home-trash-count'), String(this.trashed.length));
   }
 
@@ -736,11 +764,12 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
   private renderTemplates(): void {
     const q = this.tplQuery;
     const hay = (x: ShotTemplate): string => `${x.name} ${t(x.name)} ${x.category} ${t(x.category)} ${x.tags.join(' ')} ${x.description} ${t(x.description)}`.toLowerCase();
-    const shown = new Set(TEMPLATES.filter((x) => (this.category === 'All' || x.category === this.category) && (!q || hay(x).includes(q))).map((x) => x.id));
+    const shown = new Set(GALLERY.filter((x) => (this.category === 'All' || x.category === this.category) && (!q || hay(x).includes(q))).map((x) => x.id));
     for (const host of Array.from(this.root.querySelectorAll<HTMLElement>('.fsh-home-cats'))) {
+      setHidden(host, CATEGORIES.length < 3);
       const chip = (n: HTMLElement, c: string): void => {
         setClass(n, 'is-active', c === this.category);
-        setText(n.querySelector('.fsh-home-chip-count'), String(c === 'All' ? TEMPLATES.length : TEMPLATES.filter((x) => x.category === c).length));
+        setText(n.querySelector('.fsh-home-chip-count'), String(c === 'All' ? GALLERY.length : GALLERY.filter((x) => x.category === c).length));
       };
       patchList(host, CATEGORIES, {
         key: (c) => c,
@@ -749,11 +778,17 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
       });
     }
     const card = (x: ShotTemplate): HTMLElement => {
-      const n = el(`<button class="fsh-home-card" type="button" data-template="${escapeHtml(x.id)}"><span class="fsh-home-card-preview" aria-hidden="true">${x.art}</span><span class="fsh-home-card-body"><span class="fsh-home-card-name">${escapeHtml(x.name)}</span><span class="fsh-home-card-meta">${escapeHtml(x.category)}</span></span></button>`);
+      const preview = x.demo ? '<img alt="" decoding="async" draggable="false">' : x.art;
+      const n = el(`<button class="fsh-home-card" type="button" data-template="${escapeHtml(x.id)}"><span class="fsh-home-card-preview" aria-hidden="true">${preview}</span><span class="fsh-home-card-body"><span class="fsh-home-card-name">${escapeHtml(x.name)}</span><span class="fsh-home-card-meta">${escapeHtml(x.category)}</span></span></button>`);
       n.title = t(x.description);
+      const img = x.demo ? n.querySelector('img') : null;
+      if (img && x.demo) {
+        img.onerror = () => this.blank(n);
+        img.src = library.demoThumbUrl(x.demo);
+      }
       return n;
     };
-    const grid = (host: HTMLElement): void => patchList(host, TEMPLATES, {
+    const grid = (host: HTMLElement): void => patchList(host, GALLERY, {
       key: (x) => x.id,
       create: (x) => { const n = card(x); n.hidden = !shown.has(x.id); return n; },
       update: (n, x) => setHidden(n, !shown.has(x.id)),

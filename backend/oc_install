@@ -3,6 +3,6 @@ set -e
 cd "$(dirname "$0")"
 py="$(source ../setup/lib.sh && fsh_python)" || py=python3
 "$py" -m venv venv
-source venv/bin/activate
+if [ -f venv/bin/activate ]; then source venv/bin/activate; else source venv/Scripts/activate; fi
 python -m pip install --upgrade pip
 if [ "$(uname)" = "Darwin" ]; then pip install -r requirements_macos.txt; else pip install -r requirements.txt; fi

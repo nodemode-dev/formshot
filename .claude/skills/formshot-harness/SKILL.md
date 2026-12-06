@@ -4,7 +4,7 @@ description: "Guides work on formshot, the Form-family 3D product renderer by no
 license: Apache-2.0
 metadata:
   nodemode.author: nodemode-ai
-  nodemode.pack-version: "0.14.0"
+  nodemode.pack-version: "0.15.0"
 ---
 
 # Formshot Harness
@@ -32,7 +32,7 @@ Sub-skill paths resolve as `sub-skills/[skill-name]/SUB-SKILL.md` from this fold
 
 | Area | Location | Role |
 | --- | --- | --- |
-| Rust engine | `native/` (one Cargo workspace, edition 2021, all crates 0.14.0) | everything that knows about scenes, rays and pixels |
+| Rust engine | `native/` (one Cargo workspace, edition 2021, all crates 0.15.0) | everything that knows about scenes, rays and pixels |
 | fsh-core | `native/crates/fsh-core` | maths, Transform, Ray, Aabb, Rgb in ACEScg, typed ids and document keys, units, the deterministic sampler, warps and MIS heuristics; std only |
 | fsh-scene | `native/crates/fsh-scene` | the document, the command enum and its table, undo and redo with merge and groups, change levels, selection, `flatten()` to `RenderSnapshot`; the 18 material types, texture slots, material graphs, the compiler to programs and the preview bake; `lighting/` (IES table, link masks, pins, dome, pictures, reference evaluation, studio presets), camera lens fields, the image style, passes and `denoise_settings.rs`; the document blocks `shots`, `variants` (with model sets), `configurator`, `measure` and `animation` (tracks, keys, rigs), and `motion.rs` (motion blur settings and the shutter flatten); `mesh_replace.rs` (`mesh.replace`, a mesh's data replaced under the same key, the UV editor's one write) |
 | fsh-accel | `native/crates/fsh-accel` | two-level binned-SAH BVH, watertight triangle test, `Intersector` |

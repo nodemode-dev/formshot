@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "formshot"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "objc2",
  "objc2-app-kit",

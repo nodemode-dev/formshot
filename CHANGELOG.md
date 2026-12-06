@@ -2,6 +2,21 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.15.2 · 2026-12-06
+
+Agents are told plainly which tools change files or replace the open document, and FormShot now has tests for the parts that keep it safe and working.
+
+### Improved
+
+- Agents: every tool FormShot offers over MCP, the 25 `formshot_*` tools and every engine command, now says whether it only reads, whether it can be repeated safely, and whether its effect is one that undo cannot take back. Directories and agent programs that check these labels no longer find them missing.
+- Agents: saving, saving as, rendering to a file, exporting and stopping renders are now marked as changes undo cannot reverse, as are opening, starting and closing a document. Before, they were marked as harmless.
+- Agents: the command reference for agents and for Python scripts says which commands write files or replace the document, instead of calling them undoable.
+- Security: `SECURITY.md` explains the scripting channel's token: FormShot makes a new one at every start for your own scripts and plugins, and you never set it.
+
+### Under the hood
+
+- Tests for the engine (ray hits against a brute-force check, the render farm's encrypted connection under tampering and replay, undo and redo, saving and reopening projects, damaged project files) and for the service (the MCP tools, consent, the folders agents may use, the loopback guard, the stdio bridge, and the real service with the real engine), run on every push with the engine's self-test.
+
 ## 0.15.1 · 2026-12-05
 
 Windows build: the install step no longer stops before the desktop build on Windows.

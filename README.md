@@ -125,22 +125,36 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h4>Today (0.15.0)</h4>
-      Home and projects · Five demo projects as templates · Scene tree · CPU path tracer · GPU path tracer · Live viewport with raster modes, selection and gizmo · Region render on the GPU · Device choice and bench · Lights with spread, softness, IES and linking · Environment pins, dome, backplate and background image · Physical sky · Studio presets · Every common lens, bladed apertures and Pick focus · Grade, lens effects and display transforms · OpenColorIO configs · WebGPU self-check · 23 render passes with Cryptomatte · The Final Render window and the render queue · PNG, JPEG, TIFF, OpenEXR and PSD output · Own denoiser on CPU and GPU · Open Image Denoise on request · <code>.fshot</code> projects · Crash recovery commands · Import with background jobs and reimport · STEP and IGES through FormCAD's kernel · Hand-offs from the Form apps · Material types, texture slots, the node graph and labels, rendered on both tracers · Thin film and dispersion · Material library with 249 presets · Shots · Material variants and model sets · The configurator with rules and render-all · Material templates · Measurements · Keyed animation and the timeline · Turntables, orbits and camera paths · Motion blur on both tracers · Frame sequences and movies through ffmpeg · Nested media, volumes and subsurface · Spectral rendering · Photon caustics · Cutaways with caps · Rounded edges · Fibres · Node editor with setups and a live preview · UV editor · Label placement in the viewport · Preferences table with search and export · Shortcut editor with key maps · Workspaces · Presentation mode · Model export (GLB, OBJ, STL, PLY, USD, USDZ) with material baking · The web configurator · The spin viewer · USD, Rhino 3DM and IFC readers · MaterialX and texture set import · Command line render with setups by name and a self-test · MCP with profiles · Headless service · Agent guide · Scripting channel and Python · Console · Plugins · Live links and the Blender add-on · Keep in sync for hand-offs · Agent dock · The render farm: workers on other machines, one shared farm token, bundles of a project and its files, batches of shots, configurations or frames, the Render Farm window and <code>formshot-engine worker</code> and <code>farm</code>
-    </td>
-    <td width="33%" valign="top">
-      <h4>Planned</h4>
-      The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0) · Caustics and fibres on the GPU (not scheduled yet) · The release pipeline (P20)
-    </td>
-    <td width="33%" valign="top">
-      <h4>Formats</h4>
-      Native: <code>.fshot</code> · Models in: glTF/GLB, OBJ, STL, PLY, 3MF, FBX, USD (usda, usdc, usdz), Rhino 3DM, IFC, STEP, IGES · Models out: GLB, OBJ, STL, PLY, usda, usdc, USDZ · Materials in: MaterialX, PBR texture sets · Web out: the configurator and spin viewer folders · Pictures: PNG, HDR and EXR in; PNG, JPEG, TIFF, HDR, multi-layer EXR and layered PSD out; PNG, JPEG, HDR and EXR textures kept in projects · Movies out: MP4, WebM, MOV (ProRes) and GIF through ffmpeg
-    </td>
-  </tr>
-</table>
+### Today (0.15.0)
+
+- **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
+- **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
+- **Light and camera:** lights with spread, softness, IES and linking; environment pins, dome, backplate and background image; the physical sky; studio presets; every common lens, bladed apertures and Pick focus
+- **The picture and output:** grade, lens effects and display transforms; OpenColorIO configs; 23 render passes with Cryptomatte; the Final Render window and the render queue; PNG, JPEG, TIFF, OpenEXR and PSD output; our own denoiser on CPU and GPU; Open Image Denoise on request
+- **Import and hand-offs:** import with background jobs and reimport; STEP and IGES through FormCAD's kernel; USD, Rhino 3DM and IFC readers; MaterialX and texture set import; hand-offs from the Form apps, kept in sync
+- **Materials:** material types, texture slots, the node graph and labels, rendered on both tracers; thin film and dispersion; the material library with 249 presets; material templates; the node editor with setups and a live preview; the UV editor; label placement in the viewport
+- **Shots, variants and animation:** shots; material variants and model sets; the configurator with rules and render-all; measurements; keyed animation and the timeline; turntables, orbits and camera paths; motion blur on both tracers; frame sequences and movies through ffmpeg
+- **Light transport:** nested media, volumes and subsurface; spectral rendering; photon caustics; cutaways with caps; rounded edges; fibres
+- **The window:** the Preferences table with search and export; the shortcut editor with key maps; workspaces; presentation mode; the console; the agent dock
+- **Export:** model export (GLB, OBJ, STL, PLY, USD, USDZ) with material baking; the web configurator; the spin viewer
+- **Agents and automation:** the command line render with setups by name and a self-test; MCP with profiles; the headless service; the agent guide; the scripting channel and Python; plugins; live links and the Blender add-on
+- **The render farm:** workers on other machines, one shared farm token, bundles of a project and its files, batches of shots, configurations or frames, the Render Farm window, and `formshot-engine worker` and `farm`
+
+### Planned
+
+- The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0)
+- Caustics and fibres on the GPU (not scheduled yet)
+- The release pipeline (P20)
+
+### Formats
+
+- **Native:** `.fshot`
+- **Models in:** glTF/GLB, OBJ, STL, PLY, 3MF, FBX, USD (usda, usdc, usdz), Rhino 3DM, IFC, STEP, IGES
+- **Models out:** GLB, OBJ, STL, PLY, usda, usdc, USDZ
+- **Materials in:** MaterialX, PBR texture sets
+- **Web out:** the configurator and spin viewer folders
+- **Pictures:** PNG, HDR and EXR in; PNG, JPEG, TIFF, HDR, multi-layer EXR and layered PSD out; PNG, JPEG, HDR and EXR textures kept in projects
+- **Movies out:** MP4, WebM, MOV (ProRes) and GIF through ffmpeg
 
 FormShot opens on **Home**: your recent projects with previews, the five demo projects as templates (Headphones, Racing helmet, Chess set, Running shoe and Toy car, each opened as a copy of your own), and a Trash you can restore from, over a project library on your own disk. New project starts an empty studio, and a model dropped anywhere in the window starts a project around it. The demos and their credits are listed in [`assets/demos/README.md`](assets/demos/README.md).
 

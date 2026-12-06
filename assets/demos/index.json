@@ -1,0 +1,41 @@
+{
+  "format": "formshot-demos",
+  "version": 1,
+  "demos": [
+    {
+      "id": "headphones",
+      "name": "Headphones",
+      "description": "Over-ear headphones floating in the studio, with a black and a silver finish.",
+      "tags": ["headphones", "audio", "metal", "leather", "variants", "floating"],
+      "credit": "FormShot demo model by nodemode.ai, Apache-2.0"
+    },
+    {
+      "id": "helmet",
+      "name": "Racing helmet",
+      "description": "An open-face helmet with aviator goggles and leather chin straps.",
+      "tags": ["helmet", "motorcycle", "goggles", "chrome", "leather", "floating"],
+      "credit": "FormShot demo model by nodemode.ai, Apache-2.0"
+    },
+    {
+      "id": "chess",
+      "name": "Chess set",
+      "description": "A carved chess set on its board, the pawns topped with glass.",
+      "tags": ["chess", "glass", "transmission", "textured", "board game"],
+      "credit": "A Beautiful Game by the MaterialX Project (ASWF), glTF by Ed Mackey, CC BY 4.0; textures reduced to 1024 px"
+    },
+    {
+      "id": "shoe",
+      "name": "Running shoe",
+      "description": "A running shoe with three colourways to switch between.",
+      "tags": ["shoe", "sneaker", "fabric", "variants", "colourway"],
+      "credit": "Materials Variants Shoe by Shopify, CC BY 4.0; textures reduced to 1024 px"
+    },
+    {
+      "id": "toycar",
+      "name": "Toy car",
+      "description": "A toy car in clear-coated paint with chrome trim and glass windows.",
+      "tags": ["car", "toy", "clearcoat", "chrome", "glass"],
+      "credit": "Toy Car by Guido Odendahl and Eric Chadwick, CC0 1.0"
+    }
+  ]
+}

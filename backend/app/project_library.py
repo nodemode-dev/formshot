@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,7 +28,7 @@ PROJECT_LIMIT = 4 << 30
 THUMB_TYPES = ((b"RIFF", "image/webp"), (b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"))
 OUTSIDE = "The project library does not follow a link that leads out of it"
 
-TEMPLATE_CATEGORIES = ["Studio", "Animation"]
+TEMPLATE_CATEGORIES = ["Studio", "Animation", "Demo"]
 TEMPLATES = [
     {"id": "empty-studio", "name": "Empty studio", "category": "Studio", "tags": ["studio", "blank", "empty", "sweep"], "description": "A seamless studio with soft light and nothing in it yet.", "sample": "empty-studio"},
     {"id": "product-white", "name": "Product on white", "category": "Studio", "tags": ["white", "packshot", "shadow", "catalogue"], "description": "A bright white sweep with a shadow-catching floor, for clean packshots.", "sample": "product-white"},
@@ -35,6 +36,9 @@ TEMPLATES = [
     {"id": "turntable", "name": "Turntable", "category": "Animation", "tags": ["turntable", "orbit", "360", "animation", "spin"], "description": "A round plinth with a camera that orbits once, ready for a 360 render.", "sample": "turntable"},
 ]
 DEFAULT_TEMPLATE = "empty-studio"
+DEMOS_ENV = "FORMSHOT_DEMOS"
+DEMO_ID = re.compile(r"^[a-z0-9-]{1,40}\Z")
+DEMO_PREFIX = "demo:"
 
 
 class LibraryError(Exception):
@@ -172,7 +176,69 @@ def unique_id(base: str) -> str:
     raise LibraryError(409, "Too many projects share that name")
 
 
+def demos_dir() -> Path | None:
+    places = []
+    chosen = os.environ.get(DEMOS_ENV, "").strip()
+    if chosen:
+        places.append(Path(chosen))
+    if getattr(sys, "frozen", False):
+        from app.routers.library import bundled_library
+        bundled = bundled_library()
+        if bundled is not None:
+            places.append(bundled.parent / "demos")
+    places.append(Path(__file__).resolve().parents[2] / "assets" / "demos")
+    return next((p for p in places if (p / "index.json").is_file()), None)
+
+
+def clip(value, limit: int) -> str:
+    return value[:limit] if isinstance(value, str) else ""
+
+
+def demos() -> list[dict]:
+    root = demos_dir()
+    if root is None:
+        return []
+    try:
+        listed = json.loads((root / "index.json").read_text(encoding="utf-8")).get("demos")
+    except (OSError, ValueError, AttributeError):
+        return []
+    found = []
+    for item in listed if isinstance(listed, list) else []:
+        did = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(did, str) or not DEMO_ID.match(did) or not (root / did / PROJECT_FILE).is_file():
+            continue
+        tags = item.get("tags") if isinstance(item.get("tags"), list) else []
+        found.append({
+            "id": DEMO_PREFIX + did,
+            "name": clip(item.get("name"), 80) or did,
+            "category": "Demo",
+            "tags": [x[:40] for x in tags if isinstance(x, str)][:12],
+            "description": clip(item.get("description"), 300),
+            "sample": "",
+            "demo": did,
+            "credit": clip(item.get("credit"), 300),
+            "thumb": (root / did / THUMB_FILE).is_file(),
+        })
+    return found
+
+
+def demo_folder(did: str) -> Path:
+    root = demos_dir()
+    if root is None or not isinstance(did, str) or not DEMO_ID.match(did) or not (root / did / PROJECT_FILE).is_file():
+        raise LibraryError(404, "No such demo")
+    return root / did
+
+
+def demo_thumb(did: str) -> Path:
+    file = demo_folder(did) / THUMB_FILE
+    if not file.is_file():
+        raise LibraryError(404, "No preview")
+    return file
+
+
 def template(tid: str) -> dict | None:
+    if isinstance(tid, str) and tid.startswith(DEMO_PREFIX):
+        return next((t for t in demos() if t["id"] == tid), None)
     return next((t for t in TEMPLATES if t["id"] == tid), None)
 
 
@@ -193,7 +259,16 @@ def create(title: str | None, template_id: str | None, mesh: str | None) -> dict
     elif isinstance(mesh, str) and mesh:
         info["mesh"] = mesh[:200]
     write_json_atomic(path / INFO_FILE, info)
-    return {**summary(path), "sample": chosen["sample"] if chosen else ""}
+    if chosen and chosen.get("demo"):
+        source = demo_folder(chosen["demo"])
+        for file in (PROJECT_FILE, THUMB_FILE):
+            if (source / file).is_file():
+                partial = path / f"{file}.part"
+                if not inside(partial):
+                    raise LibraryError(400, OUTSIDE)
+                shutil.copyfile(source / file, partial)
+                partial.replace(path / file)
+    return {**summary(path), "sample": chosen["sample"] if chosen else "", "demo": chosen.get("demo", "") if chosen else ""}
 
 
 def put_info(name: str, patch: dict) -> dict:
@@ -399,4 +474,4 @@ def write_settings(patch: dict) -> dict:
 
 
 def counts() -> dict:
-    return {"projects": len(list_projects()), "templates": len(TEMPLATES), "trash": len(list_trash()), "folder": str(PROJECTS)}
+    return {"projects": len(list_projects()), "templates": len(TEMPLATES) + len(demos()), "trash": len(list_trash()), "folder": str(PROJECTS)}

@@ -15,9 +15,9 @@ export interface ProjectSummary {
   thumb: boolean;
   meshStored: boolean;
 }
-export interface CreatedProject extends ProjectSummary { sample: string }
+export interface CreatedProject extends ProjectSummary { sample: string; demo?: string }
 export interface TrashedProject { entry: string; id: string; title: string; parts: number | null; deletedAt: number; thumb: boolean }
-export interface TemplateSummary { id: string; name: string; category: string; tags: string[]; description: string; sample: string; source?: string }
+export interface TemplateSummary { id: string; name: string; category: string; tags: string[]; description: string; sample: string; source?: string; demo?: string; credit?: string; thumb?: boolean }
 export interface LibrarySettings { pinned: string[]; recentHidden: string[] }
 export interface LibraryState { counts: { projects: number; templates: number; trash: number; folder: string }; settings: LibrarySettings }
 export interface ProjectInfo { title?: string; mesh?: string; template?: string; parts?: number; materials?: number }
@@ -62,6 +62,7 @@ export const library = {
   fileUrl: (id: string): string => api.url(`${at(id)}/file`),
   meshUrl: (id: string): string => api.url(`${at(id)}/mesh`),
   thumbUrl: (id: string, version: string): string => api.url(`${at(id)}/thumb?v=${encodeURIComponent(version)}`),
+  demoThumbUrl: (demo: string): string => api.url(`/api/project-templates/demo/${encodeURIComponent(demo)}/thumb`),
   restore: (entry: string) => api.post<ProjectSummary>(`${inTrash(entry)}/restore`, {}),
   purge: (entry: string) => api.del<{ ok: boolean }>(inTrash(entry)),
   emptyTrash: () => api.del<{ ok: boolean; removed: number }>('/api/projects/trash'),

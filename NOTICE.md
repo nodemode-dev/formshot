@@ -4,7 +4,7 @@ FormShot is licensed under the Apache License 2.0 (see `LICENSE`). Copyright 202
 
 This file is the human list: what each component is and why it is there. `THIRD-PARTY-NOTICES.txt` lists every package that ships with its version and licence; `./formshot notices` replaces it with the full licence texts (copyright lines, conditions and disclaimers) from the installed Python packages, `frontend/package-lock.json`, `native/Cargo.lock`, `src-tauri/Cargo.lock` and the cargo registry, and `./formshot notices --check` checks it covers what ships. It ships in every installer beside this file, is frozen into the service, and is shown in Preferences under About.
 
-FormShot 0.14.0 is unreleased. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
+FormShot 0.15.0 is unreleased. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
 
 ## Included in this repository
 
@@ -85,6 +85,17 @@ The presets in `assets/library/` are our own work under Apache-2.0. Their number
 | CIE 1931 colour matching functions and illuminant D65, as tabulated in colour-science | CIE standard data; colour-science is BSD-3-Clause | spectra to colours at build time; nothing stored |
 | USDA AMS Sucrose Conversion Table (Appendix XV) | US government work | refractive index of sugar solutions |
 | MFA Boston CAMEO gemstone table, GIA Gem Encyclopedia, LibreTexts Gemology, orders of magnitude of luminance | facts cited, no text or tables copied | gem indices and dispersion, lamp and display luminance |
+
+## Demo projects
+
+The five projects in `assets/demos/` ship with the app and open from Home. Three are made from models in the Khronos Group's glTF Sample Assets; `assets/demos/README.md` says what was changed in each.
+
+| Work | License | Where |
+| --- | --- | --- |
+| "A Beautiful Game", the MaterialX Project, ASWF (2020), converted to glTF by Ed Mackey (2022); textures reduced to 1024 px | CC BY 4.0 | `assets/demos/chess/` |
+| "Materials Variants Shoe", Shopify (2021); textures reduced to 1024 px | CC BY 4.0 | `assets/demos/shoe/` |
+| "Toy Car", Guido Odendahl and Eric Chadwick (2020) | CC0 1.0 | `assets/demos/toycar/` |
+| Headphones and racing helmet, original models (nodemode-ai) | Apache-2.0, our own work | `assets/demos/headphones/`, `assets/demos/helmet/` |
 
 ## Published data and specifications used by the engine
 

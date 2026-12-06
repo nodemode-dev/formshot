@@ -11,7 +11,7 @@ mod selftest;
 mod setups;
 mod worker_cli;
 
-const USAGE: &str = "formshot-engine 0.14.0, the FormShot engine
+const USAGE: &str = "formshot-engine 0.15.0, the FormShot engine
 
 Usage:
   formshot-engine render <input> <output.png|.hdr|.exr|.jpg|.tif|.psd|.mp4|.webm|.mov|.gif> [options]

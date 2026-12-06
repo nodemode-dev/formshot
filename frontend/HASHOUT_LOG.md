@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.14.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.15.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -10,7 +10,7 @@ frontend/
   public/splash.html            the desktop splash window's page, copied into dist/ by vite build
   vite.config.ts                host false, dev 5300 and preview 5301 strictPort, /api proxied to 127.0.0.1:8300 with ws
   package.json, package-lock.json  version 0.6.0, the family's pinned set, no icon libraries, no three.js
-  public/formshot-icon.png      the FormShot icon's lens (256 px), the favicon and every brand mark in the window
+  public/formshot-icon.png      the FormShot icon's two bottles without the tile (256 px), the favicon and every brand mark in the window
   src/main.ts                   boot order: window key, language, shell, modules, translator, reveal, events
   src/version.ts                VERSION, a version site
   src/modules.ts                the fixed list of entry modules
@@ -149,6 +149,7 @@ frontend/
                                 window.ts (FarmWindow), form.ts (PlanForm), plan.ts (jobs choice, refusals, submit args),
                                 section.ts (Render on farm in Final Render), actions.ts (send, blocked, follow), labels.ts, icons.ts, farm.css
   src/i18n/modules/farm/        farm namespace (strings.json only)
+  src/i18n/modules/demos/       demos namespace: the five demo templates, the Demo category, the Templates page line
 ```
 
 ## Contents
@@ -252,6 +253,12 @@ Clause 14: `tabs()` is static, shrunk only for an old engine; the service gives 
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
 Mirrors FormDeck's and FormSurface's Home: resizable side nav (Start, Recent, Templates, Trash with counts, Open project, Agents, Back to Workspace, Local only, Preferences), greeting with Open and New project, the drop hero, one row of recents, template grid with category chips and search, Recent and Templates pages, Trash with Restore, Delete permanently and Empty Trash, and a card menu (Open, Rename, Duplicate, Pin, Hide or Show on Start, Move to Trash) with multi-select and Undo in the toast. FormShot's four templates (Empty studio, Product on white, Dark studio, Turntable) are defined in home.ts with a hand-drawn preview each, so the grid is complete at first paint; each maps to the first service id listed (`empty-studio|empty`, `product-white|studio-light`, `studio-dark|dark-studio`, `turntable`), else the project is created without one and the FormShot id travels in `workspace.load`. A dropped `.fshot` becomes a new library project (create, PUT file) and a model becomes a project with the model stored; both then go through `workspace.load`, because the browser cannot give a path. Layout stays still: a skeleton card holds the recent row, previews are 16:9 boxes, names have fixed heights, thumbnails change with `swapMedia`. The card menu is Home's own glass menu in `#overlay-root` because its rows depend on the selection. Escape is handled on the Home root. Commands: `app.home`, `file.new` (Mod+N), `file.open` (Mod+O), `file.recent`, `home.templates`, `home.trash`, `home.importModel`, and the palette-hidden library seam `library.projects`, `library.create`, `library.saveInfo`, `library.saveThumb`, `library.saveFile`, `library.storeMesh`, `library.urls`. Events emitted: `ui.home.shown`, `hidden`, `opened`, `created`, `trashed`; listened: `ui.workspace.loaded`, `closed`, `saved`, `resync`. Hand-authored icons `cloudOff` and `pin` live in home.ts for febase to adopt. Type-checked; not run in a browser or against the service.
+
+### src/shell/home.ts, src/shell/project-library.ts · the demos are Home's templates
+- refers-to: src/shell/home.ts :: ShotTemplate.demo, TEMPLATES, GALLERY, CATEGORIES, create, useTemplate, renderTemplates, renderCounts; src/shell/project-library.ts :: TemplateSummary, CreatedProject, library.demoThumbUrl
+- kind: decision
+- logged: v0.15.0 · 2026-12-05
+The owner asked for the five demo projects (headphones, racing helmet, chess set, running shoe, toy car) to replace the templates. They are entries of `TEMPLATES` with `demo` set, category `Demo` and the service id `demo:<id>`, and `GALLERY`, the entries with a demo, is what the grid, the chips, the search and the Templates count show; the four built-in templates stay in `TEMPLATES` so New project, a model import and `file.new {template}` still start from them, but no card shows them. With one category the chip row is hidden. A demo card's preview is an `img` of `library.demoThumbUrl(id)` in the same 16:9 box as a project card (the box is reserved by CSS, the `img` hidden until it has a `src`, set at creation), and an image that fails turns the card into the blank scene icon. Choosing a demo opens the same title dialog with the demo's credit line from the service under its description (names and licences, not translated); Use template creates the project from `demo:<id>`, whose service copies the demo's project file and preview, and loads it as a saved project (`saved: true`, `isNew: false`), so the engine opens the copy rather than building a sample. The Templates page's line now says the projects open as copies. New strings are in the `demos` namespace in the 25 languages; the old line "Starting scenes FormShot builds itself..." stays in the home tables, unused.
 
 ## Menus and the top bar
 
@@ -1500,6 +1507,12 @@ Contract B's three service settings are rows of the one table on a new page `scr
 - kind: decision
 - logged: v0.13.0 · 2026-12-05
 The owner's icon replaces the hand-drawn hexagon mark everywhere the window shows FormShot's own mark: the favicon, the top bar (18 px), Home's brand line (26 px), About in Preferences (40 px) and the starting splash (72 px). They all use `public/formshot-icon.png`, the icon's lens without its tile (`formshot_dark_transparent_noshadow.png` at 256 px), since a tile in a tile reads poorly at 18 px; the desktop app's icon is the tile (see `src-tauri/HASHOUT_LOG.md`). `brandMark(size, label)` now gives an `img` with its width and height set and `decoding="sync"`, and the page shell preloads the picture, so the mark's box is reserved before it loads. A coloured picture no longer takes the accent colour; the `color` rules of `.fsh-mark` and `.fsh-settings-about-mark` are left as they are, harmless. Removed: `public/formshot-logo.svg` and the `logo` entry of `icons.ts`, which nothing used afterwards. Ran: `tsc --noEmit` and `vite build` pass; in headless Chrome with the CPU throttled 4 times, the top bar and Home marks were loaded at 18 and 26 px on first paint, the favicon link pointed at the new file, and layout shift was 0. Not run: the desktop app, light themes (the lens has its own dark ring and reads on light grounds in the owner's light variants).
+
+### public/formshot-icon.png · the owner's second icon, two bottles
+- refers-to: public/formshot-icon.png; ../assets/app-icon/source/formshot_dark_transparent_noshadow.png
+- kind: decision
+- logged: v0.15.0 · 2026-12-05
+The owner's new icon replaces the aperture: a chrome flask with an iridescent edge beside a black square bottle with a chrome cap. The file keeps its name and size, so nothing in the window changes but the picture. It is made from `formshot_dark_transparent_noshadow.png`, cropped to a square 4 percent larger than the bottles' alpha bounds and centred on them, then taken to 256 px with Lanczos; the original canvas leaves half its width empty round the bottles, which would draw them 9 px wide in the 18 px top bar. Checked by drawing the file at 18, 26, 40 and 72 px on the dark and light grounds.
 
 ## Plugins in the window
 

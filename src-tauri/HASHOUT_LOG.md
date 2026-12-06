@@ -1,12 +1,12 @@
 # src-tauri HASHOUT_LOG
 
-Living log for the desktop shell and its service start, _v0.14.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the desktop shell and its service start, _v0.15.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
 ```text
 src-tauri/
-  Cargo.toml                       crate formshot 0.14.0: tauri 2 (macos-private-api), shell, dialog, updater,
+  Cargo.toml                       crate formshot 0.15.0: tauri 2 (macos-private-api), shell, dialog, updater,
                                    single-instance plugins, regex, serde, serde_json; windows-sys; objc2
   build.rs                         the eight app commands for tauri-build's allow-<command> permissions
   tauri.conf.json                  FormShot, ai.nodemode.formshot, devUrl 5300, splash window, sidecar, .fshot, updater;
@@ -84,6 +84,18 @@ FormSurface's start-up check (native dialog) plus FormFabric's `check_for_update
 - kind: decision
 - logged: v0.13.0 · 2026-12-05
 The owner's icon replaces the 0.2.0 placeholder: a lens ring around a six-blade aperture in orange, pink, violet and blue, on a dark rounded square. The owner's six 1024 px originals are kept as given in `assets/app-icon/source/` (the dark and light tiles, and the lens alone, dark and light, with and without a shadow). Every file in `icons/` keeps its name and size and was made from `formshot_icon_dark.png` with Pillow by a script outside the repo (Lanczos down-sampling; `icon.ico` holds 16 to 256 px, `icon.icns` 16 to 1024 px); `assets/app-icon/formshot-256.png` is the same tile at 256. Checked with `file` and by reading both containers back with Pillow; not built into an app here.
+
+### icons/ · the owner's second icon, two bottles
+- refers-to: icons/*; ../assets/app-icon/formshot-256.png; ../assets/app-icon/source/*
+- kind: decision
+- logged: v0.15.0 · 2026-12-05
+The owner's new icon replaces the aperture: a chrome flask with an iridescent edge and a black square bottle with a chrome cap, standing on a reflecting floor in a dark rounded square. The six originals in `assets/app-icon/source/` are replaced by the owner's new six under the same names. Every file in `icons/` keeps its name and size and was made again from `formshot_icon_dark.png` the same way as before (a Pillow script outside the repo, Lanczos; `icon.ico` 16 to 256 px, `icon.icns` 16 to 1024 px), and `formshot-256.png` is the new tile at 256. Read back with `file` and Pillow; not built into an app here.
+
+### tauri.conf.json · the demo projects as a bundle resource
+- refers-to: tauri.conf.json :: bundle.resources; backend/app/project_library.py :: demos_dir; backend/app/routers/library.py :: bundled_library
+- kind: decision
+- logged: v0.15.0 · 2026-12-05
+`../assets/demos` is bundled as `demos`, beside `library/`, so the frozen service finds it as the parent of the bundled library plus `demos` in every layout `bundled_library` already knows. About 40 MB, nearly all of it the five projects' meshes and textures. Not built into an app here.
 
 ### tauri.conf.json · the material library as a bundle resource
 - refers-to: tauri.conf.json :: bundle.resources; native/crates/fsh-commands/src/ext/library/locate.rs; backend/app/routers/library.py :: bundled_library

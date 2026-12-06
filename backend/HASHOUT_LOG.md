@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.14.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.15.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -19,7 +19,7 @@ backend/
   app/window_key.py           per-start window key, one claim, tickets, the guard for every non-read
   app/notices.py              GET /api/notices
   app/settings.py             [data]/settings.json, the consent choice `agents`
-  app/project_library.py      the Home library on disk: projects, templates, Trash, previews, stored model, project file
+  app/project_library.py      the Home library on disk: projects, templates, demo projects, Trash, previews, stored model, project file
   app/projects.py             routes over the library
   app/engine.py               engine bridge: Binding (fsh_py) and Process (formshot-engine dispatch --journal) transports,
                               frame_bytes, mesh_bytes (FSHM v1), snapshot_bytes, journal_dir, apply_preferences,
@@ -143,6 +143,12 @@ The engine now keeps a crash journal: the binding opens `fsh_py.Session(<data>/s
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
 Each project is a folder `<name>/` with `project.fshot`, `info.json`, `thumb.webp` and an optional `mesh.<ext>`. Trash is `.trash/<name>-<unix>`; pins and hidden recents are in `.home.json`. Every move, write and delete goes through `inside()`, which refuses any path whose resolved location leaves the projects folder. A folder holding only `info.json` and older than a day is swept on create, as in FormSurface. `PUT /api/projects/{name}/file` streams to `project.fshot.part`, checks the ZIP local-header magic `PK\x03\x04`, then replaces the file; up to 4 GB. The engine owns the format; the service never opens the ZIP. Four built-in templates, the same ids and names as Home's: `empty-studio` "Empty studio" (default), `product-white` "Product on white", `dark-studio` "Dark studio" (category Studio) and `turntable` "Turntable" (Animation), each with a `sample` id equal to its id that the window or engine turns into a scene; the service builds no scenes. The first list (studio-light, studio-dark, spheres, turntable, daylight) was replaced by the seams pass so Home's lookup finds every id on the service without its fallback names.
+
+### app/project_library.py, app/projects.py · demo projects as templates
+- refers-to: app/project_library.py :: demos_dir, demos, demo_folder, demo_thumb, template, create, counts, clip, DEMOS_ENV, DEMO_ID, DEMO_PREFIX; app/projects.py :: list_templates, demo_thumb
+- kind: decision
+- logged: v0.15.0 · 2026-12-05
+Five ready-made projects ship in `assets/demos/<id>/` (`project.fshot`, `thumb.webp`) with `assets/demos/index.json` giving their order, name, description, tags and credit line. `demos()` lists them as templates with the id `demo:<id>`, category `Demo`, an empty `sample`, `demo`, `credit` and `thumb`; an entry whose id is not `[a-z0-9-]{1,40}` or whose folder has no project file is skipped. The folder is found in this order: `FORMSHOT_DEMOS`, then beside the bundled material library when frozen (`bundled_library().parent / "demos"`, where Tauri puts the `demos` resource), then the repository's `assets/demos`. `create` with a demo template copies its project file and preview into the new folder through `.part` files, so the new project is saved at once and the demo itself is never written; the answer carries `demo`. `GET /api/project-templates` lists the built-in templates and then the demos (`source: "demo"`), and `GET /api/project-templates/demo/{demo}/thumb` serves a demo's preview (404 for an unknown or unsafe id). `counts().templates` counts both. The built-in templates stay for `file.new` and agents; Home shows only the demos.
 
 ## Agents, MCP and consent
 

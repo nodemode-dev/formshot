@@ -196,9 +196,6 @@ cd formshot
 
 Render from the command line with `./formshot render model.glb out.png --samples 256` (also `--width`, `--height`, `--threads`, `--seed`, `--denoise` and `--device`), or a demo's shots with `./formshot cli render assets/demos/helmet/project.fshot out.png --all-shots`. `./formshot engine wasm` builds the optional in-window engine; the window works without it. `./formshot desktop dev` opens the desktop window instead, after `./formshot install-desktop`. On Windows use `formshot_oc_install.bat` and `formshot.bat`. `FORMSHOT_DATA` moves the data folder and `FORMSHOT_PROJECTS` the projects folder (`~/Documents/FormShot` by default).
 
-> [!IMPORTANT]
-> **Status:** pre-release. FormShot 0.15.0 has the shell, Home with five demo projects, the document and project file, the CPU and GPU path tracers, the live viewport, import, materials and the library, lighting, cameras and the picture, render passes and the queue, denoising, shots, variants and the configurator, measurements, animation and movies, advanced light transport, the graph and UV editors, label placement, preferences, shortcuts, workspaces and presentation mode, model export, the web configurator and spin viewer, USD, 3DM and IFC import, material import, the headless service, MCP profiles, the agent guide, the scripting channel with its Python client, plugins, live links with the Blender add-on, the render farm, and the command line render. It has not been built or tested as a desktop app on any platform yet, and GPU rendering has run only on software drivers (see the [known limits](docs/FEATURES.md#known-limits)). See [`CHANGELOG.md`](CHANGELOG.md).
-
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 
 ## Repository
@@ -212,7 +209,7 @@ Render from the command line with `./formshot render model.glb out.png --samples
 | `setup/` · `mcp/` | the scripts behind `./formshot` · the MCP stdio bridge |
 | `python/` · `plugins/` · `integrations/` | the Python client and its examples · plugin examples and the template · the Blender add-on |
 
-Docs: [`docs/FEATURES.md`](docs/FEATURES.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/GPU-ENGINE.md`](docs/GPU-ENGINE.md), [`docs/VIEWPORT.md`](docs/VIEWPORT.md), [`docs/IMPORT.md`](docs/IMPORT.md), [`docs/MATERIALS.md`](docs/MATERIALS.md), [`docs/LIBRARY.md`](docs/LIBRARY.md), [`docs/LIGHTING.md`](docs/LIGHTING.md), [`docs/IMAGE.md`](docs/IMAGE.md), [`docs/OUTPUT.md`](docs/OUTPUT.md), [`docs/DENOISE.md`](docs/DENOISE.md), [`docs/SHOTS.md`](docs/SHOTS.md), [`docs/FARM.md`](docs/FARM.md) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
+Docs: [`CHANGELOG.md`](CHANGELOG.md), [`docs/FEATURES.md`](docs/FEATURES.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/GPU-ENGINE.md`](docs/GPU-ENGINE.md), [`docs/VIEWPORT.md`](docs/VIEWPORT.md), [`docs/IMPORT.md`](docs/IMPORT.md), [`docs/MATERIALS.md`](docs/MATERIALS.md), [`docs/LIBRARY.md`](docs/LIBRARY.md), [`docs/LIGHTING.md`](docs/LIGHTING.md), [`docs/IMAGE.md`](docs/IMAGE.md), [`docs/OUTPUT.md`](docs/OUTPUT.md), [`docs/DENOISE.md`](docs/DENOISE.md), [`docs/SHOTS.md`](docs/SHOTS.md), [`docs/FARM.md`](docs/FARM.md) · Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
 
 ## Maintainers
 

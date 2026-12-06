@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/app-icon/formshot-256.png" width="128" height="128" alt="FormShot icon: a chrome flask and a black square bottle with a chrome cap on a reflecting floor in a dark rounded square">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/app-icon/formshot-dark-256.png">
+    <img src="assets/app-icon/formshot-light-256.png" width="128" height="128" alt="FormShot icon: a chrome flask and a black square bottle with a chrome cap on a reflecting floor, on a dark tile in dark mode and a light tile in light mode">
+  </picture>
 </p>
 
 <h1 align="center">FormShot</h1>

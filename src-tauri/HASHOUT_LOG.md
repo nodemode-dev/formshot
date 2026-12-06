@@ -24,6 +24,7 @@ src-tauri/
   binaries/.gitkeep                the frozen service lands here as formshot-engine-backend-<triple>
   icons/                           32 to 512 PNGs, Square*Logo, StoreLogo, icon.icns, icon.ico
 ../assets/app-icon/formshot-256.png  the same mark at 256
+../assets/app-icon/formshot-dark-256.png, formshot-light-256.png  the README's icon for dark and light pages
 ```
 
 ## Contents

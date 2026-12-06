@@ -28,18 +28,20 @@ The profile comes from the header `x-formshot-mcp-profile` or the query `?profil
 | `formshot_frame` | frame nodes or everything | `view.frame` | idempotent |
 | `formshot_look` | a quick denoised render of the active camera, at most 768 pixels on the long side, answered as an image | `render.still` into a temporary file | read-only |
 | `formshot_library_search` | presets by words, category or shelf | `library.list` | read-only |
-| `formshot_library_apply` | a preset on parts, optionally tinted (`#rrggbb` or ACEScg) in the same undo step | `library.apply`, `scene.set_part_colour` | |
+| `formshot_library_apply` | a preset on parts, optionally tinted (`#rrggbb` or ACEScg) in the same undo step | `library.apply`, `scene.set_part_colour` | idempotent |
 | `formshot_studio_list` | studio presets with lights and views | `studio.list` | read-only |
 | `formshot_studio_apply` | a preset by id or name (an absolute `.json` path outside restricted) | `studio.apply` | |
 | `formshot_camera_set` | choose a saved camera, turn to a named view (front, back, left, right, top, three_quarter, three_quarter_left, low_hero), place it, change the lens, frame; one undo step | `camera.set_active`, `camera.set`, `view.frame`, `camera.get` | |
 | `formshot_open` | open a project or a model as a new document; answers the scene | `file.open` | destructive |
 | `formshot_import` | add a model to the document (not in restricted) | `file.import` | |
-| `formshot_save` | save to the document's own path; a never-saved document goes into the agent output folder | `file.save` | |
-| `formshot_save_as` | save to a new `.fshot` path (not in restricted) | `file.save` | |
-| `formshot_render` | queue a final render, wait up to `timeout` seconds (default 180, at most 600), answer the files and a 768 pixel picture; without a path into the agent output folder | `render.queue_add`, `render.queue_list`, `render.output_thumbnail` | |
-| `formshot_export` | `kind` model (glb, obj, stl, ply, usda, usdc, usd, usdz) or picture (png, hdr, exr still), without a path into the agent output folder (not in restricted) | `export.model`, `render.still` | |
+| `formshot_save` | save to the document's own path; a never-saved document goes into the agent output folder | `file.save` | destructive, idempotent |
+| `formshot_save_as` | save to a new `.fshot` path (not in restricted) | `file.save` | destructive, idempotent |
+| `formshot_render` | queue a final render, wait up to `timeout` seconds (default 180, at most 600), answer the files and a 768 pixel picture; without a path into the agent output folder | `render.queue_add`, `render.queue_list`, `render.output_thumbnail` | destructive |
+| `formshot_export` | `kind` model (glb, obj, stl, ply, usda, usdc, usd, usdz) or picture (png, hdr, exr still), without a path into the agent output folder (not in restricted) | `export.model`, `render.still` | destructive |
 | `formshot_queue` | the render queue | `render.queue_list` | read-only |
-| `formshot_stop` | cancel one job, or every unfinished job and the preview render | `render.queue_cancel`, `render.stop` | idempotent |
+| `formshot_stop` | cancel one job, or every unfinished job and the preview render | `render.queue_cancel`, `render.stop` | destructive, idempotent |
+
+Every tool in `tools/list` carries all four MCP hints as true or false: `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` (always false: FormShot reaches nothing outside this computer). A curated tool declares the four in its `@tool(...)` line and the module refuses to load when one is missing. Destructive here means a change the document's undo cannot take back: replacing the open document, writing or overwriting a file on disk, or cancelling render work. A change inside the document is one undo step and is not destructive. A catalogue command takes `readOnlyHint` from the engine's catalogue; when the catalogue gives no other hint, a command that is not read-only is destructive and not idempotent (`profiles.hints`).
 
 Arguments are checked before anything runs: an unknown argument, a missing required one or a wrong type is a tool error naming what the tool takes. Engine failures come back as tool errors (`isError`) with the engine's sentence. Pictures come back as MCP image content (`image/png`, base64) beside a text part, the same facts in `structuredContent`.
 

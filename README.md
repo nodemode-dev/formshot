@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.15.1" src="https://img.shields.io/badge/version-0.15.1-eef0f4?style=flat-square">
+  <img alt="version 0.15.2" src="https://img.shields.io/badge/version-0.15.2-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -128,7 +128,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.15.1)
+### Today (0.15.2)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
@@ -186,7 +186,7 @@ The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Cl
 - **Window:** vanilla TypeScript and Vite (`frontend/`), no UI framework, icons drawn inline; the raster modes are plain WebGL2.
 - **Service:** FastAPI on 127.0.0.1:8300 (`backend/`): projects, the engine bridge, MCP, the scripting channel, plugins, hand-off watching, terminals and the agent programs.
 - **Desktop:** a Tauri 2 shell (`src-tauri/`) with the Form family splash and the `.fshot` file association.
-- **Checks:** no test suites yet; changes are checked by building and running (`./formshot doctor`, `./formshot engine check`, `./formshot i18n check`, `./formshot notices --check`).
+- **Checks:** engine tests (`cargo test --release --tests` for the BVH, the farm wire and the command contract) and service tests (`pytest` in `backend/tests`, the live ones against the built engine), run in CI with the engine self-test; and building and running (`./formshot doctor`, `./formshot engine check`, `./formshot i18n check`, `./formshot notices --check`).
 
 | Port | What listens there |
 |---|---|

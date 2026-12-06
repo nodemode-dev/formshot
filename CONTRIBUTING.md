@@ -2,7 +2,7 @@
 
 Thank you for helping. FormShot is the Form family's 3D product renderer: open a model,
 dress its parts in materials, light it and render it in one window, with no account,
-running on your own computer, and open to agents over MCP. It is at 0.15.1 and not
+running on your own computer, and open to agents over MCP. It is at 0.15.2 and not
 released yet, so the most useful help now is careful use and clear reports.
 
 ## Where to start
@@ -70,8 +70,12 @@ tracked text.
 - No emoji anywhere, no em dash, and keep code comments to a minimum: the context goes
   in the side's `HASHOUT_LOG.md` (`frontend/`, `backend/`, `native/`, `setup/`,
   `src-tauri/`).
-- No test code. FormShot has no test suites until the maintainers ask for them; show
-  what you ran and what it printed in the pull request instead.
+- Run the tests that cover what you changed: `cd native && cargo test --release --tests
+  -p fsh-accel -p fsh-farm -p fsh-commands`, and `cd backend && venv/bin/pip install -r
+  requirements_test.txt && venv/bin/python -m pytest tests` (the live service tests
+  need `formshot-engine` built). Add to these suites when you change what they cover;
+  do not start new ones without asking the maintainers. Show what you ran and what it
+  printed in the pull request.
 - A change that alters rendered pictures says so in the pull request, with the command
   you ran and the result at two thread counts. A change to sampling, lights or materials
   lands on the CPU renderer first and is ported to the GPU renderer; show

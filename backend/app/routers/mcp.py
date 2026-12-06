@@ -55,9 +55,8 @@ def tools(profile: str = "full") -> list[dict]:
         if not isinstance(c, dict) or not isinstance(c.get("name"), str) or not profiles.catalogue_tool(c, profile):
             continue
         schema = c.get("inputSchema") if isinstance(c.get("inputSchema"), dict) else {"type": "object"}
-        hints = c.get("annotations") if isinstance(c.get("annotations"), dict) else {}
         out.append({"name": c["name"], "title": str(c.get("label") or c["name"]), "description": str(c.get("description") or c.get("label") or c["name"]),
-                    "inputSchema": schema, "annotations": hints})
+                    "inputSchema": schema, "annotations": profiles.hints(c)})
     return out
 
 

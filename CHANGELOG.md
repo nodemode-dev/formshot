@@ -2,6 +2,28 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.15.0 · 2026-12-05
+
+Showcase: five demo projects replace Home's templates, the README takes the Form family layout with screenshots and renders of the demos, and the app wears the owner's new icon.
+
+### Added
+
+- Five demo projects in `assets/demos/`: Headphones and a Racing helmet (our own models, Apache-2.0), the chess set "A Beautiful Game" (the MaterialX Project and Ed Mackey, CC BY 4.0), the "Materials Variants Shoe" (Shopify, CC BY 4.0) and the "Toy Car" (Guido Odendahl and Eric Chadwick, CC0), the last three from the Khronos Group's glTF Sample Assets with the chess set's and the shoe's textures reduced to 1024 px. Each keeps an On black and an On white shot over one set of lights; the headphones keep a Finish variant set (Black, Silver) and the shoe a Colourway set (Midnight, Beach, Street). Credits in `assets/demos/README.md` and NOTICE.md.
+- The service lists the demos as templates (`demo:<id>`, category Demo, with a credit line), serves their previews at `/api/project-templates/demo/{demo}/thumb`, and creating a project from one copies the demo into the library as a saved project of your own. The desktop bundle carries the demos beside the material library.
+- `docs/FEATURES.md`: the full feature list, rendering on a device and the known limits, moved out of the README.
+
+### Changed
+
+- Home's Templates show the five demos with their rendered previews instead of the four built-in templates, which stay behind New project, model imports and `file.new`. Choosing a demo shows its credit and opens the copy.
+- The README follows the Form family layout: a hero screenshot, a Features table of four screenshots, a gallery of every demo On black and On white, and credits for the demo models.
+- The owner's new icon, a chrome flask and a black square bottle, replaces the aperture in the desktop app's icon set, the window's mark and the README.
+
+### Checked
+
+- tsc and vite build; the backend's demo listing, copying and refusals against a temporary library; Home in headless Chrome with the CPU throttled 4 times and a slow network: the window revealed once, every demo preview in its reserved 16:9 box, layout shift 0. The helmet, headphones, shoe and chess demos opened from Home and settled in the window's viewport, and both shots of all five applied and rendered as intended in the engine; `formshot-engine render --all-shots` rendered a demo's two shots.
+- Every new string translated into the 25 languages, with regional words for es-MX and fr-CA.
+- Not yet: the desktop app with the bundled demos, Windows and macOS.
+
 ## 0.14.0 · 2026-12-05
 
 Render farm: other machines render a project's shots, configurations or frames for this one, over connections that only machines sharing one farm token can open, and every picture equals what this machine would have rendered.

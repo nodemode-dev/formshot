@@ -240,3 +240,7 @@ Docs: [`CHANGELOG.md`](CHANGELOG.md), [`docs/FEATURES.md`](docs/FEATURES.md), [`
 FormShot is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Apache-2.0`). Copyright 2026 NodeAgentc, Inc. Third-party notices: [`NOTICE.md`](NOTICE.md) (what each component is and why) and [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) (the licence of each package).
 
 <sub>Screenshot and render content: the Headphones and Racing helmet are FormShot's own models; the chess set is "A Beautiful Game" by the MaterialX Project (ASWF), converted to glTF by Ed Mackey, CC BY 4.0; the running shoe is the "Materials Variants Shoe" by Shopify, CC BY 4.0; the toy car is the "Toy Car" by Guido Odendahl and Eric Chadwick, CC0 1.0; the last three come from the Khronos Group's glTF Sample Assets. FormShot is an independent project. Other products are named only for compatibility and file formats; FormShot is not affiliated with or endorsed by their owners.</sub>
+
+## External Scoring 
+
+[![M8ven Score](https://m8ven.ai/badge/mcp/nodemode-dev-formshot-2qyxuq?v=1ae987d7a99dcdc5b7b4ebf672b24c7b)](https://m8ven.ai/mcp/nodemode-dev-formshot-2qyxuq?s=readme)

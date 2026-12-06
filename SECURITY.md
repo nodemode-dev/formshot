@@ -7,7 +7,7 @@ FormShot has not been released yet. Until the first release, security fixes go i
 
 | Version | Supported |
 | --- | --- |
-| `main` (0.15.0, unreleased) | Yes |
+| `main` (0.15.1, unreleased) | Yes |
 | Anything older | No |
 
 ## Reporting a vulnerability

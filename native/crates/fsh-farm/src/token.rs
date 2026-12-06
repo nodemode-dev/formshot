@@ -218,6 +218,7 @@ fn make_folder(home: &Path) -> Result<PathBuf> {
         std::os::unix::fs::DirBuilderExt::mode(&mut outer, 0o700);
         outer.create(parent).map_err(fail)?;
     }
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);

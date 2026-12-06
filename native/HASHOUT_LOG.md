@@ -1,6 +1,6 @@
 # native HASHOUT_LOG
 
-Living log for the Rust engine side, _v0.15.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
+Living log for the Rust engine side, _v0.15.1. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
 
 ## Org-navi-map
 
@@ -2450,6 +2450,12 @@ A record is a u32 big-endian ciphertext length (17 to 1 MiB + 17, anything else 
 - kind: decision
 - logged: v0.14.0 · 2026-12-05
 The file holds 64 lowercase hex digits and a newline. `create` and `import` write it through `token.<16 hex>.part` (created new, 0600) and a rename, after making `<home>/.formshot` and the `farm` folder 0700 (an existing `farm` folder is set to 0700). `create` refuses an existing token unless `replace`; `import` reads any plain file of at most 256 bytes holding 64 hex digits (either case, whitespace around) and replaces the token; `export` needs a token, refuses a target that exists, writes it created new with 0600 and removes a partial file. `load` answers None without a file and refuses a file that is not plain, a folder or file with any group or other permission bit (the sentence names the mode and the chmod to run) and a file that is not a token; `status` reports that refusal as its `problem`. The fingerprint is the first 4 bytes of SHA-256 over the token as 8 hex digits. Messages name paths and modes, never the content; `Debug` prints `Token(..)`. Windows has no mode checks (ACLs are not read).
+
+### crates/fsh-farm/src/token.rs · make_folder on Windows
+- refers-to: src/token.rs :: make_folder
+- kind: fix
+- logged: v0.15.1 · 2026-12-05
+The folder builder is `mut` only for the Unix mode call, so a Windows build warned `variable does not need to be mutable`; the binding carries `#[cfg_attr(not(unix), allow(unused_mut))]`. Found by `cargo check --target x86_64-pc-windows-msvc` over the workspace (the C FBX reader stood in by an empty object, since this machine has no MSVC), which is now clean.
 
 ### crates/fsh-farm · zeroizing
 - refers-to: src/token.rs :: impl Drop for Token; src/wire/handshake.rs :: shake; src/wire/record.rs :: impl Drop for Direction

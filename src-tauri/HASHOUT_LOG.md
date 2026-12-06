@@ -91,6 +91,12 @@ The owner's icon replaces the 0.2.0 placeholder: a lens ring around a six-blade 
 - logged: v0.15.0 · 2026-12-05
 The owner's new icon replaces the aperture: a chrome flask with an iridescent edge and a black square bottle with a chrome cap, standing on a reflecting floor in a dark rounded square. The six originals in `assets/app-icon/source/` are replaced by the owner's new six under the same names. Every file in `icons/` keeps its name and size and was made again from `formshot_icon_dark.png` the same way as before (a Pillow script outside the repo, Lanczos; `icon.ico` 16 to 256 px, `icon.icns` 16 to 1024 px), and `formshot-256.png` is the new tile at 256. Read back with `file` and Pillow; not built into an app here.
 
+### tauri.conf.json · the demo projects as a bundle resource
+- refers-to: tauri.conf.json :: bundle.resources; backend/app/project_library.py :: demos_dir; backend/app/routers/library.py :: bundled_library
+- kind: decision
+- logged: v0.15.0 · 2026-12-05
+`../assets/demos` is bundled as `demos`, beside `library/`, so the frozen service finds it as the parent of the bundled library plus `demos` in every layout `bundled_library` already knows. About 40 MB, nearly all of it the five projects' meshes and textures. Not built into an app here.
+
 ### tauri.conf.json · the material library as a bundle resource
 - refers-to: tauri.conf.json :: bundle.resources; native/crates/fsh-commands/src/ext/library/locate.rs; backend/app/routers/library.py :: bundled_library
 - kind: decision

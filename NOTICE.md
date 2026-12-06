@@ -86,6 +86,17 @@ The presets in `assets/library/` are our own work under Apache-2.0. Their number
 | USDA AMS Sucrose Conversion Table (Appendix XV) | US government work | refractive index of sugar solutions |
 | MFA Boston CAMEO gemstone table, GIA Gem Encyclopedia, LibreTexts Gemology, orders of magnitude of luminance | facts cited, no text or tables copied | gem indices and dispersion, lamp and display luminance |
 
+## Demo projects
+
+The five projects in `assets/demos/` ship with the app and open from Home. Three are made from models in the Khronos Group's glTF Sample Assets; `assets/demos/README.md` says what was changed in each.
+
+| Work | License | Where |
+| --- | --- | --- |
+| "A Beautiful Game", the MaterialX Project, ASWF (2020), converted to glTF by Ed Mackey (2022); textures reduced to 1024 px | CC BY 4.0 | `assets/demos/chess/` |
+| "Materials Variants Shoe", Shopify (2021); textures reduced to 1024 px | CC BY 4.0 | `assets/demos/shoe/` |
+| "Toy Car", Guido Odendahl and Eric Chadwick (2020) | CC0 1.0 | `assets/demos/toycar/` |
+| Headphones and racing helmet, original models (nodemode-ai) | Apache-2.0, our own work | `assets/demos/headphones/`, `assets/demos/helmet/` |
+
 ## Published data and specifications used by the engine
 
 | Source | License or status | Used for |

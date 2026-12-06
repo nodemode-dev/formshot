@@ -45,7 +45,8 @@
       "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
       "../assets/library/materials": "library/materials",
       "../assets/library/studios": "library/studios",
-      "../assets/library/templates": "library/templates"
+      "../assets/library/templates": "library/templates",
+      "../assets/demos": "demos"
     },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "macOS": {

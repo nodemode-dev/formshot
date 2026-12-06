@@ -93,10 +93,10 @@ The launcher's scripts use `FSH_*` (`FSH_PORT`, `FSH_DIST`, `FSH_CLAUDE_BIN`). `
 No opencolorio (no OCIO yet), no `mcp` or `httpx` (the MCP proxy uses only the standard library), no python-multipart (no form uploads).
 
 ### oc_install · the venv on Windows
-- refers-to: oc_install; ../setup/install_all; ../setup/lib.sh :: fsh_venv
+- refers-to: oc_install; boot_backend; ../setup/install_all; ../setup/lib.sh :: fsh_venv
 - kind: fix
 - logged: v0.15.1 · 2026-12-05
-formcompiler's Windows build runs `./formshot install` in Git Bash, which calls this script, and it sourced `venv/bin/activate`; Python on Windows makes `venv/Scripts/activate` instead, so the build stopped at "venv/bin/activate: No such file or directory". It now sources `venv/bin/activate` when it exists and `venv/Scripts/activate` otherwise, the same two places `setup/lib.sh` `fsh_venv` already tries. Checked with `bash -n` and both branches by hand on Linux; not run on Windows here.
+formcompiler's Windows build runs `./formshot install` in Git Bash, which calls this script, and it sourced `venv/bin/activate`; Python on Windows makes `venv/Scripts/activate` instead, so the build stopped at "venv/bin/activate: No such file or directory". It now sources `venv/bin/activate` when it exists and `venv/Scripts/activate` otherwise, the same two places `setup/lib.sh` `fsh_venv` already tries. `boot_backend` (`./formshot backend` in Git Bash) had the same line and takes the same two places. Checked with `bash -n` and both branches by hand on Linux; not run on Windows here.
 
 ### formshot_engine.py · frozen names
 - refers-to: formshot_engine.py :: run_mcp, selfcheck; ../setup/freeze_backend

@@ -41,6 +41,14 @@ something outside it could get in:
 - **Agents over MCP** (`./formshot mcp` and the service's `/mcp` endpoint): an
   agent changing the scene without the person's yes in the window, with no window
   open and no earlier permission, or after the person chose Blocked.
+- **The scripting channel** (`FORMSHOT_SCRIPTING_PORT` and
+  `FORMSHOT_SCRIPTING_TOKEN`): a loopback socket whose token FormShot makes for each
+  session and writes to `~/.formshot/scripting.json` for your own scripts, and passes
+  in the environment only to the plugins it runs itself. You never set the token
+  and it is not a credential for any outside service. The token is new at every
+  start. One that still works after the service stopped, appears in a log or a
+  reply, or sits in a discovery file another user on the machine can read is a
+  vulnerability (`docs/SCRIPTING.md`).
 - **The agent dock and its programs** (Claude Code, Codex, Cursor, Antigravity):
   starting a shell or a program there from anywhere but the app's own window, a plain
   shell tab getting an agent token, or a tab's token still working after its tab has

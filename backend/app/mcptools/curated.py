@@ -60,6 +60,7 @@ class Tool:
     read_only: bool = False
     destructive: bool = False
     idempotent: bool = False
+    open_world: bool = False
     restricted: bool = True
     caller_paths: tuple = ()
 
@@ -72,7 +73,7 @@ class Tool:
     def listing(self, profile: str) -> dict:
         return {"name": self.name, "title": self.title, "description": self.description, "inputSchema": self.schema(profile),
                 "annotations": {"title": self.title, "readOnlyHint": self.read_only, "destructiveHint": self.destructive,
-                                "idempotentHint": self.idempotent, "openWorldHint": False}}
+                                "idempotentHint": self.idempotent, "openWorldHint": self.open_world}}
 
 
 @dataclass
@@ -85,9 +86,17 @@ class Context:
 TOOLS: dict[str, Tool] = {}
 
 
-def tool(name: str, title: str, description: str, props: dict | None = None, required: tuple = (), **flags):
+def tool(name: str, title: str, description: str, props: dict | None = None, required: tuple = (), *, readOnlyHint: bool,
+         destructiveHint: bool, idempotentHint: bool, openWorldHint: bool, **flags):
+    hints = (readOnlyHint, destructiveHint, idempotentHint, openWorldHint)
+    if not all(isinstance(h, bool) for h in hints):
+        raise TypeError(f"{name}: readOnlyHint, destructiveHint, idempotentHint and openWorldHint are each true or false")
+    if readOnlyHint and destructiveHint:
+        raise TypeError(f"{name}: a read-only tool cannot be destructive")
+
     def wrap(fn):
-        TOOLS[name] = Tool(name, title, description, props or {}, required, fn, **flags)
+        TOOLS[name] = Tool(name, title, description, props or {}, required, fn, read_only=readOnlyHint, destructive=destructiveHint,
+                           idempotent=idempotentHint, open_world=openWorldHint, **flags)
         return fn
     return wrap
 
@@ -251,7 +260,8 @@ async def thumbnail(path: str, size: int = 512) -> bytes | None:
 
 @tool("formshot_guide", "Read the FormShot guide",
       "Read FormShot's guide for agents: with no page, the list of pages; with a page, that page's text and its example commands. Read the index and the rules page before changing a scene.",
-      {"page": {"type": "string", "description": "Page name from the index; leave out for the index"}}, read_only=True, idempotent=True)
+      {"page": {"type": "string", "description": "Page name from the index; leave out for the index"}},
+      readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def guide(args: dict, ctx: Context) -> Reply:
     if GUIDE not in await catalogue():
         return Reply({"guide": None, "message": NO_GUIDE})
@@ -260,7 +270,7 @@ async def guide(args: dict, ctx: Context) -> Reply:
 
 @tool("formshot_scene", "Read the scene",
       "Summarise the open document: title and path, counts, world bounds (min, max, center, radius in metres), the node tree (ids, names, kinds, parents, materials), the materials with the parts wearing each, the cameras, environment, ground, image style, render size and samples, the selection and the undo history. Call this first and after changes.",
-      read_only=True, idempotent=True)
+      readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def scene(args: dict, ctx: Context) -> Reply:
     return Reply(await condensed())
 
@@ -269,7 +279,8 @@ async def scene(args: dict, ctx: Context) -> Reply:
       "List the document's nodes (groups, parts, lights, cutaways) with id, name, kind, parent, material and visibility; filter by words in the name or by kind.",
       {"query": {"type": "string", "description": "Words that must all appear in the node name, any case"},
        "kind": {"type": "string", "enum": ["group", "part", "light", "cutaway"]},
-       "limit": {"type": "integer", "minimum": 1, "maximum": 2000, "default": 200}}, read_only=True, idempotent=True)
+       "limit": {"type": "integer", "minimum": 1, "maximum": 2000, "default": 200}},
+      readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def nodes(args: dict, ctx: Context) -> Reply:
     summary = await run("scene.summary", quiet=True)
     words = str(args.get("query") or "").lower().split()
@@ -281,7 +292,8 @@ async def nodes(args: dict, ctx: Context) -> Reply:
 
 @tool("formshot_materials", "List materials",
       "List the document's materials with key, name, type and the part ids wearing each; with key, one material's full definition (parameters, texture slots, graph, labels).",
-      {"key": {"type": ["integer", "string"], "description": "Material key for one material's full definition"}}, read_only=True, idempotent=True)
+      {"key": {"type": ["integer", "string"], "description": "Material key for one material's full definition"}},
+      readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def materials(args: dict, ctx: Context) -> Reply:
     if args.get("key") is not None:
         try:
@@ -294,7 +306,8 @@ async def materials(args: dict, ctx: Context) -> Reply:
 
 @tool("formshot_command_help", "Describe one engine command",
       "Give one engine command's description, input schema and hints, for use with formshot_run or formshot_batch. Close names are suggested when the name is unknown.",
-      {"name": {"type": "string", "description": "Command name such as material.set_params"}}, ("name",), read_only=True, idempotent=True)
+      {"name": {"type": "string", "description": "Command name such as material.set_params"}}, ("name",),
+      readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def command_help(args: dict, ctx: Context) -> Reply:
     listed = await catalogue()
     entry = listed.get(args["name"])
@@ -309,7 +322,7 @@ async def command_help(args: dict, ctx: Context) -> Reply:
 @tool("formshot_run", "Run an engine command",
       "Run any engine command by name with its arguments, exactly as formshot_command_help describes it. Prefer the dedicated formshot_ tools where one fits. Each change is one undo step.",
       {"name": {"type": "string", "description": "Command name"}, "args": {"type": "object", "description": "The command's arguments"}},
-      ("name",), destructive=True, restricted=False)
+      ("name",), readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False, restricted=False)
 async def run_command(args: dict, ctx: Context) -> Reply:
     name = args["name"]
     if name not in await catalogue():
@@ -323,7 +336,7 @@ async def run_command(args: dict, ctx: Context) -> Reply:
       {"label": {"type": "string", "description": "Label of the undo step"},
        "commands": {"type": "array", "minItems": 1, "maxItems": 500, "description": "Commands to run in order",
                     "items": {"type": "object", "properties": {"name": {"type": "string"}, "args": {"type": "object"}}, "required": ["name"], "additionalProperties": False}}},
-      ("label", "commands"), destructive=True)
+      ("label", "commands"), readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 async def batch(args: dict, ctx: Context) -> Reply:
     listed = await catalogue()
     commands = args["commands"]
@@ -354,12 +367,14 @@ async def batch(args: dict, ctx: Context) -> Reply:
     return Reply({"label": args["label"], "results": results})
 
 
-@tool("formshot_undo", "Undo", "Undo the last change (a batch or a grouped tool call is one step).", destructive=True)
+@tool("formshot_undo", "Undo", "Undo the last change (a batch or a grouped tool call is one step).",
+      readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 async def undo(args: dict, ctx: Context) -> Reply:
     return Reply(await run("history.undo"))
 
 
-@tool("formshot_redo", "Redo", "Redo the last undone change.", destructive=True)
+@tool("formshot_redo", "Redo", "Redo the last undone change.",
+      readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 async def redo(args: dict, ctx: Context) -> Reply:
     return Reply(await run("history.redo"))
 
@@ -367,7 +382,8 @@ async def redo(args: dict, ctx: Context) -> Reply:
 @tool("formshot_select", "Select nodes",
       "Select nodes in the document (what the window highlights and what selection-based commands act on).",
       {"ids": IDS, "mode": {"type": "string", "enum": ["replace", "add", "toggle", "remove"], "default": "replace"},
-       "level": {"type": "string", "enum": ["part", "group", "material"]}}, ("ids",), idempotent=True)
+       "level": {"type": "string", "enum": ["part", "group", "material"]}}, ("ids",),
+      readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def select(args: dict, ctx: Context) -> Reply:
     return Reply(await run("selection.set", args))
 
@@ -375,7 +391,7 @@ async def select(args: dict, ctx: Context) -> Reply:
 @tool("formshot_frame", "Frame the view",
       "Move the active camera, keeping its direction, so the given nodes (or every visible part) fill the given share of the view. One undo step.",
       {"nodes": IDS, "fill": {"type": "number", "minimum": 0.05, "maximum": 1, "default": 0.8, "description": "Share of the shorter side of the view"}},
-      idempotent=True)
+      readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def frame(args: dict, ctx: Context) -> Reply:
     return Reply(await run("view.frame", args))
 
@@ -384,7 +400,7 @@ async def frame(args: dict, ctx: Context) -> Reply:
       "Render the active camera's view quickly (few samples, denoised, at most 768 pixels on the long side) and return it as a picture to look at. It changes nothing. Look before and after changes.",
       {"size": {"type": "integer", "minimum": 64, "maximum": LOOK_MAX, "default": 512, "description": "Long side in pixels"},
        "samples": {"type": "integer", "minimum": 1, "maximum": 64, "default": 8, "description": "Samples per pixel; more is cleaner and slower"}},
-      read_only=True)
+      readOnlyHint=True, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 async def look(args: dict, ctx: Context) -> Reply:
     size = max(64, min(int(args.get("size") or 512), LOOK_MAX))
     samples = max(1, min(int(args.get("samples") or 8), 64))
@@ -408,7 +424,8 @@ async def look(args: dict, ctx: Context) -> Reply:
        "category": {"type": "string", "description": "Category name or folder such as Metal or glass"},
        "shelf": {"type": "string", "enum": ["all", "favorites", "recent", "user"], "default": "all"},
        "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
-       "offset": {"type": "integer", "minimum": 0, "default": 0}}, read_only=True, idempotent=True)
+       "offset": {"type": "integer", "minimum": 0, "default": 0}},
+      readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def library_search(args: dict, ctx: Context) -> Reply:
     query = {k: v for k, v in args.items() if v is not None}
     query.setdefault("limit", 10)
@@ -424,7 +441,8 @@ async def library_search(args: dict, ctx: Context) -> Reply:
       "Put a library preset on parts as one undo step (it builds the material or reuses an identical one). scope group reaches every part of the nodes' parent group, same_material every part wearing the same material. colour tints the parts while keeping the preset's finish (a display hex such as #1f4e8c, or scene-linear ACEScg numbers).",
       {"id": {"type": "string", "description": "Preset id from formshot_library_search, such as metal/stainless-steel-brushed"},
        "nodes": {**IDS, "minItems": 1}, "scope": {"type": "string", "enum": ["part", "group", "same_material"], "default": "part"},
-       "colour": {"type": ["string", "array"], "description": "Optional tint: #rrggbb or [r, g, b] in ACEScg"}}, ("id", "nodes"))
+       "colour": {"type": ["string", "array"], "description": "Optional tint: #rrggbb or [r, g, b] in ACEScg"}}, ("id", "nodes"),
+      readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def library_apply(args: dict, ctx: Context) -> Reply:
     apply = {k: args[k] for k in ("id", "nodes", "scope") if k in args}
     if args.get("colour") is None:
@@ -445,7 +463,7 @@ async def library_apply(args: dict, ctx: Context) -> Reply:
 
 @tool("formshot_studio_list", "List studio presets",
       "List the studio presets (lights, environment, ground, cameras and look in one set-up): id, name, description, lights and views. Apply one with formshot_studio_apply.",
-      read_only=True, idempotent=True)
+      readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def studio_list(args: dict, ctx: Context) -> Reply:
     out = await run("studio.list", quiet=True)
     rows = [{"id": p.get("id"), "name": p.get("name"), "description": p.get("description"), "source": p.get("source"),
@@ -465,7 +483,8 @@ async def studio_list(args: dict, ctx: Context) -> Reply:
        "centre": {"type": "boolean", "description": "Centre the product over the origin"},
        "stand": {"type": "boolean", "description": "Stand the product on the ground"},
        "keep_cameras": {"type": "boolean", "description": "Keep the document's cameras and add the preset's after them"},
-       "keep_lights": {"type": "boolean", "description": "Keep earlier studios' lights"}}, ("preset",))
+       "keep_lights": {"type": "boolean", "description": "Keep earlier studios' lights"}}, ("preset",),
+      readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 async def studio_apply(args: dict, ctx: Context) -> Reply:
     wanted = args["preset"].strip()
     presets = (await run("studio.list", quiet=True)).get("presets") or []
@@ -493,7 +512,8 @@ async def studio_apply(args: dict, ctx: Context) -> Reply:
        "projection": {"type": "string", "enum": ["perspective", "orthographic", "shifted_perspective", "fisheye", "equirectangular", "cylindrical"]},
        "ortho_height": {"type": "number", "exclusiveMinimum": 0},
        "frame": {"type": "boolean", "description": "Frame the visible parts after the change (always on with view)"},
-       "fill": {"type": "number", "minimum": 0.05, "maximum": 1, "default": 0.8, "description": "Share of the view the product fills when framing"}})
+       "fill": {"type": "number", "minimum": 0.05, "maximum": 1, "default": 0.8, "description": "Share of the view the product fills when framing"}},
+      readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 async def camera_set(args: dict, ctx: Context) -> Reply:
     steps: list[tuple[str, dict]] = []
     if args.get("camera") is not None:
@@ -528,7 +548,8 @@ async def camera_set(args: dict, ctx: Context) -> Reply:
       {"path": {"type": "string", "description": "Absolute path of the file"},
        "units": {"type": "string", "enum": ["auto", "mm", "cm", "m", "in", "ft"]}, "up_axis": {"type": "string", "enum": ["auto", "y", "z"]},
        "center": {"type": "boolean"}, "stand_on_floor": {"type": "boolean"},
-       "template": {"type": "string", "description": "Material template id applied to the imported parts"}}, ("path",), destructive=True)
+       "template": {"type": "string", "description": "Material template id applied to the imported parts"}}, ("path",),
+      readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
 async def open_file(args: dict, ctx: Context) -> Reply:
     target = absolute(args["path"], "path")
     if ctx.profile == "restricted" and not places.inside(target, places.roots()):
@@ -544,14 +565,16 @@ async def open_file(args: dict, ctx: Context) -> Reply:
        "units": {"type": "string", "enum": ["auto", "mm", "cm", "m", "in", "ft"]}, "up_axis": {"type": "string", "enum": ["auto", "y", "z"]},
        "center": {"type": "boolean"}, "stand_on_floor": {"type": "boolean"}, "merge": {"type": "boolean"},
        "frame": {"type": "boolean", "description": "Frame the camera on the result"},
-       "template": {"type": "string", "description": "Material template id applied to the imported parts"}}, ("path",), restricted=False)
+       "template": {"type": "string", "description": "Material template id applied to the imported parts"}}, ("path",),
+      readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False, restricted=False)
 async def import_file(args: dict, ctx: Context) -> Reply:
     out = await run("file.import", {**args, "path": str(absolute(args["path"], "path"))})
     return Reply({k: out.get(k) for k in ("created", "report", "source") if isinstance(out, dict) and k in out})
 
 
 @tool("formshot_save", "Save the document",
-      "Save the document to its own .fshot file. A document that was never saved goes into the agent output folder under its title; the reply gives the path.")
+      "Save the document to its own .fshot file. A document that was never saved goes into the agent output folder under its title; the reply gives the path.",
+      readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 async def save(args: dict, ctx: Context) -> Reply:
     summary = await run("scene.summary", quiet=True)
     own = (summary.get("document") or {}).get("path")
@@ -563,7 +586,8 @@ async def save(args: dict, ctx: Context) -> Reply:
 
 @tool("formshot_save_as", "Save the document as",
       "Save the document as a .fshot project at a new path, which becomes its own path.",
-      {"path": {"type": "string", "description": "Absolute path ending in .fshot"}}, ("path",), restricted=False)
+      {"path": {"type": "string", "description": "Absolute path ending in .fshot"}}, ("path",),
+      readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False, restricted=False)
 async def save_as(args: dict, ctx: Context) -> Reply:
     target = absolute(args["path"], "path")
     if target.suffix.lower() != ".fshot":
@@ -580,7 +604,7 @@ async def save_as(args: dict, ctx: Context) -> Reply:
        "height": {"type": "integer", "minimum": 1, "maximum": 16384}, "samples": {"type": "integer", "minimum": 1},
        "denoise": {"type": "boolean"}, "transparent": {"type": "boolean"},
        "timeout": {"type": "number", "minimum": 1, "maximum": 600, "default": 180, "description": "Seconds to wait"}},
-      caller_paths=("path",))
+      readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False, caller_paths=("path",))
 async def render(args: dict, ctx: Context) -> Reply:
     if any(mark in str(args.get("name") or "") for mark in ("/", "\\", "..")):
         raise ToolError("name is a file name template, not a path: leave out slashes and ..")
@@ -623,7 +647,7 @@ async def render(args: dict, ctx: Context) -> Reply:
        "bake": {"type": "boolean", "description": "model: bake materials the format cannot carry into pictures"},
        "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1},
        "samples": {"type": "integer", "minimum": 1}, "transparent": {"type": "boolean"}, "denoise": {"type": "boolean"}},
-      ("kind",), restricted=False)
+      ("kind",), readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False, restricted=False)
 async def export(args: dict, ctx: Context) -> Reply:
     model = args["kind"] == "model"
     allowed = ("selection_only", "bake") if model else ("width", "height", "samples", "transparent", "denoise")
@@ -658,7 +682,7 @@ def queue_row(job: dict) -> dict:
 
 @tool("formshot_queue", "Read the render queue",
       "List the render queue: each job's state (queued, running, writing, done, failed, cancelled), progress, files written and error, and whether the queue is paused.",
-      read_only=True, idempotent=True)
+      readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 async def queue(args: dict, ctx: Context) -> Reply:
     out = await run("render.queue_list", quiet=True)
     return Reply({"paused": out.get("paused"), "counts": out.get("counts"), "jobs": [queue_row(j) for j in out.get("jobs") or []]})
@@ -666,7 +690,8 @@ async def queue(args: dict, ctx: Context) -> Reply:
 
 @tool("formshot_stop", "Stop rendering",
       "Cancel one render job by id, or with no job cancel every queued and running job and stop the background preview render.",
-      {"job": {"type": "integer", "minimum": 1, "description": "Job id from formshot_queue"}}, idempotent=True)
+      {"job": {"type": "integer", "minimum": 1, "description": "Job id from formshot_queue"}},
+      readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
 async def stop(args: dict, ctx: Context) -> Reply:
     if args.get("job") is not None:
         return Reply(await run("render.queue_cancel", {"id": args["job"]}))

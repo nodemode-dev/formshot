@@ -40,6 +40,14 @@ def read_only(entry: dict) -> bool:
     return bool(hints.get("readOnlyHint") or entry.get("readOnly"))
 
 
+def hints(entry: dict) -> dict:
+    given = entry.get("annotations") if isinstance(entry.get("annotations"), dict) else {}
+    reads = read_only(entry)
+    flag = lambda key, default: given[key] if isinstance(given.get(key), bool) else default
+    return {"readOnlyHint": reads, "destructiveHint": False if reads else flag("destructiveHint", True),
+            "idempotentHint": flag("idempotentHint", reads), "openWorldHint": flag("openWorldHint", False)}
+
+
 def catalogue_tool(entry: dict, profile: str) -> bool:
     if profile == "full":
         return True

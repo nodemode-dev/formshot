@@ -520,3 +520,31 @@ The p18 release engine, services on scratch `FORMSHOT_DATA` and `FORMSHOT_HOME`.
 - kind: decision
 - logged: v0.14.0 · 2026-12-05
 `farm.token` never answers the token, but `export` writes it to a file, and an outside agent could export it into a folder it may read and so learn it; `create` and `import` would replace a farm's token. For outside agents (MCP dotted tools, `formshot_run`, `formshot_batch`, `/api/agent`, the window's agent tab) every `farm.token` action but `status` is refused, before the headless rules and the consent prompt, with a sentence pointing at the Render Farm window and `formshot-engine farm token`. The window's own routes and the scripting channel are the person and are not limited. Found by the P19 docs writer.
+
+## Every tool declares its four hints (0.15.2)
+
+### app/mcptools/curated.py · tool takes the four MCP hints by name, all required
+- refers-to: app/mcptools/curated.py :: tool, Tool.open_world, Tool.listing
+- kind: fix
+- logged: v0.15.2 · 2026-12-06
+Hints came from `read_only`, `destructive` and `idempotent` flags that defaulted to false, and `openWorldHint` was a constant in `listing`, so a tool that left a flag out said false without anyone choosing it, and a directory scanner reading the decorators found no hints at all (M8ven listed all 25 tools as missing the four). `tool` now takes `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` as required keyword arguments, raises `TypeError` at import when one is missing, not a bool, or read-only and destructive together, and stores them on the same `Tool` fields as before (`open_world` is new), so `needs_consent` and the profiles read what they read before. The rule for destructive here: a change the document's undo cannot take back (replacing the open document, writing or overwriting a file, cancelling render work). By that rule `formshot_save`, `formshot_save_as`, `formshot_render` (it queues with `overwrite`), `formshot_export` and `formshot_stop` became destructive; `formshot_library_apply` became idempotent. docs/MCP.md states the rule. The removed defaults were:
+
+```python
+def tool(name: str, title: str, description: str, props: dict | None = None, required: tuple = (), **flags):
+    def wrap(fn):
+        TOOLS[name] = Tool(name, title, description, props or {}, required, fn, **flags)
+        return fn
+    return wrap
+```
+
+### app/mcptools/profiles.py, app/routers/mcp.py · catalogue commands listed with four hints
+- refers-to: app/mcptools/profiles.py :: hints; app/routers/mcp.py :: tools
+- kind: fix
+- logged: v0.15.2 · 2026-12-06
+`tools` passed the engine's `annotations` through, which had `readOnlyHint` and a constant false `destructiveHint`. `profiles.hints` builds all four: `readOnlyHint` from `read_only`, a boolean the engine gives kept, otherwise destructive and not idempotent unless read-only, `openWorldHint` false. The engine now gives all four itself (native log, 0.15.2), so the defaults are the fallback for an older engine. The removed line: `hints = c.get("annotations") if isinstance(c.get("annotations"), dict) else {}`, passed as `"annotations": hints`.
+
+### tests/ · the service's test suites
+- refers-to: backend/tests/conftest.py :: scratch, engine_program; tests/test_mcp_contract.py; tests/test_local_guard.py; tests/test_headless_paths.py; tests/test_stdio_bridge.py; tests/test_live_service.py :: Service
+- kind: decision
+- logged: v0.15.2 · 2026-12-06
+The owner asked for tests that matter for FormShot running properly. `scratch` gives a test its own `FORMSHOT_HOME`, `FORMSHOT_DATA`, `FORMSHOT_PROJECTS` and `tempfile.tempdir`, because the allowed folders include the temporary folder and pytest's own temporary paths would otherwise count as inside it. `test_live_service.Service` starts the real app with uvicorn on a free loopback port, headless, with `FORMSHOT_ENGINE`, `FORMSHOT_SCRIPTING=0` and `TMPDIR` pointed at its own folders, and talks to `/mcp` over urllib with proxies off, the way an agent does; it changes consent by writing `settings.json` in its data folder, which `settings.read` reads on every call (a headless service has no window key to change it otherwise). The module skips with a reason when no engine is built. The bridge tests run `mcp/server.py` against a stdlib HTTP stub with `FORMSHOT_SERVICE` set, which also turns autostart off. pytest is the only test dependency (`requirements_test.txt`). What ran: 242 passed on Python 3.13 against a release engine of this branch (33 of them live).

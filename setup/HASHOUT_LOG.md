@@ -259,3 +259,17 @@ The launchers ran `python3 -I setup/script.py` (and `python -I setup\script.py` 
 - kind: fix
 - logged: v0.14.0 · 2026-12-05
 The regenerated THIRD-PARTY-NOTICES.txt carried one U+2014: a line holding only that character, the separator ICU4X's licence file puts between the Unicode-3.0 text and its note on ICU4C and ICU4J, so CI's "No em dash in tracked text" step would have failed. `render` writes every U+2014 as a hyphen; nothing else in the file changed (the separator line only). `--check` still lists the 45 Windows and webview crates that carry no licence file, as before 0.14.0.
+
+## Destructive in the generated references (0.15.2)
+
+### setup/agents.py, setup/agents_python.py · the destructive note says undo cannot take it back
+- refers-to: setup/agents.py :: tool_reference notes; setup/agents_python.py :: notes
+- kind: fix
+- logged: v0.15.2 · 2026-12-06
+The tool reference wrote "removes or replaces (undoable)" and commands.md "removes or replaces" for `destructiveHint`, which the engine had set on nothing. Now that the catalogue marks the commands undo cannot reverse (native log, 0.15.2), both write "destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back", and commands.md no longer adds "changes the document (undoable)" to a destructive command. Removed: `notes.append("removes or replaces (undoable)")` in agents.py, `notes.append("removes or replaces")` and the condition `elif c.get("mutates") is not False:` in agents_python.py.
+
+### .github/workflows/ci.yml · the tests job
+- refers-to: .github/workflows/ci.yml :: jobs.tests; backend/requirements_test.txt
+- kind: decision
+- logged: v0.15.2 · 2026-12-06
+One job builds `formshot-engine` in release, runs the three crates' tests with `--tests` (the `tests/` suites, not doc comments as doctests), runs `formshot-engine selftest` with Mesa's software Vulkan and GL installed, then runs `pytest` over `backend/tests` with `FORMSHOT_ENGINE` set so the live service tests run instead of skipping. It has its own rust-cache key so it does not evict the check job's debug cache. Ran locally with the same commands; the job has not run on GitHub yet.

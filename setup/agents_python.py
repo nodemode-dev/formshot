@@ -93,10 +93,10 @@ def render(cat: dict) -> str:
             notes = []
             if hints.get("readOnlyHint"):
                 notes.append("reads only")
-            elif c.get("mutates") is not False:
+            elif c.get("mutates") is not False and not hints.get("destructiveHint"):
                 notes.append("changes the document (undoable)")
             if hints.get("destructiveHint"):
-                notes.append("removes or replaces")
+                notes.append("destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back")
             if notes:
                 lines += ["", "Note: " + "; ".join(notes) + "."]
             lines.append("")

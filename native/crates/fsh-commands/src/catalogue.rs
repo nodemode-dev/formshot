@@ -208,7 +208,19 @@ fn group_of(name: &str) -> &str {
     name.split('.').next().unwrap_or(name)
 }
 
+/// Commands whose effect the document's undo cannot take back: they replace or close the document, write or
+/// remove files on disk, or cancel render work. Every other command that is not read-only is one undo step.
+pub const DESTRUCTIVE: &[&str] = &[
+    "file.new", "file.open", "file.close", "file.recover", "file.save", "file.export_image", "file.export_model",
+    "handoff.open", "render.still", "render.queue_add", "render.queue_cancel", "render.queue_remove", "render.queue_clear",
+    "shot.render", "config.render_all", "measure.render", "anim.render", "video.encode", "uv.export_layout",
+    "export.model", "export.web", "export.web_cancel", "export.spin", "export.spin_cancel", "library.save",
+    "library.remove", "template.save", "template.remove", "graph.setup_save", "graph.setup_remove", "farm.token",
+    "farm.submit", "farm.cancel", "farm.remove_worker",
+];
+
 fn entry(name: &str, description: &str, schema: Value, level: ChangeLevel, mutates: bool, read_only: bool, mergeable: bool) -> Value {
+    let destructive = !read_only && DESTRUCTIVE.contains(&name);
     json!({
         "name": name,
         "group": group_of(name),
@@ -218,7 +230,7 @@ fn entry(name: &str, description: &str, schema: Value, level: ChangeLevel, mutat
         "change": level_str(level),
         "mutates": mutates,
         "mergeable": mergeable,
-        "annotations": {"readOnlyHint": read_only, "destructiveHint": false},
+        "annotations": {"readOnlyHint": read_only, "destructiveHint": destructive, "idempotentHint": read_only, "openWorldHint": false},
     })
 }
 

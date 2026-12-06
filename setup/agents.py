@@ -116,7 +116,7 @@ def render(cat: dict) -> str:
         if hints.get("readOnlyHint"):
             notes.append("read-only")
         if hints.get("destructiveHint"):
-            notes.append("removes or replaces (undoable)")
+            notes.append("destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back")
         if hints.get("idempotentHint") and not hints.get("readOnlyHint"):
             notes.append("safe to repeat")
         if c.get("keys"):

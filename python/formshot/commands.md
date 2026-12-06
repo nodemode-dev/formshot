@@ -1109,6 +1109,8 @@ Render the document to a file at full settings and wait for it (png, hdr or exr,
 - `transparent`: boolean. Transparent background
 - `width`: integer, from 1 to inf. Width; the document's when absent
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### render.develop
 
 `fs.render.develop()`
@@ -1206,6 +1208,8 @@ Queue a final render of the current document (as it is now) or of a saved projec
 - `transparent`: boolean. Transparent background; the document's background when absent
 - `width`: integer, from 1 to 16384. Output width; the document's when absent
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### render.queue_list
 
 `fs.render.queue_list()`
@@ -1224,6 +1228,8 @@ Cancel a queued job, or stop a running one between tiles; nothing is left under 
 
 - `id`: integer, required, from 1 to inf. Job id from render.queue_list
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### render.queue_remove
 
 `fs.render.queue_remove(id=...)`
@@ -1231,6 +1237,8 @@ Cancel a queued job, or stop a running one between tiles; nothing is left under 
 Remove a job from the queue (a running job is cancelled first). Answers the queue.
 
 - `id`: integer, required, from 1 to inf. Job id from render.queue_list
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### render.queue_move
 
@@ -1248,6 +1256,8 @@ Move a queued job to another position in the run order. Answers the queue.
 Remove every done, failed and cancelled job from the queue. Answers the queue.
 
 - no arguments
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### render.queue_pause
 
@@ -1312,7 +1322,7 @@ Same as file.new ({path?, title?, template?} unchanged). Another name for `file.
 - `template`: string. empty-studio, product-white, studio-light, studio-dark, dark-studio, spheres, turntable, daylight or sample
 - `title`: string. Document name
 
-Note: changes the document (undoable).
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### document.open
 
@@ -1332,7 +1342,7 @@ Same as file.open ({path} unchanged). Another name for `file.open`.
 - `units`: "auto" | "mm" | "cm" | "m" | "in" | "ft". Unit the file is in; auto takes what the file declares, else a guess from its size
 - `up_axis`: "auto" | "y" | "z". Axis that points up in the file; auto takes what the file declares, else y
 
-Note: changes the document (undoable).
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### document.import
 
@@ -1363,6 +1373,8 @@ Same as file.save ({path?} unchanged). Another name for `file.save`.
 
 - `path`: string. Target .fshot; the document's own path when absent
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### document.close
 
 `fs.document.close()`
@@ -1371,7 +1383,7 @@ Same as file.close ({} unchanged). Another name for `file.close`.
 
 - no arguments
 
-Note: changes the document (undoable).
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ## anim
 
@@ -1612,6 +1624,8 @@ Render frames of the animation through the render queue, one job per frame (each
 - `video`: object. Encode a movie with ffmpeg after the last frame is written (a movie job queued after the frame jobs) (fields folder, format, fps, keep_frames, name, quality)
 - `width`: integer, from 1 to 16384. Output width; the document's when absent
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ## config
 
 ### config.add_option
@@ -1818,6 +1832,8 @@ Queue one final render per valid configuration (up to limit): each renders a cop
 - `transparent`: boolean. Transparent background; the document's background when absent
 - `width`: integer, from 1 to 16384. Output width; the document's when absent
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ## shot
 
 ### shot.add
@@ -1940,6 +1956,8 @@ Queue one final render per shot (the given ids, or every shot), each of a copy o
 - `seed`: integer, from 0 to inf. Sampler seed; the document's when absent
 - `transparent`: boolean. Transparent background; the document's background when absent
 - `width`: integer, from 1 to 16384. Output width; the document's when absent
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ## variant
 
@@ -2300,6 +2318,8 @@ Queue final renders of the document with its visible measurements drawn into the
 - `transparent`: boolean. Transparent background; the document's background when absent
 - `width`: integer, from 1 to 16384. Output width; the document's when absent
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ## app
 
 ### app.version
@@ -2410,7 +2430,7 @@ Start a new document, empty or from a template (empty-studio, product-white, stu
 - `template`: string. empty-studio, product-white, studio-light, studio-dark, dark-studio, spheres, turntable, daylight or sample
 - `title`: string. Document name
 
-Note: changes the document (undoable).
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### file.open
 
@@ -2430,7 +2450,7 @@ Open a .fshot project, or a model file as a new document with the file.import op
 - `units`: "auto" | "mm" | "cm" | "m" | "in" | "ft". Unit the file is in; auto takes what the file declares, else a guess from its size
 - `up_axis`: "auto" | "y" | "z". Axis that points up in the file; auto takes what the file declares, else y
 
-Note: changes the document (undoable).
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### file.save
 
@@ -2439,6 +2459,8 @@ Note: changes the document (undoable).
 Save the document as .fshot to path, or to its own path.
 
 - `path`: string. Target .fshot; the document's own path when absent
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### file.import
 
@@ -2469,7 +2491,7 @@ Close the document, leaving an empty one, and stop rendering.
 
 - no arguments
 
-Note: changes the document (undoable).
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### file.export_image
 
@@ -2481,6 +2503,8 @@ Write the latest progressive frame to png, hdr or exr.
 - `format`: "png" | "hdr" | "exr". File format; from the extension when absent
 - `path`: string, required. Target file
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### file.export_model
 
 `fs.file.export_model(path=...)`
@@ -2488,6 +2512,8 @@ Write the latest progressive frame to png, hdr or exr.
 Write the visible document as a binary glTF (.glb).
 
 - `path`: string, required. Target .glb
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### file.snapshot
 
@@ -2517,7 +2543,7 @@ Rebuild a crashed session's document and undo history from its journal (or its n
 
 - `session`: string, required. Session id from file.recover_list
 
-Note: changes the document (undoable).
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### file.reimport
 
@@ -2666,7 +2692,7 @@ Open what another Form app handed over, as a new document or added to the curren
 - `item`: string or integer. For a GoF folder: the entry's file name, id or name; the newest entry meant for FormShot (target any or formshot) when omitted.
 - `path`: string, required. Absolute path of the file or folder: a GoF folder (holding gof.json), a FormSurface export folder or one of its files, or a model file.
 
-Note: changes the document (undoable).
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ## library
 
@@ -2735,6 +2761,8 @@ Save a document material as one of the user's own library presets (user/<slug>).
 - `material`: integer, required, from 1 to inf. Material key of the document material to save
 - `name`: string. Preset name (the material's name when absent)
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### library.remove
 
 `fs.library.remove(id=...)`
@@ -2742,6 +2770,8 @@ Save a document material as one of the user's own library presets (user/<slug>).
 Delete one of the user's own library presets; built-in presets cannot be removed.
 
 - `id`: string, required. Id of one of the user's own presets (user/...)
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### library.thumbnail
 
@@ -2840,6 +2870,8 @@ Save a material template as one of the user's own (user/<slug>), or replace one 
 - `name`: string, required. Template name
 - `rules`: array of object, required. Rules in order; the first rule matching a part decides its material
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### template.remove
 
 `fs.template.remove(id=...)`
@@ -2847,6 +2879,8 @@ Save a material template as one of the user's own (user/<slug>), or replace one 
 Delete one of the user's own material templates; FormShot's own cannot be removed.
 
 - `id`: string, required. Id of one of the user's own templates (user/...)
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### template.preview
 
@@ -2907,6 +2941,8 @@ Queue a movie (mp4, webm, mov or gif) encoded by ffmpeg from frames already on d
 - `overwrite`: boolean. Replace an existing movie; otherwise _2, _3, ... is added
 - `quality`: integer, default `80`, from 1 to 100. 1 (smallest file) to 100 (best picture); maps to each encoder's own scale
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ## transport
 
 ### transport.features
@@ -2954,6 +2990,8 @@ Save a graph fragment (for example the editor's selection) as one of the user's 
 - `graph`: object, required. The setup as a material graph fragment: nodes by id (kind, settings, inputs, position), links between them, and optionally outputs to material inputs
 - `name`: string, required. Name shown in the browser
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### graph.setup_remove
 
 `fs.graph.setup_remove(id=...)`
@@ -2961,6 +2999,8 @@ Save a graph fragment (for example the editor's selection) as one of the user's 
 Delete one of the user's node setups.
 
 - `id`: string, required. A user setup id (user/<n>); built-in setups cannot be removed
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ## uv
 
@@ -3121,6 +3161,8 @@ Write a picture of one UV set's layout to path as SVG or PNG (size pixels square
 - `size`: integer, default `2048`, from 16 to 8192. Side in pixels
 - `stretch`: boolean, default `false`. Colour the fill by stretch (blue none, yellow 1.5, red 2 and more)
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ## export
 
 ### export.formats
@@ -3149,6 +3191,8 @@ Write the document as a model file: glb (binary glTF 2.0 with the material exten
 - `selection_only`: boolean. Only the selected nodes, their descendants and their ancestors (default false)
 - `variants`: boolean. Carry material variants (glb: KHR_materials_variants; default true)
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### export.web
 
 `fs.export.web(folder=..., ...)`
@@ -3163,6 +3207,8 @@ Write the web configurator: a static folder (index.html, viewer.js, viewer.css, 
 - `samples`: integer, from 1 to 1048576. Samples per pixel of the pictures; the document's when absent
 - `size`: integer, default `1600`, from 64 to 8192. Longest side of the pictures in pixels, at the document's aspect
 - `title`: string. Page title; the document's name when absent
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### export.web_status
 
@@ -3181,6 +3227,8 @@ Note: reads only.
 Cancel the pictures a web configurator export queued into a folder that have not finished; finished pictures stay. Answers like export.web_status.
 
 - `folder`: string, required. The folder given to export.web
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### export.spin
 
@@ -3208,6 +3256,8 @@ Export a spin viewer: one final render per view of cameras generated around the 
 - `title`: string. Page title; the project's title when absent
 - `width`: integer, from 1 to 16384. Frame width; the document's when absent
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### export.spin_status
 
 `fs.export.spin_status(...)`
@@ -3225,6 +3275,8 @@ Note: reads only.
 Cancel a spin viewer export: its queued frames are cancelled, a running frame stops between passes, and no folder is left behind (neither the folder asked for nor the hidden staging folder). Answers the export's status.
 
 - `id`: integer, required, from 1 to inf. Spin export id from export.spin
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ## help
 
@@ -3327,6 +3379,8 @@ Remove a worker from the farm settings of this machine; its running jobs go back
 
 - `address`: string, required. host or host:port of a machine running formshot-engine worker (port 7740 when absent); an IPv6 address in brackets, as [::1]:7740
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### farm.token
 
 `fs.farm.token(action=..., ...)`
@@ -3336,6 +3390,8 @@ The farm token every machine of one farm shares: status, create (refused when on
 - `action`: "status" | "create" | "import" | "export", required. status says whether there is a token; create makes one; import reads a file another machine exported; export writes this machine's token to a new file
 - `path`: string. Absolute path of the token file to import from or export to (export refuses an existing file)
 - `replace`: boolean, default `false`. create only: replace the token there is (every machine of the farm then needs the new one)
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ### farm.submit
 
@@ -3358,6 +3414,8 @@ Render the open document on the farm's workers: saves it to a temporary project,
 - `transparent`: boolean. Transparent background; the document's when absent
 - `width`: integer, from 1 to 16384. Picture width; the document's when absent
 
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
 ### farm.status
 
 `fs.farm.status(...)`
@@ -3375,6 +3433,8 @@ Note: reads only.
 Cancel a batch: queued jobs are dropped and running ones stopped on their workers; pictures already written stay, and no part file is left under a picture's name. Answers whether it was running and its status.
 
 - `batch`: integer, required, from 1 to inf. Batch id from farm.submit
+
+Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
 
 ## node
 

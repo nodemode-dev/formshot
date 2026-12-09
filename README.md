@@ -14,12 +14,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.16.1" src="https://img.shields.io/badge/version-0.16.1-eef0f4?style=flat-square">
+  <img alt="version 0.16.2" src="https://img.shields.io/badge/version-0.16.2-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <a href="https://github.com/nodemode-dev/formcompiler/releases"><img alt="Latest release: 0.16.0" src="https://img.shields.io/badge/release-0.16.0-3fb950?style=flat-square"></a>
+  <a href="https://github.com/nodemode-dev/formcompiler/releases"><img alt="Latest release: 0.16.1" src="https://img.shields.io/badge/release-0.16.1-3fb950?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -128,7 +128,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.16.1)
+### Today (0.16.2)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
@@ -196,7 +196,7 @@ The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Cl
 
 ## Download
 
-FormShot's macOS, Windows and Linux builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler/releases) as `formshot-vX.Y.Z`; the releases so far are 0.15.1, 0.15.2 and 0.16.0, and an installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; to run it, build from source.
+FormShot's macOS, Windows and Linux builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler/releases) as `formshot-vX.Y.Z`; the releases so far are 0.15.1, 0.15.2, 0.16.0 and 0.16.1, and an installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; to run it, build from source.
 
 ## Run it from source
 

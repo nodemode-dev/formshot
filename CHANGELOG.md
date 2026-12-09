@@ -1,6 +1,25 @@
 # Changelog
 
-Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2 and 0.16.0 are released, and the versions before them exist in the repository only.
+Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
+
+## 0.16.2 · 2026-12-09
+
+A fix release for models that came in white and samples that were not all taken.
+
+### Fixed
+
+- Import: models whose parts carry their colour as vertex colours (FormSculpt 1.28.0 exports, for one) rendered all white, because the path tracers read the material's colour and not the vertex colours. When a part's vertices share one colour, the import now folds it into the part's material; parts of one material with different colours each get a numbered copy of it. A part whose vertex colours vary still shows its material's colour.
+- Viewport: adaptive sampling was on by default, so most pixels stopped after 16 samples once they looked clean while the HUD reported the sample count set for the document. It is now off by default and every pixel takes the samples that are set; it can still be turned on in Preferences > Viewport or the device menu, and a choice already stored is kept. Final renders were not affected.
+
+### Docs
+
+- The README, docs/FEATURES, CONTRIBUTING, SECURITY, NOTICE, BRANCHING, the wiki's Home, the harness skill and this changelog no longer say FormShot is unreleased: they name the releases so far (0.15.1, 0.15.2, 0.16.0, 0.16.1) and FormCompiler's release page, and the README badge shows the latest release.
+
+### Checked
+
+- The real service and engine with the window in a headless browser: a new project, a 170 MB GLB through Import a model, the import dialog and its progress, Save with Ctrl+S (the title loses its dot, the project is listed with its size), Samples on the Image page reaching the viewport, a demo opened from Home.
+- The same camera imported through the service renders black leatherette, chrome and lens glass instead of white.
+- The service's tests; the window type check; the engine builds and reports 0.16.2.
 
 ## 0.16.1 · 2026-12-08
 
@@ -14,10 +33,6 @@ A fix release: on a Mac, importing a model or starting a project could fail with
 ### New
 
 - Preferences > General > Folders: Use another projects folder. A folder you can write to is checked and kept, and FormShot uses it from its next start; empty goes back to Documents/FormShot.
-
-### Docs
-
-- The README, docs/FEATURES, CONTRIBUTING, SECURITY, NOTICE, BRANCHING, the wiki's Home, the harness skill and this changelog no longer say FormShot is unreleased: they name the releases so far (0.15.1, 0.15.2, 0.16.0) and FormCompiler's release page, and the README badge shows the latest release.
 
 ### Checked
 

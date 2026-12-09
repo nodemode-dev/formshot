@@ -1,6 +1,6 @@
 # FormShot features
 
-Everything FormShot does today, in more detail than the [README](../README.md), then how to render on a device and the known limits. FormShot is unreleased; nothing here has shipped in a build yet.
+Everything FormShot does today, in more detail than the [README](../README.md), then how to render on a device and the known limits. The latest release is 0.16.0; this page follows `main`, which may be ahead of it.
 
 ## What is in the repository
 

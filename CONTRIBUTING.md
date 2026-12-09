@@ -2,8 +2,8 @@
 
 Thank you for helping. FormShot is the Form family's 3D product renderer: open a model,
 dress its parts in materials, light it and render it in one window, with no account,
-running on your own computer, and open to agents over MCP. It is at 0.16.1 and not
-released yet, so the most useful help now is careful use and clear reports.
+running on your own computer, and open to agents over MCP. It is at 0.16.1 on `main`
+and 0.16.0 in its latest release, and the most useful help now is careful use and clear reports.
 
 ## Where to start
 
@@ -91,8 +91,7 @@ up-to-date branch and a maintainer has approved it after its last push.
 
 ## Releases
 
-FormShot has not been released. When it is, a release is a version, and only the
-maintainers make one: the version bump is the last commit on `main`, a maintainer cuts
+A release is a version, and only the maintainers make one: the version bump is the last commit on `main`, a maintainer cuts
 a `compile_vX.Y.Z` branch from it, and every build is compiled and released from
 [FormCompiler](https://github.com/nodemode-dev/formcompiler). This repository holds
 the source; packaging and releases stay in FormCompiler. See

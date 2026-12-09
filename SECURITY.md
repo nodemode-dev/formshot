@@ -2,12 +2,13 @@
 
 ## Supported versions
 
-FormShot has not been released yet. Until the first release, security fixes go into
-`main`; please check the newest `main` before reporting.
+Security fixes go into `main` and ship in the next release; please check the newest
+release and the newest `main` before reporting.
 
 | Version | Supported |
 | --- | --- |
 | `main` (0.16.1, unreleased) | Yes |
+| 0.16.0 (latest release) | Yes |
 | Anything older | No |
 
 ## Reporting a vulnerability

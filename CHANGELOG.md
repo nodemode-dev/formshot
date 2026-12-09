@@ -1,6 +1,6 @@
 # Changelog
 
-Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
+Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2 and 0.16.0 are released, and the versions before them exist in the repository only.
 
 ## 0.16.1 · 2026-12-08
 
@@ -14,6 +14,10 @@ A fix release: on a Mac, importing a model or starting a project could fail with
 ### New
 
 - Preferences > General > Folders: Use another projects folder. A folder you can write to is checked and kept, and FormShot uses it from its next start; empty goes back to Documents/FormShot.
+
+### Docs
+
+- The README, docs/FEATURES, CONTRIBUTING, SECURITY, NOTICE, BRANCHING, the wiki's Home, the harness skill and this changelog no longer say FormShot is unreleased: they name the releases so far (0.15.1, 0.15.2, 0.16.0) and FormCompiler's release page, and the README badge shows the latest release.
 
 ### Checked
 

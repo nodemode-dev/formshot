@@ -1,3 +1,6 @@
+import errno
+import sys
+
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
@@ -6,13 +9,25 @@ from app import project_library as library
 router = APIRouter()
 
 
+BLOCKED = (errno.EPERM, errno.EACCES)
+MAC_PRIVACY = ("macOS keeps FormShot out of that folder: in System Settings > Privacy & Security > Files & Folders, turn on the "
+               "folder for FormShot, then quit and reopen FormShot; or choose another Projects folder in Preferences > General.")
+OTHER_PRIVACY = "FormShot may not write there: give it write access to that folder, or choose another Projects folder in Preferences > General."
+
+
+def blocked_hint(error: OSError) -> str:
+    if error.errno not in BLOCKED:
+        return ""
+    return " " + (MAC_PRIVACY if sys.platform == "darwin" else OTHER_PRIVACY)
+
+
 def guarded(call, *args):
     try:
         return call(*args)
     except library.LibraryError as error:
         raise HTTPException(error.status, error.detail) from error
     except OSError as error:
-        raise HTTPException(500, f"The project library could not be changed: {error.strerror or error}") from error
+        raise HTTPException(500, f"The project library in {library.PROJECTS} could not be changed: {error.strerror or error}.{blocked_hint(error)}") from error
 
 
 async def body_object(request: Request) -> dict:

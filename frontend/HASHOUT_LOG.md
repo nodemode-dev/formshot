@@ -1631,3 +1631,9 @@ The farm form read the Final Render store, which refreshes only while Final Rend
 - kind: decision
 - logged: v0.16.0 · 2026-12-08
 One more row, last, so the rows above keep their places. The app name is a brand and reads the same in every language, so each full table (23) and `strings.json` gained `"FormBlocks"`; es-MX and fr-CA, which only override some strings, fall back as for the other names. `./formshot i18n check` reports every table complete.
+
+### src/shell/settings-pages.ts, src/i18n/modules/settings · Use another projects folder
+- refers-to: frontend/src/shell/settings-pages.ts :: SETTINGS (projectsFolder); frontend/src/i18n/modules/settings/*.json
+- kind: decision
+- logged: v0.16.1 · 2026-12-08
+A text row under the Folders block, which already shows the projects folder in use, stored through `prefs.set` like the agent programs. The service checks the folder and its refusal reaches the person through the existing "Could not save the preference" toast. Not `literal`, since the label is words, not a program's name. The three strings are in `strings.json` and in all 23 full tables, with `Documents/FormShot` kept as the folder's real name on disk in every language; a script checked that every table holds exactly the module's 207 strings, since `./formshot i18n check` covers only the 44 global ones.

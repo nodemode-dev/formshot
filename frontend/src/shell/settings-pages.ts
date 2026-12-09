@@ -192,6 +192,8 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'Written into the files you export, as their author.' },
   { id: 'folders', page: 'general', group: 'Folders', label: 'Folders', control: 'block', block: 'folders',
     description: 'Where FormShot keeps its settings, logs and projects on this computer.' },
+  { id: 'projectsFolder', page: 'general', group: 'Folders', label: 'Use another projects folder', control: 'text', def: '', store: 'prefs', placeholder: 'Documents/FormShot in your home folder',
+    description: 'A folder of your own for projects, by its full path. Leave it empty for Documents/FormShot. FormShot uses it from its next start.' },
   { id: 'exportPrefs', page: 'general', group: 'Preferences File', label: 'Export Preferences', control: 'action', button: 'Export...', command: 'settings.export',
     description: 'Saves every preference in this window to one file, to keep or to take to another computer.' },
   { id: 'importPrefs', page: 'general', group: 'Preferences File', label: 'Import Preferences', control: 'action', button: 'Import...', command: 'settings.import',

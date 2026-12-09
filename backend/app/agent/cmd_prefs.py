@@ -1,10 +1,31 @@
+import sys
 from pathlib import Path
 
 from app.agent import config
 from app.agent.commands import CommandError, command
 
-KEYS = {"claudeBin", "claudeFolder", "claudeFirstMessage", "externalEditor"}
+KEYS = {"claudeBin", "claudeFolder", "claudeFirstMessage", "externalEditor", "projectsFolder"}
 FILE_LIMIT = 1_048_576
+PROBE = ".formshot-write-test"
+
+
+def _projects_folder(raw) -> str:
+    """Checks a chosen projects folder can be made and written before it is kept; empty means the default."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    target = Path(text).expanduser()
+    if not target.is_absolute():
+        raise CommandError("Choose the projects folder by its full path")
+    probe = target / PROBE
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        probe.write_bytes(b"")
+        probe.unlink()
+    except OSError as exc:
+        hint = " On a Mac, allow FormShot to use it in System Settings > Privacy & Security > Files & Folders." if sys.platform == "darwin" else ""
+        raise CommandError(f"FormShot cannot write in {target}: {exc.strerror or exc}.{hint}") from None
+    return str(target)
 
 
 def _file(path: str) -> Path:
@@ -43,7 +64,7 @@ def read_file(path: str = "") -> dict:
     return {"path": str(target), "text": text}
 
 
-@command("prefs.get", "Preferences", description="The saved preferences: the Claude Code program, its starting folder and first message, and the external image editor.")
+@command("prefs.get", "Preferences", description="The saved preferences: the Claude Code program, its starting folder and first message, the external image editor, and the projects folder (used from the next start; empty for Documents/FormShot).")
 def get() -> dict:
     return {k: v for k, v in config.load_prefs().items() if k in KEYS}
 
@@ -54,4 +75,6 @@ def set_(values: dict | None = None) -> dict:
     unknown = set(values) - KEYS
     if unknown:
         raise CommandError(f"Unknown preference {', '.join(sorted(unknown))}")
+    if "projectsFolder" in values:
+        values = values | {"projectsFolder": _projects_folder(values["projectsFolder"])}
     return {k: v for k, v in config.save_prefs(values).items() if k in KEYS}

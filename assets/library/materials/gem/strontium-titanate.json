@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "gem/strontium-titanate",
+  "name": "Strontium titanate",
+  "category": "Gem",
+  "type": "gem",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 2.4089,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 12.7
+  },
+  "tags": ["crystal", "transparent", "dispersion", "clear", "jewellery", "synthetic"],
+  "source": {
+    "kind": "measured",
+    "reference": "1) W. L. Bond. Measurement of the refractive indices of several crystals. J. Appl. Phys. 36, 1674-1677 (1965) 2) M. J. Dodge. Refractive Index. In M. J. Weber (ed.), Handbook of Laser Science and Technology, Volume IV, Optical Material: Part 2, CRC Press, Boca Raton, 1986 (as cited in Handbook of Optics, 3rd edition, Vol. 4. McGraw-Hill 2009). * Ref. 2 provides a dispersion formula based on data from Ref. 1; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/SrTiO3/nk/Bond.yml"],
+    "notes": "Faceted stone, dispersion on. specular_ior 2.4089 is the measured n at 587.6 nm and the Abbe number 12.7 is (nd - 1)/(nF - nC) from the same data.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

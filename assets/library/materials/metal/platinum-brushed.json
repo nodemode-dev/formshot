@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/platinum-brushed",
+  "name": "Platinum, brushed",
+  "category": "Metal",
+  "type": "metal_brushed",
+  "params": {
+    "base_color": [0.6598, 0.6398, 0.5915],
+    "base_metalness": 1.0,
+    "specular_color": [0.804, 0.8172, 0.8482],
+    "specular_roughness": 0.3,
+    "specular_roughness_anisotropy": 0.8
+  },
+  "tags": ["pure-metal", "silver", "jewellery", "brushed", "opaque", "anisotropic"],
+  "source": {
+    "kind": "measured",
+    "reference": "A. D. Rakić, A. B. Djurišic, J. M. Elazar, M. L. Majewski. Optical properties of metallic films for vertical-cavity optoelectronic devices. Appl. Opt. 37, 5271-5283 (1998) [Calculation script (Python)]; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Pt/nk/Rakic-LD.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0123 of the exact Fresnel reflectance at every angle. Roughness authored, brushed: directional grain; anisotropy 0.8 stretches the highlight across the grain.",
+    "authored": ["specular_roughness", "specular_roughness_anisotropy"]
+  },
+  "licence": "Apache-2.0"
+}

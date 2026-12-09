@@ -11,7 +11,7 @@ Own `assets/library/`, `native/crates/fsh-commands/src/ext/library.rs` and `ext/
 
 ## Preconditions
 
-`docs/LIBRARY.md` describes the format, sources, commands, thumbnails and panel; `assets/library/README.md` the sources and how numbers were made; `native/HASHOUT_LOG.md` § fsh-commands (library entries), `backend/HASHOUT_LOG.md` and `frontend/HASHOUT_LOG.md` § The material library the decisions and what ran. 249 presets in twelve categories. Presets use the material types of `docs/MATERIALS.md`; wood, stone and metallic paint need their type graph, which the path tracers do not evaluate yet, so their thumbnails show the average tone.
+`docs/LIBRARY.md` describes the format, sources, commands, thumbnails and panel; `assets/library/README.md` the sources and how numbers were made; `native/HASHOUT_LOG.md` § fsh-commands (library entries), `backend/HASHOUT_LOG.md` and `frontend/HASHOUT_LOG.md` § The material library the decisions and what ran. 311 presets in twelve categories. Presets use the material types of `docs/MATERIALS.md`; wood, stone and metallic paint need their type graph, which the path tracers do not evaluate yet, so their thumbnails show the average tone.
 
 ## Procedure
 

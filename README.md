@@ -72,7 +72,7 @@
       <img src="docs/images/formshot-materials.webp" alt="The Headphones demo with the right cup's shell selected and outlined in orange, and the Material page listing the materials the parts wear, with the soft-touch black coating of the selected part highlighted" width="100%">
       <br><sub>The Headphones demo with a cup shell selected and the Material page open.</sub>
       <h3>Measured materials</h3>
-      250 library presets made from measured optical data, applied by double-click or drag to a part, its group or every part with the same material, over one layered surface model with texture slots, a node graph, labels, thin film and dispersion.
+      311 library presets made from measured optical data, applied by double-click or drag to a part, its group or every part with the same material, over one layered surface model with texture slots, a node graph, labels, thin film and dispersion.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/formshot-lighting.webp" alt="The Chess set demo on the dark hero studio with the Lighting page open, listing the key softbox, two rim strips and a top kicker, and the key softbox's size, power, temperature and ray switches" width="100%">
@@ -135,7 +135,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 - **Light and camera:** lights with spread, softness, IES and linking; environment pins, dome, backplate and background image; the physical sky; studio presets; every common lens, bladed apertures and Pick focus
 - **The picture and output:** grade, lens effects and display transforms; OpenColorIO configs; 23 render passes with Cryptomatte; the Final Render window and the render queue; PNG, JPEG, TIFF, OpenEXR and PSD output; our own denoiser on CPU and GPU; Open Image Denoise on request
 - **Import and hand-offs:** import with background jobs and reimport; STEP and IGES through FormCAD's kernel; USD, Rhino 3DM and IFC readers; MaterialX and texture set import; hand-offs from the Form apps, kept in sync
-- **Materials:** material types, texture slots, the node graph and labels, rendered on both tracers; thin film and dispersion; the material library with 250 presets; material templates; the node editor with setups and a live preview; the UV editor; label placement in the viewport
+- **Materials:** material types, texture slots, the node graph and labels, rendered on both tracers; thin film and dispersion; the material library with 311 presets; material templates; the node editor with setups and a live preview; the UV editor; label placement in the viewport
 - **Shots, variants and animation:** shots; material variants and model sets; the configurator with rules and render-all; measurements; keyed animation and the timeline; turntables, orbits and camera paths; motion blur on both tracers; frame sequences and movies through ffmpeg
 - **Light transport:** nested media, volumes and subsurface; spectral rendering; photon caustics; cutaways with caps; rounded edges; fibres
 - **The window:** the Preferences table with search and export; the shortcut editor with key maps; workspaces; presentation mode; the console; the agent dock

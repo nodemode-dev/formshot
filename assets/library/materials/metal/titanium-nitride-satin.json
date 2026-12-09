@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/titanium-nitride-satin",
+  "name": "Titanium nitride, satin",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.544, 0.4691, 0.2656],
+    "base_metalness": 1.0,
+    "specular_color": [0.9306, 0.9788, 1.0],
+    "specular_roughness": 0.25
+  },
+  "tags": ["coating", "gold", "industrial", "satin", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "J. Pflüger, J. Fink. Determination of optical constants by high-energy, electron-energy-loss spectroscopy (EELS), in Handbook of optical constants of solids II, Edward D. Palik, ed. Academic Press, 1991. pp. 293-310; J. Pflüger, J. Fink, W. Weber, K. P. Bohnen, G. Crecelius. Dielectric properties of TiCx, TiNx, VCx, and VNx from 1.5 to 40 eV determined by electron-energy-loss spectroscopy. Phys. Rev. B 30, 1155-1163 (1984); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/TiN/nk/Pfluger.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0405 of the exact Fresnel reflectance at every angle. Roughness authored, satin: fine abrasive finish, soft highlight, reflections still recognisable.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

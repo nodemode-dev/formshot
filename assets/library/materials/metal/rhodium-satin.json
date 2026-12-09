@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/rhodium-satin",
+  "name": "Rhodium, satin",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.7834, 0.7665, 0.746],
+    "base_metalness": 1.0,
+    "specular_color": [0.8127, 0.8177, 0.834],
+    "specular_roughness": 0.25
+  },
+  "tags": ["pure-metal", "silver", "jewellery", "satin", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "J. H. Weaver, C. G. Olson, D. W. Lynch. Optical investigation of the electronic structure of bulk Rh and Ir. Phys. Rev. B 15, 4115 (1977); Handbook of Optical Constants of Solids, Edward D. Palik, ed. Academic Press, Boston, 1985 * Ref. 2 provides numerical values for the graphical data reported in Ref. 1; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Rh/nk/Weaver.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0129 of the exact Fresnel reflectance at every angle. Roughness authored, satin: fine abrasive finish, soft highlight, reflections still recognisable.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/graphite-polished",
+  "name": "Graphite, polished",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.3344, 0.3209, 0.2938],
+    "base_metalness": 1.0,
+    "specular_color": [0.8108, 0.8216, 0.8367],
+    "specular_roughness": 0.04
+  },
+  "tags": ["grey", "industrial", "polished", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "A. B. Djurišić and E. H. Li. Optical properties of graphite. J. Appl. Phys. 85, 7404-7410 (1999) [Calculation script (Python)]; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/C/nk/Djurisic-o.yml"],
+    "notes": "Polished graphite, light in the basal plane (ordinary ray). base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0205 of the exact Fresnel reflectance at every angle. Roughness authored, polished: a near-mirror reflection with a slight blur, GGX alpha 0.0016.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

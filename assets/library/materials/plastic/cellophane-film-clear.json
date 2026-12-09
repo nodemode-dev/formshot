@@ -1,0 +1,29 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/cellophane-film-clear",
+  "name": "Cellophane film, clear",
+  "category": "Plastic",
+  "type": "plastic_clear",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.01,
+    "specular_ior": 1.4701,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 54.0,
+    "geometry_thin_walled": true
+  },
+  "tags": ["polymer", "transparent", "clear", "packaging", "thin-walled"],
+  "source": {
+    "kind": "measured",
+    "reference": "N. Sultanova, S. Kasarova, I. Nikolov. Dispersion properties of optical polymers. Acta Physica Polonica A 116, 585-587 (2009) (fit of the experimental data with the Sellmeier dispersion formula: Mikhail Polyanskiy); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/(C6H10O5)n%20-%20cellulose/nk/Sultanova.yml"],
+    "notes": "Regenerated cellulose film, rendered as a thin shell so a sheet does not refract like a block. specular_ior 1.4701 is the measured n at 587.6 nm and the Abbe number 54.0 is (nd - 1)/(nF - nC) from the same data, stored with dispersion off (scale 0); turn the scale to 1 for optics.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

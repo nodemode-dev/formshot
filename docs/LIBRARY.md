@@ -1,6 +1,6 @@
 # The material library
 
-FormShot ships a library of 250 material presets made from measured and published physical data, with commands to list, search, apply and save them, CPU-rendered thumbnails, and a panel in the window. The presets are in `assets/library/`, the commands in `native/crates/fsh-commands/src/ext/library.rs` and `ext/library/`, the thumbnail route in `backend/app/routers/library.py` and the panel in `frontend/src/ui/library/`. [`assets/library/README.md`](../assets/library/README.md) is the presets' own description; the rationale is in the HASHOUT logs.
+FormShot ships a library of 311 material presets made from measured and published physical data, with commands to list, search, apply and save them, CPU-rendered thumbnails, and a panel in the window. The presets are in `assets/library/`, the commands in `native/crates/fsh-commands/src/ext/library.rs` and `ext/library/`, the thumbnail route in `backend/app/routers/library.py` and the panel in `frontend/src/ui/library/`. [`assets/library/README.md`](../assets/library/README.md) is the presets' own description; the rationale is in the HASHOUT logs.
 
 ## Format
 
@@ -12,7 +12,7 @@ assets/library/
     <category>/<slug>.json          one preset per file
 ```
 
-The twelve categories, in the window's order, with their counts: Metal 73, Plastic 37, Glass 17, Paint 22, Rubber 9, Fabric 13, Wood 10, Stone 10, Ceramic 10, Liquid 17, Gem 22, Emissive 9. The folder is the category in lower case. The whole tree is about 408 KB and must stay under 2 MB.
+The twelve categories, in the window's order, with their counts: Metal 110, Plastic 39, Glass 31, Paint 22, Rubber 9, Fabric 13, Wood 10, Stone 10, Ceramic 10, Liquid 21, Gem 27, Emissive 9. The folder is the category in lower case. The whole tree is about 495 KB and must stay under 2 MB.
 
 A preset file is UTF-8 JSON with two-space indentation, keys in this order:
 

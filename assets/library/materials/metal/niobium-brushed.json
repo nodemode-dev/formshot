@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/niobium-brushed",
+  "name": "Niobium, brushed",
+  "category": "Metal",
+  "type": "metal_brushed",
+  "params": {
+    "base_color": [0.5027, 0.5066, 0.5017],
+    "base_metalness": 1.0,
+    "specular_color": [0.7706, 0.7692, 0.7904],
+    "specular_roughness": 0.3,
+    "specular_roughness_anisotropy": 0.8
+  },
+  "tags": ["pure-metal", "grey", "jewellery", "brushed", "opaque", "anisotropic"],
+  "source": {
+    "kind": "measured",
+    "reference": "J. H. Weaver, D. W. Lynch, C. G. Olson. Optical properties of niobium from 0.1 to 36.4 eV. Phys. Rev. B 7, 4311-4318 (1973) (Data points extracted from a figure); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Nb/nk/Weaver.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0173 of the exact Fresnel reflectance at every angle. Roughness authored, brushed: directional grain; anisotropy 0.8 stretches the highlight across the grain.",
+    "authored": ["specular_roughness", "specular_roughness_anisotropy"]
+  },
+  "licence": "Apache-2.0"
+}

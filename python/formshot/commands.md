@@ -1,6 +1,6 @@
 # FormShot commands from Python
 
-Generated from the engine's command catalogue (FormShot 0.16.2, 276 commands) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (FormShot 0.17.0, 279 commands) by `./formshot agents sync`; do not edit by hand.
 
 Every command is a method of the client: `fs = formshot.connect()`, then `fs.group.command(argument=value)`, or `fs.call("group.command", {...})`. Arguments are keywords; an argument named like a Python keyword takes a trailing underscore (`from_=`, `as_=`), and so does a group (`fs.import_.probe()`). A failing command raises `formshot.CommandError` with the engine's `code` and `message`. `help(fs.group.command)` shows the same text as below.
 
@@ -36,6 +36,7 @@ Every command is a method of the client: `fs = formshot.connect()`, then `fs.gro
 - handoff: `handoff.inspect`, `handoff.open`
 - library: `library.list`, `library.get`, `library.favorite`, `library.recent`, `library.apply`, `library.save`, `library.remove`, `library.thumbnail`, `library.thumbnails`
 - denoise: `denoise.status`, `denoise.oidn_status`, `denoise.oidn_device`, `denoise.oidn_release`
+- lightgroup: `lightgroup.list`, `lightgroup.render`, `lightgroup.compose`
 - template: `template.list`, `template.get`, `template.save`, `template.remove`, `template.preview`, `template.apply`, `template.capture`
 - video: `video.ffmpeg`, `video.encode`
 - transport: `transport.features`
@@ -2836,6 +2837,49 @@ Choose the device Open Image Denoise runs on for this engine session: cpu (the d
 Free Open Image Denoise's device and the filters it keeps per picture size (their memory stays held for the session otherwise); the next denoise makes them again. Answers denoise.oidn_status.
 
 - no arguments
+
+## lightgroup
+
+### lightgroup.list
+
+`fs.lightgroup.list()`
+
+The document's light groups: each visible light belongs to the group its light.group metadata names (set it with scene.set_metadata), or to a group of its own by its name; the environment and emissive surfaces are groups of their own when they give light.
+
+- no arguments
+
+Note: reads only.
+
+### lightgroup.render
+
+`fs.lightgroup.render(folder=..., ...)`
+
+Queue one final render per light group into folder, each of a copy of the document with every other group off and a neutral image style, as float OpenEXR files lightgroup_<group>.exr, and write lightgroups.json there. Takes render.queue_add's size, samples, seed, denoise, transparent, camera and device arguments. The document itself is not changed; lightgroup.compose then mixes the pictures without rendering.
+
+- `ao_distance`: number, from 0 to 1000. Reach of the ambient_occlusion pass in metres
+- `camera`: integer or string. Camera index or name; the active camera when absent (all is refused: one picture per group)
+- `denoise`: boolean. Denoise the beauty with the document's render.denoising (denoiser, quality_final, strength); the document's render.denoise when absent
+- `device`: string. cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent. A GPU that cannot render the scene falls back to the CPU with a note.
+- `folder`: string, required. Absolute output folder; created when missing. The engine writes nowhere else.
+- `groups`: array of string. Only these groups; every group when absent
+- `height`: integer, from 1 to 16384. Output height; the document's when absent
+- `label`: string. Free text shown in the list
+- `samples`: integer, from 1 to 1048576. Samples per pixel; the document's when absent
+- `seed`: integer, from 0 to inf. Sampler seed; the document's when absent
+- `transparent`: boolean. Transparent background; the document's background when absent
+- `width`: integer, from 1 to 16384. Output width; the document's when absent
+
+### lightgroup.compose
+
+`fs.lightgroup.compose(folder=..., ...)`
+
+Add the pictures lightgroup.render left in folder, each group with its own on switch, exposure in stops and tint, and develop the sum with the document's image style (exposure, grade, effects, display transform). Answers a preview as png_base64 and writes the full picture to path when given. Nothing is rendered.
+
+- `folder`: string, required. Folder lightgroup.render wrote (holds lightgroups.json)
+- `mix`: object. Per group name; a group left out is on, unchanged
+- `path`: string. Absolute .png path to write the full-size picture to
+- `preview`: integer, default `960`, from 64 to 4096. Longest side of the preview answered as png_base64
+- `transparent`: boolean, default `false`. Keep the pictures' alpha
 
 ## template
 

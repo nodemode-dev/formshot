@@ -1,7 +1,7 @@
 """Models and materials handed over by other Form apps (0.5.0).
 
 The family hands work over through two places: the GoF folder (FORMSCULPT_GOF, else Formsculpt/GoF in the home folder),
-where FormSculpt and FormFabric write files and gof.json, and FormSurface's exports folder (FORMSURFACE_DATA, else the
+where FormSculpt, FormFabric and FormBlocks write files and gof.json, and FormSurface's exports folder (FORMSURFACE_DATA, else the
 data folder its service reports at /api/health, else FormSurface in the home folder). This router watches both while the
 window is open, holds what arrives for FormShot, and asks the person in the window before anything is opened. Each app
 can be asked about, always allowed or blocked; the choice is kept in handoff.json in the data folder."""
@@ -24,7 +24,7 @@ from app.engine import EngineError, EngineUnavailable, engine
 
 router = APIRouter(prefix="/api/handoff", tags=["handoff"])
 
-APPS = {"formcad": "FormCAD", "formsculpt": "FormSculpt", "formsurface": "FormSurface", "formfabric": "FormFabric"}
+APPS = {"formcad": "FormCAD", "formsculpt": "FormSculpt", "formsurface": "FormSurface", "formfabric": "FormFabric", "formblocks": "FormBlocks"}
 CHOICES = ("ask", "allowed", "blocked")
 GOF_MANIFEST = "gof.json"
 GOF_TARGETS = ("formshot", "any")
@@ -116,7 +116,7 @@ def surface_exports() -> Path:
 def sources() -> list[dict]:
     gof, surface = gof_folder(), surface_exports()
     return [
-        {"id": "gof", "label": "GoF folder", "apps": ["formsculpt", "formfabric"], "folder": str(gof), "found": (gof / GOF_MANIFEST).is_file()},
+        {"id": "gof", "label": "GoF folder", "apps": ["formsculpt", "formfabric", "formblocks"], "folder": str(gof), "found": (gof / GOF_MANIFEST).is_file()},
         {"id": "formsurface", "label": "FormSurface exports", "apps": ["formsurface"], "folder": str(surface), "found": surface.is_dir()},
     ]
 

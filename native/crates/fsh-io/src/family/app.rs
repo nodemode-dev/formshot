@@ -13,11 +13,13 @@ pub enum FamilyApp {
     FormSurface,
     /// FormFabric (garments; GLB, OBJ, FBX and GoF entries).
     FormFabric,
+    /// FormBlocks (brick models; GLB through GoF entries).
+    FormBlocks,
 }
 
 impl FamilyApp {
     /// Every app.
-    pub const ALL: [FamilyApp; 4] = [FamilyApp::FormCad, FamilyApp::FormSculpt, FamilyApp::FormSurface, FamilyApp::FormFabric];
+    pub const ALL: [FamilyApp; 5] = [FamilyApp::FormCad, FamilyApp::FormSculpt, FamilyApp::FormSurface, FamilyApp::FormFabric, FamilyApp::FormBlocks];
 
     /// Lower-case id as the family writes it ("formsculpt" in gof.json).
     pub fn id(self) -> &'static str {
@@ -26,6 +28,7 @@ impl FamilyApp {
             FamilyApp::FormSculpt => "formsculpt",
             FamilyApp::FormSurface => "formsurface",
             FamilyApp::FormFabric => "formfabric",
+            FamilyApp::FormBlocks => "formblocks",
         }
     }
 
@@ -36,6 +39,7 @@ impl FamilyApp {
             FamilyApp::FormSculpt => "FormSculpt",
             FamilyApp::FormSurface => "FormSurface",
             FamilyApp::FormFabric => "FormFabric",
+            FamilyApp::FormBlocks => "FormBlocks",
         }
     }
 

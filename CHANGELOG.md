@@ -2,6 +2,22 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.20.0 · 2026-12-09
+
+Chat on a local model.
+
+### New
+
+- Preferences > Agents > Chat answers with: Claude Code or a local model. A local model runs on this computer through any OpenAI-compatible server (Ollama by default, LM Studio, llama.cpp), with no account; set its address and model name on the same page. It gets FormShot's 25 curated tools, runs them like Claude does in the Chat tab, and answers in the same Chat pane with the same tool rows and Stop.
+
+### Known limits
+
+- The model must be able to call tools; small models do best with short, concrete requests. Pictures a tool makes are not sent to the model.
+
+### Checked
+
+- Against a stand-in OpenAI-compatible server on loopback: the tools offered, two tool calls run in FormShot (one refused for its arguments and handed back to the model), the answer shown, the usage counted, Stop, and a server that is not running answered with how to start Ollama. The service's tests, the window type check, all 23 settings tables.
+
 ## 0.19.0 · 2026-12-09
 
 The material library grows to 311 measured presets.

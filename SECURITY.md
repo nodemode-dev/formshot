@@ -7,7 +7,7 @@ release and the newest `main` before reporting.
 
 | Version | Supported |
 | --- | --- |
-| `main` (0.20.0, unreleased) | Yes |
+| `main` (0.21.0, unreleased) | Yes |
 | 0.16.1 (latest release) | Yes |
 | Anything older | No |
 

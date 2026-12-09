@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "燈光群組...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "在算圖完成後重新打光：每個燈光群組一張影像，依群組以亮度、顏色和開關混合。",
+ "Light Groups": "燈光群組",
+ "Groups": "群組",
+ "Lights": "燈光",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "每盞燈屬於此處命名的群組，或自成一組。環境與發光材質各自成組。",
+ "Render groups": "算圖各群組",
+ "Save picture": "儲存影像",
+ "No light, environment or glowing material lights this scene.": "沒有任何燈光、環境或發光材質照亮此場景。",
+ "Save the project first: the group pictures go into its renders folder.": "請先儲存專案：各群組的影像會放進其 renders 資料夾。",
+ "On": "開",
+ "Exposure": "曝光",
+ "Colour": "顏色",
+ "Group": "群組",
+ "Rendering {n} light groups into {folder}": "正在將 {n} 個燈光群組算圖到 {folder}",
+ "Could not render the groups: {reason}": "無法算圖各群組：{reason}",
+ "Saved {file}": "已儲存 {file}",
+ "Render the groups first; the mix appears here.": "請先算圖各群組；混合結果會顯示在這裡。",
+ "Could not mix the groups: {reason}": "無法混合各群組：{reason}"
+}

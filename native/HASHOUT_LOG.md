@@ -2617,16 +2617,24 @@ The owner asked for tests. They are integration tests (a `tests/` folder per cra
 - logged: v0.16.0 · 2026-12-08
 FormBlocks 0.11.0 sends brick models to FormShot through the GoF folder with `"app": "formblocks"` on its entries and `FormBlocks 0.11.0` as its glTF generator, with the model's title in `asset.extras.title`. Without a variant, `FamilyApp::parse` returned none, so a FormBlocks entry had no app: its hand-off could not be always allowed or blocked, and a FormBlocks GLB opened directly was not credited. The variant is last in `ALL` so the order of the apps the window lists stays as it was; `id` and `name` gained one arm each and nothing else matches on the enum.
 
-## Basic fixes (0.17.0)
+## Basic fixes (0.16.2)
 
 ### fsh-io/src/convert.rs · uniform_colour, the colour fold in to_import_command
 - refers-to: native/crates/fsh-io/src/convert.rs :: uniform_colour, flag_colours, to_import_command
 - kind: fix
-- logged: v0.17.0 · 2026-12-09
+- logged: v0.16.2 · 2026-12-09
 A FormSculpt 1.28.0 camera (90 meshes, every material base colour white, the real colour of each part in `COLOR_0`) rendered all white: the importer kept vertex colours on the meshes and flagged the parts, but neither path tracer reads vertex colours. When every vertex of a mesh has one colour that is not white, the import now multiplies it into the base colour of the part's material (in linear sRGB, then to ACEScg through `colour`). A material whose users all share one colour is changed in place; otherwise each colour gets a copy named after the material with a number, and uncoloured users keep the original. Native FormShot materials are left alone. A folded part is no longer flagged with `material.vertex_colours`, so a later renderer that reads vertex colours does not apply them twice. Meshes whose vertex colours vary still render with the material's colour.
 
 ### fsh-commands/src/render.rs · Control.adaptive starts false
 - refers-to: native/crates/fsh-commands/src/render.rs :: Control (adaptive)
 - kind: fix
-- logged: v0.17.0 · 2026-12-09
+- logged: v0.16.2 · 2026-12-09
 With adaptive sampling on, the viewport retired pixels after the 16-sample warm-up once they looked clean, so a sample count set by the person was a ceiling and the HUD said "Settled · 48 samples" while most pixels had 16. The viewport now starts with adaptive sampling off and takes the document's samples in every pixel; the person can still turn it on in Preferences or the device menu, and the service still replays a stored choice when a session starts. Final renders never used it.
+
+## Light groups (0.17.0)
+
+### fsh-commands/src/ext/lightgroup.rs · groups, isolate, lightgroup.render, lightgroup.compose
+- refers-to: native/crates/fsh-commands/src/ext/lightgroup.rs :: GROUP_KEY, groups, environment_shows, isolate, stem, render, compose; native/crates/fsh-commands/src/ext/mod.rs :: lightgroup
+- kind: decision
+- logged: v0.17.0 · 2026-12-09
+Relighting after the render without new passes in either tracer: light adds up, so each group renders alone through the queue (one copy of the document per group, `queue_documents` as shots do) and the mix is a weighted sum. The fixed 23-pass layout is shared with the GPU film in 4-float rows, so per-light passes would have meant a variable layout on both tracers; a render per group costs time instead and works on both tracers as they are. A light's group is its `light.group` metadata (set with `scene.set_metadata`) or its own name; the environment and emissive materials are groups of their own. In a group's copy every other group's lights are hidden, the environment is off when it is not the group (brightness 0, no pins, no backplate, no background image, and a black background colour, since pins are not scaled by brightness and the background colour shows in every render; a first test summed six copies of the toy car's background), emission is 0 on emissive materials, and the image style is the default so the file holds plain light. Files are float OpenEXR `lightgroup_<group>.exr` with `overwrite` and no passes, listed in `lightgroups.json`. `compose` reads them with `fsh_io::decode_image` as ACEScg, adds them with `2^exposure` times the tint (linear sRGB to ACEScg), develops with the document's image style and answers a box-filtered preview. Checked on the toy car: the six groups' EXR means sum to 0.0585 against 0.0584 for a normal render, and the developed sum differs by 1.4 of 255 on average (noise). Known limit: a shadow-catcher floor darkens the background by the share of light blocked, which does not add up, so the mix keeps the environment's catcher shadows only.

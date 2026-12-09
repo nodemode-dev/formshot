@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Skupiny světel...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Znovu nasvítit hotový render: jeden obrázek na skupinu světel, smíchaný s jasem, barvou a vypínačem pro každou skupinu.",
+ "Light Groups": "Skupiny světel",
+ "Groups": "Skupiny",
+ "Lights": "Světla",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Každé světlo patří do zde uvedené skupiny, nebo do vlastní skupiny. Prostředí a svítící materiály jsou samostatné skupiny.",
+ "Render groups": "Renderovat skupiny",
+ "Save picture": "Uložit obrázek",
+ "No light, environment or glowing material lights this scene.": "Tuto scénu neosvětluje žádné světlo, prostředí ani svítící materiál.",
+ "Save the project first: the group pictures go into its renders folder.": "Nejprve uložte projekt: obrázky skupin se ukládají do jeho složky renders.",
+ "On": "Zap.",
+ "Exposure": "Expozice",
+ "Colour": "Barva",
+ "Group": "Skupina",
+ "Rendering {n} light groups into {folder}": "Renderuje se {n} skupin světel do {folder}",
+ "Could not render the groups: {reason}": "Skupiny nebylo možné renderovat: {reason}",
+ "Saved {file}": "Uloženo {file}",
+ "Render the groups first; the mix appears here.": "Nejprve renderujte skupiny; směs se zobrazí zde.",
+ "Could not mix the groups: {reason}": "Skupiny nebylo možné smíchat: {reason}"
+}

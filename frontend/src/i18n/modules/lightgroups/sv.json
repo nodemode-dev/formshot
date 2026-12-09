@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Ljusgrupper...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Ljussätt en färdig rendering på nytt: en bild per ljusgrupp, blandad med en ljusstyrka, en färg och en på-knapp per grupp.",
+ "Light Groups": "Ljusgrupper",
+ "Groups": "Grupper",
+ "Lights": "Ljus",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Varje ljus hör till gruppen som anges här, eller till en egen grupp. Miljön och lysande material är egna grupper.",
+ "Render groups": "Rendera grupper",
+ "Save picture": "Spara bild",
+ "No light, environment or glowing material lights this scene.": "Inget ljus, ingen miljö och inget lysande material lyser upp scenen.",
+ "Save the project first: the group pictures go into its renders folder.": "Spara projektet först: gruppbilderna hamnar i dess mapp renders.",
+ "On": "På",
+ "Exposure": "Exponering",
+ "Colour": "Färg",
+ "Group": "Grupp",
+ "Rendering {n} light groups into {folder}": "Renderar {n} ljusgrupper till {folder}",
+ "Could not render the groups: {reason}": "Det gick inte att rendera grupperna: {reason}",
+ "Saved {file}": "{file} sparad",
+ "Render the groups first; the mix appears here.": "Rendera grupperna först; blandningen visas här.",
+ "Could not mix the groups: {reason}": "Det gick inte att blanda grupperna: {reason}"
+}

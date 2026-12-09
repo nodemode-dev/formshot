@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "ライトグループ...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "完成したレンダリングのライティングをやり直します。ライトグループごとに1枚の画像を、グループごとの明るさ、色、オンのスイッチで合成します。",
+ "Light Groups": "ライトグループ",
+ "Groups": "グループ",
+ "Lights": "ライト",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "各ライトはここで名前を付けたグループ、または単独のグループに属します。環境と発光するマテリアルはそれぞれ独立したグループです。",
+ "Render groups": "グループをレンダリング",
+ "Save picture": "画像を保存",
+ "No light, environment or glowing material lights this scene.": "このシーンを照らすライト、環境、発光マテリアルがありません。",
+ "Save the project first: the group pictures go into its renders folder.": "先にプロジェクトを保存してください。グループの画像はその renders フォルダーに入ります。",
+ "On": "オン",
+ "Exposure": "露出",
+ "Colour": "色",
+ "Group": "グループ",
+ "Rendering {n} light groups into {folder}": "{n} 個のライトグループを {folder} にレンダリングしています",
+ "Could not render the groups: {reason}": "グループをレンダリングできませんでした: {reason}",
+ "Saved {file}": "{file} を保存しました",
+ "Render the groups first; the mix appears here.": "先にグループをレンダリングしてください。合成結果がここに表示されます。",
+ "Could not mix the groups: {reason}": "グループを合成できませんでした: {reason}"
+}

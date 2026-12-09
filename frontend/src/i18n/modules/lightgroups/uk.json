@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Групи світла...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Змінити освітлення готового рендера: одне зображення на групу світла, змішане з яскравістю, кольором і перемикачем для кожної групи.",
+ "Light Groups": "Групи світла",
+ "Groups": "Групи",
+ "Lights": "Джерела світла",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Кожне джерело світла належить до вказаної тут групи або до власної групи. Оточення та світні матеріали утворюють окремі групи.",
+ "Render groups": "Рендерити групи",
+ "Save picture": "Зберегти зображення",
+ "No light, environment or glowing material lights this scene.": "Цю сцену не освітлює жодне джерело світла, оточення чи світний матеріал.",
+ "Save the project first: the group pictures go into its renders folder.": "Спершу збережіть проєкт: зображення груп потрапляють до його теки renders.",
+ "On": "Увімк.",
+ "Exposure": "Експозиція",
+ "Colour": "Колір",
+ "Group": "Група",
+ "Rendering {n} light groups into {folder}": "Рендеринг груп світла ({n}) у {folder}",
+ "Could not render the groups: {reason}": "Не вдалося відрендерити групи: {reason}",
+ "Saved {file}": "Збережено: {file}",
+ "Render the groups first; the mix appears here.": "Спершу відрендерте групи; суміш з'явиться тут.",
+ "Could not mix the groups: {reason}": "Не вдалося змішати групи: {reason}"
+}

@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Fénycsoportok...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Kész renderelés újravilágítása: fénycsoportonként egy kép, csoportonként fényerővel, színnel és kapcsolóval keverve.",
+ "Light Groups": "Fénycsoportok",
+ "Groups": "Csoportok",
+ "Lights": "Fények",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Minden fény az itt megadott csoporthoz tartozik, vagy egy saját csoporthoz. A környezet és a világító anyagok külön csoportok.",
+ "Render groups": "Csoportok renderelése",
+ "Save picture": "Kép mentése",
+ "No light, environment or glowing material lights this scene.": "Ezt a jelenetet semmilyen fény, környezet vagy világító anyag nem világítja meg.",
+ "Save the project first: the group pictures go into its renders folder.": "Előbb mentse a projektet: a csoportok képei a renders mappájába kerülnek.",
+ "On": "Be",
+ "Exposure": "Expozíció",
+ "Colour": "Szín",
+ "Group": "Csoport",
+ "Rendering {n} light groups into {folder}": "{n} fénycsoport renderelése ide: {folder}",
+ "Could not render the groups: {reason}": "A csoportokat nem sikerült renderelni: {reason}",
+ "Saved {file}": "{file} mentve",
+ "Render the groups first; the mix appears here.": "Előbb renderelje a csoportokat; a keverék itt jelenik meg.",
+ "Could not mix the groups: {reason}": "A csoportokat nem sikerült keverni: {reason}"
+}

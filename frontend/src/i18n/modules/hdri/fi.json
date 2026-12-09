@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "HDRI-editori...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "Säädä ympäristökuvaa: valotus, valkotasapaino, kylläisyys, kontrasti, sumennus ja kierto, nastat kuvaan poltettuina, tallennettuna uudeksi HDR-tiedostoksi.",
+ "HDRI Editor": "HDRI-editori",
+ "Exposure": "Valotus",
+ "Temperature": "Lämpötila",
+ "Tint": "Sävy",
+ "Saturation": "Kylläisyys",
+ "Contrast": "Kontrasti",
+ "Blur": "Sumennus",
+ "Rotate": "Kierrä",
+ "Bake the pins into the picture": "Polta nastat kuvaan",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "Muokkaa ympäristökuvaa (HDRI, studio tai väri) kirkkauksineen. Tallenna tekee uuden HDR-tiedoston projektikansioon ja valaisee näkymän sillä; Kumoa palaa takaisin.",
+ "Reset": "Palauta",
+ "Save as new HDRI": "Tallenna uutena HDRI:nä",
+ "Save the project first: the new HDRI goes into its folder.": "Tallenna ensin projekti: uusi HDRI menee sen kansioon.",
+ "Saved {file} and lit the scene with it": "{file} tallennettu ja näkymä valaistu sillä"
+}

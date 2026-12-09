@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "Editor HDRI...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "Atur gambar lingkungan: eksposur, white balance, saturasi, kontras, blur, dan rotasi, dengan pin yang dipanggang ke dalamnya, disimpan sebagai berkas HDR baru.",
+ "HDRI Editor": "Editor HDRI",
+ "Exposure": "Eksposur",
+ "Temperature": "Suhu",
+ "Tint": "Rona",
+ "Saturation": "Saturasi",
+ "Contrast": "Kontras",
+ "Blur": "Blur",
+ "Rotate": "Putar",
+ "Bake the pins into the picture": "Panggang pin ke dalam gambar",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "Mengedit gambar lingkungan (HDRI, studio, atau warna) beserta kecerahannya. Simpan membuat berkas HDR baru di folder proyek dan menerangi adegan dengannya; Urungkan kembali ke sebelumnya.",
+ "Reset": "Atur ulang",
+ "Save as new HDRI": "Simpan sebagai HDRI baru",
+ "Save the project first: the new HDRI goes into its folder.": "Simpan proyek terlebih dahulu: HDRI baru masuk ke foldernya.",
+ "Saved {file} and lit the scene with it": "{file} disimpan dan adegan diterangi dengannya"
+}

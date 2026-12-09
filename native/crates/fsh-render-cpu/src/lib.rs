@@ -49,3 +49,4 @@ pub use geometry::{surface_inputs, surface_optics};
 pub use hosek::{sun_limb, PhysicalSky, SUN_LIMB};
 pub use integrator::IntegratorSettings;
 pub use renderer::{scaled_size, Execution, PassReport, Renderer, Stats, MIN_RESOLUTION_SCALE, STUDIO_PATH};
+pub use sky::studio_radiance;

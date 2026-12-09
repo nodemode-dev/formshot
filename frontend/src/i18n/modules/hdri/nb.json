@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "HDRI-redigering...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "Juster omgivelsesbildet: eksponering, hvitbalanse, metning, kontrast, uskarphet og rotasjon, med pinnene bakt inn, lagret som en ny HDR-fil.",
+ "HDRI Editor": "HDRI-redigering",
+ "Exposure": "Eksponering",
+ "Temperature": "Temperatur",
+ "Tint": "Toning",
+ "Saturation": "Metning",
+ "Contrast": "Kontrast",
+ "Blur": "Uskarphet",
+ "Rotate": "Roter",
+ "Bake the pins into the picture": "Bak pinnene inn i bildet",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "Redigerer omgivelsesbildet (en HDRI, studioet eller en farge) med lysstyrken. Lagre lager en ny HDR-fil i prosjektmappen og lyser opp scenen med den; Angre går tilbake.",
+ "Reset": "Tilbakestill",
+ "Save as new HDRI": "Lagre som ny HDRI",
+ "Save the project first: the new HDRI goes into its folder.": "Lagre prosjektet først: den nye HDRI-en havner i mappen.",
+ "Saved {file} and lit the scene with it": "{file} lagret og scenen lyst opp med den"
+}

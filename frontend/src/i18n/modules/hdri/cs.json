@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "Editor HDRI...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "Upravit obraz prostředí: expozice, vyvážení bílé, sytost, kontrast, rozostření a otočení, se zapečenými špendlíky, uložený jako nový soubor HDR.",
+ "HDRI Editor": "Editor HDRI",
+ "Exposure": "Expozice",
+ "Temperature": "Teplota",
+ "Tint": "Odstín",
+ "Saturation": "Sytost",
+ "Contrast": "Kontrast",
+ "Blur": "Rozostření",
+ "Rotate": "Otočit",
+ "Bake the pins into the picture": "Zapéct špendlíky do obrazu",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "Upravuje obraz prostředí (HDRI, studio nebo barvu) i s jasem. Uložit vytvoří nový soubor HDR ve složce projektu a osvětlí jím scénu; Zpět se vrátí.",
+ "Reset": "Obnovit",
+ "Save as new HDRI": "Uložit jako nové HDRI",
+ "Save the project first: the new HDRI goes into its folder.": "Nejprve uložte projekt: nové HDRI se uloží do jeho složky.",
+ "Saved {file} and lit the scene with it": "Uloženo {file} a scéna jím osvětlena"
+}

@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "Редактор HDRI...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "Налаштування зображення оточення: експозиція, баланс білого, насиченість, контраст, розмиття та поворот, із запеченими мітками, збереження в новий файл HDR.",
+ "HDRI Editor": "Редактор HDRI",
+ "Exposure": "Експозиція",
+ "Temperature": "Температура",
+ "Tint": "Відтінок",
+ "Saturation": "Насиченість",
+ "Contrast": "Контраст",
+ "Blur": "Розмиття",
+ "Rotate": "Поворот",
+ "Bake the pins into the picture": "Запекти мітки в зображення",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "Змінює зображення оточення (HDRI, студію або колір) разом з яскравістю. «Зберегти» створює новий файл HDR у теці проєкту й освітлює ним сцену; «Скасувати» повертає попереднє.",
+ "Reset": "Скинути",
+ "Save as new HDRI": "Зберегти як новий HDRI",
+ "Save the project first: the new HDRI goes into its folder.": "Спершу збережіть проєкт: новий HDRI потрапить до його теки.",
+ "Saved {file} and lit the scene with it": "Збережено: {file}, сцену освітлено ним"
+}

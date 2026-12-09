@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.16.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.16.1. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -554,3 +554,9 @@ The owner asked for tests that matter for FormShot running properly. `scratch` g
 - kind: decision
 - logged: v0.16.0 · 2026-12-08
 FormBlocks writes into the same GoF folder as FormSculpt and FormFabric, so `formblocks` is one more key of `APPS` (which is what `_app_id`, the per-app choices in `handoff.json` and `set_choice` check against) and one more app of the `gof` source. A FormBlocks entry then gets its app and name, can be always allowed, and Keep in sync on the FormBlocks side reaches the document without a prompt each time.
+
+### app/projects.py, app/agent/config.py, app/agent/cmd_prefs.py · a projects folder of the person's own, and a refusal that says what to do
+- refers-to: app/projects.py :: guarded, blocked_hint; app/agent/config.py :: projects_dir; app/agent/cmd_prefs.py :: KEYS, _projects_folder, set_
+- kind: fix
+- logged: v0.16.1 · 2026-12-08
+`projects_dir` now reads `FORMSHOT_PROJECTS`, then the `projectsFolder` preference, then `~/Documents/FormShot`. `project_library` takes the folder once at import, so a changed preference is used from the service's next start, and the row in Preferences says so; making the library follow a change while it runs would touch every use of `PROJECTS` for little gain. `prefs.set` refuses a relative path and makes and writes a probe file in the chosen folder before keeping it, so a folder FormShot cannot use is refused at once rather than at the next import; an empty value goes back to the default. `guarded` names the folder in its answer, and for `EPERM` or `EACCES` adds what to do: on macOS the Files & Folders setting, elsewhere write access, and in both the Preferences row.

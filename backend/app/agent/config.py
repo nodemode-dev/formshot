@@ -53,7 +53,7 @@ def data_dir() -> Path:
 
 
 def projects_dir() -> Path:
-    raw = env("PROJECTS")
+    raw = env("PROJECTS") or str(load_prefs().get("projectsFolder") or "").strip()
     return Path(raw).expanduser() if raw else Path.home() / "Documents" / "FormShot"
 
 

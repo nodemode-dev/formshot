@@ -2,6 +2,24 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.16.1 · 2026-12-08
+
+A fix release: on a Mac, importing a model or starting a project could fail with "Operation not permitted".
+
+### Fixed
+
+- macOS: FormShot keeps projects in Documents/FormShot, and macOS could refuse that folder without asking, so importing a model or starting any project failed with "The project library could not be changed: Operation not permitted" and the Recent projects list said the service was not reachable. FormShot now tells macOS why it needs Documents, Desktop and Downloads, so macOS asks once.
+- When a folder is still refused, the message names the folder and says what to do: the setting to turn on in System Settings > Privacy & Security > Files & Folders, or another projects folder.
+
+### New
+
+- Preferences > General > Folders: Use another projects folder. A folder you can write to is checked and kept, and FormShot uses it from its next start; empty goes back to Documents/FormShot.
+
+### Checked
+
+- The service's tests (242 passed); the folder preference refused a relative path, kept a real folder and went back to the default when emptied; a refused write answered with the folder and the macOS setting; every settings table holds all its strings; the window type check; the property list parses; the engine builds and reports 0.16.1.
+- Not run: a macOS build and the Documents prompt itself.
+
 ## 0.16.0 · 2026-12-08
 
 FormBlocks joins the Form apps that hand work to FormShot, and the library gains a plastic for brick models.

@@ -35,7 +35,7 @@ A window-attached service keeps its rules exactly: read-only commands and tab to
 
 In a headless service every file an outside command would read or write must lie inside one of these folders, after symbolic links are resolved:
 
-- the projects folder (`FORMSHOT_PROJECTS`, else `~/Documents/FormShot`);
+- the projects folder (`FORMSHOT_PROJECTS`, else the `projectsFolder` preference, else `~/Documents/FormShot`);
 - `<home>/.formshot/agent-output`, made with mode 0700 (`<home>` is `FORMSHOT_HOME` when set, else the user's home);
 - the system temporary folder;
 - FormShot's material library and the user's library folder, as `studio.list` reports them, so built-in studio presets apply by path;

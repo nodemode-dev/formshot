@@ -19,6 +19,7 @@ ENGINE = engine_program()
 pytestmark = pytest.mark.skipif(ENGINE is None, reason="formshot-engine is not built (cargo build --release -p fsh-cli in native/)")
 DEMOS = sorted(p.parent.name for p in (REPO / "assets" / "demos").glob("*/project.fshot"))
 HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
+ALL_PROFILES = {"agents.mcp_profile": "full"}
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -36,6 +37,7 @@ class Service:
         env.update({"FORMSHOT_HEADLESS": "1", "FORMSHOT_PORT": str(self.port), "FORMSHOT_HOME": str(self.home), "FORMSHOT_DATA": str(self.data),
                     "FORMSHOT_PROJECTS": str(self.projects), "FORMSHOT_ENGINE": str(ENGINE), "FORMSHOT_SCRIPTING": "0",
                     "TMPDIR": str(self.temp), "TEMP": str(self.temp), "TMP": str(self.temp)})
+        self.settings({})
         self.log = open(root / "service.log", "wb")
         self.process = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(self.port)],
                                         cwd=BACKEND, env=env, stdout=self.log, stderr=subprocess.STDOUT)
@@ -61,8 +63,13 @@ class Service:
             self.process.kill()
         self.log.close()
 
-    def request(self, method: str, path: str, body: bytes | None = None, headers: dict | None = None) -> tuple[int, bytes]:
-        req = urllib.request.Request(self.url + path, data=body, method=method, headers={"Content-Type": "application/json", **(headers or {})})
+    def agent_key(self) -> dict:
+        key = self.data / "mcp-agent.key"
+        return {"Authorization": f"Bearer {key.read_text(encoding='utf-8').strip()}"} if key.is_file() else {}
+
+    def request(self, method: str, path: str, body: bytes | None = None, headers: dict | None = None, keyed: bool = True) -> tuple[int, bytes]:
+        sent = {"Content-Type": "application/json", **(self.agent_key() if keyed and path == "/mcp" else {}), **(headers or {})}
+        req = urllib.request.Request(self.url + path, data=body, method=method, headers=sent)
         try:
             with OPENER.open(req, timeout=300) as r:
                 return r.status, r.read()
@@ -95,7 +102,7 @@ class Service:
         return self.ok("formshot_scene")["structuredContent"]
 
     def settings(self, values: dict):
-        (self.data / "settings.json").write_text(json.dumps(values), encoding="utf-8")
+        (self.data / "settings.json").write_text(json.dumps({**ALL_PROFILES, **values}), encoding="utf-8")
 
     def open_demo(self, name: str) -> Path:
         target = self.projects / f"{name}.fshot"
@@ -172,6 +179,19 @@ def test_an_unknown_profile_or_protocol_is_refused(service):
 def test_requests_from_web_pages_or_rebound_names_are_refused(service, headers):
     status, _ = service.request("POST", "/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode(), headers)
     assert status == 403
+
+
+def test_mcp_without_the_agent_key_is_refused(service):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode()
+    assert service.request("POST", "/mcp", body, keyed=False)[0] == 403
+    assert service.request("POST", "/mcp", body, {"Authorization": "Bearer not-the-key"}, keyed=False)[0] == 403
+    assert service.request("POST", "/mcp", body, {"x-formshot-agent": "claude"}, keyed=False)[0] == 403
+
+
+def test_reads_need_the_window_even_headless(service):
+    assert service.get("/api/settings")[0] == 403
+    assert service.get("/api/commands")[0] == 403
+    assert service.get("/api/health")[0] == 200
 
 
 def test_a_headless_service_never_hands_out_the_window_key(service):
@@ -340,7 +360,7 @@ def test_wrong_arguments_are_tool_errors_and_the_service_keeps_working(fresh):
 
 def test_the_stdio_bridge_reaches_the_live_service(service):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("FORMSHOT_", "FSH_"))}
-    env.update({"FORMSHOT_PORT": str(service.port), "FORMSHOT_MCP_AUTOSTART": "0", "FORMSHOT_MCP_PROFILE": "standard"})
+    env.update({"FORMSHOT_PORT": str(service.port), "FORMSHOT_DATA": str(service.data), "FORMSHOT_MCP_AUTOSTART": "0", "FORMSHOT_MCP_PROFILE": "standard"})
     lines = [json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}}}),
              json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
              json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),

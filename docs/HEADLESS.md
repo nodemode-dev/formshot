@@ -74,3 +74,5 @@ A headless service gives no window key: `POST /api/window/key` answers 404, so n
 ## What has run
 
 On Linux with the release engine: `./formshot mcp` with no service running started a headless one, an MCP client opened a GLB from the temporary folder, applied a library preset and a studio preset by path, set the camera and rendered a picture into the agent output folder, and the service stopped when the bridge's input ended or it got SIGTERM. Through `/api/agent`, files outside the folders, relative paths, symbolic links that leave them and OpenColorIO configs elsewhere were refused; renders, exports and queue jobs without a target landed in the agent output folder. Not run: Windows and macOS, and the frozen desktop sidecar.
+
+Outside agents reach a headless service only through `/mcp` (or `/api/agent`) with the agent key: the service writes a fresh one at each start to `mcp-agent.key` in its data folder, readable only by the person's account, and `./formshot mcp` reads it and sends it as `Authorization: Bearer`. Without it `/mcp` answers 403. Reads under `/api` need the window as well, so a headless service answers them 403 except `/api/health`.

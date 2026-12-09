@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket
+from fastapi.responses import JSONResponse
 
 from app.agent import config
 
@@ -20,8 +21,14 @@ CLAIM_PRINT_ENV = "FORMSHOT_WINDOW_CLAIM_PRINT"
 CLAIM_LINE = "formshot window: open "
 CLAIM_CLOSED = "This service hands its window key only to the window it opened. Open FormShot (the app, or the address ./formshot printed in its terminal)."
 REFUSED = "Only the formshot window can do this"
-READS = ("GET", "HEAD", "OPTIONS")
-OPEN = ("/api/agent", "/mcp", "/api/window/key")
+COOKIE = "formshot-window"
+AGENT_REFUSED = ("FormShot's MCP server needs its agent key. Connect through ./formshot mcp (the stdio bridge reads the key), "
+                 "or run ./formshot agents install.")
+READS = ("GET", "HEAD")
+OPEN = ("/api/window/key", "/api/health")
+AGENT_PATHS = ("/mcp", "/api/agent")
+GUARDED = ("/api/",)
+CROSS_SITE = ("same-site", "cross-site")
 SOCKET_WAIT = 5.0
 TICKET_LIFE = 30.0
 SESSION_FILE = "window-session.json"
@@ -29,7 +36,7 @@ KEY = secrets.token_urlsafe(32)
 _CLAIM_GIVEN = os.environ.pop(CLAIM_ENV, "").strip()
 CLAIM_CODE = _CLAIM_GIVEN or secrets.token_urlsafe(18)
 STATE = {"claimed": False, "secondClaim": False}
-_DIGESTS: dict[str, bytes] = {"key": hashlib.sha256(KEY.encode("utf-8")).digest()}
+_DIGESTS: dict[str, bytes | None] = {"key": hashlib.sha256(KEY.encode("utf-8")).digest(), "cookie": None}
 _SESSION: dict[str, Path | None] = {"path": None}
 TICKETS: dict[str, float] = {}
 
@@ -69,7 +76,7 @@ def _save() -> None:
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump({"code": _digest(CLAIM_CODE).hex(), "key": _DIGESTS["key"].hex()}, handle)
+            json.dump({"code": _digest(CLAIM_CODE).hex(), **{k: v.hex() for k, v in _DIGESTS.items() if v is not None}}, handle)
         os.replace(temp, target)
     except OSError:
         temp.unlink(missing_ok=True)
@@ -84,7 +91,7 @@ def restore(data: Path) -> bool:
         record = json.loads(target.read_text(encoding="utf-8"))
         if not hmac.compare_digest(bytes.fromhex(record["code"]), _digest(CLAIM_CODE)):
             return False
-        _DIGESTS["key"] = bytes.fromhex(record["key"])
+        _DIGESTS.update(key=bytes.fromhex(record["key"]), cookie=bytes.fromhex(record["cookie"]) if record.get("cookie") else None)
     except (OSError, ValueError, KeyError, TypeError):
         return False
     STATE["claimed"] = True
@@ -126,6 +133,23 @@ def ticket() -> str:
         TICKETS.pop(old, None)
     value = secrets.token_urlsafe(24)
     TICKETS[value] = now
+    return value
+
+
+def ticket_live(value) -> bool:
+    made = TICKETS.get(value) if isinstance(value, str) and value else None
+    return made is not None and time.monotonic() - made <= TICKET_LIFE
+
+
+def cookie_valid(value) -> bool:
+    digest = _DIGESTS.get("cookie")
+    return digest is not None and isinstance(value, str) and bool(value) and hmac.compare_digest(_digest(value), digest)
+
+
+def new_cookie() -> str:
+    value = secrets.token_urlsafe(32)
+    _DIGESTS["cookie"] = _digest(value)
+    _save()
     return value
 
 
@@ -174,8 +198,66 @@ def key_state() -> dict:
 
 
 @router.post("/ticket")
-def stream_ticket() -> dict:
+def stream_ticket(request: Request) -> dict:
+    require(request)
     return {"ticket": ticket()}
+
+
+@router.post("/cookie")
+def window_cookie(request: Request) -> JSONResponse:
+    require(request)
+    out = JSONResponse({"ok": True})
+    out.set_cookie(COOKIE, new_cookie(), httponly=True, samesite="strict", path="/")
+    return out
+
+
+def _headers(scope) -> dict[str, str]:
+    return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+
+
+def _cookie(headers: dict[str, str]) -> str | None:
+    for part in headers.get("cookie", "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if name == COOKIE:
+            return value
+    return None
+
+
+def _bearer(headers: dict[str, str]) -> str | None:
+    scheme, _, value = headers.get("authorization", "").partition(" ")
+    return value.strip() if scheme.lower() == "bearer" and value.strip() else None
+
+
+def _query(scope, name: str) -> str | None:
+    from urllib.parse import parse_qs
+
+    found = parse_qs(scope.get("query_string", b"").decode("latin-1")).get(name)
+    return found[0] if found else None
+
+
+def is_agent_path(path: str) -> bool:
+    return any(path == p or path.startswith(p + "/") for p in AGENT_PATHS) and not path.startswith("/api/agent/")
+
+
+def caller(scope) -> str | None:
+    headers = _headers(scope)
+    path, method = str(scope.get("path", "")), scope.get("method")
+    if valid(headers.get(HEADER)):
+        return "window"
+    if is_agent_path(path):
+        from app import agent_key
+        from app.agent import agent_programs
+
+        if agent_key.valid(_bearer(headers)):
+            return "agent"
+        if agent_programs.valid(headers.get(agent_programs.TOKEN_HEADER)):
+            return "tab"
+        return None
+    if method in READS and headers.get("sec-fetch-site") not in CROSS_SITE and cookie_valid(_cookie(headers)):
+        return "window"
+    if method in READS and ticket_live(_query(scope, "ticket")):
+        return "ticket"
+    return None
 
 
 class WindowKeyGuard:
@@ -183,13 +265,17 @@ class WindowKeyGuard:
         self.app = app
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] != "http" or scope.get("method") in READS or str(scope.get("path", "")) in OPEN:
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        given = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k.decode("latin-1").lower() == HEADER), None)
-        if valid(given):
+        path, method = str(scope.get("path", "")), scope.get("method")
+        if method == "OPTIONS" or path in OPEN or (not is_agent_path(path) and not path.startswith(GUARDED)):
             await self.app(scope, receive, send)
             return
-        body = json.dumps({"detail": REFUSED}).encode("utf-8")
+        who = caller(scope)
+        if who is not None:
+            await self.app({**scope, "formshot_caller": who}, receive, send)
+            return
+        body = json.dumps({"detail": AGENT_REFUSED if is_agent_path(path) else REFUSED}).encode("utf-8")
         await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
         await send({"type": "http.response.body", "body": body})

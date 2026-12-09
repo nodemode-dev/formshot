@@ -37,6 +37,27 @@ if urllib.parse.urlsplit(SERVICE).hostname not in ("127.0.0.1", "localhost", "::
     raise SystemExit("FormShot MCP only talks to the local FormShot service")
 
 
+AGENT_KEY_FILE = "mcp-agent.key"
+
+
+def data_dir() -> str:
+    raw = env("DATA")
+    if raw:
+        return os.path.expanduser(raw)
+    if getattr(sys, "frozen", False):
+        return os.path.join(os.path.expanduser("~"), "FormShot")
+    return os.path.join(ROOT, "workspace")
+
+
+def agent_headers() -> dict:
+    try:
+        with open(os.path.join(data_dir(), AGENT_KEY_FILE), encoding="utf-8") as handle:
+            token = handle.read().strip()
+    except OSError:
+        return {}
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def log(text: str) -> None:
     print(f"[formshot mcp] {text}", file=sys.stderr, flush=True)
 
@@ -50,7 +71,7 @@ def reply_error(msg, code: int, text: str) -> str | None:
 def post(line: str, msg) -> str:
     params = (msg.get("params") or {}) if isinstance(msg, dict) else {}
     version = (params.get("_meta") or {}).get("io.modelcontextprotocol/protocolVersion") or params.get("protocolVersion") or "2025-11-25"
-    headers = {"Content-Type": "application/json", "Accept": "application/json", "MCP-Protocol-Version": version}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "MCP-Protocol-Version": version, **agent_headers()}
     if TAB:
         headers["x-formshot-tab"] = TAB
     if AGENT:

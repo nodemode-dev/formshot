@@ -2,6 +2,25 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.18.0 · 2026-12-09
+
+The HDRI editor.
+
+### New
+
+- Scene > HDRI Editor: exposure, temperature, tint, saturation, contrast, blur and rotation for the environment picture (an HDR or OpenEXR image, the built-in studio or a uniform colour), with a live preview. Save as new HDRI writes a Radiance `.hdr` into the project's `hdri` folder with the environment's brightness and, by choice, its pins baked in, and lights the scene with it; Undo goes back.
+- Engine command `environment.edit` for agents and scripts: a preview, a file, or both, and `apply`.
+
+### Known limits
+
+- The sky cannot be edited this way (its sun is a separate light).
+- A pin hidden from the camera becomes visible once baked.
+
+### Checked
+
+- The headphones demo on the studio at brightness 0.8, rotated, with a 400-nit pin: baked and applied with no edits, it renders within 0.05 of 255 of the original; the uniform-colour environment renders identically. The window in headless Chrome on the helmet demo: preview, sliders, Save as new HDRI written and applied.
+- Engine command tests, the service's tests, the window type check, all 23 tables of the new strings.
+
 ## 0.17.0 · 2026-12-09
 
 Light groups: change the lighting of a render after it is done.

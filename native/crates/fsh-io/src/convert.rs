@@ -52,8 +52,20 @@ pub const VERTEX_COLOURS_MULTIPLY: &str = "multiply";
 /// later hard-cutoff opcode while coverage stays soft.
 pub const ALPHA_CUTOFF_KEY: &str = "material.alpha_cutoff";
 
-fn flag_colours(node: &mut Node, mi: usize, scene: &RawScene, source: usize) {
-    if !scene.meshes[source].colours.is_empty() {
+/// One colour for every vertex of a mesh (linear sRGB), when it is not white: the import folds it into the part's
+/// material, because the renderers read the material's base colour and not vertex colours.
+fn uniform_colour(colours: &[fsh_core::Vec4]) -> Option<[f32; 3]> {
+    let first = *colours.first()?;
+    let near = |a: f32, b: f32| (a - b).abs() <= 1.0 / 1024.0;
+    if !colours.iter().all(|c| near(c.x, first.x) && near(c.y, first.y) && near(c.z, first.z)) {
+        return None;
+    }
+    let c = [first.x, first.y, first.z];
+    (c.iter().all(|v| v.is_finite()) && !c.iter().all(|&v| v >= 0.999)).then_some(c)
+}
+
+fn flag_colours(node: &mut Node, mi: usize, scene: &RawScene, source: usize, folded: bool) {
+    if !folded && !scene.meshes[source].colours.is_empty() {
         node.metadata.insert(VERTEX_COLOURS_KEY.to_string(), VERTEX_COLOURS_MULTIPLY.to_string());
     }
     if let Some(c) = scene.meshes[mi].material.and_then(|m| scene.extras.get(m)).and_then(|x| x.alpha_cutoff) {
@@ -354,6 +366,60 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         }
         payload.materials.push(ImportMaterial { key, material });
     }
+    let mut users: BTreeMap<usize, Vec<(usize, Option<[f32; 3]>)>> = BTreeMap::new();
+    for mi in (0..nm).filter(|&mi| drawable(mi)) {
+        if let Some(m) = scene.meshes[mi].material.filter(|&m| mat_key.get(m).copied().flatten().is_some()) {
+            users.entry(m).or_default().push((mi, uniform_colour(&scene.meshes[source(mi).0].colours)));
+        }
+    }
+    let mut tint: Vec<Option<MaterialKey>> = vec![None; nm];
+    let mut folded = vec![false; nm];
+    for (m, list) in &users {
+        let native = scene.extras.get(*m).and_then(|x| x.native.as_ref()).is_some();
+        let Some(base) = mat_key[*m] else { continue };
+        let Some(at) = payload.materials.iter().position(|x| x.key == base) else { continue };
+        if native || list.iter().all(|(_, c)| c.is_none()) {
+            continue;
+        }
+        let raw = &scene.materials[*m];
+        let tinted = |c: [f32; 3]| colour([raw.base_colour[0] * c[0], raw.base_colour[1] * c[1], raw.base_colour[2] * c[2]]);
+        let mut distinct: Vec<[u32; 3]> = list.iter().filter_map(|(_, c)| c.map(|c| c.map(f32::to_bits))).collect();
+        distinct.sort_unstable();
+        distinct.dedup();
+        if distinct.len() == 1 && list.iter().all(|(_, c)| c.is_some()) {
+            let c = list[0].1.unwrap_or([1.0; 3]);
+            payload.materials[at].material.params.base_color = tinted(c);
+            for (mi, _) in list {
+                folded[*mi] = true;
+            }
+            continue;
+        }
+        let every = list.iter().all(|(_, c)| c.is_some());
+        let mut made: BTreeMap<[u32; 3], MaterialKey> = BTreeMap::new();
+        for (mi, c) in list {
+            let Some(c) = *c else { continue };
+            let bits = c.map(f32::to_bits);
+            let key = match made.get(&bits) {
+                Some(&k) => k,
+                None if every && made.is_empty() => {
+                    payload.materials[at].material.params.base_color = tinted(c);
+                    made.insert(bits, base);
+                    base
+                }
+                None => {
+                    let mut material = payload.materials[at].material.clone();
+                    material.params.base_color = tinted(c);
+                    material.name = format!("{} {}", material.name, made.len() + if every { 1 } else { 2 });
+                    let key: MaterialKey = keys.next();
+                    payload.materials.push(ImportMaterial { key, material });
+                    made.insert(bits, key);
+                    key
+                }
+            };
+            tint[*mi] = Some(key);
+            folded[*mi] = true;
+        }
+    }
 
     let roots = scene.nodes.iter().filter(|n| n.parent.is_none()).count();
     let wrap = if opts.wrap_in_group && roots > 1 {
@@ -387,7 +453,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             let (src, _) = source(mi);
             NodeKind::Part {
                 mesh: mesh_key[src].unwrap_or(MeshKey::NONE),
-                material: scene.meshes[mi].material.and_then(|m| mat_key.get(m).copied().flatten()),
+                material: tint[mi].or_else(|| scene.meshes[mi].material.and_then(|m| mat_key.get(m).copied().flatten())),
             }
         };
         if parts.is_empty() && !has_child[i] {
@@ -409,7 +475,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             let (_, off) = source(mi);
             let (t, ok) = trs_or_hidden(&(n.transform * off));
             let mut node = Node::new(n.name.clone(), part_of(mi));
-            flag_colours(&mut node, mi, scene, source(mi).0);
+            flag_colours(&mut node, mi, scene, source(mi).0, folded[mi]);
             variant_metadata(&mut node, scene, mi, &mat_key);
             node.transform = t;
             node.visible = ok;
@@ -432,7 +498,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         for mi in parts {
             let (_, off) = source(mi);
             let mut node = Node::new(scene.meshes[mi].name.clone(), part_of(mi));
-            flag_colours(&mut node, mi, scene, source(mi).0);
+            flag_colours(&mut node, mi, scene, source(mi).0, folded[mi]);
             variant_metadata(&mut node, scene, mi, &mat_key);
             let (t, ok) = trs_or_hidden(&off);
             node.transform = t;

@@ -603,7 +603,7 @@ impl RenderControl {
                 ladder: 0,
                 ladder_floor: 0.0,
                 budget: DEFAULT_BUDGET,
-                adaptive: true,
+                adaptive: false,
             }),
             wake: Condvar::new(),
             frame: Mutex::new(None),

@@ -1637,3 +1637,9 @@ One more row, last, so the rows above keep their places. The app name is a brand
 - kind: decision
 - logged: v0.16.1 · 2026-12-08
 A text row under the Folders block, which already shows the projects folder in use, stored through `prefs.set` like the agent programs. The service checks the folder and its refusal reaches the person through the existing "Could not save the preference" toast. Not `literal`, since the label is words, not a program's name. The three strings are in `strings.json` and in all 23 full tables, with `Documents/FormShot` kept as the folder's real name on disk in every language; a script checked that every table holds exactly the module's 207 strings, since `./formshot i18n check` covers only the 44 global ones.
+
+### src/shell/settings-pages.ts, src/ui/device-menu.ts · adaptive sampling off by default
+- refers-to: frontend/src/shell/settings-pages.ts :: SETTINGS (adaptiveSampling); frontend/src/ui/device-menu.ts :: the adaptive item
+- kind: fix
+- logged: v0.17.0 · 2026-12-09
+The default follows the engine's (now off), so the toggle and the device menu show what the viewport does: every pixel takes the samples the document asks for. A value already stored in the service's settings is kept and replayed at the next session start.

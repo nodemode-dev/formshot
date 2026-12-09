@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "ตัวแก้ไข HDRI...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "ปรับภาพสภาพแวดล้อม: ค่ารับแสง สมดุลแสงขาว ความอิ่มสี คอนทราสต์ ความเบลอ และการหมุน โดยฝังพินลงในภาพ แล้วบันทึกเป็นไฟล์ HDR ใหม่",
+ "HDRI Editor": "ตัวแก้ไข HDRI",
+ "Exposure": "ค่ารับแสง",
+ "Temperature": "อุณหภูมิสี",
+ "Tint": "โทนสี",
+ "Saturation": "ความอิ่มสี",
+ "Contrast": "คอนทราสต์",
+ "Blur": "เบลอ",
+ "Rotate": "หมุน",
+ "Bake the pins into the picture": "ฝังพินลงในภาพ",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "แก้ไขภาพสภาพแวดล้อม (HDRI สตูดิโอ หรือสี) พร้อมความสว่าง การบันทึกจะสร้างไฟล์ HDR ใหม่ในโฟลเดอร์โปรเจกต์และใช้ส่องสว่างฉาก เลิกทำเพื่อย้อนกลับ",
+ "Reset": "รีเซ็ต",
+ "Save as new HDRI": "บันทึกเป็น HDRI ใหม่",
+ "Save the project first: the new HDRI goes into its folder.": "บันทึกโปรเจกต์ก่อน: HDRI ใหม่จะอยู่ในโฟลเดอร์ของโปรเจกต์",
+ "Saved {file} and lit the scene with it": "บันทึก {file} แล้วและใช้ส่องสว่างฉาก"
+}

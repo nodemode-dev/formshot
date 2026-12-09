@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "Trình sửa HDRI...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "Chỉnh ảnh môi trường: phơi sáng, cân bằng trắng, độ bão hòa, độ tương phản, làm mờ và xoay, kèm các pin được nướng vào, lưu thành tệp HDR mới.",
+ "HDRI Editor": "Trình sửa HDRI",
+ "Exposure": "Phơi sáng",
+ "Temperature": "Nhiệt độ màu",
+ "Tint": "Sắc thái",
+ "Saturation": "Độ bão hòa",
+ "Contrast": "Độ tương phản",
+ "Blur": "Làm mờ",
+ "Rotate": "Xoay",
+ "Bake the pins into the picture": "Nướng các pin vào ảnh",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "Sửa ảnh môi trường (HDRI, studio hoặc một màu) cùng độ sáng của nó. Lưu tạo tệp HDR mới trong thư mục dự án và dùng nó chiếu sáng cảnh; Hoàn tác để quay lại.",
+ "Reset": "Đặt lại",
+ "Save as new HDRI": "Lưu thành HDRI mới",
+ "Save the project first: the new HDRI goes into its folder.": "Hãy lưu dự án trước: HDRI mới được đặt vào thư mục của dự án.",
+ "Saved {file} and lit the scene with it": "Đã lưu {file} và chiếu sáng cảnh bằng nó"
+}

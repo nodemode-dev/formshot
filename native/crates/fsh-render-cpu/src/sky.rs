@@ -163,7 +163,7 @@ impl SimpleSky {
 }
 
 /// Neutral studio sweep: a soft grey gradient, a broad overhead softbox and a narrow side strip.
-pub(crate) fn studio_radiance(d: Vec3) -> Rgb {
+pub fn studio_radiance(d: Vec3) -> Rgb {
     let y = d.y.clamp(-1.0, 1.0);
     let wall = if y >= 0.0 { 0.62 + (0.36 - 0.62) * smoothstep_f(0.0, 1.0, y) } else { 0.58 + (0.46 - 0.58) * smoothstep_f(0.0, 1.0, -y) };
     let seam = 0.6 + (wall - 0.6) * smoothstep_f(0.0, 0.06, y.abs());

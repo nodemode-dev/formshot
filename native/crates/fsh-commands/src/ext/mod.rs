@@ -16,6 +16,7 @@ mod farm;
 mod graph;
 mod guide;
 mod handoff;
+mod hdri;
 mod image;
 pub(crate) mod import;
 mod library;
@@ -54,6 +55,7 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(materials::COMMANDS.iter())
         .chain(library::COMMANDS.iter())
         .chain(lighting::COMMANDS.iter())
+        .chain(hdri::COMMANDS.iter())
         .chain(camera::COMMANDS.iter())
         .chain(image::COMMANDS.iter())
         .chain(output::COMMANDS.iter())
@@ -96,6 +98,9 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
         return Some(r);
     }
     if let Some(r) = lighting::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = hdri::dispatch(st, name, args) {
         return Some(r);
     }
     if let Some(r) = camera::dispatch(engine, st, name, args) {

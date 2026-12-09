@@ -17,6 +17,7 @@ import { mount as scriptConsole } from './ui/console/index';
 import { mount as plugins } from './ui/plugins/index';
 import { mount as farm } from './ui/farm/index';
 import { mount as lightGroups } from './ui/lightgroups/index';
+import { mount as hdri } from './ui/hdri/index';
 
 export const MODULES: readonly ShellModule[] = [
   { id: 'workspace', mount: workspace },
@@ -37,4 +38,5 @@ export const MODULES: readonly ShellModule[] = [
   { id: 'plugins', mount: plugins },
   { id: 'farm', mount: farm },
   { id: 'lightgroups', mount: lightGroups },
+  { id: 'hdri', mount: hdri },
 ];

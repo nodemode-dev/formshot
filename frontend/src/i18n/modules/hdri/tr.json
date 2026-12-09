@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "HDRI Düzenleyici...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "Ortam resmini ayarlayın: pozlama, beyaz dengesi, doygunluk, kontrast, bulanıklık ve döndürme, pinler resme işlenmiş olarak, yeni bir HDR dosyası olarak kaydedilir.",
+ "HDRI Editor": "HDRI Düzenleyici",
+ "Exposure": "Pozlama",
+ "Temperature": "Sıcaklık",
+ "Tint": "Renk tonu",
+ "Saturation": "Doygunluk",
+ "Contrast": "Kontrast",
+ "Blur": "Bulanıklık",
+ "Rotate": "Döndür",
+ "Bake the pins into the picture": "Pinleri resme işle",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "Ortam resmini (bir HDRI, stüdyo ya da bir renk) parlaklığıyla birlikte düzenler. Kaydet, proje klasöründe yeni bir HDR dosyası oluşturur ve sahneyi onunla aydınlatır; Geri al eski hâline döndürür.",
+ "Reset": "Sıfırla",
+ "Save as new HDRI": "Yeni HDRI olarak kaydet",
+ "Save the project first: the new HDRI goes into its folder.": "Önce projeyi kaydedin: yeni HDRI projenin klasörüne gider.",
+ "Saved {file} and lit the scene with it": "{file} kaydedildi ve sahne onunla aydınlatıldı"
+}

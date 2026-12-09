@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "HDRI 编辑器...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "调整环境图像：曝光、白平衡、饱和度、对比度、模糊和旋转，并烘焙其中的图钉，另存为新的 HDR 文件。",
+ "HDRI Editor": "HDRI 编辑器",
+ "Exposure": "曝光",
+ "Temperature": "色温",
+ "Tint": "色调",
+ "Saturation": "饱和度",
+ "Contrast": "对比度",
+ "Blur": "模糊",
+ "Rotate": "旋转",
+ "Bake the pins into the picture": "将图钉烘焙到图像中",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "编辑环境图像（HDRI、影棚或颜色）及其亮度。保存会在项目文件夹中生成新的 HDR 文件并用它照亮场景；撤销可恢复原状。",
+ "Reset": "重置",
+ "Save as new HDRI": "另存为新的 HDRI",
+ "Save the project first: the new HDRI goes into its folder.": "请先保存项目：新的 HDRI 会放入其文件夹。",
+ "Saved {file} and lit the scene with it": "已保存 {file} 并用它照亮场景"
+}

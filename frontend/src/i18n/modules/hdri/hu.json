@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "HDRI-szerkesztő...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "A környezeti kép állítása: expozíció, fehéregyensúly, telítettség, kontraszt, elmosás és forgatás, a beleégetett tűkkel, új HDR-fájlként mentve.",
+ "HDRI Editor": "HDRI-szerkesztő",
+ "Exposure": "Expozíció",
+ "Temperature": "Színhőmérséklet",
+ "Tint": "Színárnyalat",
+ "Saturation": "Telítettség",
+ "Contrast": "Kontraszt",
+ "Blur": "Elmosás",
+ "Rotate": "Forgatás",
+ "Bake the pins into the picture": "A tűk beégetése a képbe",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "A környezeti képet (HDRI, stúdió vagy szín) a fényerejével együtt szerkeszti. A Mentés új HDR-fájlt készít a projekt mappájában, és azzal világítja meg a jelenetet; a Visszavonás visszaáll.",
+ "Reset": "Alaphelyzet",
+ "Save as new HDRI": "Mentés új HDRI-ként",
+ "Save the project first: the new HDRI goes into its folder.": "Előbb mentse a projektet: az új HDRI a mappájába kerül.",
+ "Saved {file} and lit the scene with it": "{file} mentve, és a jelenet ezzel megvilágítva"
+}

@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.17.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.18.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -1649,3 +1649,9 @@ The default follows the engine's (now off), so the toggle and the device menu sh
 - kind: decision
 - logged: v0.17.0 · 2026-12-09
 Render > Light Groups opens an `EditorWindow` like the farm's: groups with an on box, an exposure slider (-4 to +4 stops, double-click resets) and a colour well; the lights with a group name field (empty keeps the light's own group, written as `light.group` metadata through `scene.set_metadata`); the preview; Render groups and Save picture. The pictures go into the project's `renders/lightgroups`, so an unsaved project is told to save first; Render groups uses the Final Render window's size, samples and denoise. Every change asks `lightgroup.compose` again after 150 ms and replaces only the preview's `src`, so nothing else repaints; group and light rows are rebuilt only when the list of names changes. The mix refreshes when a queue job labelled "Light group:" ends. The 19 strings are a module of their own with all 23 full tables. Tried in headless Chrome on the toy car: six groups and four lights listed, six jobs queued, the preview shown, the key light switched off, `relit.png` saved.
+
+### src/ui/hdri · the HDRI Editor window
+- refers-to: frontend/src/ui/hdri/index.ts :: HdriWindow, SLIDERS, mount; frontend/src/ui/hdri/hdri.css; frontend/src/i18n/modules/hdri/*.json; frontend/src/modules.ts
+- kind: decision
+- logged: v0.18.0 · 2026-12-09
+Scene > HDRI Editor: seven sliders (double-click resets one), a Bake the pins box, the preview and Reset and Save as new HDRI. Every change asks `environment.edit` for a 768-wide preview after 180 ms and swaps only the image's `src`. Save writes `<project folder>/hdri/environment-<date>-<time>.hdr` with `apply`, says where it went and returns the sliders to zero without clearing that message; the preview that follows only clears an earlier error. An unsaved project is told to save first. The 16 strings have their own module with all 23 full tables. Tried in headless Chrome on the helmet demo: the preview, temperature and blur moved, saved and applied.

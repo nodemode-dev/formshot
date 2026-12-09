@@ -1,6 +1,6 @@
 # FormShot commands from Python
 
-Generated from the engine's command catalogue (FormShot 0.17.0, 279 commands) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (FormShot 0.18.0, 280 commands) by `./formshot agents sync`; do not edit by hand.
 
 Every command is a method of the client: `fs = formshot.connect()`, then `fs.group.command(argument=value)`, or `fs.call("group.command", {...})`. Arguments are keywords; an argument named like a Python keyword takes a trailing underscore (`from_=`, `as_=`), and so does a group (`fs.import_.probe()`). A failing command raises `formshot.CommandError` with the engine's `code` and `message`. `help(fs.group.command)` shows the same text as below.
 
@@ -12,7 +12,7 @@ Every command is a method of the client: `fs = formshot.connect()`, then `fs.gro
 - material: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`, `material.probe_import`, `material.import_mtlx`, `material.import_maps`
 - texture: `texture.add`, `texture.remove`
 - camera: `camera.add`, `camera.set`, `camera.set_active`, `camera.remove`, `camera.duplicate`, `camera.rename`, `camera.frame`, `camera.pick_focus`, `camera.get`, `camera.lens_kinds`
-- environment: `environment.set`, `environment.add_pin`, `environment.set_pin`, `environment.remove_pin`, `environment.set_image`, `environment.load_image`
+- environment: `environment.set`, `environment.add_pin`, `environment.set_pin`, `environment.remove_pin`, `environment.set_image`, `environment.load_image`, `environment.edit`
 - ground: `ground.set`
 - light: `light.set_ies`, `light.set_links`, `light.ies_info`, `light.load_ies`
 - studio: `studio.apply_preset`, `studio.list`, `studio.apply`, `studio.capture`
@@ -855,6 +855,27 @@ Keep a picture inside the project and make it the backplate or the background im
 - `path`: string, required. A PNG, JPEG, Radiance HDR or OpenEXR file; it is kept inside the project
 - `role`: "backplate" | "background", required. The backplate (placed in the frame) or the background image (equirectangular)
 - `values`: object. Fields of the picture to set as well (fit, intensity, enabled, rotation, reflections)
+
+Note: changes the document (undoable).
+
+### environment.edit
+
+`fs.environment.edit(...)`
+
+Edit the environment's picture (an HDR or EXR image, the built-in studio or a uniform colour): exposure, temperature, tint, saturation, contrast, blur and rotation, with its brightness and, unless bake_pins is false, its pins baked in. Answers an equirectangular preview as png_base64; writes a Radiance .hdr to path when given; apply makes it the environment with brightness 1 (and no pins when baked), undoable.
+
+- `apply`: boolean, default `false`. Use the written picture as the environment (brightness 1; no pins when they were baked); needs path
+- `bake_pins`: boolean, default `true`. Paint the environment's pins into the picture
+- `blur`: number, default `0.0`, from 0.0 to 45.0. Blur radius in degrees
+- `contrast`: number, default `1.0`, from 0.25 to 3.0. Around mid grey; 1 unchanged
+- `exposure`: number, default `0.0`, from -10.0 to 10.0. Brightness change in stops
+- `path`: string. Absolute .hdr path to write
+- `preview`: integer, default `512`, from 64 to 2048. Width of the preview answered as png_base64
+- `rotate`: number, default `0.0`, from -180.0 to 180.0. Turn the picture about the vertical axis, in degrees
+- `saturation`: number, default `1.0`, from 0.0 to 3.0. 0 grey, 1 unchanged
+- `temperature`: number, default `0.0`, from -1.0 to 1.0. Cooler (-1) to warmer (+1)
+- `tint`: number, default `0.0`, from -1.0 to 1.0. Green (-1) to magenta (+1)
+- `width`: integer, from 64 to 8192. Width of the written picture; the source's (2048 for the studio or a colour) when absent
 
 Note: changes the document (undoable).
 

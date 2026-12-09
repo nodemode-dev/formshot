@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "HDRI 편집기...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "환경 이미지를 조정합니다. 노출, 화이트 밸런스, 채도, 대비, 흐림, 회전을 핀을 구워 넣은 채 새 HDR 파일로 저장합니다.",
+ "HDRI Editor": "HDRI 편집기",
+ "Exposure": "노출",
+ "Temperature": "색온도",
+ "Tint": "색조",
+ "Saturation": "채도",
+ "Contrast": "대비",
+ "Blur": "흐림",
+ "Rotate": "회전",
+ "Bake the pins into the picture": "핀을 이미지에 구워 넣기",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "환경 이미지(HDRI, 스튜디오 또는 색상)를 밝기와 함께 편집합니다. 저장하면 프로젝트 폴더에 새 HDR 파일을 만들고 그것으로 장면을 비춥니다. 실행 취소하면 되돌아갑니다.",
+ "Reset": "초기화",
+ "Save as new HDRI": "새 HDRI로 저장",
+ "Save the project first: the new HDRI goes into its folder.": "먼저 프로젝트를 저장하세요. 새 HDRI는 프로젝트 폴더에 저장됩니다.",
+ "Saved {file} and lit the scene with it": "{file} 저장 후 장면을 비춤"
+}

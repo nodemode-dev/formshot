@@ -1,0 +1,18 @@
+{
+ "HDRI Editor...": "HDRI エディター...",
+ "Adjust the environment picture: exposure, white balance, saturation, contrast, blur and rotation, with its pins baked in, saved as a new HDR file.": "環境画像を調整します。露出、ホワイトバランス、彩度、コントラスト、ぼかし、回転を、ピンを焼き込んだうえで新しい HDR ファイルとして保存します。",
+ "HDRI Editor": "HDRI エディター",
+ "Exposure": "露出",
+ "Temperature": "色温度",
+ "Tint": "色かぶり補正",
+ "Saturation": "彩度",
+ "Contrast": "コントラスト",
+ "Blur": "ぼかし",
+ "Rotate": "回転",
+ "Bake the pins into the picture": "ピンを画像に焼き込む",
+ "Edits the environment picture (an HDRI, the studio or a colour) with its brightness. Save makes a new HDR file in the project folder and lights the scene with it; Undo goes back.": "環境画像 (HDRI、スタジオ、または色) を明るさごと編集します。保存するとプロジェクトフォルダーに新しい HDR ファイルを作り、それでシーンを照らします。取り消すと元に戻ります。",
+ "Reset": "リセット",
+ "Save as new HDRI": "新しい HDRI として保存",
+ "Save the project first: the new HDRI goes into its folder.": "先にプロジェクトを保存してください。新しい HDRI はそのフォルダーに入ります。",
+ "Saved {file} and lit the scene with it": "{file} を保存し、それでシーンを照らしました"
+}

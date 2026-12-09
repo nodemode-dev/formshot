@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.15.2) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.16.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 

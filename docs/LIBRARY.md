@@ -1,6 +1,6 @@
 # The material library
 
-FormShot ships a library of 249 material presets made from measured and published physical data, with commands to list, search, apply and save them, CPU-rendered thumbnails, and a panel in the window. The presets are in `assets/library/`, the commands in `native/crates/fsh-commands/src/ext/library.rs` and `ext/library/`, the thumbnail route in `backend/app/routers/library.py` and the panel in `frontend/src/ui/library/`. [`assets/library/README.md`](../assets/library/README.md) is the presets' own description; the rationale is in the HASHOUT logs.
+FormShot ships a library of 250 material presets made from measured and published physical data, with commands to list, search, apply and save them, CPU-rendered thumbnails, and a panel in the window. The presets are in `assets/library/`, the commands in `native/crates/fsh-commands/src/ext/library.rs` and `ext/library/`, the thumbnail route in `backend/app/routers/library.py` and the panel in `frontend/src/ui/library/`. [`assets/library/README.md`](../assets/library/README.md) is the presets' own description; the rationale is in the HASHOUT logs.
 
 ## Format
 

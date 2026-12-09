@@ -1,6 +1,6 @@
 # Library
 
-The Library panel on the left holds 249 material presets in twelve categories: Metal, Plastic, Glass, Paint, Rubber, Fabric, Wood, Stone, Ceramic, Liquid, Gem and Emissive. The full description is `docs/LIBRARY.md` in the repository.
+The Library panel on the left holds 250 material presets in twelve categories: Metal, Plastic, Glass, Paint, Rubber, Fabric, Wood, Stone, Ceramic, Liquid, Gem and Emissive. The full description is `docs/LIBRARY.md` in the repository.
 
 ## Where the numbers come from
 

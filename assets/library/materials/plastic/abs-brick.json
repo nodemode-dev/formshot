@@ -1,0 +1,25 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "plastic/abs-brick",
+  "name": "ABS, moulded brick",
+  "category": "Plastic",
+  "type": "plastic",
+  "params": {
+    "base_color": [0.9047, 0.9047, 0.9047],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.25,
+    "specular_ior": 1.53,
+    "transmission_weight": 0.0,
+    "coat_weight": 0.0
+  },
+  "tags": ["polymer", "brick", "toy", "satin", "opaque"],
+  "source": {
+    "kind": "authored",
+    "reference": "",
+    "urls": [],
+    "notes": "Opaque pigmented ABS as moulded construction bricks are: a soft gloss from a textured but not polished mould. base_color authored as sRGB #f4f4f4, a neutral white to recolour per part. Roughness 0.25 authored: between the gloss (0.08) and satin presets, broad highlights that still show edges. specular_ior 1.53: authored typical value: ABS sits between its acrylonitrile-butadiene phases (about 1.51 to 1.52) and polystyrene (1.59 measured); grades are quoted around 1.53 to 1.54.",
+    "authored": ["base_color", "specular_roughness", "specular_ior"]
+  },
+  "licence": "Apache-2.0"
+}

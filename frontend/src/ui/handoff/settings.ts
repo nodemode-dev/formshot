@@ -2,7 +2,7 @@ import { el, q, setHidden, setText, setValue } from '../../shell/dom';
 import { t } from '../../i18n';
 import { service, type AppChoice } from './service';
 
-const APPS: [string, string][] = [['formsculpt', 'FormSculpt'], ['formfabric', 'FormFabric'], ['formsurface', 'FormSurface'], ['formcad', 'FormCAD']];
+const APPS: [string, string][] = [['formsculpt', 'FormSculpt'], ['formfabric', 'FormFabric'], ['formsurface', 'FormSurface'], ['formcad', 'FormCAD'], ['formblocks', 'FormBlocks']];
 
 export function settingsPage(host: HTMLElement): void {
   const root = el(`<div class="fsh-handoff-settings">

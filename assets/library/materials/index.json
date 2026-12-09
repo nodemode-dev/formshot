@@ -1,10 +1,10 @@
 {
   "format": "formshot-material-index",
   "version": 1,
-  "count": 249,
+  "count": 250,
   "categories": [
     {"name": "Metal", "folder": "metal", "count": 73},
-    {"name": "Plastic", "folder": "plastic", "count": 37},
+    {"name": "Plastic", "folder": "plastic", "count": 38},
     {"name": "Glass", "folder": "glass", "count": 17},
     {"name": "Paint", "folder": "paint", "count": 22},
     {"name": "Rubber", "folder": "rubber", "count": 9},
@@ -96,6 +96,7 @@
     {"id": "plastic/abs-blue-gloss", "name": "ABS, blue gloss", "category": "Plastic", "type": "plastic", "tags": ["polymer", "gloss", "blue", "opaque", "electronics"], "file": "plastic/abs-blue-gloss.json", "sha256": "52f74212813da0dd7d47ad06e378a920921a53087f742716cee2841d67e27c9b"},
     {"id": "plastic/abs-grey-gloss", "name": "ABS, grey gloss", "category": "Plastic", "type": "plastic", "tags": ["polymer", "gloss", "grey", "opaque", "electronics"], "file": "plastic/abs-grey-gloss.json", "sha256": "3fa4cb6639685dd81e5f745a6dfbdfd253d934280502694346d4c60fdb73d7cf"},
     {"id": "plastic/abs-grey-matte", "name": "ABS, grey matte", "category": "Plastic", "type": "plastic", "tags": ["polymer", "matte", "grey", "opaque", "electronics"], "file": "plastic/abs-grey-matte.json", "sha256": "ee1f4fe47ada2c7390c93c551f5f3f1099c0a3e170a34a38311d84d0819907cf"},
+    {"id": "plastic/abs-brick", "name": "ABS, moulded brick", "category": "Plastic", "type": "plastic", "tags": ["polymer", "brick", "toy", "satin", "opaque"], "file": "plastic/abs-brick.json", "sha256": "dd04064430aa2d194f3ee273965b98b6018294d38d4a004ba2507f2b6cf7b593"},
     {"id": "plastic/abs-red-gloss", "name": "ABS, red gloss", "category": "Plastic", "type": "plastic", "tags": ["polymer", "gloss", "red", "opaque", "electronics"], "file": "plastic/abs-red-gloss.json", "sha256": "8c600ffea716f96b94d25473d504244106fa653ad13a35065250ca60bad77218"},
     {"id": "plastic/abs-white-gloss", "name": "ABS, white gloss", "category": "Plastic", "type": "plastic", "tags": ["polymer", "gloss", "white", "opaque", "electronics"], "file": "plastic/abs-white-gloss.json", "sha256": "57a178493b5e38397e400a6631bbb2a7fbac703c8381b5a910a12285a27f1510"},
     {"id": "plastic/abs-yellow-gloss", "name": "ABS, yellow gloss", "category": "Plastic", "type": "plastic", "tags": ["polymer", "gloss", "yellow", "opaque", "electronics"], "file": "plastic/abs-yellow-gloss.json", "sha256": "499ed022faa4650fa3b7d10a40f42395ec02f0b7a4da263541199129ad8f6444"},

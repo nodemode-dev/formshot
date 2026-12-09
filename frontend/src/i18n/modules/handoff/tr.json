@@ -18,6 +18,7 @@
   "Decline": "Reddet",
   "Emission": "Emisyon",
   "FormCAD": "FormCAD",
+  "FormBlocks": "FormBlocks",
   "FormFabric": "FormFabric",
   "FormSculpt": "FormSculpt",
   "FormShot watches the GoF folder and FormSurface's exports while this window is open. When a Form app hands something over, FormShot asks here before opening it.": "Bu pencere açıkken FormShot, GoF klasörünü ve FormSurface dışa aktarımlarını izler. Bir Form uygulaması bir şey devrettiğinde FormShot, açmadan önce burada sorar.",

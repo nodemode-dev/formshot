@@ -18,6 +18,7 @@
   "Decline": "Weigeren",
   "Emission": "Emissie",
   "FormCAD": "FormCAD",
+  "FormBlocks": "FormBlocks",
   "FormFabric": "FormFabric",
   "FormSculpt": "FormSculpt",
   "FormShot watches the GoF folder and FormSurface's exports while this window is open. When a Form app hands something over, FormShot asks here before opening it.": "FormShot bewaakt de GoF-map en de exports van FormSurface zolang dit venster openstaat. Als een Form-app iets overdraagt, vraagt FormShot hier eerst toestemming voordat het wordt geopend.",

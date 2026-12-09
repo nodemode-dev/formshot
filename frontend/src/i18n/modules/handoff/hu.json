@@ -18,6 +18,7 @@
  "Decline": "Elutasítás",
  "Emission": "Emisszió",
  "FormCAD": "FormCAD",
+ "FormBlocks": "FormBlocks",
  "FormFabric": "FormFabric",
  "FormSculpt": "FormSculpt",
  "FormShot watches the GoF folder and FormSurface's exports while this window is open. When a Form app hands something over, FormShot asks here before opening it.": "A FormShot figyeli a GoF mappát és a FormSurface exportjait, amíg ez az ablak nyitva van. Ha egy Form alkalmazás átad valamit, a FormShot itt kérdez rá, mielőtt megnyitná.",

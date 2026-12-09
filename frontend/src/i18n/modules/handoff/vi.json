@@ -18,6 +18,7 @@
   "Decline": "Từ chối",
   "Emission": "Phát sáng",
   "FormCAD": "FormCAD",
+  "FormBlocks": "FormBlocks",
   "FormFabric": "FormFabric",
   "FormSculpt": "FormSculpt",
   "FormShot watches the GoF folder and FormSurface's exports while this window is open. When a Form app hands something over, FormShot asks here before opening it.": "FormShot theo dõi thư mục GoF và các tệp FormSurface xuất ra khi cửa sổ này đang mở. Khi một ứng dụng Form chuyển giao nội dung, FormShot sẽ hỏi tại đây trước khi mở.",

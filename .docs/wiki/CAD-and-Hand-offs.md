@@ -14,6 +14,7 @@ STEP and IGES files are opened by FormCAD's kernel worker, a separate program bu
 FormShot picks up what the other Form apps hand over:
 
 - **FormSculpt** and **FormFabric** send models through their GoF folder; FormShot takes the entries meant for any app.
+- **FormBlocks** sends brick models through the same GoF folder with its Send to FormShot (Ctrl+Shift+E), and starts FormShot with the model; its Keep in Sync sends every change, which arrives without a prompt once FormBlocks is always allowed. Try **ABS, moulded brick** from the Plastic presets on them.
 - **FormSurface** exports painted maps (in its own names or any of its templates, with texture sets and UDIM tiles) and its OBJ; FormShot puts the maps on the matching materials as textures with the right roles.
 - **FormCAD** models (GLB, 3MF) arrive with their title and design unit; its STEP files go through the CAD worker.
 

@@ -2,6 +2,20 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. FormShot has not been released; these versions exist in the repository only.
 
+## 0.16.0 · 2026-12-08
+
+FormBlocks joins the Form apps that hand work to FormShot, and the library gains a plastic for brick models.
+
+### Added
+
+- Hand-offs from FormBlocks: brick models sent with FormBlocks' Send to FormShot arrive through the GoF folder like FormSculpt's and FormFabric's, named as FormBlocks. Preferences > Hand-offs has a FormBlocks row, so you can always allow it, and FormBlocks' Keep in Sync then updates the open document without asking each time. A GLB written by FormBlocks and opened directly is credited to it, with its title.
+- Material library: ABS, moulded brick, in Plastic. A neutral white ABS with the soft gloss of moulded bricks (roughness 0.25, IOR 1.53), between the gloss and satin ABS presets, to recolour per part. The library now holds 250 presets.
+
+### Checked
+
+- The engine crate builds and its tests pass; `./formshot i18n check` reports every table complete; the preset file and the index parse, the index entry's SHA-256 matches the file; `./formshot agents sync` rewrote the references at 0.16.0.
+- Not run: a hand-off from a running FormBlocks into a running FormShot window, and the preset's thumbnail render.
+
 ## 0.15.2 · 2026-12-06
 
 Agents are told plainly which tools change files or replace the open document, and FormShot now has tests for the parts that keep it safe and working.

@@ -18,6 +18,7 @@
   "Decline": "Відхилити",
   "Emission": "Випромінювання",
   "FormCAD": "FormCAD",
+  "FormBlocks": "FormBlocks",
   "FormFabric": "FormFabric",
   "FormSculpt": "FormSculpt",
   "FormShot watches the GoF folder and FormSurface's exports while this window is open. When a Form app hands something over, FormShot asks here before opening it.": "FormShot стежить за текою GoF та експортом FormSurface, поки це вікно відкрите. Коли застосунок Form щось передає, FormShot питає тут, перш ніж відкрити.",

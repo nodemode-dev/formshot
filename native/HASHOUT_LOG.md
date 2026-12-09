@@ -1,6 +1,6 @@
 # native HASHOUT_LOG
 
-Living log for the Rust engine side, _v0.15.2. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
+Living log for the Rust engine side, _v0.16.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
 
 ## Org-navi-map
 
@@ -2608,3 +2608,11 @@ Every entry said `"destructiveHint": false` and gave neither `idempotentHint` no
 - kind: decision
 - logged: v0.15.2 · 2026-12-06
 The owner asked for tests. They are integration tests (a `tests/` folder per crate) so they use only each crate's public API and add no dependency: `bvh.rs` has its own LCG and an f64 Moller-Trumbore reference; `wire.rs` uses real loopback sockets and a forwarding thread (`middle`) that flips one bit or sends a record twice once armed, and checks that the refusal is the authentication error, not a timeout; `engine_contract.rs` drives `Engine::dispatch_value`, the path the window, the CLI and MCP share. `content` compares documents as their `Debug` text without `next_key`: undo does not hand a key back, on purpose, so a key never names two things (found while writing the undo test; everything else matches exactly). `SLOW` leaves seven read-only commands that render or start programs out of the read-only sweep. `render.queue_add` already refused name templates with folders or `..` (`invalid_arguments`); the test pins it. What ran: `cargo test --release --tests -p fsh-accel -p fsh-farm -p fsh-commands`, 24 passed; `cargo clippy -p fsh-farm -p fsh-accel -p fsh-commands --all-targets -- -D warnings` clean; `formshot-engine selftest` passed on cpu and gpu:0 (llvmpipe GL, MAD 0.00001).
+
+## FormBlocks joins the family (0.16.0)
+
+### fsh-io/src/family/app.rs · FamilyApp::FormBlocks
+- refers-to: native/crates/fsh-io/src/family/app.rs :: FamilyApp, ALL, id, name
+- kind: decision
+- logged: v0.16.0 · 2026-12-08
+FormBlocks 0.11.0 sends brick models to FormShot through the GoF folder with `"app": "formblocks"` on its entries and `FormBlocks 0.11.0` as its glTF generator, with the model's title in `asset.extras.title`. Without a variant, `FamilyApp::parse` returned none, so a FormBlocks entry had no app: its hand-off could not be always allowed or blocked, and a FormBlocks GLB opened directly was not credited. The variant is last in `ALL` so the order of the apps the window lists stays as it was; `id` and `name` gained one arm each and nothing else matches on the enum.

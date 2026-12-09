@@ -136,6 +136,18 @@ fn fibres_used(s: &RenderSnapshot, _: &Document) -> bool {
     !s.fibres.is_empty()
 }
 
+fn colours_on(s: &mut RenderSnapshot) -> bool {
+    let Some(k) = s.instances.first().map(|i| i.mesh.index()) else { return false };
+    let Some(m) = s.meshes.get_mut(k) else { return false };
+    let mesh = std::sync::Arc::make_mut(m);
+    mesh.colours = vec![fsh_core::Vec4::ONE; mesh.positions.len()];
+    !mesh.colours.is_empty()
+}
+
+fn colours_used(s: &RenderSnapshot, _: &Document) -> bool {
+    s.instances.iter().any(|i| s.meshes.get(i.mesh.index()).is_some_and(|m| !m.colours.is_empty() && m.colours.len() == m.positions.len()))
+}
+
 fn motion_on(s: &mut RenderSnapshot) -> bool {
     let Some(i) = s.instances.first_mut() else { return false };
     i.motion = vec![i.transform, i.transform];
@@ -166,6 +178,7 @@ static FEATURES: &[Feature] = &[
     Feature { name: "cutaways", code: "cutaways", cpu: true, probe: Some(cutaways_on), used: Some(cutaways_used) },
     Feature { name: "rounded_edges", code: "rounded_edges", cpu: true, probe: Some(edges_on), used: Some(edges_used) },
     Feature { name: "fibres", code: "fibres", cpu: true, probe: Some(fibres_on), used: Some(fibres_used) },
+    Feature { name: "vertex_colours", code: "vertex_colours", cpu: true, probe: Some(colours_on), used: Some(colours_used) },
     Feature { name: "motion_blur", code: "motion_blur", cpu: true, probe: Some(motion_on), used: Some(motion_used) },
 ];
 

@@ -1661,3 +1661,9 @@ Scene > HDRI Editor: seven sliders (double-click resets one), a Bake the pins bo
 - kind: decision
 - logged: v0.20.0 · 2026-12-09
 Three `prefs` rows in a Chat group on the Agents page: the engine (Claude Code or a local model), the server address and the model name, each saved through `prefs.set`, which refuses an address that is not http or https. The Chat pane itself is unchanged because the service publishes the same events for both engines. Eight strings went into the settings module and all 23 full tables (215 strings each now); the placeholders are an address and a model id, the same in every language.
+
+### src/ui/exchange/spin.ts · the Movies section
+- refers-to: frontend/src/ui/exchange/spin.ts :: Kept (video, gif, fps), SpinExport (video, gif, fps, movieLine, paint, done); frontend/src/i18n/modules/exchange/*.json
+- kind: decision
+- logged: v0.21.0 · 2026-12-09
+Export Spin Viewer gains a Movies section between Frames and Folder: Also save one turn as an MP4 movie, Also save one turn as a looping GIF (both on by default and kept with the other choices), a frame rate (12 by default) and a line saying how long one turn lasts. Built once in the constructor; `paint` only sets values, disables and text. A transparent PNG spin unticks and disables both boxes and says why. When done, the summary adds which movies were written, and a skipped movie's reason shows as a warning. Eight strings went into the exchange module and its 25 tables. Tried in headless Chrome on the headphones demo: the section, 24 fps reading 1.5 seconds, and the transparent state.

@@ -18,6 +18,10 @@ A spin viewer is a folder that turns the product in any web browser: a grid of r
 | `sprite_max` | longest side of the sprite sheet, 256 to 16384 (default 16384) |
 | `title` | page title; the project's title when absent |
 | `inertia` | the page keeps turning briefly after a quick drag is let go (default true) |
+| `video` | also write `spin.mp4`, one turn as a movie (default true) |
+| `gif` | also write `spin.gif`, the same turn as a looping GIF (default true) |
+| `fps` | frames per second of both movies, above 0 to 60 (default 12: 36 views turn once in 3 seconds) |
+| `gif_width` | widest the GIF is, 64 to 16384 (default 1280); frames are scaled down to it with a Lanczos filter, never up |
 | `overwrite` | replace an existing folder |
 | `label` | label of the frame jobs in the render queue (default `Spin`, then the frame's `<row>_<column>`) |
 
@@ -29,7 +33,7 @@ It answers the export's status (below) with `ok`, `change: "none"` and the queue
 
 **Assembly.** A thread of the export waits until every frame file is there, then, in the staging folder, writes each frame under its final name through `fsh_io::write` (FormShot's own JPEG and PNG encoders), builds the sprite sheet, writes the manifest and the page, deletes the png frames, and renames the staging folder to the folder asked for. The folder therefore appears only when it is complete. With `overwrite` an existing folder is moved aside, the new one renamed into place, and the old one deleted.
 
-**Status.** `state` is `rendering`, `assembling`, `done`, `failed`, `stopping` or `cancelled`; `progress` runs to 0.9 while frames render (the mean progress of the frame jobs) and to 1 while they are assembled; `rendered` and `assembled` count frames; `jobs` lists the frame job ids; `error` gives a failure's reason; when done, `files` lists what was written (relative to the folder), `sprite` the sheet's size and scale and `index` the page's path. A frame job that fails fails the export with that frame's reason; a frame job cancelled or removed from the queue cancels it; either way the other frames are cancelled and the staging folder deleted. The export notices this when its status is read (the window polls it), and finishes on its own when every frame is written.
+**Status.** `state` is `rendering`, `assembling`, `done`, `failed`, `stopping` or `cancelled`; `progress` runs to 0.9 while frames render (the mean progress of the frame jobs) and to 1 while they are assembled; `rendered` and `assembled` count frames; `jobs` lists the frame job ids; `error` gives a failure's reason; when done, `files` lists what was written (relative to the folder), `sprite` the sheet's size and scale, `movies` the row, frame count and rate of the movies with, for `mp4` and `gif`, the file, bytes, encoder and codec or the reason it was skipped, and `index` the page's path. A frame job that fails fails the export with that frame's reason; a frame job cancelled or removed from the queue cancels it; either way the other frames are cancelled and the staging folder deleted. The export notices this when its status is read (the window polls it), and finishes on its own when every frame is written.
 
 **Cancel.** `export.spin_cancel` cancels the queued frames, asks a running frame to stop between passes, waits for it (at most 10 seconds), and deletes the staging folder, so neither the folder asked for nor the staging folder is left. A done export cannot be cancelled; its folder stays.
 
@@ -43,12 +47,16 @@ It answers the export's status (below) with `ok`, `change: "none"` and the queue
   manifest.json    the description below
   manifest.js      the same object as window.FORMSHOT_SPIN
   sprite.jpg       every frame in one sheet (sprite.png with format png)
+  spin.mp4         one turn as a movie (unless video is false)
+  spin.gif         one turn as a looping GIF (unless gif is false)
   frames/
     0_00.jpg       row 0, column 0, at full size
     ...
 ```
 
 Frame names are `<row>_<column>` with both numbers padded to the digits of the largest (`0_00` to `0_35` for 36 by 1, `2_11` for 12 by 3). The sheet holds the frames in the same grid: column `c` of row `r` at `(c * cell_width, r * cell_height)`, row 0 at the top. Each frame is scaled by the same factor so that no side of the sheet passes `sprite_max` and the sheet holds at most 16 777 216 pixels (4096 squared), which keeps it within what browsers decode comfortably; cells are whole pixels, so the manifest gives the cell size and the horizontal and vertical scale (`scale`, `scale_y`). Scaling averages the covered pixels (an area filter) with premultiplied alpha. Frames with a transparent background are png with alpha; a document background that renders transparent keeps its alpha in png and is laid over white in jpg.
+
+**The movies.** After the frames, the sheet and the page are written, and before the folder is renamed into place, the export encodes `spin.mp4` and `spin.gif` from the frames of the page's starting row (the camera's own height), every view once in column order, so the movie is one turn and loops without a repeated frame: 36 views at 12 frames a second last 3 seconds. Both go through the same ffmpeg path as `video.encode` (the program found through `FORMSHOT_FFMPEG`, the Form family's build or the PATH): the MP4 is H.264 in yuv420p with the fast-start flag (a hardware encoder, then libx264, then MPEG-4 Part 2, whichever this ffmpeg has), at the frames' size with an odd row or column cropped; the GIF has a palette made from the frames and loops forever. A spin whose frames are transparent writes no movies, since neither format keeps the alpha well. A missing ffmpeg or a failed encode does not fail the export: the viewer and the frames are still written, and `movies` says why each movie is missing. A cancel during encoding stops the export like any other cancel.
 
 ## The manifest
 

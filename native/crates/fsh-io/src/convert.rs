@@ -420,6 +420,20 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             folded[*mi] = true;
         }
     }
+    let mut fold_all: Vec<Option<bool>> = vec![None; nm];
+    for mi in (0..nm).filter(|&mi| drawable(mi)) {
+        let s = source(mi).0;
+        fold_all[s] = Some(fold_all[s].unwrap_or(true) && folded[mi]);
+    }
+    for (s, all) in fold_all.iter().enumerate() {
+        let white = !scene.meshes[s].colours.is_empty() && scene.meshes[s].colours.iter().all(|c| [c.x, c.y, c.z].iter().all(|&v| (v - 1.0).abs() <= 1.0 / 1024.0));
+        if *all != Some(true) && !white {
+            continue;
+        }
+        if let Some(m) = mesh_key[s].and_then(|k| payload.meshes.iter_mut().find(|x| x.key == k)) {
+            Arc::make_mut(&mut m.mesh).colours.clear();
+        }
+    }
 
     let roots = scene.nodes.iter().filter(|n| n.parent.is_none()).count();
     let wrap = if opts.wrap_in_group && roots > 1 {

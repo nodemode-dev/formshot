@@ -123,6 +123,7 @@ pub(crate) struct Settings {
     pub width: u32,
     pub height: u32,
     pub alpha: bool,
+    pub gif_width: u32,
 }
 
 /// The frame rate as ffmpeg takes it: whole numbers as they are, the NTSC rates as n*1000/1001, others as a
@@ -160,7 +161,8 @@ pub(crate) fn output_args(encoder: &str, s: &Settings) -> Vec<String> {
     if s.format == Format::Gif {
         let colours = lerp(q, 32.0, 256.0).round() as u32;
         let dither = if q >= 50 { "sierra2_4a" } else { "bayer:bayer_scale=4" };
-        let graph = format!("[0:v]split[a][b];[a]palettegen=max_colors={colours}:stats_mode=diff[p];[b][p]paletteuse=dither={dither}:diff_mode=rectangle");
+        let scale = if s.gif_width > 0 { format!("scale='min(iw,{})':-1:flags=lanczos,", s.gif_width) } else { String::new() };
+        let graph = format!("[0:v]{scale}split[a][b];[a]palettegen=max_colors={colours}:stats_mode=diff[p];[b][p]paletteuse=dither={dither}:diff_mode=rectangle");
         push(&["-filter_complex", &graph, "-c:v", "gif", "-loop", "0"]);
         return a;
     }

@@ -303,8 +303,41 @@ fn assemble(spin: &Spin) -> Result<(Vec<String>, Value), Stop> {
     files.extend(["manifest.json", "manifest.js", "index.html", "spin.js", "spin.css"].map(String::from));
     let _ = std::fs::remove_dir_all(spin.render_dir());
     stopped(spin)?;
+    let movies = movies(spin, &frames, w, h, opaque, &mut files)?;
+    spin.lock().movies = movies;
+    stopped(spin)?;
     place(spin)?;
     Ok((files, sprite))
+}
+
+/// Encodes spin.mp4 and spin.gif from the camera's own row, one turn with every view once. A missing ffmpeg or a
+/// failed encode is noted in the answer and the viewer still finishes; only a cancel stops the export.
+fn movies(spin: &Spin, frames: &Path, w: u32, h: u32, opaque: bool, files: &mut Vec<String>) -> Result<Value, Stop> {
+    use super::super::video::{encode, encoders};
+    let plan = &spin.plan;
+    let row: Vec<PathBuf> = plan.views.iter().filter(|v| v.row == plan.start_row).map(|v| frames.join(format!("{}.{}", plan.frame_name(v), plan.extension()))).collect();
+    let mut out = json!({"row": plan.start_row, "frames": row.len(), "fps": plan.fps});
+    for (on, format, name) in [(plan.mp4, encoders::Format::Mp4, "spin.mp4"), (plan.gif, encoders::Format::Gif, "spin.gif")] {
+        let key = format.name();
+        if !on {
+            continue;
+        }
+        if !opaque {
+            out[key] = json!({"skipped": "the frames are transparent; a movie needs a background (document or a colour)"});
+            continue;
+        }
+        let gif_width = if format == encoders::Format::Gif && plan.gif_width < w { plan.gif_width } else { 0 };
+        let s = encoders::Settings { format, fps: plan.fps, quality: if format == encoders::Format::Gif { 90 } else { 85 }, width: w, height: h, alpha: false, gif_width };
+        match encode::encode(&row, &spin.staging.join(name), s, &spin.stop, &mut |_| {}) {
+            Ok(e) => {
+                files.push(name.to_string());
+                out[key] = json!({"file": name, "bytes": e.bytes, "encoder": e.encoder, "codec": e.codec, "frames": e.frames});
+            }
+            Err(encode::Stop::Cancelled) => return Err(Stop::Cancelled),
+            Err(encode::Stop::Failed(m, code)) => out[key] = json!({"skipped": m, "code": code}),
+        }
+    }
+    Ok(out)
 }
 
 /// Renames the finished staging folder to the folder asked for; an existing folder is replaced only with overwrite.

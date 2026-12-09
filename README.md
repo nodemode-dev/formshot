@@ -14,12 +14,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.16.1" src="https://img.shields.io/badge/version-0.16.1-eef0f4?style=flat-square">
+  <img alt="version 0.16.2" src="https://img.shields.io/badge/version-0.16.2-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: pre-release" src="https://img.shields.io/badge/status-pre--release-d69e2e?style=flat-square">
+  <a href="https://github.com/nodemode-dev/formcompiler/releases"><img alt="Latest release: 0.16.1" src="https://img.shields.io/badge/release-0.16.1-3fb950?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -128,7 +128,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.16.1)
+### Today (0.16.2)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
@@ -147,7 +147,6 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 - The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0)
 - Caustics and fibres on the GPU (not scheduled yet)
-- The release pipeline (P20)
 
 ### Formats
 
@@ -197,7 +196,7 @@ The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Cl
 
 ## Download
 
-There is no download yet. FormShot is unreleased; its builds will be compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler) when the first release is made. The render farm landed in 0.14.0 and the demo projects in 0.15.0; the release pipeline (P20) comes next. Until then, run it from source.
+FormShot's macOS, Windows and Linux builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler/releases) as `formshot-vX.Y.Z`; the releases so far are 0.15.1, 0.15.2, 0.16.0 and 0.16.1, and an installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; to run it, build from source.
 
 ## Run it from source
 

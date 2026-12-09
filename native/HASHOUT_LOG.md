@@ -1,6 +1,6 @@
 # native HASHOUT_LOG
 
-Living log for the Rust engine side, _v0.16.1. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
+Living log for the Rust engine side, _v0.16.2. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
 
 ## Org-navi-map
 
@@ -2616,3 +2616,17 @@ The owner asked for tests. They are integration tests (a `tests/` folder per cra
 - kind: decision
 - logged: v0.16.0 · 2026-12-08
 FormBlocks 0.11.0 sends brick models to FormShot through the GoF folder with `"app": "formblocks"` on its entries and `FormBlocks 0.11.0` as its glTF generator, with the model's title in `asset.extras.title`. Without a variant, `FamilyApp::parse` returned none, so a FormBlocks entry had no app: its hand-off could not be always allowed or blocked, and a FormBlocks GLB opened directly was not credited. The variant is last in `ALL` so the order of the apps the window lists stays as it was; `id` and `name` gained one arm each and nothing else matches on the enum.
+
+## Basic fixes (0.17.0)
+
+### fsh-io/src/convert.rs · uniform_colour, the colour fold in to_import_command
+- refers-to: native/crates/fsh-io/src/convert.rs :: uniform_colour, flag_colours, to_import_command
+- kind: fix
+- logged: v0.17.0 · 2026-12-09
+A FormSculpt 1.28.0 camera (90 meshes, every material base colour white, the real colour of each part in `COLOR_0`) rendered all white: the importer kept vertex colours on the meshes and flagged the parts, but neither path tracer reads vertex colours. When every vertex of a mesh has one colour that is not white, the import now multiplies it into the base colour of the part's material (in linear sRGB, then to ACEScg through `colour`). A material whose users all share one colour is changed in place; otherwise each colour gets a copy named after the material with a number, and uncoloured users keep the original. Native FormShot materials are left alone. A folded part is no longer flagged with `material.vertex_colours`, so a later renderer that reads vertex colours does not apply them twice. Meshes whose vertex colours vary still render with the material's colour.
+
+### fsh-commands/src/render.rs · Control.adaptive starts false
+- refers-to: native/crates/fsh-commands/src/render.rs :: Control (adaptive)
+- kind: fix
+- logged: v0.17.0 · 2026-12-09
+With adaptive sampling on, the viewport retired pixels after the 16-sample warm-up once they looked clean, so a sample count set by the person was a ceiling and the HUD said "Settled · 48 samples" while most pixels had 16. The viewport now starts with adaptive sampling off and takes the document's samples in every pixel; the person can still turn it on in Preferences or the device menu, and the service still replays a stored choice when a session starts. Final renders never used it.

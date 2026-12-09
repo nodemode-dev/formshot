@@ -246,7 +246,7 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'viewportQuality', page: 'viewport', group: 'Frames', label: 'Viewport quality', control: 'segment', def: 'balanced', store: 'render', key: 'viewportQuality',
     options: [['smooth', 'Smooth'], ['balanced', 'Balanced'], ['sharp', 'Sharp']], apply: (v) => engineViewport({ quality: v }),
     description: 'How long a viewport frame may take while the camera moves: smooth stays fluid, sharp keeps more detail.' },
-  { id: 'adaptiveSampling', page: 'viewport', group: 'Frames', label: 'Adaptive sampling', control: 'toggle', def: true, store: 'render', key: 'adaptiveSampling',
+  { id: 'adaptiveSampling', page: 'viewport', group: 'Frames', label: 'Adaptive sampling', control: 'toggle', def: false, store: 'render', key: 'adaptiveSampling',
     apply: (v) => engineViewport({ adaptive: v === true }),
     description: 'Spends samples where the viewport is still noisy and stops where it is clean.' },
   { id: 'viewportDenoise', page: 'viewport', group: 'Frames', label: 'Denoise the viewport', control: 'toggle', def: true, store: 'render', key: 'viewportDenoise',

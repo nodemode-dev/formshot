@@ -54,7 +54,7 @@ ${row('menuitemcheckbox', 'data-item="region"', t('Render Region'))}
       if (!item || item.disabled) return;
       if (item.dataset.device) void this.choose(item.dataset.device);
       else if (item.dataset.quality) void this.viewport({ quality: item.dataset.quality });
-      else if (item.dataset.item === 'adaptive') void this.viewport({ adaptive: !(this.view?.adaptive ?? true) });
+      else if (item.dataset.item === 'adaptive') void this.viewport({ adaptive: !(this.view?.adaptive ?? false) });
       else if (item.dataset.item === 'region') { this.close(); this.region.toggle(); return; }
       else if (item.dataset.item === 'prefs') { this.close(); return; }
       for (const fn of this.fns) fn();

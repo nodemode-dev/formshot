@@ -52,6 +52,9 @@ pub const VERTEX_COLOURS_MULTIPLY: &str = "multiply";
 /// later hard-cutoff opcode while coverage stays soft.
 pub const ALPHA_CUTOFF_KEY: &str = "material.alpha_cutoff";
 
+/// A drawn mesh and its one vertex colour, if it has one (see [`uniform_colour`]).
+type MeshColour = (usize, Option<[f32; 3]>);
+
 /// One colour for every vertex of a mesh (linear sRGB), when it is not white: the import folds it into the part's
 /// material, because the renderers read the material's base colour and not vertex colours.
 fn uniform_colour(colours: &[fsh_core::Vec4]) -> Option<[f32; 3]> {
@@ -366,7 +369,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         }
         payload.materials.push(ImportMaterial { key, material });
     }
-    let mut users: BTreeMap<usize, Vec<(usize, Option<[f32; 3]>)>> = BTreeMap::new();
+    let mut users: BTreeMap<usize, Vec<MeshColour>> = BTreeMap::new();
     for mi in (0..nm).filter(|&mi| drawable(mi)) {
         if let Some(m) = scene.meshes[mi].material.filter(|&m| mat_key.get(m).copied().flatten().is_some()) {
             users.entry(m).or_default().push((mi, uniform_colour(&scene.meshes[source(mi).0].colours)));

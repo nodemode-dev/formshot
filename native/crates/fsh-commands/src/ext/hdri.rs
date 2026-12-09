@@ -167,7 +167,7 @@ fn box_cols(w: usize, h: usize, px: &mut [[f32; 3]], r: usize) {
     }
     let mut col = vec![[0f32; 3]; h];
     for x in 0..w {
-        for y in 0..h {
+        for (y, c) in col.iter_mut().enumerate() {
             let (a, b) = (y.saturating_sub(r), (y + r).min(h - 1));
             let mut s = [0f32; 3];
             for yy in a..=b {
@@ -175,7 +175,7 @@ fn box_cols(w: usize, h: usize, px: &mut [[f32; 3]], r: usize) {
                 s = [s[0] + p[0], s[1] + p[1], s[2] + p[2]];
             }
             let k = (b - a + 1) as f32;
-            col[y] = [s[0] / k, s[1] / k, s[2] / k];
+            *c = [s[0] / k, s[1] / k, s[2] / k];
         }
         for y in 0..h {
             px[y * w + x] = col[y];

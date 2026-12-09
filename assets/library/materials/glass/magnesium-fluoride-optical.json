@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "glass/magnesium-fluoride-optical",
+  "name": "Magnesium fluoride, optical",
+  "category": "Glass",
+  "type": "glass",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.3777,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 106.3
+  },
+  "tags": ["crystal", "transparent", "clear", "optics"],
+  "source": {
+    "kind": "measured",
+    "reference": "H. H. Li. Refractive index of alkaline earth halides and its wavelength and temperature derivatives. J. Phys. Chem. Ref. Data 9, 161-289 (1980) and references therein. * Sellmeier formula is derived by critical analysis of experimental data from several sources.; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/MgF2/nk/Li-o.yml"],
+    "notes": "Polished optical crystal window. Dispersion on (scale 1). Birefringent: the ordinary ray's index. specular_ior 1.3777 is the measured n at 587.6 nm and the Abbe number 106.3 is (nd - 1)/(nF - nC) from the same data.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

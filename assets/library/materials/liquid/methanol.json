@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/methanol",
+  "name": "Methanol",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.327,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 59.6
+  },
+  "tags": ["transparent", "clear"],
+  "source": {
+    "kind": "measured",
+    "reference": "K. Moutzouris, M. Papamichael, S. C. Betsis, I. Stavrakas, G. Hloupis D. Triantis. Refractive, dispersive and thermo-optic properties of twelve organic solvents in the visible and near-infrared. Appl. Phys. B 116, 617-622 (2013); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/CH4O%20-%20methanol/nk/Moutzouris.yml"],
+    "notes": "Clear solvent (pure methanol); absorption negligible at product scale. specular_ior 1.327 is the measured n at 587.6 nm and the Abbe number 59.6 is (nd - 1)/(nF - nC) from the same data, stored with dispersion off (scale 0); turn the scale to 1 for optics.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

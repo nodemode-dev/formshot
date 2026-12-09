@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "glass/calcium-fluoride-optical",
+  "name": "Calcium fluoride, optical",
+  "category": "Glass",
+  "type": "glass",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.4339,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 95.2
+  },
+  "tags": ["crystal", "transparent", "clear", "optics"],
+  "source": {
+    "kind": "measured",
+    "reference": "M. Daimon and A. Masumura. High-accuracy measurements of the refractive index and its temperature coefficient of calcium fluoride in a wide wavelength range from 138 to 2326 nm. Appl. Opt. 41, 5275-5281 (2002); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/CaF2/nk/Daimon-20.yml"],
+    "notes": "Polished optical crystal window. Dispersion on (scale 1). specular_ior 1.4339 is the measured n at 587.6 nm and the Abbe number 95.2 is (nd - 1)/(nF - nC) from the same data.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

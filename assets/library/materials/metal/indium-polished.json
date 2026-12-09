@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/indium-polished",
+  "name": "Indium, polished",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.8569, 0.8516, 0.8517],
+    "base_metalness": 1.0,
+    "specular_color": [0.8801, 0.8899, 0.9186],
+    "specular_roughness": 0.04
+  },
+  "tags": ["pure-metal", "silver", "electronics", "polished", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "A. G. Mathewson and H. P. Myers. Absolute values of the optical constants of some pure metals. Phys. Scr. 4, 291-292 (1971); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/In/nk/Mathewson-298K.yml"],
+    "notes": "Soft bright metal used for seals and solder. base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0115 of the exact Fresnel reflectance at every angle. Roughness authored, polished: a near-mirror reflection with a slight blur, GGX alpha 0.0016.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

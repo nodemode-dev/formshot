@@ -1,0 +1,23 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "metal/magnesium-satin",
+  "name": "Magnesium, satin",
+  "category": "Metal",
+  "type": "metal",
+  "params": {
+    "base_color": [0.8889, 0.8825, 0.8927],
+    "base_metalness": 1.0,
+    "specular_color": [0.9049, 0.9129, 0.9437],
+    "specular_roughness": 0.25
+  },
+  "tags": ["pure-metal", "silver", "electronics", "satin", "opaque"],
+  "source": {
+    "kind": "measured",
+    "reference": "K. J. Palm, J. B. Murray, T. C. Narayan, J. N. Munday. Dynamic optical properties of metal hydrides. ACS Photonics 5, 4677-4686 (2018) (Numerical data kindly provided by Kevin Palm); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/Mg/nk/Palm.yml"],
+    "notes": "base_color is the normal-incidence reflectance and specular_color the F82 edge tint, both computed from the measured n and k (380-780 nm, CIE 1931 2 degree observer, D65, ACEScg); the F82 fit stays within 0.0096 of the exact Fresnel reflectance at every angle. Roughness authored, satin: fine abrasive finish, soft highlight, reflections still recognisable.",
+    "authored": ["specular_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

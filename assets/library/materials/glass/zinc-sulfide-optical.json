@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "glass/zinc-sulfide-optical",
+  "name": "Zinc sulfide, optical",
+  "category": "Glass",
+  "type": "glass",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 2.3677,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 1.0,
+    "transmission_dispersion_abbe_number": 15.4
+  },
+  "tags": ["crystal", "transparent", "clear", "optics"],
+  "source": {
+    "kind": "measured",
+    "reference": "1) M. Debenham. Refractive indices of zinc sulfide in the 0.405-13-µm wavelength range. Appl. Opt., 23, 2238-2239 (1984) 2) C. A. Klein. Room-temperature dispersion equations for cubic zinc sulfide. Appl. Opt. 25, 1873-1875 (1986) *Ref. 2 provides a modified Sellmeier equation based on data from Ref. 1; M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/main/ZnS/nk/Debenham.yml"],
+    "notes": "Polished optical crystal window. Dispersion on (scale 1). specular_ior 2.3677 is the measured n at 587.6 nm and the Abbe number 15.4 is (nd - 1)/(nF - nC) from the same data.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

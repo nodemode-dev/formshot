@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/ethylene-glycol",
+  "name": "Ethylene glycol",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.4317,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 57.3
+  },
+  "tags": ["transparent", "clear"],
+  "source": {
+    "kind": "measured",
+    "reference": "1) E. Sani and A. Dell'Oro. Optical constants of ethylene glycol over an extremely wide spectral range. Opt. Mater. 37, 36-41 (2014) 2) E. Sani and A. Dell'Oro. Corrigendum to \"Optical constants of ethylene glycol over an extremely wide spectral range\". Opt. Mater. 48, 281 (2015); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/C2H6O2%20-%20ethylene%20glycol/nk/Sani.yml"],
+    "notes": "Clear antifreeze and coolant base (pure ethylene glycol), before any dye. specular_ior 1.4317 is the measured n at 587.6 nm and the Abbe number 57.3 is (nd - 1)/(nF - nC) from the same data, stored with dispersion off (scale 0); turn the scale to 1 for optics.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

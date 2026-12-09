@@ -1,0 +1,28 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "liquid/acetone",
+  "name": "Acetone",
+  "category": "Liquid",
+  "type": "liquid",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "base_metalness": 0.0,
+    "specular_roughness": 0.0,
+    "specular_ior": 1.3592,
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "transmission_depth": 0.0,
+    "transmission_dispersion_scale": 0.0,
+    "transmission_dispersion_abbe_number": 54.5
+  },
+  "tags": ["transparent", "clear"],
+  "source": {
+    "kind": "measured",
+    "reference": "J. Rheims, J Köser, T Wriedt. Refractive-index measurements in the near-IR using an Abbe refractometer. Meas. Sci. Technol. 8, 601-605 (1997); M. N. Polyanskiy, Refractiveindex.info database of optical constants, Sci. Data 11, 94 (2024)",
+    "urls": ["https://github.com/polyanskiy/refractiveindex.info-database/blob/e6d15e364f70de1cad8a96a20f75689f2fba8b21/database/data/organic/C3H6O%20-%20acetone/nk/Rheims.yml"],
+    "notes": "Clear solvent (pure acetone); absorption negligible at product scale. specular_ior 1.3592 is the measured n at 587.6 nm and the Abbe number 54.5 is (nd - 1)/(nF - nC) from the same data, stored with dispersion off (scale 0); turn the scale to 1 for optics.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

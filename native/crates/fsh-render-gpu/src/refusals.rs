@@ -195,6 +195,13 @@ impl Refusals {
                 message: "the scene has parts with grown fibres, which only the CPU engine renders".into(),
             });
         }
+        if s.instances.iter().any(|i| s.meshes.get(i.mesh.index()).is_some_and(|m| !m.colours.is_empty() && m.colours.len() == m.positions.len())) {
+            list.push(Refusal {
+                kind: RefusalKind::Feature,
+                code: "vertex_colours",
+                message: "the scene has parts with varying vertex colours, which only the CPU engine renders".into(),
+            });
+        }
         let limit = |code: &'static str, message: String| Refusal { kind: RefusalKind::Limit, code, message };
         let (w, h) = (s.render.width, s.render.height);
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {

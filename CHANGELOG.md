@@ -2,6 +2,25 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.21.0 · 2026-12-09
+
+Vertex colours, and spin movies.
+
+### New
+
+- Models whose vertex colours vary across a part (scanned or painted meshes, PLY and STL with facet colours, glTF COLOR_0) render with those colours: the CPU path tracer multiplies each material's base colour by the colour blended across every triangle. One colour per part is still folded into the material, as in 0.16.2, and the mesh then keeps no colours.
+- Export Spin Viewer also saves one turn as `spin.mp4` (H.264) and a looping `spin.gif` next to the frames, the sprite sheet and the page, at 12 frames a second by default (36 views turn once in 3 seconds). A Movies section in the window turns each on or off and sets the frame rate; `export.spin` takes `video`, `gif`, `fps` and `gif_width` (1280 by default).
+
+### Known limits
+
+- The GPU engine does not read vertex colours yet: a scene with a part whose colours vary renders on the CPU, and `transport.features` lists `vertex_colours` as refused on the GPU.
+- The movies need ffmpeg (the same one movies and `video.encode` use). Without it, or for a transparent spin, the viewer and frames are still written and the status says why the movies are missing. With several rows the movies turn along the starting row only.
+
+### Checked
+
+- A cube with red, green, blue and white corners on every face rendered with the colours blended across each face; the vintage camera with one colour per part imported with its colours folded, no colours left on its meshes and no GPU refusal.
+- A 36-view spin wrote `spin.mp4` (H.264 High, yuv420p, 36 frames at 12 frames a second, 3.0 s, the same shape as the reference turntable) and `spin.gif` (36 frames); `gif_width` 320 gave a 320 by 180 GIF; a transparent spin finished with both movies skipped. The window's Movies section, its duration line and its transparent state were tried in headless Chrome.
+
 ## 0.20.0 · 2026-12-09
 
 Chat on a local model.

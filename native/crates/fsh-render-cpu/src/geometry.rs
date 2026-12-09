@@ -80,7 +80,25 @@ fn instance_inputs(snap: &RenderSnapshot, idx: usize) -> SurfaceInputs {
 fn instance_program(snap: &RenderSnapshot, idx: usize) -> Option<Arc<Program>> {
     let inst = snap.instances.get(idx)?;
     let m = snap.materials.get(inst.material.index()).or_else(|| snap.materials.get(snap.default_material.index()))?;
-    (!m.program.is_constant()).then(|| Arc::clone(&m.program))
+    let coloured = snap.meshes.get(inst.mesh.index()).is_some_and(|mesh| vertex_coloured(mesh));
+    (coloured || !m.program.is_constant()).then(|| Arc::clone(&m.program))
+}
+
+fn vertex_coloured(mesh: &Mesh) -> bool {
+    !mesh.colours.is_empty() && mesh.colours.len() == mesh.positions.len()
+}
+
+/// The vertex colour at a hit (linear sRGB, interpolated), when the mesh carries one per vertex.
+fn vertex_colour(mesh: &Mesh, prim: u32, w: [f32; 3]) -> Option<[f32; 3]> {
+    if !vertex_coloured(mesh) {
+        return None;
+    }
+    let base = prim as usize * 3;
+    let c = [mesh.indices.get(base)?, mesh.indices.get(base + 1)?, mesh.indices.get(base + 2)?].map(|&i| mesh.colours.get(i as usize).copied());
+    let [a, b, d] = [c[0]?, c[1]?, c[2]?];
+    let v = lerp3([a, b, d], w);
+    let out = [v.x, v.y, v.z];
+    out.iter().all(|x| x.is_finite()).then(|| out.map(|x| x.max(0.0)))
 }
 
 fn lerp3<T: Copy + std::ops::Mul<f32, Output = T> + std::ops::Add<Output = T>>(c: [T; 3], w: [f32; 3]) -> T {
@@ -348,7 +366,13 @@ impl Geometry {
         let ctx = self.hit_context(instance, prim, b1, b2, p, ng, ns, footprint, time)?;
         let s = program.evaluate(&ctx, textures);
         let mut inputs = s.inputs;
-        if let Some(t) = self.instances[instance as usize].tint {
+        let inst = &self.instances[instance as usize];
+        if let Some(c) = (!is_cap(prim)).then(|| self.meshes.get(inst.mesh)).flatten().and_then(|m| vertex_colour(&m.mesh, prim, [1.0 - b1 - b2, b1, b2])) {
+            let b = inputs.base_color.to_linear_srgb();
+            inputs.base_color = Rgb::from_linear_srgb([b[0] * c[0], b[1] * c[1], b[2] * c[2]]);
+            inputs = inputs.sanitized();
+        }
+        if let Some(t) = inst.tint {
             inputs.base_color = t;
             inputs = inputs.sanitized();
         }

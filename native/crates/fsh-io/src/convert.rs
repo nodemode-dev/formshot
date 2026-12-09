@@ -52,6 +52,9 @@ pub const VERTEX_COLOURS_MULTIPLY: &str = "multiply";
 /// later hard-cutoff opcode while coverage stays soft.
 pub const ALPHA_CUTOFF_KEY: &str = "material.alpha_cutoff";
 
+/// A drawn mesh and its one vertex colour, if it has one (see [`uniform_colour`]).
+type MeshColour = (usize, Option<[f32; 3]>);
+
 /// One colour for every vertex of a mesh (linear sRGB), when it is not white: the import folds it into the part's
 /// material, because the renderers read the material's base colour and not vertex colours.
 fn uniform_colour(colours: &[fsh_core::Vec4]) -> Option<[f32; 3]> {
@@ -366,7 +369,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
         }
         payload.materials.push(ImportMaterial { key, material });
     }
-    let mut users: BTreeMap<usize, Vec<(usize, Option<[f32; 3]>)>> = BTreeMap::new();
+    let mut users: BTreeMap<usize, Vec<MeshColour>> = BTreeMap::new();
     for mi in (0..nm).filter(|&mi| drawable(mi)) {
         if let Some(m) = scene.meshes[mi].material.filter(|&m| mat_key.get(m).copied().flatten().is_some()) {
             users.entry(m).or_default().push((mi, uniform_colour(&scene.meshes[source(mi).0].colours)));
@@ -418,6 +421,20 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             };
             tint[*mi] = Some(key);
             folded[*mi] = true;
+        }
+    }
+    let mut fold_all: Vec<Option<bool>> = vec![None; nm];
+    for mi in (0..nm).filter(|&mi| drawable(mi)) {
+        let s = source(mi).0;
+        fold_all[s] = Some(fold_all[s].unwrap_or(true) && folded[mi]);
+    }
+    for (s, all) in fold_all.iter().enumerate() {
+        let white = !scene.meshes[s].colours.is_empty() && scene.meshes[s].colours.iter().all(|c| [c.x, c.y, c.z].iter().all(|&v| (v - 1.0).abs() <= 1.0 / 1024.0));
+        if *all != Some(true) && !white {
+            continue;
+        }
+        if let Some(m) = mesh_key[s].and_then(|k| payload.meshes.iter_mut().find(|x| x.key == k)) {
+            Arc::make_mut(&mut m.mesh).colours.clear();
         }
     }
 

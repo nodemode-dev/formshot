@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.20.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.21.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -2342,15 +2342,18 @@ Note: destructive: writes or removes files, replaces the document or cancels ren
 
 ## export.spin
 
-Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server. The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.
+Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server, plus spin.mp4 and spin.gif, one turn of the camera's own row encoded by ffmpeg (12 frames a second by default). The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.
 
 - `background`: string; document (the default: as the document renders it), transparent (png only) or a colour #rrggbb the product is rendered over; the page uses the colour too
 - `columns`: integer; range 1 to 360; Views around the product per row (default 36: one every 10 degrees)
 - `denoise`: boolean; Denoise each frame with the document's denoiser settings; the document's render.denoise when absent
 - `device`: string; cpu, gpu (the best adapter) or gpu:<n>; the session's render device when absent
 - `elevation`: array of number; [lowest, highest] camera elevation in degrees above the target, for rows above 1; the camera's own elevation plus and minus 20 when absent
-- `folder`: string; required; Absolute folder the viewer is written to (index.html, spin.js, spin.css, manifest.json, manifest.js, the sprite sheet and frames/). It appears only when everything is written; an existing folder that is not empty is refused unless overwrite is true.
+- `folder`: string; required; Absolute folder the viewer is written to (index.html, spin.js, spin.css, manifest.json, manifest.js, the sprite sheet, frames/, and spin.mp4 and spin.gif unless turned off). It appears only when everything is written; an existing folder that is not empty is refused unless overwrite is true.
 - `format`: string (jpg | jpeg | png); default "jpg"; Frame and sprite sheet format
+- `fps`: number; range -inf to 60; Frames per second of spin.mp4 and spin.gif (default 12: 36 views turn once in 3 seconds)
+- `gif`: boolean; Also write spin.gif: the same turn as a looping GIF (default true; needs ffmpeg)
+- `gif_width`: integer; range 64 to 16384; Widest spin.gif is (default 1280); frames are scaled down to it, never up
 - `height`: integer; range 1 to 16384; Frame height; the document's when absent
 - `inertia`: boolean; The page keeps turning briefly after a drag is let go (default true)
 - `label`: string; Label of the frame jobs in the render queue (Spin when absent)
@@ -2362,6 +2365,7 @@ Export a spin viewer: one final render per view of cameras generated around the 
 - `sprite_max`: integer; range 256 to 16384; Longest side of the sprite sheet (default 16384); frames are scaled down evenly to fit, and the scale is written to the manifest
 - `start`: number; default 0; range -360 to 360; Degrees added to the camera's direction for the first column
 - `title`: string; Page title; the project's title when absent
+- `video`: boolean; Also write spin.mp4: one turn of the camera's own row as a movie, every view once in order (default true; needs ffmpeg, and without it the spin still finishes and movies says why)
 - `width`: integer; range 1 to 16384; Frame width; the document's when absent
 
 Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.

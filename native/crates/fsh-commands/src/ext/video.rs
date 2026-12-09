@@ -129,7 +129,7 @@ pub(crate) fn settings(args: &Value, format: Format, default_fps: f32) -> Result
     if !(1..=100).contains(&quality) {
         return Err(EngineError::args(format!("quality must be 1 to 100, got {quality}")));
     }
-    Ok(Settings { format, fps, quality, width: 0, height: 0, alpha: get_bool(args, "alpha").unwrap_or(false) })
+    Ok(Settings { format, fps, quality, width: 0, height: 0, alpha: get_bool(args, "alpha").unwrap_or(false), gif_width: 0 })
 }
 
 /// The format named by `format`, else by the extension of `path`.

@@ -24,6 +24,8 @@ const DEFAULT_QUALITY: u32 = 85;
 const DEFAULT_TILT: f64 = 20.0;
 const MAX_ELEVATION: f64 = 89.0;
 const MAX_SPRITE: u32 = 16384;
+const DEFAULT_FPS: f32 = 12.0;
+const DEFAULT_GIF_WIDTH: u32 = 1280;
 const KEPT: usize = 64;
 const NO_SPIN: &str = "the spin viewer export runs in the desktop app and the service's engine (this build has no threads or file system)";
 
@@ -31,7 +33,7 @@ fn export_schema() -> Value {
     let i = |min: u32, max: u32, d: &str| json!({"type": "integer", "minimum": min, "maximum": max, "description": d});
     let b = |d: &str| json!({"type": "boolean", "description": d});
     json!({"type": "object", "properties": {
-        "folder": {"type": "string", "description": "Absolute folder the viewer is written to (index.html, spin.js, spin.css, manifest.json, manifest.js, the sprite sheet and frames/). It appears only when everything is written; an existing folder that is not empty is refused unless overwrite is true."},
+        "folder": {"type": "string", "description": "Absolute folder the viewer is written to (index.html, spin.js, spin.css, manifest.json, manifest.js, the sprite sheet, frames/, and spin.mp4 and spin.gif unless turned off). It appears only when everything is written; an existing folder that is not empty is refused unless overwrite is true."},
         "columns": i(1, MAX_COLUMNS, "Views around the product per row (default 36: one every 10 degrees)"),
         "rows": i(1, MAX_ROWS, "Rows of views at different heights (default 1: the camera's own height)"),
         "elevation": {"type": "array", "items": {"type": "number", "minimum": -MAX_ELEVATION, "maximum": MAX_ELEVATION}, "minItems": 2, "maxItems": 2, "description": "[lowest, highest] camera elevation in degrees above the target, for rows above 1; the camera's own elevation plus and minus 20 when absent"},
@@ -48,6 +50,10 @@ fn export_schema() -> Value {
         "sprite_max": i(256, MAX_SPRITE, "Longest side of the sprite sheet (default 16384); frames are scaled down evenly to fit, and the scale is written to the manifest"),
         "title": {"type": "string", "description": "Page title; the project's title when absent"},
         "inertia": b("The page keeps turning briefly after a drag is let go (default true)"),
+        "video": b("Also write spin.mp4: one turn of the camera's own row as a movie, every view once in order (default true; needs ffmpeg, and without it the spin still finishes and movies says why)"),
+        "gif": b("Also write spin.gif: the same turn as a looping GIF (default true; needs ffmpeg)"),
+        "fps": {"type": "number", "exclusiveMinimum": 0, "maximum": 60, "description": "Frames per second of spin.mp4 and spin.gif (default 12: 36 views turn once in 3 seconds)"},
+        "gif_width": i(64, 16384, "Widest spin.gif is (default 1280); frames are scaled down to it, never up"),
         "overwrite": b("Replace an existing folder"),
         "label": {"type": "string", "description": "Label of the frame jobs in the render queue (Spin when absent)"}
     }, "required": ["folder"], "additionalProperties": false})
@@ -64,7 +70,7 @@ fn status_schema() -> Value {
 pub(super) static COMMANDS: &[ExtCommand] = &[
     ExtCommand {
         name: "export.spin",
-        description: "Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server. The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.",
+        description: "Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server, plus spin.mp4 and spin.gif, one turn of the camera's own row encoded by ffmpeg (12 frames a second by default). The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -161,6 +167,10 @@ pub(super) struct Plan {
     pub start_row: usize,
     pub distance: f64,
     pub views: Vec<View>,
+    pub mp4: bool,
+    pub gif: bool,
+    pub fps: f32,
+    pub gif_width: u32,
 }
 
 impl Plan {
@@ -213,6 +223,7 @@ pub(super) struct Progress {
     pub assembled: usize,
     pub files: Vec<String>,
     pub sprite: Value,
+    pub movies: Value,
     pub finished_ms: Option<u64>,
 }
 
@@ -378,6 +389,15 @@ fn export(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         Some(n) if (256..=MAX_SPRITE).contains(&n) => n,
         Some(n) => return Err(bad(format!("sprite_max must be 256 to {MAX_SPRITE}, got {n}"))),
     };
+    let fps = get_f32(args, "fps")?.unwrap_or(DEFAULT_FPS);
+    if !(fps > 0.0 && fps <= 60.0) {
+        return Err(bad(format!("fps must be above 0 and at most 60, got {fps}")));
+    }
+    let gif_width = match get_u32(args, "gif_width")? {
+        None => DEFAULT_GIF_WIDTH,
+        Some(n) if (64..=16384).contains(&n) => n,
+        Some(n) => return Err(bad(format!("gif_width must be 64 to 16384, got {n}"))),
+    };
     let doc = st.editor.document().clone();
     let (list, start_row, distance) = views(&doc, args, columns, rows)?;
     let title = match get_str(args, "title").map(str::trim).filter(|t| !t.is_empty()) {
@@ -392,7 +412,15 @@ fn export(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     if staging.exists() {
         std::fs::remove_dir_all(&staging).map_err(|e| EngineError::File(format!("cannot clear {}: {e}", staging.display())))?;
     }
-    let plan_stub = Plan { columns, rows, width: 0, height: 0, png, quality, background, sprite_max, title, inertia: get_bool(args, "inertia").unwrap_or(true), start_row, distance, views: list };
+    let plan_stub = Plan { columns, rows, width: 0, height: 0, png, quality, background, sprite_max, title, inertia: get_bool(args, "inertia").unwrap_or(true),
+        start_row,
+        distance,
+        views: list,
+        mp4: get_bool(args, "video").unwrap_or(true),
+        gif: get_bool(args, "gif").unwrap_or(true),
+        fps,
+        gif_width,
+    };
     let label = get_str(args, "label").map(str::trim).filter(|l| !l.is_empty()).unwrap_or("Spin").to_string();
     let mut items = Vec::with_capacity(plan_stub.views.len());
     for v in &plan_stub.views {
@@ -426,7 +454,7 @@ fn export(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         plan,
         jobs,
         stop: AtomicBool::new(false),
-        progress: Mutex::new(Progress { phase: Phase::Rendering, rendered: 0, render_progress: 0.0, assembled: 0, files: Vec::new(), sprite: Value::Null, finished_ms: None }),
+        progress: Mutex::new(Progress { phase: Phase::Rendering, rendered: 0, render_progress: 0.0, assembled: 0, files: Vec::new(), sprite: Value::Null, movies: Value::Null, finished_ms: None }),
         created_ms: now_ms(),
     });
     let worker = Arc::clone(&spin);
@@ -585,6 +613,7 @@ fn spin_json(spin: &Spin) -> Value {
         "jobs": spin.jobs,
         "files": p.files,
         "sprite": p.sprite,
+        "movies": p.movies,
         "index": (p.phase == Phase::Done).then(|| spin.folder.join("index.html").to_string_lossy().into_owned()),
         "created_ms": spin.created_ms,
         "finished_ms": p.finished_ms,

@@ -16,6 +16,7 @@ interface Kept {
   columns: number; rows: number; low: number; high: number; ownTilt: boolean; start: number;
   ownSize: boolean; width: number; height: number; ownSamples: boolean; samples: number;
   format: Pic; quality: number; background: Back; colour: string; inertia: boolean;
+  video: boolean; gif: boolean; fps: number;
 }
 
 const KEEP_KEY = 'formshot.exchange.spin';
@@ -23,6 +24,7 @@ const DEFAULTS: Kept = {
   columns: 36, rows: 1, low: -10, high: 30, ownTilt: false, start: 0,
   ownSize: false, width: 800, height: 800, ownSamples: false, samples: 128,
   format: 'jpg', quality: 85, background: 'document', colour: '#202024', inertia: true,
+  video: true, gif: true, fps: 12,
 };
 const POLL_MS = 700;
 const MAX_FRAMES = 1296;
@@ -59,6 +61,10 @@ export class SpinExport extends ExchangeDialog {
   private readonly back: Segmented<Back>;
   private readonly colour: HTMLInputElement;
   private readonly inertia: Check;
+  private readonly video: Check;
+  private readonly gif: Check;
+  private readonly fps: NumberField;
+  private readonly movieLine: HTMLElement;
   private readonly name: HTMLInputElement;
   private title = '';
   private place: Place | null = null;
@@ -99,12 +105,19 @@ export class SpinExport extends ExchangeDialog {
     this.inertia = new Check('Keep turning briefly after a quick drag', (on) => this.set({ inertia: on }), 'fsh-xch-indent');
     frames.append(this.ownSize.el, size, this.ownSamples.el, this.samples.el, this.format.el, this.quality.el, this.back.el, colourRow, this.inertia.el);
 
+    const movies = section('Movies', 'fsh-xch-movies');
+    this.video = new Check('Also save one turn as an MP4 movie', (on) => this.set({ video: on }), 'fsh-xch-indent');
+    this.gif = new Check('Also save one turn as a looping GIF', (on) => this.set({ gif: on }), 'fsh-xch-indent');
+    this.fps = new NumberField({ label: 'Frame rate', min: 1, max: 60, step: 1, integer: true, unit: 'fps', commit: (n) => this.set({ fps: n }) });
+    this.movieLine = el('<p class="fsh-render-line fsh-tabular" data-no-i18n></p>');
+    movies.append(this.video.el, this.gif.el, this.fps.el, this.movieLine);
+
     const file = section('Folder', 'fsh-xch-file');
     const nameRow = el('<div class="fsh-render-row"><label class="fsh-render-label" for="fsh-xch-spin-name">Folder name</label><input id="fsh-xch-spin-name" class="fsh-input" autocomplete="off" spellcheck="false" data-no-i18n></div>');
     this.name = q<HTMLInputElement>(nameRow, 'input');
     this.name.addEventListener('input', () => this.sync());
     file.appendChild(nameRow);
-    this.body.append(views, frames, file);
+    this.body.append(views, frames, movies, file);
     this.reset();
   }
 
@@ -156,6 +169,16 @@ export class SpinExport extends ExchangeDialog {
     setDisabled(this.colour, v.background !== 'colour');
     setText(this.colour.parentElement?.querySelector('span') ?? null, v.colour.toUpperCase());
     this.inertia.set(v.inertia);
+    const clear = v.format === 'png' && v.background === 'transparent';
+    this.video.set(v.video && !clear);
+    this.gif.set(v.gif && !clear);
+    this.video.disable(clear);
+    this.gif.disable(clear);
+    this.fps.set(v.fps);
+    this.fps.disable(clear || (!v.video && !v.gif));
+    setText(this.movieLine, clear
+      ? t('A transparent spin has no movies: choose a background to save them.')
+      : t('One turn of {n} views lasts {seconds} seconds and loops.', { n: v.columns, seconds: Number((v.columns / Math.max(1, v.fps)).toFixed(2)) }));
   }
 
   protected blocked(): string {
@@ -196,7 +219,7 @@ export class SpinExport extends ExchangeDialog {
       this.stopping = false;
       this.id = 0;
       const v = this.v;
-      const args: Record<string, unknown> = { folder: place.path, columns: v.columns, rows: v.rows, start: v.start, format: v.format, inertia: v.inertia, overwrite: true };
+      const args: Record<string, unknown> = { folder: place.path, columns: v.columns, rows: v.rows, start: v.start, format: v.format, inertia: v.inertia, overwrite: true, video: v.video, gif: v.gif, fps: v.fps };
       if (v.rows > 1 && v.ownTilt) args.elevation = [v.low, v.high];
       if (v.ownSize) { args.width = v.width; args.height = v.height; }
       if (v.ownSamples) args.samples = v.samples;
@@ -246,7 +269,12 @@ export class SpinExport extends ExchangeDialog {
     const sprite = obj(s.sprite);
     const files = Array.isArray(s.files) ? s.files.length : 0;
     const sheet = num(sprite.width) && num(sprite.height) ? t('sprite sheet {width} × {height}', { width: num(sprite.width), height: num(sprite.height) }) : '';
-    this.notes([t('Wrote the spin viewer'), t('{n} files', { n: files }), sheet].filter(Boolean).join(' · '), []);
+    const movies = obj(s.movies);
+    const made = (['mp4', 'gif'] as const).filter((k) => typeof obj(movies[k]).file === 'string').map((k) => k.toUpperCase());
+    const missed = (['mp4', 'gif'] as const).map((k) => obj(movies[k]).skipped).filter((m): m is string => typeof m === 'string' && m.length > 0);
+    const movieNote = made.length ? t('movies: {list}', { list: made.join(', ') }) : '';
+    const warnings = missed.length ? [t('Movies not saved: {reason}', { reason: missed[0] })] : [];
+    this.notes([t('Wrote the spin viewer'), t('{n} files', { n: files }), sheet, movieNote].filter(Boolean).join(' · '), warnings);
     this.setPhase('done', true);
     if (!desktop()) void this.fetchResult();
     toast(t('Exported the spin viewer.'), 'info', desktop() ? { label: 'Show in Folder', run: () => void this.reveal() } : { label: 'Download', run: () => void this.fetchResult() });

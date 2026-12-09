@@ -51,7 +51,7 @@ A unit comes from the option, else the file (3MF always declares one; FBX gives 
 
 ## Where nodes came from
 
-Every imported node records its origin in its metadata: `source.path` (the absolute file) and `source.node` (its path inside the file, names joined by `/`). The import's top nodes also hold `source.options` (the geometry options with the resolved unit and up axis), so a re-read cannot flip a unit guess. Parts whose mesh keeps vertex colours carry `material.vertex_colours = multiply`; masked glTF materials put their cutoff in `material.alpha_cutoff`. [`FILE-FORMAT.md`](FILE-FORMAT.md) lists every key.
+Every imported node records its origin in its metadata: `source.path` (the absolute file) and `source.node` (its path inside the file, names joined by `/`). The import's top nodes also hold `source.options` (the geometry options with the resolved unit and up axis), so a re-read cannot flip a unit guess. A mesh whose vertices all share one colour has it folded into its part's material (a numbered copy of the material when parts sharing it differ), and the mesh then keeps no colours, nor does a mesh whose colours are all white; a mesh whose colours vary keeps them, the CPU path tracer multiplies the material's base colour by the colour interpolated across each triangle (in linear sRGB, before a configurator tint, which still replaces it), and the GPU engine hands such a scene to the CPU ([`GPU-ENGINE.md`](GPU-ENGINE.md)). Parts whose mesh keeps vertex colours carry `material.vertex_colours = multiply`; masked glTF materials put their cutoff in `material.alpha_cutoff`. [`FILE-FORMAT.md`](FILE-FORMAT.md) lists every key.
 
 ## Jobs
 

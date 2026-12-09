@@ -340,7 +340,7 @@ fn compose(st: &State, args: &Value) -> Result<Value> {
     if !transparent {
         alpha.iter_mut().for_each(|a| *a = 1.0);
     }
-    let style = st.editor.document().image_style().clone();
+    let style = *st.editor.document().image_style();
     let image = develop(&sum, &alpha, w, h, &style, transparent);
     let mut written = Value::Null;
     if let Some(path) = get_str(args, "path") {

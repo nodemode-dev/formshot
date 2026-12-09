@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>FormShot keeps your projects in the FormShot folder in Documents.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>FormShot opens and saves the models, projects and renders you choose on the Desktop.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>FormShot opens the models you choose in Downloads, such as files handed over by other apps.</string>
+</dict>
+</plist>

@@ -151,3 +151,11 @@ Run on Ubuntu 24.04 with the packages the CI job installs (libwebkit2gtk-4.1-dev
 - kind: decision
 - logged: v0.12.0 · 2026-12-04
 `OPENABLE_EXTS` gains `usd usda usdc usdz 3dm ifc`, the formats the engine reads since 0.12.0, so a file of one of them given to the app (a launch argument or a second instance) reaches the window's `formshot://open-paths` and opens through the import sheet like the other models. `tauri.conf.json` associates only `.fshot` with FormShot and lists no model format, so it stays as it is. Not run: `cargo check` of the shell (this machine has no webkit2gtk-4.1 development files); the change is one constant's list of string literals.
+
+## The 0.16.1 projects folder fix
+
+### Info.plist · purpose texts for Documents, Desktop and Downloads
+- refers-to: src-tauri/Info.plist (new) :: NSDocumentsFolderUsageDescription, NSDesktopFolderUsageDescription, NSDownloadsFolderUsageDescription
+- kind: fix
+- logged: v0.16.1 · 2026-12-08
+On a Mac the service started by the app writes the project library into `~/Documents/FormShot`, and macOS attributes that write to FormShot. The bundle carried no purpose text for Documents, so macOS could refuse the write with `EPERM` instead of asking, and a person importing a model saw "The project library could not be changed: Operation not permitted" with no way forward. Tauri merges `src-tauri/Info.plist` into the bundle's own, so the three keys are all this needs; Desktop and Downloads are there because models are opened from both. Not run: a macOS build of the bundle (this machine is Linux); the file parses as a property list.

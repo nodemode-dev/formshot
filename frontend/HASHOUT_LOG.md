@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.15.2. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.16.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -1625,3 +1625,9 @@ The one region of `render/window.ts` is a single line in the constructor, `void 
 - kind: fix
 - logged: v0.14.0 · 2026-12-05
 The farm form read the Final Render store, which refreshes only while Final Render is open, and reloaded it only when it had never loaded. After another project was opened the form showed, and Send would have submitted, the earlier project's size, samples and folder, and a saved project read as unsaved until Final Render had been opened once. Opening Render Farm now reloads the store, document, scene and workspace changes schedule a reload while the farm window is open, and `sendPlan` reloads before it checks and submits. The form's fields are repainted in place by the store's change listener, as before. Found by the P19 QA.
+
+### src/ui/handoff/settings.ts, src/i18n/modules/handoff · FormBlocks in Preferences > Hand-offs
+- refers-to: frontend/src/ui/handoff/settings.ts :: APPS; frontend/src/i18n/modules/handoff/*.json
+- kind: decision
+- logged: v0.16.0 · 2026-12-08
+One more row, last, so the rows above keep their places. The app name is a brand and reads the same in every language, so each full table (23) and `strings.json` gained `"FormBlocks"`; es-MX and fr-CA, which only override some strings, fall back as for the other names. `./formshot i18n check` reports every table complete.

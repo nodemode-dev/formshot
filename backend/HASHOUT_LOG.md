@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.15.2. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.16.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -548,3 +548,9 @@ def tool(name: str, title: str, description: str, props: dict | None = None, req
 - kind: decision
 - logged: v0.15.2 · 2026-12-06
 The owner asked for tests that matter for FormShot running properly. `scratch` gives a test its own `FORMSHOT_HOME`, `FORMSHOT_DATA`, `FORMSHOT_PROJECTS` and `tempfile.tempdir`, because the allowed folders include the temporary folder and pytest's own temporary paths would otherwise count as inside it. `test_live_service.Service` starts the real app with uvicorn on a free loopback port, headless, with `FORMSHOT_ENGINE`, `FORMSHOT_SCRIPTING=0` and `TMPDIR` pointed at its own folders, and talks to `/mcp` over urllib with proxies off, the way an agent does; it changes consent by writing `settings.json` in its data folder, which `settings.read` reads on every call (a headless service has no window key to change it otherwise). The module skips with a reason when no engine is built. The bridge tests run `mcp/server.py` against a stdlib HTTP stub with `FORMSHOT_SERVICE` set, which also turns autostart off. pytest is the only test dependency (`requirements_test.txt`). What ran: 242 passed on Python 3.13 against a release engine of this branch (33 of them live).
+
+### app/routers/handoff.py · formblocks in APPS and in the GoF source
+- refers-to: app/routers/handoff.py :: APPS, sources
+- kind: decision
+- logged: v0.16.0 · 2026-12-08
+FormBlocks writes into the same GoF folder as FormSculpt and FormFabric, so `formblocks` is one more key of `APPS` (which is what `_app_id`, the per-app choices in `handoff.json` and `set_choice` check against) and one more app of the `gof` source. A FormBlocks entry then gets its app and name, can be always allowed, and Keep in sync on the FormBlocks side reaches the document without a prompt each time.

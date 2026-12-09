@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.19.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.20.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -1655,3 +1655,9 @@ Render > Light Groups opens an `EditorWindow` like the farm's: groups with an on
 - kind: decision
 - logged: v0.18.0 · 2026-12-09
 Scene > HDRI Editor: seven sliders (double-click resets one), a Bake the pins box, the preview and Reset and Save as new HDRI. Every change asks `environment.edit` for a 768-wide preview after 180 ms and swaps only the image's `src`. Save writes `<project folder>/hdri/environment-<date>-<time>.hdr` with `apply`, says where it went and returns the sliders to zero without clearing that message; the preview that follows only clears an earlier error. An unsaved project is told to save first. The 16 strings have their own module with all 23 full tables. Tried in headless Chrome on the helmet demo: the preview, temperature and blur moved, saved and applied.
+
+### src/shell/settings-pages.ts · Chat answers with
+- refers-to: frontend/src/shell/settings-pages.ts :: SETTINGS (chatEngine, localModelUrl, localModel); frontend/src/i18n/modules/settings/*.json
+- kind: decision
+- logged: v0.20.0 · 2026-12-09
+Three `prefs` rows in a Chat group on the Agents page: the engine (Claude Code or a local model), the server address and the model name, each saved through `prefs.set`, which refuses an address that is not http or https. The Chat pane itself is unchanged because the service publishes the same events for both engines. Eight strings went into the settings module and all 23 full tables (215 strings each now); the placeholders are an address and a model id, the same in every language.

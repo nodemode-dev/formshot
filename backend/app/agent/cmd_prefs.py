@@ -4,7 +4,8 @@ from pathlib import Path
 from app.agent import config
 from app.agent.commands import CommandError, command
 
-KEYS = {"claudeBin", "claudeFolder", "claudeFirstMessage", "externalEditor", "projectsFolder"}
+KEYS = {"claudeBin", "claudeFolder", "claudeFirstMessage", "externalEditor", "projectsFolder", "chatEngine", "localModelUrl", "localModel", "localModelKey"}
+ENGINES = ("claude", "local")
 FILE_LIMIT = 1_048_576
 PROBE = ".formshot-write-test"
 
@@ -77,4 +78,9 @@ def set_(values: dict | None = None) -> dict:
         raise CommandError(f"Unknown preference {', '.join(sorted(unknown))}")
     if "projectsFolder" in values:
         values = values | {"projectsFolder": _projects_folder(values["projectsFolder"])}
+    if "chatEngine" in values and str(values["chatEngine"] or "claude") not in ENGINES:
+        raise CommandError("Chat answers with claude or local")
+    url = str(values.get("localModelUrl") or "").strip()
+    if url and not url.startswith(("http://", "https://")):
+        raise CommandError("The local model address starts with http:// or https://, such as http://127.0.0.1:11434/v1")
     return {k: v for k, v in config.save_prefs(values).items() if k in KEYS}

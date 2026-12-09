@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from app.agent import agent_lookup, claude_code, config, events, terminal
+from app.agent import agent_lookup, claude_code, config, events, local_model, terminal
 from app.agent.commands import CommandError, command
 
 NOTE = (claude_code.NOTE + " You are answering in FormShot's Chat tab, which shows Markdown to people who may never have used a terminal: "
@@ -180,6 +180,23 @@ def _run(text: str, path: str, folder: str) -> None:
     _publish("done", error=reply["error"], meta=reply["meta"], usage=dict(usage))
 
 
+def _run_local(text: str) -> None:
+    reply: dict[str, Any] = {"role": "assistant", "parts": [], "error": "", "meta": {}}
+    earlier = list(STATE["messages"][:-1])
+    try:
+        local_model.run(text, earlier, reply, STATE["usage"], _publish, lambda: STATE.get("cancelled") is True)
+    except Exception as error:
+        reply["error"] = f"The local model stopped: {error}"
+    if STATE.get("cancelled") is True and not reply["error"]:
+        reply["error"] = "Stopped"
+    with _lock:
+        STATE["messages"].append(reply)
+        del STATE["messages"][:-MAX_MESSAGES]
+        STATE["busy"] = False
+        STATE["cancelled"] = False
+    _publish("done", error=reply["error"], meta=reply["meta"], usage=dict(STATE["usage"]))
+
+
 @command("chat.state", "Chat", mutates=False, description="The Chat tab's conversation so far and whether Claude Code is answering. The window only.")
 def state() -> dict:
     return {"busy": STATE["busy"], "messages": STATE["messages"], "session": STATE["session"] or "", "turn": STATE["turn"], "usage": STATE["usage"]}
@@ -193,10 +210,13 @@ def send(text: str, context: str = "", note: str = "") -> dict:
     if not shown:
         raise CommandError("Type a message first")
     text = f"{shown} ({context.strip()})" if context.strip() else shown
-    found = claude_code.info(fresh=True)
-    if not found["installed"]:
-        raise CommandError(claude_code.INSTALL, 400)
-    folder = str(claude_code.workdir())
+    local = local_model.chosen()
+    found, folder = {}, ""
+    if not local:
+        found = claude_code.info(fresh=True)
+        if not found["installed"]:
+            raise CommandError(claude_code.INSTALL, 400)
+        folder = str(claude_code.workdir())
     with _lock:
         if STATE["busy"]:
             raise CommandError("Claude is still answering; wait or press Stop", 409)
@@ -204,13 +224,19 @@ def send(text: str, context: str = "", note: str = "") -> dict:
         STATE["turn"] += 1
         STATE["messages"].append({"role": "user", "text": shown, "note": note.strip()})
     _publish("start", text=shown, note=note.strip())
-    threading.Thread(target=_run, args=(text, found["path"], folder), daemon=True).start()
+    if local:
+        threading.Thread(target=_run_local, args=(text,), daemon=True).start()
+    else:
+        threading.Thread(target=_run, args=(text, found["path"], folder), daemon=True).start()
     return {"turn": STATE["turn"]}
 
 
 @command("chat.cancel", "Stop Chat", mutates=False, description="Stops the answer Claude Code is writing in the Chat tab. The window only.")
 def cancel() -> dict:
     proc = STATE["proc"]
+    if proc is None and STATE["busy"]:
+        STATE["cancelled"] = True
+        return {"stopped": True}
     if proc is not None and proc.poll() is None:
         STATE["cancelled"] = True
         if os.name == "nt":

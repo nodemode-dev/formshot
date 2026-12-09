@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.16.2. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.17.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -1641,5 +1641,11 @@ A text row under the Folders block, which already shows the projects folder in u
 ### src/shell/settings-pages.ts, src/ui/device-menu.ts · adaptive sampling off by default
 - refers-to: frontend/src/shell/settings-pages.ts :: SETTINGS (adaptiveSampling); frontend/src/ui/device-menu.ts :: the adaptive item
 - kind: fix
-- logged: v0.17.0 · 2026-12-09
+- logged: v0.16.2 · 2026-12-09
 The default follows the engine's (now off), so the toggle and the device menu show what the viewport does: every pixel takes the samples the document asks for. A value already stored in the service's settings is kept and replayed at the next session start.
+
+### src/ui/lightgroups · the Light Groups window
+- refers-to: frontend/src/ui/lightgroups/index.ts :: LightGroupsWindow, mount; frontend/src/ui/lightgroups/lightgroups.css; frontend/src/i18n/modules/lightgroups/*.json; frontend/src/modules.ts
+- kind: decision
+- logged: v0.17.0 · 2026-12-09
+Render > Light Groups opens an `EditorWindow` like the farm's: groups with an on box, an exposure slider (-4 to +4 stops, double-click resets) and a colour well; the lights with a group name field (empty keeps the light's own group, written as `light.group` metadata through `scene.set_metadata`); the preview; Render groups and Save picture. The pictures go into the project's `renders/lightgroups`, so an unsaved project is told to save first; Render groups uses the Final Render window's size, samples and denoise. Every change asks `lightgroup.compose` again after 150 ms and replaces only the preview's `src`, so nothing else repaints; group and light rows are rebuilt only when the list of names changes. The mix refreshes when a queue job labelled "Light group:" ends. The 19 strings are a module of their own with all 23 full tables. Tried in headless Chrome on the toy car: six groups and four lights listed, six jobs queued, the preview shown, the key light switched off, `relit.png` saved.

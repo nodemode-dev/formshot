@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "กลุ่มแสง...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "จัดแสงใหม่ให้ภาพเรนเดอร์ที่เสร็จแล้ว: หนึ่งภาพต่อกลุ่มแสง ผสมด้วยความสว่าง สี และสวิตช์เปิดของแต่ละกลุ่ม",
+ "Light Groups": "กลุ่มแสง",
+ "Groups": "กลุ่ม",
+ "Lights": "แสง",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "แสงแต่ละดวงอยู่ในกลุ่มที่ระบุไว้ที่นี่ หรืออยู่ในกลุ่มของตัวเอง สภาพแวดล้อมและวัสดุที่เรืองแสงเป็นกลุ่มของตัวเอง",
+ "Render groups": "เรนเดอร์กลุ่ม",
+ "Save picture": "บันทึกภาพ",
+ "No light, environment or glowing material lights this scene.": "ไม่มีแสง สภาพแวดล้อม หรือวัสดุเรืองแสงใดส่องสว่างฉากนี้",
+ "Save the project first: the group pictures go into its renders folder.": "บันทึกโปรเจกต์ก่อน: ภาพของกลุ่มจะอยู่ในโฟลเดอร์ renders ของโปรเจกต์",
+ "On": "เปิด",
+ "Exposure": "ค่ารับแสง",
+ "Colour": "สี",
+ "Group": "กลุ่ม",
+ "Rendering {n} light groups into {folder}": "กำลังเรนเดอร์ {n} กลุ่มแสงไปที่ {folder}",
+ "Could not render the groups: {reason}": "เรนเดอร์กลุ่มไม่ได้: {reason}",
+ "Saved {file}": "บันทึก {file} แล้ว",
+ "Render the groups first; the mix appears here.": "เรนเดอร์กลุ่มก่อน แล้วภาพผสมจะปรากฏที่นี่",
+ "Could not mix the groups: {reason}": "ผสมกลุ่มไม่ได้: {reason}"
+}

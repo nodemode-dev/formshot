@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Lichtgroepen...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Een klare render opnieuw belichten: één beeld per lichtgroep, gemengd met een helderheid, een kleur en een aan-schakelaar per groep.",
+ "Light Groups": "Lichtgroepen",
+ "Groups": "Groepen",
+ "Lights": "Lampen",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Elke lamp hoort bij de groep die hier staat, of bij een eigen groep. De omgeving en gloeiende materialen zijn eigen groepen.",
+ "Render groups": "Groepen renderen",
+ "Save picture": "Beeld bewaren",
+ "No light, environment or glowing material lights this scene.": "Geen lamp, omgeving of gloeiend materiaal verlicht deze scène.",
+ "Save the project first: the group pictures go into its renders folder.": "Bewaar eerst het project: de groepsbeelden gaan naar de map renders ervan.",
+ "On": "Aan",
+ "Exposure": "Belichting",
+ "Colour": "Kleur",
+ "Group": "Groep",
+ "Rendering {n} light groups into {folder}": "{n} lichtgroepen worden gerenderd in {folder}",
+ "Could not render the groups: {reason}": "De groepen konden niet worden gerenderd: {reason}",
+ "Saved {file}": "{file} bewaard",
+ "Render the groups first; the mix appears here.": "Render eerst de groepen; de mix verschijnt hier.",
+ "Could not mix the groups: {reason}": "De groepen konden niet worden gemengd: {reason}"
+}

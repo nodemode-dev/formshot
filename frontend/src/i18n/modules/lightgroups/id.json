@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Grup Lampu...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Atur ulang pencahayaan render yang sudah selesai: satu gambar per grup lampu, dicampur dengan kecerahan, warna, dan sakelar nyala per grup.",
+ "Light Groups": "Grup Lampu",
+ "Groups": "Grup",
+ "Lights": "Lampu",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Setiap lampu termasuk dalam grup yang disebut di sini, atau grupnya sendiri. Lingkungan dan material yang berpendar adalah grup tersendiri.",
+ "Render groups": "Render grup",
+ "Save picture": "Simpan gambar",
+ "No light, environment or glowing material lights this scene.": "Tidak ada lampu, lingkungan, atau material berpendar yang menerangi adegan ini.",
+ "Save the project first: the group pictures go into its renders folder.": "Simpan proyek terlebih dahulu: gambar grup masuk ke folder renders-nya.",
+ "On": "Nyala",
+ "Exposure": "Eksposur",
+ "Colour": "Warna",
+ "Group": "Grup",
+ "Rendering {n} light groups into {folder}": "Merender {n} grup lampu ke {folder}",
+ "Could not render the groups: {reason}": "Tidak dapat merender grup: {reason}",
+ "Saved {file}": "{file} disimpan",
+ "Render the groups first; the mix appears here.": "Render grup terlebih dahulu; campurannya muncul di sini.",
+ "Could not mix the groups: {reason}": "Tidak dapat mencampur grup: {reason}"
+}

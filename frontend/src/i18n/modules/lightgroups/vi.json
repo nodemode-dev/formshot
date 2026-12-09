@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Nhóm đèn...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Chiếu sáng lại một bản render đã xong: một ảnh cho mỗi nhóm đèn, trộn với độ sáng, màu và công tắc bật cho từng nhóm.",
+ "Light Groups": "Nhóm đèn",
+ "Groups": "Nhóm",
+ "Lights": "Đèn",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Mỗi đèn thuộc nhóm được ghi ở đây, hoặc thuộc một nhóm riêng. Môi trường và vật liệu phát sáng là các nhóm riêng.",
+ "Render groups": "Render các nhóm",
+ "Save picture": "Lưu ảnh",
+ "No light, environment or glowing material lights this scene.": "Không có đèn, môi trường hay vật liệu phát sáng nào chiếu sáng cảnh này.",
+ "Save the project first: the group pictures go into its renders folder.": "Hãy lưu dự án trước: ảnh của các nhóm được đặt vào thư mục renders của dự án.",
+ "On": "Bật",
+ "Exposure": "Phơi sáng",
+ "Colour": "Màu",
+ "Group": "Nhóm",
+ "Rendering {n} light groups into {folder}": "Đang render {n} nhóm đèn vào {folder}",
+ "Could not render the groups: {reason}": "Không thể render các nhóm: {reason}",
+ "Saved {file}": "Đã lưu {file}",
+ "Render the groups first; the mix appears here.": "Hãy render các nhóm trước; bản trộn sẽ hiện ở đây.",
+ "Could not mix the groups: {reason}": "Không thể trộn các nhóm: {reason}"
+}

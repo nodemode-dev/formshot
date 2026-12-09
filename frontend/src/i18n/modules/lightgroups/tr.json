@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Işık Grupları...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Biten bir render'ı yeniden aydınlatın: her ışık grubu için bir resim, grup başına bir parlaklık, bir renk ve bir açma düğmesiyle karıştırılır.",
+ "Light Groups": "Işık Grupları",
+ "Groups": "Gruplar",
+ "Lights": "Işıklar",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Her ışık burada adı verilen gruba ya da kendi grubuna aittir. Ortam ve parlayan malzemeler kendi gruplarıdır.",
+ "Render groups": "Grupları render et",
+ "Save picture": "Resmi kaydet",
+ "No light, environment or glowing material lights this scene.": "Bu sahneyi hiçbir ışık, ortam ya da parlayan malzeme aydınlatmıyor.",
+ "Save the project first: the group pictures go into its renders folder.": "Önce projeyi kaydedin: grup resimleri projenin renders klasörüne gider.",
+ "On": "Açık",
+ "Exposure": "Pozlama",
+ "Colour": "Renk",
+ "Group": "Grup",
+ "Rendering {n} light groups into {folder}": "{n} ışık grubu {folder} klasörüne render ediliyor",
+ "Could not render the groups: {reason}": "Gruplar render edilemedi: {reason}",
+ "Saved {file}": "{file} kaydedildi",
+ "Render the groups first; the mix appears here.": "Önce grupları render edin; karışım burada görünür.",
+ "Could not mix the groups: {reason}": "Gruplar karıştırılamadı: {reason}"
+}

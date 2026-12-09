@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Valoryhmät...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Valaise valmis renderöinti uudelleen: yksi kuva valoryhmää kohti, sekoitettuna kirkkaudella, värillä ja päälle-kytkimellä ryhmää kohti.",
+ "Light Groups": "Valoryhmät",
+ "Groups": "Ryhmät",
+ "Lights": "Valot",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Jokainen valo kuuluu tähän nimettyyn ryhmään tai omaan ryhmäänsä. Ympäristö ja hehkuvat materiaalit ovat omia ryhmiään.",
+ "Render groups": "Renderöi ryhmät",
+ "Save picture": "Tallenna kuva",
+ "No light, environment or glowing material lights this scene.": "Mikään valo, ympäristö tai hehkuva materiaali ei valaise tätä näkymää.",
+ "Save the project first: the group pictures go into its renders folder.": "Tallenna ensin projekti: ryhmien kuvat menevät sen renders-kansioon.",
+ "On": "Päällä",
+ "Exposure": "Valotus",
+ "Colour": "Väri",
+ "Group": "Ryhmä",
+ "Rendering {n} light groups into {folder}": "Renderöidään {n} valoryhmää kansioon {folder}",
+ "Could not render the groups: {reason}": "Ryhmiä ei voitu renderöidä: {reason}",
+ "Saved {file}": "{file} tallennettu",
+ "Render the groups first; the mix appears here.": "Renderöi ensin ryhmät; sekoitus näkyy tässä.",
+ "Could not mix the groups: {reason}": "Ryhmiä ei voitu sekoittaa: {reason}"
+}

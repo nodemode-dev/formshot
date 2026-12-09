@@ -19,6 +19,7 @@ mod handoff;
 mod image;
 pub(crate) mod import;
 mod library;
+pub(crate) mod lightgroup;
 pub(crate) mod lighting;
 mod link;
 mod materials;
@@ -58,6 +59,7 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(output::COMMANDS.iter())
         .chain(denoise::COMMANDS.iter())
         .chain(shots::COMMANDS.iter())
+        .chain(lightgroup::COMMANDS.iter())
         .chain(variants::COMMANDS.iter())
         .chain(configurator::COMMANDS.iter())
         .chain(templates::COMMANDS.iter())
@@ -109,6 +111,9 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
         return Some(r);
     }
     if let Some(r) = shots::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = lightgroup::dispatch(engine, st, name, args) {
         return Some(r);
     }
     if let Some(r) = variants::dispatch(engine, st, name, args) {

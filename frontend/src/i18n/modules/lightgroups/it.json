@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Gruppi di luci...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Reilluminare un render finito: un'immagine per gruppo di luci, mescolata con una luminosità, un colore e un interruttore per gruppo.",
+ "Light Groups": "Gruppi di luci",
+ "Groups": "Gruppi",
+ "Lights": "Luci",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Ogni luce appartiene al gruppo indicato qui, o a un gruppo tutto suo. L'ambiente e i materiali luminosi sono gruppi a sé.",
+ "Render groups": "Renderizza i gruppi",
+ "Save picture": "Salva l'immagine",
+ "No light, environment or glowing material lights this scene.": "Nessuna luce, ambiente o materiale luminoso illumina questa scena.",
+ "Save the project first: the group pictures go into its renders folder.": "Salva prima il progetto: le immagini dei gruppi vanno nella sua cartella renders.",
+ "On": "Attivo",
+ "Exposure": "Esposizione",
+ "Colour": "Colore",
+ "Group": "Gruppo",
+ "Rendering {n} light groups into {folder}": "Rendering di {n} gruppi di luci in {folder}",
+ "Could not render the groups: {reason}": "Impossibile renderizzare i gruppi: {reason}",
+ "Saved {file}": "{file} salvato",
+ "Render the groups first; the mix appears here.": "Renderizza prima i gruppi; il mix appare qui.",
+ "Could not mix the groups: {reason}": "Impossibile mescolare i gruppi: {reason}"
+}

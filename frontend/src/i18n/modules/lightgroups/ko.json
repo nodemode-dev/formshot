@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "조명 그룹...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "완성된 렌더의 조명을 다시 조정합니다. 조명 그룹마다 이미지 한 장을 그룹별 밝기, 색상, 켜기 스위치로 섞습니다.",
+ "Light Groups": "조명 그룹",
+ "Groups": "그룹",
+ "Lights": "조명",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "각 조명은 여기에 적은 그룹이나 자체 그룹에 속합니다. 환경과 빛나는 재질은 각각 별도의 그룹입니다.",
+ "Render groups": "그룹 렌더링",
+ "Save picture": "이미지 저장",
+ "No light, environment or glowing material lights this scene.": "이 장면을 비추는 조명, 환경, 빛나는 재질이 없습니다.",
+ "Save the project first: the group pictures go into its renders folder.": "먼저 프로젝트를 저장하세요. 그룹 이미지는 프로젝트의 renders 폴더에 저장됩니다.",
+ "On": "켜기",
+ "Exposure": "노출",
+ "Colour": "색상",
+ "Group": "그룹",
+ "Rendering {n} light groups into {folder}": "조명 그룹 {n}개를 {folder}에 렌더링하는 중",
+ "Could not render the groups: {reason}": "그룹을 렌더링할 수 없습니다: {reason}",
+ "Saved {file}": "{file} 저장됨",
+ "Render the groups first; the mix appears here.": "먼저 그룹을 렌더링하세요. 혼합 결과가 여기에 나타납니다.",
+ "Could not mix the groups: {reason}": "그룹을 섞을 수 없습니다: {reason}"
+}

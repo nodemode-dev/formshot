@@ -16,6 +16,7 @@ import { mount as exchange } from './ui/exchange/index';
 import { mount as scriptConsole } from './ui/console/index';
 import { mount as plugins } from './ui/plugins/index';
 import { mount as farm } from './ui/farm/index';
+import { mount as lightGroups } from './ui/lightgroups/index';
 
 export const MODULES: readonly ShellModule[] = [
   { id: 'workspace', mount: workspace },
@@ -35,4 +36,5 @@ export const MODULES: readonly ShellModule[] = [
   { id: 'console', mount: scriptConsole },
   { id: 'plugins', mount: plugins },
   { id: 'farm', mount: farm },
+  { id: 'lightgroups', mount: lightGroups },
 ];

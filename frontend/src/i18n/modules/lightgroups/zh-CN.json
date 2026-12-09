@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "灯光组...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "在渲染完成后重新布光：每个灯光组一张图像，按组用亮度、颜色和开关进行混合。",
+ "Light Groups": "灯光组",
+ "Groups": "组",
+ "Lights": "灯光",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "每个灯光属于此处命名的组，或单独成组。环境和发光材质各自单独成组。",
+ "Render groups": "渲染各组",
+ "Save picture": "保存图像",
+ "No light, environment or glowing material lights this scene.": "没有任何灯光、环境或发光材质照亮此场景。",
+ "Save the project first: the group pictures go into its renders folder.": "请先保存项目：各组的图像会放入其 renders 文件夹。",
+ "On": "开",
+ "Exposure": "曝光",
+ "Colour": "颜色",
+ "Group": "组",
+ "Rendering {n} light groups into {folder}": "正在将 {n} 个灯光组渲染到 {folder}",
+ "Could not render the groups: {reason}": "无法渲染各组：{reason}",
+ "Saved {file}": "已保存 {file}",
+ "Render the groups first; the mix appears here.": "请先渲染各组；混合结果会显示在这里。",
+ "Could not mix the groups: {reason}": "无法混合各组：{reason}"
+}

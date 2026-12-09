@@ -1,0 +1,21 @@
+{
+ "Light Groups...": "Lysgrupper...",
+ "Relight a render after it is done: one picture per light group, mixed with a brightness, a colour and an on switch per group.": "Belys en færdig rendering igen: ét billede pr. lysgruppe, blandet med en lysstyrke, en farve og en tænd-knap pr. gruppe.",
+ "Light Groups": "Lysgrupper",
+ "Groups": "Grupper",
+ "Lights": "Lys",
+ "Each light belongs to the group named here, or to a group of its own. The environment and glowing materials are groups of their own.": "Hvert lys hører til gruppen, der står her, eller til sin egen gruppe. Omgivelsen og lysende materialer er egne grupper.",
+ "Render groups": "Render grupper",
+ "Save picture": "Gem billede",
+ "No light, environment or glowing material lights this scene.": "Intet lys, ingen omgivelse og intet lysende materiale oplyser scenen.",
+ "Save the project first: the group pictures go into its renders folder.": "Gem projektet først: gruppebillederne lægges i dets mappe renders.",
+ "On": "Til",
+ "Exposure": "Eksponering",
+ "Colour": "Farve",
+ "Group": "Gruppe",
+ "Rendering {n} light groups into {folder}": "Renderer {n} lysgrupper til {folder}",
+ "Could not render the groups: {reason}": "Grupperne kunne ikke renderes: {reason}",
+ "Saved {file}": "{file} gemt",
+ "Render the groups first; the mix appears here.": "Render grupperne først; blandingen vises her.",
+ "Could not mix the groups: {reason}": "Grupperne kunne ikke blandes: {reason}"
+}

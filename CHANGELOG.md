@@ -2,6 +2,25 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.17.0 · 2026-12-09
+
+Light groups: change the lighting of a render after it is done.
+
+### New
+
+- Render > Light Groups: one picture per group of lights, rendered through the queue into the project's `renders/lightgroups`, then mixed with an on switch, an exposure (-4 to +4 stops) and a tint per group, with a live preview and Save picture. Each light is a group of its own unless it is given a group name in the window; the environment and glowing materials are groups of their own. Light adds up, so the mix with every group on matches a normal render. Works on both path tracers.
+- Engine commands `lightgroup.list`, `lightgroup.render` and `lightgroup.compose`, for agents and scripts as well; a light's group is its `light.group` metadata.
+
+### Known limits
+
+- Each group is its own render, so light groups take as long as one render per group.
+- A shadow-catcher floor keeps the environment's shadows only in the mix.
+
+### Checked
+
+- The toy car demo: its six groups (four lights, the environment, emissive surfaces) sum to a normal render (mean 0.0585 against 0.0584 in the float files; 1.4 of 255 after developing). The window in headless Chrome: groups and lights listed, six jobs queued, the preview, the key light off, the picture saved.
+- Engine command tests, the service's tests, the window type check, all 23 tables of the new strings.
+
 ## 0.16.2 · 2026-12-09
 
 A fix release for models that came in white and samples that were not all taken.

@@ -159,7 +159,7 @@ def test_restricted_allows_a_plain_change_and_a_listed_studio():
 
 def test_a_profile_is_chosen_by_header_then_tab_then_setting(scratch):
     assert profiles.choose("Restricted", None, False) == "restricted"
-    assert profiles.choose(None, "full", False) == "full"
+    assert profiles.choose(None, "restricted", False) == "restricted"
     assert profiles.choose(None, None, True) == "full"
     assert profiles.choose(None, None, False) == "standard"
     with pytest.raises(profiles.UnknownProfile):
@@ -175,3 +175,18 @@ def test_standard_lists_only_read_only_commands_and_restricted_drops_their_paths
     assert [profiles.catalogue_tool(e, "full") for e in (reads, reads_path, writes)] == [True, True, True]
     assert [profiles.catalogue_tool(e, "standard") for e in (reads, reads_path, writes)] == [True, True, False]
     assert [profiles.catalogue_tool(e, "restricted") for e in (reads, reads_path, writes)] == [True, False, False]
+
+
+@pytest.mark.parametrize("stored", ["standard", "restricted"])
+@pytest.mark.parametrize("header,query", [("full", None), (None, "full"), ("FULL", "restricted")])
+def test_a_header_or_query_never_widens_the_stored_profile(scratch, stored, header, query):
+    (scratch["data"] / "settings.json").write_text('{"agents.mcp_profile": "%s"}' % stored, encoding="utf-8")
+    assert profiles.choose(header, query, False) == stored
+
+
+def test_a_header_may_narrow_the_stored_profile(scratch):
+    (scratch["data"] / "settings.json").write_text('{"agents.mcp_profile": "standard"}', encoding="utf-8")
+    assert profiles.choose("restricted", None, False) == "restricted"
+    assert profiles.choose(None, None, True) == "full"
+    assert profiles.choose("standard", None, True) == "standard"
+    assert profiles.choose(None, "restricted", True) == "restricted"

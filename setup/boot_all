@@ -5,11 +5,19 @@ cd "$FSH_ROOT"
 if [ ! -f frontend/src/engine/pkg/fsh_wasm.js ] && command -v cargo >/dev/null 2>&1; then
   setup/engine_wasm || fsh_say "the browser engine was not built; the window boots without it (./formshot engine wasm)"
 fi
+FORMSHOT_WINDOW_URL="${FORMSHOT_WINDOW_URL:-http://localhost:${FSH_FRONTEND_PORT:-5300}}"
+export FORMSHOT_WINDOW_URL
+window="${FORMSHOT_WINDOW_URL} (no terminal: open the FormShot app instead)"
+if [ -t 1 ] && [ -t 2 ]; then
+  FORMSHOT_WINDOW_CLAIM_CODE="${FORMSHOT_WINDOW_CLAIM_CODE:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')}"
+  export FORMSHOT_WINDOW_CLAIM_CODE
+  window="${FORMSHOT_WINDOW_URL}/#claim=${FORMSHOT_WINDOW_CLAIM_CODE}"
+fi
 pids=()
 setup/boot_backend &
 pids+=($!)
 setup/boot_frontend &
 pids+=($!)
 trap 'kill "${pids[@]}" 2>/dev/null' EXIT INT TERM
-fsh_say "frontend http://localhost:${FSH_FRONTEND_PORT:-5300} · backend http://127.0.0.1:${FSH_PORT:-8300}"
+fsh_say "window ${window} · backend http://127.0.0.1:${FSH_PORT:-8300}"
 wait

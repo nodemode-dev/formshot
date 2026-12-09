@@ -31,6 +31,8 @@ WINDOW = "window"
 @asynccontextmanager
 async def lifespan(app):
     async with agent_router.lifespan(app), scripting.lifespan(app), plugins.lifespan(app):
+        window_key.restore(agent_config.data_dir())
+        window_key.announce(agent_config.env("WINDOW_URL") or f"http://127.0.0.1:{agent_config.port()}")
         try:
             yield
         finally:

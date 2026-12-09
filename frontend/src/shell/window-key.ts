@@ -1,5 +1,6 @@
 const HEADER = 'X-Formshot-Window-Key';
 const STORE = 'formshot-window-key';
+const CLAIM_STORE = 'formshot-window-claim';
 const inPage = typeof window !== 'undefined' && typeof window.fetch === 'function';
 const plain: typeof fetch = inPage ? window.fetch.bind(window) : (...args: Parameters<typeof fetch>) => fetch(...args);
 
@@ -17,6 +18,17 @@ async function keyWorks(value: string): Promise<boolean> {
   try { return (await plain('/api/commands/prefs.get', { method: 'POST', headers: { [HEADER]: value, 'content-type': 'application/json' }, body: '{}' })).ok; } catch { return false; }
 }
 
+function claimCode(): string {
+  const found = /(?:^#|&)claim=([A-Za-z0-9_-]{16,})/.exec(location.hash);
+  if (found) {
+    try { sessionStorage.setItem(CLAIM_STORE, found[1]); } catch { void 0; }
+    const rest = location.hash.replace(/(?:^#|&)claim=[A-Za-z0-9_-]+/, '').replace(/^&/, '');
+    history.replaceState(history.state, '', location.pathname + location.search + (rest ? `#${rest}` : ''));
+    return found[1];
+  }
+  try { return sessionStorage.getItem(CLAIM_STORE) ?? ''; } catch { return ''; }
+}
+
 async function load(): Promise<void> {
   const holder = window as unknown as { __FORMSHOT_WINDOW_KEY?: unknown };
   const given = holder.__FORMSHOT_WINDOW_KEY;
@@ -24,12 +36,14 @@ async function load(): Promise<void> {
   if (typeof given === 'string' && given) { key = given; return; }
   const kept = remembered();
   if (kept && await keyWorks(kept)) { key = kept; return; }
+  const code = claimCode();
+  if (!code) { key = ''; return; }
   try {
-    const res = await plain('/api/window/key', { method: 'POST' });
+    const res = await plain('/api/window/key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
     const body = res.ok ? await res.json() as { key?: unknown } : {};
     if (typeof body.key === 'string' && body.key) { key = body.key; remember(key); return; }
   } catch { key = ''; }
-  key = remembered();
+  key = '';
 }
 
 const ready: Promise<void> = inPage ? load() : Promise.resolve();

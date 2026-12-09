@@ -10,7 +10,7 @@ FormShot's service answers the Model Context Protocol at `POST /mcp` on 127.0.0.
 | `standard` | every curated tool and every read-only catalogue command |
 | `restricted` | `standard` without file paths chosen by the caller: no `formshot_run`, `formshot_import`, `formshot_save_as` or `formshot_export`; `formshot_render` takes no path and writes only into the agent output folder; `formshot_open` opens files only from the projects folder, the agent output folder and the temporary folder; read-only catalogue commands that take a path are left out; a batch refuses commands that write files or name a path anywhere in their arguments |
 
-The profile comes from the header `x-formshot-mcp-profile` or the query `?profile=`; `./formshot mcp` sends the header from `FORMSHOT_MCP_PROFILE`. Without either, an agent tab of the window (it carries `x-formshot-tab`) gets `full`, and every other agent gets the setting `agents.mcp_profile`, or `standard`. An unknown name is answered with JSON-RPC error -32602 and HTTP 400, whatever the method. A tool outside the caller's profile is "No tool named ... in the ... MCP profile".
+An agent tab of the window (it carries `x-formshot-tab`) is entitled to `full`, and every other agent to the setting `agents.mcp_profile`, or `standard`. The header `x-formshot-mcp-profile` or the query `?profile=` may narrow that (full, then standard, then restricted) and never widen it: asking for a wider profile gets the one the caller is entitled to. `./formshot mcp` sends the header from `FORMSHOT_MCP_PROFILE`. An unknown name is answered with JSON-RPC error -32602 and HTTP 400, whatever the method. A tool outside the caller's profile is "No tool named ... in the ... MCP profile".
 
 ## Curated tools
 
@@ -23,7 +23,7 @@ The profile comes from the header `x-formshot-mcp-profile` or the query `?profil
 | `formshot_command_help` | one command's description, schema and hints; close names when unknown | the catalogue | read-only |
 | `formshot_run` | any catalogue command by name (not in restricted) | the named command | destructive |
 | `formshot_batch` | commands in order as one undo step with a label; the first failure undoes what ran and names the index | `history.begin_group`, the commands, `history.end_group` or `history.abandon_group` | destructive |
-| `formshot_undo`, `formshot_redo` | one step back or forward | `history.undo`, `history.redo` | destructive |
+| `formshot_undo`, `formshot_redo` | one step back or forward | `history.undo`, `history.redo` | not destructive (undo takes it back) |
 | `formshot_select` | select nodes | `selection.set` | idempotent |
 | `formshot_frame` | frame nodes or everything | `view.frame` | idempotent |
 | `formshot_look` | a quick denoised render of the active camera, at most 768 pixels on the long side, answered as an image | `render.still` into a temporary file | read-only |

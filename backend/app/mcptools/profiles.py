@@ -16,17 +16,20 @@ class UnknownProfile(ValueError):
     pass
 
 
-def choose(header: str | None, query: str | None, tab: bool) -> str:
-    asked = (header or query or "").strip()
-    if asked:
-        name = asked.lower()
-        if name not in NAMES:
-            raise UnknownProfile(f"Unknown MCP profile {asked!r}: the profiles are full, standard and restricted")
-        return name
-    if tab:
-        return "full"
+def _stored() -> str:
     stored = settings.read().get(SETTING)
     return stored if stored in NAMES else "standard"
+
+
+def choose(header: str | None, query: str | None, tab: bool) -> str:
+    base = "full" if tab else _stored()
+    asked = (header or query or "").strip()
+    if not asked:
+        return base
+    name = asked.lower()
+    if name not in NAMES:
+        raise UnknownProfile(f"Unknown MCP profile {asked!r}: the profiles are full, standard and restricted")
+    return name if NAMES.index(name) >= NAMES.index(base) else base
 
 
 def schema_paths(entry: dict) -> bool:

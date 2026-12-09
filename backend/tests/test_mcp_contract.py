@@ -132,3 +132,9 @@ def test_tint_of_pure_red_keeps_red_dominant_and_positive():
 def test_tint_refuses_what_is_not_a_colour(bad):
     with pytest.raises(curated.ToolError):
         curated.to_acescg(bad)
+
+
+@pytest.mark.parametrize("name", ["formshot_undo", "formshot_redo"])
+def test_undo_and_redo_are_not_destructive(name):
+    hints = curated.TOOLS[name].listing("full")["annotations"]
+    assert hints["destructiveHint"] is False and hints["readOnlyHint"] is False

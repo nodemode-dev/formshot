@@ -2,6 +2,23 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.19.0 · 2026-12-09
+
+The material library grows to 311 measured presets.
+
+### New
+
+- 61 presets, all derived from measured data like the first 250 (refractiveindex.info at the same commit, the same CIE conversion), each citing its source:
+  - 14 metals and metallic compounds: zirconium, manganese, indium, germanium, silicon and gallium arsenide wafers, titanium carbide, vanadium nitride, graphite, purple gold (AuAl2), platinum aluminide (PtAl2), and gold-silver alloys Au90, Au70 and Au40.
+  - 23 new finishes of measured metals: brushed, satin and bead blasted chromium, platinum, palladium, tungsten, titanium nitride, silver, gold, nickel, cobalt, zinc, brass, rhodium, molybdenum, niobium, iridium, rose gold, magnesium, vanadium and zirconium.
+  - 9 Schott optical glasses (N-SF6, N-SF5, N-LASF9, N-LAK9, N-SK16, N-BAF10, N-FK51A, N-PK52A, N-K5) and 5 optical crystals (calcium, magnesium, barium and lithium fluoride, zinc sulfide).
+  - 5 gem materials (synthetic rutile, calcite, strontium titanate, lithium niobate, colourless spinel), 4 solvents (acetone, methanol, ethylene glycol, toluene) and cellophane film.
+- Categories now: Metal 110, Plastic 39, Glass 31, Paint 22, Rubber 9, Fabric 13, Wood 10, Stone 10, Ceramic 10, Liquid 21, Gem 27, Emissive 9.
+
+### Checked
+
+- The conversion reproduces existing presets to the last stored digit before any new one was made; the index generator rebuilds the old index byte for byte. The engine lists 311 presets with no warnings; eight new thumbnails rendered and looked at. Materials whose data failed the library's rules (visible coverage, handbook reflectance, plausible dispersion) were left out and are listed in the engine's HASHOUT log.
+
 ## 0.18.0 · 2026-12-09
 
 The HDRI editor.

@@ -1,6 +1,8 @@
 import asyncio
+import base64
 import hmac
 import json
+import logging
 import os
 import hashlib
 import re
@@ -10,7 +12,6 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket
-from fastapi.responses import JSONResponse
 
 from app.agent import config
 
@@ -22,22 +23,19 @@ CLAIM_PRINT_ENV = "FORMSHOT_WINDOW_CLAIM_PRINT"
 CLAIM_LINE = "formshot window: open "
 CLAIM_CLOSED = "This service hands its window key only to the window it opened. Open FormShot (the app, or the address ./formshot printed in its terminal)."
 REFUSED = "Only the formshot window can do this"
-COOKIE = "formshot-window"
 AGENT_REFUSED = ("FormShot's MCP server needs its agent key. Connect through ./formshot mcp (the stdio bridge reads the key), "
                  "or run ./formshot agents install.")
 READS = ("GET", "HEAD")
 OPEN = ("/api/window/key", "/api/health")
 AGENT_PATHS = ("/mcp", "/api/agent")
 GUARDED = ("/api/",)
-COOKIE_PATH = "/api/"
-COOKIE_SITES = ("same-origin", "none")
-COOKIE_READS = (
+SIGNED_MAX = 1860
+SIGNED_READS = (
     re.compile(r"/api/library/thumbnail/.+"),
     re.compile(r"/api/exchange/exports/[^/]+/download"),
     re.compile(r"/api/projects/[^/]+/thumb"),
     re.compile(r"/api/project-templates/demo/[^/]+/thumb"),
 )
-LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 SOCKET_WAIT = 5.0
 TICKET_LIFE = 30.0
 SESSION_FILE = "window-session.json"
@@ -45,7 +43,7 @@ KEY = secrets.token_urlsafe(32)
 _CLAIM_GIVEN = os.environ.pop(CLAIM_ENV, "").strip()
 CLAIM_CODE = _CLAIM_GIVEN or secrets.token_urlsafe(18)
 STATE = {"claimed": False, "secondClaim": False}
-_DIGESTS: dict[str, bytes | None] = {"key": hashlib.sha256(KEY.encode("utf-8")).digest(), "cookie": None}
+_DIGESTS: dict[str, bytes] = {"key": hashlib.sha256(KEY.encode("utf-8")).digest()}
 _SESSION: dict[str, Path | None] = {"path": None}
 TICKETS: dict[str, float] = {}
 
@@ -100,7 +98,7 @@ def restore(data: Path) -> bool:
         record = json.loads(target.read_text(encoding="utf-8"))
         if not hmac.compare_digest(bytes.fromhex(record["code"]), _digest(CLAIM_CODE)):
             return False
-        _DIGESTS.update(key=bytes.fromhex(record["key"]), cookie=bytes.fromhex(record["cookie"]) if record.get("cookie") else None)
+        _DIGESTS.update(key=bytes.fromhex(record["key"]))
     except (OSError, ValueError, KeyError, TypeError):
         return False
     STATE["claimed"] = True
@@ -150,16 +148,49 @@ def ticket_live(value) -> bool:
     return made is not None and time.monotonic() - made <= TICKET_LIFE
 
 
-def cookie_valid(value) -> bool:
-    digest = _DIGESTS.get("cookie")
-    return digest is not None and isinstance(value, str) and bool(value) and hmac.compare_digest(_digest(value), digest)
+SIGNING_KEY = secrets.token_bytes(32)
+SIGNATURE_PARAMS = ("fsx", "fss")
 
 
-def new_cookie() -> str:
-    value = secrets.token_urlsafe(32)
-    _DIGESTS["cookie"] = _digest(value)
-    _save()
-    return value
+def canonical_query(query: str) -> str:
+    from urllib.parse import parse_qsl
+
+    pairs = sorted([k, v] for k, v in parse_qsl(query, keep_blank_values=True) if k not in SIGNATURE_PARAMS)
+    return json.dumps(pairs, ensure_ascii=False, separators=(",", ":"))
+
+
+def sign(path: str, exp: int, query: str = "") -> str:
+    message = f"{int(exp)}\n{path}\n{canonical_query(query)}".encode("utf-8")
+    digest = hmac.new(SIGNING_KEY, message, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def _signed_read(scope) -> bool:
+    path = str(scope.get("path", ""))
+    if not any(rule.fullmatch(path) for rule in SIGNED_READS):
+        return False
+    try:
+        exp = int(_query(scope, "fsx") or "")
+    except ValueError:
+        return False
+    given = _query(scope, "fss") or ""
+    now = time.time()
+    if not (now <= exp <= now + SIGNED_MAX) or not given or not given.isascii():
+        return False
+    raw = scope.get("query_string", b"").decode("latin-1")
+    return hmac.compare_digest(sign(path, exp, raw).encode("ascii"), given.encode("ascii"))
+
+
+class HideSignatures(logging.Filter):
+    PATTERN = re.compile(r"([?&]fss=)[^&\s]*")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(self.PATTERN.sub(r"\1-", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(HideSignatures())
 
 
 def redeem(value) -> bool:
@@ -206,56 +237,20 @@ def key_state() -> dict:
     return {"claimed": STATE["claimed"], "secondClaim": STATE["secondClaim"], "packaged": stdout_mode()}
 
 
+@router.post("/signing-key")
+def window_signing_key(request: Request) -> dict:
+    require(request)
+    return {"key": base64.urlsafe_b64encode(SIGNING_KEY).decode("ascii").rstrip("=")}
+
+
 @router.post("/ticket")
 def stream_ticket(request: Request) -> dict:
     require(request)
     return {"ticket": ticket()}
 
 
-@router.post("/cookie")
-def window_cookie(request: Request) -> JSONResponse:
-    require(request)
-    out = JSONResponse({"ok": True})
-    out.set_cookie(cookie_name(_port(request.scope)), new_cookie(), httponly=True, samesite="strict", path=COOKIE_PATH)
-    return out
-
-
 def _headers(scope) -> dict[str, str]:
     return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
-
-
-def cookie_name(port: int) -> str:
-    return f"{COOKIE}-{int(port)}"
-
-
-def _port(scope) -> int:
-    server = scope.get("server") or ("", 0)
-    return int(server[1] or 0)
-
-
-def _host_name(value: str) -> str:
-    value = value.strip().lower()
-    if value.startswith("["):
-        return value[: value.find("]") + 1]
-    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
-
-
-def _cookie(headers: dict[str, str], name: str) -> str | None:
-    for part in headers.get("cookie", "").split(";"):
-        key, _, value = part.strip().partition("=")
-        if key == name:
-            return value
-    return None
-
-
-def _cookie_read(scope, headers: dict[str, str]) -> bool:
-    if headers.get("sec-fetch-site") not in COOKIE_SITES or _host_name(headers.get("host", "")) not in LOOPBACK:
-        return False
-    origin = headers.get("origin")
-    if origin and _host_name(origin.split("://", 1)[-1]) not in LOOPBACK:
-        return False
-    path = str(scope.get("path", ""))
-    return any(rule.fullmatch(path) for rule in COOKIE_READS) and cookie_valid(_cookie(headers, cookie_name(_port(scope))))
 
 
 def _bearer(headers: dict[str, str]) -> str | None:
@@ -288,7 +283,7 @@ def caller(scope) -> str | None:
         if agent_programs.valid(headers.get(agent_programs.TOKEN_HEADER)):
             return "tab"
         return None
-    if method in READS and _cookie_read(scope, headers):
+    if method in READS and _signed_read(scope):
         return "window"
     if method in READS and ticket_live(_query(scope, "ticket")):
         return "ticket"

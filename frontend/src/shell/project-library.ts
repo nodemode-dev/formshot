@@ -1,5 +1,6 @@
 import { api, ApiError } from './api';
 import { registerCommands, type Disposer } from './registry';
+import { signedUrl } from './signed-url';
 
 export interface ProjectSummary {
   id: string;
@@ -61,8 +62,8 @@ export const library = {
   putMesh: (id: string, file: Blob, name: string) => raw<{ ok: boolean; bytes: number }>(`${at(id)}/mesh?file=${encodeURIComponent(name)}`, file, 'application/octet-stream'),
   fileUrl: (id: string): string => api.url(`${at(id)}/file`),
   meshUrl: (id: string): string => api.url(`${at(id)}/mesh`),
-  thumbUrl: (id: string, version: string): string => api.url(`${at(id)}/thumb?v=${encodeURIComponent(version)}`),
-  demoThumbUrl: (demo: string): string => api.url(`/api/project-templates/demo/${encodeURIComponent(demo)}/thumb`),
+  thumbUrl: (id: string, version: string): string => signedUrl(api.url(`${at(id)}/thumb?v=${encodeURIComponent(version)}`)),
+  demoThumbUrl: (demo: string): string => signedUrl(api.url(`/api/project-templates/demo/${encodeURIComponent(demo)}/thumb`)),
   restore: (entry: string) => api.post<ProjectSummary>(`${inTrash(entry)}/restore`, {}),
   purge: (entry: string) => api.del<{ ok: boolean }>(inTrash(entry)),
   emptyTrash: () => api.del<{ ok: boolean; removed: number }>('/api/projects/trash'),

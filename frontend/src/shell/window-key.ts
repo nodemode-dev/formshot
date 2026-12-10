@@ -5,6 +5,7 @@ const inPage = typeof window !== 'undefined' && typeof window.fetch === 'functio
 const plain: typeof fetch = inPage ? window.fetch.bind(window) : (...args: Parameters<typeof fetch>) => fetch(...args);
 
 let key = '';
+let signing: Uint8Array | null = null;
 
 function remembered(): string {
   try { return sessionStorage.getItem(STORE) ?? ''; } catch { return ''; }
@@ -46,12 +47,18 @@ async function load(): Promise<void> {
   key = '';
 }
 
-async function windowCookie(): Promise<void> {
+async function loadSigningKey(): Promise<void> {
   if (!key) return;
-  try { await plain('/api/window/cookie', { method: 'POST', headers: { [HEADER]: key } }); } catch { return; }
+  try {
+    const res = await plain('/api/window/signing-key', { method: 'POST', headers: { [HEADER]: key } });
+    const body = res.ok ? await res.json() as { key?: unknown } : {};
+    if (typeof body.key !== 'string' || !body.key) return;
+    const raw = atob(body.key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (body.key.length % 4)) % 4));
+    signing = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  } catch { signing = null; }
 }
 
-const ready: Promise<void> = inPage ? load().then(windowCookie) : Promise.resolve();
+const ready: Promise<void> = inPage ? load().then(loadSigningKey) : Promise.resolve();
 
 function ours(input: RequestInfo | URL): boolean {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -70,6 +77,10 @@ if (inPage) {
 }
 
 export const WINDOW_KEY_HEADER = HEADER;
+
+export const windowKey = (): string => key;
+
+export const signingKey = (): Uint8Array | null => signing;
 
 export const windowKeyReady = (): Promise<void> => ready;
 

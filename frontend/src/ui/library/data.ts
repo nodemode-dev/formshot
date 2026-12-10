@@ -1,6 +1,7 @@
 import { api } from '../../shell/api';
 import type { SceneSummary } from '../../engine/types';
 import type { Workspace } from '../context';
+import { signedUrl } from '../../shell/signed-url';
 
 export const LIST = 'library.list';
 export const GET = 'library.get';
@@ -154,7 +155,7 @@ export function projectMaterials(summary: SceneSummary | null): Preset[] {
 export function thumbUrl(preset: Pick<Preset, 'id' | 'hash'>, size: number): string {
   const path = preset.id.split('/').map(encodeURIComponent).join('/');
   const h = preset.hash ? `&h=${encodeURIComponent(preset.hash)}` : '';
-  return api.url(`/api/library/thumbnail/${path}?size=${size}${h}`);
+  return signedUrl(api.url(`/api/library/thumbnail/${path}?size=${size}${h}`));
 }
 
 export function partMaterial(summary: SceneSummary | null, node: string): string | null {

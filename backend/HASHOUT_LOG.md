@@ -598,3 +598,15 @@ Ran: `backend/tests`: 254 passed, 35 skipped. The new cases (hard link; three ho
 The window cookie opened every `/api` GET, settings included, for any page that the browser did not mark same-site or cross-site, and its name was shared by every port on this computer. The window's own `fetch` calls already carry the key header (`shell/window-key.ts` wraps `fetch`), so the cookie is needed only where a page element loads a URL itself: library thumbnails, project and demo thumbnails, and exchange downloads (`COOKIE_READS` in `window_key.py`). It is now named `formshot-window-<port>`, set with `Path=/api/`, and accepted only on those routes, only with `Sec-Fetch-Site: same-origin` or `none` (a missing header is a refusal), and only with a loopback Host and Origin. Streams and chat images keep their one-time tickets. A new element-loaded route needs a row in `COOKIE_READS`.
 
 Ran: `backend/tests`: 267 passed, 35 skipped. The new cookie cases in `test_agent_access.py` fail on the previous commit (21 failed).
+
+## Signed URLs replace the window cookie (after 0.21.0)
+
+A review found that browsers send a localhost cookie to every port whatever its name, and any local process that read it could replay it with forged headers. The cookie and `POST /api/window/cookie` are gone. The window signs the URLs page elements load (`shell/signed-url.ts`): `fsx` is an expiry on 15 minute steps and `fss` the base64url HMAC-SHA-256 of `expiry\npath`, keyed by the SHA-256 of the window key, which the service already keeps across a reload. `window_key._signed_read` accepts only the `SIGNED_READS` routes (library, project and demo thumbnails, exchange downloads), only before the expiry and at most `SIGNED_MAX` (31 minutes) ahead. Every other read still needs the header; streams and chat images keep their one-time tickets.
+
+Ran: `backend/tests` 261 passed, 35 skipped. The signed URL cases in `test_agent_access.py` fail on the previous commit.
+
+## A per-boot signing key and a signed query (after 0.21.0)
+
+A review found three gaps in the signed URLs. The signing key was the SHA-256 of the window key, which `window-session.json` holds for restore, so reading that file was enough to sign; it is now a random 32-byte `SIGNING_KEY` made at each start, never written, and given to the window by `POST /api/window/signing-key` (key header required). The query was not signed, so a signed exchange download could pick another `path` or ask for the whole export; signatures now cover the sorted query pairs (minus `fsx` and `fss`) as compact JSON. A non-ASCII signature raised inside `hmac.compare_digest`; it is refused. `HideSignatures` keeps `fss` values out of the uvicorn access log.
+
+Ran: `backend/tests` 266 passed, 35 skipped. The new cases in `test_agent_access.py` fail on the previous commit.

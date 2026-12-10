@@ -368,13 +368,13 @@ async def batch(args: dict, ctx: Context) -> Reply:
 
 
 @tool("formshot_undo", "Undo", "Undo the last change (a batch or a grouped tool call is one step).",
-      readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
+      readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 async def undo(args: dict, ctx: Context) -> Reply:
     return Reply(await run("history.undo"))
 
 
 @tool("formshot_redo", "Redo", "Redo the last undone change.",
-      readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False)
+      readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 async def redo(args: dict, ctx: Context) -> Reply:
     return Reply(await run("history.redo"))
 

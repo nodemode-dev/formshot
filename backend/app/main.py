@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from app import __version__, engine_routes, notices, plugins, projects, scripting, settings, window_key
+from app import __version__, agent_key, engine_routes, notices, plugins, projects, scripting, settings, window_key
 from app.agent import agent_programs, consent, paths
 from app.agent import config as agent_config
 from app.agent import router as agent_router
@@ -31,9 +31,13 @@ WINDOW = "window"
 @asynccontextmanager
 async def lifespan(app):
     async with agent_router.lifespan(app), scripting.lifespan(app), plugins.lifespan(app):
+        agent_key.issue(agent_config.data_dir())
+        window_key.restore(agent_config.data_dir())
+        window_key.announce(agent_config.env("WINDOW_URL") or f"http://127.0.0.1:{agent_config.port()}")
         try:
             yield
         finally:
+            agent_key.withdraw()
             await run_in_threadpool(engine.close)
 
 

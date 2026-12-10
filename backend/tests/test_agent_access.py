@@ -10,10 +10,13 @@ import pytest
 from app import window_key
 from conftest import REPO
 
+PORT = 8123
+COOKIE_READS = ["/api/library/thumbnail/materials/metal/steel.json", "/api/exchange/exports/e1/download",
+                "/api/projects/p1/thumb", "/api/project-templates/demo/d1/thumb"]
 SENSITIVE_READS = ["/api/commands", "/api/settings", "/api/agent/consent", "/api/library/index", "/api/handoff/offers", "/api/project-templates"]
 
 
-def call(path: str, method: str = "GET", headers: dict | None = None, query: str = "") -> int:
+def call(path: str, method: str = "GET", headers: dict | None = None, query: str = "", port: int = PORT) -> int:
     from app import window_key as wk
 
     seen: dict = {}
@@ -31,7 +34,7 @@ def call(path: str, method: str = "GET", headers: dict | None = None, query: str
             seen["status"] = message["status"]
 
     raw = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in (headers or {}).items()]
-    scope = {"type": "http", "method": method, "path": path, "headers": raw, "query_string": query.encode()}
+    scope = {"type": "http", "method": method, "path": path, "headers": raw, "query_string": query.encode(), "server": ("127.0.0.1", port)}
     asyncio.run(wk.WindowKeyGuard(inner)(scope, receive, send))
     return seen["status"]
 
@@ -50,23 +53,62 @@ def test_reads_need_the_window(path):
     assert call(path) == 403
 
 
+def cookie_headers(value: str, site: str | None = "same-origin", host: str = f"127.0.0.1:{PORT}", port: int = PORT) -> dict:
+    out = {"cookie": f"{window_key.cookie_name(port)}={value}", "host": host}
+    return {**out, "sec-fetch-site": site} if site is not None else out
+
+
 @pytest.mark.parametrize("path", SENSITIVE_READS)
-def test_the_window_key_and_its_cookie_open_reads(path):
+def test_the_window_key_opens_reads_and_the_cookie_does_not(path):
     assert call(path, headers={window_key.HEADER: window_key.KEY}) == 200
+    assert call(path, headers=cookie_headers(window_key.new_cookie())) == 403
+
+
+@pytest.mark.parametrize("path", COOKIE_READS)
+def test_the_cookie_opens_pictures_and_downloads(path):
+    assert call(path, headers=cookie_headers(window_key.new_cookie())) == 200
+    assert call(path, headers=cookie_headers(window_key.new_cookie(), site="none")) == 200
+
+
+@pytest.mark.parametrize("site", [None, "same-site", "cross-site"])
+def test_the_cookie_needs_a_same_origin_request(site):
+    assert call(COOKIE_READS[0], headers=cookie_headers(window_key.new_cookie(), site=site)) == 403
+
+
+def test_the_cookie_name_belongs_to_this_service_port():
     value = window_key.new_cookie()
-    assert call(path, headers={"cookie": f"{window_key.COOKIE}={value}"}) == 200
-    assert call(path, headers={"cookie": f"{window_key.COOKIE}={value}", "sec-fetch-site": "same-site"}) == 403
+    assert call(COOKIE_READS[0], headers=cookie_headers(value, port=PORT + 1)) == 403
+    assert call(COOKIE_READS[0], headers={**cookie_headers(value), "cookie": f"{window_key.COOKIE}={value}"}) == 403
+
+
+@pytest.mark.parametrize("host", ["formshot.example:8123", "192.168.1.5:8123", ""])
+def test_the_cookie_needs_a_loopback_host(host):
+    assert call(COOKIE_READS[0], headers=cookie_headers(window_key.new_cookie(), host=host)) == 403
+
+
+def test_the_cookie_needs_a_loopback_origin():
+    headers = {**cookie_headers(window_key.new_cookie()), "origin": "http://evil.example"}
+    assert call(COOKIE_READS[0], headers=headers) == 403
+
+
+def test_the_cookie_is_scoped_to_the_api_path_and_this_port():
+    from starlette.requests import Request
+
+    scope = {"type": "http", "method": "POST", "path": "/api/window/cookie", "query_string": b"",
+             "headers": [(window_key.HEADER.encode(), window_key.KEY.encode())], "server": ("127.0.0.1", PORT)}
+    set_cookie = window_key.window_cookie(Request(scope)).headers["set-cookie"]
+    assert set_cookie.startswith(f"{window_key.cookie_name(PORT)}=") and "Path=/api/" in set_cookie
 
 
 def test_a_new_cookie_retires_the_old_one():
     old = window_key.new_cookie()
     window_key.new_cookie()
-    assert call("/api/settings", headers={"cookie": f"{window_key.COOKIE}={old}"}) == 403
+    assert call(COOKIE_READS[0], headers=cookie_headers(old)) == 403
 
 
 def test_the_cookie_never_opens_a_write():
     value = window_key.new_cookie()
-    assert call("/api/settings", "POST", headers={"cookie": f"{window_key.COOKIE}={value}"}) == 403
+    assert call(COOKIE_READS[0], "POST", headers=cookie_headers(value)) == 403
 
 
 def test_a_stream_ticket_still_opens_its_read():

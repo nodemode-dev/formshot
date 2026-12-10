@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import hashlib
+import re
 import secrets
 import sys
 import time
@@ -28,7 +29,15 @@ READS = ("GET", "HEAD")
 OPEN = ("/api/window/key", "/api/health")
 AGENT_PATHS = ("/mcp", "/api/agent")
 GUARDED = ("/api/",)
-CROSS_SITE = ("same-site", "cross-site")
+COOKIE_PATH = "/api/"
+COOKIE_SITES = ("same-origin", "none")
+COOKIE_READS = (
+    re.compile(r"/api/library/thumbnail/.+"),
+    re.compile(r"/api/exchange/exports/[^/]+/download"),
+    re.compile(r"/api/projects/[^/]+/thumb"),
+    re.compile(r"/api/project-templates/demo/[^/]+/thumb"),
+)
+LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 SOCKET_WAIT = 5.0
 TICKET_LIFE = 30.0
 SESSION_FILE = "window-session.json"
@@ -207,7 +216,7 @@ def stream_ticket(request: Request) -> dict:
 def window_cookie(request: Request) -> JSONResponse:
     require(request)
     out = JSONResponse({"ok": True})
-    out.set_cookie(COOKIE, new_cookie(), httponly=True, samesite="strict", path="/")
+    out.set_cookie(cookie_name(_port(request.scope)), new_cookie(), httponly=True, samesite="strict", path=COOKIE_PATH)
     return out
 
 
@@ -215,12 +224,38 @@ def _headers(scope) -> dict[str, str]:
     return {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
 
 
-def _cookie(headers: dict[str, str]) -> str | None:
+def cookie_name(port: int) -> str:
+    return f"{COOKIE}-{int(port)}"
+
+
+def _port(scope) -> int:
+    server = scope.get("server") or ("", 0)
+    return int(server[1] or 0)
+
+
+def _host_name(value: str) -> str:
+    value = value.strip().lower()
+    if value.startswith("["):
+        return value[: value.find("]") + 1]
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+def _cookie(headers: dict[str, str], name: str) -> str | None:
     for part in headers.get("cookie", "").split(";"):
-        name, _, value = part.strip().partition("=")
-        if name == COOKIE:
+        key, _, value = part.strip().partition("=")
+        if key == name:
             return value
     return None
+
+
+def _cookie_read(scope, headers: dict[str, str]) -> bool:
+    if headers.get("sec-fetch-site") not in COOKIE_SITES or _host_name(headers.get("host", "")) not in LOOPBACK:
+        return False
+    origin = headers.get("origin")
+    if origin and _host_name(origin.split("://", 1)[-1]) not in LOOPBACK:
+        return False
+    path = str(scope.get("path", ""))
+    return any(rule.fullmatch(path) for rule in COOKIE_READS) and cookie_valid(_cookie(headers, cookie_name(_port(scope))))
 
 
 def _bearer(headers: dict[str, str]) -> str | None:
@@ -253,7 +288,7 @@ def caller(scope) -> str | None:
         if agent_programs.valid(headers.get(agent_programs.TOKEN_HEADER)):
             return "tab"
         return None
-    if method in READS and headers.get("sec-fetch-site") not in CROSS_SITE and cookie_valid(_cookie(headers)):
+    if method in READS and _cookie_read(scope, headers):
         return "window"
     if method in READS and ticket_live(_query(scope, "ticket")):
         return "ticket"

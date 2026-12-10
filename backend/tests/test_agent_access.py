@@ -115,6 +115,8 @@ def test_the_server_signature_matches_the_window():
 def test_the_saved_session_cannot_sign_urls(tmp_path, monkeypatch):
     monkeypatch.setattr(window_key, "_SESSION", {"path": tmp_path / window_key.SESSION_FILE})
     monkeypatch.setattr(window_key, "STATE", {"claimed": True, "secondClaim": False})
+    monkeypatch.setattr(window_key, "_CLAIM_GIVEN", "sign-claim-code-0123456789")
+    monkeypatch.setattr(window_key, "CLAIM_CODE", "sign-claim-code-0123456789")
     window_key._save()
     record = json.loads((tmp_path / window_key.SESSION_FILE).read_text())
     for value in record.values():

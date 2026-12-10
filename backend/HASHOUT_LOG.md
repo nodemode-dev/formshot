@@ -610,3 +610,9 @@ Ran: `backend/tests` 261 passed, 35 skipped. The signed URL cases in `test_agent
 A review found three gaps in the signed URLs. The signing key was the SHA-256 of the window key, which `window-session.json` holds for restore, so reading that file was enough to sign; it is now a random 32-byte `SIGNING_KEY` made at each start, never written, and given to the window by `POST /api/window/signing-key` (key header required). The query was not signed, so a signed exchange download could pick another `path` or ask for the whole export; signatures now cover the sorted query pairs (minus `fsx` and `fss`) as compact JSON. A non-ASCII signature raised inside `hmac.compare_digest`; it is refused. `HideSignatures` keeps `fss` values out of the uvicorn access log.
 
 Ran: `backend/tests` 266 passed, 35 skipped. The new cases in `test_agent_access.py` fail on the previous commit.
+
+## The window session record is sealed with the claim code (after 0.21.0)
+
+A family-wide review found that `restore` trusted `window-session.json` on its own: it held a plain SHA-256 of the claim code beside the key digest, so anything able to write the data folder could copy the code digest, put its own key digest beside it and become the window after the next reload. The record now holds only the key digest and `mac`, an HMAC-SHA-256 keyed by the claim code (kept by the launcher in the environment across `--reload`, never written) over a fixed tag and the key digest. `restore` opens the file with O_NOFOLLOW, reads it only as a regular file owned by this user with no group or other permission bits, checks the HMAC, and otherwise deletes it and restores nothing. With no claim code nothing is saved or restored.
+
+Ran: `backend/tests` 271 passed, 35 skipped. The planted record, the code digest, the mode and the link cases fail on the previous commit.

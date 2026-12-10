@@ -586,3 +586,9 @@ Ran: `backend/tests` with the new `test_window_key_claim.py`, the narrowing case
 `setup/agents.py check` now runs in CI's tests job after the engine build, because it needs `cargo run -p fsh-cli -- catalogue`.
 
 Ran: `backend/tests` with the new `test_agent_access.py`: 250 passed, 33 skipped (the live tests skip without a built engine; they were updated to send the agent key, to store the full profile so narrowing leaves their calls as they were, and gained a 403 case without the key; they run in CI). On main `test_agent_access.py` fails 19 and errors 3.
+
+## The consent question names outside agents plainly, and hard links are refused (after 0.21.0)
+
+The agent name in a consent question was the client's own `clientInfo.name` cut at 80 characters, so a client could call itself "FormShot window" or carry direction marks and line separators. `consent.permit` now shows `Outside agent: <name>`: NFKC-normalised, every control, format, line or paragraph separator, private-use or unassigned character written as `\u{...}`, and at most 60 characters. Agent tabs never reach `permit`. The `what` text gets the same escaping instead of being cut at 300 characters. In a headless service, `paths.refusal` now refuses a regular file with more than one name (a hard link made inside an allowed folder to a file outside it passes a realpath check). The engine still opens the path itself after the check, so a swap between the check and the engine's open is not closed here; that needs the engine to open with O_NOFOLLOW and compare identities.
+
+Ran: `backend/tests`: 254 passed, 35 skipped. The new cases (hard link; three hostile names) fail on the previous commit.

@@ -1,4 +1,5 @@
 import os
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -115,6 +116,14 @@ def _found(args, parent: str = "", command: str = "") -> list[str]:
     return out
 
 
+def _hard_linked(value: str) -> bool:
+    try:
+        st = os.stat(os.path.realpath(value))
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and st.st_nlink > 1
+
+
 def refusal(name: str, args: dict) -> str | None:
     folders = allowed()
     for value in _found(args, command=name):
@@ -126,6 +135,9 @@ def refusal(name: str, args: dict) -> str | None:
         if not inside(value, folders):
             return (f"{name} was refused: {value} is outside the folders agents may use ({', '.join(str(f) for f in folders)}). "
                     "Use one of them, or ask the person to add the folder to FORMSHOT_AGENT_PATHS.")
+        if _hard_linked(value):
+            return (f"{name} was refused: {value} has other names (a hard link), so FormShot cannot tell where it really lives. "
+                    "Copy the file into one of the folders agents may use instead.")
     return None
 
 

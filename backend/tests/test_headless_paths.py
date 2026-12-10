@@ -190,3 +190,15 @@ def test_a_header_may_narrow_the_stored_profile(scratch):
     assert profiles.choose(None, None, True) == "full"
     assert profiles.choose("standard", None, True) == "standard"
     assert profiles.choose(None, "restricted", True) == "restricted"
+
+
+def test_a_hard_link_into_an_allowed_folder_is_refused(folders):
+    secret = folders["outside"] / "secret.fshot"
+    secret.write_text("not for agents")
+    linked = folders["projects"] / "linked.fshot"
+    try:
+        os.link(secret, linked)
+    except OSError:
+        pytest.skip("hard links are not available")
+    refused = paths.refusal("file.open", {"path": str(linked)})
+    assert refused and "hard link" in refused

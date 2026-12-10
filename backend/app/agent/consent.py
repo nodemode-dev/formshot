@@ -1,6 +1,7 @@
 import asyncio
 import secrets
 import time
+import unicodedata
 
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
@@ -21,6 +22,8 @@ DECLINED = "The person declined this request in the FormShot window. Do not retr
 HEADLESS_REFUSED = ("This FormShot service runs without a window and the person's settings refuse changes from outside agents there "
                     "(Agents and scripting: agents.headless is refuse). Reading the scene still works; ask the person to allow agents, then retry.")
 
+NAME_MAX = 60
+HIDDEN = frozenset({"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"})
 _last_poll = 0.0
 _waiting: dict[str, dict] = {}
 
@@ -46,6 +49,15 @@ def blocked() -> bool:
     return settings.agents_choice() == "blocked"
 
 
+def shown(text: str) -> str:
+    return "".join(f"\\u{{{ord(ch):04x}}}" if unicodedata.category(ch) in HIDDEN else ch for ch in text)
+
+
+def asker(agent: str) -> str:
+    name = shown(unicodedata.normalize("NFKC", str(agent or "agent")))
+    return f"Outside agent: {name[:NAME_MAX]}"
+
+
 async def permit(agent: str, what: str) -> str | None:
     choice = settings.agents_choice()
     if choice == "blocked":
@@ -57,7 +69,7 @@ async def permit(agent: str, what: str) -> str | None:
     if not window_live():
         return NO_WINDOW
     rid = secrets.token_urlsafe(12)
-    request = {"id": rid, "agent": agent[:80], "what": what[:300], "offers": OFFERS, "always": "all",
+    request = {"id": rid, "agent": asker(agent), "what": shown(what), "offers": OFFERS, "always": "all",
                "expires": int((time.time() + ASK_SECONDS) * 1000), "escape": "deny", "event": asyncio.Event(), "answer": None}
     _waiting[rid] = request
     events.publish("consent.asked", request=public(request))

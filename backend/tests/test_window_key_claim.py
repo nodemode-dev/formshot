@@ -119,3 +119,14 @@ def test_a_claim_code_from_the_environment_alone_does_not_print(monkeypatch):
     monkeypatch.setattr(window_key, "_CLAIM_GIVEN", "given-by-a-launcher-0123")
     monkeypatch.setattr(window_key.sys.stderr, "isatty", lambda: False, raising=False)
     assert window_key.claim_printable() is False
+
+
+@pytest.mark.parametrize("name", ["FormShot window‮", "x" * 200, "Ｃlaude second line"])
+def test_the_question_labels_every_outside_agent_and_escapes_its_name(name):
+    from app.agent import consent
+
+    shown = consent.asker(name)
+    assert shown.startswith("Outside agent: ")
+    assert len(shown) <= len("Outside agent: ") + consent.NAME_MAX
+    assert not any(ch in shown for ch in "‮ ")
+    assert "Ｃ" not in shown

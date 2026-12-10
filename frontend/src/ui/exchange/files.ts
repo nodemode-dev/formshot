@@ -3,6 +3,7 @@ import { inTauri } from '../../shell/dom';
 import { streamTicket } from '../../shell/window-key';
 import { registry } from '../../shell/registry';
 import { t } from '../../i18n';
+import { signedUrl } from '../../shell/signed-url';
 
 export interface Place { path: string; folder: string; exportId: string; rel: string }
 
@@ -73,7 +74,7 @@ export async function download(place: Place, opts: { zip: boolean; whole?: boole
   if (opts.zip) qs.set('zip', 'true');
   if (opts.name) qs.set('name', opts.name);
   const a = document.createElement('a');
-  a.href = api.url(`/api/exchange/exports/${encodeURIComponent(place.exportId)}/download?${qs.toString()}`);
+  a.href = signedUrl(api.url(`/api/exchange/exports/${encodeURIComponent(place.exportId)}/download?${qs.toString()}`));
   a.download = opts.zip ? `${opts.name || place.rel || 'export'}.zip` : place.rel;
   a.hidden = true;
   document.body.appendChild(a);

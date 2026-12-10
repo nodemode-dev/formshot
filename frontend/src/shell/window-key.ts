@@ -46,12 +46,7 @@ async function load(): Promise<void> {
   key = '';
 }
 
-async function windowCookie(): Promise<void> {
-  if (!key) return;
-  try { await plain('/api/window/cookie', { method: 'POST', headers: { [HEADER]: key } }); } catch { return; }
-}
-
-const ready: Promise<void> = inPage ? load().then(windowCookie) : Promise.resolve();
+const ready: Promise<void> = inPage ? load() : Promise.resolve();
 
 function ours(input: RequestInfo | URL): boolean {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -70,6 +65,8 @@ if (inPage) {
 }
 
 export const WINDOW_KEY_HEADER = HEADER;
+
+export const windowKey = (): string => key;
 
 export const windowKeyReady = (): Promise<void> => ready;
 

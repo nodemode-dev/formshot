@@ -130,3 +130,80 @@ def test_the_question_labels_every_outside_agent_and_escapes_its_name(name):
     assert len(shown) <= len("Outside agent: ") + consent.NAME_MAX
     assert not any(ch in shown for ch in "‮ ")
     assert "Ｃ" not in shown
+
+
+def _fresh_engine(monkeypatch, code: str) -> None:
+    monkeypatch.delenv(window_key.STDOUT_ENV, raising=False)
+    monkeypatch.setattr(window_key, "_CLAIM_GIVEN", code)
+    monkeypatch.setattr(window_key, "CLAIM_CODE", code)
+    monkeypatch.setattr(window_key, "STATE", {"claimed": False, "secondClaim": False})
+    monkeypatch.setattr(window_key, "_DIGESTS", {"key": window_key._digest("this-process-key")})
+    monkeypatch.setattr(window_key, "_SESSION", {"path": None})
+
+
+def _plant(path, record: dict) -> None:
+    import os
+
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        json.dump(record, handle)
+
+
+def test_a_planted_session_record_does_not_make_a_window(tmp_path, monkeypatch):
+    code = "planted-claim-code-0123456789"
+    _fresh_engine(monkeypatch, code)
+    _plant(tmp_path / window_key.SESSION_FILE, {"code": window_key._digest(code).hex(), "key": window_key._digest("attacker-key").hex()})
+    assert window_key.restore(tmp_path) is False
+    assert not window_key.valid("attacker-key")
+    assert window_key.claim(code)
+
+
+def test_the_session_record_holds_no_digest_of_the_claim_code(tmp_path, monkeypatch):
+    code = "record-claim-code-0123456789"
+    _fresh_engine(monkeypatch, code)
+    window_key.restore(tmp_path)
+    assert window_key.claim(code)
+    assert window_key._digest(code).hex() not in (tmp_path / window_key.SESSION_FILE).read_text()
+
+
+def test_a_session_record_others_can_read_is_not_restored(tmp_path, monkeypatch):
+    import os
+
+    if os.name == "nt":
+        pytest.skip("file modes")
+    code = "mode-claim-code-0123456789"
+    _fresh_engine(monkeypatch, code)
+    window_key.restore(tmp_path)
+    key = window_key.claim(code)
+    os.chmod(tmp_path / window_key.SESSION_FILE, 0o644)
+    _fresh_engine(monkeypatch, code)
+    assert window_key.restore(tmp_path) is False
+    assert not window_key.valid(key)
+
+
+def test_a_session_record_that_is_a_link_is_not_restored(tmp_path, monkeypatch):
+    import os
+
+    code = "link-claim-code-0123456789"
+    _fresh_engine(monkeypatch, code)
+    window_key.restore(tmp_path)
+    key = window_key.claim(code)
+    saved = tmp_path / window_key.SESSION_FILE
+    os.rename(saved, tmp_path / "elsewhere.json")
+    try:
+        saved.symlink_to(tmp_path / "elsewhere.json")
+    except OSError:
+        pytest.skip("symlinks are not available")
+    _fresh_engine(monkeypatch, code)
+    assert window_key.restore(tmp_path) is False
+    assert not window_key.valid(key)
+
+
+def test_no_claim_code_means_no_restore(tmp_path, monkeypatch):
+    code = "nocode-claim-code-0123456789"
+    _fresh_engine(monkeypatch, code)
+    window_key.restore(tmp_path)
+    key = window_key.claim(code)
+    _fresh_engine(monkeypatch, "")
+    assert window_key.restore(tmp_path) is False
+    assert not window_key.valid(key)

@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hmac
 import json
+import logging
 import os
 import hashlib
 import re
@@ -147,8 +148,20 @@ def ticket_live(value) -> bool:
     return made is not None and time.monotonic() - made <= TICKET_LIFE
 
 
-def sign(path: str, exp: int) -> str:
-    digest = hmac.new(_DIGESTS["key"], f"{int(exp)}\n{path}".encode("utf-8"), hashlib.sha256).digest()
+SIGNING_KEY = secrets.token_bytes(32)
+SIGNATURE_PARAMS = ("fsx", "fss")
+
+
+def canonical_query(query: str) -> str:
+    from urllib.parse import parse_qsl
+
+    pairs = sorted([k, v] for k, v in parse_qsl(query, keep_blank_values=True) if k not in SIGNATURE_PARAMS)
+    return json.dumps(pairs, ensure_ascii=False, separators=(",", ":"))
+
+
+def sign(path: str, exp: int, query: str = "") -> str:
+    message = f"{int(exp)}\n{path}\n{canonical_query(query)}".encode("utf-8")
+    digest = hmac.new(SIGNING_KEY, message, hashlib.sha256).digest()
     return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
@@ -162,7 +175,22 @@ def _signed_read(scope) -> bool:
         return False
     given = _query(scope, "fss") or ""
     now = time.time()
-    return now <= exp <= now + SIGNED_MAX and bool(given) and hmac.compare_digest(sign(path, exp), given)
+    if not (now <= exp <= now + SIGNED_MAX) or not given or not given.isascii():
+        return False
+    raw = scope.get("query_string", b"").decode("latin-1")
+    return hmac.compare_digest(sign(path, exp, raw).encode("ascii"), given.encode("ascii"))
+
+
+class HideSignatures(logging.Filter):
+    PATTERN = re.compile(r"([?&]fss=)[^&\s]*")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(self.PATTERN.sub(r"\1-", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(HideSignatures())
 
 
 def redeem(value) -> bool:
@@ -207,6 +235,12 @@ async def claim_key(request: Request) -> dict:
 @router.get("/key")
 def key_state() -> dict:
     return {"claimed": STATE["claimed"], "secondClaim": STATE["secondClaim"], "packaged": stdout_mode()}
+
+
+@router.post("/signing-key")
+def window_signing_key(request: Request) -> dict:
+    require(request)
+    return {"key": base64.urlsafe_b64encode(SIGNING_KEY).decode("ascii").rstrip("=")}
 
 
 @router.post("/ticket")

@@ -53,16 +53,19 @@ def test_reads_need_the_window(path):
     assert call(path) == 403
 
 
-def signed(path: str, exp: int | None = None, sign_as: str | None = None) -> tuple[str, str]:
+def signed(path: str, exp: int | None = None, sign_as: str | None = None, query: str = "", key: bytes | None = None) -> tuple[str, str]:
     import base64
     import hashlib
     import hmac
     import time
+    from urllib.parse import parse_qsl
 
     exp = int(time.time()) + 300 if exp is None else exp
-    key = hashlib.sha256(window_key.KEY.encode()).digest()
-    sig = base64.urlsafe_b64encode(hmac.new(key, f"{exp}\n{sign_as or path}".encode(), hashlib.sha256).digest()).decode().rstrip("=")
-    return path, f"fsx={exp}&fss={sig}"
+    pairs = sorted([k, v] for k, v in parse_qsl(query, keep_blank_values=True) if k not in ("fsx", "fss"))
+    message = f"{exp}\n{sign_as or path}\n{json.dumps(pairs, ensure_ascii=False, separators=(',', ':'))}"
+    signing = key if key is not None else window_key.SIGNING_KEY
+    sig = base64.urlsafe_b64encode(hmac.new(signing, message.encode(), hashlib.sha256).digest()).decode().rstrip("=")
+    return path, f"{query + '&' if query else ''}fsx={exp}&fss={sig}"
 
 
 @pytest.mark.parametrize("path", SENSITIVE_READS)
@@ -105,8 +108,52 @@ def test_the_window_has_no_cookie_any_more():
 
 
 def test_the_server_signature_matches_the_window():
-    p, q = signed("/api/projects/p1/thumb", exp=1700000000)
-    assert q.endswith("fss=" + window_key.sign("/api/projects/p1/thumb", 1700000000))
+    p, q = signed("/api/projects/p1/thumb", exp=1700000000, query="v=2&a=1")
+    assert q.endswith("fss=" + window_key.sign("/api/projects/p1/thumb", 1700000000, "v=2&a=1"))
+
+
+def test_the_saved_session_cannot_sign_urls(tmp_path, monkeypatch):
+    monkeypatch.setattr(window_key, "_SESSION", {"path": tmp_path / window_key.SESSION_FILE})
+    monkeypatch.setattr(window_key, "STATE", {"claimed": True, "secondClaim": False})
+    window_key._save()
+    record = json.loads((tmp_path / window_key.SESSION_FILE).read_text())
+    for value in record.values():
+        p, q = signed(SIGNED_READS[0], key=bytes.fromhex(value))
+        assert call(p, query=q) == 403
+
+
+def test_the_signing_key_is_given_only_to_the_window():
+    import base64
+
+    from starlette.requests import Request
+
+    assert call("/api/window/signing-key", "POST") == 403
+    scope = {"type": "http", "method": "POST", "path": "/api/window/signing-key", "query_string": b"",
+             "headers": [(window_key.HEADER.encode(), window_key.KEY.encode())], "server": ("127.0.0.1", PORT)}
+    key = base64.urlsafe_b64decode(window_key.window_signing_key(Request(scope))["key"] + "==")
+    p, q = signed(SIGNED_READS[0], key=key)
+    assert call(p, query=q) == 200
+
+
+def test_a_signature_with_odd_characters_is_refused_not_an_error():
+    import time
+
+    assert call(SIGNED_READS[0], query=f"fsx={int(time.time()) + 300}&fss=%C3%A9") == 403
+
+
+def test_the_query_is_signed_too():
+    p, q = signed("/api/exchange/exports/e1/download", query="path=a.glb")
+    assert call(p, query=q) == 200
+    assert call(p, query=q.replace("path=a.glb", "path=b.glb")) == 403
+    assert call(p, query=q + "&all=1") == 403
+
+
+def test_the_access_log_never_shows_a_signature():
+    import logging
+
+    record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', ("127.0.0.1:1", "GET", "/api/projects/p1/thumb?fsx=1&fss=SECRETSIG", "1.1", 200), None)
+    window_key.HideSignatures().filter(record)
+    assert "SECRETSIG" not in record.getMessage()
 
 
 def test_a_stream_ticket_still_opens_its_read():

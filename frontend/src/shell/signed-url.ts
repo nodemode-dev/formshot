@@ -1,4 +1,4 @@
-import { windowKey } from './window-key';
+import { signingKey } from './window-key';
 
 const STEP_S = 900;
 const CACHE_MAX = 4000;
@@ -59,21 +59,27 @@ export function hmacSha256(key: Uint8Array, message: Uint8Array): Uint8Array {
 const b64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 const cache = new Map<string, string>();
-let signer: { key: string; bytes: Uint8Array } | null = null;
+let signer: Uint8Array | null = null;
 
-function signature(key: string, exp: number, path: string): string {
-  if (!signer || signer.key !== key) { signer = { key, bytes: sha256(enc.encode(key)) }; cache.clear(); }
-  const id = `${exp}\n${path}`;
+function canonicalQuery(query: string): string {
+  const pairs = [...new URLSearchParams(query)].filter(([k]) => k !== 'fsx' && k !== 'fss');
+  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+  return JSON.stringify(pairs);
+}
+
+function signature(key: Uint8Array, exp: number, path: string, query: string): string {
+  if (signer !== key) { signer = key; cache.clear(); }
+  const id = `${exp}\n${path}\n${canonicalQuery(query)}`;
   const hit = cache.get(id);
   if (hit) return hit;
   if (cache.size >= CACHE_MAX) cache.clear();
-  const sig = b64url(hmacSha256(signer.bytes, enc.encode(id)));
+  const sig = b64url(hmacSha256(key, enc.encode(id)));
   cache.set(id, sig);
   return sig;
 }
 
 export function signedUrl(url: string): string {
-  const key = windowKey();
+  const key = signingKey();
   if (!key || !url.startsWith('/api/') || /[?&]fss=/.test(url)) return url;
   const at = url.indexOf('#');
   const frag = at >= 0 ? url.slice(at) : '';
@@ -84,5 +90,5 @@ export function signedUrl(url: string): string {
   let plain: string;
   try { plain = decodeURIComponent(path); } catch { return url; }
   const exp = (Math.floor(Date.now() / 1000 / STEP_S) + 2) * STEP_S;
-  return `${path}?${query ? `${query}&` : ''}fsx=${exp}&fss=${signature(key, exp, plain)}${frag}`;
+  return `${path}?${query ? `${query}&` : ''}fsx=${exp}&fss=${signature(key, exp, plain, query)}${frag}`;
 }

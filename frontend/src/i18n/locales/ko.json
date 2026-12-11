@@ -42,5 +42,10 @@
   "The request was cancelled": "요청이 취소되었습니다",
   "Violet Haze": "보라빛 안개",
   "Viewport": "뷰포트",
-  "{path} failed ({status})": "{path} 실패({status})"
+  "{path} failed ({status})": "{path} 실패({status})",
+  "FORM-DARK": "FORM-DARK",
+  "Paper (light)": "종이(밝게)",
+  "Mist (light)": "안개(밝게)",
+  "Sage (light)": "세이지(밝게)",
+  "Blossom (light)": "꽃(밝게)"
 }

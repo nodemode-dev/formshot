@@ -8,7 +8,7 @@ import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
 import { isLang } from '../i18n/langs';
 import { commandChecked, commandEnabled, getCommand, runCommand, type CommandSpec } from './registry';
-import { DEFAULT_ACCENT, THEMES, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
+import { DEFAULT_ACCENT, DEFAULT_THEME, THEMES, themeLabel, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
 import { toast } from './toast';
 import { NAV_PRESETS } from '../ui/navigation';
 import { PRESETS as CAD_PRESETS, PRESET_LABELS as CAD_LABELS, defaultQuality, isPreset, parseQuality, qualityName, setDefaultQuality } from '../ui/cad/quality';
@@ -62,7 +62,7 @@ export const PREFS_KEY = 'formshot.prefs';
 export const RAIL_KEY = 'formshot.prefsRailCollapsed';
 const UI_STORE = 'nodemode_ui_settings';
 const MCP_ADDRESS = 'http://127.0.0.1:8300/mcp';
-const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
+const ACCENTS = ['#6687ff', '#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
 const PROGRAMS: ReadonlyArray<readonly [string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']];
 const ENGINE_KEY = 'formshot.viewportEngine';
 const LEGACY_ENGINE_KEY = 'formshot.gpuview';
@@ -204,7 +204,7 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'reset', page: 'general', group: 'Reset', label: 'Reset', control: 'block', block: 'reset',
     description: 'Puts every preference, the theme, the panel layout and the shortcuts back as FormShot comes.' },
 
-  { id: 'theme', page: 'interface', group: 'Theme', label: 'Theme', control: 'block', block: 'themes', def: 'studio', store: 'live',
+  { id: 'theme', page: 'interface', group: 'Theme', label: 'Theme', control: 'block', block: 'themes', def: DEFAULT_THEME, store: 'live',
     options: () => THEMES.map(([id, name]) => [id, name] as const), read: () => currentTheme(), apply: (v) => setTheme(String(v)),
     description: 'The colours of every FormShot window.' },
   { id: 'accent', page: 'interface', group: 'Theme', label: 'Accent', control: 'block', block: 'accent', def: DEFAULT_ACCENT, store: 'live',
@@ -766,7 +766,7 @@ function themesBlock(def: SettingDef): Row {
         const border = on ? accent : THEMES.find(([k]) => k === id)?.[3][3] ?? '';
         if (b.dataset.border !== border) { b.dataset.border = border; b.style.borderColor = border; }
       }
-      setText(name, t(THEMES.find(([k]) => k === active)?.[1] ?? ''));
+      setText(name, t(themeLabel(active)));
     },
   };
 }

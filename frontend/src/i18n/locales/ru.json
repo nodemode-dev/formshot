@@ -42,5 +42,10 @@
  "The request was cancelled": "Запрос отменён",
  "Violet Haze": "Фиолетовая дымка",
  "Viewport": "Вьюпорт",
- "{path} failed ({status})": "Ошибка {path} ({status})"
+ "{path} failed ({status})": "Ошибка {path} ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Бумага (светлый)",
+ "Mist (light)": "Туман (светлый)",
+ "Sage (light)": "Шалфей (светлый)",
+ "Blossom (light)": "Цветение (светлый)"
 }

@@ -42,5 +42,10 @@
   "The request was cancelled": "リクエストはキャンセルされました",
   "Violet Haze": "バイオレットヘイズ",
   "Viewport": "ビューポート",
-  "{path} failed ({status})": "{path} に失敗しました（{status}）"
+  "{path} failed ({status})": "{path} に失敗しました（{status}）",
+  "FORM-DARK": "FORM-DARK",
+  "Paper (light)": "ペーパー（ライト）",
+  "Mist (light)": "ミスト（ライト）",
+  "Sage (light)": "セージ（ライト）",
+  "Blossom (light)": "ブロッサム（ライト）"
 }

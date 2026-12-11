@@ -9,7 +9,7 @@
   --text-muted: #a4a4a4;
   --text-faint: #717072;
   --canvas-bg: #1c1b1d;
-  --accent: #f97316;
+  --accent: #6687ff;
   --accent-intensity: 1;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --accent-contrast: #000000;

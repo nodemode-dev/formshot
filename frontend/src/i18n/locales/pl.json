@@ -42,5 +42,10 @@
  "The request was cancelled": "Żądanie zostało anulowane",
  "Violet Haze": "Fioletowa mgiełka",
  "Viewport": "Widok 3D",
- "{path} failed ({status})": "{path} nie powiodło się ({status})"
+ "{path} failed ({status})": "{path} nie powiodło się ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Papier (lekki)",
+ "Mist (light)": "Mgła (lekki)",
+ "Sage (light)": "Szałwia (lekki)",
+ "Blossom (light)": "Kwiat (lekki)"
 }

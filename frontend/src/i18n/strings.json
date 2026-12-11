@@ -42,5 +42,10 @@
 "The request was cancelled",
 "Violet Haze",
 "Viewport",
-"{path} failed ({status})"
+"{path} failed ({status})",
+"FORM-DARK",
+"Paper (light)",
+"Mist (light)",
+"Sage (light)",
+"Blossom (light)"
 ]

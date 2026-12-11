@@ -42,5 +42,10 @@
  "The request was cancelled": "A kérés megszakítva",
  "Violet Haze": "Ibolyaköd",
  "Viewport": "Nézetablak",
- "{path} failed ({status})": "{path} sikertelen ({status})"
+ "{path} failed ({status})": "{path} sikertelen ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Papír (világos)",
+ "Mist (light)": "Köd (világos)",
+ "Sage (light)": "Zsálya (világos)",
+ "Blossom (light)": "Virág (világos)"
 }

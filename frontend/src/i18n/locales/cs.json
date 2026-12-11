@@ -42,5 +42,10 @@
  "The request was cancelled": "Požadavek byl zrušen",
  "Violet Haze": "Fialová mlha",
  "Viewport": "Pohled",
- "{path} failed ({status})": "{path} selhalo ({status})"
+ "{path} failed ({status})": "{path} selhalo ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Papír (lehký)",
+ "Mist (light)": "Mlha (lehký)",
+ "Sage (light)": "Šalvěj (lehký)",
+ "Blossom (light)": "Květ (lehký)"
 }

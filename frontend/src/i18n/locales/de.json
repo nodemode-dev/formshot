@@ -42,5 +42,10 @@
  "The request was cancelled": "Die Anfrage wurde abgebrochen",
  "Violet Haze": "Violetter Dunst",
  "Viewport": "Viewport",
- "{path} failed ({status})": "{path} fehlgeschlagen ({status})"
+ "{path} failed ({status})": "{path} fehlgeschlagen ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Papier (hell)",
+ "Mist (light)": "Nebel (hell)",
+ "Sage (light)": "Salbei (hell)",
+ "Blossom (light)": "Blüte (hell)"
 }

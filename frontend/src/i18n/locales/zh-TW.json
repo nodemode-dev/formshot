@@ -42,5 +42,10 @@
   "The request was cancelled": "要求已取消",
   "Violet Haze": "紫霧",
   "Viewport": "視埠",
-  "{path} failed ({status})": "{path} 失敗（{status}）"
+  "{path} failed ({status})": "{path} 失敗（{status}）",
+  "FORM-DARK": "FORM-DARK",
+  "Paper (light)": "紙張（淺）",
+  "Mist (light)": "薄霧（淺）",
+  "Sage (light)": "鼠尾草（淺）",
+  "Blossom (light)": "繁花（淺）"
 }

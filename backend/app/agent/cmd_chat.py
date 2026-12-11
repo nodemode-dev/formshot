@@ -1,7 +1,6 @@
 import base64
 import json
 import os
-import shlex
 import subprocess
 import threading
 import time
@@ -9,7 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from app.agent import agent_lookup, claude_code, config, events, local_model, terminal
+from app.agent import agent_lookup, agent_programs, claude_code, config, events, local_model
 from app.agent.commands import CommandError, command
 
 NOTE = (claude_code.NOTE + " You are answering in FormShot's Chat tab, which shows Markdown to people who may never have used a terminal: "
@@ -71,12 +70,23 @@ def _usage_of(u: dict) -> tuple[int, int]:
     return context, int(u.get("output_tokens") or 0)
 
 
-def _argv(path: str, text: str, session: str | None) -> list[str]:
+def _argv(path: str, text: str, session: str | None, mcp_file: str, note: str | None = None) -> list[str]:
     cmd = [path, "-p", text, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-           "--mcp-config", claude_code.mcp_config(), "--allowedTools", f"mcp__{claude_code.SERVER}", "--append-system-prompt", NOTE]
+           "--mcp-config", mcp_file, "--allowedTools", f"mcp__{claude_code.SERVER}"]
+    cmd += ["--append-system-prompt-file", note] if note else ["--append-system-prompt", NOTE]
     if session:
         cmd += ["--resume", session]
-    return agent_lookup.start_argv(cmd) if os.name == "nt" else terminal.login_shell() + ["-c", "exec " + shlex.join(cmd)]
+    return claude_code.wrap(cmd)
+
+
+def _launch(path: str, text: str, session: str | None, mcp_file: str, folder: str, made: list[Path]) -> list[str]:
+    try:
+        return _argv(path, text, session, mcp_file)
+    except agent_lookup.CommandLineRefused:
+        if not agent_lookup.windows():
+            raise
+    path, mcp_file, note = claude_code.windows_words(path, mcp_file, Path(folder), made, NOTE)
+    return _argv(path, text, session, mcp_file, note)
 
 
 def _run(text: str, path: str, folder: str) -> None:
@@ -87,8 +97,10 @@ def _run(text: str, path: str, folder: str) -> None:
     done_out = 0
     call_out = 0
     usage = STATE["usage"]
+    made: list[Path] = []
     try:
-        proc = subprocess.Popen(_argv(path, text, STATE["session"]), cwd=folder, env=claude_code.child_env(), stdin=subprocess.DEVNULL,
+        made.append(agent_programs.private_file("claude", claude_code.mcp_config(), "chat"))
+        proc = subprocess.Popen(_launch(path, text, STATE["session"], str(made[0]), folder, made), cwd=folder, env=claude_code.child_env(), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, encoding="utf-8", errors="replace")
         STATE["proc"] = proc
 
@@ -165,6 +177,7 @@ def _run(text: str, path: str, folder: str) -> None:
         reply["error"] = f"Claude Code could not run: {e}"
     finally:
         STATE["proc"] = None
+        claude_code.forget(made)
     if result is None and not reply["error"]:
         reply["error"] = "Claude Code stopped before answering" + (f": {tail[-1]}" if tail else "") if STATE.get("cancelled") is not True else "Stopped"
     elif result is not None and result.get("is_error"):

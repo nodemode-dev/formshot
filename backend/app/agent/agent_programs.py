@@ -61,8 +61,8 @@ def remove_tab_folder(folder: Path, token: str, kind: str = "antigravity") -> No
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def private_file(kind: str, text: str) -> Path:
-    path = tab_folder(kind) / f"mcp-{uuid.uuid4().hex[:12]}.json"
+def private_file(kind: str, text: str, stem: str = "mcp", suffix: str = ".json") -> Path:
+    path = tab_folder(kind) / f"{stem}-{uuid.uuid4().hex[:12]}{suffix}"
     _write_private(path, text)
     return path
 
@@ -146,11 +146,28 @@ def cursor_config(folder: Path) -> None:
     _write_private(path, json.dumps(data, indent=2) + "\n")
 
 
-def codex_args() -> list[str]:
+def _toml(value: str | list, literal: bool) -> str:
+    if isinstance(value, list):
+        return "[" + ",".join(_toml(item, literal) for item in value) + "]" if literal else json.dumps(value)
+    return f"'{value}'" if literal and "'" not in value and "\n" not in value else json.dumps(value)
+
+
+def codex_args(literal: bool = False) -> list[str]:
     command, args = claude_code.launcher()
+    if literal:
+        command, args = agent_lookup.short_name(command), [agent_lookup.short_name(a) for a in args]
     key = f"mcp_servers.{TAB_ENTRY}"
-    return ["-c", f"{key}.command={json.dumps(command)}", "-c", f"{key}.args={json.dumps(args)}",
-            "-c", f"{key}.env_vars={json.dumps([*config.mcp_env(), TOKEN_VAR])}", "-c", f"{key}.tool_timeout_sec=1800"]
+    return ["-c", f"{key}.command={_toml(command, literal)}", "-c", f"{key}.args={_toml(args, literal)}",
+            "-c", f"{key}.env_vars={_toml([*config.mcp_env(), TOKEN_VAR], literal)}", "-c", f"{key}.tool_timeout_sec=1800"]
+
+
+def start_words(kind: str, path: str) -> list[str]:
+    try:
+        return agent_lookup.start_argv([path] + (codex_args() if kind == "codex" else []))
+    except agent_lookup.CommandLineRefused:
+        if kind != "codex" or not agent_lookup.windows():
+            raise
+    return agent_lookup.start_argv([path] + codex_args(literal=True))
 
 
 def open_terminal(kind: str, cols: int, rows: int) -> dict:
@@ -161,7 +178,7 @@ def open_terminal(kind: str, cols: int, rows: int) -> dict:
         found = _located(kind, fresh=True)
     if found.state != "runs":
         raise LookupError(agent_lookup.sentence(found, agent_lookup.install(kind)))
-    argv = agent_lookup.start_argv([found.path] + (codex_args() if kind == "codex" else []))
+    argv = start_words(kind, found.path)
     own = tab_folder(kind, secrets.token_hex(6)) if kind in TAB_FILES else None
     folder = own or claude_code.workdir()
     if kind == "cursor":

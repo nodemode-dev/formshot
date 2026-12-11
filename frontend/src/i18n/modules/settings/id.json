@@ -216,5 +216,10 @@
   "{n} found": "{n} ditemukan",
   "Add to the applications menu (AppImage)": "Tambahkan ke menu aplikasi (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Menyimpan FormShot beserta ikonnya di menu aplikasi desktop Anda, mengarah ke AppImage ini. Jika dimatikan, entrinya dihapus.",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot telah ditambahkan ke menu aplikasi Anda. Anda bisa menghapusnya sekarang atau mematikan ini kapan saja di Preferensi."
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot telah ditambahkan ke menu aplikasi Anda. Anda bisa menghapusnya sekarang atau mematikan ini kapan saja di Preferensi.",
+  "Interface Size": "Ukuran antarmuka",
+  "Interface size": "Ukuran antarmuka",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Ukuran semua teks dan kontrol di jendela FormShot. Ctrl atau Cmd dengan +, - dan 0, serta Tampilan > Perbesar, Perkecil dan Ukuran Sebenarnya, juga mengubahnya.",
+  "Custom size": "Ukuran khusus",
+  "Any size from 50 to 200 percent.": "Ukuran apa pun dari 50 hingga 200 persen."
 }

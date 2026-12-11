@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Trình render sản phẩm dựa trên vật lý của họ ứng dụng Form.",
   "About FormShot": "Giới thiệu FormShot",
+  "Actual Size": "Kích thước thật",
   "Add Camera": "Thêm camera",
   "Add Light": "Thêm đèn",
   "Agent": "Tác nhân",
@@ -31,6 +32,8 @@
   "Install and Restart": "Cài đặt và khởi động lại",
   "Keyboard Shortcuts": "Phím tắt bàn phím",
   "Later": "Để sau",
+  "Makes the whole interface larger.": "Phóng to toàn bộ giao diện.",
+  "Makes the whole interface smaller.": "Thu nhỏ toàn bộ giao diện.",
   "Material Preview": "Xem trước vật liệu",
   "Menus in Window": "Menu trong cửa sổ",
   "New Project": "Dự án mới",
@@ -41,6 +44,7 @@
   "Open...": "Mở...",
   "Paste": "Dán",
   "Point Light": "Đèn điểm",
+  "Puts the interface back to its normal size.": "Đưa giao diện về kích thước bình thường.",
   "Redo": "Làm lại",
   "Render": "Render",
   "Render Queue...": "Hàng đợi render...",
@@ -76,5 +80,7 @@
   "View": "Xem",
   "Viewport Mode": "Chế độ khung nhìn",
   "Window": "Cửa sổ",
-  "Wireframe": "Khung dây"
+  "Wireframe": "Khung dây",
+  "Zoom In": "Phóng to",
+  "Zoom Out": "Thu nhỏ"
 }

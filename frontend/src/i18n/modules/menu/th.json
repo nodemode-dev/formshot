@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "โปรแกรมเรนเดอร์สินค้าแบบอิงหลักฟิสิกส์ในตระกูล Form",
   "About FormShot": "เกี่ยวกับ FormShot",
+  "Actual Size": "ขนาดจริง",
   "Add Camera": "เพิ่มกล้อง",
   "Add Light": "เพิ่มไฟ",
   "Agent": "เอเจนต์",
@@ -31,6 +32,8 @@
   "Install and Restart": "ติดตั้งและรีสตาร์ต",
   "Keyboard Shortcuts": "ปุ่มลัดแป้นพิมพ์",
   "Later": "ภายหลัง",
+  "Makes the whole interface larger.": "ขยายอินเทอร์เฟซทั้งหมดให้ใหญ่ขึ้น",
+  "Makes the whole interface smaller.": "ย่ออินเทอร์เฟซทั้งหมดให้เล็กลง",
   "Material Preview": "ตัวอย่างแมทีเรียล",
   "Menus in Window": "เมนูในหน้าต่าง",
   "New Project": "โปรเจกต์ใหม่",
@@ -41,6 +44,7 @@
   "Open...": "เปิด...",
   "Paste": "วาง",
   "Point Light": "ไฟจุด",
+  "Puts the interface back to its normal size.": "คืนอินเทอร์เฟซเป็นขนาดปกติ",
   "Redo": "ทำซ้ำ",
   "Render": "เรนเดอร์",
   "Render Queue...": "คิวเรนเดอร์...",
@@ -76,5 +80,7 @@
   "View": "มุมมอง",
   "Viewport Mode": "โหมดวิวพอร์ต",
   "Window": "หน้าต่าง",
-  "Wireframe": "โครงลวด"
+  "Wireframe": "โครงลวด",
+  "Zoom In": "ขยาย",
+  "Zoom Out": "ย่อ"
 }

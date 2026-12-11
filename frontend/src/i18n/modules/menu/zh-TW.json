@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Form 系列的物理基礎產品算繪器。",
   "About FormShot": "關於 FormShot",
+  "Actual Size": "實際大小",
   "Add Camera": "新增攝影機",
   "Add Light": "新增燈光",
   "Agent": "代理",
@@ -31,6 +32,8 @@
   "Install and Restart": "安裝並重新啟動",
   "Keyboard Shortcuts": "鍵盤快速鍵",
   "Later": "稍後",
+  "Makes the whole interface larger.": "放大整個介面。",
+  "Makes the whole interface smaller.": "縮小整個介面。",
   "Material Preview": "材質預覽",
   "Menus in Window": "在視窗中顯示選單",
   "New Project": "新增專案",
@@ -41,6 +44,7 @@
   "Open...": "開啟...",
   "Paste": "貼上",
   "Point Light": "點光源",
+  "Puts the interface back to its normal size.": "將介面恢復為正常大小。",
   "Redo": "重做",
   "Render": "算繪",
   "Render Queue...": "算繪佇列...",
@@ -76,5 +80,7 @@
   "View": "檢視",
   "Viewport Mode": "視埠模式",
   "Window": "視窗",
-  "Wireframe": "線框"
+  "Wireframe": "線框",
+  "Zoom In": "放大",
+  "Zoom Out": "縮小"
 }

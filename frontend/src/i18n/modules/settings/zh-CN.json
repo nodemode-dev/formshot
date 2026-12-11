@@ -216,5 +216,10 @@
   "{n} found": "找到 {n} 项",
   "Add to the applications menu (AppImage)": "添加到应用程序菜单 (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "让 FormShot 连同图标留在桌面的应用程序菜单中，并指向此 AppImage。关闭后会移除该条目。",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot 已添加到你的应用程序菜单。你可以现在移除它，或随时在首选项中关闭此功能。"
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot 已添加到你的应用程序菜单。你可以现在移除它，或随时在首选项中关闭此功能。",
+  "Interface Size": "界面大小",
+  "Interface size": "界面大小",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "FormShot 窗口中所有文字和控件的大小。Ctrl 或 Cmd 加 +、- 和 0，以及视图 > 放大、缩小和实际大小，也可以更改它。",
+  "Custom size": "自定义大小",
+  "Any size from 50 to 200 percent.": "50% 到 200% 之间的任意大小。"
 }

@@ -216,5 +216,10 @@
   "{n} found": "{n} bulundu",
   "Add to the applications menu (AppImage)": "Uygulama menüsüne ekle (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "FormShot'u simgesiyle birlikte masaüstünüzün uygulama menüsünde, bu AppImage'a işaret edecek şekilde tutar. Kapatıldığında giriş kaldırılır.",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot uygulama menünüze eklendi. Şimdi kaldırabilir ya da bunu istediğiniz zaman Tercihler'den kapatabilirsiniz."
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot uygulama menünüze eklendi. Şimdi kaldırabilir ya da bunu istediğiniz zaman Tercihler'den kapatabilirsiniz.",
+  "Interface Size": "Arayüz boyutu",
+  "Interface size": "Arayüz boyutu",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "FormShot penceresindeki tüm metin ve denetimlerin boyutu. Ctrl veya Cmd ile +, - ve 0, ayrıca Görünüm > Yakınlaştır, Uzaklaştır ve Gerçek Boyut de bunu değiştirir.",
+  "Custom size": "Özel boyut",
+  "Any size from 50 to 200 percent.": "Yüzde 50 ile 200 arasında herhangi bir boyut."
 }

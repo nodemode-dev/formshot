@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "En fysikaliskt baserad produktrenderare i Form-familjen.",
   "About FormShot": "Om FormShot",
+  "Actual Size": "Faktisk storlek",
   "Add Camera": "Lägg till kamera",
   "Add Light": "Lägg till ljus",
   "Agent": "Agent",
@@ -31,6 +32,8 @@
   "Install and Restart": "Installera och starta om",
   "Keyboard Shortcuts": "Kortkommandon",
   "Later": "Senare",
+  "Makes the whole interface larger.": "Gör hela gränssnittet större.",
+  "Makes the whole interface smaller.": "Gör hela gränssnittet mindre.",
   "Material Preview": "Materialförhandsvisning",
   "Menus in Window": "Menyer i fönstret",
   "New Project": "Nytt projekt",
@@ -41,6 +44,7 @@
   "Open...": "Öppna...",
   "Paste": "Klistra in",
   "Point Light": "Punktljus",
+  "Puts the interface back to its normal size.": "Återställer gränssnittet till normal storlek.",
   "Redo": "Gör om",
   "Render": "Rendera",
   "Render Queue...": "Renderingskö...",
@@ -76,5 +80,7 @@
   "View": "Vy",
   "Viewport Mode": "Vyläge",
   "Window": "Fönster",
-  "Wireframe": "Trådmodell"
+  "Wireframe": "Trådmodell",
+  "Zoom In": "Zooma in",
+  "Zoom Out": "Zooma ut"
 }

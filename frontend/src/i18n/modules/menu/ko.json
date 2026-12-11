@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Form 제품군의 물리 기반 제품 렌더러입니다.",
   "About FormShot": "FormShot 정보",
+  "Actual Size": "실제 크기",
   "Add Camera": "카메라 추가",
   "Add Light": "라이트 추가",
   "Agent": "에이전트",
@@ -31,6 +32,8 @@
   "Install and Restart": "설치 후 다시 시작",
   "Keyboard Shortcuts": "키보드 단축키",
   "Later": "나중에",
+  "Makes the whole interface larger.": "인터페이스 전체를 크게 합니다.",
+  "Makes the whole interface smaller.": "인터페이스 전체를 작게 합니다.",
   "Material Preview": "머티리얼 미리보기",
   "Menus in Window": "윈도우에 메뉴 표시",
   "New Project": "새 프로젝트",
@@ -41,6 +44,7 @@
   "Open...": "열기...",
   "Paste": "붙여넣기",
   "Point Light": "포인트 라이트",
+  "Puts the interface back to its normal size.": "인터페이스를 기본 크기로 되돌립니다.",
   "Redo": "다시 실행",
   "Render": "렌더",
   "Render Queue...": "렌더 대기열...",
@@ -76,5 +80,7 @@
   "View": "뷰",
   "Viewport Mode": "뷰포트 모드",
   "Window": "윈도우",
-  "Wireframe": "와이어프레임"
+  "Wireframe": "와이어프레임",
+  "Zoom In": "확대",
+  "Zoom Out": "축소"
 }

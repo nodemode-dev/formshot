@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Form-perheen fysikaalisesti perustuva tuotteiden renderöijä.",
   "About FormShot": "Tietoja FormShotista",
+  "Actual Size": "Todellinen koko",
   "Add Camera": "Lisää kamera",
   "Add Light": "Lisää valo",
   "Agent": "Agentti",
@@ -31,6 +32,8 @@
   "Install and Restart": "Asenna ja käynnistä uudelleen",
   "Keyboard Shortcuts": "Pikanäppäimet",
   "Later": "Myöhemmin",
+  "Makes the whole interface larger.": "Suurentaa koko käyttöliittymää.",
+  "Makes the whole interface smaller.": "Pienentää koko käyttöliittymää.",
   "Material Preview": "Materiaalin esikatselu",
   "Menus in Window": "Valikot ikkunassa",
   "New Project": "Uusi projekti",
@@ -41,6 +44,7 @@
   "Open...": "Avaa...",
   "Paste": "Liitä",
   "Point Light": "Pistevalo",
+  "Puts the interface back to its normal size.": "Palauttaa käyttöliittymän normaaliin kokoon.",
   "Redo": "Tee uudelleen",
   "Render": "Renderöi",
   "Render Queue...": "Renderöintijono...",
@@ -76,5 +80,7 @@
   "View": "Näkymä",
   "Viewport Mode": "Katseluikkunan tila",
   "Window": "Ikkuna",
-  "Wireframe": "Rautalankamalli"
+  "Wireframe": "Rautalankamalli",
+  "Zoom In": "Lähennä",
+  "Zoom Out": "Loitonna"
 }

@@ -10,6 +10,7 @@ import { isLang } from '../i18n/langs';
 import { commandChecked, commandEnabled, getCommand, runCommand, type CommandSpec } from './registry';
 import { DEFAULT_ACCENT, DEFAULT_THEME, THEMES, themeLabel, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
 import { toast } from './toast';
+import { UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale } from './ui-scale';
 import { NAV_PRESETS } from '../ui/navigation';
 import { PRESETS as CAD_PRESETS, PRESET_LABELS as CAD_LABELS, defaultQuality, isPreset, parseQuality, qualityName, setDefaultQuality } from '../ui/cad/quality';
 
@@ -213,6 +214,14 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'accentIntensity', page: 'interface', group: 'Theme', label: 'Accent intensity (%)', control: 'slider', def: 100, min: 0, max: 150, step: 5, store: 'live',
     read: () => Math.round(readIntensity() * 100), apply: (v) => setAccentIntensity(Number(v) / 100),
     description: 'How strongly the accent colour shows.' },
+  { id: 'uiScale', page: 'interface', group: 'Interface Size', label: 'Interface size', control: 'segment', def: '1', store: 'live',
+    options: UI_SCALE_PRESETS.map((s) => [String(s), `${Math.round(s * 100)}%`] as const),
+    check: (v) => v.trim() !== '' && Number(v) >= UI_SCALE_MIN && Number(v) <= UI_SCALE_MAX,
+    read: () => String(readScale()), apply: (v) => { void setScale(Number(v)); },
+    description: 'The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.' },
+  { id: 'uiScaleCustom', page: 'interface', group: 'Interface Size', label: 'Custom size', control: 'number', def: 100, min: 50, max: 200, step: 5, unit: '%', store: 'live', portable: false,
+    read: () => Math.round(readScale() * 100), apply: (v) => { void setScale(Number(v) / 100); },
+    description: 'Any size from 50 to 200 percent.' },
   { id: 'themeNote', page: 'interface', group: 'Theme', label: 'Theme and accent are shared with the other Form apps on this device.', control: 'note' },
   { id: 'language', page: 'interface', group: 'Language and Motion', label: 'Language', control: 'select', def: 'en', store: 'live', literal: true,
     options: () => languages().map(([code, name]) => [code, name] as const), read: () => language(), apply: (v) => { if (isLang(v) && v !== language()) setLanguage(v); },

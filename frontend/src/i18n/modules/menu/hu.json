@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "A Form család fizikai alapú termékrendererje.",
   "About FormShot": "A FormShot névjegye",
+  "Actual Size": "Tényleges méret",
   "Add Camera": "Kamera hozzáadása",
   "Add Light": "Fény hozzáadása",
   "Agent": "Ügynök",
@@ -31,6 +32,8 @@
   "Install and Restart": "Telepítés és újraindítás",
   "Keyboard Shortcuts": "Billentyűparancsok",
   "Later": "Később",
+  "Makes the whole interface larger.": "Nagyobbra állítja az egész felületet.",
+  "Makes the whole interface smaller.": "Kisebbre állítja az egész felületet.",
   "Material Preview": "Anyag előnézete",
   "Menus in Window": "Menük az ablakban",
   "New Project": "Új projekt",
@@ -41,6 +44,7 @@
   "Open...": "Megnyitás...",
   "Paste": "Beillesztés",
   "Point Light": "Pontfény",
+  "Puts the interface back to its normal size.": "Visszaállítja a felület normál méretét.",
   "Redo": "Újra",
   "Render": "Renderelés",
   "Render Queue...": "Rendersor...",
@@ -76,5 +80,7 @@
   "View": "Nézet",
   "Viewport Mode": "Nézetablak módja",
   "Window": "Ablak",
-  "Wireframe": "Drótváz"
+  "Wireframe": "Drótváz",
+  "Zoom In": "Nagyítás",
+  "Zoom Out": "Kicsinyítés"
 }

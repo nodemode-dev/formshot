@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Физически корректный рендерер товаров из семейства Form.",
   "About FormShot": "О программе FormShot",
+  "Actual Size": "Фактический размер",
   "Add Camera": "Добавить камеру",
   "Add Light": "Добавить свет",
   "Agent": "Агент",
@@ -31,6 +32,8 @@
   "Install and Restart": "Установить и перезапустить",
   "Keyboard Shortcuts": "Горячие клавиши",
   "Later": "Позже",
+  "Makes the whole interface larger.": "Увеличивает весь интерфейс.",
+  "Makes the whole interface smaller.": "Уменьшает весь интерфейс.",
   "Material Preview": "Просмотр материалов",
   "Menus in Window": "Меню в окне",
   "New Project": "Новый проект",
@@ -41,6 +44,7 @@
   "Open...": "Открыть...",
   "Paste": "Вставить",
   "Point Light": "Точечный источник",
+  "Puts the interface back to its normal size.": "Возвращает интерфейсу обычный размер.",
   "Redo": "Повторить",
   "Render": "Рендер",
   "Render Queue...": "Очередь рендера...",
@@ -76,5 +80,7 @@
   "View": "Вид",
   "Viewport Mode": "Режим вьюпорта",
   "Window": "Окно",
-  "Wireframe": "Каркас"
+  "Wireframe": "Каркас",
+  "Zoom In": "Увеличить",
+  "Zoom Out": "Уменьшить"
 }

@@ -36,6 +36,7 @@ The `live` rows keep every key a person may already have set:
 | `theme`, `accent`, `accentIntensity` | Interface | `nodemode_ui_settings` (shared with the other Form apps) |
 | `language` | Interface | `formshot.language` (the window reloads in the new language) |
 | `motion` | Interface | `formshot.motion` |
+| `uiScale`, `uiScaleCustom` | Interface | `formai.uiScale` (the family's interface size, 0.5 to 2); the desktop app keeps the value that counts in `ui-scale.json` in its config folder and zooms the window before the page paints. `uiScaleCustom` is not exported |
 | `viewportEngine` | Viewport | `formshot.viewportEngine`, falling back to the older `formshot.gpuview`; the `?gpuview=` address parameter still wins. Used when the workspace next opens |
 | `viewportMaxSide` | Viewport | `formshot.gpuview.maxSide` (64 to 8192, default 1280) |
 | `viewportGuard` | Viewport | `formshot.viewportEngine.guardMs`, shown in seconds (1 to 600, default 45) |

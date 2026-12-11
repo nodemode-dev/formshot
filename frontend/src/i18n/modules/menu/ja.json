@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Form ファミリーの、物理ベースの商品レンダラーです。",
   "About FormShot": "FormShot について",
+  "Actual Size": "実際のサイズ",
   "Add Camera": "カメラを追加",
   "Add Light": "ライトを追加",
   "Agent": "エージェント",
@@ -31,6 +32,8 @@
   "Install and Restart": "インストールして再起動",
   "Keyboard Shortcuts": "キーボードショートカット",
   "Later": "あとで",
+  "Makes the whole interface larger.": "インターフェース全体を大きくします。",
+  "Makes the whole interface smaller.": "インターフェース全体を小さくします。",
   "Material Preview": "マテリアルプレビュー",
   "Menus in Window": "メニューをウインドウ内に表示",
   "New Project": "新規プロジェクト",
@@ -41,6 +44,7 @@
   "Open...": "開く...",
   "Paste": "ペースト",
   "Point Light": "ポイントライト",
+  "Puts the interface back to its normal size.": "インターフェースを通常のサイズに戻します。",
   "Redo": "やり直す",
   "Render": "レンダリング",
   "Render Queue...": "レンダーキュー...",
@@ -76,5 +80,7 @@
   "View": "表示",
   "Viewport Mode": "ビューポートモード",
   "Window": "ウインドウ",
-  "Wireframe": "ワイヤーフレーム"
+  "Wireframe": "ワイヤーフレーム",
+  "Zoom In": "拡大",
+  "Zoom Out": "縮小"
 }

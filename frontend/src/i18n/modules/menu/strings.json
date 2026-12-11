@@ -1,6 +1,7 @@
 [
   "A physically based product renderer of the Form family.",
   "About FormShot",
+  "Actual Size",
   "Add Camera",
   "Add Light",
   "Agent",
@@ -31,6 +32,8 @@
   "Install and Restart",
   "Keyboard Shortcuts",
   "Later",
+  "Makes the whole interface larger.",
+  "Makes the whole interface smaller.",
   "Material Preview",
   "Menus in Window",
   "New Project",
@@ -41,6 +44,7 @@
   "Open...",
   "Paste",
   "Point Light",
+  "Puts the interface back to its normal size.",
   "Redo",
   "Render",
   "Render Queue...",
@@ -76,5 +80,7 @@
   "View",
   "Viewport Mode",
   "Window",
-  "Wireframe"
+  "Wireframe",
+  "Zoom In",
+  "Zoom Out"
 ]

@@ -216,5 +216,10 @@
   "{n} found": "{n} funnet",
   "Add to the applications menu (AppImage)": "Legg til i programmenyen (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Holder FormShot med ikonet i skrivebordets programmeny, slik at det peker på denne AppImage-filen. Slått av fjernes oppføringen.",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot ble lagt til i programmenyen. Du kan fjerne det nå eller slå dette av når som helst i Innstillinger."
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot ble lagt til i programmenyen. Du kan fjerne det nå eller slå dette av når som helst i Innstillinger.",
+  "Interface Size": "Grensesnittstørrelse",
+  "Interface size": "Grensesnittstørrelse",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Størrelsen på all tekst og alle kontroller i FormShot-vinduet. Ctrl eller Cmd med +, - og 0, og Visning > Zoom inn, Zoom ut og Faktisk størrelse, endrer den også.",
+  "Custom size": "Egendefinert størrelse",
+  "Any size from 50 to 200 percent.": "Hvilken som helst størrelse fra 50 til 200 prosent."
 }

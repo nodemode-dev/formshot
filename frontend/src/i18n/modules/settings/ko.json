@@ -216,5 +216,10 @@
   "{n} found": "{n}개 찾음",
   "Add to the applications menu (AppImage)": "응용 프로그램 메뉴에 추가 (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "FormShot을 아이콘과 함께 데스크톱의 응용 프로그램 메뉴에 두고 이 AppImage를 가리키게 합니다. 끄면 항목이 제거됩니다.",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot이 응용 프로그램 메뉴에 추가되었습니다. 지금 제거하거나 환경설정에서 언제든지 끌 수 있습니다."
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot이 응용 프로그램 메뉴에 추가되었습니다. 지금 제거하거나 환경설정에서 언제든지 끌 수 있습니다.",
+  "Interface Size": "인터페이스 크기",
+  "Interface size": "인터페이스 크기",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "FormShot 창의 모든 글자와 컨트롤 크기입니다. Ctrl 또는 Cmd와 +, -, 0, 그리고 뷰 > 확대, 축소, 실제 크기로도 바꿀 수 있습니다.",
+  "Custom size": "사용자 지정 크기",
+  "Any size from 50 to 200 percent.": "50에서 200퍼센트 사이의 원하는 크기."
 }

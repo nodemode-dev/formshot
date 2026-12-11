@@ -216,5 +216,10 @@
   "{n} found": "พบ {n} รายการ",
   "Add to the applications menu (AppImage)": "เพิ่มลงในเมนูแอปพลิเคชัน (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "เก็บ FormShot พร้อมไอคอนไว้ในเมนูแอปพลิเคชันของเดสก์ท็อป โดยชี้ไปที่ AppImage นี้ เมื่อปิด รายการจะถูกเอาออก",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "เพิ่ม FormShot ลงในเมนูแอปพลิเคชันของคุณแล้ว คุณเอาออกได้ตอนนี้ หรือปิดตัวเลือกนี้ได้ทุกเมื่อในการตั้งค่า"
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "เพิ่ม FormShot ลงในเมนูแอปพลิเคชันของคุณแล้ว คุณเอาออกได้ตอนนี้ หรือปิดตัวเลือกนี้ได้ทุกเมื่อในการตั้งค่า",
+  "Interface Size": "ขนาดอินเทอร์เฟซ",
+  "Interface size": "ขนาดอินเทอร์เฟซ",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "ขนาดของข้อความและตัวควบคุมทั้งหมดในหน้าต่าง FormShot ปรับได้ด้วย Ctrl หรือ Cmd กับ +, - และ 0 รวมถึง มุมมอง > ขยาย, ย่อ และ ขนาดจริง",
+  "Custom size": "ขนาดกำหนดเอง",
+  "Any size from 50 to 200 percent.": "ขนาดใดก็ได้ตั้งแต่ 50 ถึง 200 เปอร์เซ็นต์"
 }

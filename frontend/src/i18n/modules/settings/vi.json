@@ -216,5 +216,10 @@
   "{n} found": "Tìm thấy {n}",
   "Add to the applications menu (AppImage)": "Thêm vào menu ứng dụng (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Giữ FormShot cùng biểu tượng của nó trong menu ứng dụng của màn hình nền, trỏ đến AppImage này. Khi tắt, mục này sẽ bị gỡ.",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot đã được thêm vào menu ứng dụng của bạn. Bạn có thể gỡ nó ngay bây giờ hoặc tắt tùy chọn này bất cứ lúc nào trong Tùy chọn."
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot đã được thêm vào menu ứng dụng của bạn. Bạn có thể gỡ nó ngay bây giờ hoặc tắt tùy chọn này bất cứ lúc nào trong Tùy chọn.",
+  "Interface Size": "Kích thước giao diện",
+  "Interface size": "Kích thước giao diện",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Kích thước của mọi chữ và điều khiển trong cửa sổ FormShot. Ctrl hoặc Cmd với +, - và 0, cùng Xem > Phóng to, Thu nhỏ và Kích thước thật, cũng thay đổi được.",
+  "Custom size": "Kích thước tùy chỉnh",
+  "Any size from 50 to 200 percent.": "Bất kỳ kích thước nào từ 50 đến 200 phần trăm."
 }

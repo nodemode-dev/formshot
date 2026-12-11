@@ -216,5 +216,10 @@
   "{n} found": "{n} találat",
   "Add to the applications menu (AppImage)": "Hozzáadás az alkalmazásmenühöz (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "A FormShotot az ikonjával együtt az asztali környezet alkalmazásmenüjében tartja, erre az AppImage-re mutatva. Kikapcsolva a bejegyzés törlődik.",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "A FormShot bekerült az alkalmazásmenübe. Most eltávolíthatja, vagy ezt bármikor kikapcsolhatja a Beállításokban."
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "A FormShot bekerült az alkalmazásmenübe. Most eltávolíthatja, vagy ezt bármikor kikapcsolhatja a Beállításokban.",
+  "Interface Size": "Felület mérete",
+  "Interface size": "Felület mérete",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "A FormShot ablakában minden szöveg és vezérlő mérete. A Ctrl vagy Cmd a +, - és 0 billentyűvel, valamint a Nézet > Nagyítás, Kicsinyítés és Tényleges méret is módosítja.",
+  "Custom size": "Egyéni méret",
+  "Any size from 50 to 200 percent.": "Bármilyen méret 50 és 200 százalék között."
 }

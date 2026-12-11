@@ -216,5 +216,10 @@
   "{n} found": "{n} trovati",
   "Add to the applications menu (AppImage)": "Aggiungi al menu delle applicazioni (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Tiene FormShot, con la sua icona, nel menu delle applicazioni del desktop, collegato a questo AppImage. Se disattivato, la voce viene rimossa.",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot è stato aggiunto al menu delle applicazioni. Puoi rimuoverlo ora o disattivare questa opzione in qualsiasi momento nelle Preferenze."
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot è stato aggiunto al menu delle applicazioni. Puoi rimuoverlo ora o disattivare questa opzione in qualsiasi momento nelle Preferenze.",
+  "Interface Size": "Dimensione dell'interfaccia",
+  "Interface size": "Dimensione dell'interfaccia",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "La dimensione di tutto il testo e dei controlli nella finestra di FormShot. Anche Ctrl o Cmd con +, - e 0, e Visualizza > Ingrandisci, Riduci e Dimensioni reali, la cambiano.",
+  "Custom size": "Dimensione personalizzata",
+  "Any size from 50 to 200 percent.": "Qualsiasi dimensione dal 50 al 200 per cento."
 }

@@ -216,5 +216,10 @@
  "{n} found": "Nalezeno: {n}",
   "Add to the applications menu (AppImage)": "Přidat do nabídky aplikací (AppImage)",
   "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Udržuje FormShot s jeho ikonou v nabídce aplikací vašeho prostředí, s odkazem na tento AppImage. Po vypnutí se položka odstraní.",
-  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot byl přidán do vaší nabídky aplikací. Můžete jej hned odebrat nebo to kdykoli vypnout v Předvolbách."
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot byl přidán do vaší nabídky aplikací. Můžete jej hned odebrat nebo to kdykoli vypnout v Předvolbách.",
+  "Interface Size": "Velikost rozhraní",
+  "Interface size": "Velikost rozhraní",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Velikost veškerého textu a ovládacích prvků v okně FormShot. Mění ji také Ctrl nebo Cmd s +, - a 0 a Zobrazení > Přiblížit, Oddálit a Skutečná velikost.",
+  "Custom size": "Vlastní velikost",
+  "Any size from 50 to 200 percent.": "Libovolná velikost od 50 do 200 procent."
 }

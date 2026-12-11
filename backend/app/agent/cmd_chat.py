@@ -70,8 +70,8 @@ def _usage_of(u: dict) -> tuple[int, int]:
     return context, int(u.get("output_tokens") or 0)
 
 
-def _argv(path: str, text: str, session: str | None, mcp_file: str, note: str | None = None) -> list[str]:
-    cmd = [path, "-p", text, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+def _argv(path: str, session: str | None, mcp_file: str, note: str | None = None) -> list[str]:
+    cmd = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
            "--mcp-config", mcp_file, "--allowedTools", f"mcp__{claude_code.SERVER}"]
     cmd += ["--append-system-prompt-file", note] if note else ["--append-system-prompt", NOTE]
     if session:
@@ -79,14 +79,14 @@ def _argv(path: str, text: str, session: str | None, mcp_file: str, note: str | 
     return claude_code.wrap(cmd)
 
 
-def _launch(path: str, text: str, session: str | None, mcp_file: str, folder: str, made: list[Path]) -> list[str]:
+def _launch(path: str, session: str | None, mcp_file: str, folder: str, made: list[Path]) -> list[str]:
     try:
-        return _argv(path, text, session, mcp_file)
+        return _argv(path, session, mcp_file)
     except agent_lookup.CommandLineRefused:
         if not agent_lookup.windows():
             raise
     path, mcp_file, note = claude_code.windows_words(path, mcp_file, Path(folder), made, NOTE)
-    return _argv(path, text, session, mcp_file, note)
+    return _argv(path, session, mcp_file, note)
 
 
 def _run(text: str, path: str, folder: str) -> None:
@@ -100,9 +100,11 @@ def _run(text: str, path: str, folder: str) -> None:
     made: list[Path] = []
     try:
         made.append(agent_programs.private_file("claude", claude_code.mcp_config(), "chat"))
-        proc = subprocess.Popen(_launch(path, text, STATE["session"], str(made[0]), folder, made), cwd=folder, env=claude_code.child_env(), stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(_launch(path, STATE["session"], str(made[0]), folder, made), cwd=folder, env=claude_code.child_env(), stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, encoding="utf-8", errors="replace")
         STATE["proc"] = proc
+        proc.stdin.write(text)
+        proc.stdin.close()
 
         def drain() -> None:
             for line in proc.stderr:

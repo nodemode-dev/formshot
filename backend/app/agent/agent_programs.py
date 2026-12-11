@@ -7,6 +7,7 @@ import time
 import uuid
 from pathlib import Path
 
+from app import settings
 from app.agent import agent_lookup, claude_code, config, terminal
 
 CONTRACT = "2.3.1"
@@ -73,8 +74,13 @@ def _env(path: str, token: str) -> dict:
                                   extra=config.mcp_env() | {TOKEN_VAR: token})
 
 
+def _setting(kind: str) -> str:
+    value = settings.stored().get(agent_lookup.PROGRAMS[kind].get("setting", ""))
+    return value if isinstance(value, str) else ""
+
+
 def _located(kind: str, fresh: bool = False) -> agent_lookup.Found:
-    found = agent_lookup.find(kind, setting=None, override_vars=config.env_names(PROGRAMS[kind]["override"]), fresh=fresh)
+    found = agent_lookup.find(kind, setting=_setting(kind), override_vars=config.env_names(PROGRAMS[kind]["override"]), fresh=fresh)
     return agent_lookup.check(found, agent_lookup.child_env(found.path), 15.0, fresh)
 
 

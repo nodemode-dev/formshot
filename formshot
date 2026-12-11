@@ -28,7 +28,7 @@ usage: ./formshot [command] [options]
   script FILE [args]  run a Python script against FormShot's scripting channel
   i18n extract|check  collect the English interface strings, or check each language table against strings.json
   agents sync|check|install [--dry-run]  write agents/manifest.json and the skill's tool reference (sync), validate
-                      the kit (check), or register formshot with Claude Code, Codex, Cursor and Antigravity (install)
+                      the kit (check), or register formshot with Claude Code, Codex, Cursor, Antigravity and Grok (install)
   notices [--check]   write THIRD-PARTY-NOTICES.txt, or check that it covers what ships
   doctor              check the toolchain, installs and ports
   clean [--all]       remove build output (--all also venv and node_modules)

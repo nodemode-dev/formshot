@@ -44,6 +44,7 @@ VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.js
 - [Headless service and the bridge](#headless-service-and-the-bridge)
 - [Python scripting](#python-scripting)
 - [The agent guide sync](#the-agent-guide-sync)
+- [Grok Build and the module string lists (0.23.0)](#grok-build-and-the-module-string-lists-0230)
 
 ## The launcher
 
@@ -273,3 +274,11 @@ The tool reference wrote "removes or replaces (undoable)" and commands.md "remov
 - kind: decision
 - logged: v0.15.2 · 2026-12-06
 One job builds `formshot-engine` in release, runs the three crates' tests with `--tests` (the `tests/` suites, not doc comments as doctests), runs `formshot-engine selftest` with Mesa's software Vulkan and GL installed, then runs `pytest` over `backend/tests` with `FORMSHOT_ENGINE` set so the live service tests run instead of skipping. It has its own rust-cache key so it does not evict the check job's debug cache. Ran locally with the same commands; the job has not run on GitHub yet.
+
+## Grok Build and the module string lists (0.23.0)
+
+### setup/agents.py · install registers formshot with Grok Build
+- refers-to: setup/agents.py :: grok_spans, install_grok, install (targets), main (usage)
+- kind: rationale
+- logged: v0.23.0 · 2026-12-11
+Grok Build reads user MCP servers from `~/.grok/config.toml` (`$GROK_HOME/config.toml` when GROK_HOME is set), one `[mcp_servers.<name>]` table each (xai-org/grok-build docs, `07-mcp-servers.md`). `grok` is now a default install target and can be named alone. The file is read with `tomllib`; a file that does not parse, or whose `mcp_servers` is not a table, is left alone. The entry is `command` (the launcher's absolute path), `args = ["mcp"]`, `enabled = true`. Same entry: nothing written. A `formshot` server whose command is not the launcher with `mcp` (the `ours` test the JSON targets use): left alone. Otherwise only the lines of `[mcp_servers.formshot]` and its sub-tables (`grok_spans`, every header whose first two dotted parts are `mcp_servers` and `formshot`) are replaced by the new table at the place of the first one, or the table is appended; every other line stays byte for byte. The result is parsed again and must equal the old data with only formshot's entry changed, so an inline or dotted-key form, or a header the line scan would misread, is reported and left alone instead of half replaced. The old file is copied to `config.toml.bak` (as `write_json` does for Cursor and Antigravity) and the new one written to a `.part-<pid>` file and moved over it. formshot has no agents uninstall or status, so Grok gets install only, like the others. Comparable to formlit 0.59.0's `install_grok`.

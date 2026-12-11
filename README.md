@@ -170,7 +170,7 @@ The engine's 280 commands (113 document commands, 38 engine commands, 114 import
 ./formshot serve --headless          # the service alone, with no window, for agents and scripts
 ./formshot script my_script.py       # run a Python script against the scripting channel (--service starts a headless service)
 ./formshot agents install --dry-run  # say what registering the MCP server would change, and change nothing
-./formshot agents install            # register FormShot with Claude Code, Codex, Cursor and Antigravity
+./formshot agents install            # register FormShot with Claude Code, Codex, Cursor, Antigravity and Grok
 ./formshot agents sync               # write the rendering skill's tool reference and guide pages, python/formshot/commands.md, the skill mirror and agents/manifest.json
 ./formshot agents check              # check the same files for drift, plus the skills, the MCP configs and the dock module
 ./formshot cli catalogue             # print the engine's command catalogue as JSON

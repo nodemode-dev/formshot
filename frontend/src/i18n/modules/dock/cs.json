@@ -95,6 +95,7 @@
  "Request {n} of {total}": "Požadavek {n} z {total}",
  "Resize the terminal": "Změnit velikost terminálu",
  "Restart this tab": "Restartovat tuto kartu",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Spustí instalační příkaz výrobce pro {program} na nové kartě terminálu v panelu agentů a zobrazí příkaz.",
  "Send to Claude Code": "Odeslat do Claude Code",
  "Show Agent Dock": "Zobrazit panel agentů",
  "Show Me Around the Agent Dock": "Provést mě panelem agentů",

@@ -96,6 +96,25 @@ def status(fresh: bool = False) -> dict:
                        "install": "" if claude["installed"] else agent_lookup.install("claude")}, **_cache["value"], "contract": CONTRACT}
 
 
+def _installed() -> None:
+    agent_lookup.forget()
+    _cache["value"] = None
+    claude_code._cache["value"] = None
+
+
+def install_tab(kind: str, cols: int, rows: int) -> dict:
+    title = "Claude Code" if kind == "claude" else PROGRAMS[kind]["title"]
+    words = agent_lookup.install_argv(kind)
+    if not words:
+        raise LookupError(f"FormShot has no install command for {title} on this computer")
+    named = f"Install {title}"
+    running = next((s for s in terminal.SESSIONS.values() if s.kind == "shell" and s.alive and s.title == named), None)
+    if running is None:
+        running = terminal.open_session(str(Path.home()), cols, rows, named, words, terminal.base_env(), "shell",
+                                        banner=f"$ {agent_lookup.install(kind)}\r\n", on_exit=_installed)
+    return running.describe() | {"install": agent_lookup.install(kind)}
+
+
 def _servers(path: Path) -> dict:
     data = json.loads(path.read_text(encoding="utf-8") or "{}") if path.exists() else {}
     if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):

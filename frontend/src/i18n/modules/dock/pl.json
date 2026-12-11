@@ -95,6 +95,7 @@
  "Request {n} of {total}": "Żądanie {n} z {total}",
  "Resize the terminal": "Zmień rozmiar terminala",
  "Restart this tab": "Uruchom tę kartę ponownie",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Uruchamia polecenie instalacyjne producenta dla {program} w nowej karcie terminala panelu agentów i pokazuje to polecenie.",
  "Send to Claude Code": "Wyślij do Claude Code",
  "Show Agent Dock": "Pokaż panel agentów",
  "Show Me Around the Agent Dock": "Oprowadź mnie po panelu agentów",

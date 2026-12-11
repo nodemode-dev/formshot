@@ -95,6 +95,7 @@
  "Request {n} of {total}": "Запрос {n} из {total}",
  "Resize the terminal": "Изменить размер терминала",
  "Restart this tab": "Перезапустить эту вкладку",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Запускает команду установки от разработчика {program} в новой вкладке терминала на панели агентов и показывает эту команду.",
  "Send to Claude Code": "Отправить в Claude Code",
  "Show Agent Dock": "Показать панель агентов",
  "Show Me Around the Agent Dock": "Показать панель агентов",

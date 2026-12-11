@@ -95,6 +95,7 @@
   "Request {n} of {total}": "第 {n} 个请求，共 {total} 个",
   "Resize the terminal": "调整终端大小",
   "Restart this tab": "重启此标签页",
+  "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "在代理坞的新终端标签页中运行 {program} 官方的安装命令，并显示该命令。",
   "Send to Claude Code": "发送到 Claude Code",
   "Show Agent Dock": "显示代理坞",
   "Show Me Around the Agent Dock": "带我看看代理坞",

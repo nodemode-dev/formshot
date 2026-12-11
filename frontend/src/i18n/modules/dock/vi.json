@@ -95,6 +95,7 @@
  "Request {n} of {total}": "Yêu cầu {n} trên {total}",
  "Resize the terminal": "Đổi kích thước terminal",
  "Restart this tab": "Khởi động lại tab này",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Chạy lệnh cài đặt của nhà phát hành cho {program} trong một tab terminal mới của dock tác nhân, có hiển thị lệnh.",
  "Send to Claude Code": "Gửi tới Claude Code",
  "Show Agent Dock": "Hiện Dock tác nhân",
  "Show Me Around the Agent Dock": "Giới thiệu Dock tác nhân",

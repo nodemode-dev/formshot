@@ -95,6 +95,7 @@
  "Request {n} of {total}": "Pyyntö {n} / {total}",
  "Resize the terminal": "Muuta päätteen kokoa",
  "Restart this tab": "Käynnistä tämä välilehti uudelleen",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Suorittaa valmistajan asennuskomennon ohjelmalle {program} agenttitelan uudella päätevälilehdellä ja näyttää komennon.",
  "Send to Claude Code": "Lähetä Claude Codelle",
  "Show Agent Dock": "Näytä agenttitela",
  "Show Me Around the Agent Dock": "Esittele agenttitela",

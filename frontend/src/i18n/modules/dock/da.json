@@ -95,6 +95,7 @@
  "Request {n} of {total}": "Anmodning {n} af {total}",
  "Resize the terminal": "Tilpas terminalens størrelse",
  "Restart this tab": "Genstart denne fane",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Kører producentens installationskommando for {program} i en ny terminalfane i agentdocken og viser kommandoen.",
  "Send to Claude Code": "Send til Claude Code",
  "Show Agent Dock": "Vis agentdock",
  "Show Me Around the Agent Dock": "Vis mig rundt i agentdocken",

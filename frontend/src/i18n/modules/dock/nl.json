@@ -95,6 +95,7 @@
  "Request {n} of {total}": "Verzoek {n} van {total}",
  "Resize the terminal": "Formaat van de terminal wijzigen",
  "Restart this tab": "Dit tabblad herstarten",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Voert de installatieopdracht van de maker voor {program} uit in een nieuw terminaltabblad van de agentdock, met de opdracht in beeld.",
  "Send to Claude Code": "Naar Claude Code sturen",
  "Show Agent Dock": "Agentdock tonen",
  "Show Me Around the Agent Dock": "Rondleiding door de agentdock",

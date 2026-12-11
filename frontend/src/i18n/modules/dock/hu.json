@@ -95,6 +95,7 @@
  "Request {n} of {total}": "{n}. kérés / {total}",
  "Resize the terminal": "Terminál átméretezése",
  "Restart this tab": "Lap újraindítása",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Lefuttatja a gyártó telepítőparancsát ehhez: {program}, az ügynökpanel egy új terminállapján, a parancsot megjelenítve.",
  "Send to Claude Code": "Küldés a Claude Code-nak",
  "Show Agent Dock": "Ügynökpanel megjelenítése",
  "Show Me Around the Agent Dock": "Ügynökpanel bemutatása",

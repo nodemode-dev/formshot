@@ -95,6 +95,7 @@
   "Request {n} of {total}": "요청 {n} / {total}",
   "Resize the terminal": "터미널 크기 조절",
   "Restart this tab": "이 탭 다시 시작",
+  "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "{program} 제작사의 설치 명령을 에이전트 독의 새 터미널 탭에서 실행하고 명령을 표시합니다.",
   "Send to Claude Code": "Claude Code로 보내기",
   "Show Agent Dock": "에이전트 독 보기",
   "Show Me Around the Agent Dock": "에이전트 독 둘러보기",

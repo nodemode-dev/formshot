@@ -95,6 +95,7 @@
  "Request {n} of {total}": "คำขอ {n} จาก {total}",
  "Resize the terminal": "ปรับขนาดเทอร์มินัล",
  "Restart this tab": "รีสตาร์ตแท็บนี้",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "เรียกใช้คำสั่งติดตั้งของผู้ผลิต {program} ในแท็บเทอร์มินัลใหม่ของด็อกเอเจนต์ พร้อมแสดงคำสั่ง",
  "Send to Claude Code": "ส่งไปยัง Claude Code",
  "Show Agent Dock": "แสดงด็อกเอเจนต์",
  "Show Me Around the Agent Dock": "พาฉันดูรอบ ๆ ด็อกเอเจนต์",

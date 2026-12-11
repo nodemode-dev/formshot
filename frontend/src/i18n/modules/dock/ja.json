@@ -95,6 +95,7 @@
   "Request {n} of {total}": "リクエスト {n} / {total}",
   "Resize the terminal": "ターミナルのサイズを変更",
   "Restart this tab": "このタブを再起動",
+  "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "{program} の提供元のインストールコマンドを、エージェントドックの新しいターミナルタブで実行し、コマンドを表示します。",
   "Send to Claude Code": "Claude Code に送信",
   "Show Agent Dock": "エージェントドックを表示",
   "Show Me Around the Agent Dock": "エージェントドックを案内",

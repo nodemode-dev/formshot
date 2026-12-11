@@ -11,7 +11,7 @@ import { el, isMac, q, setChecked, setHidden } from './dom';
 import { events } from './events';
 import {
   callCommand, comboOf, commandForCombo, getCommand, keyLabel, refreshState, registerCommands, registerMenu, registerSettingsPage,
-  registerTopbarButton, runCommand,
+  registerTopbarButton, runCommand, type CommandSpec,
 } from './registry';
 import { onTheme } from './themes';
 import { keyMessage, windowKeyReady } from './window-key';
@@ -27,6 +27,9 @@ const SETTINGS_PAGE = 'dock.agents';
 const EXIT = '{"type": "exit"}';
 const FULL: Kind[] = ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
 const BASIC: Kind[] = ['chat', 'shell', 'claude'];
+const INSTALLS: Array<['claude' | 'codex' | 'cursor' | AgentKind, string]> = [
+  ['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok'],
+];
 const PASS = new Set(['edit.palette', 'app.settings', 'app.shortcuts', 'agent.claude', 'agent.chat', 'view.terminal']);
 const WORDS = { app: 'FormShot', noun: 'scene', example: 'put the model on a white studio backdrop with soft light', start: './formshot boot' };
 const LEAD ="Ask Claude about your scene in the line below: import a model, set up materials, lights and the camera, render a shot. It works through FormShot's tools, every change shows here and in the viewport, and each one can be undone.";
@@ -240,6 +243,7 @@ function formshotDock(ctx: ModuleContext, dock: () => Dock<AgentKind>, builtin: 
         return old ? { claude: { installed: old.installed === true, version: old.version ?? null, install: old.install ?? '', signedIn: null } } : null;
       }
     },
+    install: async (kind, o) => api.cmd<DockTerminal<AgentKind>>('agents.install', { kind, cols: o.cols, rows: o.rows }),
     chat: {
       pane: (box) => {
         const chat = new ChatPane(api);
@@ -350,6 +354,11 @@ export function mount(ctx: ModuleContext): void {
       description: 'Opens Grok in a tab of the agent dock when it is installed on this computer.',
       checked: () => d.isShowing('grok'), run: () => d.show('grok'),
     },
+    ...INSTALLS.map(([kind, name]): CommandSpec => ({
+      id: `agent.install.${kind}`, label: `Install ${name}`, group: 'Agent', icon: 'import',
+      description: `Runs the maker's install command for ${name} in a new terminal tab of the agent dock, with the command shown.`,
+      run: () => { void d.install(kind); },
+    })),
     {
       id: 'agent.guide', label: 'Show Me Around the Agent Dock', group: 'Agent', icon: 'help',
       description: 'Walks through the agent dock step by step.',
@@ -380,6 +389,7 @@ export function mount(ctx: ModuleContext): void {
       { command: 'agent.cursor', section: 20 },
       { command: 'agent.antigravity', section: 20 },
       { command: 'agent.grok', section: 20 },
+      ...INSTALLS.map(([kind]) => ({ command: `agent.install.${kind}`, section: 25 })),
       { command: 'agent.outside', section: 30 },
       { command: 'agent.guide', section: 30 },
     ],

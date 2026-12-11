@@ -95,6 +95,7 @@
 "Request {n} of {total}",
 "Resize the terminal",
 "Restart this tab",
+"Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.",
 "Send to Claude Code",
 "Show Agent Dock",
 "Show Me Around the Agent Dock",

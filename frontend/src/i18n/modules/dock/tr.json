@@ -95,6 +95,7 @@
  "Request {n} of {total}": "İstek {n} / {total}",
  "Resize the terminal": "Terminali yeniden boyutlandır",
  "Restart this tab": "Bu sekmeyi yeniden başlat",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "{program} için üreticinin yükleme komutunu ajan panelinde yeni bir terminal sekmesinde çalıştırır ve komutu gösterir.",
  "Send to Claude Code": "Claude Code'a Gönder",
  "Show Agent Dock": "Ajan Panelini Göster",
  "Show Me Around the Agent Dock": "Ajan Panelini Bana Tanıt",

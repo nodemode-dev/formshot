@@ -1679,3 +1679,9 @@ The dock folder is the family's module 2.3.1, copied whole with its MANIFEST.jso
 - kind: change
 - logged: v0.22.0 · 2026-12-11
 `AgentKind` is `'antigravity' | 'grok'` and `grok` is in `tabs().builtin`, opened through `agents.open` like the other programs and reported by `agents.status`. A service whose contract is below 2.3.0 has no Grok, so the adapter drops it from the tabs there (below 2.2.0 it still falls back to chat, shell and claude). Agent > Grok (`agent.grok`) sits with Codex, Cursor and Antigravity; Preferences > AI agents lists Grok under Found on this computer and has a Grok program path (`grokBin`, kept by the service). The sentences that listed four programs (the Outside agents note, the Home Agents row and the MCP address note) list five, in every table; "Opens Grok ..." is new in the dock namespace.
+
+### src/shell/dock-adapter.ts · Install buttons and Install commands
+- refers-to: src/shell/dock-adapter.ts :: install, INSTALLS, agent.install.*; src/i18n/modules/dock/*.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+The adapter gives the dock's optional `install(kind, {cols, rows})`, which calls `agents.install` and returns the tab record, so More agents shows Install <Program> for a missing program and Claude Code's not-installed note gets an Install button; one click opens the install tab with the command at its top, and the dock opens the program when the tab ends with it found. The palette and the Agent menu (section 25) get Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok (`agent.install.<kind>`), which run `dock.install(kind)`. Their labels are translated by the dock's `Install {program}` pattern; the description is one new pattern key in the dock namespace and its 23 tables.

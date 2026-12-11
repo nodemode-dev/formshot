@@ -95,6 +95,7 @@
  "Request {n} of {total}": "Permintaan {n} dari {total}",
  "Resize the terminal": "Ubah ukuran terminal",
  "Restart this tab": "Mulai ulang tab ini",
+ "Runs the maker's install command for {program} in a new terminal tab of the agent dock, with the command shown.": "Menjalankan perintah pemasangan dari pembuat {program} di tab terminal baru pada dok agen, dengan perintahnya ditampilkan.",
  "Send to Claude Code": "Kirim ke Claude Code",
  "Show Agent Dock": "Tampilkan Dok Agen",
  "Show Me Around the Agent Dock": "Pandu Saya Mengenal Dok Agen",

@@ -27,7 +27,7 @@ frontend/
   src/shell/registry.ts         commands, menus, panels, inspector pages, settings pages, topbar buttons
   src/shell/app-shell.ts        slots, ModuleContext, mounting, panel hosts, layout, data-cmd, the shortcut listener
   src/i18n/                     translator, langs, strings.json, locales/<code>.json, modules/<namespace>/
-  src/dock/                     the shared agent dock 2.2.1, byte for byte from FormVis, never edited
+  src/dock/                     the shared agent dock 2.3.1, byte for byte from the family module, never edited
   src/shell/dock-adapter.ts     the dock's entry and FormShot's DockAdapter
   src/shell/chat-pane.ts        the Chat pane with its small Markdown streamer
   src/styles/dock-tokens.css    FormShot tokens onto --dock-*, Chat and Outside agents page styles
@@ -1667,3 +1667,9 @@ Three `prefs` rows in a Chat group on the Agents page: the engine (Claude Code o
 - kind: decision
 - logged: v0.21.0 · 2026-12-09
 Export Spin Viewer gains a Movies section between Frames and Folder: Also save one turn as an MP4 movie, Also save one turn as a looping GIF (both on by default and kept with the other choices), a frame rate (12 by default) and a line saying how long one turn lasts. Built once in the constructor; `paint` only sets values, disables and text. A transparent PNG spin unticks and disables both boxes and says why. When done, the summary adds which movies were written, and a skipped movie's reason shows as a warning. Eight strings went into the exchange module and its 25 tables. Tried in headless Chrome on the headphones demo: the section, 24 fps reading 1.5 seconds, and the transparent state.
+
+### src/dock/ · the shared dock 2.3.1
+- refers-to: src/dock/** :: (module); src/dock/MANIFEST.json; setup/agents.py :: DOCK, DOCK_VERSION; src/i18n/modules/dock/*.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+The dock folder is the family's module 2.3.1, copied whole with its MANIFEST.json (every hash checked). 2.3.0 adds Grok as a fifth program kind, Install buttons when the adapter gives `install`, and Claude Code as the tab the dock opens on when no tab is open and Chat was not the last one shown; 2.3.1 gives the Install buttons the adapter's `button` class too, so `fsh-btn is-sm is-primary` draws them. `DOCK_VERSION` is 2.3.1 and the recorded tab list gains `grok` (also in `agents/manifest.json`). The module's new and changed sentences (Grok, Install {program}, the installing and installed lines, the new not-installed lines and the two guide bodies naming Grok and More agents) replace the old keys in the dock namespace and its 23 translated tables; es-MX and fr-CA hold no dock overrides. The adapter does not offer Grok or `install` yet; both follow in their own commits.

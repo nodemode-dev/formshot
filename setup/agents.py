@@ -24,9 +24,9 @@ LAUNCHER = "formshot"
 LAUNCH = str(ROOT / LAUNCHER)
 ARGS = ["mcp"]
 MANIFEST = ROOT / "agents" / "manifest.json"
-DOCK = {"present": True, "positions": ["bottom"], "tabs": ["chat", "terminal", "claude-code", "codex", "cursor", "antigravity"]}
+DOCK = {"present": True, "positions": ["bottom"], "tabs": ["chat", "terminal", "claude-code", "codex", "cursor", "antigravity", "grok"]}
 DOCK_DIR = ROOT / "frontend" / "src" / "dock"
-DOCK_VERSION = "2.2.1"
+DOCK_VERSION = "2.3.1"
 ENGINE = ROOT / "native" / "target" / "release" / ("formshot-engine.exe" if os.name == "nt" else "formshot-engine")
 GROUP_TITLES = {
     "system": "Engine",

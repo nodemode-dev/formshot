@@ -10,7 +10,7 @@ FormShot 0.21.0 is not released yet; the latest release is 0.16.1. Licences mark
 
 | Work | License | Where |
 | --- | --- | --- |
-| formvis shared agent dock 2.2.1 (nodemode-ai), copied unchanged | Apache-2.0 | `frontend/src/dock/` |
+| formvis shared agent dock 2.3.1 (nodemode-ai), copied unchanged | Apache-2.0 | `frontend/src/dock/` |
 | formsurface service modules: agent bus, terminals, Claude Code, Codex, Cursor and Antigravity tabs, Chat, events, commands, external editor, local guard, window key, startup, project library, PyInstaller entry (nodemode-ai) | Apache-2.0 | `backend/app/agent/`, `backend/app/{local_guard,window_key,startup,project_library}.py`, `backend/formshot_engine.py` (adapted; `agent_lookup.py` unchanged) |
 | formsculpt engine bridge pattern and HTTP MCP endpoint design (nodemode-ai) | Apache-2.0 | `backend/app/engine.py`, `backend/app/routers/mcp.py` (adapted) |
 | formsculpt launcher, setup scripts, doctor and build_app; formfabric i18n check; formsurface MCP stdio bridge (nodemode-ai) | Apache-2.0 | `formshot`, `formshot.bat`, `build_app`, `setup/`, `mcp/` (adapted) |

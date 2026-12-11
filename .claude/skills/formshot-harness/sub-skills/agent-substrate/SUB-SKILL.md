@@ -20,7 +20,7 @@ State at 0.13.0, all in the tree and documented in `docs/HEADLESS.md`, `MCP.md`,
 - Plugins (`backend/app/plugins/`, `python/formshot/plugin.py` and `plugin_host.py`) are folders with `plugin.json`, start disabled, ask in the window before code runs, run one process each with the channel's port and token in the environment, and keep their data in `~/.formshot/plugin-data/` under their id. Five examples and a template are in `plugins/`.
 - Live links: the `link.*` engine commands (`ext/link.rs`), the Blender add-on (`integrations/blender/formshot_link/`) and Keep in sync (`backend/app/handoff_watch.py`).
 - The guide: `help.guide` with pages in `native/crates/fsh-commands/src/ext/guide/`, copied by `setup/agents_guide.py` into `.claude/skills/formshot-rendering/references/guide/`.
-- The dock is the family's shared module 2.2.1, copied from FormVis.
+- The dock is the family's shared module 2.3.1 (Grok as the fifth program, Install buttons, Claude Code as the first tab), copied whole with its manifest.
 
 The render farm (0.14.0) reaches agents as the `farm.*` commands: `farm.workers` and `farm.status` are read only, the rest ask like any change, `folder` and `path` follow the folder rule, and no reply carries the farm token (see `sub-skills/render-farm/SUB-SKILL.md`). Not built: any plugin sandbox beyond the process. Not run: Windows and macOS, the desktop app, the Blender add-on in Blender's window or against the finished service.
 

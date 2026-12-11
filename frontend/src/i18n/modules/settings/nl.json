@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Welke knoppen de camera laten orbitten, pannen en zoomen. Waar de linkerknop vrij is, selecteert een gewone sleepbeweging met een kader.",
   "Written into the files you export, as their author.": "Wordt als auteur geschreven in de bestanden die je exporteert.",
   "{name}: applied {n} preferences.": "{name}: {n} voorkeuren toegepast.",
-  "{n} found": "{n} gevonden"
+  "{n} found": "{n} gevonden",
+  "Add to the applications menu (AppImage)": "Toevoegen aan het programmamenu (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Houdt FormShot met zijn pictogram in het programmamenu van je bureaublad, verwijzend naar deze AppImage. Uitgeschakeld wordt de vermelding verwijderd.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot is toegevoegd aan je programmamenu. Je kunt het nu verwijderen of dit op elk moment uitschakelen in Voorkeuren."
 }

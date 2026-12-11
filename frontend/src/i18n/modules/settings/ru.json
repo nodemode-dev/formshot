@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Какие кнопки вращают, сдвигают и масштабируют камеру. Если левая кнопка свободна, простое перетаскивание выделяет рамкой.",
   "Written into the files you export, as their author.": "Записывается в экспортируемые файлы как автор.",
   "{name}: applied {n} preferences.": "{name}: применено настроек: {n}.",
-  "{n} found": "Найдено: {n}"
+  "{n} found": "Найдено: {n}",
+  "Add to the applications menu (AppImage)": "Добавить в меню приложений (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Держит FormShot со значком в меню приложений рабочего стола со ссылкой на этот AppImage. Если выключить, пункт удаляется.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot добавлен в меню приложений. Его можно удалить сейчас или отключить это в любой момент в Настройках."
 }

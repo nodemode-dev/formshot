@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "カメラのオービット、パン、ズームに使うボタンです。左ボタンが空いている場合、通常のドラッグでボックス選択になります。",
   "Written into the files you export, as their author.": "書き出すファイルに、作成者として記録されます。",
   "{name}: applied {n} preferences.": "{name}: {n} 件の環境設定を適用しました。",
-  "{n} found": "{n} 件見つかりました"
+  "{n} found": "{n} 件見つかりました",
+  "Add to the applications menu (AppImage)": "アプリケーションメニューに追加 (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "FormShot をアイコン付きでデスクトップのアプリケーションメニューに置き、この AppImage を指すようにします。オフにすると項目は削除されます。",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot をアプリケーションメニューに追加しました。今すぐ削除することも、環境設定でいつでもオフにすることもできます。"
 }

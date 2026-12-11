@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Kamerayı hangi düğmelerin yörüngede döndürdüğü, kaydırdığı ve yakınlaştırdığı. Sol düğmenin boş olduğu yerde düz sürükleme kutuyla seçer.",
   "Written into the files you export, as their author.": "Dışa aktardığınız dosyalara yazar olarak yazılır.",
   "{name}: applied {n} preferences.": "{name}: {n} tercih uygulandı.",
-  "{n} found": "{n} bulundu"
+  "{n} found": "{n} bulundu",
+  "Add to the applications menu (AppImage)": "Uygulama menüsüne ekle (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "FormShot'u simgesiyle birlikte masaüstünüzün uygulama menüsünde, bu AppImage'a işaret edecek şekilde tutar. Kapatıldığında giriş kaldırılır.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot uygulama menünüze eklendi. Şimdi kaldırabilir ya da bunu istediğiniz zaman Tercihler'den kapatabilirsiniz."
 }

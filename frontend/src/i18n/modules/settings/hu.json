@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Mely gombok keringetik, tolják és nagyítják a kamerát. Ahol a bal gomb szabad, az egyszerű húzás téglalappal jelöl ki.",
   "Written into the files you export, as their author.": "Az exportált fájlokba szerzőként kerül bele.",
   "{name}: applied {n} preferences.": "{name}: {n} beállítás alkalmazva.",
-  "{n} found": "{n} találat"
+  "{n} found": "{n} találat",
+  "Add to the applications menu (AppImage)": "Hozzáadás az alkalmazásmenühöz (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "A FormShotot az ikonjával együtt az asztali környezet alkalmazásmenüjében tartja, erre az AppImage-re mutatva. Kikapcsolva a bejegyzés törlődik.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "A FormShot bekerült az alkalmazásmenübe. Most eltávolíthatja, vagy ezt bármikor kikapcsolhatja a Beállításokban."
 }

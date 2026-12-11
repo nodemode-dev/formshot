@@ -9,6 +9,8 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 use tauri_plugin_updater::UpdaterExt;
 
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod engine_start;
 mod reveal;
 #[cfg(target_os = "linux")]
@@ -25,6 +27,13 @@ const ENGINE_GONE: &str = "The FormShot engine stopped while the app was running
 const FALLBACK_LOGICAL: (f64, f64) = (1440.0, 900.0);
 const MIN_LOGICAL: (f64, f64) = (1080.0, 680.0);
 const SCREEN_FRACTION: f64 = 0.9;
+#[cfg(target_os = "linux")]
+const DESKTOP: desktop_entry::Spec = desktop_entry::Spec {
+    id: "ai.nodemode.formshot",
+    name: "FormShot",
+    comment: "3D product rendering: open a model, dress its parts in materials, light it and watch a physically based picture converge.",
+    categories: "Graphics;3DGraphics;",
+};
 
 struct Backend(Mutex<Option<CommandChild>>);
 struct PageListening(AtomicBool);
@@ -280,6 +289,32 @@ fn paths_from_args(args: &[String], cwd: Option<&str>) -> Vec<String> {
         .collect()
 }
 
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_status(app: tauri::AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>) -> desktop_entry::Status {
+    desktop_entry::status(&app, &state, &DESKTOP)
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_set(app: tauri::AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>, on: bool) -> Result<desktop_entry::Status, String> {
+    desktop_entry::set_enabled(&app, &DESKTOP, on)?;
+    Ok(desktop_entry::status(&app, &state, &DESKTOP))
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_status() -> serde_json::Value {
+    serde_json::json!({ "outcome": "none", "appimage": false, "enabled": false, "path": "" })
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_set(on: bool) -> serde_json::Value {
+    let _ = on;
+    desktop_entry_status()
+}
+
 #[tauri::command]
 fn listen_for_exit(listening: tauri::State<PageListening>) {
     listening.0.store(true, Ordering::SeqCst);
@@ -475,10 +510,17 @@ fn main() {
             install_update,
             traffic_lights::set_window_title,
             reveal::app_ready,
-            text_edit::text_edit
+            text_edit::text_edit,
+            desktop_entry_status,
+            desktop_entry_set
         ])
         .setup(|app| {
             let handle = app.handle().clone();
+            #[cfg(target_os = "linux")]
+            {
+                app.manage(desktop_entry::DesktopEntry::default());
+                desktop_entry::sync(&handle, &DESKTOP);
+            }
             reveal::round_splash(&handle);
             #[cfg(windows)]
             app.manage(Service(Mutex::new(None)));

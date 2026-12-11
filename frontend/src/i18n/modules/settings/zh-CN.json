@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "用哪些按键来环绕、平移和缩放相机。左键空闲时，直接拖动会框选。",
   "Written into the files you export, as their author.": "作为作者，写入你导出的文件中。",
   "{name}: applied {n} preferences.": "{name}：已应用 {n} 项首选项。",
-  "{n} found": "找到 {n} 项"
+  "{n} found": "找到 {n} 项",
+  "Add to the applications menu (AppImage)": "添加到应用程序菜单 (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "让 FormShot 连同图标留在桌面的应用程序菜单中，并指向此 AppImage。关闭后会移除该条目。",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot 已添加到你的应用程序菜单。你可以现在移除它，或随时在首选项中关闭此功能。"
 }

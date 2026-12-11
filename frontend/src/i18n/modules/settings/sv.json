@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Vilka knappar som roterar, panorerar och zoomar kameran. Där vänster knapp är ledig markerar ett vanligt drag med en ruta.",
   "Written into the files you export, as their author.": "Skrivs in i filerna du exporterar, som deras upphovsperson.",
   "{name}: applied {n} preferences.": "{name}: tillämpade {n} inställningar.",
-  "{n} found": "{n} hittades"
+  "{n} found": "{n} hittades",
+  "Add to the applications menu (AppImage)": "Lägg till i programmenyn (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Håller FormShot med sin ikon i skrivbordets programmeny, kopplad till den här AppImage-filen. Avstängt tas posten bort.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot har lagts till i programmenyn. Du kan ta bort den nu eller stänga av detta när som helst i Inställningar."
 }

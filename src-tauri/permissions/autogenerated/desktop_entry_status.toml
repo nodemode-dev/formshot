@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-entry-status"
+description = "Enables the desktop_entry_status command without any pre-configured scope."
+commands.allow = ["desktop_entry_status"]
+
+[[permission]]
+identifier = "deny-desktop-entry-status"
+description = "Denies the desktop_entry_status command without any pre-configured scope."
+commands.deny = ["desktop_entry_status"]

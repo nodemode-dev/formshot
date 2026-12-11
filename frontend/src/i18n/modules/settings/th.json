@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "ปุ่มใดที่หมุนรอบ เลื่อน และซูมกล้อง ตรงที่ปุ่มซ้ายว่าง การลากธรรมดาจะเลือกด้วยกรอบ",
   "Written into the files you export, as their author.": "เขียนลงในไฟล์ที่คุณส่งออกในฐานะผู้สร้าง",
   "{name}: applied {n} preferences.": "{name}: ใช้การตั้งค่า {n} รายการแล้ว",
-  "{n} found": "พบ {n} รายการ"
+  "{n} found": "พบ {n} รายการ",
+  "Add to the applications menu (AppImage)": "เพิ่มลงในเมนูแอปพลิเคชัน (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "เก็บ FormShot พร้อมไอคอนไว้ในเมนูแอปพลิเคชันของเดสก์ท็อป โดยชี้ไปที่ AppImage นี้ เมื่อปิด รายการจะถูกเอาออก",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "เพิ่ม FormShot ลงในเมนูแอปพลิเคชันของคุณแล้ว คุณเอาออกได้ตอนนี้ หรือปิดตัวเลือกนี้ได้ทุกเมื่อในการตั้งค่า"
 }

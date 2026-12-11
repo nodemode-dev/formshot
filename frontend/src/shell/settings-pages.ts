@@ -1,6 +1,7 @@
 import type { ModuleContext } from './app-shell';
 import { api, ApiError } from './api';
 import { confirmDialog } from './dialog';
+import { desktopEntry, onDesktopEntry, setDesktopEntry } from './desktop-entry';
 import { el, inTauri, isMac, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setText, setTitle, setValue } from './dom';
 import { brandMark } from './brand';
 import { hasIcon, icon } from './icons';
@@ -16,7 +17,7 @@ export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rende
 export type Value = string | number | boolean;
 export type Store = 'local' | 'service' | 'render' | 'prefs' | 'live';
 export type Control = 'toggle' | 'select' | 'segment' | 'number' | 'slider' | 'text' | 'command' | 'action' | 'note' | 'block';
-export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device';
+export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device' | 'desktopEntry';
 export type Option = readonly [value: string, label: string, off?: string];
 
 export interface PageDef { id: PageId; title: string; icon: string; order: number }
@@ -186,6 +187,8 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'Goes back to Home after you close the last open project.' },
   { id: 'updateAtStart', page: 'general', group: 'Startup', label: 'Look for updates at start', control: 'toggle', def: false, store: 'local', off: 'Not available yet',
     description: 'Asks whether a newer FormShot is published each time it starts.' },
+  { id: 'desktopEntry', page: 'general', group: 'Startup', label: 'Add to the applications menu (AppImage)', control: 'block', block: 'desktopEntry',
+    description: 'Keeps FormShot in your desktop\'s applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.' },
   { id: 'autosave', page: 'general', group: 'Saving', label: 'Save projects as you work', control: 'toggle', def: true, store: 'service',
     description: 'Keeps saving the open project while you work, so a crash loses little.' },
   { id: 'author', page: 'general', group: 'Saving', label: 'Author', control: 'text', def: '', store: 'service', placeholder: 'Your name, written into exported files',
@@ -1061,6 +1064,13 @@ function deviceBlock(def: SettingDef, env: BlockEnv): Row {
   };
 }
 
+function desktopEntryBlock(def: SettingDef, env: BlockEnv): Row {
+  onDesktopEntry(() => env.sync());
+  return toggleRow(def, () => desktopEntry().enabled, (on) => {
+    void setDesktopEntry(on).catch((err: unknown) => { env.ctx.toast(String(err), 'error'); env.sync(); });
+  }, () => !desktopEntry().appimage);
+}
+
 function blockRow(def: SettingDef, env: BlockEnv): Row {
   switch (def.block) {
     case 'themes': return themesBlock(def);
@@ -1073,6 +1083,7 @@ function blockRow(def: SettingDef, env: BlockEnv): Row {
     case 'about': return aboutBlock(env);
     case 'notices': return noticesBlock();
     case 'device': return deviceBlock(def, env);
+    case 'desktopEntry': return desktopEntryBlock(def, env);
     default: return noteRow(def);
   }
 }

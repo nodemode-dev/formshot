@@ -213,5 +213,8 @@
 "Your name, written into exported files",
 "{keys} was moved from {command}",
 "{name}: applied {n} preferences.",
-"{n} found"
+"{n} found",
+"Add to the applications menu (AppImage)",
+"Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.",
+"FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences."
 ]

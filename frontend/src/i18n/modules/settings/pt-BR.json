@@ -213,5 +213,8 @@
  "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Quais botões orbitam, deslocam e aproximam a câmera. Onde o botão esquerdo está livre, um arrastar simples seleciona com uma caixa.",
  "Written into the files you export, as their author.": "Gravado nos arquivos que você exporta, como autor deles.",
  "{name}: applied {n} preferences.": "{name}: {n} preferências aplicadas.",
- "{n} found": "{n} encontrados"
+ "{n} found": "{n} encontrados",
+  "Add to the applications menu (AppImage)": "Adicionar ao menu de aplicativos (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Mantém o FormShot, com seu ícone, no menu de aplicativos da sua área de trabalho, apontando para este AppImage. Desativado, a entrada é removida.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "O FormShot foi adicionado ao seu menu de aplicativos. Você pode removê-lo agora ou desativar isso a qualquer momento em Preferências."
 }

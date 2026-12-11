@@ -7,6 +7,8 @@ const APP_COMMANDS: &[&str] = &[
     "take_pending_opens",
     "check_for_update",
     "install_update",
+    "desktop_entry_status",
+    "desktop_entry_set",
 ];
 
 fn main() {

@@ -213,5 +213,8 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "카메라 궤도 회전, 이동, 확대/축소에 쓰는 버튼입니다. 왼쪽 버튼이 비어 있으면 그냥 드래그할 때 상자로 선택합니다.",
   "Written into the files you export, as their author.": "내보내는 파일에 작성자로 기록됩니다.",
   "{name}: applied {n} preferences.": "{name}: 환경설정 {n}개를 적용했습니다.",
-  "{n} found": "{n}개 찾음"
+  "{n} found": "{n}개 찾음",
+  "Add to the applications menu (AppImage)": "응용 프로그램 메뉴에 추가 (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "FormShot을 아이콘과 함께 데스크톱의 응용 프로그램 메뉴에 두고 이 AppImage를 가리키게 합니다. 끄면 항목이 제거됩니다.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot이 응용 프로그램 메뉴에 추가되었습니다. 지금 제거하거나 환경설정에서 언제든지 끌 수 있습니다."
 }

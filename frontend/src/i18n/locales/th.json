@@ -42,5 +42,10 @@
  "The request was cancelled": "คำขอถูกยกเลิก",
  "Violet Haze": "ม่วงหมอก",
  "Viewport": "วิวพอร์ต",
- "{path} failed ({status})": "{path} ล้มเหลว ({status})"
+ "{path} failed ({status})": "{path} ล้มเหลว ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "กระดาษ (อ่อน)",
+ "Mist (light)": "หมอก (อ่อน)",
+ "Sage (light)": "เสจ (อ่อน)",
+ "Blossom (light)": "ดอกไม้ (อ่อน)"
 }

@@ -147,7 +147,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
 <div class="fsh-home-open" hidden><div class="fsh-home-nav-sep"></div><div class="fsh-home-nav-title">Open project</div><button class="fsh-home-nav-item" type="button" data-a="back">${icon('scene', 16)}<span class="fsh-home-open-name" data-no-i18n></span></button></div>
 <div class="fsh-home-nav-sep"></div>
 <div class="fsh-home-nav-title">Agents</div>
-<button class="fsh-home-nav-item" type="button" data-a="agents">${icon('agent', 16)}<span>Claude Code, Codex, Cursor, Antigravity</span></button>
+<button class="fsh-home-nav-item" type="button" data-a="agents">${icon('agent', 16)}<span>Claude Code, Codex, Cursor, Antigravity, Grok</span></button>
 <div class="fsh-home-nav-foot">
 <button class="fsh-home-nav-item fsh-home-back" type="button" data-a="back" hidden>${icon('chevronLeft', 16)}<span>Back to Workspace</span></button>
 <button class="fsh-home-nav-item" type="button" data-a="local" title="Your projects stay on this computer">${cloudOff(16)}<span>Local only</span></button>

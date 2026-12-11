@@ -2,6 +2,41 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.22.0 · 2026-12-11
+
+The FormAI family release: Grok as the fifth agent, Install buttons, Windows starts that never trip over the command interpreter, the AppImage on Wayland and in the applications menu, interface size, and 26 themes with FORM-DARK.
+
+### New
+
+- Grok (xAI's Grok Build, the `grok` program) is the fifth agent program beside Claude Code, Codex, Cursor and Antigravity: a Grok tab in the agent dock, Agent > Grok, a Grok row and program path in Preferences > AI agents, and its tab connected to FormShot's tools through a `.mcp.json` of its own that is removed when the tab closes.
+- Install buttons: a program that is not on this computer gets Install <Program> in the dock's More agents (and Claude Code's note gets one too), which runs the maker's own installer in a dock tab with the command shown at the top, then opens the program when it is found. The palette and the Agent menu have Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok.
+- The shared agent dock is module 2.3.1 and the shared program finder is 1.2.0. When the dock opens with no tab, it opens Claude Code when it is installed.
+- Interface size: Preferences > Interface > Interface Size with 75, 90, 100, 110, 125 and 150% and a custom size from 50 to 200%, and View > Zoom In, Zoom Out and Actual Size with Ctrl or Cmd and +, - and 0. The desktop app zooms the window itself before the page paints, so text stays sharp and nothing jumps.
+- 26 themes, among them FORM-DARK and the new Paper, Mist, Sage and Blossom light themes; 13 of the 26 are light. New users start on FORM-DARK with FormShot's own accent, `#6687ff`. Existing users keep their saved theme and accent exactly, and can switch at any time; a saved Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green or High Contrast keeps working although the picker no longer lists it.
+- Linux AppImage: FormShot adds itself to the applications menu with its icon the first time it starts, says so once with a Remove button, and Preferences > General has "Add to the applications menu (AppImage)" to turn it off or on at any time. deb and rpm keep their own entry.
+
+### Changed
+
+- AMOLED Black is true black throughout (panels and backgrounds `#000000`, darker fields and borders); text and switch knobs drawn on the accent colour turn black or white by contrast, so they stay readable on any accent.
+
+### Fixed
+
+- Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMSHOT_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+- Windows: Claude Code, Chat and Codex start when their program is a .cmd or .bat that the command interpreter would have refused: the instructions go in a file, the connection settings in a private file or in words the interpreter passes, spaced paths fall back to short names, and a first prompt with special characters is typed into the tab once it is ready.
+- Chat sends your message to Claude Code on standard input, never as a command-line word, so no character in it can be refused or seen in a process list.
+- Windows: the Terminal tab starts your shell even when COMSPEC is in quotes or names a file that is gone.
+- Windows: installing or uninstalling FormShot ends a running FormShot engine first, so its files can be replaced without a stray error.
+- The Codex, Cursor, Antigravity and Grok program paths set in Preferences > AI agents are the programs the dock starts; before, they were saved but not used.
+
+### Known limits
+
+- `./formshot agents install` registers FormShot with Claude Code, Codex, Cursor and Antigravity; Grok picks FormShot up from the `.mcp.json` of this repository's folder and from its dock tab, not yet from a user-level setting.
+- In a browser tab (not the desktop app) the interface size uses CSS zoom, which does not scale heights measured against the window, so large sizes can crop the Preferences dialog there.
+
+### Checked
+
+- The service's tests with the engine built (306 passed), the window type check and build, `./formshot agents check` (dock 2.3.1 hashes, manifest, skills and MCP configs), every translation table complete for its namespace, `cargo clippy --locked -- -D warnings` over the desktop shell on Linux, and the window at 75% and 150% in headless Chrome. Not run here: Windows, macOS, a real Wayland desktop, a real AppImage, real installs of the five programs and signed builds.
+
 ## 0.21.0 · 2026-12-09
 
 Vertex colours, and spin movies.

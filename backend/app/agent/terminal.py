@@ -35,6 +35,7 @@ class Session:
         self.cols = 100
         self.rows = 30
         self.on_close: list = []
+        self.on_exit: list = []
 
     def describe(self) -> dict:
         return {"id": self.id, "title": self.title, "cwd": self.cwd, "tip": self.cwd, "alive": self.alive, "kind": self.kind}
@@ -66,7 +67,10 @@ async def stop() -> None:
 
 def login_shell() -> list[str]:
     if os.name == "nt":
-        return [os.environ.get("COMSPEC", "cmd.exe")]
+        comspec = os.environ.get("COMSPEC", "").strip().strip('"')
+        if comspec and os.path.isfile(comspec):
+            return [comspec]
+        return [shutil.which("cmd.exe") or shutil.which("pwsh.exe") or shutil.which("powershell.exe") or "cmd.exe"]
     shell = os.environ.get("SHELL") or shutil.which("bash") or "/bin/sh"
     return [shell, "-l"]
 
@@ -116,6 +120,11 @@ def _pump(session: Session, proc, gen: int) -> None:
     if session.gen != gen:
         return
     session.alive = False
+    for done in session.on_exit:
+        try:
+            done()
+        except Exception:
+            continue
     _send(session, None)
     events.publish("terminal.exited", terminal=session.describe())
 
@@ -129,13 +138,17 @@ def _spawn(session: Session) -> None:
 
 
 def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title: str | None = None,
-                 argv: list[str] | None = None, env: dict | None = None, kind: str = "shell") -> Session:
+                 argv: list[str] | None = None, env: dict | None = None, kind: str = "shell", banner: str = "", on_exit=None) -> Session:
     where = cwd or str(Path.home())
     if not os.path.isdir(where):
         raise FileNotFoundError(f"No folder {where}")
     sid = uuid.uuid4().hex[:12]
     session = Session(sid, title or f"Terminal {len(SESSIONS) + 1}", where, argv or login_shell(), env or base_env(), kind)
     session.cols, session.rows = max(10, cols), max(4, rows)
+    if banner:
+        session.keep(banner)
+    if on_exit is not None:
+        session.on_exit.append(on_exit)
     _spawn(session)
     SESSIONS[sid] = session
     events.publish("terminal.opened", terminal=session.describe())

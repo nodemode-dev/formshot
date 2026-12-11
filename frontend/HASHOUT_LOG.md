@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.21.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.22.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -27,7 +27,7 @@ frontend/
   src/shell/registry.ts         commands, menus, panels, inspector pages, settings pages, topbar buttons
   src/shell/app-shell.ts        slots, ModuleContext, mounting, panel hosts, layout, data-cmd, the shortcut listener
   src/i18n/                     translator, langs, strings.json, locales/<code>.json, modules/<namespace>/
-  src/dock/                     the shared agent dock 2.2.1, byte for byte from FormVis, never edited
+  src/dock/                     the shared agent dock 2.3.1, byte for byte from the family module, never edited
   src/shell/dock-adapter.ts     the dock's entry and FormShot's DockAdapter
   src/shell/chat-pane.ts        the Chat pane with its small Markdown streamer
   src/styles/dock-tokens.css    FormShot tokens onto --dock-*, Chat and Outside agents page styles
@@ -1667,3 +1667,45 @@ Three `prefs` rows in a Chat group on the Agents page: the engine (Claude Code o
 - kind: decision
 - logged: v0.21.0 · 2026-12-09
 Export Spin Viewer gains a Movies section between Frames and Folder: Also save one turn as an MP4 movie, Also save one turn as a looping GIF (both on by default and kept with the other choices), a frame rate (12 by default) and a line saying how long one turn lasts. Built once in the constructor; `paint` only sets values, disables and text. A transparent PNG spin unticks and disables both boxes and says why. When done, the summary adds which movies were written, and a skipped movie's reason shows as a warning. Eight strings went into the exchange module and its 25 tables. Tried in headless Chrome on the headphones demo: the section, 24 fps reading 1.5 seconds, and the transparent state.
+
+### src/dock/ · the shared dock 2.3.1
+- refers-to: src/dock/** :: (module); src/dock/MANIFEST.json; setup/agents.py :: DOCK, DOCK_VERSION; src/i18n/modules/dock/*.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+The dock folder is the family's module 2.3.1, copied whole with its MANIFEST.json (every hash checked). 2.3.0 adds Grok as a fifth program kind, Install buttons when the adapter gives `install`, and Claude Code as the tab the dock opens on when no tab is open and Chat was not the last one shown; 2.3.1 gives the Install buttons the adapter's `button` class too, so `fsh-btn is-sm is-primary` draws them. `DOCK_VERSION` is 2.3.1 and the recorded tab list gains `grok` (also in `agents/manifest.json`). The module's new and changed sentences (Grok, Install {program}, the installing and installed lines, the new not-installed lines and the two guide bodies naming Grok and More agents) replace the old keys in the dock namespace and its 23 translated tables; es-MX and fr-CA hold no dock overrides. The adapter does not offer Grok or `install` yet; both follow in their own commits.
+
+### src/shell/dock-adapter.ts, settings-pages.ts, home.ts · Grok, the fifth program
+- refers-to: src/shell/dock-adapter.ts :: AgentKind, FULL, GROK_SINCE, agent.grok, mount; src/shell/settings-pages.ts :: PROGRAMS, grokBin, mcpBlock; src/shell/home.ts (Agents row); src/i18n/modules/{dock,home,settings}/*.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+`AgentKind` is `'antigravity' | 'grok'` and `grok` is in `tabs().builtin`, opened through `agents.open` like the other programs and reported by `agents.status`. A service whose contract is below 2.3.0 has no Grok, so the adapter drops it from the tabs there (below 2.2.0 it still falls back to chat, shell and claude). Agent > Grok (`agent.grok`) sits with Codex, Cursor and Antigravity; Preferences > AI agents lists Grok under Found on this computer and has a Grok program path (`grokBin`, kept by the service). The sentences that listed four programs (the Outside agents note, the Home Agents row and the MCP address note) list five, in every table; "Opens Grok ..." is new in the dock namespace.
+
+### src/shell/dock-adapter.ts · Install buttons and Install commands
+- refers-to: src/shell/dock-adapter.ts :: install, INSTALLS, agent.install.*; src/i18n/modules/dock/*.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+The adapter gives the dock's optional `install(kind, {cols, rows})`, which calls `agents.install` and returns the tab record, so More agents shows Install <Program> for a missing program and Claude Code's not-installed note gets an Install button; one click opens the install tab with the command at its top, and the dock opens the program when the tab ends with it found. The palette and the Agent menu (section 25) get Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok (`agent.install.<kind>`), which run `dock.install(kind)`. Their labels are translated by the dock's `Install {program}` pattern; the description is one new pattern key in the dock namespace and its 23 tables.
+
+### src/shell/desktop-entry.ts, settings-pages.ts, main.ts · the applications menu notice and switch
+- refers-to: src/shell/desktop-entry.ts (new) :: startDesktopEntry, setDesktopEntry, desktopEntry, onDesktopEntry; src/shell/settings-pages.ts :: desktopEntry row, desktopEntryBlock; src/main.ts; src/i18n/modules/settings/*.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+In the desktop app the window asks `desktop_entry_status` once after it is shown. When the outcome is `added` (the AppImage wrote its menu entry at this start), it shows one toast, the shell's own (`toast` with an action, 12 s): "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences." with Remove, which calls `desktop_entry_set(false)`. FormShot names the window Preferences, so the sentence says Preferences. Preferences > General > Startup gets "Add to the applications menu (AppImage)", a switch row (`toggleRow`) that is hidden unless `appimage` is true and writes `desktop_entry_set`; it follows the status through `onDesktopEntry`, so Remove in the toast turns it off in place. In a browser tab nothing is asked. Three strings went into the settings namespace and its 23 tables.
+
+### src/shell/themes.ts, index.html, styles · 26 themes, FORM-DARK and the FormShot accent
+- refers-to: src/shell/themes.ts :: THEMES, SAVED_ONLY, DEFAULT_THEME, DEFAULT_ACCENT, accentInk, themeLabel, currentTheme, applyTheme, setAccent; index.html (boot script); src/styles/tokens.css :: --accent; settings.css, ui/handoff/handoff.css, ui/plugins/plugins.css; src/shell/settings-pages.ts :: ACCENTS, theme def; src/i18n/locales/*.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+The picker offers exactly 26 themes: FormShot's own 13 (90s, Duck, the four Pro themes, Classic, Solarized Dark, the two Adwaita themes, Breeze Dark, Soft Light and Soft Dark) and 13 of the family set, mapped onto FormShot's nine tokens (bg-primary, bg-secondary, bg-tertiary, border-color, border-light, text-primary, text-secondary, text-muted, canvas-bg): FORM-DARK (new, first), Studio Dark, NodeMode Dark, Light, GitHub Dark, Midnight Blue, Forest, Sand, AMOLED Black, and the new Paper, Mist, Sage and Blossom (light). 13 are light. To make room the family's dark themes were dropped from the end of the family list (Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green, High Contrast, and the new Graphite, Dusk, Fjord, Aurora and Cocoa were not added); the eight that FormShot had stay in `SAVED_ONLY` and the boot table, so anyone who has one saved keeps it, and Preferences names it, but the picker and the Theme menu no longer list them. FORM-DARK and AMOLED Black set `data-oled`; AMOLED Black now takes the family's true-black values (surface-2 `#0d0d0d`, borders `#1f1f1f` and `#333333`), and FORM-DARK carries the values AMOLED Black had. New users (nothing saved under `nodemode_ui_settings`) get FORM-DARK, applied by the boot script before the first paint, and the accent `#6687ff` (`tokens.css` and `DEFAULT_ACCENT`, first among the accent swatches; the old orange stays offered); a saved theme or accent, `studio` included, is used exactly as saved and nothing is migrated. Text and marks drawn on the accent (the active Preferences tab, the knobs of the three switch styles, the timeline's primary button) use `--accent-contrast`, which `accentInk()` sets to black or white by contrast in `setAccent` and in the boot script; `--accent-ink` already means the accent as text colour here, so the readable-ink variable is `--accent-contrast`, which `tokens.css` already had (`#000000`, right for the default). The five new names are in `locales/` for all 23 languages.
+
+### src/shell/ui-scale.ts, main.ts · the interface scale engine
+- refers-to: src/shell/ui-scale.ts (new, the family's file) :: bootScale, syncScale, setScale, zoomIn, zoomOut, zoomReset, scaleChord; src/main.ts
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+FormShot had no interface size of its own, so nothing is carried over. `main.ts` calls `bootScale()` first, before the language and the shell load and while the window is still `shell-pending` (hidden): in a browser tab it sets the saved `formai.uiScale` as CSS `zoom` on the root, and in the desktop app it does nothing because the shell has already zoomed the web view on page load. `syncScale()` then copies the shell's saved value into local storage, so Preferences shows what the window uses.
+
+### src/shell/settings-pages.ts, menus.ts, settings.ts · Interface size, View > Zoom In, Zoom Out, Actual Size
+- refers-to: src/shell/settings-pages.ts :: uiScale, uiScaleCustom; src/shell/menus.ts :: view.zoomIn, view.zoomOut, view.zoomReset, the View menu; src/shell/settings.ts (UI_SCALE_EVENT); src/i18n/modules/{menu,settings}/*.json; docs/PREFERENCES.md
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+Preferences > Interface > Interface Size has the six presets (75, 90, 100, 110, 125 and 150%) as a segment row and Custom size, a number row from 50 to 200% in steps of 5; both are `live` rows over `formai.uiScale` (`readScale`, `setScale`), a size that is not a preset leaves no preset pressed, and the custom row is not exported. The window resyncs Preferences on `formai:ui-scale`, so a key or menu change shows at once. View gets a fourth section with Zoom In (Ctrl or Cmd with = or +), Zoom Out (with -) and Actual Size (with 0): registry commands, so the palette, the macOS menu bar and the Shortcuts editor have them, and the one key listener in `app-shell.ts` runs them; `scaleChord` from the family file is not wired, because a second key listener would break the one-listener rule. The material node editor keeps the same keys for its canvas zoom while its surface has focus: its own `keydown` handler takes them first and marks them handled, so the window listener skips them there. Eleven strings went into the menu and settings namespaces and their 23 tables.

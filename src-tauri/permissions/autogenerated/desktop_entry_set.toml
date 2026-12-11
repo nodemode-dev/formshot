@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-entry-set"
+description = "Enables the desktop_entry_set command without any pre-configured scope."
+commands.allow = ["desktop_entry_set"]
+
+[[permission]]
+identifier = "deny-desktop-entry-set"
+description = "Denies the desktop_entry_set command without any pre-configured scope."
+commands.deny = ["desktop_entry_set"]

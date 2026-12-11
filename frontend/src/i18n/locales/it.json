@@ -42,5 +42,10 @@
  "The request was cancelled": "La richiesta è stata annullata",
  "Violet Haze": "Foschia viola",
  "Viewport": "Viewport",
- "{path} failed ({status})": "{path} non riuscito ({status})"
+ "{path} failed ({status})": "{path} non riuscito ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Carta (chiaro)",
+ "Mist (light)": "Nebbia (chiaro)",
+ "Sage (light)": "Salvia (chiaro)",
+ "Blossom (light)": "Fiore (chiaro)"
 }

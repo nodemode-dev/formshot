@@ -42,5 +42,10 @@
  "The request was cancelled": "Permintaan dibatalkan",
  "Violet Haze": "Kabut Ungu",
  "Viewport": "Viewport",
- "{path} failed ({status})": "{path} gagal ({status})"
+ "{path} failed ({status})": "{path} gagal ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Kertas (terang)",
+ "Mist (light)": "Kabut (terang)",
+ "Sage (light)": "Sage (terang)",
+ "Blossom (light)": "Bunga (terang)"
 }

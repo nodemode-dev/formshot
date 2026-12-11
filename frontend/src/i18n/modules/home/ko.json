@@ -11,7 +11,7 @@
   "An image is required": "이미지가 필요합니다",
   "Animation": "애니메이션",
   "Back to Workspace": "작업 공간으로 돌아가기",
-  "Claude Code, Codex, Cursor, Antigravity": "Claude Code, Codex, Cursor, Antigravity",
+  "Claude Code, Codex, Cursor, Antigravity, Grok": "Claude Code, Codex, Cursor, Antigravity, Grok",
   "Could not delete: {reason}": "삭제할 수 없습니다: {reason}",
   "Could not duplicate: {reason}": "복제할 수 없습니다: {reason}",
   "Could not open {name}: {reason}": "{name}을(를) 열 수 없습니다: {reason}",

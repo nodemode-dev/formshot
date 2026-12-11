@@ -10,7 +10,7 @@
   "Change a Preference": "เปลี่ยนการตั้งค่า",
   "Check Now": "ตรวจสอบเลย",
   "Check for updates": "ตรวจหาการอัปเดต",
-  "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor และ Antigravity เชื่อมต่อกับที่อยู่นี้ ส่วนจะให้ทำงานได้หรือไม่เลือกได้ที่เอเจนต์ภายนอก",
+  "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity และ Grok เชื่อมต่อกับที่อยู่นี้ ส่วนจะให้ทำงานได้หรือไม่เลือกได้ที่เอเจนต์ภายนอก",
   "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "คลิกที่ปุ่มลัด แล้วกดปุ่มใหม่ Escape ยกเลิก Backspace ล้าง",
   "Collapse tabs": "ยุบแท็บ",
   "Coming in a later version": "จะมาในเวอร์ชันถัดไป",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "ปุ่มใดที่หมุนรอบ เลื่อน และซูมกล้อง ตรงที่ปุ่มซ้ายว่าง การลากธรรมดาจะเลือกด้วยกรอบ",
   "Written into the files you export, as their author.": "เขียนลงในไฟล์ที่คุณส่งออกในฐานะผู้สร้าง",
   "{name}: applied {n} preferences.": "{name}: ใช้การตั้งค่า {n} รายการแล้ว",
-  "{n} found": "พบ {n} รายการ"
+  "{n} found": "พบ {n} รายการ",
+  "Add to the applications menu (AppImage)": "เพิ่มลงในเมนูแอปพลิเคชัน (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "เก็บ FormShot พร้อมไอคอนไว้ในเมนูแอปพลิเคชันของเดสก์ท็อป โดยชี้ไปที่ AppImage นี้ เมื่อปิด รายการจะถูกเอาออก",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "เพิ่ม FormShot ลงในเมนูแอปพลิเคชันของคุณแล้ว คุณเอาออกได้ตอนนี้ หรือปิดตัวเลือกนี้ได้ทุกเมื่อในการตั้งค่า",
+  "Interface Size": "ขนาดอินเทอร์เฟซ",
+  "Interface size": "ขนาดอินเทอร์เฟซ",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "ขนาดของข้อความและตัวควบคุมทั้งหมดในหน้าต่าง FormShot ปรับได้ด้วย Ctrl หรือ Cmd กับ +, - และ 0 รวมถึง มุมมอง > ขยาย, ย่อ และ ขนาดจริง",
+  "Custom size": "ขนาดกำหนดเอง",
+  "Any size from 50 to 200 percent.": "ขนาดใดก็ได้ตั้งแต่ 50 ถึง 200 เปอร์เซ็นต์"
 }

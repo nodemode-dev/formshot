@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.21.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.22.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -115,7 +115,7 @@ Checks node, npm, python, cargo, the pinned toolchain and the wasm32 target, was
 - refers-to: setup/agents.py :: catalogue, sync, check, install, SKILL_NAME, DOCK_VERSION
 - kind: rationale
 - logged: v0.2.0 · 2026-12-02
-The catalogue comes from `formshot-engine catalogue` (or `cargo run -p fsh-cli`). Sync writes `agents/manifest.json`, and writes and mirrors the tool reference only when `.claude/skills/formshot-rendering` exists. Check reports absent pieces as "not there yet" and fails only on mismatches (mirror bytes, skill names, project MCP configs, manifest, dock hashes and `DOCK_VERSION` 2.2.1).
+The catalogue comes from `formshot-engine catalogue` (or `cargo run -p fsh-cli`). Sync writes `agents/manifest.json`, and writes and mirrors the tool reference only when `.claude/skills/formshot-rendering` exists. Check reports absent pieces as "not there yet" and fails only on mismatches (mirror bytes, skill names, project MCP configs, manifest, dock hashes and `DOCK_VERSION`, 2.3.1 since 0.22.0, with `grok` in the recorded tab list).
 
 ### setup/notices.py, notices_crates.py · the notices file
 - refers-to: setup/notices.py :: generate, check, CRATE_WORKSPACES; setup/notices_crates.py :: locked_crates

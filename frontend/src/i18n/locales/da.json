@@ -42,5 +42,10 @@
  "The request was cancelled": "Anmodningen blev annulleret",
  "Violet Haze": "Violet dis",
  "Viewport": "Viewport",
- "{path} failed ({status})": "{path} mislykkedes ({status})"
+ "{path} failed ({status})": "{path} mislykkedes ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Papir (lys)",
+ "Mist (light)": "Tåge (lys)",
+ "Sage (light)": "Salvie (lys)",
+ "Blossom (light)": "Blomst (lys)"
 }

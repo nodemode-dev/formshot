@@ -10,7 +10,7 @@
   "Change a Preference": "Ändra en inställning",
   "Check Now": "Sök nu",
   "Check for updates": "Sök efter uppdateringar",
-  "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor och Antigravity ansluter till den här adressen. Om de får agera väljs under Externa agenter.",
+  "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity och Grok ansluter till den här adressen. Om de får agera väljs under Externa agenter.",
   "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Klicka på ett kortkommando och tryck sedan på de nya tangenterna. Escape avbryter, Backspace rensar.",
   "Collapse tabs": "Dölj flikar",
   "Coming in a later version": "Kommer i en senare version",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Vilka knappar som roterar, panorerar och zoomar kameran. Där vänster knapp är ledig markerar ett vanligt drag med en ruta.",
   "Written into the files you export, as their author.": "Skrivs in i filerna du exporterar, som deras upphovsperson.",
   "{name}: applied {n} preferences.": "{name}: tillämpade {n} inställningar.",
-  "{n} found": "{n} hittades"
+  "{n} found": "{n} hittades",
+  "Add to the applications menu (AppImage)": "Lägg till i programmenyn (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Håller FormShot med sin ikon i skrivbordets programmeny, kopplad till den här AppImage-filen. Avstängt tas posten bort.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot har lagts till i programmenyn. Du kan ta bort den nu eller stänga av detta när som helst i Inställningar.",
+  "Interface Size": "Gränssnittets storlek",
+  "Interface size": "Gränssnittets storlek",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Storleken på all text och alla kontroller i FormShot-fönstret. Ctrl eller Cmd med +, - och 0, och Vy > Zooma in, Zooma ut och Faktisk storlek, ändrar den också.",
+  "Custom size": "Egen storlek",
+  "Any size from 50 to 200 percent.": "Valfri storlek från 50 till 200 procent."
 }

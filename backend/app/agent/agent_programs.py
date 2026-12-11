@@ -7,15 +7,18 @@ import time
 import uuid
 from pathlib import Path
 
+from app import settings
 from app.agent import agent_lookup, claude_code, config, terminal
 
-CONTRACT = "2.2.1"
+CONTRACT = "2.3.1"
 NOT_INSTALLED = 424
 PROGRAMS = {
     "codex": {"title": "Codex", "override": "CODEX_BIN"},
     "cursor": {"title": "Cursor", "override": "CURSOR_BIN"},
     "antigravity": {"title": "Antigravity", "override": "ANTIGRAVITY_BIN"},
+    "grok": {"title": "Grok", "override": "GROK_BIN"},
 }
+TAB_FILES = {"antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json",)}
 TAB_ENTRY = "formshot_tab"
 TOKEN_VAR = "FORMSHOT_TAB_TOKEN"
 TOKEN_HEADER = "x-formshot-tab"
@@ -54,13 +57,13 @@ def tab_folder(kind: str, tab: str = "") -> Path:
     return folder
 
 
-def remove_tab_folder(folder: Path, token: str) -> None:
-    remove_tab_entry(folder, token)
+def remove_tab_folder(folder: Path, token: str, kind: str = "antigravity") -> None:
+    remove_tab_entry(folder, token, kind)
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def private_file(kind: str, text: str) -> Path:
-    path = tab_folder(kind) / f"mcp-{uuid.uuid4().hex[:12]}.json"
+def private_file(kind: str, text: str, stem: str = "mcp", suffix: str = ".json") -> Path:
+    path = tab_folder(kind) / f"{stem}-{uuid.uuid4().hex[:12]}{suffix}"
     _write_private(path, text)
     return path
 
@@ -71,8 +74,13 @@ def _env(path: str, token: str) -> dict:
                                   extra=config.mcp_env() | {TOKEN_VAR: token})
 
 
+def _setting(kind: str) -> str:
+    value = settings.stored().get(agent_lookup.PROGRAMS[kind].get("setting", ""))
+    return value if isinstance(value, str) else ""
+
+
 def _located(kind: str, fresh: bool = False) -> agent_lookup.Found:
-    found = agent_lookup.find(kind, setting=None, override_vars=config.env_names(PROGRAMS[kind]["override"]), fresh=fresh)
+    found = agent_lookup.find(kind, setting=_setting(kind), override_vars=config.env_names(PROGRAMS[kind]["override"]), fresh=fresh)
     return agent_lookup.check(found, agent_lookup.child_env(found.path), 15.0, fresh)
 
 
@@ -94,6 +102,25 @@ def status(fresh: bool = False) -> dict:
                        "install": "" if claude["installed"] else agent_lookup.install("claude")}, **_cache["value"], "contract": CONTRACT}
 
 
+def _installed() -> None:
+    agent_lookup.forget()
+    _cache["value"] = None
+    claude_code._cache["value"] = None
+
+
+def install_tab(kind: str, cols: int, rows: int) -> dict:
+    title = "Claude Code" if kind == "claude" else PROGRAMS[kind]["title"]
+    words = agent_lookup.install_argv(kind)
+    if not words:
+        raise LookupError(f"FormShot has no install command for {title} on this computer")
+    named = f"Install {title}"
+    running = next((s for s in terminal.SESSIONS.values() if s.kind == "shell" and s.alive and s.title == named), None)
+    if running is None:
+        running = terminal.open_session(str(Path.home()), cols, rows, named, words, terminal.base_env(), "shell",
+                                        banner=f"$ {agent_lookup.install(kind)}\r\n", on_exit=_installed)
+    return running.describe() | {"install": agent_lookup.install(kind)}
+
+
 def _servers(path: Path) -> dict:
     data = json.loads(path.read_text(encoding="utf-8") or "{}") if path.exists() else {}
     if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):
@@ -106,19 +133,20 @@ def _entry(env: dict) -> dict:
     return {"command": command, "args": args, "env": env}
 
 
-def antigravity_file(folder: Path) -> Path:
-    return folder / ".agents" / "mcp_config.json"
+def tab_file(folder: Path, kind: str = "antigravity") -> Path:
+    return folder.joinpath(*TAB_FILES[kind])
 
 
-def write_tab_entry(folder: Path, token: str) -> None:
-    path = antigravity_file(folder)
+def write_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
+    path = tab_file(folder, kind)
     data = _servers(path)
-    data.setdefault("mcpServers", {})[TAB_ENTRY] = _entry(config.mcp_env() | {TOKEN_VAR: token})
+    entry = _entry(config.mcp_env() | {TOKEN_VAR: token})
+    data.setdefault("mcpServers", {})[TAB_ENTRY] = {"type": "stdio", **entry} if kind == "grok" else entry
     _write_private(path, json.dumps(data, indent=2) + "\n")
 
 
-def remove_tab_entry(folder: Path, token: str) -> None:
-    path = antigravity_file(folder)
+def remove_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
+    path = tab_file(folder, kind)
     try:
         data = _servers(path)
         entry = data.get("mcpServers", {}).get(TAB_ENTRY)
@@ -143,11 +171,28 @@ def cursor_config(folder: Path) -> None:
     _write_private(path, json.dumps(data, indent=2) + "\n")
 
 
-def codex_args() -> list[str]:
+def _toml(value: str | list, literal: bool) -> str:
+    if isinstance(value, list):
+        return "[" + ",".join(_toml(item, literal) for item in value) + "]" if literal else json.dumps(value)
+    return f"'{value}'" if literal and "'" not in value and "\n" not in value else json.dumps(value)
+
+
+def codex_args(literal: bool = False) -> list[str]:
     command, args = claude_code.launcher()
+    if literal:
+        command, args = agent_lookup.short_name(command), [agent_lookup.short_name(a) for a in args]
     key = f"mcp_servers.{TAB_ENTRY}"
-    return ["-c", f"{key}.command={json.dumps(command)}", "-c", f"{key}.args={json.dumps(args)}",
-            "-c", f"{key}.env_vars={json.dumps([*config.mcp_env(), TOKEN_VAR])}", "-c", f"{key}.tool_timeout_sec=1800"]
+    return ["-c", f"{key}.command={_toml(command, literal)}", "-c", f"{key}.args={_toml(args, literal)}",
+            "-c", f"{key}.env_vars={_toml([*config.mcp_env(), TOKEN_VAR], literal)}", "-c", f"{key}.tool_timeout_sec=1800"]
+
+
+def start_words(kind: str, path: str) -> list[str]:
+    try:
+        return agent_lookup.start_argv([path] + (codex_args() if kind == "codex" else []))
+    except agent_lookup.CommandLineRefused:
+        if kind != "codex" or not agent_lookup.windows():
+            raise
+    return agent_lookup.start_argv([path] + codex_args(literal=True))
 
 
 def open_terminal(kind: str, cols: int, rows: int) -> dict:
@@ -158,22 +203,22 @@ def open_terminal(kind: str, cols: int, rows: int) -> dict:
         found = _located(kind, fresh=True)
     if found.state != "runs":
         raise LookupError(agent_lookup.sentence(found, agent_lookup.install(kind)))
-    argv = agent_lookup.start_argv([found.path] + (codex_args() if kind == "codex" else []))
-    own = tab_folder(kind, secrets.token_hex(6)) if kind == "antigravity" else None
+    argv = start_words(kind, found.path)
+    own = tab_folder(kind, secrets.token_hex(6)) if kind in TAB_FILES else None
     folder = own or claude_code.workdir()
     if kind == "cursor":
         cursor_config(folder)
     token = issue()
     try:
         if own:
-            write_tab_entry(own, token)
+            write_tab_entry(own, token, kind)
         session = terminal.open_session(str(folder), cols, rows, PROGRAMS[kind]["title"], argv, _env(found.path, token), kind)
     except BaseException:
         revoke(token)
         if own:
-            remove_tab_folder(own, token)
+            remove_tab_folder(own, token, kind)
         raise
     session.on_close.append(lambda: revoke(token))
     if own:
-        session.on_close.append(lambda: remove_tab_folder(own, token))
+        session.on_close.append(lambda: remove_tab_folder(own, token, kind))
     return session.describe()

@@ -4,13 +4,13 @@ FormShot is licensed under the Apache License 2.0 (see `LICENSE`). Copyright 202
 
 This file is the human list: what each component is and why it is there. `THIRD-PARTY-NOTICES.txt` lists every package that ships with its version and licence; `./formshot notices` replaces it with the full licence texts (copyright lines, conditions and disclaimers) from the installed Python packages, `frontend/package-lock.json`, `native/Cargo.lock`, `src-tauri/Cargo.lock` and the cargo registry, and `./formshot notices --check` checks it covers what ships. It ships in every installer beside this file, is frozen into the service, and is shown in Preferences under About.
 
-FormShot 0.21.0 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
+FormShot 0.22.0 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
 
 ## Included in this repository
 
 | Work | License | Where |
 | --- | --- | --- |
-| formvis shared agent dock 2.2.1 (nodemode-ai), copied unchanged | Apache-2.0 | `frontend/src/dock/` |
+| formvis shared agent dock 2.3.1 (nodemode-ai), copied unchanged | Apache-2.0 | `frontend/src/dock/` |
 | formsurface service modules: agent bus, terminals, Claude Code, Codex, Cursor and Antigravity tabs, Chat, events, commands, external editor, local guard, window key, startup, project library, PyInstaller entry (nodemode-ai) | Apache-2.0 | `backend/app/agent/`, `backend/app/{local_guard,window_key,startup,project_library}.py`, `backend/formshot_engine.py` (adapted; `agent_lookup.py` unchanged) |
 | formsculpt engine bridge pattern and HTTP MCP endpoint design (nodemode-ai) | Apache-2.0 | `backend/app/engine.py`, `backend/app/routers/mcp.py` (adapted) |
 | formsculpt launcher, setup scripts, doctor and build_app; formfabric i18n check; formsurface MCP stdio bridge (nodemode-ai) | Apache-2.0 | `formshot`, `formshot.bat`, `build_app`, `setup/`, `mcp/` (adapted) |

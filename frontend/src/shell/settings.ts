@@ -6,6 +6,7 @@ import { el, inTauri, patchList, q, setAttr, setClass, setHidden, setStyleVar, s
 import { icon } from './icons';
 import { onRegistryChange, registerCommands, settingsPages, type SettingsPageSpec } from './registry';
 import { onTheme, onMotion } from './themes';
+import { UI_SCALE_EVENT } from './ui-scale';
 import { toast } from './toast';
 import { t } from '../i18n';
 import {
@@ -134,6 +135,7 @@ class SettingsWindow {
     window.addEventListener('resize', () => this.queueWire());
     onTheme(() => this.queueSync());
     onMotion(() => this.queueSync());
+    document.addEventListener(UI_SCALE_EVENT, () => this.queueSync());
     onRegistryChange('settings', () => this.place());
     onRegistryChange('commands', () => this.queueSync());
     onRegistryChange('state', () => this.queueSync());

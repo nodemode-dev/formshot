@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Form ailesinin fiziksel tabanlı ürün işleyicisi.",
   "About FormShot": "FormShot Hakkında",
+  "Actual Size": "Gerçek Boyut",
   "Add Camera": "Kamera Ekle",
   "Add Light": "Işık Ekle",
   "Agent": "Ajan",
@@ -31,6 +32,8 @@
   "Install and Restart": "Yükle ve Yeniden Başlat",
   "Keyboard Shortcuts": "Klavye Kısayolları",
   "Later": "Daha Sonra",
+  "Makes the whole interface larger.": "Tüm arayüzü büyütür.",
+  "Makes the whole interface smaller.": "Tüm arayüzü küçültür.",
   "Material Preview": "Malzeme Önizlemesi",
   "Menus in Window": "Menüler Pencerede",
   "New Project": "Yeni Proje",
@@ -41,6 +44,7 @@
   "Open...": "Aç...",
   "Paste": "Yapıştır",
   "Point Light": "Nokta Işığı",
+  "Puts the interface back to its normal size.": "Arayüzü normal boyutuna döndürür.",
   "Redo": "Yinele",
   "Render": "Render",
   "Render Queue...": "Render Kuyruğu...",
@@ -76,5 +80,7 @@
   "View": "Görünüm",
   "Viewport Mode": "Görünüm Alanı Modu",
   "Window": "Pencere",
-  "Wireframe": "Tel kafes"
+  "Wireframe": "Tel kafes",
+  "Zoom In": "Yakınlaştır",
+  "Zoom Out": "Uzaklaştır"
 }

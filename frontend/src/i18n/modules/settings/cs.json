@@ -10,7 +10,7 @@
  "Change a Preference": "Změnit předvolbu",
  "Check Now": "Zkontrolovat nyní",
  "Check for updates": "Zkontrolovat aktualizace",
- "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor a Antigravity se připojují na tuto adresu. To, zda smějí jednat, se volí v části Externí agenti.",
+ "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity a Grok se připojují na tuto adresu. To, zda smějí jednat, se volí v části Externí agenti.",
  "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Klikněte na zkratku a stiskněte nové klávesy. Escape zruší, Backspace vymaže.",
  "Collapse tabs": "Sbalit karty",
  "Coming in a later version": "Přijde v pozdější verzi",
@@ -213,5 +213,13 @@
  "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Která tlačítka otáčejí, posouvají a přibližují kameru. Když je levé tlačítko volné, obyčejné tažení vybírá obdélníkem.",
  "Written into the files you export, as their author.": "Zapisuje se do exportovaných souborů jako jejich autor.",
  "{name}: applied {n} preferences.": "{name}: použito předvoleb: {n}.",
- "{n} found": "Nalezeno: {n}"
+ "{n} found": "Nalezeno: {n}",
+  "Add to the applications menu (AppImage)": "Přidat do nabídky aplikací (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Udržuje FormShot s jeho ikonou v nabídce aplikací vašeho prostředí, s odkazem na tento AppImage. Po vypnutí se položka odstraní.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot byl přidán do vaší nabídky aplikací. Můžete jej hned odebrat nebo to kdykoli vypnout v Předvolbách.",
+  "Interface Size": "Velikost rozhraní",
+  "Interface size": "Velikost rozhraní",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Velikost veškerého textu a ovládacích prvků v okně FormShot. Mění ji také Ctrl nebo Cmd s +, - a 0 a Zobrazení > Přiblížit, Oddálit a Skutečná velikost.",
+  "Custom size": "Vlastní velikost",
+  "Any size from 50 to 200 percent.": "Libovolná velikost od 50 do 200 procent."
 }

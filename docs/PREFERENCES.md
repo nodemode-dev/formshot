@@ -24,7 +24,7 @@ Every preference FormShot keeps for a person, rather than in a project, is one r
 | Store | Kept in | Rows |
 | --- | --- | --- |
 | `local` | `formshot.prefs` in the browser's storage | Home at launch, Home after the last project, updates at start |
-| `service` | `settings.json` in the data folder, through `POST /api/settings` | autosave, author, the Codex, Cursor and Antigravity programs |
+| `service` | `settings.json` in the data folder, through `POST /api/settings` | autosave, author, the Codex, Cursor, Antigravity and Grok programs |
 | `render` | the `render` object of `settings.json`, sent whole; the service re-applies it when an engine session starts | render device, default samples, viewport quality, adaptive sampling, viewport denoising |
 | `prefs` | `prefs.json` in the data folder, through `prefs.set` | the Claude Code program, folder and first message, the external image editor |
 | `live` | the key the feature already used, read and applied by the row's hooks | the rows below |
@@ -36,6 +36,7 @@ The `live` rows keep every key a person may already have set:
 | `theme`, `accent`, `accentIntensity` | Interface | `nodemode_ui_settings` (shared with the other Form apps) |
 | `language` | Interface | `formshot.language` (the window reloads in the new language) |
 | `motion` | Interface | `formshot.motion` |
+| `uiScale`, `uiScaleCustom` | Interface | `formai.uiScale` (the family's interface size, 0.5 to 2); the desktop app keeps the value that counts in `ui-scale.json` in its config folder and zooms the window before the page paints. `uiScaleCustom` is not exported |
 | `viewportEngine` | Viewport | `formshot.viewportEngine`, falling back to the older `formshot.gpuview`; the `?gpuview=` address parameter still wins. Used when the workspace next opens |
 | `viewportMaxSide` | Viewport | `formshot.gpuview.maxSide` (64 to 8192, default 1280) |
 | `viewportGuard` | Viewport | `formshot.viewportEngine.guardMs`, shown in seconds (1 to 600, default 45) |
@@ -61,7 +62,7 @@ Export Preferences (General, or the palette) writes one UTF-8 JSON file, `formsh
   "format": "formshot.preferences",
   "version": 1,
   "app": "FormShot",
-  "appVersion": "0.21.0",
+  "appVersion": "0.22.0",
   "exported": "2026-12-05T12:00:00.000Z",
   "values": { "theme": "studio", "viewportQuality": "sharp", "importMerge": true }
 }

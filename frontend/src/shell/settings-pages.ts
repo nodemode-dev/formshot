@@ -1,14 +1,16 @@
 import type { ModuleContext } from './app-shell';
 import { api, ApiError } from './api';
 import { confirmDialog } from './dialog';
+import { desktopEntry, onDesktopEntry, setDesktopEntry } from './desktop-entry';
 import { el, inTauri, isMac, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setText, setTitle, setValue } from './dom';
 import { brandMark } from './brand';
 import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
 import { isLang } from '../i18n/langs';
 import { commandChecked, commandEnabled, getCommand, runCommand, type CommandSpec } from './registry';
-import { DEFAULT_ACCENT, THEMES, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
+import { DEFAULT_ACCENT, DEFAULT_THEME, THEMES, themeLabel, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
 import { toast } from './toast';
+import { UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale } from './ui-scale';
 import { NAV_PRESETS } from '../ui/navigation';
 import { PRESETS as CAD_PRESETS, PRESET_LABELS as CAD_LABELS, defaultQuality, isPreset, parseQuality, qualityName, setDefaultQuality } from '../ui/cad/quality';
 
@@ -16,7 +18,7 @@ export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rende
 export type Value = string | number | boolean;
 export type Store = 'local' | 'service' | 'render' | 'prefs' | 'live';
 export type Control = 'toggle' | 'select' | 'segment' | 'number' | 'slider' | 'text' | 'command' | 'action' | 'note' | 'block';
-export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device';
+export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device' | 'desktopEntry';
 export type Option = readonly [value: string, label: string, off?: string];
 
 export interface PageDef { id: PageId; title: string; icon: string; order: number }
@@ -61,8 +63,8 @@ export const PREFS_KEY = 'formshot.prefs';
 export const RAIL_KEY = 'formshot.prefsRailCollapsed';
 const UI_STORE = 'nodemode_ui_settings';
 const MCP_ADDRESS = 'http://127.0.0.1:8300/mcp';
-const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
-const PROGRAMS: ReadonlyArray<readonly [string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity']];
+const ACCENTS = ['#6687ff', '#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
+const PROGRAMS: ReadonlyArray<readonly [string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']];
 const ENGINE_KEY = 'formshot.viewportEngine';
 const LEGACY_ENGINE_KEY = 'formshot.gpuview';
 const MAX_SIDE_KEY = 'formshot.gpuview.maxSide';
@@ -186,6 +188,8 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'Goes back to Home after you close the last open project.' },
   { id: 'updateAtStart', page: 'general', group: 'Startup', label: 'Look for updates at start', control: 'toggle', def: false, store: 'local', off: 'Not available yet',
     description: 'Asks whether a newer FormShot is published each time it starts.' },
+  { id: 'desktopEntry', page: 'general', group: 'Startup', label: 'Add to the applications menu (AppImage)', control: 'block', block: 'desktopEntry',
+    description: 'Keeps FormShot in your desktop\'s applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.' },
   { id: 'autosave', page: 'general', group: 'Saving', label: 'Save projects as you work', control: 'toggle', def: true, store: 'service',
     description: 'Keeps saving the open project while you work, so a crash loses little.' },
   { id: 'author', page: 'general', group: 'Saving', label: 'Author', control: 'text', def: '', store: 'service', placeholder: 'Your name, written into exported files',
@@ -201,7 +205,7 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'reset', page: 'general', group: 'Reset', label: 'Reset', control: 'block', block: 'reset',
     description: 'Puts every preference, the theme, the panel layout and the shortcuts back as FormShot comes.' },
 
-  { id: 'theme', page: 'interface', group: 'Theme', label: 'Theme', control: 'block', block: 'themes', def: 'studio', store: 'live',
+  { id: 'theme', page: 'interface', group: 'Theme', label: 'Theme', control: 'block', block: 'themes', def: DEFAULT_THEME, store: 'live',
     options: () => THEMES.map(([id, name]) => [id, name] as const), read: () => currentTheme(), apply: (v) => setTheme(String(v)),
     description: 'The colours of every FormShot window.' },
   { id: 'accent', page: 'interface', group: 'Theme', label: 'Accent', control: 'block', block: 'accent', def: DEFAULT_ACCENT, store: 'live',
@@ -210,6 +214,14 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'accentIntensity', page: 'interface', group: 'Theme', label: 'Accent intensity (%)', control: 'slider', def: 100, min: 0, max: 150, step: 5, store: 'live',
     read: () => Math.round(readIntensity() * 100), apply: (v) => setAccentIntensity(Number(v) / 100),
     description: 'How strongly the accent colour shows.' },
+  { id: 'uiScale', page: 'interface', group: 'Interface Size', label: 'Interface size', control: 'segment', def: '1', store: 'live',
+    options: UI_SCALE_PRESETS.map((s) => [String(s), `${Math.round(s * 100)}%`] as const),
+    check: (v) => v.trim() !== '' && Number(v) >= UI_SCALE_MIN && Number(v) <= UI_SCALE_MAX,
+    read: () => String(readScale()), apply: (v) => { void setScale(Number(v)); },
+    description: 'The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.' },
+  { id: 'uiScaleCustom', page: 'interface', group: 'Interface Size', label: 'Custom size', control: 'number', def: 100, min: 50, max: 200, step: 5, unit: '%', store: 'live', portable: false,
+    read: () => Math.round(readScale() * 100), apply: (v) => { void setScale(Number(v) / 100); },
+    description: 'Any size from 50 to 200 percent.' },
   { id: 'themeNote', page: 'interface', group: 'Theme', label: 'Theme and accent are shared with the other Form apps on this device.', control: 'note' },
   { id: 'language', page: 'interface', group: 'Language and Motion', label: 'Language', control: 'select', def: 'en', store: 'live', literal: true,
     options: () => languages().map(([code, name]) => [code, name] as const), read: () => language(), apply: (v) => { if (isLang(v) && v !== language()) setLanguage(v); },
@@ -297,6 +309,8 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'cursorBin', page: 'agents', group: 'Other Programs', label: 'Cursor', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
   { id: 'antigravityBin', page: 'agents', group: 'Other Programs', label: 'Antigravity', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
+    description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
+  { id: 'grokBin', page: 'agents', group: 'Other Programs', label: 'Grok', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
   { id: 'externalEditor', page: 'agents', group: 'Other Apps', label: 'External image editor', control: 'text', def: '', store: 'prefs', placeholder: 'The default app for PNG files',
     description: 'The program that opens renders and pictures for editing.' },
@@ -761,7 +775,7 @@ function themesBlock(def: SettingDef): Row {
         const border = on ? accent : THEMES.find(([k]) => k === id)?.[3][3] ?? '';
         if (b.dataset.border !== border) { b.dataset.border = border; b.style.borderColor = border; }
       }
-      setText(name, t(THEMES.find(([k]) => k === active)?.[1] ?? ''));
+      setText(name, t(themeLabel(active)));
     },
   };
 }
@@ -943,7 +957,7 @@ function mcpBlock(): Row {
   r.set(MCP_ADDRESS, '');
   const root = el('<div class="fsh-settings-stack"></div>');
   const note = el('<p class="fsh-settings-note"></p>');
-  setText(note, t('Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.'));
+  setText(note, t('Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.'));
   root.append(r.el, note);
   return { el: root, sync: () => undefined };
 }
@@ -1059,6 +1073,13 @@ function deviceBlock(def: SettingDef, env: BlockEnv): Row {
   };
 }
 
+function desktopEntryBlock(def: SettingDef, env: BlockEnv): Row {
+  onDesktopEntry(() => env.sync());
+  return toggleRow(def, () => desktopEntry().enabled, (on) => {
+    void setDesktopEntry(on).catch((err: unknown) => { env.ctx.toast(String(err), 'error'); env.sync(); });
+  }, () => !desktopEntry().appimage);
+}
+
 function blockRow(def: SettingDef, env: BlockEnv): Row {
   switch (def.block) {
     case 'themes': return themesBlock(def);
@@ -1071,6 +1092,7 @@ function blockRow(def: SettingDef, env: BlockEnv): Row {
     case 'about': return aboutBlock(env);
     case 'notices': return noticesBlock();
     case 'device': return deviceBlock(def, env);
+    case 'desktopEntry': return desktopEntryBlock(def, env);
     default: return noteRow(def);
   }
 }

@@ -11,7 +11,7 @@
   "An image is required": "ต้องระบุรูปภาพ",
   "Animation": "แอนิเมชัน",
   "Back to Workspace": "กลับไปที่พื้นที่ทำงาน",
-  "Claude Code, Codex, Cursor, Antigravity": "Claude Code, Codex, Cursor, Antigravity",
+  "Claude Code, Codex, Cursor, Antigravity, Grok": "Claude Code, Codex, Cursor, Antigravity, Grok",
   "Could not delete: {reason}": "ลบไม่ได้: {reason}",
   "Could not duplicate: {reason}": "ทำสำเนาไม่ได้: {reason}",
   "Could not open {name}: {reason}": "เปิด {name} ไม่ได้: {reason}",

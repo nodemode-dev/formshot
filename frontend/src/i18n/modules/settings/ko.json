@@ -10,7 +10,7 @@
   "Change a Preference": "환경설정 변경",
   "Check Now": "지금 확인",
   "Check for updates": "업데이트 확인",
-  "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity가 이 주소로 연결됩니다. 작업을 허용할지는 외부 에이전트에서 선택합니다.",
+  "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity, Grok가 이 주소로 연결됩니다. 작업을 허용할지는 외부 에이전트에서 선택합니다.",
   "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "단축키를 클릭한 다음 새 키를 누르세요. Escape는 취소, Backspace는 지우기입니다.",
   "Collapse tabs": "탭 접기",
   "Coming in a later version": "이후 버전에서 제공 예정",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "카메라 궤도 회전, 이동, 확대/축소에 쓰는 버튼입니다. 왼쪽 버튼이 비어 있으면 그냥 드래그할 때 상자로 선택합니다.",
   "Written into the files you export, as their author.": "내보내는 파일에 작성자로 기록됩니다.",
   "{name}: applied {n} preferences.": "{name}: 환경설정 {n}개를 적용했습니다.",
-  "{n} found": "{n}개 찾음"
+  "{n} found": "{n}개 찾음",
+  "Add to the applications menu (AppImage)": "응용 프로그램 메뉴에 추가 (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "FormShot을 아이콘과 함께 데스크톱의 응용 프로그램 메뉴에 두고 이 AppImage를 가리키게 합니다. 끄면 항목이 제거됩니다.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot이 응용 프로그램 메뉴에 추가되었습니다. 지금 제거하거나 환경설정에서 언제든지 끌 수 있습니다.",
+  "Interface Size": "인터페이스 크기",
+  "Interface size": "인터페이스 크기",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "FormShot 창의 모든 글자와 컨트롤 크기입니다. Ctrl 또는 Cmd와 +, -, 0, 그리고 뷰 > 확대, 축소, 실제 크기로도 바꿀 수 있습니다.",
+  "Custom size": "사용자 지정 크기",
+  "Any size from 50 to 200 percent.": "50에서 200퍼센트 사이의 원하는 크기."
 }

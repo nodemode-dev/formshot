@@ -10,7 +10,7 @@
   "Change a Preference": "變更偏好設定",
   "Check Now": "立即檢查",
   "Check for updates": "檢查更新",
-  "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code、Codex、Cursor 和 Antigravity 會連線到此位址。它們是否可以操作，請在「外部代理」下選擇。",
+  "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code、Codex、Cursor、Antigravity 和 Grok 會連線到此位址。它們是否可以操作，請在「外部代理」下選擇。",
   "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "點一下快速鍵，然後按下新的按鍵。Escape 取消，Backspace 清除。",
   "Collapse tabs": "收合分頁",
   "Coming in a later version": "將在後續版本中推出",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "用哪些按鍵來環繞、平移和縮放攝影機。左鍵空閒時，直接拖曳會框選。",
   "Written into the files you export, as their author.": "作為作者，寫入你匯出的檔案中。",
   "{name}: applied {n} preferences.": "{name}：已套用 {n} 項偏好設定。",
-  "{n} found": "找到 {n} 項"
+  "{n} found": "找到 {n} 項",
+  "Add to the applications menu (AppImage)": "加入應用程式選單 (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "讓 FormShot 連同圖示保留在桌面的應用程式選單中，並指向此 AppImage。關閉後會移除該項目。",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot 已加入你的應用程式選單。你可以現在移除，或隨時在偏好設定中關閉此功能。",
+  "Interface Size": "介面大小",
+  "Interface size": "介面大小",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "FormShot 視窗中所有文字與控制項的大小。Ctrl 或 Cmd 加 +、- 和 0，以及檢視 > 放大、縮小和實際大小，也可以變更它。",
+  "Custom size": "自訂大小",
+  "Any size from 50 to 200 percent.": "50% 到 200% 之間的任意大小。"
 }

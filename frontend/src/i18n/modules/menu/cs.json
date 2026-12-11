@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Fyzikálně založený renderer produktů z rodiny Form.",
   "About FormShot": "O aplikaci FormShot",
+  "Actual Size": "Skutečná velikost",
   "Add Camera": "Přidat kameru",
   "Add Light": "Přidat světlo",
   "Agent": "Agent",
@@ -31,6 +32,8 @@
   "Install and Restart": "Nainstalovat a restartovat",
   "Keyboard Shortcuts": "Klávesové zkratky",
   "Later": "Později",
+  "Makes the whole interface larger.": "Zvětší celé rozhraní.",
+  "Makes the whole interface smaller.": "Zmenší celé rozhraní.",
   "Material Preview": "Náhled materiálu",
   "Menus in Window": "Nabídky v okně",
   "New Project": "Nový projekt",
@@ -41,6 +44,7 @@
   "Open...": "Otevřít...",
   "Paste": "Vložit",
   "Point Light": "Bodové světlo",
+  "Puts the interface back to its normal size.": "Vrátí rozhraní na běžnou velikost.",
   "Redo": "Znovu",
   "Render": "Render",
   "Render Queue...": "Fronta renderů...",
@@ -76,5 +80,7 @@
   "View": "Zobrazení",
   "Viewport Mode": "Režim pohledu",
   "Window": "Okno",
-  "Wireframe": "Drátový model"
+  "Wireframe": "Drátový model",
+  "Zoom In": "Přiblížit",
+  "Zoom Out": "Oddálit"
 }

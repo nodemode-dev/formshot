@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Un renderizador de productos de base física de la familia Form.",
   "About FormShot": "Acerca de FormShot",
+  "Actual Size": "Tamaño real",
   "Add Camera": "Añadir cámara",
   "Add Light": "Añadir luz",
   "Agent": "Agente",
@@ -31,6 +32,8 @@
   "Install and Restart": "Instalar y reiniciar",
   "Keyboard Shortcuts": "Atajos de teclado",
   "Later": "Más tarde",
+  "Makes the whole interface larger.": "Agranda toda la interfaz.",
+  "Makes the whole interface smaller.": "Reduce toda la interfaz.",
   "Material Preview": "Vista previa de material",
   "Menus in Window": "Menús en la ventana",
   "New Project": "Proyecto nuevo",
@@ -41,6 +44,7 @@
   "Open...": "Abrir...",
   "Paste": "Pegar",
   "Point Light": "Luz puntual",
+  "Puts the interface back to its normal size.": "Devuelve la interfaz a su tamaño normal.",
   "Redo": "Rehacer",
   "Render": "Render",
   "Render Queue...": "Cola de render...",
@@ -76,5 +80,7 @@
   "View": "Ver",
   "Viewport Mode": "Modo de vista 3D",
   "Window": "Ventana",
-  "Wireframe": "Estructura alámbrica"
+  "Wireframe": "Estructura alámbrica",
+  "Zoom In": "Acercar",
+  "Zoom Out": "Alejar"
 }

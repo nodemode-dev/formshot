@@ -10,7 +10,7 @@
  "Change a Preference": "Muuta asetusta",
  "Check Now": "Tarkista nyt",
  "Check for updates": "Tarkista päivitykset",
- "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor ja Antigravity yhdistävät tähän osoitteeseen. Se, saavatko ne toimia, valitaan kohdassa Ulkoiset agentit.",
+ "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity ja Grok yhdistävät tähän osoitteeseen. Se, saavatko ne toimia, valitaan kohdassa Ulkoiset agentit.",
  "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Napsauta pikanäppäintä ja paina sitten uusia näppäimiä. Escape peruu, Backspace tyhjentää.",
  "Collapse tabs": "Tiivistä välilehdet",
  "Coming in a later version": "Tulossa myöhemmässä versiossa",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Mitkä painikkeet kiertävät, panoroivat ja zoomaavat kameraa. Kun vasen painike on vapaa, tavallinen veto valitsee laatikolla.",
   "Written into the files you export, as their author.": "Kirjoitetaan viemiisi tiedostoihin niiden tekijäksi.",
   "{name}: applied {n} preferences.": "{name}: {n} asetusta otettu käyttöön.",
-  "{n} found": "{n} löytyi"
+  "{n} found": "{n} löytyi",
+  "Add to the applications menu (AppImage)": "Lisää sovellusvalikkoon (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Pitää FormShotin kuvakkeineen työpöydän sovellusvalikossa ja osoittaa tähän AppImageen. Kun asetus on pois päältä, merkintä poistetaan.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot lisättiin sovellusvalikkoosi. Voit poistaa sen nyt tai ottaa tämän pois käytöstä milloin tahansa kohdassa Asetukset.",
+  "Interface Size": "Käyttöliittymän koko",
+  "Interface size": "Käyttöliittymän koko",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Kaiken tekstin ja säätimien koko FormShot-ikkunassa. Myös Ctrl tai Cmd ja +, - ja 0 sekä Näkymä > Lähennä, Loitonna ja Todellinen koko muuttavat sitä.",
+  "Custom size": "Oma koko",
+  "Any size from 50 to 200 percent.": "Mikä tahansa koko 50 - 200 prosenttia."
 }

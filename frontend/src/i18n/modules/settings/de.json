@@ -10,7 +10,7 @@
  "Change a Preference": "Eine Einstellung ändern",
  "Check Now": "Jetzt prüfen",
  "Check for updates": "Nach Updates suchen",
- "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor und Antigravity verbinden sich mit dieser Adresse. Ob sie handeln dürfen, legst du unter Externe Agenten fest.",
+ "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity und Grok verbinden sich mit dieser Adresse. Ob sie handeln dürfen, legst du unter Externe Agenten fest.",
  "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Klicke auf ein Tastenkürzel und drücke dann die neuen Tasten. Escape bricht ab, Backspace löscht.",
  "Collapse tabs": "Tabs einklappen",
  "Coming in a later version": "Kommt in einer späteren Version",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Welche Tasten die Kamera orbitieren, schwenken und zoomen. Wo die linke Taste frei ist, wählt ein einfaches Ziehen mit einem Rahmen aus.",
   "Written into the files you export, as their author.": "Wird als Autor in die Dateien geschrieben, die du exportierst.",
   "{name}: applied {n} preferences.": "{name}: {n} Einstellungen angewendet.",
-  "{n} found": "{n} gefunden"
+  "{n} found": "{n} gefunden",
+  "Add to the applications menu (AppImage)": "Zum Anwendungsmenü hinzufügen (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Hält FormShot mit seinem Symbol im Anwendungsmenü deines Desktops, verknüpft mit diesem AppImage. Ausgeschaltet wird der Eintrag entfernt.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot wurde deinem Anwendungsmenü hinzugefügt. Du kannst den Eintrag jetzt entfernen oder dies jederzeit in den Einstellungen ausschalten.",
+  "Interface Size": "Oberflächengröße",
+  "Interface size": "Oberflächengröße",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Die Größe aller Texte und Bedienelemente im FormShot-Fenster. Strg oder Cmd mit +, - und 0 sowie Ansicht > Vergrößern, Verkleinern und Originalgröße ändern sie ebenfalls.",
+  "Custom size": "Eigene Größe",
+  "Any size from 50 to 200 percent.": "Jede Größe von 50 bis 200 Prozent."
 }

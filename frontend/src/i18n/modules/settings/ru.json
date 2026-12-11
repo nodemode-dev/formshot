@@ -10,7 +10,7 @@
   "Change a Preference": "Изменить настройку",
   "Check Now": "Проверить сейчас",
   "Check for updates": "Проверять обновления",
-  "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor и Antigravity подключаются по этому адресу. Разрешены ли им действия, выбирается в разделе «Внешние агенты».",
+  "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity и Grok подключаются по этому адресу. Разрешены ли им действия, выбирается в разделе «Внешние агенты».",
   "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Щёлкните сочетание клавиш, затем нажмите новые клавиши. Escape отменяет, Backspace очищает.",
   "Collapse tabs": "Свернуть вкладки",
   "Coming in a later version": "Появится в одной из следующих версий",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Какие кнопки вращают, сдвигают и масштабируют камеру. Если левая кнопка свободна, простое перетаскивание выделяет рамкой.",
   "Written into the files you export, as their author.": "Записывается в экспортируемые файлы как автор.",
   "{name}: applied {n} preferences.": "{name}: применено настроек: {n}.",
-  "{n} found": "Найдено: {n}"
+  "{n} found": "Найдено: {n}",
+  "Add to the applications menu (AppImage)": "Добавить в меню приложений (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Держит FormShot со значком в меню приложений рабочего стола со ссылкой на этот AppImage. Если выключить, пункт удаляется.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot добавлен в меню приложений. Его можно удалить сейчас или отключить это в любой момент в Настройках.",
+  "Interface Size": "Размер интерфейса",
+  "Interface size": "Размер интерфейса",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Размер всего текста и элементов управления в окне FormShot. Его также меняют Ctrl или Cmd с +, - и 0 и Вид > Увеличить, Уменьшить и Фактический размер.",
+  "Custom size": "Свой размер",
+  "Any size from 50 to 200 percent.": "Любой размер от 50 до 200 процентов."
 }

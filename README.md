@@ -14,7 +14,8 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.21.0" src="https://img.shields.io/badge/version-0.21.0-eef0f4?style=flat-square">
+  <img alt="Status: Live - v0.22.0" src="https://img.shields.io/badge/status-Live%20--%20v0.22.0-2ea043?style=flat-square">
+  <img alt="version 0.22.0" src="https://img.shields.io/badge/version-0.22.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -128,7 +129,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.21.0)
+### Today (0.22.0)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
@@ -145,7 +146,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ### Planned
 
-- The WebGPU path tracer in the window proven on a real graphics card, and region render on the CPU engine (after 0.4.0)
+- Region render on the CPU engine (after 0.4.0)
 - Caustics and fibres on the GPU (not scheduled yet)
 
 ### Formats
@@ -165,7 +166,7 @@ FormShot opens on **Home**: your recent projects with previews, the five demo pr
 The engine's 280 commands (113 document commands, 38 engine commands, 114 import, CAD, hand-off, material, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
-./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity; starts a headless service when none answers
+./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok; starts a headless service when none answers
 ./formshot serve --headless          # the service alone, with no window, for agents and scripts
 ./formshot script my_script.py       # run a Python script against the scripting channel (--service starts a headless service)
 ./formshot agents install --dry-run  # say what registering the MCP server would change, and change nothing
@@ -175,9 +176,9 @@ The engine's 280 commands (113 document commands, 38 engine commands, 114 import
 ./formshot cli catalogue             # print the engine's command catalogue as JSON
 ```
 
-`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and the skills live in `.claude/skills` and `.agents/skills`. Reading tools run without asking; the first change from an outside agent needs the person's yes in the FormShot window, and with no window open it is refused. A headless service has no window to ask, so it follows the setting `agents.headless` instead (allow by default, or refuse), and keeps agents to the allowed folders; the `blocked` choice still refuses everyone. Outside agents get the `standard` MCP profile unless they ask for another with `FORMSHOT_MCP_PROFILE` or the setting `agents.mcp_profile`: the curated `formshot_*` tools and every read-only command, with other commands reached through `formshot_run`. An agent should read `formshot_guide` first. See [`AGENTS.md`](AGENTS.md), [`docs/HEADLESS.md`](docs/HEADLESS.md) and [`docs/MCP.md`](docs/MCP.md).
+`.mcp.json` (read by Claude Code and Grok), `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and the skills live in `.claude/skills` and `.agents/skills`. Reading tools run without asking; the first change from an outside agent needs the person's yes in the FormShot window, and with no window open it is refused. A headless service has no window to ask, so it follows the setting `agents.headless` instead (allow by default, or refuse), and keeps agents to the allowed folders; the `blocked` choice still refuses everyone. Outside agents get the `standard` MCP profile unless they ask for another with `FORMSHOT_MCP_PROFILE` or the setting `agents.mcp_profile`: the curated `formshot_*` tools and every read-only command, with other commands reached through `formshot_run`. An agent should read `formshot_guide` first. See [`AGENTS.md`](AGENTS.md), [`docs/HEADLESS.md`](docs/HEADLESS.md) and [`docs/MCP.md`](docs/MCP.md).
 
-The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Claude Code, Codex, Cursor and Antigravity programs installed on your computer, each with a token of its own that ends when its tab closes. A program that is not installed shows its install line.
+The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Claude Code, Codex, Cursor, Antigravity and Grok programs installed on your computer, each with a token of its own that ends when its tab closes. A program that is not installed shows its install line and an Install button, which runs its maker's installer in a dock tab with the command shown, then opens the program.
 
 ## Under the hood
 
@@ -196,7 +197,7 @@ The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Cl
 
 ## Download
 
-FormShot's macOS, Windows and Linux builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler/releases) as `formshot-vX.Y.Z`; the releases so far are 0.15.1, 0.15.2, 0.16.0 and 0.16.1, and an installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; to run it, build from source.
+FormShot is built and released for macOS, Windows and Linux. The builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler/releases) as `formshot-vX.Y.Z`; the releases so far are 0.15.1, 0.15.2, 0.16.0 and 0.16.1, and an installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; to run it, build from source.
 
 ## Run it from source
 

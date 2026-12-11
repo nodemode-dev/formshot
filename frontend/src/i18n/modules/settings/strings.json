@@ -20,7 +20,7 @@
 "Check for updates",
 "Choose File...",
 "Claude Code, Chat and terminals at the edge of the window.",
-"Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.",
+"Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.",
 "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.",
 "Collapse tabs",
 "Coming in a later version",
@@ -213,5 +213,13 @@
 "Your name, written into exported files",
 "{keys} was moved from {command}",
 "{name}: applied {n} preferences.",
-"{n} found"
+"{n} found",
+"Add to the applications menu (AppImage)",
+"Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.",
+"FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.",
+"Interface Size",
+"Interface size",
+"The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.",
+"Custom size",
+"Any size from 50 to 200 percent."
 ]

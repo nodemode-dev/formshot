@@ -10,7 +10,7 @@
  "Change a Preference": "Bir Tercihi Değiştir",
  "Check Now": "Şimdi Denetle",
  "Check for updates": "Güncellemeleri denetle",
- "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor ve Antigravity bu adrese bağlanır. İşlem yapıp yapamayacakları Dış ajanlar bölümünden seçilir.",
+ "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity ve Grok bu adrese bağlanır. İşlem yapıp yapamayacakları Dış ajanlar bölümünden seçilir.",
  "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Bir kısayola tıklayın, ardından yeni tuşlara basın. Escape iptal eder, Backspace temizler.",
  "Collapse tabs": "Sekmeleri daralt",
  "Coming in a later version": "Sonraki bir sürümde gelecek",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Kamerayı hangi düğmelerin yörüngede döndürdüğü, kaydırdığı ve yakınlaştırdığı. Sol düğmenin boş olduğu yerde düz sürükleme kutuyla seçer.",
   "Written into the files you export, as their author.": "Dışa aktardığınız dosyalara yazar olarak yazılır.",
   "{name}: applied {n} preferences.": "{name}: {n} tercih uygulandı.",
-  "{n} found": "{n} bulundu"
+  "{n} found": "{n} bulundu",
+  "Add to the applications menu (AppImage)": "Uygulama menüsüne ekle (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "FormShot'u simgesiyle birlikte masaüstünüzün uygulama menüsünde, bu AppImage'a işaret edecek şekilde tutar. Kapatıldığında giriş kaldırılır.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot uygulama menünüze eklendi. Şimdi kaldırabilir ya da bunu istediğiniz zaman Tercihler'den kapatabilirsiniz.",
+  "Interface Size": "Arayüz boyutu",
+  "Interface size": "Arayüz boyutu",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "FormShot penceresindeki tüm metin ve denetimlerin boyutu. Ctrl veya Cmd ile +, - ve 0, ayrıca Görünüm > Yakınlaştır, Uzaklaştır ve Gerçek Boyut de bunu değiştirir.",
+  "Custom size": "Özel boyut",
+  "Any size from 50 to 200 percent.": "Yüzde 50 ile 200 arasında herhangi bir boyut."
 }

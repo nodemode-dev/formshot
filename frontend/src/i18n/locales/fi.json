@@ -42,5 +42,10 @@
  "The request was cancelled": "Pyyntö peruttiin",
  "Violet Haze": "Violetti usva",
  "Viewport": "Katseluikkuna",
- "{path} failed ({status})": "{path} epäonnistui ({status})"
+ "{path} failed ({status})": "{path} epäonnistui ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Paperi (vaalea)",
+ "Mist (light)": "Usva (vaalea)",
+ "Sage (light)": "Salvia (vaalea)",
+ "Blossom (light)": "Kukka (vaalea)"
 }

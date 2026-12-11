@@ -11,7 +11,7 @@
   "An image is required": "Требуется изображение",
   "Animation": "Анимация",
   "Back to Workspace": "Назад в рабочую область",
-  "Claude Code, Codex, Cursor, Antigravity": "Claude Code, Codex, Cursor, Antigravity",
+  "Claude Code, Codex, Cursor, Antigravity, Grok": "Claude Code, Codex, Cursor, Antigravity, Grok",
   "Could not delete: {reason}": "Не удалось удалить: {reason}",
   "Could not duplicate: {reason}": "Не удалось дублировать: {reason}",
   "Could not open {name}: {reason}": "Не удалось открыть {name}: {reason}",

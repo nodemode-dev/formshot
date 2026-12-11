@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Een fysiek gebaseerde productrenderer uit de Form-familie.",
   "About FormShot": "Over FormShot",
+  "Actual Size": "Werkelijke grootte",
   "Add Camera": "Camera toevoegen",
   "Add Light": "Licht toevoegen",
   "Agent": "Agent",
@@ -31,6 +32,8 @@
   "Install and Restart": "Installeren en herstarten",
   "Keyboard Shortcuts": "Sneltoetsen",
   "Later": "Later",
+  "Makes the whole interface larger.": "Maakt de hele interface groter.",
+  "Makes the whole interface smaller.": "Maakt de hele interface kleiner.",
   "Material Preview": "Materiaalvoorbeeld",
   "Menus in Window": "Menu's in het venster",
   "New Project": "Nieuw project",
@@ -41,6 +44,7 @@
   "Open...": "Openen...",
   "Paste": "Plakken",
   "Point Light": "Puntlicht",
+  "Puts the interface back to its normal size.": "Zet de interface terug op de normale grootte.",
   "Redo": "Opnieuw",
   "Render": "Render",
   "Render Queue...": "Renderwachtrij...",
@@ -76,5 +80,7 @@
   "View": "Weergave",
   "Viewport Mode": "Viewportmodus",
   "Window": "Venster",
-  "Wireframe": "Draadmodel"
+  "Wireframe": "Draadmodel",
+  "Zoom In": "Inzoomen",
+  "Zoom Out": "Uitzoomen"
 }

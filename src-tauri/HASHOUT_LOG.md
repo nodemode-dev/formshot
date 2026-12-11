@@ -1,12 +1,12 @@
 # src-tauri HASHOUT_LOG
 
-Living log for the desktop shell and its service start, _v0.21.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the desktop shell and its service start, _v0.22.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
 ```text
 src-tauri/
-  Cargo.toml                       crate formshot 0.21.0: tauri 2 (macos-private-api), shell, dialog, updater,
+  Cargo.toml                       crate formshot 0.22.0: tauri 2 (macos-private-api), shell, dialog, updater,
                                    single-instance plugins, regex, serde, serde_json; windows-sys; objc2
   build.rs                         the eight app commands for tauri-build's allow-<command> permissions
   tauri.conf.json                  FormShot, ai.nodemode.formshot, devUrl 5300, splash window, sidecar, .fshot, updater;
@@ -160,3 +160,29 @@ Run on Ubuntu 24.04 with the packages the CI job installs (libwebkit2gtk-4.1-dev
 - kind: fix
 - logged: v0.16.1 · 2026-12-08
 On a Mac the service started by the app writes the project library into `~/Documents/FormShot`, and macOS attributes that write to FormShot. The bundle carried no purpose text for Documents, so macOS could refuse the write with `EPERM` instead of asking, and a person importing a model saw "The project library could not be changed: Operation not permitted" with no way forward. Tauri merges `src-tauri/Info.plist` into the bundle's own, so the three keys are all this needs; Desktop and Downloads are there because models are opened from both. Not run: a macOS build of the bundle (this machine is Linux); the file parses as a property list.
+
+## The 0.22.0 family release
+
+### windows/hooks.nsh · the installer ends a running engine first
+- refers-to: src-tauri/windows/hooks.nsh (new) :: NSIS_HOOK_PREINSTALL, NSIS_HOOK_PREUNINSTALL; tauri.conf.json :: bundle.windows.nsis.installerHooks
+- kind: fix
+- logged: v0.22.0 · 2026-12-11
+Installing a new FormShot over a running one, or uninstalling it, failed to replace or remove `formshot-engine-backend.exe` (the frozen service, `bundle.externalBin`) while it was still running, which showed a stray error. The NSIS hooks run `"$SYSDIR\taskkill.exe" /F /T /IM formshot-engine-backend.exe`, then the same for `formshot-engine.exe` (the engine program the service may run as a child), discarding the exit codes (`Pop $0`) and waiting 800 ms before files are touched, as formpdf does. Not run: a Windows installer build.
+
+### src/system_wayland.rs · the AppImage on Wayland desktops
+- refers-to: src-tauri/src/system_wayland.rs (new, the family's file from FormVis) :: use_system_wayland; src/main.rs :: main
+- kind: fix
+- logged: v0.22.0 · 2026-12-11
+The Linux AppImage carries the Wayland client libraries of the machine it was built on, and a newer system's Mesa EGL driver needs its own newer copy, so WebKitGTK stopped at start with "Could not create default EGL display: EGL_BAD_PARAMETER". `use_system_wayland` runs first in `main()` on Linux: inside an AppImage (`APPDIR`) whose `usr/lib` holds the libraries, it starts the program once more with the system's copies in `LD_PRELOAD` (checked to be ELF for this processor, never from inside the AppImage), which the web view's processes inherit. `FORMSHOT_BUNDLED_WAYLAND=1` keeps the AppImage's own copies. deb, rpm and a source build have no `APPDIR`, so nothing changes there. The file is FormVis's with only the variable name and the message's app name changed.
+
+### src/desktop_entry.rs · the AppImage in the applications menu
+- refers-to: src-tauri/src/desktop_entry.rs (new, the family's file) :: sync, status, set_enabled; src/main.rs :: DESKTOP, desktop_entry_status, desktop_entry_set, setup; build.rs :: APP_COMMANDS; capabilities/engine-page.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+On Linux, `setup` manages `DesktopEntry` and calls `desktop_entry::sync` first (the Wayland restart has already happened in `main()`): run from an AppImage (`APPIMAGE`), it writes `~/.local/share/applications/ai.nodemode.formshot.desktop` (name, the catalogue summary as comment, `Graphics;3DGraphics;`, `StartupWMClass` from the program's file name, `Exec` quoted to the AppImage) and copies the AppImage's hicolor icons, refreshes it when the AppImage moved, and does nothing when the person turned it off (`desktop-entry-off` in the config folder) or outside an AppImage (deb, rpm). `desktop_entry_status` and `desktop_entry_set(on)` are app commands (in `APP_COMMANDS` and allowed for the main window's remote page); on macOS and Windows they answer `{"outcome": "none", "appimage": false, "enabled": false, "path": ""}`. Not run: a real AppImage on a desktop; `cargo clippy --locked -- -D warnings` passes on Linux.
+
+### src/ui_scale.rs · the interface size is the window's page zoom
+- refers-to: src-tauri/src/ui_scale.rs (new, the family's file) :: apply, ui_scale_get, ui_scale_set; src/main.rs :: open_main (on_page_load), invoke_handler; build.rs; capabilities/engine-page.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+The scale (0.5 to 2) lives in `ui-scale.json` in the app's config folder. The main window's `on_page_load` calls `ui_scale::apply` before its traffic-light placement, so every load and reload of the engine's page gets the saved zoom with the web view's own page zoom (text stays sharp, and each monitor's scaling still applies on top). `ui_scale_get` and `ui_scale_set` are app commands allowed for the main window with `core:webview:allow-set-webview-zoom`; set writes the file and zooms every window. The splash window is not zoomed.

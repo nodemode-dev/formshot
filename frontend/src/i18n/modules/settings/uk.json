@@ -10,7 +10,7 @@
  "Change a Preference": "Змінити налаштування",
  "Check Now": "Перевірити зараз",
  "Check for updates": "Перевірити оновлення",
- "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor і Antigravity підключаються за цією адресою. Чи можуть вони діяти, визначається в розділі «Зовнішні агенти».",
+ "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity і Grok підключаються за цією адресою. Чи можуть вони діяти, визначається в розділі «Зовнішні агенти».",
  "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Клацніть скорочення, потім натисніть нові клавіші. Escape скасовує, Backspace очищає.",
  "Collapse tabs": "Згорнути вкладки",
  "Coming in a later version": "З'явиться в одній з наступних версій",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Які кнопки обертають, зсувають і масштабують камеру. Де ліва кнопка вільна, звичайне перетягування виділяє рамкою.",
   "Written into the files you export, as their author.": "Записується у файли, які ви експортуєте, як їхній автор.",
   "{name}: applied {n} preferences.": "{name}: застосовано налаштувань: {n}.",
-  "{n} found": "Знайдено: {n}"
+  "{n} found": "Знайдено: {n}",
+  "Add to the applications menu (AppImage)": "Додати до меню програм (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Тримає FormShot зі значком у меню програм робочого столу з посиланням на цей AppImage. Якщо вимкнути, пункт буде видалено.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot додано до меню програм. Його можна видалити зараз або будь-коли вимкнути це в Налаштуваннях.",
+  "Interface Size": "Розмір інтерфейсу",
+  "Interface size": "Розмір інтерфейсу",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Розмір усього тексту й елементів керування у вікні FormShot. Його також змінюють Ctrl або Cmd з +, - і 0 та Вигляд > Збільшити, Зменшити і Фактичний розмір.",
+  "Custom size": "Власний розмір",
+  "Any size from 50 to 200 percent.": "Будь-який розмір від 50 до 200 відсотків."
 }

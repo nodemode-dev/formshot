@@ -26,7 +26,7 @@
 .fsh-settings.is-rail-collapsed .fsh-settings-nav { align-items: center; }
 .fsh-settings-tab { position: relative; z-index: var(--z-raised); display: flex; align-items: center; gap: 10px; flex: none; width: 100%; height: 40px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: var(--shadow-sm); color: var(--text-secondary); font-size: var(--fs-12); font-weight: var(--fw-medium); text-align: left; white-space: nowrap; cursor: pointer; }
 .fsh-settings-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
-.fsh-settings-tab.is-active { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
+.fsh-settings-tab.is-active { border-color: var(--accent-color); background: var(--accent-color); color: var(--accent-contrast); }
 .fsh-settings-tab:focus-visible, .fsh-settings-fold:focus-visible, .fsh-settings-sechead:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 .fsh-settings-tabicon { display: inline-flex; flex: none; color: var(--accent-color); }
 .fsh-settings-tab.is-active .fsh-settings-tabicon { color: currentColor; }
@@ -100,7 +100,7 @@
 .fsh-settings-track { position: absolute; inset: 0; border: 1px solid var(--line-3); border-radius: var(--radius-pill); background: var(--bg-input); transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease; }
 .fsh-settings-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--radius-pill); background: var(--text-muted); transition: translate var(--dur-fast) ease, background var(--dur-fast) ease; }
 .fsh-settings-switch input:checked + .fsh-settings-track { border-color: var(--accent-color); background: var(--accent-color); }
-.fsh-settings-switch input:checked + .fsh-settings-track::after { background: var(--text-on-accent); translate: 14px 0; }
+.fsh-settings-switch input:checked + .fsh-settings-track::after { background: var(--accent-contrast); translate: 14px 0; }
 .fsh-settings-switch input:focus-visible + .fsh-settings-track { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 
 .fsh-settings-seg { display: inline-flex; justify-self: end; max-width: 100%; border: 1px solid var(--border-light); border-radius: var(--radius); overflow: hidden; }

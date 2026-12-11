@@ -10,7 +10,7 @@
  "Change a Preference": "Een voorkeur wijzigen",
  "Check Now": "Nu controleren",
  "Check for updates": "Controleren op updates",
- "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor en Antigravity maken verbinding met dit adres. Of ze mogen handelen, bepaal je bij Externe agents.",
+ "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity en Grok maken verbinding met dit adres. Of ze mogen handelen, bepaal je bij Externe agents.",
  "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Klik op een sneltoets en druk dan op de nieuwe toetsen. Escape annuleert, Backspace wist.",
  "Collapse tabs": "Tabbladen samenvouwen",
  "Coming in a later version": "Komt in een latere versie",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Welke knoppen de camera laten orbitten, pannen en zoomen. Waar de linkerknop vrij is, selecteert een gewone sleepbeweging met een kader.",
   "Written into the files you export, as their author.": "Wordt als auteur geschreven in de bestanden die je exporteert.",
   "{name}: applied {n} preferences.": "{name}: {n} voorkeuren toegepast.",
-  "{n} found": "{n} gevonden"
+  "{n} found": "{n} gevonden",
+  "Add to the applications menu (AppImage)": "Toevoegen aan het programmamenu (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Houdt FormShot met zijn pictogram in het programmamenu van je bureaublad, verwijzend naar deze AppImage. Uitgeschakeld wordt de vermelding verwijderd.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot is toegevoegd aan je programmamenu. Je kunt het nu verwijderen of dit op elk moment uitschakelen in Voorkeuren.",
+  "Interface Size": "Interfacegrootte",
+  "Interface size": "Interfacegrootte",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "De grootte van alle tekst en bedieningselementen in het FormShot-venster. Ctrl of Cmd met +, - en 0, en Weergave > Inzoomen, Uitzoomen en Werkelijke grootte, veranderen die ook.",
+  "Custom size": "Eigen grootte",
+  "Any size from 50 to 200 percent.": "Elke grootte van 50 tot 200 procent."
 }

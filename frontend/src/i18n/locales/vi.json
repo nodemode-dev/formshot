@@ -42,5 +42,10 @@
  "The request was cancelled": "Yêu cầu đã bị hủy",
  "Violet Haze": "Sương tím",
  "Viewport": "Khung nhìn",
- "{path} failed ({status})": "{path} thất bại ({status})"
+ "{path} failed ({status})": "{path} thất bại ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Giấy (nhẹ)",
+ "Mist (light)": "Sương mù (nhẹ)",
+ "Sage (light)": "Xô thơm (nhẹ)",
+ "Blossom (light)": "Hoa (nhẹ)"
 }

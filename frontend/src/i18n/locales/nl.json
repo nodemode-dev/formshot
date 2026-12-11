@@ -42,5 +42,10 @@
  "The request was cancelled": "Het verzoek is geannuleerd",
  "Violet Haze": "Violette nevel",
  "Viewport": "Viewport",
- "{path} failed ({status})": "{path} is mislukt ({status})"
+ "{path} failed ({status})": "{path} is mislukt ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Papier (licht)",
+ "Mist (light)": "Nevel (licht)",
+ "Sage (light)": "Salie (licht)",
+ "Blossom (light)": "Bloesem (licht)"
 }

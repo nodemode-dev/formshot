@@ -42,5 +42,10 @@
  "The request was cancelled": "Запит скасовано",
  "Violet Haze": "Фіолетова імла",
  "Viewport": "В'юпорт",
- "{path} failed ({status})": "Помилка {path} ({status})"
+ "{path} failed ({status})": "Помилка {path} ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Папір (світлий)",
+ "Mist (light)": "Туман (світлий)",
+ "Sage (light)": "Шавлія (світлий)",
+ "Blossom (light)": "Цвіт (світлий)"
 }

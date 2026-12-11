@@ -42,5 +42,10 @@
  "The request was cancelled": "İstek iptal edildi",
  "Violet Haze": "Mor Sis",
  "Viewport": "Görünüm alanı",
- "{path} failed ({status})": "{path} başarısız oldu ({status})"
+ "{path} failed ({status})": "{path} başarısız oldu ({status})",
+ "FORM-DARK": "FORM-DARK",
+ "Paper (light)": "Kâğıt (açık)",
+ "Mist (light)": "Sis (açık)",
+ "Sage (light)": "Adaçayı (açık)",
+ "Blossom (light)": "Çiçek (açık)"
 }

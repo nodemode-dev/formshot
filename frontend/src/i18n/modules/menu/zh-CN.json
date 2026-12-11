@@ -1,6 +1,7 @@
 {
   "A physically based product renderer of the Form family.": "Form 系列的基于物理的产品渲染器。",
   "About FormShot": "关于 FormShot",
+  "Actual Size": "实际大小",
   "Add Camera": "添加相机",
   "Add Light": "添加灯光",
   "Agent": "代理",
@@ -31,6 +32,8 @@
   "Install and Restart": "安装并重启",
   "Keyboard Shortcuts": "键盘快捷键",
   "Later": "稍后",
+  "Makes the whole interface larger.": "放大整个界面。",
+  "Makes the whole interface smaller.": "缩小整个界面。",
   "Material Preview": "材质预览",
   "Menus in Window": "在窗口中显示菜单",
   "New Project": "新建项目",
@@ -41,6 +44,7 @@
   "Open...": "打开...",
   "Paste": "粘贴",
   "Point Light": "点光源",
+  "Puts the interface back to its normal size.": "将界面恢复为正常大小。",
   "Redo": "重做",
   "Render": "渲染",
   "Render Queue...": "渲染队列...",
@@ -76,5 +80,7 @@
   "View": "视图",
   "Viewport Mode": "视口模式",
   "Window": "窗口",
-  "Wireframe": "线框"
+  "Wireframe": "线框",
+  "Zoom In": "放大",
+  "Zoom Out": "缩小"
 }

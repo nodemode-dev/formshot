@@ -10,7 +10,7 @@
   "Change a Preference": "Thay đổi một tùy chọn",
   "Check Now": "Kiểm tra ngay",
   "Check for updates": "Kiểm tra bản cập nhật",
-  "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor và Antigravity kết nối tới địa chỉ này. Việc họ có được phép hành động hay không được chọn trong mục Tác nhân bên ngoài.",
+  "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity và Grok kết nối tới địa chỉ này. Việc họ có được phép hành động hay không được chọn trong mục Tác nhân bên ngoài.",
   "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Nhấp vào một phím tắt, rồi nhấn tổ hợp phím mới. Escape để hủy, Backspace để xóa.",
   "Collapse tabs": "Thu gọn các tab",
   "Coming in a later version": "Sẽ có ở phiên bản sau",
@@ -213,5 +213,13 @@
   "Which buttons orbit, pan and zoom the camera. Where the left button is free, a plain drag selects with a box.": "Nút nào xoay quanh, kéo ngang và thu phóng camera. Khi nút trái còn trống, kéo thông thường sẽ chọn bằng khung.",
   "Written into the files you export, as their author.": "Được ghi vào các tệp bạn xuất, làm tác giả của chúng.",
   "{name}: applied {n} preferences.": "{name}: đã áp dụng {n} tùy chọn.",
-  "{n} found": "Tìm thấy {n}"
+  "{n} found": "Tìm thấy {n}",
+  "Add to the applications menu (AppImage)": "Thêm vào menu ứng dụng (AppImage)",
+  "Keeps FormShot in your desktop's applications menu, with its icon, pointing at this AppImage. Turned off, the entry is removed.": "Giữ FormShot cùng biểu tượng của nó trong menu ứng dụng của màn hình nền, trỏ đến AppImage này. Khi tắt, mục này sẽ bị gỡ.",
+  "FormShot was added to your applications menu. You can remove it now or turn this off at any time in Preferences.": "FormShot đã được thêm vào menu ứng dụng của bạn. Bạn có thể gỡ nó ngay bây giờ hoặc tắt tùy chọn này bất cứ lúc nào trong Tùy chọn.",
+  "Interface Size": "Kích thước giao diện",
+  "Interface size": "Kích thước giao diện",
+  "The size of all text and controls in the FormShot window. Ctrl or Cmd with +, - and 0, and View > Zoom In, Zoom Out and Actual Size, change it too.": "Kích thước của mọi chữ và điều khiển trong cửa sổ FormShot. Ctrl hoặc Cmd với +, - và 0, cùng Xem > Phóng to, Thu nhỏ và Kích thước thật, cũng thay đổi được.",
+  "Custom size": "Kích thước tùy chỉnh",
+  "Any size from 50 to 200 percent.": "Bất kỳ kích thước nào từ 50 đến 200 phần trăm."
 }

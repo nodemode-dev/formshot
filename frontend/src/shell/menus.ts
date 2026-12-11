@@ -3,6 +3,7 @@ import { el, inTauri, textFieldFocused } from './dom';
 import { Dialog, confirmDialog } from './dialog';
 import { toast } from './toast';
 import { THEMES, currentTheme, setTheme } from './themes';
+import { zoomIn, zoomOut, zoomReset } from './ui-scale';
 import { APP_NAME } from './brand';
 import { isMacDesktop, menusInWindow, MENUS_IN_WINDOW_KEY } from './native-menu';
 import type { PendingInfo } from './menu';
@@ -82,6 +83,7 @@ export function registerMenus(): void {
     c('view.frame', 1), c('view.resetCamera', 1),
     { label: 'Viewport Mode', section: 2, items: [c('view.mode.render'), c('view.mode.material'), c('view.mode.solid'), c('view.mode.wireframe')] },
     ...(isMacDesktop() ? [c('view.menusInWindow', 3)] : []),
+    c('view.zoomIn', 4), c('view.zoomOut', 4), c('view.zoomReset', 4),
   ] });
   registerMenu({ id: 'scene', label: 'Scene', items: [
     { label: 'Add Light', items: [c('scene.addLight.area'), c('scene.addLight.point'), c('scene.addLight.spot'), c('scene.addLight.sun')] },
@@ -133,6 +135,9 @@ export function registerMenuCommands(openContext: (id: string, x: number, y: num
     run: () => { void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().close()).catch(() => undefined); },
   });
   for (const [id, label] of THEMES) registerCommand({ id: `window.theme.${id}`, label, group: 'Theme', checked: () => currentTheme() === id, run: () => setTheme(id) });
+  registerCommand({ id: 'view.zoomIn', label: 'Zoom In', group: 'View', keys: ['Mod+=', 'Shift+Mod+='], description: 'Makes the whole interface larger.', run: () => { void zoomIn(); } });
+  registerCommand({ id: 'view.zoomOut', label: 'Zoom Out', group: 'View', keys: ['Mod+-'], description: 'Makes the whole interface smaller.', run: () => { void zoomOut(); } });
+  registerCommand({ id: 'view.zoomReset', label: 'Actual Size', group: 'View', keys: ['Mod+0'], description: 'Puts the interface back to its normal size.', run: () => { void zoomReset(); } });
   registerCommand({ id: 'help.about', label: `About ${APP_NAME}`, group: 'Help', run: about });
   if (inTauri()) registerCommand({ id: 'help.checkUpdates', label: 'Check for Updates...', group: 'Help', run: checkUpdates });
 }

@@ -160,3 +160,11 @@ Run on Ubuntu 24.04 with the packages the CI job installs (libwebkit2gtk-4.1-dev
 - kind: fix
 - logged: v0.16.1 · 2026-12-08
 On a Mac the service started by the app writes the project library into `~/Documents/FormShot`, and macOS attributes that write to FormShot. The bundle carried no purpose text for Documents, so macOS could refuse the write with `EPERM` instead of asking, and a person importing a model saw "The project library could not be changed: Operation not permitted" with no way forward. Tauri merges `src-tauri/Info.plist` into the bundle's own, so the three keys are all this needs; Desktop and Downloads are there because models are opened from both. Not run: a macOS build of the bundle (this machine is Linux); the file parses as a property list.
+
+## The 0.22.0 family release
+
+### windows/hooks.nsh · the installer ends a running engine first
+- refers-to: src-tauri/windows/hooks.nsh (new) :: NSIS_HOOK_PREINSTALL, NSIS_HOOK_PREUNINSTALL; tauri.conf.json :: bundle.windows.nsis.installerHooks
+- kind: fix
+- logged: v0.22.0 · 2026-12-11
+Installing a new FormShot over a running one, or uninstalling it, failed to replace or remove `formshot-engine-backend.exe` (the frozen service, `bundle.externalBin`) while it was still running, which showed a stray error. The NSIS hooks run `"$SYSDIR\taskkill.exe" /F /T /IM formshot-engine-backend.exe`, then the same for `formshot-engine.exe` (the engine program the service may run as a child), discarding the exit codes (`Pop $0`) and waiting 800 ms before files are touched, as formpdf does. Not run: a Windows installer build.

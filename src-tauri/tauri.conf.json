@@ -54,6 +54,11 @@
       "hardenedRuntime": true,
       "entitlements": "entitlements.plist"
     },
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows/hooks.nsh"
+      }
+    },
     "fileAssociations": [
       { "ext": ["fshot"], "name": "FormShot Project", "description": "FormShot render project", "role": "Editor", "mimeType": "application/x-formshot" }
     ],

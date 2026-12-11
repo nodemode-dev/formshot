@@ -50,7 +50,7 @@ something outside it could get in:
   start. One that still works after the service stopped, appears in a log or a
   reply, or sits in a discovery file another user on the machine can read is a
   vulnerability (`docs/SCRIPTING.md`).
-- **The agent dock and its programs** (Claude Code, Codex, Cursor, Antigravity):
+- **The agent dock and its programs** (Claude Code, Codex, Cursor, Antigravity, Grok):
   starting a shell or a program there from anywhere but the app's own window, a plain
   shell tab getting an agent token, or a tab's token still working after its tab has
   closed.

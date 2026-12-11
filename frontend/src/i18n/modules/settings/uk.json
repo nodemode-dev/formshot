@@ -10,7 +10,7 @@
  "Change a Preference": "Змінити налаштування",
  "Check Now": "Перевірити зараз",
  "Check for updates": "Перевірити оновлення",
- "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor і Antigravity підключаються за цією адресою. Чи можуть вони діяти, визначається в розділі «Зовнішні агенти».",
+ "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity і Grok підключаються за цією адресою. Чи можуть вони діяти, визначається в розділі «Зовнішні агенти».",
  "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Клацніть скорочення, потім натисніть нові клавіші. Escape скасовує, Backspace очищає.",
  "Collapse tabs": "Згорнути вкладки",
  "Coming in a later version": "З'явиться в одній з наступних версій",

@@ -11,7 +11,7 @@
   "An image is required": "Kuva vaaditaan",
   "Animation": "Animaatio",
   "Back to Workspace": "Takaisin työtilaan",
-  "Claude Code, Codex, Cursor, Antigravity": "Claude Code, Codex, Cursor, Antigravity",
+  "Claude Code, Codex, Cursor, Antigravity, Grok": "Claude Code, Codex, Cursor, Antigravity, Grok",
   "Could not delete: {reason}": "Poisto epäonnistui: {reason}",
   "Could not duplicate: {reason}": "Monistus epäonnistui: {reason}",
   "Could not open {name}: {reason}": "Kohteen {name} avaus epäonnistui: {reason}",

@@ -11,7 +11,7 @@
   "An image is required": "Je vyžadován obrázek",
   "Animation": "Animace",
   "Back to Workspace": "Zpět do pracovní plochy",
-  "Claude Code, Codex, Cursor, Antigravity": "Claude Code, Codex, Cursor, Antigravity",
+  "Claude Code, Codex, Cursor, Antigravity, Grok": "Claude Code, Codex, Cursor, Antigravity, Grok",
   "Could not delete: {reason}": "Nelze smazat: {reason}",
   "Could not duplicate: {reason}": "Nelze duplikovat: {reason}",
   "Could not open {name}: {reason}": "Nelze otevřít {name}: {reason}",

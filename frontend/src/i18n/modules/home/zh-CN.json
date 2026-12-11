@@ -11,7 +11,7 @@
   "An image is required": "需要提供图像",
   "Animation": "动画",
   "Back to Workspace": "返回工作区",
-  "Claude Code, Codex, Cursor, Antigravity": "Claude Code、Codex、Cursor、Antigravity",
+  "Claude Code, Codex, Cursor, Antigravity, Grok": "Claude Code、Codex、Cursor、Antigravity、Grok",
   "Could not delete: {reason}": "无法删除：{reason}",
   "Could not duplicate: {reason}": "无法复制：{reason}",
   "Could not open {name}: {reason}": "无法打开 {name}：{reason}",

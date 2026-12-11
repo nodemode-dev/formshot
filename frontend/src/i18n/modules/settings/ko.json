@@ -10,7 +10,7 @@
   "Change a Preference": "환경설정 변경",
   "Check Now": "지금 확인",
   "Check for updates": "업데이트 확인",
-  "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity가 이 주소로 연결됩니다. 작업을 허용할지는 외부 에이전트에서 선택합니다.",
+  "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity, Grok가 이 주소로 연결됩니다. 작업을 허용할지는 외부 에이전트에서 선택합니다.",
   "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "단축키를 클릭한 다음 새 키를 누르세요. Escape는 취소, Backspace는 지우기입니다.",
   "Collapse tabs": "탭 접기",
   "Coming in a later version": "이후 버전에서 제공 예정",

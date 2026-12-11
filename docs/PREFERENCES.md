@@ -24,7 +24,7 @@ Every preference FormShot keeps for a person, rather than in a project, is one r
 | Store | Kept in | Rows |
 | --- | --- | --- |
 | `local` | `formshot.prefs` in the browser's storage | Home at launch, Home after the last project, updates at start |
-| `service` | `settings.json` in the data folder, through `POST /api/settings` | autosave, author, the Codex, Cursor and Antigravity programs |
+| `service` | `settings.json` in the data folder, through `POST /api/settings` | autosave, author, the Codex, Cursor, Antigravity and Grok programs |
 | `render` | the `render` object of `settings.json`, sent whole; the service re-applies it when an engine session starts | render device, default samples, viewport quality, adaptive sampling, viewport denoising |
 | `prefs` | `prefs.json` in the data folder, through `prefs.set` | the Claude Code program, folder and first message, the external image editor |
 | `live` | the key the feature already used, read and applied by the row's hooks | the rows below |

@@ -62,7 +62,7 @@ export const RAIL_KEY = 'formshot.prefsRailCollapsed';
 const UI_STORE = 'nodemode_ui_settings';
 const MCP_ADDRESS = 'http://127.0.0.1:8300/mcp';
 const ACCENTS = ['#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
-const PROGRAMS: ReadonlyArray<readonly [string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity']];
+const PROGRAMS: ReadonlyArray<readonly [string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']];
 const ENGINE_KEY = 'formshot.viewportEngine';
 const LEGACY_ENGINE_KEY = 'formshot.gpuview';
 const MAX_SIDE_KEY = 'formshot.gpuview.maxSide';
@@ -297,6 +297,8 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'cursorBin', page: 'agents', group: 'Other Programs', label: 'Cursor', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
   { id: 'antigravityBin', page: 'agents', group: 'Other Programs', label: 'Antigravity', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
+    description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
+  { id: 'grokBin', page: 'agents', group: 'Other Programs', label: 'Grok', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
   { id: 'externalEditor', page: 'agents', group: 'Other Apps', label: 'External image editor', control: 'text', def: '', store: 'prefs', placeholder: 'The default app for PNG files',
     description: 'The program that opens renders and pictures for editing.' },
@@ -943,7 +945,7 @@ function mcpBlock(): Row {
   r.set(MCP_ADDRESS, '');
   const root = el('<div class="fsh-settings-stack"></div>');
   const note = el('<p class="fsh-settings-note"></p>');
-  setText(note, t('Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.'));
+  setText(note, t('Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.'));
   root.append(r.el, note);
   return { el: root, sync: () => undefined };
 }

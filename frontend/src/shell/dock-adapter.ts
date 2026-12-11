@@ -17,14 +17,15 @@ import { onTheme } from './themes';
 import { keyMessage, windowKeyReady } from './window-key';
 import { onLanguage, t } from '../i18n';
 
-export type AgentKind = 'antigravity';
+export type AgentKind = 'antigravity' | 'grok';
 type Kind = DockKind | AgentKind;
 
 export const DOCK_STORE = 'formshot.agentDock';
 const KINDS_SINCE = '2.2.0';
+const GROK_SINCE = '2.3.0';
 const SETTINGS_PAGE = 'dock.agents';
 const EXIT = '{"type": "exit"}';
-const FULL: Kind[] = ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'];
+const FULL: Kind[] = ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
 const BASIC: Kind[] = ['chat', 'shell', 'claude'];
 const PASS = new Set(['edit.palette', 'app.settings', 'app.shortcuts', 'agent.claude', 'agent.chat', 'view.terminal']);
 const WORDS = { app: 'FormShot', noun: 'scene', example: 'put the model on a white studio backdrop with soft light', start: './formshot boot' };
@@ -263,7 +264,7 @@ function formshotDock(ctx: ModuleContext, dock: () => Dock<AgentKind>, builtin: 
 
 function agentsPage(host: HTMLElement): void {
   const root = el(`<div class="fsh-dock-agents">
-  <p class="fsh-note">Outside agents are AI programs on this computer, such as Claude Code, Codex, Cursor or Antigravity, that reach FormShot through its MCP server.</p>
+  <p class="fsh-note">Outside agents are AI programs on this computer, such as Claude Code, Codex, Cursor, Antigravity or Grok, that reach FormShot through its MCP server.</p>
   <div class="fsh-dock-agents-list" role="radiogroup" aria-label="Outside agents"></div>
   <p class="fsh-note fsh-dock-agents-error" role="status" hidden>The FormShot service is not reachable, so this setting cannot be read or changed now.</p>
 </div>`);
@@ -345,6 +346,11 @@ export function mount(ctx: ModuleContext): void {
       checked: () => d.isShowing('antigravity'), run: () => d.show('antigravity'),
     },
     {
+      id: 'agent.grok', label: 'Grok', group: 'Agent', icon: 'terminal',
+      description: 'Opens Grok in a tab of the agent dock when it is installed on this computer.',
+      checked: () => d.isShowing('grok'), run: () => d.show('grok'),
+    },
+    {
       id: 'agent.guide', label: 'Show Me Around the Agent Dock', group: 'Agent', icon: 'help',
       description: 'Walks through the agent dock step by step.',
       run: () => d.guide(),
@@ -373,6 +379,7 @@ export function mount(ctx: ModuleContext): void {
       { command: 'agent.codex', section: 20 },
       { command: 'agent.cursor', section: 20 },
       { command: 'agent.antigravity', section: 20 },
+      { command: 'agent.grok', section: 20 },
       { command: 'agent.outside', section: 30 },
       { command: 'agent.guide', section: 30 },
     ],
@@ -383,14 +390,14 @@ export function mount(ctx: ModuleContext): void {
 
   registerSettingsPage({
     id: SETTINGS_PAGE, title: 'Outside agents', icon: 'agent', order: 70, group: 'Agents',
-    keywords: ['agents', 'MCP', 'consent', 'permission', 'Claude Code', 'Codex', 'Cursor', 'Antigravity'],
+    keywords: ['agents', 'MCP', 'consent', 'permission', 'Claude Code', 'Codex', 'Cursor', 'Antigravity', 'Grok'],
     mount: agentsPage,
   });
 
   events.on('terminal.opened', () => void d.sync());
   void api.health().then((h) => {
-    if (atLeast(h.contract, KINDS_SINCE)) return;
-    builtin = BASIC;
+    if (atLeast(h.contract, GROK_SINCE)) return;
+    builtin = atLeast(h.contract, KINDS_SINCE) ? FULL.filter((k) => k !== 'grok') : BASIC;
     d.refresh();
   }, () => undefined);
 }

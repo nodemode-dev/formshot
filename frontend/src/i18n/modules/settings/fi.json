@@ -10,7 +10,7 @@
  "Change a Preference": "Muuta asetusta",
  "Check Now": "Tarkista nyt",
  "Check for updates": "Tarkista päivitykset",
- "Claude Code, Codex, Cursor and Antigravity connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor ja Antigravity yhdistävät tähän osoitteeseen. Se, saavatko ne toimia, valitaan kohdassa Ulkoiset agentit.",
+ "Claude Code, Codex, Cursor, Antigravity and Grok connect to this address. Whether they may act is chosen under Outside agents.": "Claude Code, Codex, Cursor, Antigravity ja Grok yhdistävät tähän osoitteeseen. Se, saavatko ne toimia, valitaan kohdassa Ulkoiset agentit.",
  "Click a shortcut, then press the new keys. Escape cancels, Backspace clears.": "Napsauta pikanäppäintä ja paina sitten uusia näppäimiä. Escape peruu, Backspace tyhjentää.",
  "Collapse tabs": "Tiivistä välilehdet",
  "Coming in a later version": "Tulossa myöhemmässä versiossa",

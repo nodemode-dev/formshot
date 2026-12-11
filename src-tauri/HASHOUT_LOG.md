@@ -1,12 +1,12 @@
 # src-tauri HASHOUT_LOG
 
-Living log for the desktop shell and its service start, _v0.21.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the desktop shell and its service start, _v0.22.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
 ```text
 src-tauri/
-  Cargo.toml                       crate formshot 0.21.0: tauri 2 (macos-private-api), shell, dialog, updater,
+  Cargo.toml                       crate formshot 0.22.0: tauri 2 (macos-private-api), shell, dialog, updater,
                                    single-instance plugins, regex, serde, serde_json; windows-sys; objc2
   build.rs                         the eight app commands for tauri-build's allow-<command> permissions
   tauri.conf.json                  FormShot, ai.nodemode.formshot, devUrl 5300, splash window, sidecar, .fshot, updater;

@@ -2,6 +2,22 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.23.0 · 2026-12-11
+
+Grok Build gets FormShot from its own settings file, and the language check reads every module's string list.
+
+### New
+
+- `./formshot agents install` registers FormShot with Grok Build too: `[mcp_servers.formshot]` in `~/.grok/config.toml` (`$GROK_HOME/config.toml` when GROK_HOME is set), so Grok started anywhere, not only in this folder or FormShot's dock tab, sees FormShot's tools. Only FormShot's own table is replaced; every other table and line of the file stays as written, the old file is kept as `config.toml.bak`, and a server named formshot that FormShot did not write is left alone. `./formshot agents install grok` does Grok alone.
+
+### Fixed
+
+- `./formshot i18n check` checked every language only against the app's own 49 strings, so a module's table (dock, home, menu, settings and 30 more) could miss keys and still pass. It now checks each of the 35 string lists against its own tables and reports, per list and per language, the missing and extra keys, a missing table, a table for a language the app does not load and any placeholder mismatch; any gap fails. CI runs it.
+
+### Checked
+
+- `./formshot i18n check` on this tree (35 lists, 3186 strings, complete), and on a copy outside the repository with a key removed, a key added, a table deleted, a stray regional key and a misnamed table (each reported, exit 1). `./formshot agents install grok` and `--dry-run` against scratch home folders: a new file, a file with other tables and comments, an older formshot entry with sub-tables, a foreign formshot server, an inline table, a broken file and GROK_HOME. Not run here: a real Grok Build session reading the file, Windows, and `formshot.bat agents install`.
+
 ## 0.22.0 · 2026-12-11
 
 The FormAI family release: Grok as the fifth agent, Install buttons, Windows starts that never trip over the command interpreter, the AppImage on Wayland and in the applications menu, interface size, and 26 themes with FORM-DARK.

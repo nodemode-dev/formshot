@@ -180,3 +180,9 @@ The Linux AppImage carries the Wayland client libraries of the machine it was bu
 - kind: change
 - logged: v0.22.0 · 2026-12-11
 On Linux, `setup` manages `DesktopEntry` and calls `desktop_entry::sync` first (the Wayland restart has already happened in `main()`): run from an AppImage (`APPIMAGE`), it writes `~/.local/share/applications/ai.nodemode.formshot.desktop` (name, the catalogue summary as comment, `Graphics;3DGraphics;`, `StartupWMClass` from the program's file name, `Exec` quoted to the AppImage) and copies the AppImage's hicolor icons, refreshes it when the AppImage moved, and does nothing when the person turned it off (`desktop-entry-off` in the config folder) or outside an AppImage (deb, rpm). `desktop_entry_status` and `desktop_entry_set(on)` are app commands (in `APP_COMMANDS` and allowed for the main window's remote page); on macOS and Windows they answer `{"outcome": "none", "appimage": false, "enabled": false, "path": ""}`. Not run: a real AppImage on a desktop; `cargo clippy --locked -- -D warnings` passes on Linux.
+
+### src/ui_scale.rs · the interface size is the window's page zoom
+- refers-to: src-tauri/src/ui_scale.rs (new, the family's file) :: apply, ui_scale_get, ui_scale_set; src/main.rs :: open_main (on_page_load), invoke_handler; build.rs; capabilities/engine-page.json
+- kind: change
+- logged: v0.22.0 · 2026-12-11
+The scale (0.5 to 2) lives in `ui-scale.json` in the app's config folder. The main window's `on_page_load` calls `ui_scale::apply` before its traffic-light placement, so every load and reload of the engine's page gets the saved zoom with the web view's own page zoom (text stays sharp, and each monitor's scaling still applies on top). `ui_scale_get` and `ui_scale_set` are app commands allowed for the main window with `core:webview:allow-set-webview-zoom`; set writes the file and zooms every window. The splash window is not zoomed.

@@ -66,7 +66,10 @@ async def stop() -> None:
 
 def login_shell() -> list[str]:
     if os.name == "nt":
-        return [os.environ.get("COMSPEC", "cmd.exe")]
+        comspec = os.environ.get("COMSPEC", "").strip().strip('"')
+        if comspec and os.path.isfile(comspec):
+            return [comspec]
+        return [shutil.which("cmd.exe") or shutil.which("pwsh.exe") or shutil.which("powershell.exe") or "cmd.exe"]
     shell = os.environ.get("SHELL") or shutil.which("bash") or "/bin/sh"
     return [shell, "-l"]
 

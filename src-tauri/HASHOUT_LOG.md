@@ -168,3 +168,9 @@ On a Mac the service started by the app writes the project library into `~/Docum
 - kind: fix
 - logged: v0.22.0 · 2026-12-11
 Installing a new FormShot over a running one, or uninstalling it, failed to replace or remove `formshot-engine-backend.exe` (the frozen service, `bundle.externalBin`) while it was still running, which showed a stray error. The NSIS hooks run `"$SYSDIR\taskkill.exe" /F /T /IM formshot-engine-backend.exe`, then the same for `formshot-engine.exe` (the engine program the service may run as a child), discarding the exit codes (`Pop $0`) and waiting 800 ms before files are touched, as formpdf does. Not run: a Windows installer build.
+
+### src/system_wayland.rs · the AppImage on Wayland desktops
+- refers-to: src-tauri/src/system_wayland.rs (new, the family's file from FormVis) :: use_system_wayland; src/main.rs :: main
+- kind: fix
+- logged: v0.22.0 · 2026-12-11
+The Linux AppImage carries the Wayland client libraries of the machine it was built on, and a newer system's Mesa EGL driver needs its own newer copy, so WebKitGTK stopped at start with "Could not create default EGL display: EGL_BAD_PARAMETER". `use_system_wayland` runs first in `main()` on Linux: inside an AppImage (`APPDIR`) whose `usr/lib` holds the libraries, it starts the program once more with the system's copies in `LD_PRELOAD` (checked to be ELF for this processor, never from inside the AppImage), which the web view's processes inherit. `FORMSHOT_BUNDLED_WAYLAND=1` keeps the AppImage's own copies. deb, rpm and a source build have no `APPDIR`, so nothing changes there. The file is FormVis's with only the variable name and the message's app name changed.

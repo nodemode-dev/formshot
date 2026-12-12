@@ -26,9 +26,9 @@ usage: ./formshot [command] [options]
   oidn [fetch|status] download and verify Intel Open Image Denoise (the optional denoiser), or show whether it is installed
   mcp                 formshot over MCP's stdio transport, bridged to the running service's /mcp
   script FILE [args]  run a Python script against FormShot's scripting channel
-  i18n extract|check  collect the English interface strings, or check each language table against strings.json
+  i18n extract|check  collect the English interface strings, or check each language table against its strings.json (app and modules)
   agents sync|check|install [--dry-run]  write agents/manifest.json and the skill's tool reference (sync), validate
-                      the kit (check), or register formshot with Claude Code, Codex, Cursor and Antigravity (install)
+                      the kit (check), or register formshot with Claude Code, Codex, Cursor, Antigravity and Grok (install)
   notices [--check]   write THIRD-PARTY-NOTICES.txt, or check that it covers what ships
   doctor              check the toolchain, installs and ports
   clean [--all]       remove build output (--all also venv and node_modules)

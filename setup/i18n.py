@@ -1,10 +1,12 @@
 """Interface text for translation.
 
   extract   collect the English interface strings into frontend/src/i18n/strings.json
-  check     report each language table's coverage of strings.json and any {placeholder} mismatch
+  check     check every string list against its language tables: missing and extra keys, {placeholder} mismatches
 
 English is the source and the key: every table frontend/src/i18n/locales/<code>.json (with
 frontend/src/i18n/modules/<module>/<code>.json merged over it) maps an English string to its translation.
+Each list is checked against its own tables: strings.json against locales/, and each
+modules/<module>/strings.json against the tables beside it.
 Regional variants (es-MX, fr-CA) keep only the words that differ from their parent.
 """
 
@@ -77,32 +79,85 @@ def extract() -> int:
     return 0
 
 
-def check() -> int:
-    source = OUT / "strings.json"
+def read_json(path: Path, kind: type):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return None, f"cannot be read ({exc})"
+    if kind is list and not (isinstance(data, list) and all(isinstance(s, str) for s in data)):
+        return None, "is not a list of strings"
+    if kind is dict and not (isinstance(data, dict) and all(isinstance(v, str) for v in data.values())):
+        return None, "is not an object of strings"
+    return data, ""
+
+
+def lists() -> list[tuple[str, Path, Path]]:
+    found = [("app", OUT / "strings.json", OUT / "locales")]
+    mods = OUT / "modules"
+    for folder in sorted(d for d in mods.iterdir() if d.is_dir()) if mods.is_dir() else []:
+        if any(folder.glob("*.json")):
+            found.append((folder.name, folder / "strings.json", folder))
+    return found
+
+
+def check_list(name: str, source: Path, tables: Path) -> tuple[int, int]:
+    rel = source.relative_to(ROOT).as_posix()
     if not source.is_file():
+        print(f"  {name}: {rel} is not there, so its tables cannot be checked")
+        return 0, 1
+    strings, why = read_json(source, list)
+    if strings is None:
+        print(f"  {name}: {rel} {why}")
+        return 0, 1
+    keys = set(strings)
+    gaps = 0
+    for path in sorted(tables.glob("*.json")):
+        if path.stem != "strings" and path.stem not in LANGS:
+            print(f"  {name}: {path.name} is not a language the app loads (one of {', '.join(LANGS)})")
+            gaps += 1
+    for code in LANGS:
+        path = tables / f"{code}.json"
+        if not path.is_file():
+            if code not in REGIONAL:
+                print(f"  {name} {code}: no table {path.relative_to(ROOT).as_posix()}, {len(keys)} missing")
+                gaps += 1
+            continue
+        table, why = read_json(path, dict)
+        if table is None:
+            print(f"  {name} {code}: {path.name} {why}")
+            gaps += 1
+            continue
+        missing = [] if code in REGIONAL else [s for s in strings if s not in table]
+        extra = [k for k in table if k not in keys]
+        shifted = [en for en, tr in table.items() if sorted(re.findall(r"\{\w+\}", en)) != sorted(re.findall(r"\{\w+\}", tr))]
+        if missing or extra:
+            print(f"  {name} {code}: {len(missing)} missing, {len(extra)} extra")
+        for s in missing[:5]:
+            print(f"      missing {s!r}")
+        for s in extra[:5]:
+            print(f"      extra {s!r}")
+        for s in shifted:
+            print(f"  {name} {code}: placeholders differ in {s!r}")
+        gaps += bool(missing) + bool(extra) + len(shifted)
+    return len(keys), gaps
+
+
+def check() -> int:
+    if not (OUT / "strings.json").is_file():
         say("frontend/src/i18n/strings.json is not there yet; run ./formshot i18n extract")
         return 1
-    strings = json.loads(source.read_text(encoding="utf-8"))
-    bad = 0
-    for code in LANGS:
-        table: dict[str, str] = {}
-        for path in [OUT / "locales" / f"{code}.json", *sorted((OUT / "modules").glob(f"*/{code}.json"))]:
-            if path.is_file():
-                table.update(json.loads(path.read_text(encoding="utf-8")))
-        have = sum(1 for s in strings if s in table)
-        for en, tr in table.items():
-            if sorted(re.findall(r"\{\w+\}", en)) != sorted(re.findall(r"\{\w+\}", tr)):
-                print(f"  {code}: placeholders differ in {en!r}")
-                bad += 1
-        if code in REGIONAL:
-            print(f"  {code:6} regional overrides ({len(table)})")
-            continue
-        print(f"  {code:6} {have}/{len(strings)} ({100 * have // max(1, len(strings))}%)")
-        for s in [s for s in strings if s not in table][:5]:
-            print(f"         missing {s!r}")
-        if have < len(strings):
-            bad += 1
-    return 1 if bad else 0
+    found = lists()
+    total = bad = 0
+    for name, source, tables in found:
+        count, gaps = check_list(name, source, tables)
+        total += count
+        bad += gaps
+    if bad:
+        say(f"{bad} gap(s) across {len(found)} string lists; each table must hold exactly the keys of its strings.json")
+        return 1
+    say(f"{len(found)} string lists ({total} strings) complete in all {len(LANGS) - len(REGIONAL)} languages; "
+        f"{', '.join(sorted(REGIONAL))} hold only their differences")
+    return 0
 
 
 if __name__ == "__main__":

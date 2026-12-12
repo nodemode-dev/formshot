@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <img alt="Status: Live - v0.22.0" src="https://img.shields.io/badge/status-Live%20--%20v0.22.0-2ea043?style=flat-square">
-  <img alt="version 0.22.0" src="https://img.shields.io/badge/version-0.22.0-eef0f4?style=flat-square">
+  <img alt="Status: Live - v0.23.0" src="https://img.shields.io/badge/status-Live%20--%20v0.23.0-2ea043?style=flat-square">
+  <img alt="version 0.23.0" src="https://img.shields.io/badge/version-0.23.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -129,7 +129,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.22.0)
+### Today (0.23.0)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
@@ -170,7 +170,7 @@ The engine's 280 commands (113 document commands, 38 engine commands, 114 import
 ./formshot serve --headless          # the service alone, with no window, for agents and scripts
 ./formshot script my_script.py       # run a Python script against the scripting channel (--service starts a headless service)
 ./formshot agents install --dry-run  # say what registering the MCP server would change, and change nothing
-./formshot agents install            # register FormShot with Claude Code, Codex, Cursor and Antigravity
+./formshot agents install            # register FormShot with Claude Code, Codex, Cursor, Antigravity and Grok
 ./formshot agents sync               # write the rendering skill's tool reference and guide pages, python/formshot/commands.md, the skill mirror and agents/manifest.json
 ./formshot agents check              # check the same files for drift, plus the skills, the MCP configs and the dock module
 ./formshot cli catalogue             # print the engine's command catalogue as JSON

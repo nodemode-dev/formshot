@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.22.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.23.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -44,6 +44,7 @@ VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.js
 - [Headless service and the bridge](#headless-service-and-the-bridge)
 - [Python scripting](#python-scripting)
 - [The agent guide sync](#the-agent-guide-sync)
+- [Grok Build and the module string lists (0.23.0)](#grok-build-and-the-module-string-lists-0230)
 
 ## The launcher
 
@@ -273,3 +274,45 @@ The tool reference wrote "removes or replaces (undoable)" and commands.md "remov
 - kind: decision
 - logged: v0.15.2 · 2026-12-06
 One job builds `formshot-engine` in release, runs the three crates' tests with `--tests` (the `tests/` suites, not doc comments as doctests), runs `formshot-engine selftest` with Mesa's software Vulkan and GL installed, then runs `pytest` over `backend/tests` with `FORMSHOT_ENGINE` set so the live service tests run instead of skipping. It has its own rust-cache key so it does not evict the check job's debug cache. Ran locally with the same commands; the job has not run on GitHub yet.
+
+## Grok Build and the module string lists (0.23.0)
+
+### setup/agents.py · install registers formshot with Grok Build
+- refers-to: setup/agents.py :: grok_spans, install_grok, install (targets), main (usage)
+- kind: rationale
+- logged: v0.23.0 · 2026-12-11
+Grok Build reads user MCP servers from `~/.grok/config.toml` (`$GROK_HOME/config.toml` when GROK_HOME is set), one `[mcp_servers.<name>]` table each (xai-org/grok-build docs, `07-mcp-servers.md`). `grok` is now a default install target and can be named alone. The file is read with `tomllib`; a file that does not parse, or whose `mcp_servers` is not a table, is left alone. The entry is `command` (the launcher's absolute path), `args = ["mcp"]`, `enabled = true`. Same entry: nothing written. A `formshot` server whose command is not the launcher with `mcp` (the `ours` test the JSON targets use): left alone. Otherwise only the lines of `[mcp_servers.formshot]` and its sub-tables (`grok_spans`, every header whose first two dotted parts are `mcp_servers` and `formshot`) are replaced by the new table at the place of the first one, or the table is appended; every other line stays byte for byte. The result is parsed again and must equal the old data with only formshot's entry changed, so an inline or dotted-key form, or a header the line scan would misread, is reported and left alone instead of half replaced. The old file is copied to `config.toml.bak` (as `write_json` does for Cursor and Antigravity) and the new one written to a `.part-<pid>` file and moved over it. formshot has no agents uninstall or status, so Grok gets install only, like the others. Comparable to formlit 0.59.0's `install_grok`.
+
+### setup/i18n.py · check reads every module's string list
+- refers-to: setup/i18n.py :: read_json, lists, check_list, check; .github/workflows/ci.yml :: scripts
+- kind: fix
+- logged: v0.23.0 · 2026-12-11
+`check` measured every language only against `frontend/src/i18n/strings.json` (49 strings) and merged the module tables into that table, so a module table missing keys passed. `lists` now finds the lists the way the window loads tables (`import.meta.glob` of `./modules/*/*.json`): the app list (`strings.json` against `locales/<code>.json`) plus every folder under `modules/` that holds a JSON file, with its own `strings.json` against the tables beside it. `check_list` reports, per list and per language, the missing keys (none required of `es-MX` and `fr-CA`, whose tables are optional and hold only their differences) and the extra keys (keys not in the list, regional tables included), a missing non-regional table, a table file named for a language the app does not load, a list folder without `strings.json`, a file that is not JSON of the right shape, and placeholder mismatches. Any gap exits 1. On 0.23.0 it reads 35 lists, 3186 strings, all complete. CI's scripts job now runs `python3 -I setup/i18n.py check`, which it did not before. Removed, the old body of `check`:
+
+```python
+    source = OUT / "strings.json"
+    if not source.is_file():
+        say("frontend/src/i18n/strings.json is not there yet; run ./formshot i18n extract")
+        return 1
+    strings = json.loads(source.read_text(encoding="utf-8"))
+    bad = 0
+    for code in LANGS:
+        table: dict[str, str] = {}
+        for path in [OUT / "locales" / f"{code}.json", *sorted((OUT / "modules").glob(f"*/{code}.json"))]:
+            if path.is_file():
+                table.update(json.loads(path.read_text(encoding="utf-8")))
+        have = sum(1 for s in strings if s in table)
+        for en, tr in table.items():
+            if sorted(re.findall(r"\{\w+\}", en)) != sorted(re.findall(r"\{\w+\}", tr)):
+                print(f"  {code}: placeholders differ in {en!r}")
+                bad += 1
+        if code in REGIONAL:
+            print(f"  {code:6} regional overrides ({len(table)})")
+            continue
+        print(f"  {code:6} {have}/{len(strings)} ({100 * have // max(1, len(strings))}%)")
+        for s in [s for s in strings if s not in table][:5]:
+            print(f"         missing {s!r}")
+        if have < len(strings):
+            bad += 1
+    return 1 if bad else 0
+```

@@ -300,9 +300,64 @@ def install_json(title: str, cfg: Path, dry: bool) -> None:
             write_json(cfg, data)
 
 
+def grok_spans(lines: list[str]) -> list[tuple[int, int]]:
+    heads = [(i, m.group(1)) for i, line in enumerate(lines) if (m := re.match(r"[ \t]*\[\[?([^\[\]\r\n]+)\]\]?[ \t]*(?:#.*)?\r?\n?$", line))]
+    spans = []
+    for k, (i, header) in enumerate(heads):
+        if [p.strip().strip("\"'") for p in header.split(".")][:2] == ["mcp_servers", LAUNCHER]:
+            spans.append((i, heads[k + 1][0] if k + 1 < len(heads) else len(lines)))
+    return spans
+
+
+def install_grok(dry: bool) -> None:
+    cfg = (Path(os.environ["GROK_HOME"]) if os.environ.get("GROK_HOME") else Path.home() / ".grok") / "config.toml"
+    try:
+        text = cfg.read_text(encoding="utf-8") if cfg.exists() else ""
+        data = tomllib.loads(text)
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        data = None
+    if data is None or not isinstance(data.get("mcp_servers", {}), dict):
+        say(f"Grok Build: {cfg} is not a settings file formshot can read; left alone")
+        return
+    entry = {"command": LAUNCH, "args": ARGS, "enabled": True}
+    have = data.get("mcp_servers", {}).get(LAUNCHER)
+    if have == entry:
+        say(f"Grok Build: {cfg} already has formshot")
+        return
+    if have is not None and not ours(have):
+        say(f"Grok Build: {cfg} has a server named formshot that formshot did not write; left alone")
+        return
+    block = f"[mcp_servers.{LAUNCHER}]\ncommand = {json.dumps(LAUNCH)}\nargs = {json.dumps(ARGS)}\nenabled = true\n"
+    lines = text.splitlines(keepends=True)
+    spans = grok_spans(lines)
+    if spans:
+        kept = [line for i, line in enumerate(lines) if not any(a <= i < b for a, b in spans)]
+        at = spans[0][0]
+        tail = "".join(kept[at:])
+        new = "".join(kept[:at]) + block + ("\n" + tail if tail.strip() else "")
+    else:
+        new = (text.rstrip("\n") + "\n\n" if text.strip() else "") + block
+    want = {**data, "mcp_servers": {**data.get("mcp_servers", {}), LAUNCHER: entry}}
+    try:
+        same = tomllib.loads(new) == want
+    except tomllib.TOMLDecodeError:
+        same = False
+    if not same:
+        say(f"Grok Build: {cfg} keeps formshot's server in a form formshot cannot replace on its own; left alone")
+        return
+    say("Grok Build: " + ("would write" if dry else "writing") + f" formshot into {cfg}")
+    if not dry:
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        if cfg.exists():
+            shutil.copy2(cfg, cfg.with_name(cfg.name + ".bak"))
+        part = cfg.with_name(cfg.name + f".part-{os.getpid()}")
+        part.write_text(new, encoding="utf-8")
+        os.replace(part, cfg)
+
+
 def install(dry: bool, targets: list[str]) -> int:
     command = LAUNCH
-    targets = targets or ["claude", "codex", "cursor", "antigravity"]
+    targets = targets or ["claude", "codex", "cursor", "antigravity", "grok"]
     say("the FormShot service has no MCP tools yet (agents phase, P18); the launcher is registered so it works once they land")
     if "claude" in targets:
         claude = os.environ.get("FSH_CLAUDE_BIN") or shutil.which("claude")
@@ -347,12 +402,14 @@ def install(dry: bool, targets: list[str]) -> int:
         install_json("Cursor", Path.home() / ".cursor" / "mcp.json", dry)
     if "antigravity" in targets:
         install_json("Antigravity", Path.home() / ".gemini" / "config" / "mcp_config.json", dry)
+    if "grok" in targets:
+        install_grok(dry)
     return 0
 
 
 def main(argv: list[str]) -> int:
     if not argv or argv[0] not in ("sync", "check", "install"):
-        print("usage: ./formshot agents sync [--check] | check | install [--dry-run] [claude|codex|cursor|antigravity ...]")
+        print("usage: ./formshot agents sync [--check] | check | install [--dry-run] [claude|codex|cursor|antigravity|grok ...]")
         return 2
     if argv[0] == "check":
         return check()

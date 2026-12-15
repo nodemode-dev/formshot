@@ -2,6 +2,32 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.24.0 · 2026-12-15
+
+FormShot for Android, Chat through the language model provider of your choice, OpenCode and Ollama in the agent dock, and FormShot's own titlebar on Linux and Windows.
+
+### New
+
+- FormShot for Android (Android 14 and newer, arm64): the same window, service and Rust engine, running inside the app. The window takes the desktop layout on a wide screen with a mouse, touch-sized controls on tablets and one column on phones, with the full menu row scrolling sideways when narrow. `.fshot` projects and models open from other apps, and exports and pictures are saved to the device. Chat works through a provider; the dock's Termux tab starts Claude Code, Codex, OpenCode and Grok Build when Termux has them, or shows the two setup steps, and an Ollama tab reaches Ollama by its address. The terminal, plugins, reading STEP and IGES, Open Image Denoise and movies through ffmpeg need programs Android does not let an app run, and say so. Other Form apps signed with the same key find FormShot's engine and its MCP endpoint through its engine provider.
+- Preferences > Agents > Providers: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio and your own OpenAI-compatible providers, each with its address, model (typed, or picked from the provider's model list) and key. Chat answers with The chosen provider speaks each provider's own format, and for OpenCode picks the endpoint each model is served on.
+- OpenCode and Ollama in the agent dock, the Agent menu, More agents, the Install commands and Preferences; OpenCode tabs reach FormShot's tools, Ollama tabs run the model chosen under Providers. `./formshot agents install` registers FormShot with OpenCode too.
+- Linux and Windows: FormShot's own titlebar with its icon, the menus, the project's name in the middle, minimise, maximise or restore and close, dragging, double-click to maximise and resizing from every edge. Linux: Preferences > Workspace > Use the desktop's titlebar, from the next start.
+- Hand-off settings say which Form apps are installed through FormPortal, wherever its apps folder was moved.
+
+### Changed
+
+- Grok is named Grok Build everywhere.
+- macOS keeps its menus in the menu bar at the top of the screen only; the Menus in Window choice is gone.
+- The Chat tab's local model setting becomes your own provider, Local model, on first start, with its key moved out of `prefs.json`.
+
+### Fixed
+
+- Keys are no longer kept in plain text: they go to the system's password store, or, where there is none, to an encrypted file only your account can read, with its key kept apart.
+
+### Checked
+
+- `./formshot i18n check` (40 lists, complete in every language), `npm run build`, `cargo check --locked` and `cargo clippy --locked -- -D warnings` for the desktop shell, `cargo check` of the engine module for `aarch64-linux-android`, the service tests (306 passed with the engine built), `./formshot mcp` answering `initialize` and `tools/list` (93 tools), the Android service started on this computer with a random key, and `./gradlew help` for the Android project. Not run here: the APK build (FormCompiler builds it), a device, Termux, the frozen desktop service, Windows and macOS, and a live provider reply.
+
 ## 0.23.0 · 2026-12-11
 
 Grok Build gets FormShot from its own settings file, and the language check reads every module's string list.

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FormShot</string>
+    <string name="engine_failed">FormShot could not start its engine: %1$s</string>
+    <string name="webview_old">FormShot needs a newer Android System WebView. Update it from the Play Store, then open FormShot again.</string>
+    <string name="open_failed">FormShot could not read that file.</string>
+</resources>

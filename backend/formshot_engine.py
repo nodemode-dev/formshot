@@ -25,7 +25,7 @@ def resource_dir() -> str:
 def selfcheck() -> int:
     info = {"python": sys.version.split()[0]}
     missing = []
-    for name in ("fastapi", "uvicorn", "app.main", "app.agent.router", "app.agent.terminal"):
+    for name in ("fastapi", "uvicorn", "keyring", "cryptography.hazmat.primitives.ciphers.aead", "app.main", "app.agent.router", "app.agent.terminal"):
         try:
             __import__(name)
         except Exception as exc:

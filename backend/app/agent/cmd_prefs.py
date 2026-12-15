@@ -4,7 +4,7 @@ from pathlib import Path
 from app.agent import config
 from app.agent.commands import CommandError, command
 
-KEYS = {"claudeBin", "claudeFolder", "claudeFirstMessage", "externalEditor", "projectsFolder", "chatEngine", "localModelUrl", "localModel", "localModelKey"}
+KEYS = {"claudeBin", "claudeFolder", "claudeFirstMessage", "externalEditor", "projectsFolder", "chatEngine", "localModelUrl", "localModel"}
 ENGINES = ("claude", "local")
 FILE_LIMIT = 1_048_576
 PROBE = ".formshot-write-test"

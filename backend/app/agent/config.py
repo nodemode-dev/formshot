@@ -69,10 +69,28 @@ def load_prefs() -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _write_prefs(values: dict) -> None:
+    part = _prefs_path().with_name("prefs.json.part")
+    part.write_text(json.dumps(values, indent=1), encoding="utf-8")
+    part.replace(_prefs_path())
+
+
 def save_prefs(values: dict) -> dict:
     with _lock:
         merged = load_prefs() | {k: v for k, v in values.items() if isinstance(v, (str, int, float, bool))}
-        part = _prefs_path().with_name("prefs.json.part")
-        part.write_text(json.dumps(merged, indent=1), encoding="utf-8")
-        part.replace(_prefs_path())
+        _write_prefs(merged)
     return merged
+
+
+def drop_prefs(keys: tuple | list) -> None:
+    with _lock:
+        values = load_prefs()
+        if not any(k in values for k in keys):
+            return
+        for k in keys:
+            values.pop(k, None)
+        _write_prefs(values)
+
+
+def android() -> bool:
+    return env("PLATFORM") == "android"

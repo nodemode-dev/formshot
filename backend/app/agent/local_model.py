@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
+from app import keys
 from app.agent import config
 
 DEFAULT_URL = "http://127.0.0.1:11434/v1"
@@ -33,7 +34,10 @@ def settings() -> tuple[str, str, str]:
     prefs = config.load_prefs()
     url = str(prefs.get("localModelUrl") or "").strip().rstrip("/") or DEFAULT_URL
     model = str(prefs.get("localModel") or "").strip() or DEFAULT_MODEL
-    key = str(prefs.get("localModelKey") or "").strip()
+    try:
+        key = keys.get("provider:local") or ""
+    except keys.SecretsError as error:
+        raise RuntimeError(f"The local model's saved key cannot be opened: {error}") from None
     return url, model, key
 
 

@@ -648,3 +648,38 @@ Read through for this release (`terminal.login_shell`, `open_session`, `_spawn`,
 ## The program paths in Preferences are used (0.22.0)
 
 What was wrong: Preferences > AI agents > Other Programs saves `codexBin`, `cursorBin` and `antigravityBin` (and now `grokBin`) in `settings.json`, and says "The program the dock starts for this agent", but `agent_programs._located` called the finder with `setting=None`, so the paths were kept and never read; a program installed outside every known folder could not be started from the dock however it was set. `_setting(kind)` now reads the finder's setting name for the kind (`agent_lookup.PROGRAMS[kind]["setting"]`) from `settings.stored()` and passes it, so a runnable path wins first and a path that cannot run is named in the not-found sentence ("your setting (...)"). Checked with a stand-in `grok` given as `grokBin` in a scratch data folder: `agents.status` reported it installed with its version, where it was not found before.
+
+## The suite sprint (0.24.0)
+
+### app/formportal_paths.py · FormPortal's apps folder (C1)
+- refers-to: app/formportal_paths.py :: portal_root, apps_folder, install_path, is_portal_install, installed; app/routers/handoff.py :: portal_installs
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+FormShot starts no other Form app and reads no FormPortal record for itself; the one place it names other apps is the hand-off settings. `GET /api/handoff/offers` now carries `portal` ({app: bool}), true when FormPortal's `installed.json` records an install of that app under the folder `preferences.json` gives it (`app_folders[P]`, else `apps_folder`, else `<root>/apps`), as `portal.rs` resolves it.
+
+### app/keys.py, app/form_secrets.py · the shared key store (C5)
+- refers-to: app/form_secrets.py (the family's file, unchanged); app/keys.py :: start, ensure, migrate, get, put, delete, where; app/main.py :: lifespan
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+FormShot had one stored key: the Chat tab's local model key, `localModelKey`, in plain text in `prefs.json` (nothing in the window wrote it, but `prefs.set` accepted it). `keys.start` configures the store with the app id `formshot` and the data folder, then seals that value under `provider:local` and removes it from `prefs.json` only after `migrate_plain` returned; if sealing fails the plain value stays and reading the key reports why. `prefs.*` no longer accepts `localModelKey`. The lifespan calls `keys.ensure` (a no-op on Android, where `formshot_android.start` configured the store with the Keystore key first). `keyring` and `cryptography` are required in both desktop requirement files and frozen (`--collect-submodules keyring.backends`, both in the selfcheck); the farm token in `~/.formshot/farm/token` is a shared secret the person carries between machines and is left as it was.
+
+### app/agent/providers.py, cmd_providers.py, local_model.py · providers (C2)
+- refers-to: app/agent/providers.py :: PRESETS, normalised, load, save, set_assistant, models, wire, Conversation; app/agent/cmd_providers.py :: providers.get, providers.save, providers.key, providers.models, providers.assistant; app/agent/local_model.py :: run, chosen, active; app/agent/cmd_prefs.py :: get, set_; app/agent/config.py :: save_tree, drop_prefs
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+FormShot already had a provider path (Chat on a local model, 0.20.0), so C2 extends it. `prefs.json` holds `providers` and `assistant` as trees (`config.save_tree`; `save_prefs` still keeps only scalars). On the first `providers.load` with no `providers` key, `chatEngine`, `localModelUrl` and `localModel` become your own provider `local` ("Local model", active when anything was set) and `assistant.enabled` (true when `chatEngine` was `local`); those three keys are then dropped. `prefs.get` still answers `chatEngine` (from `assistant.enabled`) and `prefs.set` maps it back, so the window's select is unchanged. The Chat loop now speaks the provider's own format through `Conversation`: chat completions, OpenCode's `/responses` for `gpt-` models, and Anthropic messages (Anthropic, and OpenCode models its list marks so), with the history as plain turns. Keys are sent only to their provider's address, only over https unless the address is this computer, and a key in an error reply is masked.
+
+### app/agent/agent_extra.py, agent_programs.py · OpenCode, Ollama, Grok Build (C3)
+- refers-to: app/agent/agent_extra.py :: register; app/agent/agent_programs.py :: PROGRAMS, ollama_entry, ollama_words, write_tab_entry, open_terminal; app/settings.py :: TEXT
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+The finder stays the family's 1.2.0 file: `agent_extra.register` adds `opencode` and `ollama` with `agent_lookup.register` at import and titles `grok` Grok Build. An OpenCode tab gets its own folder with an `opencode.json` (0600) holding `formshot_tab` as a local MCP server with the tab token in its environment; the folder goes when the tab closes. An Ollama tab runs `ollama run` with the model chosen for Ollama under Providers, else the first `ollama list` row, else `ollama list`. `agents.status` reports, for Ollama, whether a server answers at the Ollama provider's address (2 s), with a note when it does and the program is missing. `opencodeBin` and `ollamaBin` are path settings like the others.
+
+### app/android.py, formshot_android.py · the service on Android (C5)
+- refers-to: app/android.py :: TERMINAL, CHAT, PLUGINS, DOWNLOADS, FOLDERS, refuse_http, refuse_command; formshot_android.py :: start, alive, stop; requirements_android.txt
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+`formshot_android.start(home, key)` sets the data folder (`<files>/FormShot`), projects under it, a free loopback port, `FORMSHOT_PLATFORM=android`, the staged window and library, configures the key store with the Keystore key, and runs the same app under uvicorn (h11, wsproto) in a thread; it answers the address and `window_key.KEY`. With the platform set, `terminal.open`, `claudecode.open`, `agents.open` and `agents.install`, `chat.send` to Claude Code, plugin starts, `/api/output/open`, external editors and the CAD worker, Open Image Denoise and ffmpeg downloads answer 501 with a sentence in FormShot's words; `agents.status` lists no desktop programs. Run here with a random 32-byte key: the service served, those refusals came back, a provider key was sealed in `secrets.sealed` and no key file was written.
+
+### Verification
+`pytest` in `backend`: 271 passed, 35 skipped (the live tests need a built engine), before and after each change.

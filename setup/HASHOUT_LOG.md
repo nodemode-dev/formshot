@@ -316,3 +316,23 @@ Grok Build reads user MCP servers from `~/.grok/config.toml` (`$GROK_HOME/config
             bad += 1
     return 1 if bad else 0
 ```
+
+## Android, OpenCode and the notices (0.24.0)
+
+### setup/build_android, android_wheels.py, notices_android.py · the APK
+- refers-to: setup/build_android; setup/android_wheels.py :: BUILT, LOCAL, build; setup/notices_android.py
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+FormRig's scripts with FormShot's names: the window is built, pydantic-core and `fsh-py` (from `native/crates/fsh-py`, abi3) are built for `aarch64-linux-android` with maturin against Chaquopy's libpython, `backend/app` and `formshot_android.py`, the window (`formshot_dist`) and the material library (`formshot_library`: materials, studios, templates) are staged for Chaquopy, the notices are written from what pip installs for Android plus the desktop file, and Gradle builds `release-dist/formshot-<version>-android-arm64.apk`. The script stops when `backend/requirements_android.txt` does not pin `fsh-py` to the crate's version. No program is fetched for Android: FormShot's desktop downloads (CAD worker, Open Image Denoise, ffmpeg) are reported as not available there. Not built here: `cd android && ./gradlew --no-daemon -q help` configured the project (Gradle 8.14.3, AGP 8.13.2, Kotlin 2.2.21, Chaquopy 17.2.0); formcompiler builds the APK.
+
+### setup/agents.py · OpenCode in agents install, the dock tabs
+- refers-to: setup/agents.py :: install_opencode, install (targets), DOCK; agents/manifest.json (dock.tabs)
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+`install_opencode` writes `formshot` into the `mcp` table of `$XDG_CONFIG_HOME/opencode/opencode.json` (else `~/.config/opencode/opencode.json`) as `{"type": "local", "command": [launcher, "mcp"], "enabled": true}`, keeps every other entry and a `.bak`, and leaves a `formshot` entry it did not write alone. `DOCK` and the manifest's `dock.tabs` list `opencode` and `ollama` and keep the C3 order; the manifest was edited by hand in step with `DOCK`, as `agents sync` needs a built engine.
+
+### THIRD-PARTY-NOTICES.txt · keyring and cryptography
+- refers-to: THIRD-PARTY-NOTICES.txt; NOTICE.md
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+Regenerated with `./formshot notices` from a Python 3.13 venv with `backend/requirements.txt` installed and `npm ci` run, so the runtime line and every npm licence text stayed as they were: the new sections are keyring, cryptography, cffi, pycparser, jaraco.classes, jaraco.context, jaraco.functools, more-itertools, jeepney and SecretStorage, and one crate whose source is now in the registry gained its licence text. pywin32-ctypes (keyring's Windows dependency) is not installed on Linux, so the generator cannot list it; NOTICE.md names it. `notices --check` reports only the crates without a licence file that it reported before.

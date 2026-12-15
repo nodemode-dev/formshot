@@ -12,6 +12,7 @@ import { NativeMenus, wantsNativeMenus } from './native-menu';
 import { pendingInfo, registerMenuCommands, registerMenus, registerTextEditCommands } from './menus';
 import { APP_NAME } from './brand';
 import { startCaption } from './caption';
+import { onAndroid } from '../ui/android';
 import { onLanguage, t } from '../i18n';
 
 const BUTTONS: TopbarButtonSpec[] = [
@@ -22,6 +23,8 @@ const BUTTONS: TopbarButtonSpec[] = [
   { id: 'settings', command: 'app.settings', zone: 'end', icon: 'sliders', title: 'Settings', order: 50 },
   { id: 'render', command: 'render.start', zone: 'end', icon: 'render', label: 'Render', title: 'Render the current view', order: 100, primary: true },
 ];
+
+const DESKTOP_ONLY = new Set(['terminal', 'claude']);
 
 type Item = { key: string; spec: TopbarButtonSpec | null };
 
@@ -192,7 +195,7 @@ export function mount(ctx: ModuleContext): void {
     return !!m && context.open(m.items, x, y, extra, keyboard);
   });
   registerMenus();
-  for (const b of BUTTONS) registerTopbarButton(b);
+  for (const b of BUTTONS) if (!onAndroid() || !DESKTOP_ONLY.has(b.id)) registerTopbarButton(b);
   new MenuBar(ctx.slots.menubar);
   const bar = new Topbar(ctx);
   ctx.onReady(() => {

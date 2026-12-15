@@ -1,0 +1,20 @@
+:root[data-platform="android"] .fsh-topbar { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+:root[data-platform="android"] .fsh-menubar, :root[data-platform="android"] .fsh-topbar-start, :root[data-platform="android"] .fsh-topbar-end { flex: none; }
+:root[data-platform="android"]:not([data-form="desktop"]) { --ctl-sm: 32px; --ctl-md: 36px; --ctl: 40px; --bar-h: 48px; }
+:root[data-platform="android"]:not([data-form="desktop"]) .fsh-menu-btn { padding: 0 var(--space-3); }
+:root[data-platform="android"]:not([data-form="desktop"]) .fsh-version { display: none; }
+
+:root[data-form="phone"] { --fsh-library-w: 0px; --fsh-dock-w: 0px; }
+:root[data-form="phone"]:not([data-fsh-inspector="closed"]) { --fsh-inspector-w: calc(100vw - var(--fsh-rail-w)); }
+:root[data-form="phone"] .fsh-library { position: fixed; top: var(--fsh-topbar-h); bottom: var(--fsh-status-h); left: 0; width: min(86vw, 340px); border-right: 1px solid var(--line-1); }
+:root[data-form="phone"][data-fsh-library="closed"] .fsh-library { display: none; }
+:root[data-form="phone"] .fsh-tb-doc { display: none; }
+
+.fsh-android-tab { display: grid; gap: var(--space-2); padding: var(--space-3); color: var(--text-secondary); }
+.fsh-android-tab .fsh-note { margin: 0; }
+.fsh-android-steps { margin: 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); }
+.fsh-android-steps[hidden] { display: none; }
+.fsh-android-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.fsh-android-acts:empty { display: none; }
+.fsh-android-acts .fsh-btn[hidden] { display: none; }
+.fsh-android-field { display: grid; gap: var(--space-1); font-size: var(--fs-11); color: var(--text-muted); }

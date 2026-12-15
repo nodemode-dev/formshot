@@ -16,6 +16,7 @@ import {
 import { onTheme } from './themes';
 import { keyMessage, windowKeyReady } from './window-key';
 import { onLanguage, t } from '../i18n';
+import { androidTabs, onAndroid } from '../ui/android';
 
 export type AgentKind = 'antigravity' | 'grok' | 'opencode' | 'ollama';
 type Kind = DockKind | AgentKind;
@@ -27,6 +28,8 @@ const SETTINGS_PAGE = 'dock.agents';
 const EXIT = '{"type": "exit"}';
 const FULL: Kind[] = ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'];
 const SINCE_GROK: Kind[] = ['grok', 'opencode', 'ollama'];
+const ANDROID: Kind[] = ['chat'];
+const ANDROID_COMMANDS = new Set(['view.dock', 'agent.chat', 'agent.guide', 'agent.outside']);
 const BASIC: Kind[] = ['chat', 'shell', 'claude'];
 const INSTALLS: Array<['claude' | 'codex' | 'cursor' | AgentKind, string]> = [
   ['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok Build'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'],
@@ -208,7 +211,7 @@ function formshotDock(ctx: ModuleContext, dock: () => Dock<AgentKind>, builtin: 
       const id = comboId(e);
       return id !== undefined && PASS.has(id);
     },
-    tabs: () => ({ builtin: builtin() }),
+    tabs: () => ({ builtin: builtin(), own: androidTabs() }),
     classes: { iconButton: 'fsh-icon-btn', button: 'fsh-btn is-sm', primaryButton: 'is-primary', input: 'fsh-input', select: 'fsh-input', note: 'fsh-note' },
     t: (_key, english) => t(english.replace(/\{(app|noun|example|start)\}/g, (m, name: string) => WORDS[name as keyof typeof WORDS] ?? m)),
     onTheme: (handler) => {
@@ -303,15 +306,17 @@ function agentsPage(host: HTMLElement): void {
 
 export function mount(ctx: ModuleContext): void {
   let made: Dock<AgentKind> | null = null;
-  let builtin: Kind[] = FULL;
+  const android = onAndroid();
+  let builtin: Kind[] = android ? ANDROID : FULL;
   const dock = (): Dock<AgentKind> => made as Dock<AgentKind>;
   made = new Dock<AgentKind>(formshotDock(ctx, dock, () => builtin));
   const d = made;
   d.onChange = refreshState;
   d.onTab = refreshState;
   d.mount(ctx.slots.dock);
+  const kept = <T extends { id?: string; command?: string }>(list: T[]): T[] => (android ? list.filter((c) => ANDROID_COMMANDS.has(c.id ?? c.command ?? '')) : list);
 
-  registerCommands([
+  registerCommands(kept<CommandSpec>([
     {
       id: 'view.dock', label: () => (d.isOpen() ? 'Hide Agent Dock' : 'Show Agent Dock'), keys: ['Mod+J'], group: 'View', icon: 'panelBottom', allowInField: true,
       description: 'Shows or hides the agent dock under the viewport or at its right; programs keep running while it is hidden.',
@@ -382,20 +387,20 @@ export function mount(ctx: ModuleContext): void {
       description: 'Chooses whether outside agents are asked about, allowed or blocked.',
       run: () => runCommand('app.settings', { page: SETTINGS_PAGE }),
     },
-  ]);
+  ]));
 
   registerMenu({
     id: 'view',
-    items: [
+    items: kept([
       { command: 'view.dock', section: 80 },
       { command: 'view.terminal', section: 80 },
       { command: 'view.newTerminal', section: 80 },
-    ],
+    ]),
   });
   registerMenu({
     id: 'agent',
     label: 'Agent',
-    items: [
+    items: kept([
       { command: 'agent.claude', section: 10 },
       { command: 'agent.chat', section: 10 },
       { command: 'agent.codex', section: 20 },
@@ -407,10 +412,10 @@ export function mount(ctx: ModuleContext): void {
       ...INSTALLS.map(([kind]) => ({ command: `agent.install.${kind}`, section: 25 })),
       { command: 'agent.outside', section: 30 },
       { command: 'agent.guide', section: 30 },
-    ],
+    ]),
   });
 
-  registerTopbarButton({ id: 'dock.claude', command: 'agent.claude', zone: 'end', icon: 'agent', label: 'Claude Code', title: 'Claude Code', order: 60 });
+  if (!android) registerTopbarButton({ id: 'dock.claude', command: 'agent.claude', zone: 'end', icon: 'agent', label: 'Claude Code', title: 'Claude Code', order: 60 });
   registerTopbarButton({ id: 'dock.chat', command: 'agent.chat', zone: 'end', icon: 'chat', label: 'Chat with Claude', title: 'Chat with Claude', order: 61 });
 
   registerSettingsPage({
@@ -421,7 +426,7 @@ export function mount(ctx: ModuleContext): void {
 
   events.on('terminal.opened', () => void d.sync());
   void api.health().then((h) => {
-    if (atLeast(h.contract, GROK_SINCE)) return;
+    if (android || atLeast(h.contract, GROK_SINCE)) return;
     builtin = atLeast(h.contract, KINDS_SINCE) ? FULL.filter((k) => !SINCE_GROK.includes(k)) : BASIC;
     d.refresh();
   }, () => undefined);

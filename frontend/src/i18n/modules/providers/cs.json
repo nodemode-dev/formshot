@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Klíč je uložen",
+ "A key is saved, ending in {last4}": "Je uložen klíč končící na {last4}",
+ "Add your own provider": "Přidat vlastního poskytovatele",
+ "Address": "Adresa",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code potřebuje svůj program a účet. Zvolený poskytovatel odpovídá vlastním modelem a klíčem nastaveným v části Poskytovatelé; model musí umět volat nástroje.",
+ "Key": "Klíč",
+ "Language model providers": "Poskytovatelé jazykových modelů",
+ "List models": "Zobrazit modely",
+ "Model": "Model",
+ "My provider": "Můj poskytovatel",
+ "Name": "Název",
+ "No key saved": "Žádný uložený klíč",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio nebo vlastní poskytovatel kompatibilní s OpenAI.",
+ "Paste the key here": "Sem vložte klíč",
+ "Provider": "Poskytovatel",
+ "Providers": "Poskytovatelé",
+ "Remove key": "Odebrat klíč",
+ "Remove this provider": "Odebrat tohoto poskytovatele",
+ "Save key": "Uložit klíč",
+ "The chosen provider": "Zvolený poskytovatel",
+ "{count} models found": "Nalezeno modelů: {count}"
+}

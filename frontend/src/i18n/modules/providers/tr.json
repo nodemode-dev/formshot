@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Kayıtlı bir anahtar var",
+ "A key is saved, ending in {last4}": "Kayıtlı bir anahtar var, sonu {last4}",
+ "Add your own provider": "Kendi sağlayıcını ekle",
+ "Address": "Adres",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code programına ve bir hesaba ihtiyaç duyar. Seçilen sağlayıcı, Sağlayıcılar altında ayarlanan kendi modeli ve anahtarıyla yanıt verir; modelin araç çağırabilmesi gerekir.",
+ "Key": "Anahtar",
+ "Language model providers": "Dil modeli sağlayıcıları",
+ "List models": "Modelleri listele",
+ "Model": "Model",
+ "My provider": "Sağlayıcım",
+ "Name": "Ad",
+ "No key saved": "Kayıtlı anahtar yok",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio veya kendi OpenAI uyumlu sağlayıcınız.",
+ "Paste the key here": "Anahtarı buraya yapıştırın",
+ "Provider": "Sağlayıcı",
+ "Providers": "Sağlayıcılar",
+ "Remove key": "Anahtarı kaldır",
+ "Remove this provider": "Bu sağlayıcıyı kaldır",
+ "Save key": "Anahtarı kaydet",
+ "The chosen provider": "Seçilen sağlayıcı",
+ "{count} models found": "{count} model bulundu"
+}

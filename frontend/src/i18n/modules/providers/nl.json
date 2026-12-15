@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Er is een sleutel bewaard",
+ "A key is saved, ending in {last4}": "Er is een sleutel bewaard die eindigt op {last4}",
+ "Add your own provider": "Eigen provider toevoegen",
+ "Address": "Adres",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code heeft zijn programma en een account nodig. De gekozen provider antwoordt met een eigen model en sleutel, ingesteld onder Providers; het model moet tools kunnen aanroepen.",
+ "Key": "Sleutel",
+ "Language model providers": "Providers van taalmodellen",
+ "List models": "Modellen ophalen",
+ "Model": "Model",
+ "My provider": "Mijn provider",
+ "Name": "Naam",
+ "No key saved": "Geen sleutel bewaard",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio of een eigen OpenAI-compatibele provider.",
+ "Paste the key here": "Plak de sleutel hier",
+ "Provider": "Provider",
+ "Providers": "Providers",
+ "Remove key": "Sleutel verwijderen",
+ "Remove this provider": "Deze provider verwijderen",
+ "Save key": "Sleutel bewaren",
+ "The chosen provider": "De gekozen provider",
+ "{count} models found": "{count} modellen gevonden"
+}

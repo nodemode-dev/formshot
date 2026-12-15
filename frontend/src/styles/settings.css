@@ -89,6 +89,8 @@
 .fsh-settings-value.is-ok { color: var(--text-primary); }
 
 .fsh-settings-select, .fsh-settings-textbox { width: 100%; }
+.fsh-providers-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) 0; }
+.fsh-providers-actions .fsh-btn[hidden] { display: none; }
 .fsh-settings-select option:disabled { color: var(--text-faint); }
 .fsh-settings-num { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .fsh-settings-num .fsh-input { width: 12ch; text-align: right; }

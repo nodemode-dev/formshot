@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Đã lưu khóa",
+ "A key is saved, ending in {last4}": "Đã lưu khóa, kết thúc bằng {last4}",
+ "Add your own provider": "Thêm nhà cung cấp của bạn",
+ "Address": "Địa chỉ",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code cần chương trình và một tài khoản. Nhà cung cấp đã chọn trả lời bằng mô hình và khóa riêng, đặt trong mục Nhà cung cấp; mô hình phải gọi được công cụ.",
+ "Key": "Khóa",
+ "Language model providers": "Nhà cung cấp mô hình ngôn ngữ",
+ "List models": "Liệt kê mô hình",
+ "Model": "Mô hình",
+ "My provider": "Nhà cung cấp của tôi",
+ "Name": "Tên",
+ "No key saved": "Chưa lưu khóa",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio hoặc nhà cung cấp riêng tương thích OpenAI.",
+ "Paste the key here": "Dán khóa vào đây",
+ "Provider": "Nhà cung cấp",
+ "Providers": "Nhà cung cấp",
+ "Remove key": "Xóa khóa",
+ "Remove this provider": "Xóa nhà cung cấp này",
+ "Save key": "Lưu khóa",
+ "The chosen provider": "Nhà cung cấp đã chọn",
+ "{count} models found": "Tìm thấy {count} mô hình"
+}

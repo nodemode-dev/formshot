@@ -1,0 +1,23 @@
+{
+ "A key is saved": "已儲存金鑰",
+ "A key is saved, ending in {last4}": "已儲存金鑰，結尾為 {last4}",
+ "Add your own provider": "新增自己的服務商",
+ "Address": "位址",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code 需要其程式和帳戶。所選服務商使用在「服務商」中設定的模型和金鑰作答；模型必須能夠呼叫工具。",
+ "Key": "金鑰",
+ "Language model providers": "語言模型服務商",
+ "List models": "列出模型",
+ "Model": "模型",
+ "My provider": "我的服務商",
+ "Name": "名稱",
+ "No key saved": "未儲存金鑰",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode、OpenCode Go、Anthropic、OpenAI、xAI、Google、OpenRouter、Ollama、LM Studio，或你自己的 OpenAI 相容服務商。",
+ "Paste the key here": "在此貼上金鑰",
+ "Provider": "服務商",
+ "Providers": "服務商",
+ "Remove key": "移除金鑰",
+ "Remove this provider": "移除此服務商",
+ "Save key": "儲存金鑰",
+ "The chosen provider": "所選服務商",
+ "{count} models found": "找到 {count} 個模型"
+}

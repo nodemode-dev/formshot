@@ -12,13 +12,14 @@ import { DEFAULT_ACCENT, DEFAULT_THEME, THEMES, themeLabel, currentAccent, curre
 import { toast } from './toast';
 import { UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale } from './ui-scale';
 import { NAV_PRESETS } from '../ui/navigation';
+import { providersBlock } from '../ui/providers';
 import { PRESETS as CAD_PRESETS, PRESET_LABELS as CAD_LABELS, defaultQuality, isPreset, parseQuality, qualityName, setDefaultQuality } from '../ui/cad/quality';
 
 export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rendering' | 'viewport' | 'navigation' | 'import' | 'agents' | 'scripting' | 'about';
 export type Value = string | number | boolean;
 export type Store = 'local' | 'service' | 'render' | 'prefs' | 'live';
 export type Control = 'toggle' | 'select' | 'segment' | 'number' | 'slider' | 'text' | 'command' | 'action' | 'note' | 'block';
-export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device' | 'desktopEntry';
+export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device' | 'desktopEntry' | 'providers';
 export type Option = readonly [value: string, label: string, off?: string];
 
 export interface PageDef { id: PageId; title: string; icon: string; order: number }
@@ -296,12 +297,10 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'claudeFirstMessage', page: 'agents', group: 'Claude Code', label: 'First message', control: 'text', def: '', store: 'prefs', placeholder: 'Sent when Claude Code opens, if set',
     description: 'A message sent to Claude Code as soon as it opens.' },
   { id: 'chatEngine', page: 'agents', group: 'Chat', label: 'Chat answers with', control: 'select', def: 'claude', store: 'prefs',
-    options: [['claude', 'Claude Code'], ['local', 'A local model']],
-    description: 'Claude Code needs its program and an account; a local model runs on this computer through Ollama, LM Studio or llama.cpp.' },
-  { id: 'localModelUrl', page: 'agents', group: 'Chat', label: 'Local model address', control: 'text', def: '', store: 'prefs', placeholder: 'http://127.0.0.1:11434/v1',
-    description: 'Any OpenAI-compatible server, such as Ollama, LM Studio or llama.cpp. Leave it empty for Ollama on this computer.' },
-  { id: 'localModel', page: 'agents', group: 'Chat', label: 'Local model name', control: 'text', def: '', store: 'prefs', placeholder: 'qwen2.5:7b-instruct',
-    description: 'The model the server runs; it must be able to call tools.' },
+    options: [['claude', 'Claude Code'], ['local', 'The chosen provider']],
+    description: 'Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.' },
+  { id: 'providers', page: 'agents', group: 'Providers', label: 'Language model providers', control: 'block', block: 'providers',
+    description: 'OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.' },
   { id: 'programs', page: 'agents', group: 'Other Programs', label: 'Found on this computer', control: 'block', block: 'programs',
     description: 'Which agent programs FormShot found on this computer.' },
   { id: 'codexBin', page: 'agents', group: 'Other Programs', label: 'Codex', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
@@ -1093,6 +1092,7 @@ function blockRow(def: SettingDef, env: BlockEnv): Row {
     case 'notices': return noticesBlock();
     case 'device': return deviceBlock(def, env);
     case 'desktopEntry': return desktopEntryBlock(def, env);
+    case 'providers': return providersBlock(env);
     default: return noteRow(def);
   }
 }

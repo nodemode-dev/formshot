@@ -1,0 +1,23 @@
+{
+ "A key is saved": "저장된 키가 있습니다",
+ "A key is saved, ending in {last4}": "저장된 키가 있습니다(끝자리 {last4})",
+ "Add your own provider": "내 공급자 추가",
+ "Address": "주소",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code에는 프로그램과 계정이 필요합니다. 선택한 공급자는 공급자에서 설정한 자체 모델과 키로 답합니다. 모델은 도구를 호출할 수 있어야 합니다.",
+ "Key": "키",
+ "Language model providers": "언어 모델 공급자",
+ "List models": "모델 목록",
+ "Model": "모델",
+ "My provider": "내 공급자",
+ "Name": "이름",
+ "No key saved": "저장된 키 없음",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio 또는 OpenAI 호환 공급자를 직접 추가하세요.",
+ "Paste the key here": "여기에 키를 붙여넣으세요",
+ "Provider": "공급자",
+ "Providers": "공급자",
+ "Remove key": "키 제거",
+ "Remove this provider": "이 공급자 제거",
+ "Save key": "키 저장",
+ "The chosen provider": "선택한 공급자",
+ "{count} models found": "모델 {count}개를 찾았습니다"
+}

@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Kunci tersimpan",
+ "A key is saved, ending in {last4}": "Kunci tersimpan, berakhiran {last4}",
+ "Add your own provider": "Tambahkan penyedia sendiri",
+ "Address": "Alamat",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code memerlukan programnya dan sebuah akun. Penyedia yang dipilih menjawab dengan model dan kuncinya sendiri, diatur di Penyedia; modelnya harus bisa memanggil alat.",
+ "Key": "Kunci",
+ "Language model providers": "Penyedia model bahasa",
+ "List models": "Daftar model",
+ "Model": "Model",
+ "My provider": "Penyedia saya",
+ "Name": "Nama",
+ "No key saved": "Belum ada kunci",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, atau penyedia sendiri yang kompatibel dengan OpenAI.",
+ "Paste the key here": "Tempel kunci di sini",
+ "Provider": "Penyedia",
+ "Providers": "Penyedia",
+ "Remove key": "Hapus kunci",
+ "Remove this provider": "Hapus penyedia ini",
+ "Save key": "Simpan kunci",
+ "The chosen provider": "Penyedia yang dipilih",
+ "{count} models found": "{count} model ditemukan"
+}

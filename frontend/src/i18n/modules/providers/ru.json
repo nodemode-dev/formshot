@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Ключ сохранён",
+ "A key is saved, ending in {last4}": "Ключ сохранён, оканчивается на {last4}",
+ "Add your own provider": "Добавить свой провайдер",
+ "Address": "Адрес",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code нужна своя программа и учётная запись. Выбранный провайдер отвечает своей моделью и ключом, заданными в разделе «Провайдеры»; модель должна уметь вызывать инструменты.",
+ "Key": "Ключ",
+ "Language model providers": "Провайдеры языковых моделей",
+ "List models": "Список моделей",
+ "Model": "Модель",
+ "My provider": "Мой провайдер",
+ "Name": "Имя",
+ "No key saved": "Ключ не сохранён",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio или свой провайдер, совместимый с OpenAI.",
+ "Paste the key here": "Вставьте ключ сюда",
+ "Provider": "Провайдер",
+ "Providers": "Провайдеры",
+ "Remove key": "Удалить ключ",
+ "Remove this provider": "Удалить этот провайдер",
+ "Save key": "Сохранить ключ",
+ "The chosen provider": "Выбранный провайдер",
+ "{count} models found": "Найдено моделей: {count}"
+}

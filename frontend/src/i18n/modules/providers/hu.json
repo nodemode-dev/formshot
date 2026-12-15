@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Van mentett kulcs",
+ "A key is saved, ending in {last4}": "Mentett kulcs, vége: {last4}",
+ "Add your own provider": "Saját szolgáltató hozzáadása",
+ "Address": "Cím",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "A Claude Code-hoz kell a programja és egy fiók. A kiválasztott szolgáltató a saját modelljével és kulcsával válaszol, ezeket a Szolgáltatók alatt állíthatja be; a modellnek tudnia kell eszközöket hívni.",
+ "Key": "Kulcs",
+ "Language model providers": "Nyelvi modell szolgáltatók",
+ "List models": "Modellek listája",
+ "Model": "Modell",
+ "My provider": "Saját szolgáltató",
+ "Name": "Név",
+ "No key saved": "Nincs mentett kulcs",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio vagy saját, OpenAI-kompatibilis szolgáltató.",
+ "Paste the key here": "Illessze be ide a kulcsot",
+ "Provider": "Szolgáltató",
+ "Providers": "Szolgáltatók",
+ "Remove key": "Kulcs eltávolítása",
+ "Remove this provider": "Szolgáltató eltávolítása",
+ "Save key": "Kulcs mentése",
+ "The chosen provider": "A kiválasztott szolgáltató",
+ "{count} models found": "{count} modell található"
+}

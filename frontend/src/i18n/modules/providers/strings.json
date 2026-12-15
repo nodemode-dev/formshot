@@ -1,0 +1,23 @@
+[
+"A key is saved",
+"A key is saved, ending in {last4}",
+"Add your own provider",
+"Address",
+"Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.",
+"Key",
+"Language model providers",
+"List models",
+"Model",
+"My provider",
+"Name",
+"No key saved",
+"OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.",
+"Paste the key here",
+"Provider",
+"Providers",
+"Remove key",
+"Remove this provider",
+"Save key",
+"The chosen provider",
+"{count} models found"
+]

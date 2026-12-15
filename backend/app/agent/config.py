@@ -82,6 +82,11 @@ def save_prefs(values: dict) -> dict:
     return merged
 
 
+def save_tree(key: str, value: dict) -> None:
+    with _lock:
+        _write_prefs(load_prefs() | {key: value})
+
+
 def drop_prefs(keys: tuple | list) -> None:
     with _lock:
         values = load_prefs()

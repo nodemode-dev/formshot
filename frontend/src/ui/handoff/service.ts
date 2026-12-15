@@ -49,6 +49,7 @@ export interface OffersReply {
   apps: Record<string, AppChoice>;
   names: Record<string, string>;
   sources: Source[];
+  portal?: Record<string, boolean>;
 }
 
 export interface MapInfo { file: string; map: string; source: string; role: string; colour_space: string; texture_set: string; udim: number | null }

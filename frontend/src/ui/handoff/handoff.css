@@ -27,6 +27,8 @@
 .fsh-handoff-settings > .fsh-note { margin: 0; }
 .fsh-handoff-apps { display: grid; gap: var(--space-2); }
 .fsh-handoff-app { display: grid; grid-template-columns: minmax(0, 1fr) 16ch; align-items: center; gap: var(--space-3); min-height: var(--ctl); color: var(--text-primary); font-size: var(--fs-13); }
+.fsh-handoff-app-who { display: grid; min-width: 0; }
+.fsh-handoff-portal { margin: 0; font-size: var(--fs-11); }
 .fsh-handoff-item { display: grid; grid-template-columns: minmax(0, 1fr) 21ch; align-items: center; column-gap: var(--space-2); }
 .fsh-handoff-sync { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: var(--space-2); height: 44px; padding-right: var(--space-2); }
 .fsh-handoff-switch { position: relative; display: inline-flex; width: 34px; height: 20px; }

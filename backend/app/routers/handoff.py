@@ -18,7 +18,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from app import handoff_watch, window_key
+from app import formportal_paths, handoff_watch, window_key
 from app.agent import config, events
 from app.engine import EngineError, EngineUnavailable, engine
 
@@ -326,7 +326,12 @@ async def get_offers(request: Request) -> dict:
     window_key.require(request)
     ensure_watcher()
     await run_in_threadpool(scan)
-    return {"offers": pending(), "apps": app_choices(), "names": APPS, "sources": await run_in_threadpool(sources)}
+    return {"offers": pending(), "apps": app_choices(), "names": APPS, "sources": await run_in_threadpool(sources),
+            "portal": await run_in_threadpool(portal_installs)}
+
+
+def portal_installs() -> dict:
+    return {app: formportal_paths.installed(app) is not None for app in APPS}
 
 
 def answer(oid: str, reply: str, mode: str) -> dict:

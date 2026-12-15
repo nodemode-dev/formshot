@@ -1,6 +1,6 @@
 ---
 name: formshot-harness
-description: "Guides work on formshot, the Form-family 3D product renderer by nodemode-ai. Use whenever a task touches its Rust engine (fsh-*), CPU or GPU (wgpu, WGSL) path tracers, the live viewport (WebGL2, WebAssembly on WebGPU), layered materials, the .fshot file, MCP tools and profiles, the headless service, the scripting channel, the Python client, plugins, live links, the Blender add-on, the agent guide, the render farm (fsh-farm, workers, token, bundles), the FastAPI service or Tauri desktop: the document, commands, BVH, BSDFs, sampling, model import (glTF, OBJ, 3MF, FBX, STEP, IGES, 3DM, IFC, USD), MaterialX, hand-offs, material graphs, the library, the command catalogue, MCP consent, the agent dock, the window shell, editors, export (GLB, USD, web, spin), doctor and notices runs, version bumps, or any file under native/, frontend/src, backend/app, python/, plugins/, integrations/, src-tauri or setup/. Enforces project laws (SEDO, zero DOM flicker, z-index tokens, tests only where the owner asked). Not for formsculpt or formsurface."
+description: "Guides work on formshot, the Form-family 3D product renderer by nodemode-ai. Use whenever a task touches its Rust engine (fsh-*), CPU or GPU (wgpu, WGSL) path tracers, the live viewport (WebGL2, WebAssembly on WebGPU), layered materials, the .fshot file, MCP tools and profiles, the headless service, the scripting channel, the Python client, plugins, live links, the Blender add-on, the agent guide, the render farm (fsh-farm, workers, token, bundles), the FastAPI service, Tauri desktop or Android app: the document, commands, BVH, BSDFs, model import (glTF, OBJ, 3MF, FBX, STEP, IGES, 3DM, IFC, USD), hand-offs, material graphs, the library, MCP consent, the agent dock, providers and Chat, the titlebar and menus, editors, export, doctor and notices runs, version bumps, or any file under native/, frontend/src, backend/, python/, plugins/, integrations/, src-tauri, android/ or setup/. Enforces project laws (SEDO, zero DOM flicker, z-index tokens, tests only where the owner asked). Not for formsculpt or formsurface."
 license: Apache-2.0
 metadata:
   nodemode.author: nodemode-ai
@@ -58,7 +58,8 @@ Sub-skill paths resolve as `sub-skills/[skill-name]/SUB-SKILL.md` from this fold
 | Material presets | `assets/library/` | 311 preset JSON files and the generated `materials/index.json`, and seven studio presets in `studios/`, bundled as a Tauri resource |
 | Demo projects | `assets/demos/` | five `.fshot` projects with `thumb.webp` previews and `index.json` (order, names, tags, credits), Home's templates since 0.15.0 through `backend/app/project_library.py` (`demos`, `demo:[id]` templates copied on create); credits in `assets/demos/README.md` and NOTICE.md; bundled as the Tauri resource `demos` |
 | Sidecar entry | `backend/formshot_engine.py` | PyInstaller entry, frozen as `formshot-engine-backend` |
-| Desktop | `src-tauri/` (Tauri 2) | splash, sidecar start, window key, main window, `.fshot` association, updater |
+| Desktop | `src-tauri/` (Tauri 2) | splash, sidecar start, window key, main window, `.fshot` association, updater; the own titlebar on Linux and Windows (`titlebar.rs`) |
+| Android | `android/`, `backend/formshot_android.py`, `setup/build_android`, `setup/android_wheels.py` | FormPDF's shell: Chaquopy runs the service with `fsh_py` built for arm64, a WebView shows the window; what Android does not do is in `backend/app/android.py` |
 | Dispatcher | `./formshot`, `./build_app` and `setup/` | one script per task; `serve --headless`, `mcp` (`mcp/server.py`, `setup/mcp_stdio.py`), `script` (`setup/script.py`), `agents` (`setup/agents.py` with `agents_guide.py` and `agents_python.py`) |
 
 ## Dependency graph
@@ -135,6 +136,7 @@ These come from the dev-rules operating mode and apply to every sub-skill.
 | The live viewport: shading modes, WebGL2 raster, picking, selection outline, gizmo, navigation presets, framing, the state chip, the device menu, interaction regimes, the WebAssembly engine on WebGPU, its GPU develop, its self-check and fallback | `sub-skills/viewport/SUB-SKILL.md` |
 | FastAPI routes, window key, projects library, engine bridge, render routes, sidecar entry | `sub-skills/engine-service/SUB-SKILL.md` |
 | Tauri, sidecar start, splash, updater, file association, packaging | `sub-skills/desktop-shell/SUB-SKILL.md` |
+| The Android app (`android/`, `backend/formshot_android.py`, `setup/build_android`), language model providers and Chat through them, the shared key store, OpenCode, Ollama and Grok Build in the dock, the own titlebar on Linux and Windows and macOS global menus, FormPortal's apps folder | `sub-skills/android-providers-menus/SUB-SKILL.md`, then `sub-skills/desktop-shell/SUB-SKILL.md` or `sub-skills/ui-shell/SUB-SKILL.md` |
 | Proving a change: doctor, engine check, renders, i18n and notices checks, DOM check, version bump | `sub-skills/verification/SUB-SKILL.md` |
 
 A cross-cutting task loads every row it touches. Adding a light type, for example, loads scene-document, then cpu-tracer, then gpu-tracer (the GPU port follows the CPU), then command-registry, then verification.

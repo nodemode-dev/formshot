@@ -17,7 +17,7 @@ import { onTheme } from './themes';
 import { keyMessage, windowKeyReady } from './window-key';
 import { onLanguage, t } from '../i18n';
 
-export type AgentKind = 'antigravity' | 'grok';
+export type AgentKind = 'antigravity' | 'grok' | 'opencode' | 'ollama';
 type Kind = DockKind | AgentKind;
 
 export const DOCK_STORE = 'formshot.agentDock';
@@ -25,10 +25,12 @@ const KINDS_SINCE = '2.2.0';
 const GROK_SINCE = '2.3.0';
 const SETTINGS_PAGE = 'dock.agents';
 const EXIT = '{"type": "exit"}';
-const FULL: Kind[] = ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
+const FULL: Kind[] = ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'];
+const SINCE_GROK: Kind[] = ['grok', 'opencode', 'ollama'];
 const BASIC: Kind[] = ['chat', 'shell', 'claude'];
 const INSTALLS: Array<['claude' | 'codex' | 'cursor' | AgentKind, string]> = [
-  ['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok'],
+  ['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok Build'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'],
+  ['ollama', 'Ollama'],
 ];
 const PASS = new Set(['edit.palette', 'app.settings', 'app.shortcuts', 'agent.claude', 'agent.chat', 'view.terminal']);
 const WORDS = { app: 'FormShot', noun: 'scene', example: 'put the model on a white studio backdrop with soft light', start: './formshot boot' };
@@ -191,6 +193,7 @@ function formshotDock(ctx: ModuleContext, dock: () => Dock<AgentKind>, builtin: 
   };
   return {
     words: { ...WORDS, lead: LEAD },
+    strings: { grok: 'Grok Build' },
     placement: {
       mode: 'own',
       storage: { key: DOCK_STORE },
@@ -350,9 +353,19 @@ export function mount(ctx: ModuleContext): void {
       checked: () => d.isShowing('antigravity'), run: () => d.show('antigravity'),
     },
     {
-      id: 'agent.grok', label: 'Grok', group: 'Agent', icon: 'terminal',
-      description: 'Opens Grok in a tab of the agent dock when it is installed on this computer.',
+      id: 'agent.grok', label: 'Grok Build', group: 'Agent', icon: 'terminal',
+      description: 'Opens Grok Build in a tab of the agent dock when it is installed on this computer.',
       checked: () => d.isShowing('grok'), run: () => d.show('grok'),
+    },
+    {
+      id: 'agent.opencode', label: 'OpenCode', group: 'Agent', icon: 'terminal',
+      description: 'Opens OpenCode in a tab of the agent dock when it is installed on this computer.',
+      checked: () => d.isShowing('opencode'), run: () => d.show('opencode'),
+    },
+    {
+      id: 'agent.ollama', label: 'Ollama', group: 'Agent', icon: 'terminal',
+      description: 'Opens Ollama in a tab of the agent dock with the model chosen under Providers, when it is installed on this computer.',
+      checked: () => d.isShowing('ollama'), run: () => d.show('ollama'),
     },
     ...INSTALLS.map(([kind, name]): CommandSpec => ({
       id: `agent.install.${kind}`, label: `Install ${name}`, group: 'Agent', icon: 'import',
@@ -386,9 +399,11 @@ export function mount(ctx: ModuleContext): void {
       { command: 'agent.claude', section: 10 },
       { command: 'agent.chat', section: 10 },
       { command: 'agent.codex', section: 20 },
+      { command: 'agent.opencode', section: 20 },
+      { command: 'agent.grok', section: 20 },
       { command: 'agent.cursor', section: 20 },
       { command: 'agent.antigravity', section: 20 },
-      { command: 'agent.grok', section: 20 },
+      { command: 'agent.ollama', section: 20 },
       ...INSTALLS.map(([kind]) => ({ command: `agent.install.${kind}`, section: 25 })),
       { command: 'agent.outside', section: 30 },
       { command: 'agent.guide', section: 30 },
@@ -400,14 +415,14 @@ export function mount(ctx: ModuleContext): void {
 
   registerSettingsPage({
     id: SETTINGS_PAGE, title: 'Outside agents', icon: 'agent', order: 70, group: 'Agents',
-    keywords: ['agents', 'MCP', 'consent', 'permission', 'Claude Code', 'Codex', 'Cursor', 'Antigravity', 'Grok'],
+    keywords: ['agents', 'MCP', 'consent', 'permission', 'Claude Code', 'Codex', 'OpenCode', 'Grok Build', 'Cursor', 'Antigravity', 'Ollama'],
     mount: agentsPage,
   });
 
   events.on('terminal.opened', () => void d.sync());
   void api.health().then((h) => {
     if (atLeast(h.contract, GROK_SINCE)) return;
-    builtin = atLeast(h.contract, KINDS_SINCE) ? FULL.filter((k) => k !== 'grok') : BASIC;
+    builtin = atLeast(h.contract, KINDS_SINCE) ? FULL.filter((k) => !SINCE_GROK.includes(k)) : BASIC;
     d.refresh();
   }, () => undefined);
 }

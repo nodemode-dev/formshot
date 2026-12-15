@@ -613,9 +613,11 @@
       "terminal",
       "claude-code",
       "codex",
+      "opencode",
+      "grok",
       "cursor",
       "antigravity",
-      "grok"
+      "ollama"
     ]
   },
   "extensions": null

@@ -1,0 +1,8 @@
+{
+ "Grok Build": "Grok Build",
+ "Ollama": "Ollama",
+ "OpenCode": "OpenCode",
+ "Opens Grok Build in a tab of the agent dock when it is installed on this computer.": "이 컴퓨터에 설치되어 있으면 에이전트 도크의 탭에서 Grok Build를 엽니다.",
+ "Opens Ollama in a tab of the agent dock with the model chosen under Providers, when it is installed on this computer.": "이 컴퓨터에 설치되어 있으면 공급자에서 고른 모델로 에이전트 도크의 탭에서 Ollama를 엽니다.",
+ "Opens OpenCode in a tab of the agent dock when it is installed on this computer.": "이 컴퓨터에 설치되어 있으면 에이전트 도크의 탭에서 OpenCode를 엽니다."
+}

@@ -24,7 +24,7 @@ LAUNCHER = "formshot"
 LAUNCH = str(ROOT / LAUNCHER)
 ARGS = ["mcp"]
 MANIFEST = ROOT / "agents" / "manifest.json"
-DOCK = {"present": True, "positions": ["bottom"], "tabs": ["chat", "terminal", "claude-code", "codex", "cursor", "antigravity", "grok"]}
+DOCK = {"present": True, "positions": ["bottom"], "tabs": ["chat", "terminal", "claude-code", "codex", "opencode", "grok", "cursor", "antigravity", "ollama"]}
 DOCK_DIR = ROOT / "frontend" / "src" / "dock"
 DOCK_VERSION = "2.3.1"
 ENGINE = ROOT / "native" / "target" / "release" / ("formshot-engine.exe" if os.name == "nt" else "formshot-engine")
@@ -355,9 +355,33 @@ def install_grok(dry: bool) -> None:
         os.replace(part, cfg)
 
 
+def install_opencode(dry: bool) -> None:
+    base = Path(os.environ["XDG_CONFIG_HOME"]) if os.environ.get("XDG_CONFIG_HOME") else Path.home() / ".config"
+    cfg = base / "opencode" / "opencode.json"
+    try:
+        data = json.loads(cfg.read_text(encoding="utf-8") or "{}") if cfg.exists() else {}
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("mcp", {}), dict):
+        say(f"OpenCode: {cfg} is not a settings file formshot can read; left alone")
+        return
+    entry = {"type": "local", "command": [LAUNCH, *ARGS], "enabled": True}
+    have = data.get("mcp", {}).get(LAUNCHER)
+    if have == entry:
+        say(f"OpenCode: {cfg} already has formshot")
+    elif have is not None and not (isinstance(have, dict) and have.get("command") == entry["command"]):
+        say(f"OpenCode: {cfg} has a server named formshot that formshot did not write; left alone")
+    else:
+        say("OpenCode: " + ("would write" if dry else "writing") + f" formshot into {cfg}")
+        if not dry:
+            data.setdefault("$schema", "https://opencode.ai/config.json")
+            data.setdefault("mcp", {})[LAUNCHER] = entry
+            write_json(cfg, data)
+
+
 def install(dry: bool, targets: list[str]) -> int:
     command = LAUNCH
-    targets = targets or ["claude", "codex", "cursor", "antigravity", "grok"]
+    targets = targets or ["claude", "codex", "opencode", "cursor", "antigravity", "grok"]
     say("the FormShot service has no MCP tools yet (agents phase, P18); the launcher is registered so it works once they land")
     if "claude" in targets:
         claude = os.environ.get("FSH_CLAUDE_BIN") or shutil.which("claude")
@@ -398,6 +422,8 @@ def install(dry: bool, targets: list[str]) -> int:
                 if cfg.exists():
                     shutil.copy2(cfg, cfg.with_suffix(".toml.bak"))
                 cfg.write_text(existing + block, encoding="utf-8")
+    if "opencode" in targets:
+        install_opencode(dry)
     if "cursor" in targets:
         install_json("Cursor", Path.home() / ".cursor" / "mcp.json", dry)
     if "antigravity" in targets:
@@ -409,7 +435,7 @@ def install(dry: bool, targets: list[str]) -> int:
 
 def main(argv: list[str]) -> int:
     if not argv or argv[0] not in ("sync", "check", "install"):
-        print("usage: ./formshot agents sync [--check] | check | install [--dry-run] [claude|codex|cursor|antigravity|grok ...]")
+        print("usage: ./formshot agents sync [--check] | check | install [--dry-run] [claude|codex|opencode|cursor|antigravity|grok ...]")
         return 2
     if argv[0] == "check":
         return check()

@@ -5,7 +5,7 @@ import { toast } from './toast';
 import { THEMES, currentTheme, setTheme } from './themes';
 import { zoomIn, zoomOut, zoomReset } from './ui-scale';
 import { APP_NAME } from './brand';
-import { isMacDesktop, menusInWindow, MENUS_IN_WINDOW_KEY } from './native-menu';
+import { isMacDesktop } from './native-menu';
 import type { PendingInfo } from './menu';
 import { t } from '../i18n';
 import { VERSION } from '../version';
@@ -82,7 +82,6 @@ export function registerMenus(): void {
     c('view.toggleLibrary'), c('view.toggleInspector'), c('view.dock'),
     c('view.frame', 1), c('view.resetCamera', 1),
     { label: 'Viewport Mode', section: 2, items: [c('view.mode.render'), c('view.mode.material'), c('view.mode.solid'), c('view.mode.wireframe')] },
-    ...(isMacDesktop() ? [c('view.menusInWindow', 3)] : []),
     c('view.zoomIn', 4), c('view.zoomOut', 4), c('view.zoomReset', 4),
   ] });
   registerMenu({ id: 'scene', label: 'Scene', items: [
@@ -120,14 +119,6 @@ export function registerMenuCommands(openContext: (id: string, x: number, y: num
       const x = typeof a.x === 'number' ? a.x : window.innerWidth / 2, y = typeof a.y === 'number' ? a.y : window.innerHeight / 2;
       const extra = a.args && typeof a.args === 'object' ? a.args as Record<string, unknown> : undefined;
       return openContext(id.startsWith('context.') ? id : `context.${id}`, x, y, extra, keyboard);
-    },
-  });
-  registerCommand({
-    id: 'view.menusInWindow', label: 'Menus in Window', group: 'View', enabled: isMacDesktop, checked: menusInWindow, palette: isMacDesktop(),
-    description: 'Only on macOS: shows the menus in the window instead of the menu bar.',
-    run: () => {
-      try { localStorage.setItem(MENUS_IN_WINDOW_KEY, menusInWindow() ? '0' : '1'); } catch { return; }
-      toast(menusInWindow() ? 'The menus stay in the window from the next start.' : 'The menus go to the menu bar from the next start.', 'info');
     },
   });
   if (inTauri() && !isMacDesktop()) registerCommand({

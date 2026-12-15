@@ -1,0 +1,9 @@
+{
+ "Close": "Stäng",
+ "FormShot uses this titlebar from its next start.": "FormShot använder den här namnlisten från nästa start.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Endast Linux: skrivbordet ritar fönstrets namnlist och FormShots menyer ligger i en egen rad under den. Gäller när FormShot startar nästa gång.",
+ "Maximize": "Maximera",
+ "Minimize": "Minimera",
+ "Restore": "Återställ",
+ "Use the desktop's titlebar": "Använd skrivbordets namnlist"
+}

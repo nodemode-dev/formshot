@@ -1,0 +1,9 @@
+{
+ "Close": "Tutup",
+ "FormShot uses this titlebar from its next start.": "FormShot memakai bilah judul ini mulai peluncuran berikutnya.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Hanya Linux: desktop menggambar bilah judul jendela dan menu FormShot berada di barisnya sendiri di bawahnya. Berlaku saat FormShot dimulai lagi.",
+ "Maximize": "Perbesar",
+ "Minimize": "Perkecil",
+ "Restore": "Pulihkan",
+ "Use the desktop's titlebar": "Gunakan bilah judul desktop"
+}

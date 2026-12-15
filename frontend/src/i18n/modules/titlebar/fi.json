@@ -1,0 +1,9 @@
+{
+ "Close": "Sulje",
+ "FormShot uses this titlebar from its next start.": "FormShot käyttää tätä otsikkopalkkia seuraavasta käynnistyksestä alkaen.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Vain Linuxissa: työpöytä piirtää ikkunan otsikkopalkin ja FormShotin valikot ovat omalla rivillään sen alla. Tulee voimaan, kun FormShot käynnistyy uudelleen.",
+ "Maximize": "Suurenna",
+ "Minimize": "Pienennä",
+ "Restore": "Palauta",
+ "Use the desktop's titlebar": "Käytä työpöydän otsikkopalkkia"
+}

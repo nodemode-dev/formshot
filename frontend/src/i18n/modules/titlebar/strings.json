@@ -1,0 +1,9 @@
+[
+"Close",
+"FormShot uses this titlebar from its next start.",
+"Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.",
+"Maximize",
+"Minimize",
+"Restore",
+"Use the desktop's titlebar"
+]

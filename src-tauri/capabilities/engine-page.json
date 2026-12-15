@@ -1,12 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "engine-page",
-  "description": "The main window shows the page the engine serves on 127.0.0.1, a remote origin to Tauri. It sets its menus in the macOS menu bar and hears the shell's events (core:default holds the core menu and event permissions), drags, maximizes, minimizes and closes its own window and puts it in full screen, opens the native open and save panels, opens links in the system browser, and calls the app's own commands: set_window_title, app_ready, text_edit, listen_for_exit, confirm_exit, take_pending_opens, check_for_update, install_update, desktop_entry_status, desktop_entry_set, ui_scale_get and ui_scale_set; it may set its own page zoom (the interface size).",
+  "description": "The main window shows the page the engine serves on 127.0.0.1, a remote origin to Tauri. It sets its menus in the macOS menu bar and hears the shell's events (core:default holds the core menu and event permissions), drags, resizes from its edges, maximizes, minimizes and closes its own window (its own titlebar on Linux and Windows) and puts it in full screen, opens the native open and save panels, opens links in the system browser, and calls the app's own commands: set_window_title, app_ready, text_edit, listen_for_exit, confirm_exit, take_pending_opens, check_for_update, install_update, desktop_entry_status, desktop_entry_set, ui_scale_get, ui_scale_set, titlebar_get and titlebar_set; it may set its own page zoom (the interface size).",
   "windows": ["main"],
   "remote": { "urls": ["http://127.0.0.1:*"] },
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "core:window:allow-internal-toggle-maximize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
     "core:window:allow-minimize",
@@ -31,6 +33,8 @@
     "allow-desktop-entry-set",
     "allow-ui-scale-get",
     "allow-ui-scale-set",
+    "allow-titlebar-get",
+    "allow-titlebar-set",
     "core:webview:allow-set-webview-zoom"
   ]
 }

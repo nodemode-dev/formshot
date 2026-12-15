@@ -1,0 +1,9 @@
+{
+ "Close": "Chiudi",
+ "FormShot uses this titlebar from its next start.": "FormShot userà questa barra del titolo dal prossimo avvio.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Solo su Linux: il desktop disegna la barra del titolo della finestra e i menu di FormShot stanno in una riga propria sotto di essa. Vale dal prossimo avvio di FormShot.",
+ "Maximize": "Ingrandisci",
+ "Minimize": "Riduci a icona",
+ "Restore": "Ripristina",
+ "Use the desktop's titlebar": "Usa la barra del titolo del desktop"
+}

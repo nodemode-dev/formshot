@@ -1,0 +1,9 @@
+{
+ "Close": "Kapat",
+ "FormShot uses this titlebar from its next start.": "FormShot bu başlık çubuğunu bir sonraki açılışta kullanır.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Yalnızca Linux: Pencerenin başlık çubuğunu masaüstü çizer, FormShot menüleri altında kendi satırında durur. FormShot yeniden başladığında geçerli olur.",
+ "Maximize": "Ekranı kapla",
+ "Minimize": "Simge durumuna küçült",
+ "Restore": "Önceki boyut",
+ "Use the desktop's titlebar": "Masaüstünün başlık çubuğunu kullan"
+}

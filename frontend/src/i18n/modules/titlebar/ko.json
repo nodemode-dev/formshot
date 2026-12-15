@@ -1,0 +1,9 @@
+{
+ "Close": "닫기",
+ "FormShot uses this titlebar from its next start.": "FormShot은 다음 시작부터 이 제목 표시줄을 사용합니다.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Linux 전용: 창 제목 표시줄은 데스크톱이 그리고 FormShot 메뉴는 그 아래 별도의 줄에 놓입니다. FormShot을 다시 시작하면 적용됩니다.",
+ "Maximize": "최대화",
+ "Minimize": "최소화",
+ "Restore": "이전 크기로",
+ "Use the desktop's titlebar": "데스크톱 제목 표시줄 사용"
+}

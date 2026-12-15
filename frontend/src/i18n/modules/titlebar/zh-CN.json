@@ -1,0 +1,9 @@
+{
+ "Close": "关闭",
+ "FormShot uses this titlebar from its next start.": "FormShot 将在下次启动时使用此标题栏。",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "仅限 Linux：由桌面绘制窗口标题栏，FormShot 的菜单位于其下方单独一行。FormShot 下次启动时生效。",
+ "Maximize": "最大化",
+ "Minimize": "最小化",
+ "Restore": "还原",
+ "Use the desktop's titlebar": "使用桌面的标题栏"
+}

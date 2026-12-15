@@ -2,7 +2,7 @@ import type { ModuleContext } from './app-shell';
 import { api, ApiError } from './api';
 import { confirmDialog } from './dialog';
 import { desktopEntry, onDesktopEntry, setDesktopEntry } from './desktop-entry';
-import { el, inTauri, isMac, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setText, setTitle, setValue } from './dom';
+import { el, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setText, setTitle, setValue } from './dom';
 import { brandMark } from './brand';
 import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
@@ -13,13 +13,14 @@ import { toast } from './toast';
 import { UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale } from './ui-scale';
 import { NAV_PRESETS } from '../ui/navigation';
 import { providersBlock } from '../ui/providers';
+import { onTitlebarSetting, setDesktopTitlebar, titlebarSetting } from './caption';
 import { PRESETS as CAD_PRESETS, PRESET_LABELS as CAD_LABELS, defaultQuality, isPreset, parseQuality, qualityName, setDefaultQuality } from '../ui/cad/quality';
 
 export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rendering' | 'viewport' | 'navigation' | 'import' | 'agents' | 'scripting' | 'about';
 export type Value = string | number | boolean;
 export type Store = 'local' | 'service' | 'render' | 'prefs' | 'live';
 export type Control = 'toggle' | 'select' | 'segment' | 'number' | 'slider' | 'text' | 'command' | 'action' | 'note' | 'block';
-export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device' | 'desktopEntry' | 'providers';
+export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device' | 'desktopEntry' | 'providers' | 'titlebar';
 export type Option = readonly [value: string, label: string, off?: string];
 
 export interface PageDef { id: PageId; title: string; icon: string; order: number }
@@ -177,8 +178,6 @@ function readIntensity(): number {
   }
 }
 
-const menusOff = (): string | null => (isMac && inTauri() ? null : 'Only for the macOS desktop app');
-
 function engineViewport(args: Record<string, unknown>): void {
   void api.dispatch('render.viewport', args).catch(() => undefined);
 }
@@ -238,8 +237,8 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'The pages on the right of the workspace: scene, material, lighting and more.' },
   { id: 'showDock', page: 'workspace', group: 'Panels', label: 'Show the agent dock', control: 'command', command: 'view.dock',
     description: 'Claude Code, Chat and terminals at the edge of the window.' },
-  { id: 'menusInWindow', page: 'workspace', group: 'Window', label: 'Menus in the window', control: 'command', command: 'view.menusInWindow', off: menusOff,
-    description: 'The macOS desktop app otherwise keeps its menus in the system menu bar.' },
+  { id: 'desktopTitlebar', page: 'workspace', group: 'Window', label: "Use the desktop's titlebar", control: 'block', block: 'titlebar',
+    description: "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again." },
 
   { id: 'shortcuts', page: 'keyboard', group: 'Shortcuts', label: 'Shortcuts', control: 'block', block: 'shortcuts' },
 
@@ -1084,6 +1083,13 @@ function desktopEntryBlock(def: SettingDef, env: BlockEnv): Row {
   }, () => !desktopEntry().appimage);
 }
 
+function titlebarBlock(def: SettingDef, env: BlockEnv): Row {
+  onTitlebarSetting(() => env.sync());
+  return toggleRow(def, () => titlebarSetting.desktop, (on) => {
+    void setDesktopTitlebar(on).then(() => toast(t('FormShot uses this titlebar from its next start.'), 'info'), (err: unknown) => { env.ctx.toast(String(err), 'error'); env.sync(); });
+  }, () => !titlebarSetting.linux);
+}
+
 function blockRow(def: SettingDef, env: BlockEnv): Row {
   switch (def.block) {
     case 'themes': return themesBlock(def);
@@ -1098,6 +1104,7 @@ function blockRow(def: SettingDef, env: BlockEnv): Row {
     case 'device': return deviceBlock(def, env);
     case 'desktopEntry': return desktopEntryBlock(def, env);
     case 'providers': return providersBlock(env);
+    case 'titlebar': return titlebarBlock(def, env);
     default: return noteRow(def);
   }
 }

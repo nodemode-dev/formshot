@@ -1,0 +1,9 @@
+{
+ "Close": "Sluiten",
+ "FormShot uses this titlebar from its next start.": "FormShot gebruikt deze titelbalk vanaf de volgende start.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Alleen op Linux: het bureaublad tekent de titelbalk van het venster en de menu's van FormShot staan in een eigen rij eronder. Geldt vanaf de volgende start van FormShot.",
+ "Maximize": "Maximaliseren",
+ "Minimize": "Minimaliseren",
+ "Restore": "Herstellen",
+ "Use the desktop's titlebar": "De titelbalk van het bureaublad gebruiken"
+}

@@ -1,0 +1,9 @@
+{
+ "Close": "Zamknij",
+ "FormShot uses this titlebar from its next start.": "FormShot użyje tego paska tytułu od następnego uruchomienia.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Tylko Linux: pulpit rysuje pasek tytułu okna, a menu FormShot są w osobnym wierszu pod nim. Działa od następnego uruchomienia FormShot.",
+ "Maximize": "Maksymalizuj",
+ "Minimize": "Minimalizuj",
+ "Restore": "Przywróć",
+ "Use the desktop's titlebar": "Użyj paska tytułu pulpitu"
+}

@@ -16,6 +16,7 @@ mod reveal;
 #[cfg(target_os = "linux")]
 mod system_wayland;
 mod text_edit;
+mod titlebar;
 mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
@@ -452,6 +453,8 @@ fn open_main(handle: &tauri::AppHandle, port: u16, key: Option<&str>) -> bool {
         .background_color(reveal::BACKGROUND)
         .inner_size(width, height)
         .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
+        .decorations(titlebar::decorated(handle))
+        .initialization_script(format!("window.__FORMSHOT_TITLEBAR = {:?};", titlebar::mode(handle)))
         .center();
     let builder = match key {
         Some(value) => builder.initialization_script(format!(
@@ -516,7 +519,9 @@ fn main() {
             desktop_entry_status,
             desktop_entry_set,
             ui_scale::ui_scale_get,
-            ui_scale::ui_scale_set
+            ui_scale::ui_scale_set,
+            titlebar::titlebar_get,
+            titlebar::titlebar_set
         ])
         .setup(|app| {
             let handle = app.handle().clone();

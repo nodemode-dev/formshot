@@ -8,10 +8,13 @@
     (function () {
       var root = document.documentElement;
       root.classList.add('shell-pending');
-      if (/Mac/.test(navigator.platform) && '__TAURI_INTERNALS__' in window) root.classList.add('has-overlay-titlebar');
+      var bar = window.__FORMSHOT_TITLEBAR;
+      if ('__TAURI_INTERNALS__' in window) {
+        if (bar === 'mac' || /Mac/.test(navigator.platform)) root.classList.add('has-overlay-titlebar', 'has-native-menus');
+        else root.classList.add(bar === 'desktop' ? 'has-desktop-titlebar' : 'has-own-titlebar');
+      }
       function read(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
       try {
-        if (root.classList.contains('has-overlay-titlebar') && localStorage.getItem('formshot.menusInWindow') !== '1') root.classList.add('has-native-menus');
         var lang = localStorage.getItem('formshot.language');
         if (lang && lang !== 'en') { root.classList.add('i18n-pending'); root.lang = lang; }
       } catch (e) { root.classList.remove('i18n-pending'); }
@@ -120,9 +123,10 @@
   <footer class="fsh-status" id="fsh-status" aria-label="Status"></footer>
 </div>
 <div class="fsh-home-slot" id="fsh-home" hidden></div>
+<div class="fsh-caption" id="fsh-caption" hidden></div>
 <div id="overlay-root"></div>
 <script>
-  if (document.documentElement.classList.contains('has-overlay-titlebar')) {
+  if (document.documentElement.classList.contains('has-overlay-titlebar') || document.documentElement.classList.contains('has-own-titlebar')) {
     ['fsh-topbar', 'fsh-topbar-drag', 'fsh-version'].forEach(function (id) { var n = document.getElementById(id); if (n) n.setAttribute('data-tauri-drag-region', ''); });
   }
 </script>

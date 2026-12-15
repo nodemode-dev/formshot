@@ -1,0 +1,9 @@
+{
+ "Close": "閉じる",
+ "FormShot uses this titlebar from its next start.": "FormShot は次回の起動からこのタイトルバーを使います。",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Linux のみ：ウィンドウのタイトルバーをデスクトップが描き、FormShot のメニューはその下の専用の行に並びます。FormShot の次回起動から有効です。",
+ "Maximize": "最大化",
+ "Minimize": "最小化",
+ "Restore": "元に戻す",
+ "Use the desktop's titlebar": "デスクトップのタイトルバーを使う"
+}

@@ -1,0 +1,9 @@
+{
+ "Close": "Bezárás",
+ "FormShot uses this titlebar from its next start.": "A FormShot a következő indítástól ezt a címsort használja.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Csak Linuxon: az asztali környezet rajzolja az ablak címsorát, a FormShot menüi pedig külön sorban vannak alatta. A FormShot következő indításakor lép életbe.",
+ "Maximize": "Teljes méret",
+ "Minimize": "Kis méret",
+ "Restore": "Előző méret",
+ "Use the desktop's titlebar": "Az asztali környezet címsorának használata"
+}

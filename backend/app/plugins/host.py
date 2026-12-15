@@ -10,7 +10,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from app import scripting
+from app import android, scripting
 from app.agent import config, events
 from app.plugins import manifest
 
@@ -164,6 +164,8 @@ class Process:
         self.proc: subprocess.Popen | None = None
 
     def start(self) -> None:
+        if android.on():
+            raise RuntimeError(android.PLUGINS)
         program = python_program()
         where = python_dir()
         if program is None:

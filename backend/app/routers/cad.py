@@ -17,7 +17,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from app import window_key
+from app import android, window_key
 
 PROGRAM = "formcad-kernel"
 RELEASE = "8.0.1"
@@ -370,6 +370,7 @@ async def worker_status(probe: bool = False) -> dict:
 @router.post("/worker/fetch")
 async def worker_fetch(request: Request) -> dict:
     window_key.require(request)
+    android.refuse_http(android.DOWNLOADS.format(what="Reading STEP and IGES files"))
     with _lock:
         if _job["state"] == "running":
             return {"started": False, "fetch": dict(_job)}

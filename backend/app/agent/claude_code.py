@@ -8,6 +8,7 @@ import threading
 import time
 from pathlib import Path
 
+from app import android
 from app.agent import agent_lookup, agent_programs, config, terminal
 from app.agent.commands import CommandError, command
 
@@ -189,6 +190,7 @@ def status() -> dict:
                                                   "resume": {"type": "string", "description": "a Claude Code session id to continue, such as the Chat tab's"}}, mutates=False,
          description="Starts the person's own Claude Code sign-in in a terminal tab of FormShot's dock, connected to FormShot's MCP tools. Reuses the running tab unless fresh is true or resume names a conversation to continue. The window only.")
 def open_(prompt: str | None = None, cols: int | None = None, rows: int | None = None, fresh: bool | None = None, resume: str | None = None) -> dict:
+    android.refuse_command(android.TERMINAL)
     running = next((s for s in terminal.SESSIONS.values() if s.kind == "claude" and s.alive), None)
     if running is not None and not fresh and not resume:
         if prompt:

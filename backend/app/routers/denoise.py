@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from app import window_key
+from app import android, window_key
 from app.routers.cad import FetchError, cache_dir, download, host_triple, sha256_file
 
 RELEASE = "2.5.1"
@@ -392,6 +392,7 @@ async def oidn_status(probe: bool = False) -> dict:
 @router.post("/oidn/fetch")
 async def oidn_fetch(request: Request) -> dict:
     window_key.require(request)
+    android.refuse_http(android.DOWNLOADS.format(what="The Open Image Denoise download"))
     try:
         target_of(host_triple())
     except FetchError as error:

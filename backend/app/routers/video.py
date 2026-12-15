@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
-from app import ffmpeg_fetch, window_key
+from app import android, ffmpeg_fetch, window_key
 from app.routers.cad import FetchError
 
 router = APIRouter(prefix="/api/video", tags=["video"])
@@ -80,6 +80,7 @@ async def ffmpeg_status() -> dict:
 @router.post("/ffmpeg/fetch")
 async def ffmpeg_fetch_start(request: Request) -> dict:
     window_key.require(request)
+    android.refuse_http(android.DOWNLOADS.format(what="Writing movie files with ffmpeg"))
     try:
         ffmpeg_fetch.pins()
     except FetchError as error:

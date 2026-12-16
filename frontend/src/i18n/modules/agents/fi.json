@@ -1,0 +1,8 @@
+{
+ "Grok Build": "Grok Build",
+ "Ollama": "Ollama",
+ "OpenCode": "OpenCode",
+ "Opens Grok Build in a tab of the agent dock when it is installed on this computer.": "Avaa Grok Buildin agenttitelakan välilehdelle, kun se on asennettu tähän tietokoneeseen.",
+ "Opens Ollama in a tab of the agent dock with the model chosen under Providers, when it is installed on this computer.": "Avaa Ollaman agenttitelakan välilehdelle kohdassa Palveluntarjoajat valitulla mallilla, kun se on asennettu tähän tietokoneeseen.",
+ "Opens OpenCode in a tab of the agent dock when it is installed on this computer.": "Avaa OpenCoden agenttitelakan välilehdelle, kun se on asennettu tähän tietokoneeseen."
+}

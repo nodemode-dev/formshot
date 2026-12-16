@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from app import android
 from app.agent import agent_lookup, agent_programs, claude_code, config, events, local_model
 from app.agent.commands import CommandError, command
 
@@ -228,6 +229,7 @@ def send(text: str, context: str = "", note: str = "") -> dict:
     local = local_model.chosen()
     found, folder = {}, ""
     if not local:
+        android.refuse_command(android.CHAT)
         found = claude_code.info(fresh=True)
         if not found["installed"]:
             raise CommandError(claude_code.INSTALL, 400)

@@ -2,7 +2,7 @@ import type { ModuleContext } from './app-shell';
 import { api, ApiError } from './api';
 import { confirmDialog } from './dialog';
 import { desktopEntry, onDesktopEntry, setDesktopEntry } from './desktop-entry';
-import { el, inTauri, isMac, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setText, setTitle, setValue } from './dom';
+import { el, patchList, q, setAttr, setChecked, setClass, setDisabled, setHidden, setText, setTitle, setValue } from './dom';
 import { brandMark } from './brand';
 import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
@@ -12,13 +12,15 @@ import { DEFAULT_ACCENT, DEFAULT_THEME, THEMES, themeLabel, currentAccent, curre
 import { toast } from './toast';
 import { UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale } from './ui-scale';
 import { NAV_PRESETS } from '../ui/navigation';
+import { providersBlock } from '../ui/providers';
+import { onTitlebarSetting, setDesktopTitlebar, titlebarSetting } from './caption';
 import { PRESETS as CAD_PRESETS, PRESET_LABELS as CAD_LABELS, defaultQuality, isPreset, parseQuality, qualityName, setDefaultQuality } from '../ui/cad/quality';
 
 export type PageId = 'general' | 'interface' | 'workspace' | 'keyboard' | 'rendering' | 'viewport' | 'navigation' | 'import' | 'agents' | 'scripting' | 'about';
 export type Value = string | number | boolean;
 export type Store = 'local' | 'service' | 'render' | 'prefs' | 'live';
 export type Control = 'toggle' | 'select' | 'segment' | 'number' | 'slider' | 'text' | 'command' | 'action' | 'note' | 'block';
-export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device' | 'desktopEntry';
+export type Block = 'themes' | 'accent' | 'folders' | 'reset' | 'shortcuts' | 'programs' | 'mcp' | 'about' | 'notices' | 'device' | 'desktopEntry' | 'providers' | 'titlebar';
 export type Option = readonly [value: string, label: string, off?: string];
 
 export interface PageDef { id: PageId; title: string; icon: string; order: number }
@@ -64,7 +66,8 @@ export const RAIL_KEY = 'formshot.prefsRailCollapsed';
 const UI_STORE = 'nodemode_ui_settings';
 const MCP_ADDRESS = 'http://127.0.0.1:8300/mcp';
 const ACCENTS = ['#6687ff', '#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#eab308'];
-const PROGRAMS: ReadonlyArray<readonly [string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']];
+const PROGRAMS: ReadonlyArray<readonly [string, string]> = [['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok Build'],
+  ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['ollama', 'Ollama']];
 const ENGINE_KEY = 'formshot.viewportEngine';
 const LEGACY_ENGINE_KEY = 'formshot.gpuview';
 const MAX_SIDE_KEY = 'formshot.gpuview.maxSide';
@@ -175,8 +178,6 @@ function readIntensity(): number {
   }
 }
 
-const menusOff = (): string | null => (isMac && inTauri() ? null : 'Only for the macOS desktop app');
-
 function engineViewport(args: Record<string, unknown>): void {
   void api.dispatch('render.viewport', args).catch(() => undefined);
 }
@@ -236,8 +237,8 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'The pages on the right of the workspace: scene, material, lighting and more.' },
   { id: 'showDock', page: 'workspace', group: 'Panels', label: 'Show the agent dock', control: 'command', command: 'view.dock',
     description: 'Claude Code, Chat and terminals at the edge of the window.' },
-  { id: 'menusInWindow', page: 'workspace', group: 'Window', label: 'Menus in the window', control: 'command', command: 'view.menusInWindow', off: menusOff,
-    description: 'The macOS desktop app otherwise keeps its menus in the system menu bar.' },
+  { id: 'desktopTitlebar', page: 'workspace', group: 'Window', label: "Use the desktop's titlebar", control: 'block', block: 'titlebar',
+    description: "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again." },
 
   { id: 'shortcuts', page: 'keyboard', group: 'Shortcuts', label: 'Shortcuts', control: 'block', block: 'shortcuts' },
 
@@ -296,12 +297,10 @@ export const SETTINGS: readonly SettingDef[] = [
   { id: 'claudeFirstMessage', page: 'agents', group: 'Claude Code', label: 'First message', control: 'text', def: '', store: 'prefs', placeholder: 'Sent when Claude Code opens, if set',
     description: 'A message sent to Claude Code as soon as it opens.' },
   { id: 'chatEngine', page: 'agents', group: 'Chat', label: 'Chat answers with', control: 'select', def: 'claude', store: 'prefs',
-    options: [['claude', 'Claude Code'], ['local', 'A local model']],
-    description: 'Claude Code needs its program and an account; a local model runs on this computer through Ollama, LM Studio or llama.cpp.' },
-  { id: 'localModelUrl', page: 'agents', group: 'Chat', label: 'Local model address', control: 'text', def: '', store: 'prefs', placeholder: 'http://127.0.0.1:11434/v1',
-    description: 'Any OpenAI-compatible server, such as Ollama, LM Studio or llama.cpp. Leave it empty for Ollama on this computer.' },
-  { id: 'localModel', page: 'agents', group: 'Chat', label: 'Local model name', control: 'text', def: '', store: 'prefs', placeholder: 'qwen2.5:7b-instruct',
-    description: 'The model the server runs; it must be able to call tools.' },
+    options: [['claude', 'Claude Code'], ['local', 'The chosen provider']],
+    description: 'Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.' },
+  { id: 'providers', page: 'agents', group: 'Providers', label: 'Language model providers', control: 'block', block: 'providers',
+    description: 'OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.' },
   { id: 'programs', page: 'agents', group: 'Other Programs', label: 'Found on this computer', control: 'block', block: 'programs',
     description: 'Which agent programs FormShot found on this computer.' },
   { id: 'codexBin', page: 'agents', group: 'Other Programs', label: 'Codex', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
@@ -310,7 +309,11 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
   { id: 'antigravityBin', page: 'agents', group: 'Other Programs', label: 'Antigravity', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
-  { id: 'grokBin', page: 'agents', group: 'Other Programs', label: 'Grok', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
+  { id: 'grokBin', page: 'agents', group: 'Other Programs', label: 'Grok Build', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
+    description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
+  { id: 'opencodeBin', page: 'agents', group: 'Other Programs', label: 'OpenCode', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
+    description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
+  { id: 'ollamaBin', page: 'agents', group: 'Other Programs', label: 'Ollama', control: 'text', def: '', store: 'service', literal: true, placeholder: 'Found automatically; or the full path to the program',
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
   { id: 'externalEditor', page: 'agents', group: 'Other Apps', label: 'External image editor', control: 'text', def: '', store: 'prefs', placeholder: 'The default app for PNG files',
     description: 'The program that opens renders and pictures for editing.' },
@@ -1080,6 +1083,13 @@ function desktopEntryBlock(def: SettingDef, env: BlockEnv): Row {
   }, () => !desktopEntry().appimage);
 }
 
+function titlebarBlock(def: SettingDef, env: BlockEnv): Row {
+  onTitlebarSetting(() => env.sync());
+  return toggleRow(def, () => titlebarSetting.desktop, (on) => {
+    void setDesktopTitlebar(on).then(() => toast(t('FormShot uses this titlebar from its next start.'), 'info'), (err: unknown) => { env.ctx.toast(String(err), 'error'); env.sync(); });
+  }, () => !titlebarSetting.linux);
+}
+
 function blockRow(def: SettingDef, env: BlockEnv): Row {
   switch (def.block) {
     case 'themes': return themesBlock(def);
@@ -1093,6 +1103,8 @@ function blockRow(def: SettingDef, env: BlockEnv): Row {
     case 'notices': return noticesBlock();
     case 'device': return deviceBlock(def, env);
     case 'desktopEntry': return desktopEntryBlock(def, env);
+    case 'providers': return providersBlock(env);
+    case 'titlebar': return titlebarBlock(def, env);
     default: return noteRow(def);
   }
 }

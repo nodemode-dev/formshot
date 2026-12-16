@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <img alt="Status: Live - v0.23.0" src="https://img.shields.io/badge/status-Live%20--%20v0.23.0-2ea043?style=flat-square">
-  <img alt="version 0.23.0" src="https://img.shields.io/badge/version-0.23.0-eef0f4?style=flat-square">
+  <img alt="Status: Live - v0.24.0" src="https://img.shields.io/badge/status-Live%20--%20v0.24.0-2ea043?style=flat-square">
+  <img alt="version 0.24.0" src="https://img.shields.io/badge/version-0.24.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -129,7 +129,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.23.0)
+### Today (0.24.0)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
@@ -166,11 +166,11 @@ FormShot opens on **Home**: your recent projects with previews, the five demo pr
 The engine's 280 commands (113 document commands, 38 engine commands, 114 import, CAD, hand-off, material, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
-./formshot mcp                       # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok; starts a headless service when none answers
+./formshot mcp                       # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity; starts a headless service when none answers
 ./formshot serve --headless          # the service alone, with no window, for agents and scripts
 ./formshot script my_script.py       # run a Python script against the scripting channel (--service starts a headless service)
 ./formshot agents install --dry-run  # say what registering the MCP server would change, and change nothing
-./formshot agents install            # register FormShot with Claude Code, Codex, Cursor, Antigravity and Grok
+./formshot agents install            # register FormShot with Claude Code, Codex, OpenCode, Cursor, Antigravity and Grok Build
 ./formshot agents sync               # write the rendering skill's tool reference and guide pages, python/formshot/commands.md, the skill mirror and agents/manifest.json
 ./formshot agents check              # check the same files for drift, plus the skills, the MCP configs and the dock module
 ./formshot cli catalogue             # print the engine's command catalogue as JSON
@@ -178,7 +178,19 @@ The engine's 280 commands (113 document commands, 38 engine commands, 114 import
 
 `.mcp.json` (read by Claude Code and Grok), `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo, and the skills live in `.claude/skills` and `.agents/skills`. Reading tools run without asking; the first change from an outside agent needs the person's yes in the FormShot window, and with no window open it is refused. A headless service has no window to ask, so it follows the setting `agents.headless` instead (allow by default, or refuse), and keeps agents to the allowed folders; the `blocked` choice still refuses everyone. Outside agents get the `standard` MCP profile unless they ask for another with `FORMSHOT_MCP_PROFILE` or the setting `agents.mcp_profile`: the curated `formshot_*` tools and every read-only command, with other commands reached through `formshot_run`. An agent should read `formshot_guide` first. See [`AGENTS.md`](AGENTS.md), [`docs/HEADLESS.md`](docs/HEADLESS.md) and [`docs/MCP.md`](docs/MCP.md).
 
-The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Claude Code, Codex, Cursor, Antigravity and Grok programs installed on your computer, each with a token of its own that ends when its tab closes. A program that is not installed shows its install line and an Install button, which runs its maker's installer in a dock tab with the command shown, then opens the program.
+The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity programs installed on your computer, each with a token of its own that ends when its tab closes, and Ollama running the model you chose. A program that is not installed shows its install line and an Install button, which runs its maker's installer in a dock tab with the command shown, then opens the program.
+
+### Providers and Chat
+
+Chat answers with Claude Code, or with a language model provider of your choice (Preferences > Agents > Providers): OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible address, each with its model and key. FormShot picks the endpoint OpenCode serves each model on. Keys are kept in the system's password store, or, where there is none, in an encrypted file only your account can read, with its key kept apart; they are sent only to their own provider's address. A local model set up before 0.24.0 becomes your own provider on first start.
+
+### Menus and the titlebar
+
+On Linux and Windows FormShot draws its own titlebar: its icon, the menu bar, the project's name in the middle, and minimise, maximise and close at the right; drag it to move the window, double-click it to maximise, and resize from any edge. On Linux, Preferences > Workspace > Use the desktop's titlebar hands the titlebar back to the desktop from the next start, with the menus in their own row under it. On macOS the menus are only in the menu bar at the top of the screen.
+
+### Android
+
+FormShot for Android (Android 14 and newer, arm64) is the same window and engine: the service and the Rust engine run inside the app, and the window adapts to the device, the desktop layout on a wide screen with a mouse (DeX, Chromebook-class devices), touch-sized on tablets, one column on phones, with the full menu row scrolling sideways when narrow. `.fshot` projects and models open from other apps, and exports and pictures are saved to the device. Chat works through a provider; Claude Code, Codex, OpenCode and Grok Build run in Termux (the dock's Termux tab starts the ones it finds, or shows the two setup steps), and Ollama is reached by its address. What needs another program is not there on Android and says so: the terminal, plugins, reading STEP and IGES, Open Image Denoise and movies through ffmpeg. Build it with `setup/build_android` (see [`android/README.md`](android/README.md)); release APKs come from FormCompiler.
 
 ## Under the hood
 
@@ -186,6 +198,7 @@ The agent dock (Cmd or Ctrl+J) holds a shell, Chat and tabs that run the real Cl
 - **Window:** vanilla TypeScript and Vite (`frontend/`), no UI framework, icons drawn inline; the raster modes are plain WebGL2.
 - **Service:** FastAPI on 127.0.0.1:8300 (`backend/`): projects, the engine bridge, MCP, the scripting channel, plugins, hand-off watching, terminals and the agent programs.
 - **Desktop:** a Tauri 2 shell (`src-tauri/`) with the Form family splash and the `.fshot` file association.
+- **Android:** a Kotlin shell (`android/`) where Chaquopy runs the service and the engine as the `fsh_py` module, shown in a WebView.
 - **Checks:** engine tests (`cargo test --release --tests` for the BVH, the farm wire and the command contract) and service tests (`pytest` in `backend/tests`, the live ones against the built engine), run in CI with the engine self-test; and building and running (`./formshot doctor`, `./formshot engine check`, `./formshot i18n check`, `./formshot notices --check`).
 
 | Port | What listens there |
@@ -222,6 +235,7 @@ Render from the command line with `./formshot render model.glb out.png --samples
 | `native/` | Rust engine workspace and the command registry |
 | `frontend/` | Vite app: shell, Home, workspace, engine client, agent dock |
 | `backend/` · `src-tauri/` | FastAPI service · Tauri 2 desktop shell |
+| `android/` | the Android app: FormPDF's shell around the same service and engine |
 | `assets/` | the app icon, the material library and studios, the five demo projects |
 | `setup/` · `mcp/` | the scripts behind `./formshot` · the MCP stdio bridge |
 | `python/` · `plugins/` · `integrations/` | the Python client and its examples · plugin examples and the template · the Blender add-on |

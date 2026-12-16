@@ -5,9 +5,10 @@
 .fsh-home { position: absolute; inset: 0; display: grid; grid-template-columns: var(--fsh-home-nav-w, 250px) 6px minmax(0, 1fr); background: var(--group-head); color: var(--text-primary); font-family: var(--font-ui); font-size: var(--fs-12); line-height: var(--lh-tight); }
 .fsh-home:focus { outline: 0; }
 .fsh-home-drag { display: none; }
-.has-overlay-titlebar .fsh-home-drag { position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-raised); display: block; height: var(--bar-h); }
-.has-overlay-titlebar .fsh-home-nav { padding-top: calc(var(--bar-h) + 6px); }
-.has-overlay-titlebar .fsh-home-main { padding-top: calc(var(--bar-h) + var(--space-4)); }
+.has-overlay-titlebar .fsh-home-drag, .has-own-titlebar .fsh-home-drag { position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-raised); display: block; height: var(--bar-h); }
+.has-own-titlebar .fsh-home-drag { right: var(--caption-w); }
+.has-overlay-titlebar .fsh-home-nav, .has-own-titlebar .fsh-home-nav { padding-top: calc(var(--bar-h) + 6px); }
+.has-overlay-titlebar .fsh-home-main, .has-own-titlebar .fsh-home-main { padding-top: calc(var(--bar-h) + var(--space-4)); }
 
 .fsh-home-resizer { position: relative; min-width: 0; background: var(--surface-0); cursor: col-resize; touch-action: none; }
 .fsh-home-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 1px; background: var(--line-0); transform-origin: right center; transition: background-color var(--dur-fast) ease, transform var(--dur-fast) ease; }
@@ -170,7 +171,7 @@
   .fsh-home-narrow { display: flex; gap: var(--space-1); margin: 0 0 var(--space-4); overflow-x: auto; scrollbar-width: none; }
   .fsh-home-narrow .fsh-home-nav-item { height: var(--ctl); }
   .fsh-home-main { padding: var(--space-5) var(--space-4) 40px; }
-  .has-overlay-titlebar .fsh-home-main { padding-top: calc(var(--bar-h) + var(--space-2)); }
+  .has-overlay-titlebar .fsh-home-main, .has-own-titlebar .fsh-home-main { padding-top: calc(var(--bar-h) + var(--space-2)); }
   .fsh-home-confirm { top: -16px; margin-top: -42px; margin-bottom: var(--space-4); }
   .fsh-home-head { flex-wrap: wrap; align-items: flex-start; }
   .fsh-home-hero { grid-template-columns: minmax(0, 1fr); padding: var(--space-5); }

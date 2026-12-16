@@ -3,22 +3,28 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
 import time
 import uuid
 from pathlib import Path
 
 from app import settings
-from app.agent import agent_lookup, claude_code, config, terminal
+from app.agent import agent_extra, agent_lookup, claude_code, config, providers, terminal
 
+agent_extra.register(agent_lookup)
 CONTRACT = "2.3.1"
 NOT_INSTALLED = 424
 PROGRAMS = {
     "codex": {"title": "Codex", "override": "CODEX_BIN"},
+    "opencode": {"title": "OpenCode", "override": "OPENCODE_BIN"},
+    "grok": {"title": "Grok Build", "override": "GROK_BIN"},
     "cursor": {"title": "Cursor", "override": "CURSOR_BIN"},
     "antigravity": {"title": "Antigravity", "override": "ANTIGRAVITY_BIN"},
-    "grok": {"title": "Grok", "override": "GROK_BIN"},
+    "ollama": {"title": "Ollama", "override": "OLLAMA_BIN"},
 }
-TAB_FILES = {"antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json",)}
+TAB_FILES = {"antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json",), "opencode": ("opencode.json",)}
+OPENCODE_SCHEMA = "https://opencode.ai/config.json"
+OLLAMA_WAIT = 15.0
 TAB_ENTRY = "formshot_tab"
 TOKEN_VAR = "FORMSHOT_TAB_TOKEN"
 TOKEN_HEADER = "x-formshot-tab"
@@ -91,7 +97,28 @@ def _program(kind: str, fresh: bool) -> dict:
            "signedIn": None, "label": PROGRAMS[kind]["title"]}
     if found.state == "broken":
         out["note"] = agent_lookup.sentence(found, install)
+    if kind == "ollama":
+        entry = ollama_entry()
+        out["server"] = entry.get("base_url", "") if entry and providers.answers({**entry, "name": "Ollama"}) else ""
+        if out["server"] and not out["installed"]:
+            out["note"] = f"An Ollama server answers at {out['server']}. Choose Ollama under Preferences, Agents, Providers to use its models in Chat."
     return out
+
+
+def ollama_entry() -> dict:
+    return providers.find(providers.load()[0], "ollama") or {}
+
+
+def ollama_words(path: str, env: dict) -> list[str]:
+    chosen = ollama_entry().get("model")
+    if chosen:
+        return [path, "run", chosen]
+    try:
+        listed = agent_lookup.run([path, "list"], env, OLLAMA_WAIT)
+    except (OSError, subprocess.SubprocessError, agent_lookup.CommandLineRefused):
+        return [path, "list"]
+    rows = [line.split()[0] for line in (listed.stdout or "").splitlines()[1:] if line.strip()]
+    return [path, "run", rows[0]] if rows else [path, "list"]
 
 
 def status(fresh: bool = False) -> dict:
@@ -139,6 +166,11 @@ def tab_file(folder: Path, kind: str = "antigravity") -> Path:
 
 def write_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
     path = tab_file(folder, kind)
+    if kind == "opencode":
+        command, args = claude_code.launcher()
+        entry = {"type": "local", "command": [command, *args], "environment": config.mcp_env() | {TOKEN_VAR: token}, "enabled": True}
+        _write_private(path, json.dumps({"$schema": OPENCODE_SCHEMA, "mcp": {TAB_ENTRY: entry}}, indent=2) + "\n")
+        return
     data = _servers(path)
     entry = _entry(config.mcp_env() | {TOKEN_VAR: token})
     data.setdefault("mcpServers", {})[TAB_ENTRY] = {"type": "stdio", **entry} if kind == "grok" else entry
@@ -203,6 +235,10 @@ def open_terminal(kind: str, cols: int, rows: int) -> dict:
         found = _located(kind, fresh=True)
     if found.state != "runs":
         raise LookupError(agent_lookup.sentence(found, agent_lookup.install(kind)))
+    if kind == "ollama":
+        env = agent_lookup.child_env(found.path, base=claude_code.child_env())
+        words = agent_lookup.start_argv(ollama_words(found.path, env), env)
+        return terminal.open_session(str(claude_code.workdir()), cols, rows, PROGRAMS[kind]["title"], words, env, kind).describe()
     argv = start_words(kind, found.path)
     own = tab_folder(kind, secrets.token_hex(6)) if kind in TAB_FILES else None
     folder = own or claude_code.workdir()

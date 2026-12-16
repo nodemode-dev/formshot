@@ -6,7 +6,28 @@
 .fsh-tb-doc.is-dirty .fsh-tb-doc-name { color: var(--text-primary); }
 .fsh-tb-doc-dot { flex: none; width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--accent-color); }
 .fsh-tb-doc-dot[hidden] { display: none; }
-.has-overlay-titlebar .fsh-tb-doc > * { pointer-events: none; }
+.has-overlay-titlebar .fsh-tb-doc > *, .has-own-titlebar .fsh-tb-doc > * { pointer-events: none; }
+.has-own-titlebar .fsh-topbar { padding-right: var(--caption-w); }
+.has-own-titlebar .fsh-brand > * { pointer-events: none; }
+.has-own-titlebar .fsh-tb-doc { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; }
+.fsh-caption { position: fixed; top: 0; right: 0; z-index: var(--z-caption); display: flex; width: var(--caption-w); height: var(--bar-h); }
+.fsh-caption[hidden] { display: none; }
+.fsh-caption-btn { display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text-secondary); cursor: default; }
+.fsh-caption-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.fsh-caption-btn.is-close:hover { background: var(--danger-fill); color: var(--text-primary); }
+.fsh-resize-edge { position: fixed; z-index: var(--z-drag); }
+.fsh-resize-edge[data-edge="North"], .fsh-resize-edge[data-edge="South"] { left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fsh-resize-edge[data-edge="East"], .fsh-resize-edge[data-edge="West"] { top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+.fsh-resize-edge[data-edge="North"] { top: 0; }
+.fsh-resize-edge[data-edge="South"] { bottom: 0; }
+.fsh-resize-edge[data-edge="East"] { right: 0; }
+.fsh-resize-edge[data-edge="West"] { left: 0; }
+.fsh-resize-edge[data-edge^="North"][data-edge$="t"], .fsh-resize-edge[data-edge^="South"][data-edge$="t"] { width: 8px; height: 8px; }
+.fsh-resize-edge[data-edge="NorthEast"] { top: 0; right: 0; cursor: nesw-resize; }
+.fsh-resize-edge[data-edge="NorthWest"] { top: 0; left: 0; cursor: nwse-resize; }
+.fsh-resize-edge[data-edge="SouthEast"] { bottom: 0; right: 0; cursor: nwse-resize; }
+.fsh-resize-edge[data-edge="SouthWest"] { bottom: 0; left: 0; cursor: nesw-resize; }
+.is-maximized .fsh-resize-edge { display: none; }
 
 .fsh-topbar-end > .fsh-tb-btn { color: var(--text-muted); }
 .fsh-topbar-end > .fsh-tb-btn:hover:not(:disabled) { color: var(--text-primary); }

@@ -1,0 +1,9 @@
+{
+ "Close": "Luk",
+ "FormShot uses this titlebar from its next start.": "FormShot bruger denne titellinje fra næste start.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Kun på Linux: skrivebordet tegner vinduets titellinje, og FormShots menuer står i deres egen række under den. Træder i kraft, når FormShot starter igen.",
+ "Maximize": "Maksimer",
+ "Minimize": "Minimer",
+ "Restore": "Gendan",
+ "Use the desktop's titlebar": "Brug skrivebordets titellinje"
+}

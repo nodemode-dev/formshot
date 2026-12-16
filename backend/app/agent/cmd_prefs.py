@@ -1,10 +1,10 @@
 import sys
 from pathlib import Path
 
-from app.agent import config
+from app.agent import config, providers
 from app.agent.commands import CommandError, command
 
-KEYS = {"claudeBin", "claudeFolder", "claudeFirstMessage", "externalEditor", "projectsFolder", "chatEngine", "localModelUrl", "localModel", "localModelKey"}
+KEYS = {"claudeBin", "claudeFolder", "claudeFirstMessage", "externalEditor", "projectsFolder", "chatEngine"}
 ENGINES = ("claude", "local")
 FILE_LIMIT = 1_048_576
 PROBE = ".formshot-write-test"
@@ -67,7 +67,8 @@ def read_file(path: str = "") -> dict:
 
 @command("prefs.get", "Preferences", description="The saved preferences: the Claude Code program, its starting folder and first message, the external image editor, and the projects folder (used from the next start; empty for Documents/FormShot).")
 def get() -> dict:
-    return {k: v for k, v in config.load_prefs().items() if k in KEYS}
+    chat = "local" if providers.load()[1]["enabled"] else "claude"
+    return {k: v for k, v in config.load_prefs().items() if k in KEYS} | {"chatEngine": chat}
 
 
 @command("prefs.set", "Save Preferences", {"values": {"type": "object"}}, description="Saves preferences; unknown keys are refused.")
@@ -78,9 +79,10 @@ def set_(values: dict | None = None) -> dict:
         raise CommandError(f"Unknown preference {', '.join(sorted(unknown))}")
     if "projectsFolder" in values:
         values = values | {"projectsFolder": _projects_folder(values["projectsFolder"])}
-    if "chatEngine" in values and str(values["chatEngine"] or "claude") not in ENGINES:
-        raise CommandError("Chat answers with claude or local")
-    url = str(values.get("localModelUrl") or "").strip()
-    if url and not url.startswith(("http://", "https://")):
-        raise CommandError("The local model address starts with http:// or https://, such as http://127.0.0.1:11434/v1")
-    return {k: v for k, v in config.save_prefs(values).items() if k in KEYS}
+    if "chatEngine" in values:
+        chat = str(values.pop("chatEngine") or "claude")
+        if chat not in ENGINES:
+            raise CommandError("Chat answers with claude or local")
+        providers.set_assistant(chat == "local")
+    config.save_prefs(values)
+    return get()

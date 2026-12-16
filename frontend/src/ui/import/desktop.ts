@@ -2,6 +2,7 @@ import { api } from '../../shell/api';
 import { inTauri } from '../../shell/dom';
 import { t } from '../../i18n';
 import { isModel, MODEL_EXTS } from './formats';
+import { listenAndroidOpens, onAndroid } from '../android';
 
 export type NativeDrop =
   | { type: 'enter'; paths: string[] }
@@ -14,6 +15,10 @@ export const desktop = (): boolean => inTauri();
 const OPEN_EVENT = 'formshot://open-paths';
 
 export async function listenOpens(fn: (paths: string[]) => void): Promise<() => void> {
+  if (onAndroid()) {
+    listenAndroidOpens(fn);
+    return () => undefined;
+  }
   if (!desktop()) return () => undefined;
   const strings = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string' && p !== '') : []);
   try {

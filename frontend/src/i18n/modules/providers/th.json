@@ -1,0 +1,23 @@
+{
+ "A key is saved": "บันทึกคีย์แล้ว",
+ "A key is saved, ending in {last4}": "บันทึกคีย์แล้ว ลงท้ายด้วย {last4}",
+ "Add your own provider": "เพิ่มผู้ให้บริการของคุณเอง",
+ "Address": "ที่อยู่",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code ต้องมีโปรแกรมและบัญชี ผู้ให้บริการที่เลือกจะตอบด้วยโมเดลและคีย์ของตัวเองที่ตั้งไว้ในผู้ให้บริการ โมเดลต้องเรียกใช้เครื่องมือได้",
+ "Key": "คีย์",
+ "Language model providers": "ผู้ให้บริการโมเดลภาษา",
+ "List models": "แสดงรายการโมเดล",
+ "Model": "โมเดล",
+ "My provider": "ผู้ให้บริการของฉัน",
+ "Name": "ชื่อ",
+ "No key saved": "ยังไม่ได้บันทึกคีย์",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio หรือผู้ให้บริการของคุณเองที่ใช้ร่วมกับ OpenAI ได้",
+ "Paste the key here": "วางคีย์ที่นี่",
+ "Provider": "ผู้ให้บริการ",
+ "Providers": "ผู้ให้บริการ",
+ "Remove key": "ลบคีย์",
+ "Remove this provider": "ลบผู้ให้บริการนี้",
+ "Save key": "บันทึกคีย์",
+ "The chosen provider": "ผู้ให้บริการที่เลือก",
+ "{count} models found": "พบ {count} โมเดล"
+}

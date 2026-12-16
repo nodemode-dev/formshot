@@ -1,0 +1,8 @@
+{
+ "Grok Build": "Grok Build",
+ "Ollama": "Ollama",
+ "OpenCode": "OpenCode",
+ "Opens Grok Build in a tab of the agent dock when it is installed on this computer.": "Otwiera Grok Build w karcie doku agentów, gdy jest zainstalowany na tym komputerze.",
+ "Opens Ollama in a tab of the agent dock with the model chosen under Providers, when it is installed on this computer.": "Otwiera Ollama w karcie doku agentów z modelem wybranym w sekcji Dostawcy, gdy jest zainstalowany na tym komputerze.",
+ "Opens OpenCode in a tab of the agent dock when it is installed on this computer.": "Otwiera OpenCode w karcie doku agentów, gdy jest zainstalowany na tym komputerze."
+}

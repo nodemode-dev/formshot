@@ -14,6 +14,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from app import android
 from app.engine import EngineError, EngineUnavailable, engine
 from app.routers.cad import cache_dir
 
@@ -150,6 +151,7 @@ def reveal(folder: Path) -> None:
 
 @router.post("/open")
 async def open_folder(body: OpenFolder):
+    android.refuse_http(android.FOLDERS)
     folder = absolute_folder(body.folder)
     try:
         await run_in_threadpool(reveal, folder)

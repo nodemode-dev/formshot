@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Ein Schlüssel ist gespeichert",
+ "A key is saved, ending in {last4}": "Ein Schlüssel ist gespeichert, endet auf {last4}",
+ "Add your own provider": "Eigenen Anbieter hinzufügen",
+ "Address": "Adresse",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code braucht sein Programm und ein Konto. Der gewählte Anbieter antwortet mit eigenem Modell und Schlüssel, eingestellt unter Anbieter; das Modell muss Werkzeuge aufrufen können.",
+ "Key": "Schlüssel",
+ "Language model providers": "Anbieter von Sprachmodellen",
+ "List models": "Modelle abrufen",
+ "Model": "Modell",
+ "My provider": "Mein Anbieter",
+ "Name": "Name",
+ "No key saved": "Kein Schlüssel gespeichert",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio oder ein eigener OpenAI-kompatibler Anbieter.",
+ "Paste the key here": "Schlüssel hier einfügen",
+ "Provider": "Anbieter",
+ "Providers": "Anbieter",
+ "Remove key": "Schlüssel entfernen",
+ "Remove this provider": "Diesen Anbieter entfernen",
+ "Save key": "Schlüssel speichern",
+ "The chosen provider": "Der gewählte Anbieter",
+ "{count} models found": "{count} Modelle gefunden"
+}

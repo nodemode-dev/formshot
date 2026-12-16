@@ -1,0 +1,9 @@
+{
+ "Close": "ปิด",
+ "FormShot uses this titlebar from its next start.": "FormShot จะใช้แถบชื่อเรื่องนี้ตั้งแต่การเริ่มครั้งถัดไป",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "เฉพาะ Linux: เดสก์ท็อปจะวาดแถบชื่อเรื่องของหน้าต่าง และเมนูของ FormShot จะอยู่ในแถวของตัวเองด้านล่าง มีผลเมื่อเริ่ม FormShot ครั้งถัดไป",
+ "Maximize": "ขยายเต็มจอ",
+ "Minimize": "ย่อ",
+ "Restore": "คืนขนาด",
+ "Use the desktop's titlebar": "ใช้แถบชื่อเรื่องของเดสก์ท็อป"
+}

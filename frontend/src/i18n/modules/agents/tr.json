@@ -1,0 +1,8 @@
+{
+ "Grok Build": "Grok Build",
+ "Ollama": "Ollama",
+ "OpenCode": "OpenCode",
+ "Opens Grok Build in a tab of the agent dock when it is installed on this computer.": "Bu bilgisayarda kuruluysa Grok Build'i ajan panelinin bir sekmesinde açar.",
+ "Opens Ollama in a tab of the agent dock with the model chosen under Providers, when it is installed on this computer.": "Bu bilgisayarda kuruluysa Ollama'yı, Sağlayıcılar altında seçilen modelle ajan panelinin bir sekmesinde açar.",
+ "Opens OpenCode in a tab of the agent dock when it is installed on this computer.": "Bu bilgisayarda kuruluysa OpenCode'u ajan panelinin bir sekmesinde açar."
+}

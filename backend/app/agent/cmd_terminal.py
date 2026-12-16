@@ -1,5 +1,6 @@
 import re
 
+from app import android
 from app.agent import terminal
 from app.agent.commands import CommandError, command
 
@@ -17,6 +18,7 @@ def _session(sid: str) -> terminal.Session:
 @command("terminal.open", "New Terminal", {"cwd": {"type": "string"}, "cols": {"type": "integer"}, "rows": {"type": "integer"}, "title": {"type": "string"}},
          description="Starts the person's login shell in a real terminal in FormShot's terminal dock (default folder: the home folder) and returns its id.")
 def open_(cwd: str | None = None, cols: int | None = None, rows: int | None = None, title: str | None = None) -> dict:
+    android.refuse_command(android.TERMINAL)
     try:
         return terminal.open_session(cwd, cols or 100, rows or 30, title).describe()
     except FileNotFoundError as exc:

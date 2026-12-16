@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.23.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.24.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -1709,3 +1709,26 @@ FormShot had no interface size of its own, so nothing is carried over. `main.ts`
 - kind: change
 - logged: v0.22.0 · 2026-12-11
 Preferences > Interface > Interface Size has the six presets (75, 90, 100, 110, 125 and 150%) as a segment row and Custom size, a number row from 50 to 200% in steps of 5; both are `live` rows over `formai.uiScale` (`readScale`, `setScale`), a size that is not a preset leaves no preset pressed, and the custom row is not exported. The window resyncs Preferences on `formai:ui-scale`, so a key or menu change shows at once. View gets a fourth section with Zoom In (Ctrl or Cmd with = or +), Zoom Out (with -) and Actual Size (with 0): registry commands, so the palette, the macOS menu bar and the Shortcuts editor have them, and the one key listener in `app-shell.ts` runs them; `scaleChord` from the family file is not wired, because a second key listener would break the one-listener rule. The material node editor keeps the same keys for its canvas zoom while its surface has focus: its own `keydown` handler takes them first and marks them handled, so the window listener skips them there. Eleven strings went into the menu and settings namespaces and their 23 tables.
+
+## The suite sprint (0.24.0)
+
+### src/ui/providers/ · Preferences, Agents, Providers (C2)
+- refers-to: src/ui/providers/index.ts :: providersBlock; src/shell/settings-pages.ts :: providers row, chatEngine options
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+One block row: a Provider select (every preset and your own; choosing one makes it the one Chat uses), Name (your own only), Address (editable for your own, Ollama and LM Studio), Model with a datalist filled by List models, Key (a password field; Save key and Remove key, the saved key shown by its last four characters only), Add your own provider and Remove this provider, and the line saying where keys are kept. Every field is patched in place; a save answers the whole view and the row repaints from it. The two local model rows are gone (their values became your own provider); Chat answers with keeps its two values, the second now named The chosen provider.
+
+### src/shell/caption.ts, index.html · the own titlebar (C4)
+- refers-to: src/shell/caption.ts :: startCaption, readTitlebarSetting, setDesktopTitlebar; index.html (boot script); src/styles/topbar.css, home.css, tokens.css (--caption-w, --z-caption)
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+The boot script decides before the first paint: macOS in the desktop app gets `has-overlay-titlebar has-native-menus` always (the Menus in Window command and setting are gone, and a failed native menu build no longer brings the menu bar back into the window); Linux and Windows get `has-own-titlebar`, or `has-desktop-titlebar` when the shell said `window.__FORMSHOT_TITLEBAR = "desktop"`. With the own titlebar, `#fsh-caption` (fixed at the top right, `--z-caption` above Home) holds minimise, maximise or restore and close drawn inline, the top bar reserves `--caption-w` for it, the project name is centred, the bar's empty parts and Home's strip are drag regions (Tauri maximises on double-click), and eight edge grips call `startResizeDragging` except when maximised. Preferences > Workspace > Use the desktop's titlebar (Linux only) writes the shell's setting for the next start.
+
+### src/ui/android/, styles/android.css · Android (C3, C4, C5)
+- refers-to: src/ui/android/index.ts :: startAndroid, listenAndroidOpens, androidTabs; src/shell/dock-adapter.ts (ANDROID, ANDROID_COMMANDS); src/shell/topbar.ts (DESKTOP_ONLY); src/ui/import/desktop.ts :: listenOpens
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+`__FORM_PLATFORM__` is read in the boot script (`data-platform`, `data-form`) and again on `form-platform`. Tablets and phones get touch-sized controls and a taller bar; phones get one column (the inspector takes the width when open, the library opens over the viewport, both start closed). The top bar, menus included, scrolls sideways when narrow. On Android the dock offers Chat, a Termux tab (the agents Termux has, started through the bridge, or the setup steps and the permission button) and an Ollama tab (its address under Providers, whether it answers, and Use Ollama in Chat); the program commands, the terminal and the Claude Code button are not registered there. Files handed over by Android reach the same open path as the desktop's opened files. An anchor click with `download` goes to the device through the bridge (service URLs streamed by the app, blob contents passed in base64).
+
+### Translations
+Five new string lists, each with all 23 tables: `portal` (1), `providers` (21), `agents` (6), `titlebar` (7), `android` (24, including the setup steps and notes `Termux.kt` sends). `./formshot i18n check`: 40 lists, complete.

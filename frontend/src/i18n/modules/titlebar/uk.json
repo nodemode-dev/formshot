@@ -1,0 +1,9 @@
+{
+ "Close": "Закрити",
+ "FormShot uses this titlebar from its next start.": "FormShot використовуватиме цей заголовок з наступного запуску.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Лише для Linux: робочий стіл малює заголовок вікна, а меню FormShot розташовані в окремому рядку під ним. Діє з наступного запуску FormShot.",
+ "Maximize": "Розгорнути",
+ "Minimize": "Згорнути",
+ "Restore": "Відновити",
+ "Use the desktop's titlebar": "Використовувати заголовок вікна робочого столу"
+}

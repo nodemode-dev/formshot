@@ -1,0 +1,23 @@
+{
+ "A key is saved": "キーを保存済み",
+ "A key is saved, ending in {last4}": "キーを保存済み（末尾 {last4}）",
+ "Add your own provider": "独自のプロバイダーを追加",
+ "Address": "アドレス",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code にはプログラムとアカウントが必要です。選んだプロバイダーは「プロバイダー」で設定したモデルとキーで応答します。モデルはツールを呼び出せる必要があります。",
+ "Key": "キー",
+ "Language model providers": "言語モデルのプロバイダー",
+ "List models": "モデル一覧",
+ "Model": "モデル",
+ "My provider": "マイプロバイダー",
+ "Name": "名前",
+ "No key saved": "キーは保存されていません",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode、OpenCode Go、Anthropic、OpenAI、xAI、Google、OpenRouter、Ollama、LM Studio、または独自の OpenAI 互換プロバイダー。",
+ "Paste the key here": "ここにキーを貼り付け",
+ "Provider": "プロバイダー",
+ "Providers": "プロバイダー",
+ "Remove key": "キーを削除",
+ "Remove this provider": "このプロバイダーを削除",
+ "Save key": "キーを保存",
+ "The chosen provider": "選んだプロバイダー",
+ "{count} models found": "{count} 個のモデルが見つかりました"
+}

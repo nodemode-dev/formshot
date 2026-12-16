@@ -1,0 +1,23 @@
+{
+ "A key is saved": "En nyckel är sparad",
+ "A key is saved, ending in {last4}": "En nyckel är sparad, slutar på {last4}",
+ "Add your own provider": "Lägg till en egen leverantör",
+ "Address": "Adress",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code behöver sitt program och ett konto. Den valda leverantören svarar med egen modell och nyckel, inställda under Leverantörer; modellen måste kunna anropa verktyg.",
+ "Key": "Nyckel",
+ "Language model providers": "Leverantörer av språkmodeller",
+ "List models": "Visa modeller",
+ "Model": "Modell",
+ "My provider": "Min leverantör",
+ "Name": "Namn",
+ "No key saved": "Ingen nyckel sparad",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio eller en egen OpenAI-kompatibel leverantör.",
+ "Paste the key here": "Klistra in nyckeln här",
+ "Provider": "Leverantör",
+ "Providers": "Leverantörer",
+ "Remove key": "Ta bort nyckel",
+ "Remove this provider": "Ta bort den här leverantören",
+ "Save key": "Spara nyckel",
+ "The chosen provider": "Den valda leverantören",
+ "{count} models found": "{count} modeller hittades"
+}

@@ -1,0 +1,9 @@
+{
+ "Close": "Đóng",
+ "FormShot uses this titlebar from its next start.": "FormShot dùng thanh tiêu đề này từ lần khởi động tới.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Chỉ trên Linux: màn hình nền vẽ thanh tiêu đề của cửa sổ và các menu của FormShot nằm trên một hàng riêng bên dưới. Có hiệu lực khi FormShot khởi động lại.",
+ "Maximize": "Phóng to",
+ "Minimize": "Thu nhỏ",
+ "Restore": "Khôi phục",
+ "Use the desktop's titlebar": "Dùng thanh tiêu đề của màn hình nền"
+}

@@ -30,7 +30,7 @@ pyinstaller --noconfirm --clean --onefile --name "$FSH_SIDECAR" \
   --add-data "$(fsh_native_path "$FSH_ROOT/mcp")${sep}mcp" \
   --add-data "$(fsh_native_path "$FSH_ROOT/THIRD-PARTY-NOTICES.txt")${sep}." \
   --collect-submodules app --collect-submodules uvicorn --collect-submodules mcp.server --collect-submodules mcp.shared \
-  --collect-submodules httpx ${collect[@]+"${collect[@]}"} \
+  --collect-submodules httpx --collect-submodules keyring.backends ${collect[@]+"${collect[@]}"} \
   --hidden-import app.agent.router --hidden-import app.agent.terminal --hidden-import app.agent.claude_code \
   --hidden-import urllib.request \
   $([ "$(fsh_os)" = windows ] && echo --hidden-import winpty || echo --hidden-import ptyprocess) \

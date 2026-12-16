@@ -14,8 +14,9 @@ export function settingsPage(host: HTMLElement): void {
   const apps = q(root, '.fsh-handoff-apps');
   const error = q(root, '.fsh-handoff-error');
   const selects = new Map<string, HTMLSelectElement>();
+  const portal = new Map<string, HTMLElement>();
   for (const [id, name] of APPS) {
-    const r = el(`<label class="fsh-handoff-app"><span class="fsh-handoff-app-name" data-no-i18n></span><select class="fsh-input fsh-handoff-app-choice">
+    const r = el(`<label class="fsh-handoff-app"><span class="fsh-handoff-app-who"><span class="fsh-handoff-app-name" data-no-i18n></span><span class="fsh-note fsh-handoff-portal" hidden>Installed through FormPortal</span></span><select class="fsh-input fsh-handoff-app-choice">
   <option value="ask">Ask each time</option>
   <option value="allowed">Always allow</option>
   <option value="blocked">Block</option>
@@ -27,12 +28,14 @@ export function settingsPage(host: HTMLElement): void {
       void service.setApp(id, s.value as AppChoice).then(() => setHidden(error, true), () => { setHidden(error, false); void read(); });
     });
     selects.set(id, s);
+    portal.set(id, q(r, '.fsh-handoff-portal'));
     apps.appendChild(r);
   }
   const read = async (): Promise<void> => {
     try {
       const reply = await service.offers();
       for (const [id, s] of selects) setValue(s, reply.apps[id] ?? 'ask');
+      for (const [id, note] of portal) setHidden(note, reply.portal?.[id] !== true);
       setText(q(root, '.fsh-handoff-sources'), reply.sources.map((x) => `${t(x.label)}: ${x.folder}${x.found ? '' : ` (${t('not found')})`}`).join('\n'));
       setHidden(error, true);
     } catch {

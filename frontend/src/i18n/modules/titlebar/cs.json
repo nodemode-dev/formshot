@@ -1,0 +1,9 @@
+{
+ "Close": "Zavřít",
+ "FormShot uses this titlebar from its next start.": "FormShot použije toto záhlaví od příštího spuštění.",
+ "Linux only: the desktop draws the window's titlebar and FormShot's menus sit in their own row under it. Takes effect when FormShot starts again.": "Jen Linux: pracovní prostředí kreslí záhlaví okna a nabídky FormShot jsou ve vlastním řádku pod ním. Projeví se při příštím spuštění FormShot.",
+ "Maximize": "Maximalizovat",
+ "Minimize": "Minimalizovat",
+ "Restore": "Obnovit",
+ "Use the desktop's titlebar": "Použít záhlaví okna z pracovního prostředí"
+}

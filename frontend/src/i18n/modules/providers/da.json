@@ -1,0 +1,23 @@
+{
+ "A key is saved": "En nøgle er gemt",
+ "A key is saved, ending in {last4}": "En nøgle er gemt, der slutter på {last4}",
+ "Add your own provider": "Tilføj din egen udbyder",
+ "Address": "Adresse",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code kræver sit program og en konto. Den valgte udbyder svarer med sin egen model og nøgle, angivet under Udbydere; modellen skal kunne kalde værktøjer.",
+ "Key": "Nøgle",
+ "Language model providers": "Udbydere af sprogmodeller",
+ "List models": "Vis modeller",
+ "Model": "Model",
+ "My provider": "Min udbyder",
+ "Name": "Navn",
+ "No key saved": "Ingen nøgle gemt",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio eller din egen OpenAI-kompatible udbyder.",
+ "Paste the key here": "Indsæt nøglen her",
+ "Provider": "Udbyder",
+ "Providers": "Udbydere",
+ "Remove key": "Fjern nøgle",
+ "Remove this provider": "Fjern denne udbyder",
+ "Save key": "Gem nøgle",
+ "The chosen provider": "Den valgte udbyder",
+ "{count} models found": "{count} modeller fundet"
+}

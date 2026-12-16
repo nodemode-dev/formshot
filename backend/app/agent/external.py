@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from app import android
 from app.agent import config
 
 router = APIRouter()
@@ -23,6 +24,7 @@ def _path(name: str) -> Path:
 
 
 def _open(path: Path) -> str:
+    android.refuse_http(android.FOLDERS)
     app = str(config.load_prefs().get("externalEditor") or "").strip()
     try:
         if sys.platform == "darwin":

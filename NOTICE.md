@@ -4,7 +4,7 @@ FormShot is licensed under the Apache License 2.0 (see `LICENSE`). Copyright 202
 
 This file is the human list: what each component is and why it is there. `THIRD-PARTY-NOTICES.txt` lists every package that ships with its version and licence; `./formshot notices` replaces it with the full licence texts (copyright lines, conditions and disclaimers) from the installed Python packages, `frontend/package-lock.json`, `native/Cargo.lock`, `src-tauri/Cargo.lock` and the cargo registry, and `./formshot notices --check` checks it covers what ships. It ships in every installer beside this file, is frozen into the service, and is shown in Preferences under About.
 
-FormShot 0.23.0 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
+FormShot 0.24.0 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
 
 ## Included in this repository
 
@@ -45,6 +45,8 @@ FormShot 0.23.0 is not released yet; the latest release is 0.16.1. Licences mark
 | aead 0.6.1, chacha20 0.10.2, poly1305 0.9.1, cipher 0.5.2, universal-hash 0.6.1, inout 0.2.6, crypto-common 0.2.2, digest 0.11.3, block-buffer 0.12.1, hybrid-array 0.4.15, typenum 1.20.1, cpufeatures 0.3.1, const-oid 0.10.3, cmov 0.5.4, ctutils 0.4.8, rand_core 0.10.1, curve25519-dalek 5.1.0, subtle 2.6.1 | MIT OR Apache-2.0; curve25519-dalek and subtle BSD-3-Clause (read from the cargo registry) | pulled in by the farm's crypto crates |
 | FastAPI 0.143.0, Starlette 1.10.0, uvicorn 0.54.0, websockets 17.2 | MIT (FastAPI), BSD-3-Clause (Starlette, uvicorn, websockets) | the service |
 | ptyprocess 0.7.0 (Unix), pywinpty 3.0.5 (Windows) | ISC; MIT (to confirm) | terminal sessions in the service |
+| keyring 25.7.0, cryptography 51.0.1 | MIT; Apache-2.0 OR BSD-3-Clause | provider keys: the system's password store first, otherwise an AES-GCM sealed file (`backend/app/form_secrets.py`) |
+| jaraco.classes, jaraco.context, jaraco.functools, more-itertools, jeepney, SecretStorage (Linux), pywin32-ctypes (Windows), cffi, pycparser | MIT; jeepney MIT; SecretStorage BSD-3-Clause; pywin32-ctypes BSD-3-Clause; cffi MIT; pycparser BSD-3-Clause | pulled in by keyring and cryptography |
 | Other Python packages frozen into the service | MIT: annotated-doc, annotated-types, anyio, h11, pydantic, pydantic-core, typing-inspection; BSD-3-Clause: click, idna; Apache-2.0: opentelemetry-api; PSF-2.0: typing-extensions and the CPython runtime | read from the installed metadata of `backend/requirements.txt`, 2026-12-02 |
 | PyInstaller 6.16.0 bootloader | GPL-2.0-or-later with the Bootloader Exception (to confirm) | starts the frozen service; the exception allows it in programs under any licence, and the rest of PyInstaller is a build tool |
 | Rust standard library | MIT OR Apache-2.0 | compiled into the engine, its Python module, the browser engine and the desktop shell |

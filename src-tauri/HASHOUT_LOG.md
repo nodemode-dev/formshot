@@ -1,6 +1,6 @@
 # src-tauri HASHOUT_LOG
 
-Living log for the desktop shell and its service start, _v0.23.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the desktop shell and its service start, _v0.24.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -186,3 +186,11 @@ On Linux, `setup` manages `DesktopEntry` and calls `desktop_entry::sync` first (
 - kind: change
 - logged: v0.22.0 · 2026-12-11
 The scale (0.5 to 2) lives in `ui-scale.json` in the app's config folder. The main window's `on_page_load` calls `ui_scale::apply` before its traffic-light placement, so every load and reload of the engine's page gets the saved zoom with the web view's own page zoom (text stays sharp, and each monitor's scaling still applies on top). `ui_scale_get` and `ui_scale_set` are app commands allowed for the main window with `core:webview:allow-set-webview-zoom`; set writes the file and zooms every window. The splash window is not zoomed.
+
+## The own titlebar (0.24.0)
+
+### src/titlebar.rs, src/main.rs · decorations chosen before the window is built
+- refers-to: src/titlebar.rs :: desktop_titlebar, decorated, mode, titlebar_get, titlebar_set; src/main.rs :: open_main; capabilities/engine-page.json; build.rs
+- kind: change
+- logged: v0.24.0 · 2026-12-15
+The main window is built with `decorations(titlebar::decorated)`: false on Linux and Windows (the page draws FormShot's titlebar), true on macOS (overlay title bar, traffic lights, global menu) and on Linux when `titlebar.json` in the app's config folder says `{"desktop": true}`. An initialization script sets `window.__FORMSHOT_TITLEBAR` to `own`, `desktop` or `mac` so the page's boot script decides its classes before the first paint. `titlebar_get` and `titlebar_set` are app commands (allowed for the main window), and the window may start resize drags and toggle maximise from its drag regions. `cargo check --locked` and `cargo clippy --locked -- -D warnings` clean here (Linux), with the frontend built and the sidecar placeholder.

@@ -11,6 +11,8 @@ import { ContextMenus, MenuBar, setPendingInfo } from './menu';
 import { NativeMenus, wantsNativeMenus } from './native-menu';
 import { pendingInfo, registerMenuCommands, registerMenus, registerTextEditCommands } from './menus';
 import { APP_NAME } from './brand';
+import { startCaption } from './caption';
+import { onAndroid } from '../ui/android';
 import { onLanguage, t } from '../i18n';
 
 const BUTTONS: TopbarButtonSpec[] = [
@@ -22,7 +24,11 @@ const BUTTONS: TopbarButtonSpec[] = [
   { id: 'render', command: 'render.start', zone: 'end', icon: 'render', label: 'Render', title: 'Render the current view', order: 100, primary: true },
 ];
 
+const DESKTOP_ONLY = new Set(['terminal', 'claude']);
+
 type Item = { key: string; spec: TopbarButtonSpec | null };
+
+const ownDrag = (): boolean => ['has-overlay-titlebar', 'has-own-titlebar'].some((c) => document.documentElement.classList.contains(c));
 
 interface DocState { hasDocument: boolean; title: string; dirty: boolean }
 
@@ -44,7 +50,7 @@ class Topbar {
     this.doc = q(ctx.slots.topbarStart, '.fsh-tb-doc');
     this.docName = q(this.doc, '.fsh-tb-doc-name');
     this.docDot = q(this.doc, '.fsh-tb-doc-dot');
-    if (document.documentElement.classList.contains('has-overlay-titlebar')) this.doc.setAttribute('data-tauri-drag-region', '');
+    if (ownDrag()) this.doc.setAttribute('data-tauri-drag-region', '');
     onRegistryChange('topbar', () => this.sync());
     onRegistryChange('commands', () => { this.sync(); this.queueDoc(); });
     onRegistryChange('state', () => this.queueState());
@@ -86,7 +92,7 @@ class Topbar {
       const sep = document.createElement('span');
       sep.className = 'fsh-sep fsh-tb-sep';
       sep.setAttribute('aria-hidden', 'true');
-      if (document.documentElement.classList.contains('has-overlay-titlebar')) sep.setAttribute('data-tauri-drag-region', '');
+      if (ownDrag()) sep.setAttribute('data-tauri-drag-region', '');
       return sep;
     }
     const b = document.createElement('button');
@@ -181,6 +187,7 @@ function startNativeMenus(): void {
 }
 
 export function mount(ctx: ModuleContext): void {
+  void startCaption();
   setPendingInfo(pendingInfo);
   const context = new ContextMenus();
   registerMenuCommands((id, x, y, extra, keyboard) => {
@@ -188,7 +195,7 @@ export function mount(ctx: ModuleContext): void {
     return !!m && context.open(m.items, x, y, extra, keyboard);
   });
   registerMenus();
-  for (const b of BUTTONS) registerTopbarButton(b);
+  for (const b of BUTTONS) if (!onAndroid() || !DESKTOP_ONLY.has(b.id)) registerTopbarButton(b);
   new MenuBar(ctx.slots.menubar);
   const bar = new Topbar(ctx);
   ctx.onReady(() => {

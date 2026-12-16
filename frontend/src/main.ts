@@ -7,7 +7,9 @@ import { events } from './shell/events';
 import { toast } from './shell/toast';
 import { bootScale, syncScale } from './shell/ui-scale';
 import { MODULES } from './modules';
+import { startAndroid } from './ui/android';
 
+startAndroid();
 bootScale();
 void syncScale();
 await startLanguage();

@@ -141,6 +141,7 @@
   --fsh-dock-h: 0px;
   --fsh-dock-w: 0px;
   --traffic-w: 0px;
+  --caption-w: 0px;
 
   --z-base: 0;
   --z-raised: 5;
@@ -150,6 +151,7 @@
   --z-topbar: 30;
   --z-popover: 40;
   --z-home: 60;
+  --z-caption: 70;
   --z-overlay-root: 100;
   --z-menu: 110;
   --z-modal: 120;
@@ -194,6 +196,7 @@
 }
 
 :root.has-overlay-titlebar { --bar-h: 38px; --traffic-w: 78px; }
+:root.has-own-titlebar { --caption-w: 138px; }
 :root[data-fsh-library="closed"] { --fsh-library-w: 0px; }
 :root[data-fsh-inspector="closed"] { --fsh-inspector-w: 0px; }
 :root[data-ft-dock="open"]:not([data-ft-dock-side="right"]) { --fsh-dock-h: min(var(--ft-dock-size, 280px), 70vh); }

@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Avain on tallennettu",
+ "A key is saved, ending in {last4}": "Avain on tallennettu, loppuu {last4}",
+ "Add your own provider": "Lisää oma palveluntarjoaja",
+ "Address": "Osoite",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code tarvitsee ohjelmansa ja tilin. Valittu palveluntarjoaja vastaa omalla mallillaan ja avaimellaan, jotka asetetaan kohdassa Palveluntarjoajat; mallin on osattava kutsua työkaluja.",
+ "Key": "Avain",
+ "Language model providers": "Kielimallien palveluntarjoajat",
+ "List models": "Näytä mallit",
+ "Model": "Malli",
+ "My provider": "Oma palveluntarjoaja",
+ "Name": "Nimi",
+ "No key saved": "Avainta ei ole tallennettu",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio tai oma OpenAI-yhteensopiva palveluntarjoaja.",
+ "Paste the key here": "Liitä avain tähän",
+ "Provider": "Palveluntarjoaja",
+ "Providers": "Palveluntarjoajat",
+ "Remove key": "Poista avain",
+ "Remove this provider": "Poista tämä palveluntarjoaja",
+ "Save key": "Tallenna avain",
+ "The chosen provider": "Valittu palveluntarjoaja",
+ "{count} models found": "{count} mallia löytyi"
+}

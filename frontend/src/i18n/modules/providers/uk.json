@@ -1,0 +1,23 @@
+{
+ "A key is saved": "Ключ збережено",
+ "A key is saved, ending in {last4}": "Ключ збережено, закінчується на {last4}",
+ "Add your own provider": "Додати власного провайдера",
+ "Address": "Адреса",
+ "Claude Code needs its program and an account. The chosen provider answers with its own model and key, set under Providers; its model must be able to call tools.": "Claude Code потрібна своя програма й обліковий запис. Обраний провайдер відповідає власною моделлю та ключем, заданими в розділі «Провайдери»; модель має вміти викликати інструменти.",
+ "Key": "Ключ",
+ "Language model providers": "Провайдери мовних моделей",
+ "List models": "Список моделей",
+ "Model": "Модель",
+ "My provider": "Мій провайдер",
+ "Name": "Назва",
+ "No key saved": "Ключ не збережено",
+ "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, or your own OpenAI-compatible provider.": "OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio або власний провайдер, сумісний з OpenAI.",
+ "Paste the key here": "Вставте ключ сюди",
+ "Provider": "Провайдер",
+ "Providers": "Провайдери",
+ "Remove key": "Видалити ключ",
+ "Remove this provider": "Видалити цього провайдера",
+ "Save key": "Зберегти ключ",
+ "The chosen provider": "Обраний провайдер",
+ "{count} models found": "Знайдено моделей: {count}"
+}

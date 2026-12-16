@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="formshot_background">#000000</color>
+
+    <style name="Theme.Formshot" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/formshot_background</item>
+        <item name="android:statusBarColor">@color/formshot_background</item>
+        <item name="android:navigationBarColor">@color/formshot_background</item>
+        <item name="colorPrimary">@color/formshot_background</item>
+        <item name="colorAccent">#6687FF</item>
+    </style>
+</resources>

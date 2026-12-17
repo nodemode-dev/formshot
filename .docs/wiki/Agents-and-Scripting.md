@@ -37,7 +37,7 @@ View > Console (Ctrl or Cmd+backquote) opens a console over the bottom of the vi
 
 ## Plugins
 
-A plugin is a folder with a `plugin.json` manifest, in `~/.formshot/plugins/`. It can be a pack of material presets, or Python code that adds commands to the menus and the palette, draws panels from a list of fields, and reacts to events. The Plugins menu opens the Plugins window, which lists them with their state, enables, disables and restarts them, shows each one's log, installs one from a ZIP, a template or an example, and removes it.
+A plugin is a folder with a plugin.json manifest (read by `backend/app/plugins/manifest.py`), in `~/.formshot/plugins/`. It can be a pack of material presets, or Python code that adds commands to the menus and the palette, draws panels from a list of fields, and reacts to events. The Plugins menu opens the Plugins window, which lists them with their state, enables, disables and restarts them, shows each one's log, installs one from a ZIP, a template or an example, and removes it.
 
 A plugin starts disabled. A pack of materials only is enabled with no question; a plugin with code asks for your yes first, and asks again when its code changes. Each plugin with code runs as its own process with the powers of a script, so a plugin that crashes takes nothing else down. The repository's `plugins/` folder holds five examples (a pack of anodised metals, colourways, render every camera, auto materials and mood grades) and a template to copy.
 

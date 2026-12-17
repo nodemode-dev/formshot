@@ -2,7 +2,15 @@
 
 - [Home](Home)
 - [Getting Started](Getting-Started)
-- [Architecture](Architecture)
+
+**User Manual**
+
+- [User Manual](User-Manual)
+- [Menus and commands](Manual-Menus-and-Commands)
+- [Shortcuts](Manual-Shortcuts)
+- [Preferences](Manual-Preferences)
+- [Assistant and agents](Manual-Assistant-and-Agents)
+- [Android and touch](Manual-Android-and-Touch)
 
 **Rendering**
 
@@ -40,8 +48,9 @@
 
 - [Android](Android)
 
-**Operations**
+**Developers**
 
+- [Architecture](Architecture)
 - [Development Workflow](Development-Workflow)
 - [Releasing](Releasing)
 - [Troubleshooting](Troubleshooting)

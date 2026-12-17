@@ -22,6 +22,7 @@ FormShot is the Form family's 3D product renderer. You open a model, dress its p
 
 ## Where to go
 
+- Using FormShot: the [User Manual](User-Manual)
 - New machine or new contributor: [Getting Started](Getting-Started)
 - How the parts fit together: [Architecture](Architecture)
 - Rendering: [Rendering](Rendering) · [GPU Engine](GPU-Engine) · [Viewport](Viewport) · [Denoising](Denoising) · [Rendering and Output](Rendering-and-Output)

@@ -1732,3 +1732,11 @@ The boot script decides before the first paint: macOS in the desktop app gets `h
 
 ### Translations
 Five new string lists, each with all 23 tables: `portal` (1), `providers` (21), `agents` (6), `titlebar` (7), `android` (24, including the setup steps and notes `Termux.kt` sends). `./formshot i18n check`: 40 lists, complete.
+
+## Vite 8.3.8, no version change (after 0.24.0)
+
+### package.json, package-lock.json · GHSA-p4f5-76q4-ffq7
+- refers-to: package.json :: devDependencies.vite; package-lock.json; ../NOTICE.md
+- kind: fix
+- logged: after v0.24.0 · 2026-12-17
+GHSA-p4f5-76q4-ffq7 (critical): Vite 8.3.0 to 8.3.6 lets a dev server exposed to the network run code sent to it, and `npm audit` failed CI on 8.3.5. Vite moves to 8.3.8, still an exact pin (`npm install --save-exact vite@8.3.8`); 8.3.8 is the newest 8.3 release, so the window stays on the minor it was built and checked with. The dev server was never exposed (`server.host` is false) and Vite does not ship in the app. The lockfile is npm's output; only Vite's own entry moves (rolldown was already 1.2.19). NOTICE.md names Vite 8.3.8. Checked: `npm ci`, `npm audit --audit-level=low` (0 vulnerabilities), `npm run typecheck`, `npm run build`.

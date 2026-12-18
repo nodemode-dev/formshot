@@ -55,7 +55,7 @@ FormShot 0.24.0 is not released yet; the latest release is 0.16.1. Licences mark
 
 | Package | License | Notes |
 | --- | --- | --- |
-| Vite 8.3.5 with rolldown, postcss and lightningcss | MIT; lightningcss MPL-2.0 | builds the window; lightningcss is used unmodified at build time and none of it is in the app |
+| Vite 8.3.8 with rolldown, postcss and lightningcss | MIT; lightningcss MPL-2.0 | builds the window; lightningcss is used unmodified at build time and none of it is in the app |
 | TypeScript 7.0.2 | Apache-2.0 | type check |
 | @tauri-apps/cli 2.13.0 | Apache-2.0 OR MIT | desktop builds |
 | cc 1.12.0, find-msvc-tools 0.1.16, shlex 2.0.1 | MIT OR Apache-2.0 | compile ufbx's C source when the engine is built; none of it is in the app |

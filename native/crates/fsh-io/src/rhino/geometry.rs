@@ -72,7 +72,7 @@ pub fn userdata_item<'a>(body: &'a [u8], big: bool) -> Result<(Uuid, Cursor<'a>)
 /// What a geometry record turned into.
 pub enum Geometry {
     /// A mesh, or the render mesh saved with a surface; true when some faces of a polysurface had no mesh.
-    Mesh(RawMesh, bool),
+    Mesh(Box<RawMesh>, bool),
     /// A polysurface, extrusion or SubD saved without a render mesh (its class id says which).
     NoMesh(Uuid),
     /// A block instance: the definition's id and the placement.
@@ -85,13 +85,13 @@ pub enum Geometry {
 pub fn read_geometry(obj: &ClassObject<'_>, watch: &Watch) -> Result<Geometry> {
     let mut d = obj.data;
     let g = match obj.class {
-        CLASS_MESH => Geometry::Mesh(read_mesh(&mut d, watch)?, false),
+        CLASS_MESH => Geometry::Mesh(Box::new(read_mesh(&mut d, watch)?), false),
         CLASS_BREP => match read_brep(&mut d, watch)? {
-            Some((m, partial)) => Geometry::Mesh(m, partial),
+            Some((m, partial)) => Geometry::Mesh(Box::new(m), partial),
             None => Geometry::NoMesh(CLASS_BREP),
         },
         CLASS_EXTRUSION => match read_extrusion(&mut d, &obj.userdata, watch)? {
-            Some(m) => Geometry::Mesh(m, false),
+            Some(m) => Geometry::Mesh(Box::new(m), false),
             None => Geometry::NoMesh(CLASS_EXTRUSION),
         },
         CLASS_SUBD => Geometry::NoMesh(CLASS_SUBD),

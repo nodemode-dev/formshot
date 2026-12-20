@@ -1754,3 +1754,11 @@ The engine now takes texture slots on the subsurface weight, colour and radius s
 - kind: decision
 - logged: v0.25.0 · 2026-12-20
 The library and the type picker gain the two categories at the end, after Emissive, in the engine's order (`preset::CATEGORIES`), so no existing category moves and saved panel state (category, scroll) still points where it did. The five new type names and two category names are in the material module's tables in every language.
+
+## Strands (0.27.0)
+
+### src/ui/import/formats.ts, src/shell/home.ts · .abc in the import pickers
+- refers-to: src/ui/import/formats.ts :: MODEL_EXTS; src/shell/home.ts :: MODEL_EXTS
+- kind: decision
+- logged: v0.27.0 · 2026-12-20
+Alembic files of curves import as strand parts, so the import dialog and Home's drop list accept `.abc`. The raster viewport draws no strands yet (a strand mesh has no triangles); the path tracer renders them.

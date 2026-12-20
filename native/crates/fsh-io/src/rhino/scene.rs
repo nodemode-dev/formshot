@@ -348,7 +348,7 @@ impl Builder {
                         CLASS_EXTRUSION => "Extrusion",
                         _ => "Mesh",
                     };
-                    self.pool.push(m);
+                    self.pool.push(*m);
                     self.pool_home.push(None);
                     Geom::Mesh(self.pool.len() - 1, label)
                 }

@@ -304,6 +304,24 @@ fn validate(scene: &mut RawScene, rep: &mut CleanReport, watch: &Watch) -> Resul
             rep.warnings.push(format!("{:?} named a missing material; the default is used", m.name));
             m.material = None;
         }
+        if !m.strands.is_empty() {
+            let total: u64 = m.strands.iter().map(|c| u64::from(*c)).sum();
+            let fits = total == n as u64
+                && m.radii.len() == n
+                && m.indices.is_empty()
+                && m.strands.iter().all(|c| (2..=fsh_scene::MAX_STRAND_POINTS).contains(c))
+                && m.radii.iter().all(|r| r.is_finite() && *r >= 0.0);
+            if !fits {
+                rep.warnings.push(format!("{:?}: its strands do not match their points and were left out", m.name));
+                m.strands.clear();
+                m.radii.clear();
+                m.positions.clear();
+                m.colours.clear();
+                m.uvs.clear();
+                m.normals.clear();
+            }
+            continue;
+        }
         let before = m.indices.len() / 3;
         let pos = &m.positions;
         let mut kept = Vec::with_capacity(m.indices.len());
@@ -370,7 +388,7 @@ pub(crate) fn remap(m: &mut RawMesh, order: &[u32]) {
 
 fn weld(m: &mut RawMesh, t: &mut Vec<Vec4>, watch: &Watch) -> Result<(usize, usize)> {
     let n = m.positions.len();
-    if n == 0 {
+    if n == 0 || !m.strands.is_empty() {
         return Ok((0, 0));
     }
     let mut used = vec![false; n];

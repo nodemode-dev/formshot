@@ -1,6 +1,8 @@
 //! FormShot import and export: model readers to a neutral raw scene, the shared clean-up pass, conversion to one
 //! `scene.import` command, a GLB writer, and PNG, Radiance HDR and OpenEXR pictures.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod alembic;
 mod clean;
 mod convert;
 pub mod deflate;
@@ -89,6 +91,8 @@ pub enum ModelFormat {
     Rhino,
     /// IFC building model (ISO 10303-21 text).
     Ifc,
+    /// Alembic (Ogawa): curves as strands, polygon meshes are not read (not in the wasm32 build).
+    Alembic,
 }
 
 /// Short name used by the import commands.
@@ -96,7 +100,7 @@ pub type Format = ModelFormat;
 
 impl ModelFormat {
     /// Every format.
-    pub const ALL: [ModelFormat; 12] = [
+    pub const ALL: [ModelFormat; 13] = [
         ModelFormat::Gltf,
         ModelFormat::Glb,
         ModelFormat::Obj,
@@ -109,6 +113,7 @@ impl ModelFormat {
         ModelFormat::Usd,
         ModelFormat::Rhino,
         ModelFormat::Ifc,
+        ModelFormat::Alembic,
     ];
 
     /// Lower-case extension.
@@ -126,6 +131,7 @@ impl ModelFormat {
             ModelFormat::Usd => "usd",
             ModelFormat::Rhino => "3dm",
             ModelFormat::Ifc => "ifc",
+            ModelFormat::Alembic => "abc",
         }
     }
 
@@ -144,6 +150,7 @@ impl ModelFormat {
             "usd" | "usda" | "usdc" | "usdz" => ModelFormat::Usd,
             "3dm" => ModelFormat::Rhino,
             "ifc" => ModelFormat::Ifc,
+            "abc" => ModelFormat::Alembic,
             _ => return None,
         })
     }
@@ -192,6 +199,9 @@ pub fn detect_model(name: &str, bytes: &[u8]) -> Option<ModelFormat> {
     if rhino::is_3dm(bytes) {
         return Some(ModelFormat::Rhino);
     }
+    if bytes.starts_with(b"Ogawa") {
+        return Some(ModelFormat::Alembic);
+    }
     if looks_like_fbx(bytes) {
         return Some(ModelFormat::Fbx);
     }
@@ -236,6 +246,10 @@ pub fn read_model_bytes(format: ModelFormat, bytes: &[u8], name: &str, siblings:
         ModelFormat::Usd => usd::read_usd(bytes, name, siblings, watch),
         ModelFormat::Rhino => rhino::read_3dm(bytes, name, watch),
         ModelFormat::Ifc => ifc::read_ifc(bytes, name, watch),
+        #[cfg(not(target_arch = "wasm32"))]
+        ModelFormat::Alembic => alembic::read_alembic(bytes, name, watch),
+        #[cfg(target_arch = "wasm32")]
+        ModelFormat::Alembic => Err(IoError::Unsupported("Alembic files are read by the desktop engine, not in the browser".into())),
         ModelFormat::Step | ModelFormat::Iges => Err(IoError::Unsupported(format!(
             "{} files are read by the CAD worker (fsh-cad), not by the mesh readers",
             format.extension().to_ascii_uppercase()

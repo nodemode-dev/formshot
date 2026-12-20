@@ -1,7 +1,7 @@
 {
   "format": "formshot-material-index",
   "version": 1,
-  "count": 311,
+  "count": 325,
   "categories": [
     {"name": "Metal", "folder": "metal", "count": 110},
     {"name": "Plastic", "folder": "plastic", "count": 39},
@@ -14,7 +14,9 @@
     {"name": "Ceramic", "folder": "ceramic", "count": 10},
     {"name": "Liquid", "folder": "liquid", "count": 21},
     {"name": "Gem", "folder": "gem", "count": 27},
-    {"name": "Emissive", "folder": "emissive", "count": 9}
+    {"name": "Emissive", "folder": "emissive", "count": 9},
+    {"name": "Skin", "folder": "skin", "count": 6},
+    {"name": "Eye", "folder": "eye", "count": 8}
   ],
   "presets": [
     {"id": "metal/aluminium-anodised-black", "name": "Aluminium, anodised black", "category": "Metal", "type": "metal", "tags": ["anodised", "black", "satin", "coat", "electronics"], "file": "metal/aluminium-anodised-black.json", "sha256": "e3319368e21485873c0a3b5584fef499c8e822086a025bb5d5d15f4b49707e26"},
@@ -327,6 +329,20 @@
     {"id": "emissive/indicator-led-red", "name": "Indicator LED, red", "category": "Emissive", "type": "emissive", "tags": ["light-source", "emissive", "red", "electronics"], "file": "emissive/indicator-led-red.json", "sha256": "2f2111d92eb738021c1de7a09448ded7a5d3ddcac17011edfaf77511195e8bc1"},
     {"id": "emissive/monitor-white-lcd", "name": "LCD monitor, white", "category": "Emissive", "type": "emissive", "tags": ["light-source", "emissive", "display", "white", "electronics"], "file": "emissive/monitor-white-lcd.json", "sha256": "223ebb08068a406b9ddda7a7027b949a24cdbb67f854676c096901697cbcddc5"},
     {"id": "emissive/light-box-6500k", "name": "Light box, daylight", "category": "Emissive", "type": "emissive", "tags": ["light-source", "emissive", "white", "lighting"], "file": "emissive/light-box-6500k.json", "sha256": "69cc4c7c0985be5a2dcd52d4983ffd5b4cd7cf9979425a3955537c036b3acdf0"},
-    {"id": "emissive/sodium-lamp-low-pressure", "name": "Sodium lamp, low pressure", "category": "Emissive", "type": "emissive", "tags": ["light-source", "emissive", "orange", "lighting"], "file": "emissive/sodium-lamp-low-pressure.json", "sha256": "9ee60465bf69a8db46c1d30c0d402ae7c53c8ce05869c338bbc908e2d567ac76"}
+    {"id": "emissive/sodium-lamp-low-pressure", "name": "Sodium lamp, low pressure", "category": "Emissive", "type": "emissive", "tags": ["light-source", "emissive", "orange", "lighting"], "file": "emissive/sodium-lamp-low-pressure.json", "sha256": "9ee60465bf69a8db46c1d30c0d402ae7c53c8ce05869c338bbc908e2d567ac76"},
+    {"id": "skin/skin-deep", "name": "Skin, deep", "category": "Skin", "type": "skin", "tags": ["skin", "subsurface", "character", "dark"], "file": "skin/skin-deep.json", "sha256": "182ccb70e0ef3a2cc5df8d772c3b737e32b86d792e3cfd60ca13070cc16862b2"},
+    {"id": "skin/skin-fair", "name": "Skin, fair", "category": "Skin", "type": "skin", "tags": ["skin", "subsurface", "character", "light"], "file": "skin/skin-fair.json", "sha256": "b18a58695e6414f2302aacaed45fa91ee44c37f688f4d30d8e71fad85d5ef4ec"},
+    {"id": "skin/skin-light", "name": "Skin, light", "category": "Skin", "type": "skin", "tags": ["skin", "subsurface", "character", "light"], "file": "skin/skin-light.json", "sha256": "41196fab19b986a4c1790e6894f74f79e7184688e4e08d9c8d08fb497d4c4e6a"},
+    {"id": "skin/skin-medium", "name": "Skin, medium", "category": "Skin", "type": "skin", "tags": ["skin", "subsurface", "character", "medium"], "file": "skin/skin-medium.json", "sha256": "97d7829588d7dac33b8deb568d9d95c1344ef2d711f0a55b0424528cf9f7f70a"},
+    {"id": "skin/skin-tan", "name": "Skin, tan", "category": "Skin", "type": "skin", "tags": ["skin", "subsurface", "character", "medium"], "file": "skin/skin-tan.json", "sha256": "730790074312bdd63bdadaa3ebff4c303b0f714e32ef99e66cde2b9cb98c8b58"},
+    {"id": "skin/skin-very-deep", "name": "Skin, very deep", "category": "Skin", "type": "skin", "tags": ["skin", "subsurface", "character", "dark"], "file": "skin/skin-very-deep.json", "sha256": "b9422114794b81a7537965838fba7dbf6f48fbcd26f62c8c1e75b4c51a9e8183"},
+    {"id": "eye/cornea", "name": "Cornea", "category": "Eye", "type": "eye_cornea", "tags": ["eye", "refraction", "character", "clear"], "file": "eye/cornea.json", "sha256": "c98784393d0df0fc003b6f1ec73eb84846c0f35c091d3144d37e0123d476872e"},
+    {"id": "eye/iris-blue", "name": "Iris, blue", "category": "Eye", "type": "eye_iris", "tags": ["eye", "iris", "character", "blue"], "file": "eye/iris-blue.json", "sha256": "6ef0bac684d94d4d778ac3397409f1a030f4d37f22f894108284dac9b036c225"},
+    {"id": "eye/iris-brown", "name": "Iris, brown", "category": "Eye", "type": "eye_iris", "tags": ["eye", "iris", "character", "brown"], "file": "eye/iris-brown.json", "sha256": "b978e7fc1724c6df020f9f93463f6568971c086b7db24335deae99a223ab9f88"},
+    {"id": "eye/iris-green", "name": "Iris, green", "category": "Eye", "type": "eye_iris", "tags": ["eye", "iris", "character", "green"], "file": "eye/iris-green.json", "sha256": "ca3e51bec776e8ec42165ace828b63add02f43ff948b6b650932a2711828f2b4"},
+    {"id": "eye/iris-grey", "name": "Iris, grey", "category": "Eye", "type": "eye_iris", "tags": ["eye", "iris", "character", "grey"], "file": "eye/iris-grey.json", "sha256": "7c72f3df3b4746e55709aa05cd85b9d421174b1bc3f8aa6674a8fea3ce1ba912"},
+    {"id": "eye/iris-hazel", "name": "Iris, hazel", "category": "Eye", "type": "eye_iris", "tags": ["eye", "iris", "character", "brown"], "file": "eye/iris-hazel.json", "sha256": "ef5582d9c5cdccf42a8bb63df2e5029ed30cac1ef6a26cfe3953d533f0d6a70c"},
+    {"id": "eye/sclera", "name": "Sclera", "category": "Eye", "type": "eye_sclera", "tags": ["eye", "subsurface", "character", "white"], "file": "eye/sclera.json", "sha256": "fa3d73a30fc972ba9fcf6e6c18a587942eda9e1a9edecdca08dacd362b553393"},
+    {"id": "eye/tear-film", "name": "Tear film", "category": "Eye", "type": "tear", "tags": ["eye", "liquid", "character", "clear"], "file": "eye/tear-film.json", "sha256": "5dbd6ed90261ea1fbe07639c931730f3d0eefd4c17f92a9ce8d55de2c1002e30"}
   ]
 }

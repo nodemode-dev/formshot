@@ -1,0 +1,33 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "skin/skin-very-deep",
+  "name": "Skin, very deep",
+  "category": "Skin",
+  "type": "skin",
+  "params": {
+    "base_color": [0.052, 0.0301, 0.0183],
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.052, 0.0301, 0.0183],
+    "subsurface_radius": 0.0032,
+    "subsurface_radius_scale": [1.0, 0.35, 0.18],
+    "base_diffuse_roughness": 0.3,
+    "specular_roughness": 0.45,
+    "specular_ior": 1.4,
+    "coat_weight": 0.38,
+    "coat_roughness": 0.23,
+    "coat_ior": 1.47,
+    "fuzz_weight": 0.05,
+    "fuzz_color": [0.8783, 0.8528, 0.8075],
+    "fuzz_roughness": 0.65
+  },
+  "tags": ["skin", "subsurface", "character", "dark"],
+  "source": {
+    "kind": "authored",
+    "reference": "FormShot's own values, tuned on its own CPU renders; tissue indices near 1.4 are textbook values",
+    "urls": [],
+    "notes": "A full subsurface walk: subsurface colour sRGB #4a2e22 authored, the same as the base colour. Radius 3.2 mm with a per-channel scale of 1, 0.35 and 0.18. The coat is the thin oily layer (roughness 0.23, ior 1.47 for skin lipids), the strongest of the skin presets so the highlight carries the form, and a weak fuzz the fine hair at grazing angles.",
+    "authored": ["base_color", "subsurface_color", "subsurface_radius", "subsurface_radius_scale", "base_diffuse_roughness", "specular_roughness", "coat_weight", "coat_roughness", "fuzz_weight", "fuzz_color", "fuzz_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -2710,3 +2710,15 @@ The kernel reads walk coefficients from the material record at every step (`med_
 - kind: decision
 - logged: v0.25.0 · 2026-12-20
 With fuzz slottable, glTF sheenColorTexture drives fuzz_color and sheenRoughnessTexture (alpha, per KHR_materials_sheen) fuzz_roughness, both multiplied by their factors; the factor's colour is already split into weight and normalised colour, so the product is the glTF sheen colour. A texture set's sheen map becomes fuzz_color with weight 1 instead of a kept image and a warning.
+
+### fsh-scene/src/types.rs · the skin, cornea, sclera, iris and tear film types
+- refers-to: native/crates/fsh-scene/src/types.rs :: build (skin, eye_cornea, eye_sclera, eye_iris, tear), SKIN, EYE_CLEAR, SCLERA, IRIS
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+Final character renders are FormShot's, so skin and eyes are types of the one model rather than new lobes: skin is a full subsurface walk with the broad specular lobe as skin and the coat as the narrow oil lobe (the coat layers over the base instead of sharing one Fresnel, which is the mapping the clean spec names), and a little fuzz; the eye parts are a refracting cornea and tear film (glass at the indices of cornea and water) and two subsurface parts for sclera and iris. The values were chosen here from general tissue optics (indices near 1.4, red travelling about twice as far as green and five times as far as blue in skin) and checked on our own CPU renders (a 10 cm sphere and a 4 mm thick disc in skin under the dark-hero studio, and an eyeball with a recessed iris disc under a cornea cap under bright-catalogue, 64 samples, 320 by 240); none come from the reference app. The cornea's and tear film's medium priorities (2 and 1) live in the types, because a preset cannot carry a field the document leaves out at its default. Categories Skin and Eye are new. The pages list the subsurface group first, since that is what reads as skin.
+
+### fsh-commands/src/ext/library/preset.rs, assets/library/materials/skin, eye · fourteen categories
+- refers-to: native/crates/fsh-commands/src/ext/library/preset.rs :: CATEGORIES; assets/library/materials/index.json
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+Skin and Eye are appended after Emissive so no category's order index moves (favourites and panel state hold ids, not orders, but the window lists in this order). Six skin presets share the type's recipe with walks shortening and the coat strengthening as the tone deepens; the eye presets are cornea, tear film, sclera and five irises. Every value is authored here and said so in `source`. The index entries were written by hand with each file's SHA-256 (the generator lives outside the repository); `library.list` read all 325 presets with no warnings.

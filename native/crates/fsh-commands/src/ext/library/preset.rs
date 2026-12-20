@@ -12,8 +12,8 @@ const KEYS: [&str; 10] = ["format", "version", "id", "name", "category", "type",
 const MAX_SLUG: usize = 48;
 const MAX_TAGS: usize = 8;
 
-/// The window's twelve categories, in its order, with their folder names.
-pub(crate) const CATEGORIES: [(&str, &str); 12] = [
+/// The window's fourteen categories, in its order, with their folder names.
+pub(crate) const CATEGORIES: [(&str, &str); 14] = [
     ("Metal", "metal"),
     ("Plastic", "plastic"),
     ("Glass", "glass"),
@@ -26,6 +26,8 @@ pub(crate) const CATEGORIES: [(&str, &str); 12] = [
     ("Liquid", "liquid"),
     ("Gem", "gem"),
     ("Emissive", "emissive"),
+    ("Skin", "skin"),
+    ("Eye", "eye"),
 ];
 
 /// The category of a name or folder, any case: `(name, folder, order)`.

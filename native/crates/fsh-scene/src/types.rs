@@ -180,6 +180,13 @@ static CERAMIC: &[ParamSpec] = &[BASE, ROUGH, COAT, COAT_ROUGH, COAT_IOR, ROUND,
 static DIFFUSE: &[ParamSpec] = &[BASE, DIFF_ROUGH, ROUND, ROUND_OTHERS];
 static EMISSIVE: &[ParamSpec] = &[EMIT_COL, LUM, BASE, OPACITY];
 static TEXTURED: &[ParamSpec] = &[BASE, ROUGH, DIFF_ROUGH, SPEC, COAT, COAT_ROUGH, ROUND, ROUND_OTHERS];
+static SKIN: &[ParamSpec] = &[
+    SSS_COL, SSS_RADIUS, SSS_SCALE, SSS, SSS_ANISO, BASE, ROUGH, IOR, DIFF_ROUGH, COAT, COAT_ROUGH, COAT_IOR, FUZZ, FUZZ_COL,
+    FUZZ_ROUGH,
+];
+static EYE_CLEAR: &[ParamSpec] = &[TRANS_COL, TRANS_DEPTH, ROUGH, IOR, THIN, PRIORITY];
+static SCLERA: &[ParamSpec] = &[SSS_COL, SSS_RADIUS, SSS_SCALE, SSS, BASE, ROUGH, IOR, COAT, COAT_ROUGH, COAT_IOR];
+static IRIS: &[ParamSpec] = &[BASE, ROUGH, DIFF_ROUGH, IOR, SSS, SSS_COL, SSS_RADIUS, SSS_SCALE, COAT, COAT_ROUGH];
 
 /// Measured metal colours: id, English name, normal-incidence reflectance in linear sRGB (Real-Time Rendering
 /// 4th edition, table 9.2).
@@ -493,6 +500,70 @@ fn build() -> Vec<MaterialType> {
             VOLUME,
             None,
         ),
+        t(
+            "skin",
+            "Skin",
+            "Skin",
+            SurfaceParams {
+                base_color: lin([0.56, 0.38, 0.29]),
+                base_diffuse_roughness: 0.3,
+                specular_roughness: 0.5,
+                specular_ior: 1.4,
+                subsurface_weight: 1.0,
+                subsurface_color: lin([0.56, 0.38, 0.29]),
+                subsurface_radius: 0.004,
+                subsurface_radius_scale: Rgb::new(1.0, 0.38, 0.2),
+                coat_weight: 0.3,
+                coat_roughness: 0.25,
+                coat_ior: 1.47,
+                fuzz_weight: 0.06,
+                fuzz_color: lin([0.9, 0.85, 0.8]),
+                fuzz_roughness: 0.65,
+                ..d()
+            },
+            SKIN,
+            None,
+        ),
+        t("eye_cornea", "Cornea", "Eye", SurfaceParams { specular_ior: 1.376, medium_priority: 2, ..glass }, EYE_CLEAR, None),
+        t(
+            "eye_sclera",
+            "Sclera",
+            "Eye",
+            SurfaceParams {
+                base_color: lin([0.82, 0.78, 0.74]),
+                specular_roughness: 0.25,
+                specular_ior: 1.37,
+                subsurface_weight: 1.0,
+                subsurface_color: lin([0.84, 0.76, 0.72]),
+                subsurface_radius: 0.0015,
+                subsurface_radius_scale: Rgb::new(1.0, 0.55, 0.4),
+                coat_weight: 1.0,
+                coat_roughness: 0.03,
+                coat_ior: 1.336,
+                ..d()
+            },
+            SCLERA,
+            None,
+        ),
+        t(
+            "eye_iris",
+            "Iris",
+            "Eye",
+            SurfaceParams {
+                base_color: lin([0.28, 0.17, 0.09]),
+                base_diffuse_roughness: 0.5,
+                specular_roughness: 0.55,
+                specular_ior: 1.4,
+                subsurface_weight: 0.2,
+                subsurface_color: lin([0.40, 0.26, 0.15]),
+                subsurface_radius: 0.0005,
+                subsurface_radius_scale: Rgb::new(1.0, 0.6, 0.4),
+                ..d()
+            },
+            IRIS,
+            None,
+        ),
+        t("tear", "Tear film", "Eye", SurfaceParams { specular_ior: 1.336, medium_priority: 1, ..glass }, EYE_CLEAR, None),
     ]
 }
 

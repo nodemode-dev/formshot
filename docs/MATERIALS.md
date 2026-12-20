@@ -4,7 +4,7 @@ This page describes how a FormShot material is stored, how texture slots and nod
 
 **State in this tree.** Types, slots, graphs, labels, the compiler, the interpreter, the ten procedurals, thin film and dispersion, the texture loader and every command below exist and ran. Both path tracers run material programs at every hit: the CPU through `Program::evaluate` with the engine's loaded textures, the GPU through `program.wgsl` with the same textures packed into its `tables` buffer, agreeing with the CPU within the parity tolerance on software drivers ([`GPU-ENGINE.md`](GPU-ENGINE.md)). The window's own WebGPU engine receives the same textures but has not drawn a picture anywhere yet. `material.preview_maps` bakes with the engine's loaded images too, so the window's Material preview mode shows image slots and labels.
 
-## One surface model, twenty types
+## One surface model, twenty-five types
 
 Every material is the same layered surface model, `SurfaceParams`, whose fields follow OpenPBR Surface: base, specular, transmission, subsurface, coat, fuzz, thin film, emission and geometry. A material type is only a preset of that model: its default parameters, the parameters its page shows (with ranges and units, and whether a texture may drive each), and optionally a preset graph. `fsh_scene::material_types()` lists them; `material.types` returns them to the window and agents.
 
@@ -30,6 +30,13 @@ Every material is the same layered surface model, `SurfaceParams`, whose fields 
 | stone | Stone | specular_roughness 0.5, diffuse roughness 0.5 | marble veins |
 | translucent | Generic | warm wax: base and subsurface colour (0.85, 0.80, 0.70), specular_roughness 0.35, specular_ior 1.45, subsurface_weight 1, subsurface_radius 0.005 | no |
 | volume | Generic | a box of fog or smoke: base white, specular_roughness 0, specular_ior 1, transmission 1, transmission_depth 1, transmission_scatter 0.5 grey | no |
+| skin | Skin | base and subsurface colour (0.56, 0.38, 0.29), subsurface 1, subsurface_radius 0.004 with scale (1, 0.38, 0.2), specular_roughness 0.5, specular_ior 1.4, diffuse roughness 0.3; coat 0.3, coat_roughness 0.25, coat_ior 1.47 as the oily second lobe; fuzz 0.06 with roughness 0.65 for fine hair | no |
+| eye_cornea | Eye | glass with specular_ior 1.376, medium_priority 2 | no |
+| eye_sclera | Eye | base (0.82, 0.78, 0.74), subsurface 1 in (0.84, 0.76, 0.72) with radius 0.0015 and scale (1, 0.55, 0.4), specular_roughness 0.25, specular_ior 1.37; a wet coat (1, roughness 0.03, ior 1.336) | no |
+| eye_iris | Eye | base (0.28, 0.17, 0.09), diffuse roughness 0.5, specular_roughness 0.55, specular_ior 1.4, subsurface 0.2 in (0.40, 0.26, 0.15) with radius 0.0005 | no |
+| tear | Eye | glass with specular_ior 1.336 (the tear film is mostly water), medium_priority 1 | no |
+
+**Skin and eyes.** Skin is a subsurface part whose broad specular lobe is the skin itself and whose coat is the thin oily layer over it; its fuzz is the fine hair at grazing angles. Its red light travels furthest, so ears and fingertips glow red when lit from behind; give it a mesh that is closed. An eye is built from geometry: a cornea shell (Cornea, a closed refracting solid) over a recessed iris disc (Iris) set in the eyeball (Sclera), with a thin strip along the lid (Tear film). Refraction through the shell does the rest: the iris is seen through the cornea from every angle and catches the light that the cornea focuses. The cornea's medium priority (2) above the tear film's (1) keeps their boundaries right where they touch. Every value in these types is FormShot's own, tuned on its own scenes.
 
 Colours are given in linear sRGB and converted with `Rgb::from_linear_srgb`. `fsh_scene::METALS` lists ten measured normal-incidence colours (iron, silver, aluminium, gold, copper, chromium, nickel, titanium, cobalt, platinum; Real-Time Rendering 4th ed. table 9.2) with a white edge tint; the library's metal presets carry more exact F0 and F82 tints computed from measured n and k (see [`LIBRARY.md`](LIBRARY.md)).
 

@@ -150,5 +150,11 @@
   "Wrap": "Wrap",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name} kan inte raderas. {reason}",
-  "{name} copy": "{name} kopia"
+  "{name} copy": "{name} kopia",
+  "Cornea": "Hornhinna",
+  "Eye": "Öga",
+  "Iris": "Iris",
+  "Sclera": "Senhinna",
+  "Skin": "Hud",
+  "Tear film": "Tårfilm"
 }

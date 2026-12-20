@@ -17,7 +17,7 @@ export interface ListHost {
   selectionMaterials(): ReadonlySet<string>;
 }
 
-const CATEGORY_ORDER = ['Generic', 'Plastic', 'Metal', 'Paint', 'Glass', 'Liquid', 'Gem', 'Rubber', 'Fabric', 'Ceramic', 'Wood', 'Stone', 'Emissive'];
+const CATEGORY_ORDER = ['Generic', 'Plastic', 'Metal', 'Paint', 'Glass', 'Liquid', 'Gem', 'Rubber', 'Fabric', 'Ceramic', 'Wood', 'Stone', 'Emissive', 'Skin', 'Eye'];
 
 export function typeLabel(store: MaterialStore, id: string): string {
   return t(store.type(id)?.name ?? id);

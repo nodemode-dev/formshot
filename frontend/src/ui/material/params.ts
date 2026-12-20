@@ -17,7 +17,7 @@ export interface ParamsHost {
   slotButton(field: string): HTMLElement | null;
 }
 
-const CATEGORY_ORDER = ['Generic', 'Plastic', 'Metal', 'Paint', 'Glass', 'Liquid', 'Gem', 'Rubber', 'Fabric', 'Ceramic', 'Wood', 'Stone', 'Emissive'];
+const CATEGORY_ORDER = ['Generic', 'Plastic', 'Metal', 'Paint', 'Glass', 'Liquid', 'Gem', 'Rubber', 'Fabric', 'Ceramic', 'Wood', 'Stone', 'Emissive', 'Skin', 'Eye'];
 
 interface Row { field: string; root: HTMLElement; update(d: MaterialDoc | null): void }
 

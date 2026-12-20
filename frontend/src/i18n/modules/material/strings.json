@@ -150,5 +150,11 @@
   "Wrap",
   "sRGB",
   "{name} cannot be deleted. {reason}",
-  "{name} copy"
+  "{name} copy",
+  "Cornea",
+  "Eye",
+  "Iris",
+  "Sclera",
+  "Skin",
+  "Tear film"
 ]

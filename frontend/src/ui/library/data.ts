@@ -11,7 +11,7 @@ export const SAVE = 'library.save';
 export const REMOVE = 'library.remove';
 export const ASSIGN = 'material.assign';
 
-export const CATEGORIES: readonly string[] = ['Metal', 'Plastic', 'Glass', 'Paint', 'Rubber', 'Fabric', 'Wood', 'Stone', 'Ceramic', 'Liquid', 'Gem', 'Emissive'];
+export const CATEGORIES: readonly string[] = ['Metal', 'Plastic', 'Glass', 'Paint', 'Rubber', 'Fabric', 'Wood', 'Stone', 'Ceramic', 'Liquid', 'Gem', 'Emissive', 'Skin', 'Eye'];
 
 export type Shelf = 'all' | 'favorites' | 'recent' | 'project' | 'user';
 export const SHELVES: ReadonlyArray<readonly [Shelf, string]> = [
@@ -28,6 +28,7 @@ export const TYPE_LABEL: Readonly<Record<string, string>> = {
   generic: 'Generic', plastic: 'Plastic', plastic_clear: 'Clear plastic', metal: 'Metal', metal_brushed: 'Brushed metal',
   paint: 'Paint', paint_metallic: 'Metallic paint', glass: 'Glass', glass_thin: 'Thin glass', liquid: 'Liquid', gem: 'Gem',
   rubber: 'Rubber', fabric: 'Fabric', ceramic: 'Ceramic', diffuse: 'Diffuse', emissive: 'Emissive', wood: 'Wood', stone: 'Stone',
+  skin: 'Skin', eye_cornea: 'Cornea', eye_sclera: 'Sclera', eye_iris: 'Iris', tear: 'Tear film',
 };
 
 export interface Preset {

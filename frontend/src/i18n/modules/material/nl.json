@@ -150,5 +150,11 @@
   "Wrap": "Wrap",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name} kan niet worden verwijderd. {reason}",
-  "{name} copy": "{name} kopie"
+  "{name} copy": "{name} kopie",
+  "Cornea": "Hoornvlies",
+  "Eye": "Oog",
+  "Iris": "Iris",
+  "Sclera": "Harde oogrok",
+  "Skin": "Huid",
+  "Tear film": "Traanfilm"
 }

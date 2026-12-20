@@ -150,5 +150,11 @@
   "Wrap": "การห่อ",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "ลบ {name} ไม่ได้ {reason}",
-  "{name} copy": "สำเนา {name}"
+  "{name} copy": "สำเนา {name}",
+  "Cornea": "กระจกตา",
+  "Eye": "ดวงตา",
+  "Iris": "ม่านตา",
+  "Sclera": "ตาขาว",
+  "Skin": "ผิวหนัง",
+  "Tear film": "ฟิล์มน้ำตา"
 }

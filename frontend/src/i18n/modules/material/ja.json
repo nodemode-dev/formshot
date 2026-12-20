@@ -150,5 +150,11 @@
   "Wrap": "ラップ",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name} は削除できません。{reason}",
-  "{name} copy": "{name} のコピー"
+  "{name} copy": "{name} のコピー",
+  "Cornea": "角膜",
+  "Eye": "目",
+  "Iris": "虹彩",
+  "Sclera": "強膜",
+  "Skin": "肌",
+  "Tear film": "涙液層"
 }

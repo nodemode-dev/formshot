@@ -150,5 +150,11 @@
   "Wrap": "래핑",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name}을(를) 삭제할 수 없습니다. {reason}",
-  "{name} copy": "{name} 복사본"
+  "{name} copy": "{name} 복사본",
+  "Cornea": "각막",
+  "Eye": "눈",
+  "Iris": "홍채",
+  "Sclera": "공막",
+  "Skin": "피부",
+  "Tear film": "눈물막"
 }

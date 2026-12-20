@@ -150,5 +150,11 @@
   "Wrap": "Обёртывание",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "Не удалось удалить {name}. {reason}",
-  "{name} copy": "{name} (копия)"
+  "{name} copy": "{name} (копия)",
+  "Cornea": "Роговица",
+  "Eye": "Глаз",
+  "Iris": "Радужка",
+  "Sclera": "Склера",
+  "Skin": "Кожа",
+  "Tear film": "Слёзная плёнка"
 }

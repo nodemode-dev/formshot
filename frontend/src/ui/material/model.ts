@@ -40,11 +40,14 @@ export interface MaterialRow { key: string; name: string; typeId: string; uses: 
 
 export const SLOTTABLE = [
   'base_color', 'specular_roughness', 'base_metalness', 'specular_weight', 'coat_weight', 'coat_roughness',
-  'emission_color', 'geometry_opacity', 'normal', 'bump', 'displacement',
+  'emission_color', 'geometry_opacity', 'normal', 'bump', 'displacement', 'subsurface_weight', 'subsurface_color',
+  'subsurface_radius_scale', 'fuzz_weight', 'fuzz_color', 'fuzz_roughness',
 ] as const;
 
 export const GEOMETRY_INPUTS = ['normal', 'bump', 'displacement'] as const;
-export const COLOUR_INPUTS: ReadonlySet<string> = new Set(['base_color', 'specular_color', 'transmission_color', 'coat_color', 'fuzz_color', 'emission_color']);
+export const COLOUR_INPUTS: ReadonlySet<string> = new Set([
+  'base_color', 'specular_color', 'transmission_color', 'coat_color', 'fuzz_color', 'emission_color', 'subsurface_color', 'subsurface_radius_scale',
+]);
 
 interface FieldInfo { label: string; kind: ParamKind; min: number; max: number; unit?: string }
 

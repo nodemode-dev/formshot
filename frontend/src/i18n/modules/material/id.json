@@ -150,5 +150,11 @@
   "Wrap": "Bungkus",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name} tidak dapat dihapus. {reason}",
-  "{name} copy": "Salinan {name}"
+  "{name} copy": "Salinan {name}",
+  "Cornea": "Kornea",
+  "Eye": "Mata",
+  "Iris": "Iris",
+  "Sclera": "Sklera",
+  "Skin": "Kulit",
+  "Tear film": "Lapisan air mata"
 }

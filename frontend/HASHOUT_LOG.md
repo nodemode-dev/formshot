@@ -1740,3 +1740,17 @@ Five new string lists, each with all 23 tables: `portal` (1), `providers` (21), 
 - kind: fix
 - logged: after v0.24.0 · 2026-12-17
 GHSA-p4f5-76q4-ffq7 (critical): Vite 8.3.0 to 8.3.6 lets a dev server exposed to the network run code sent to it, and `npm audit` failed CI on 8.3.5. Vite moves to 8.3.8, still an exact pin (`npm install --save-exact vite@8.3.8`); 8.3.8 is the newest 8.3 release, so the window stays on the minor it was built and checked with. The dev server was never exposed (`server.host` is false) and Vite does not ship in the app. The lockfile is npm's output; only Vite's own entry moves (rolldown was already 1.2.19). NOTICE.md names Vite 8.3.8. Checked: `npm ci`, `npm audit --audit-level=low` (0 vulnerabilities), `npm run typecheck`, `npm run build`.
+
+## Skin and eye materials (0.25.0)
+
+### src/ui/material/model.ts · six more slottable inputs
+- refers-to: src/ui/material/model.ts :: SLOTTABLE, COLOUR_INPUTS
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+The engine now takes texture slots on the subsurface weight, colour and radius scale and the fuzz weight, colour and roughness, so the window's list follows the engine's `MaterialInput::SLOTTABLE` in the same order. The radius scale is in `COLOUR_INPUTS` because its slot editor must hide the number range and invert rows like a colour's (it is three numbers); its colour space stays data unless the person picks one, as the engine decides. Nothing else changes in the slot editor: rows, labels and the add menu are built from the list.
+
+### src/ui/library/data.ts, src/ui/material/{params,list,library}.ts · Skin and Eye categories
+- refers-to: src/ui/library/data.ts :: CATEGORIES, TYPE_LABEL; src/ui/material/params.ts :: CATEGORY_ORDER; src/ui/material/list.ts :: CATEGORY_ORDER; src/ui/material/library.ts :: CATEGORIES
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+The library and the type picker gain the two categories at the end, after Emissive, in the engine's order (`preset::CATEGORIES`), so no existing category moves and saved panel state (category, scroll) still points where it did. The five new type names and two category names are in the material module's tables in every language.

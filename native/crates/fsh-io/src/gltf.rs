@@ -874,6 +874,8 @@ const EMISSION: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialIn
 const COAT: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::CoatWeight, Channel::R, Some(ColourSpace::Data))];
 const COAT_ROUGH: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::CoatRoughness, Channel::G, Some(ColourSpace::Data))];
 const SPECULAR: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::SpecularWeight, Channel::A, Some(ColourSpace::Data))];
+const SHEEN: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::FuzzColor, Channel::Rgb, Some(ColourSpace::Srgb))];
+const SHEEN_ROUGH: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[(MaterialInput::FuzzRoughness, Channel::A, Some(ColourSpace::Data))];
 const NONE_INPUTS: &[(MaterialInput, Channel, Option<ColourSpace>)] = &[];
 
 fn read_material(r: &Reader, siblings: &Siblings, m: &Value, mi: usize, tex: &mut Textures, scene: &mut RawScene) -> Result<()> {
@@ -976,8 +978,8 @@ fn read_material(r: &Reader, siblings: &Siblings, m: &Value, mi: usize, tex: &mu
         want(x("KHR_materials_transmission"), "transmissionTexture", TextureRole::Other, "linear", NONE_INPUTS),
         want(x("KHR_materials_specular"), "specularTexture", TextureRole::Other, "linear", SPECULAR),
         want(x("KHR_materials_specular"), "specularColorTexture", TextureRole::Other, "srgb", NONE_INPUTS),
-        want(x("KHR_materials_sheen"), "sheenColorTexture", TextureRole::Other, "srgb", NONE_INPUTS),
-        want(x("KHR_materials_sheen"), "sheenRoughnessTexture", TextureRole::Other, "linear", NONE_INPUTS),
+        want(x("KHR_materials_sheen"), "sheenColorTexture", TextureRole::Other, "srgb", SHEEN),
+        want(x("KHR_materials_sheen"), "sheenRoughnessTexture", TextureRole::Other, "linear", SHEEN_ROUGH),
         want(x("KHR_materials_volume"), "thicknessTexture", TextureRole::Other, "linear", NONE_INPUTS),
         want(x("KHR_materials_iridescence"), "iridescenceTexture", TextureRole::Other, "linear", NONE_INPUTS),
         want(x("KHR_materials_iridescence"), "iridescenceThicknessTexture", TextureRole::Other, "linear", NONE_INPUTS),

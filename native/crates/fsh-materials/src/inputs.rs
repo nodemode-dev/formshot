@@ -39,6 +39,12 @@ pub struct SurfaceInputs {
     pub fuzz_color: Rgb,
     /// Fuzz roughness, 0..1 (default 0.5).
     pub fuzz_roughness: f32,
+    /// Subsurface mix weight against the diffuse base, 0..1 (default 0); read where a subsurface walk can start.
+    pub subsurface_weight: f32,
+    /// Subsurface colour, the albedo the walk is inverted from (default 0.8 grey).
+    pub subsurface_color: Rgb,
+    /// Per-channel scale of the subsurface radius, 0..1000 (default 1, 0.5, 0.25).
+    pub subsurface_radius_scale: Rgb,
     /// Emitted radiance, ACEScg, W per m2 per sr per unit (default black).
     pub emission: Rgb,
     /// Geometric opacity, 0..1, handled by the renderer as stochastic pass-through (default 1).
@@ -68,6 +74,9 @@ impl Default for SurfaceInputs {
             fuzz_weight: 0.0,
             fuzz_color: Rgb::WHITE,
             fuzz_roughness: 0.5,
+            subsurface_weight: 0.0,
+            subsurface_color: Rgb::gray(0.8),
+            subsurface_radius_scale: Rgb::new(1.0, 0.5, 0.25),
             emission: Rgb::BLACK,
             opacity: 1.0,
             thin_walled: false,
@@ -100,6 +109,15 @@ fn col(c: Rgb, d: Rgb) -> Rgb {
     }
 }
 
+fn scale(c: Rgb, d: Rgb) -> Rgb {
+    let v = Vec3::new(c.r, c.g, c.b);
+    if v.is_finite() {
+        c.clamp(0.0, 1.0e3)
+    } else {
+        d
+    }
+}
+
 impl SurfaceInputs {
     /// Copy with every field finite and clamped to its valid range (non-finite values fall back to defaults).
     pub fn sanitized(&self) -> Self {
@@ -124,6 +142,9 @@ impl SurfaceInputs {
             fuzz_weight: unit(self.fuzz_weight, d.fuzz_weight),
             fuzz_color: col(self.fuzz_color, d.fuzz_color),
             fuzz_roughness: unit(self.fuzz_roughness, d.fuzz_roughness),
+            subsurface_weight: unit(self.subsurface_weight, d.subsurface_weight),
+            subsurface_color: col(self.subsurface_color, d.subsurface_color),
+            subsurface_radius_scale: scale(self.subsurface_radius_scale, d.subsurface_radius_scale),
             emission: if e.is_finite() { e.non_negative() } else { Rgb::BLACK },
             opacity: unit(self.opacity, d.opacity),
             thin_walled: self.thin_walled,

@@ -64,7 +64,7 @@ A number input reads an image's red channel unless a channel was extracted (as M
 | opacity | opacity, alpha, mask | geometry_opacity, red channel |
 | emission | emissive, emission | emission_color at 100 nits |
 | specular | specular, spec | specular_weight with range 0 to 2 (0.5, the usual 4 percent, gives weight 1) |
-| sheen | sheen | kept with the material with a warning (no slot drives fuzz) |
+| sheen | sheen | fuzz_color with fuzz_weight 1, srgb (linear for EXR and HDR) |
 | coat | coat, clearcoat | coat_weight, red channel |
 | packed | arm, orm | occlusion, roughness and metalness in red, green and blue: roughness from green and metalness from blue when the set has no separate map |
 

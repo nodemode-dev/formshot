@@ -642,8 +642,9 @@ pub fn draft(set: &MapSet, projection: Projection, name: Option<&str>) -> Materi
             }
             MapRole::Specular => add(&mut d, Some(MaterialInput::SpecularWeight), m, TextureRole::Other, &|s| s.range = [0.0, 2.0]),
             MapRole::Sheen => {
-                d.warnings.push(format!("{}: kept with the material; a FormShot texture slot cannot drive sheen", m.file));
-                add(&mut d, None, m, TextureRole::Other, &|_| {});
+                d.params.fuzz_weight = 1.0;
+                d.give("fuzz_weight");
+                add(&mut d, Some(MaterialInput::FuzzColor), m, TextureRole::Other, &|_| {});
             }
             MapRole::Coat => {
                 d.params.coat_weight = 1.0;

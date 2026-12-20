@@ -61,6 +61,9 @@ pub fn base_inputs(p: &SurfaceParams) -> SurfaceInputs {
         fuzz_weight: p.fuzz_weight,
         fuzz_color: p.fuzz_color,
         fuzz_roughness: p.fuzz_roughness,
+        subsurface_weight: p.subsurface_weight,
+        subsurface_color: p.subsurface_color,
+        subsurface_radius_scale: p.subsurface_radius_scale,
         emission: p.emission_color * (p.emission_luminance * SCENE_UNITS_PER_NIT),
         opacity: p.geometry_opacity,
         thin_walled: p.geometry_thin_walled,
@@ -500,6 +503,9 @@ fn set_base(m: &mut SurfaceInputs, f: Field, v: V4) {
         Field::FuzzRoughness => m.fuzz_roughness = v[0],
         Field::Emission => m.emission = c,
         Field::Opacity => m.opacity = v[0],
+        Field::SubsurfaceWeight => m.subsurface_weight = v[0],
+        Field::SubsurfaceColor => m.subsurface_color = c,
+        Field::SubsurfaceRadiusScale => m.subsurface_radius_scale = c,
         Field::Normal | Field::Displacement => {}
     }
 }

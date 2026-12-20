@@ -4,7 +4,7 @@ use fsh_core::sampling::cosine_hemisphere;
 use fsh_core::{Frame, PixelSampler, Ray, Rgb, Vec2, Vec3};
 use fsh_materials::medium::{subsurface_medium, transmission_medium, MediumCoefficients};
 use fsh_materials::phase::sample_henyey_greenstein;
-use fsh_materials::{Bsdf, BsdfSample, LobeFlags, Optics, ShadingFrame, SurfaceInputs};
+use fsh_materials::{Bsdf, BsdfSample, LobeFlags, Optics, Program, ShadingFrame, SurfaceInputs};
 use fsh_scene::{RenderSnapshot, SurfaceParams};
 
 use crate::geometry::M_TRANSMISSION;
@@ -24,6 +24,20 @@ const NULL_IOR: f32 = 1e-3;
 pub(crate) struct Subsurface {
     pub coefficients: MediumCoefficients,
     pub weight: f32,
+    pub radius: f32,
+    pub g: f32,
+    pub driven: bool,
+}
+
+impl Subsurface {
+    /// The walk at one shading point: unchanged unless the material's program drives a subsurface field, else the
+    /// weight, colour and radius scale the point evaluated to (the coefficients from `at` in spectral mode).
+    pub(crate) fn at_point(&self, i: &SurfaceInputs, at: impl FnOnce(Rgb, f32, Rgb, f32) -> MediumCoefficients) -> Self {
+        if !self.driven {
+            return *self;
+        }
+        Self { coefficients: at(i.subsurface_color, self.radius, i.subsurface_radius_scale, self.g), weight: i.subsurface_weight, ..*self }
+    }
 }
 
 /// What a part's material says about the space it encloses.
@@ -55,6 +69,9 @@ impl Medium {
         let subsurface = (p.subsurface_weight > 0.0 && !p.geometry_thin_walled).then(|| Subsurface {
             coefficients: subsurface_medium(p.subsurface_color, p.subsurface_radius, p.subsurface_radius_scale, p.subsurface_scatter_anisotropy),
             weight: p.subsurface_weight.clamp(0.0, 1.0),
+            radius: p.subsurface_radius,
+            g: p.subsurface_scatter_anisotropy,
+            driven: false,
         });
         let null_boundary = solid
             && p.transmission_weight >= 1.0
@@ -69,6 +86,31 @@ impl Medium {
             subsurface,
             null_boundary,
         }
+    }
+
+    /// `self` for a material whose varying program changes its subsurface fields: the walk is kept (or started at
+    /// weight 0 when only a map gives it weight) and read per shading point.
+    pub(crate) fn driven_by(mut self, p: &SurfaceParams, program: &Program) -> Self {
+        if program.is_constant() || p.geometry_thin_walled {
+            return self;
+        }
+        let b = &program.base;
+        let k = crate::geometry::surface_inputs(p, None);
+        let folded = b.subsurface_weight != k.subsurface_weight
+            || b.subsurface_color != k.subsurface_color
+            || b.subsurface_radius_scale != k.subsurface_radius_scale;
+        if !(program.drives_subsurface() || folded) {
+            return self;
+        }
+        let s = self.subsurface.get_or_insert(Subsurface {
+            coefficients: subsurface_medium(b.subsurface_color, p.subsurface_radius, b.subsurface_radius_scale, p.subsurface_scatter_anisotropy),
+            weight: 0.0,
+            radius: p.subsurface_radius,
+            g: p.subsurface_scatter_anisotropy,
+            driven: true,
+        });
+        s.driven = true;
+        self
     }
 
     /// True when the part takes part in nesting.
@@ -88,7 +130,7 @@ pub(crate) fn instance_medium(snap: &RenderSnapshot, idx: usize) -> Medium {
     snap.materials
         .get(inst.material.index())
         .or_else(|| snap.materials.get(snap.default_material.index()))
-        .map_or(Medium::default(), |m| Medium::of(&m.params))
+        .map_or(Medium::default(), |m| Medium::of(&m.params).driven_by(&m.params, &m.program))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

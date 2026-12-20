@@ -2686,3 +2686,27 @@ The export encodes the frames of the starting row into `spin.mp4` and `spin.gif`
 - kind: fix
 - logged: v0.21.0 · 2026-12-09
 CI's `./formshot engine check` (clippy 1.99 with `-D warnings`) failed on three lints from 0.16.2 to 0.18.0 that `cargo check` and the builds here did not run: the fold's `users` map type is named `MeshColour` (type_complexity), the column blur writes through `col.iter_mut().enumerate()` instead of indexing (needless_range_loop), and the light-group compose copies the `Copy` image style instead of cloning it (clone_on_copy). No behaviour changes. The whole workspace now passes the same clippy gate locally, with the release build, the CI test crates and the self-test.
+
+### fsh-materials/src/program.rs, inputs.rs, fsh-scene/src/slots.rs · subsurface and fuzz inputs a texture drives
+- refers-to: native/crates/fsh-materials/src/program.rs :: Field::SubsurfaceWeight, SubsurfaceColor, SubsurfaceRadiusScale, Field::SUBSURFACE, Program::drives_subsurface; native/crates/fsh-materials/src/inputs.rs :: SurfaceInputs; native/crates/fsh-scene/src/slots.rs :: MaterialInput, SLOTTABLE, is_data_triple
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+Skin and eye maps from FormSculpt and FormSurface need to say where light sinks in and how far each colour travels, so the program gains three fields at the end of the encoding (22 to 24) and `SurfaceInputs` carries the subsurface weight, colour and radius scale beside the rest; every existing field number stays, so encoded programs of older documents mean the same. The fuzz fields were already program fields and are now slottable too. The radius scale is a three-number input that reads its map as data (`is_data_triple`), since a scale is not a colour; maps are 0..1, so larger scales take `multiply`. The scale is sanitised to 0..1000, as the document validates it. Constant materials stay constant programs, and `base` equals `surface_inputs(params, None)` field for field, new fields included.
+
+### fsh-render-cpu/src/media.rs, integrator.rs, spectral/media.rs · the walk at the point light enters
+- refers-to: native/crates/fsh-render-cpu/src/media.rs :: Subsurface::at_point, Medium::driven_by, instance_medium; native/crates/fsh-render-cpu/src/spectral/media.rs :: walk_at
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+A textured subsurface cannot keep one coefficient set per part, so a walk now takes the weight, colour and radius scale its entry point evaluated to and carries those coefficients on its stack entry until it leaves, which is the usual choice of production path tracers and needs no lookup inside the part. Radius and anisotropy stay per material. `driven_by` marks the walk when the program writes a subsurface field or folded a constant one into `base`; a material whose constant weight is 0 but whose map gives weight starts a walk of weight 0 that each point overrides. Undriven parts take exactly the old path (the same coefficients, the same draws). In spectral mode the entry point's colour and scale are uplifted there (`walk_at`); photon caustics keep the material's constant walk.
+
+### fsh-render-gpu/src/refusals.rs · subsurface maps render on the CPU
+- refers-to: native/crates/fsh-render-gpu/src/refusals.rs :: program_refusal
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+The kernel reads walk coefficients from the material record at every step (`med_coeffs`), and a stack entry has no room for per-path coefficients, so a program that drives a subsurface field is refused (`material_program`, with the reason) and the scene renders on the CPU, as fibres do. This keeps the 0.005 parity rule for every scene the GPU still renders. Fuzz maps need nothing new on the GPU: fields 15 to 17 were already written by program.wgsl. Porting per-path walk coefficients is follow-up work for the GPU engine.
+
+### fsh-io/src/gltf.rs, mapset.rs · sheen maps drive fuzz
+- refers-to: native/crates/fsh-io/src/gltf.rs :: SHEEN, SHEEN_ROUGH; native/crates/fsh-io/src/mapset.rs :: MapRole::Sheen
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+With fuzz slottable, glTF sheenColorTexture drives fuzz_color and sheenRoughnessTexture (alpha, per KHR_materials_sheen) fuzz_roughness, both multiplied by their factors; the factor's colour is already split into weight and normalised colour, so the product is the glTF sheen colour. A texture set's sheen map becomes fuzz_color with weight 1 instead of a kept image and a warning.

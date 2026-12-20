@@ -86,6 +86,11 @@ impl Walk {
     }
 }
 
+/// The coefficients of a walk whose colour and radius scale a shading point evaluated, at the path's wavelengths.
+pub(crate) fn walk_at(wl: &Wavelengths, colour: Rgb, radius: f32, scale: Rgb, g: f32) -> MediumCoefficients {
+    Walk { colour: reflectance(arr(colour)), scale: Emitter::solve(scale), radius, g }.at(wl)
+}
+
 impl MediumSpectra {
     /// The spectra of the media `m` (made from `p` by `Medium::of`); `None` when the part has none.
     pub(crate) fn of(p: &SurfaceParams, m: &Medium) -> Option<Self> {

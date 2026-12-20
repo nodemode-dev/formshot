@@ -349,6 +349,9 @@ fn set_field(m: &mut SurfaceInputs, f: Field, v: V4) {
         Field::FuzzRoughness => m.fuzz_roughness = v[0],
         Field::Emission => m.emission = c,
         Field::Opacity => m.opacity = v[0],
+        Field::SubsurfaceWeight => m.subsurface_weight = v[0],
+        Field::SubsurfaceColor => m.subsurface_color = c,
+        Field::SubsurfaceRadiusScale => m.subsurface_radius_scale = c,
         Field::Normal | Field::Displacement => {}
     }
 }

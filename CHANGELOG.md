@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.27.1 · 2026-12-20
+
+Third-party notices for the Alembic reader.
+
+### Changed
+
+- `THIRD-PARTY-NOTICES.txt` is regenerated and now carries memmap2 and ogawa-rs, which 0.27.0 added with their NOTICE.md rows only.
+- ogawa-rs 0.4.0 ships no licence file, so its upstream MIT and Apache-2.0 texts are kept in `setup/licence_texts/` and written into the notices file by `./formshot notices`.
+
+### Checked
+
+- `./formshot notices --check` names no missing notice; it still lists the 45 Windows, Apple and webview crates that carry no licence file, as before. No code, lock or behaviour changes besides the version.
+
 ## 0.27.0 · 2026-12-20
 
 Authored hair: strand parts from Alembic, USD, live links and GoF folders, rendered on the CPU.

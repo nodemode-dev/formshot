@@ -1,21 +1,49 @@
 //! Reading a `link.sync` request: every field checked and every buffer decoded before the document is touched.
 
 use super::super::matimport::check_keys;
+use super::look::{self, Image, Look, SentTexture};
 use crate::error::{EngineError, Result};
-use fsh_core::{Mat4, Vec2, Vec3};
+use fsh_core::{DocKey, Mat4, Rgb, TextureKey, Vec2, Vec3};
 use fsh_io::RawMaterial;
-use fsh_scene::Mesh;
-use serde_json::{Map, Value};
+use fsh_scene::{MaterialInput, Mesh, SurfaceParams, TextureSlot};
+use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const MAX_KEY: usize = 512;
 const MAX_NAME: usize = 1024;
 const RESERVED: [&str; 2] = ["link.", "source."];
 
-/// A material sent with an object, used when the part first arrives.
+/// A material sent with an object: its name and the look it builds (protocol 1 fields alone build the look they
+/// always did).
 pub(super) struct SentMaterial {
     pub name: String,
-    pub raw: RawMaterial,
+    pub look: Look,
+}
+
+/// How a sync treats materials of parts that already exist: `First` (FormShot owns them after first arrival) or
+/// `Client` (the link keeps writing them until the person edits one in FormShot).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Policy {
+    #[default]
+    First,
+    Client,
+}
+
+impl Policy {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Policy::First => "first",
+            Policy::Client => "client",
+        }
+    }
+
+    pub(super) fn parse(v: &Value, what: &str) -> Result<Policy> {
+        match v.as_str() {
+            Some("first") => Ok(Policy::First),
+            Some("client") => Ok(Policy::Client),
+            _ => Err(bad(format!("{what} is \"first\" or \"client\""))),
+        }
+    }
 }
 
 /// One object of a sync.
@@ -34,6 +62,7 @@ pub(super) struct SyncRequest {
     pub label: String,
     pub txn: u64,
     pub complete: bool,
+    pub policy: Option<Policy>,
     pub upserts: Vec<Upsert>,
     pub deletes: Vec<String>,
 }
@@ -227,16 +256,121 @@ fn mesh(v: &Value, key: &str, name: &str) -> Result<Mesh> {
     Ok(m)
 }
 
+const V2_KEYS: [&str; 4] = ["type", "preset", "surface", "textures"];
+const COLOUR_FIELDS: [&str; 9] = [
+    "base_color",
+    "specular_color",
+    "transmission_color",
+    "subsurface_color",
+    "coat_color",
+    "fuzz_color",
+    "emission_color",
+    "fibre_color",
+    "transmission_scatter",
+];
+const TEXTURE_KEYS: [&str; 10] = ["path", "data", "colour_space", "uv_set", "channel", "multiply", "strength", "flip_y", "scale", "offset"];
+
+fn surface(v: &Value, what: &str, params: SurfaceParams) -> Result<SurfaceParams> {
+    let o = object(v, what)?;
+    let mut base = serde_json::to_value(params).map_err(|e| bad(e.to_string()))?;
+    for (k, x) in o {
+        if !SurfaceParams::is_field(k) {
+            return Err(bad(format!("{what}: {k:?} is not a surface parameter (material.types lists them)")));
+        }
+        let x = if COLOUR_FIELDS.contains(&k.as_str()) {
+            let c = triple(x, &format!("{what} {k}"))?;
+            if c.iter().any(|v| *v < 0.0) {
+                return Err(bad(format!("{what} {k} must not be negative (linear RGB)")));
+            }
+            let a = Rgb::from_linear_srgb(c);
+            let top = if k == "transmission_scatter" { f32::MAX } else { 1.0 };
+            json!([a.r.clamp(0.0, top), a.g.clamp(0.0, top), a.b.clamp(0.0, top)])
+        } else {
+            x.clone()
+        };
+        if let Value::Object(b) = &mut base {
+            b.insert(k.clone(), x);
+        }
+    }
+    let p: SurfaceParams = serde_json::from_value(base).map_err(|e| bad(format!("{what}: {e}")))?;
+    p.validate().map_err(|e| bad(format!("{what}: {e}")))?;
+    Ok(p)
+}
+
+fn pair(v: &Value, what: &str) -> Result<[f32; 2]> {
+    let a = v.as_array().filter(|a| a.len() == 2).ok_or_else(|| bad(format!("{what} must be an array of 2 numbers")))?;
+    Ok([number(&a[0], what)?, number(&a[1], what)?])
+}
+
+fn texture(input_name: &str, v: &Value, what: &str) -> Result<SentTexture> {
+    let what = format!("{what} {input_name}");
+    let input = MaterialInput::parse(input_name)
+        .filter(|i| i.slottable())
+        .ok_or_else(|| bad(format!("{what}: no texture slot drives {input_name:?} (material.set_slot lists the inputs)")))?;
+    let o = object(v, &what)?;
+    check_keys(v, &TEXTURE_KEYS).map_err(|e| bad(format!("{what}: {e}")))?;
+    let image = match (o.get("path").filter(|x| !x.is_null()), o.get("data").filter(|x| !x.is_null())) {
+        (Some(p), None) => Image::Path(text(p, &format!("{what} path"), 4096).and_then(|p| if p.is_empty() { Err(bad(format!("{what} path is empty"))) } else { Ok(p) })?),
+        (None, Some(d)) => {
+            let s = d.as_str().ok_or_else(|| bad(format!("{what} data must be a base64 text")))?;
+            if s.len() / 4 * 3 > fsh_format::MAX_EMBED_TEXTURE_BYTES {
+                return Err(bad(format!("{what} data is larger than {} bytes", fsh_format::MAX_EMBED_TEXTURE_BYTES)));
+            }
+            let bytes = decode_base64(s, &format!("{what} data"))?;
+            if fsh_io::detect_image("", &bytes).is_none() {
+                return Err(bad(format!("{what} data is not a PNG, JPEG, HDR or EXR picture")));
+            }
+            Image::Data(bytes)
+        }
+        (Some(_), Some(_)) => return Err(bad(format!("{what}: give path or data, not both"))),
+        (None, None) => return Err(bad(format!("{what} needs path or data"))),
+    };
+    let mut slot = TextureSlot::for_input(input, TextureKey::NONE);
+    let mut patch = Map::new();
+    for k in ["colour_space", "channel", "multiply", "strength", "flip_y"] {
+        if let Some(x) = o.get(k).filter(|x| !x.is_null()) {
+            patch.insert(k.to_string(), x.clone());
+        }
+    }
+    if let Some(x) = o.get("uv_set").filter(|x| !x.is_null()) {
+        patch.insert("projection".into(), json!({"kind": "uv", "set": x}));
+    }
+    let mut xf = Map::new();
+    for k in ["scale", "offset"] {
+        if let Some(x) = o.get(k).filter(|x| !x.is_null()) {
+            xf.insert(k.to_string(), json!(pair(x, &format!("{what} {k}"))?));
+        }
+    }
+    if !xf.is_empty() {
+        patch.insert("transform".into(), Value::Object(xf));
+    }
+    if !patch.is_empty() {
+        let mut base = serde_json::to_value(&slot).map_err(|e| bad(e.to_string()))?;
+        if let Value::Object(b) = &mut base {
+            b.extend(patch);
+        }
+        slot = serde_json::from_value(base).map_err(|e| bad(format!("{what}: {e}")))?;
+    }
+    TextureSlot { texture: TextureKey::from_raw(1), ..slot.clone() }.validate(input).map_err(|e| bad(format!("{what}: {e}")))?;
+    Ok(SentTexture { input, slot, image })
+}
+
 fn material(v: &Value, key: &str) -> Result<SentMaterial> {
     let what = format!("upsert {key:?} material");
     let o = object(v, &what)?;
-    check_keys(v, &["name", "base_color", "metallic", "roughness", "opacity", "emission"]).map_err(|e| bad(format!("{what}: {e}")))?;
+    check_keys(v, &["name", "base_color", "metallic", "roughness", "opacity", "emission", "type", "preset", "surface", "textures"])
+        .map_err(|e| bad(format!("{what}: {e}")))?;
     let name = key_like(o.get("name"), &format!("{what} name"))?;
-    let base = triple(o.get("base_color").ok_or_else(|| bad(format!("{what} needs base_color")))?, &format!("{what} base_color"))?;
-    if base.iter().any(|c| !(0.0..=1.0).contains(c)) {
+    let v2 = V2_KEYS.iter().any(|k| o.get(*k).is_some_and(|x| !x.is_null()));
+    let base = match o.get("base_color").filter(|x| !x.is_null()) {
+        Some(x) => Some(triple(x, &format!("{what} base_color"))?),
+        None if v2 => None,
+        None => return Err(bad(format!("{what} needs base_color"))),
+    };
+    if base.is_some_and(|b| b.iter().any(|c| !(0.0..=1.0).contains(c))) {
         return Err(bad(format!("{what} base_color components must be between 0 and 1 (linear)")));
     }
-    let mut raw = RawMaterial { name: name.clone(), base_colour: base, ..RawMaterial::default() };
+    let mut raw = RawMaterial { name: name.clone(), base_colour: base.unwrap_or([0.8; 3]), ..RawMaterial::default() };
     if let Some(x) = o.get("metallic").filter(|x| !x.is_null()) {
         raw.metallic = unit(x, &format!("{what} metallic"))?;
     }
@@ -253,7 +387,45 @@ fn material(v: &Value, key: &str) -> Result<SentMaterial> {
         }
         raw.emissive = e;
     }
-    Ok(SentMaterial { name, raw })
+    let sent = fsh_io::surface_params(&raw);
+    if !v2 {
+        let type_id = if raw.metallic > 0.5 { "metal" } else { "generic" };
+        let look = Look { type_id: type_id.into(), params: sent, graph: None, textures: Vec::new() };
+        return Ok(SentMaterial { name, look });
+    }
+    let opt_text = |k: &str| -> Result<Option<String>> {
+        match o.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(x) => text(x, &format!("{what} {k}"), MAX_NAME).map(Some),
+        }
+    };
+    let (type_id, mut params, graph) = look::start(opt_text("preset")?.as_deref(), opt_text("type")?.as_deref(), &what)?;
+    if base.is_some() {
+        params.base_color = sent.base_color;
+    }
+    if o.get("metallic").is_some_and(|x| !x.is_null()) {
+        params.base_metalness = sent.base_metalness;
+    }
+    if o.get("roughness").is_some_and(|x| !x.is_null()) {
+        params.specular_roughness = sent.specular_roughness;
+    }
+    if o.get("opacity").is_some_and(|x| !x.is_null()) {
+        params.geometry_opacity = sent.geometry_opacity;
+    }
+    if o.get("emission").is_some_and(|x| !x.is_null()) {
+        params.emission_color = sent.emission_color;
+        params.emission_luminance = sent.emission_luminance;
+    }
+    if let Some(x) = o.get("surface").filter(|x| !x.is_null()) {
+        params = surface(x, &format!("{what} surface"), params)?;
+    }
+    let mut textures = Vec::new();
+    if let Some(x) = o.get("textures").filter(|x| !x.is_null()) {
+        for (input, spec) in object(x, &format!("{what} textures"))? {
+            textures.push(texture(input, spec, &format!("{what} textures"))?);
+        }
+    }
+    Ok(SentMaterial { name, look: Look { type_id, params, graph, textures } })
 }
 
 fn key_like(v: Option<&Value>, what: &str) -> Result<String> {
@@ -315,7 +487,11 @@ fn upsert(v: &Value, i: usize) -> Result<Upsert> {
 
 /// Reads and checks a whole `link.sync` request.
 pub(super) fn parse_sync(args: &Value) -> Result<SyncRequest> {
-    check_keys(args, &["source", "label", "txn", "complete", "upserts", "deletes"]).map_err(|e| bad(format!("link.sync: {e}")))?;
+    check_keys(args, &["source", "label", "txn", "complete", "upserts", "deletes", "material_policy"]).map_err(|e| bad(format!("link.sync: {e}")))?;
+    let policy = match args.get("material_policy") {
+        None | Some(Value::Null) => None,
+        Some(x) => Some(Policy::parse(x, "link.sync material_policy")?),
+    };
     let source = source_of(args, "link.sync")?;
     let label = match args.get("label") {
         None | Some(Value::Null) => String::new(),
@@ -362,5 +538,5 @@ pub(super) fn parse_sync(args: &Value) -> Result<SyncRequest> {
             }
         }
     }
-    Ok(SyncRequest { source, label, txn, complete, upserts, deletes })
+    Ok(SyncRequest { source, label, txn, complete, policy, upserts, deletes })
 }

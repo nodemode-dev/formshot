@@ -27,8 +27,8 @@ The five `link.*` commands are ordinary engine commands in the catalogue, so the
 
 | Command | What it does |
 | --- | --- |
-| `link.hello {source, client?, protocol?}` | Starts a session. Names the client (shown in `link.status` and used to name a new group: "<client> link") and forgets the source's last `txn`, so a restarted client may count from 0 again. Answers `{protocol: 1, source, group}`, `group` the link's group node id or null before the first sync. Changes nothing in the document |
-| `link.sync {source, txn, label?, complete?, upserts?, deletes?}` | Brings the link's parts in step, as **one** undo step labelled `label` (default "Live link") and one render restart |
+| `link.hello {source, client?, protocol?, material_policy?}` | Starts a session. Names the client (shown in `link.status` and used to name a new group: "<client> link"), forgets the source's last `txn`, so a restarted client may count from 0 again, and sets the material policy (`first` by default, or `client`; see below). Answers `{protocol, material_policy, source, group}`: `protocol` is the lower of the client's (1 when absent) and FormShot's, 2; `group` the link's group node id or null before the first sync. Changes nothing in the document |
+| `link.sync {source, txn, label?, complete?, upserts?, deletes?, material_policy?}` | Brings the link's parts in step, as **one** undo step labelled `label` (default "Live link") and one render restart. `material_policy` sets the link's policy from this sync on |
 | `link.camera {source, position, target, focal_length_mm, sensor_width_mm?}` | Sets the active camera (sensor 36 mm when absent, up along +Y). Calls that follow each other within half a second merge into one undo step, as a drag in the window does; a pause, a sync, any other edit or another link's camera starts a new one |
 | `link.status {source?}` | `{links: [{source, group, client, protocol, connected, parts, hidden, last_txn, syncs, seconds_since_sync, seconds_since_camera}]}`, every link of the document and session, or only one; `connected` is true once the source said `link.hello` in this engine session and stays true after the client's channel closes, until `link.forget` or a new engine |
 | `link.forget {source}` | Drops the link's bookkeeping and keeps its parts as ordinary parts, as one undo step: the group and the parts lose their `link.*` metadata, so the next sync from that source starts a new group |
@@ -42,7 +42,32 @@ The five `link.*` commands are ordinary engine commands in the catalogue, so the
  "metadata": {"blender.collection": "Body"}}
 ```
 
-Only `key` is required. `name` is used on first arrival (the key when absent). `parent` is the key of another object of the link, null for the top of the link, and absent to keep the current parent; a parent the link has never sent places the object at the top with a warning. `matrix` absent keeps the placement. `mesh` absent moves the object only; an object that first arrives without a mesh becomes a group, and a group keeps no shape (a later mesh for it is left out with a warning, so send meshes from the start). `material` needs `name` and `base_color`; `metallic` defaults to 0, `roughness` to 0.5, `opacity` to 1. `metadata` values are texts set on the part; an empty text removes the field; keys starting with `link.` or `source.` are FormShot's and are refused.
+Only `key` is required. `name` is used on first arrival (the key when absent). `parent` is the key of another object of the link, null for the top of the link, and absent to keep the current parent; a parent the link has never sent places the object at the top with a warning. `matrix` absent keeps the placement. `mesh` absent moves the object only; an object that first arrives without a mesh becomes a group, and a group keeps no shape (a later mesh for it is left out with a warning, so send meshes from the start). `material` needs `name` and `base_color`; `metallic` defaults to 0, `roughness` to 0.5, `opacity` to 1 (protocol 1; see protocol 2 below for the rest). `metadata` values are texts set on the part; an empty text removes the field; keys starting with `link.` or `source.` are FormShot's and are refused.
+
+### Materials in protocol 2
+
+A protocol 2 client sends the whole look of a material, so skin, eyes and fabrics arrive as they should be rendered instead of as a base colour. A protocol 1 material is still read as it always was; the protocol 2 fields may be sent by any client and need no `link.hello`.
+
+```json
+{"name": "Skin", "preset": "skin/skin-medium",
+ "surface": {"subsurface_radius": 0.0035, "coat_roughness": 0.3},
+ "textures": {"base_color": {"path": "/work/head/albedo.png"},
+              "subsurface_color": {"path": "/work/head/albedo.png"},
+              "subsurface_weight": {"data": "<base64 PNG>", "channel": "r"},
+              "normal": {"path": "/work/head/normal.png", "uv_set": 0}}}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `type` | start from this material type's defaults (`material.types`: `skin`, `eye_cornea`, `fabric`, ...) |
+| `preset` | start from this library preset (`library.list`), as `library.apply` makes it, graph included; not with `type` |
+| `base_color`, `metallic`, `roughness`, `opacity`, `emission` | as in protocol 1, set over the type or preset when given; `base_color` is needed only when none of `type`, `preset`, `surface`, `textures` is sent |
+| `surface` | surface parameters by their FormShot names (those `material.set_params` takes, `docs/MATERIALS.md`), set over the rest. Colours (`base_color`, `specular_color`, `transmission_color`, `subsurface_color`, `coat_color`, `fuzz_color`, `emission_color`, `fibre_color`, `transmission_scatter`) are linear RGB like every colour on the link and are converted to ACEScg; everything else is taken as FormShot stores it (`subsurface_radius_scale` is three numbers, not a colour) |
+| `textures` | texture slots by input name (`material.set_slot` lists the inputs: base colour, roughness, metalness, normal, bump, the subsurface and fuzz inputs, ...), each with `path` (an image file) or `data` (the image's bytes, base64) and optionally `colour_space`, `uv_set`, `channel`, `multiply`, `strength`, `flip_y`, `scale` and `offset` with the meanings of a slot. A PNG, JPEG, HDR or EXR of at most 256 MiB is kept inside the project; a path that is missing or not a picture stays a path and the render reports it |
+
+With no `type` or `preset` a protocol 2 material starts from the Generic type.
+
+**Material policy.** `first` (the default) keeps the protocol 1 rule: a material is used when its part first arrives and is FormShot's afterwards. `client` lets the link keep writing the materials it made: on every sync, each material the upserts name (once per name) is written again (type, parameters, graph, slots) when the sent look differs from it, until the person changes that material in FormShot. From then on it is FormShot's and the link leaves it alone, which the reply counts under `materials_kept`. The link tells the two apart by a signature of each material as it last wrote it, kept in the group's `link.looks` field; materials made before 0.26.0, without a signature, count as FormShot's. A part keeps the material it first arrived with whichever policy is in force. Labels are FormShot's under both policies.
 
 ### Who owns what
 
@@ -50,7 +75,7 @@ Only `key` is required. `name` is used on first arrival (the key when absent). `
 | --- | --- |
 | shape (`mesh`), placement (`matrix`, `parent`), the metadata fields it sends | name, material, labels, visibility, locks, set and variant membership, everything set in FormShot |
 
-So a material is used **only when the part first arrives**. Objects of one link that send the same material name share one FormShot material (the link remembers which material each name became, in its group's `link.materials` field), and once the person recolours it, tints it or swaps a library preset onto the part, later syncs never touch it. A new shape replaces the part's mesh in place (the part keeps its id, material and every setting). A part the person locked keeps its placement and shape, with a warning in the reply.
+So, under the default policy, a material is used **only when the part first arrives**. Objects of one link that send the same material name share one FormShot material (the link remembers which material each name became, in its group's `link.materials` field), and once the person recolours it, tints it or swaps a library preset onto the part, later syncs never touch it. A new shape replaces the part's mesh in place (the part keeps its id, material and every setting). A part the person locked keeps its placement and shape, with a warning in the reply.
 
 ### Deleting, hiding and complete syncs
 
@@ -71,6 +96,7 @@ A sync answers the change like every document command (`change`, `reset`, `revis
 | `added`, `moved`, `reshaped`, `reparented` | objects added, given a new placement, given a new shape, put under another parent |
 | `shown`, `hidden` | parts shown again, parts hidden by `deletes` or `complete` |
 | `unchanged`, `unknown_deletes` | upserts that changed nothing, deleted keys the link never sent |
+| `material_policy`, `materials_updated`, `materials_kept` | the link's policy after this sync; existing materials the link wrote again; materials it left because the person changed them (client policy) |
 | `warnings` | sentences: a missing parent, a locked part, a mesh for a group |
 | `txn`, `source`, `ms` | echoes, and the time the engine spent |
 
@@ -78,7 +104,7 @@ A sync that changes nothing answers `change: "none"` and adds no undo step.
 
 ### Refusals
 
-The whole request is read and every buffer decoded before the document is touched, so a malformed sync is refused with one sentence (code `invalid_arguments`) and **nothing changes**. Among the refusals: a character outside the base64 alphabet or a length that is not a multiple of 4, a buffer whose byte count is not a whole number of items, an index past the last vertex, a triangle soup whose vertex count is not a multiple of 3, normals or uvs whose count differs from the positions, a value that is not finite, a matrix that is singular or not 16 numbers, a colour outside 0 to 1, a key sent twice or both sent and deleted, parents that form a loop, a metadata key starting with `link.` or `source.`, and any argument the schema does not name.
+The whole request is read and every buffer decoded before the document is touched, so a malformed sync is refused with one sentence (code `invalid_arguments`) and **nothing changes**. Among the refusals: a character outside the base64 alphabet or a length that is not a multiple of 4, a buffer whose byte count is not a whole number of items, an index past the last vertex, a triangle soup whose vertex count is not a multiple of 3, normals or uvs whose count differs from the positions, a value that is not finite, a matrix that is singular or not 16 numbers, a colour outside 0 to 1, a key sent twice or both sent and deleted, parents that form a loop, a metadata key starting with `link.` or `source.`, and any argument the schema does not name. For protocol 2 materials: both `type` and `preset`, an unknown type or preset, a `surface` key that is not a surface parameter or a value out of its range, a texture for an input no slot drives, a texture with both or neither of `path` and `data`, data that is not a PNG, JPEG, HDR or EXR, and a material policy other than `first` or `client`.
 
 ## A client in a few lines
 
@@ -107,6 +133,6 @@ call("link.sync", source="demo", txn=2, upserts=[{"key": "t", "matrix": [1,0,0,0
 
 ## Bookkeeping and limits
 
-Everything the next sync needs lives in the document, so it survives saving, reopening and undo: the group carries `link.source` (and `link.materials`), each part `link.of` (the source) and `link.key`. A part FormShot copies keeps those fields, but the original (the lowest id) is the one the key names, so copies are never moved or hidden by the link. What the engine keeps in memory per session (the client's name, the last `txn`, the counts and the camera timing) starts empty with each engine and after `link.hello`.
+Everything the next sync needs lives in the document, so it survives saving, reopening and undo: the group carries `link.source` (and `link.materials` and `link.looks`), each part `link.of` (the source) and `link.key`. A part FormShot copies keeps those fields, but the original (the lowest id) is the one the key names, so copies are never moved or hidden by the link. What the engine keeps in memory per session (the client's name, the last `txn`, the counts and the camera timing) starts empty with each engine and after `link.hello`.
 
 One sync of a mesh of a million triangles (999,698, indexed, with normals and uvs; 37 MB of JSON) took 0.42 s from request to reply in the debug-profile engine with 17 ms of it applying the change, and the engine's peak memory was 229 MiB; the same as a triangle soup (3 million vertices, 48 MB of JSON) took 0.56 s and 348 MiB. With the crash journal the service keeps (`dispatch --journal`), the first sync took 5.9 s and 595 MiB, about what `file.import` of the same million triangles from an STL file takes there (5.2 s, 417 MiB): the journal writes the new mesh as JSON in both cases. Moving that part took under a millisecond, and a resend of an unchanged mesh is compared and skipped. Send a mesh only when its shape changed.

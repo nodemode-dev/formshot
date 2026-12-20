@@ -1,8 +1,9 @@
 //! `link.sync`: one history group that adds, moves, reshapes, shows and hides the parts of one link.
 
 use super::book;
-use super::wire::{SyncRequest, Upsert};
-use super::{HIDDEN, MATERIALS, PART_KEY, PART_OF, SOURCE};
+use super::look;
+use super::wire::{Policy, SyncRequest, Upsert};
+use super::{HIDDEN, LOOKS, MATERIALS, PART_KEY, PART_OF, SOURCE};
 use crate::engine::{Engine, State};
 use crate::error::{EngineError, Result};
 use fsh_core::{DocKey, Mat4, MaterialKey, MeshKey, NodeId};
@@ -43,6 +44,9 @@ struct Report {
     shown: usize,
     unchanged: usize,
     unknown_deletes: usize,
+    materials_updated: usize,
+    materials_kept: usize,
+    kept_images: bool,
     warnings: Vec<String>,
     created: Vec<u64>,
 }
@@ -243,10 +247,63 @@ fn plan(doc: &Document, group: NodeId, index: &BTreeMap<String, NodeId>, req: &S
 
 fn material_of(u: &Upsert) -> Option<(String, Material)> {
     u.material.as_ref().map(|m| {
-        let p = fsh_io::surface_params(&m.raw);
-        let type_id = if m.raw.metallic > 0.5 { "metal" } else { "generic" };
-        (m.name.clone(), Material::new(m.name.clone(), type_id, p))
+        let mut made = Material::new(m.name.clone(), m.look.type_id.clone(), m.look.params);
+        made.graph = m.look.graph.clone();
+        (m.name.clone(), made)
     })
+}
+
+/// Writes the looks of the link's materials after the parts are in place: textures of materials made in this sync,
+/// and, under the client policy, every material the link wrote last whose sent look changed. A material the person
+/// changed since (its signature differs from the one the link stored) is left alone. Answers the stored signatures.
+fn write_looks(
+    st: &mut State,
+    req: &SyncRequest,
+    materials: &BTreeMap<String, u64>,
+    made_now: &BTreeSet<String>,
+    mut looks: BTreeMap<String, String>,
+    rep: &mut Report,
+    outs: &mut Vec<Outcome>,
+) -> Result<BTreeMap<String, String>> {
+    let policy = req.policy.unwrap_or_default();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut kept_images = false;
+    for u in &req.upserts {
+        let Some(m) = &u.material else { continue };
+        if !seen.insert(m.name.as_str()) {
+            continue;
+        }
+        let Some(&raw) = materials.get(&m.name) else { continue };
+        let key = MaterialKey::from_raw(raw);
+        let fresh = made_now.contains(&m.name);
+        if !fresh {
+            if policy != Policy::Client {
+                continue;
+            }
+            let now = look::current(st.editor.document(), key);
+            if !looks.contains_key(&m.name) || now.as_ref() != looks.get(&m.name) {
+                rep.materials_kept += 1;
+                continue;
+            }
+        }
+        let (resolved, added) = look::resolve(st, &m.look);
+        kept_images |= added;
+        if !fresh && look::current(st.editor.document(), key).as_deref() == Some(look::signature(&resolved).as_str()) {
+            continue;
+        }
+        let before = outs.len();
+        look::write(st, key, &resolved, outs)?;
+        if !fresh && outs.len() > before {
+            rep.materials_updated += 1;
+        }
+        if let Some(sig) = look::current(st.editor.document(), key) {
+            looks.insert(m.name.clone(), sig);
+        }
+    }
+    if kept_images {
+        rep.kept_images = true;
+    }
+    Ok(looks)
 }
 
 /// Adds one batch of new objects as one `scene.import`, and returns the document id of each.
@@ -350,6 +407,9 @@ fn apply(engine: &Engine, st: &mut State, req: &mut SyncRequest, rep: &mut Repor
     let index = parts(doc, &req.source);
     let stored: BTreeMap<String, u64> = doc.node(group).and_then(|n| n.metadata.get(MATERIALS)).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
     let mut materials: BTreeMap<String, u64> = stored.iter().filter(|(_, k)| doc.material(MaterialKey::from_raw(**k)).is_some()).map(|(n, k)| (n.clone(), *k)).collect();
+    let stored_looks: BTreeMap<String, String> = doc.node(group).and_then(|n| n.metadata.get(LOOKS)).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
+    let known: BTreeSet<String> = materials.keys().cloned().collect();
+    req.policy = Some(req.policy.or_else(|| book::get(engine, &req.source).map(|l| l.policy)).unwrap_or_default());
     let plan = plan(doc, group, &index, req, rep)?;
 
     let mut made: BTreeMap<usize, NodeId> = BTreeMap::new();
@@ -461,6 +521,12 @@ fn apply(engine: &Engine, st: &mut State, req: &mut SyncRequest, rep: &mut Repor
     }
     hide(st, &gone, rep, outs)?;
 
+    let made_now: BTreeSet<String> = materials.keys().filter(|k| !known.contains(*k)).cloned().collect();
+    let looks = write_looks(st, req, &materials, &made_now, stored_looks.clone(), rep, outs)?;
+    if looks != stored_looks {
+        let text = serde_json::to_string(&looks).unwrap_or_default();
+        run(st, "scene.set_metadata", json!({"id": group.raw(), "key": LOOKS, "value": text}), outs)?;
+    }
     if materials != stored {
         let text = serde_json::to_string(&materials).unwrap_or_default();
         run(st, "scene.set_metadata", json!({"id": group.raw(), "key": MATERIALS, "value": text}), outs)?;
@@ -501,7 +567,14 @@ pub(super) fn sync(engine: &Engine, st: &mut State, mut req: SyncRequest) -> Res
         l.last_txn = Some(req.txn);
         l.syncs += 1;
         l.last_sync = Some(Instant::now());
+        if let Some(p) = req.policy {
+            l.policy = p;
+        }
     });
+    if rep.kept_images {
+        super::super::import::textures::journal_textures(st);
+    }
+    let policy = book::get(engine, &req.source).map(|l| l.policy).unwrap_or_default();
     let level = outs.iter().map(|o| o.level).max().unwrap_or(ChangeLevel::None);
     let mut reply = if outs.is_empty() {
         json!({"ok": true, "name": "link.sync", "change": "none", "revision": st.revision})
@@ -529,6 +602,9 @@ pub(super) fn sync(engine: &Engine, st: &mut State, mut req: SyncRequest) -> Res
     reply["hidden"] = json!(rep.hidden);
     reply["unchanged"] = json!(rep.unchanged);
     reply["unknown_deletes"] = json!(rep.unknown_deletes);
+    reply["material_policy"] = json!(policy.name());
+    reply["materials_updated"] = json!(rep.materials_updated);
+    reply["materials_kept"] = json!(rep.materials_kept);
     reply["ids"] = Value::Object(ids);
     reply["warnings"] = Value::Array(warnings);
     reply["ms"] = json!(started.elapsed().as_millis() as u64);

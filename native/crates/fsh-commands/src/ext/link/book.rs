@@ -15,6 +15,7 @@ pub(super) struct Link {
     pub syncs: u64,
     pub last_sync: Option<Instant>,
     pub last_camera: Option<Instant>,
+    pub policy: super::wire::Policy,
 }
 
 type Book = BTreeMap<(usize, String), Link>;

@@ -10,7 +10,7 @@ use fsh_scene::ChangeLevel;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-mod apply;
+pub(super) mod apply;
 
 fn path_prop() -> Value {
     json!({"type": "string", "description": "A .mtlx file, a folder of maps, a ZIP archive of maps, or one map of a set"})

@@ -235,7 +235,37 @@ fn colour(field: &str, c: Rgb, max: f32) -> Result<()> {
     Ok(())
 }
 
+/// Parameter fields the JSON leaves out at their defaults, so a default block's keys do not name them.
+pub const PARAMS_LEFT_OUT_AT_DEFAULT: [&str; 20] = [
+    "transmission_scatter",
+    "transmission_scatter_anisotropy",
+    "subsurface_scatter_anisotropy",
+    "medium_priority",
+    "edge_radius",
+    "edge_other_parts",
+    "fibre_density",
+    "fibre_length",
+    "fibre_root_width",
+    "fibre_tip_width",
+    "fibre_comb",
+    "fibre_comb_direction",
+    "fibre_randomness",
+    "fibre_curl",
+    "fibre_clumping",
+    "fibre_own_color",
+    "fibre_color",
+    "fibre_roughness",
+    "fibre_radial_roughness",
+    "fibre_seed",
+];
+
 impl SurfaceParams {
+    /// True when `name` is a parameter field.
+    pub fn is_field(name: &str) -> bool {
+        PARAMS_LEFT_OUT_AT_DEFAULT.contains(&name)
+            || serde_json::to_value(SurfaceParams::default()).ok().is_some_and(|v| v.get(name).is_some())
+    }
+
     /// Checks every parameter against its documented range.
     pub fn validate(&self) -> Result<()> {
         for (f, v) in [

@@ -18,7 +18,7 @@ A running FormShot service writes `<home>/.formshot/scripting.json` (`port`, `to
 
 ## Live links
 
-A modelling program links its scene with `link.hello`, then sends `link.sync` with the objects that changed (`key`, `name`, `parent`, a column-major `matrix` in metres with Y up, optional `mesh` as base64 arrays and a first-arrival `material`), and `link.camera` to mirror its view. Each sync is one undo step under a group of its own; FormShot keeps the materials, labels and visibility a person sets on linked parts, and the link owns geometry and placement. `link.status` and `link.forget` manage links. The protocol is in `docs/LIVE-LINK.md`.
+A modelling program links its scene with `link.hello`, then sends `link.sync` with the objects that changed (`key`, `name`, `parent`, a column-major `matrix` in metres with Y up, optional `mesh` as base64 arrays and a `material`, which in protocol 2 may name a `type` or library `preset` and carry `surface` parameters and `textures`), and `link.camera` to mirror its view. Each sync is one undo step under a group of its own; FormShot keeps the materials, labels and visibility a person sets on linked parts, and the link owns geometry and placement. A material is used on first arrival, or kept up to date with `material_policy: "client"` until the person edits it. `link.status` and `link.forget` manage links. The protocol is in `docs/LIVE-LINK.md`.
 
 ## Commands scripts use most
 

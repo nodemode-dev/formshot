@@ -16,10 +16,60 @@ fn uv_set_of(slot: &TextureSlot) -> u32 {
     }
 }
 
+/// Drafts made ready to import: the materials and their textures as one import payload (keys from the document's
+/// next key), a summary per material, what happened to every image, and the image bytes to keep in the project.
+pub(crate) struct Prepared {
+    pub payload: ImportPayload,
+    pub summaries: Vec<Value>,
+    pub textures: Value,
+    pub members: BTreeMap<String, Vec<u8>>,
+    pub warnings: Vec<String>,
+}
+
 /// Adds the drafts as document materials with their textures (images kept in the project the way imports keep
 /// theirs), as one undo step labelled `label`. Answers the change with the new keys, each material's slots and
 /// warnings, and what happened to every image.
-pub(super) fn add(engine: &Engine, st: &mut State, drafts: Vec<MaterialDraft>, label: &str, mut warnings: Vec<String>) -> Result<Value> {
+pub(super) fn add(engine: &Engine, st: &mut State, drafts: Vec<MaterialDraft>, label: &str, warnings: Vec<String>) -> Result<Value> {
+    let Prepared { payload, mut summaries, textures: textures_json, mut members, warnings } = prepare(st, drafts, label, warnings);
+    let new_textures = keep(st, &mut members);
+    st.editor.begin_group(label);
+    st.note_begin(label);
+    let out = match st.editor.execute(Command::Import(Import { parent: None, payload })) {
+        Ok(out) => {
+            st.note(&out);
+            st.editor.end_group()?;
+            st.note_end();
+            out
+        }
+        Err(e) => {
+            if let Ok(back) = st.editor.abandon_group() {
+                st.note(&back);
+            }
+            return Err(e.into());
+        }
+    };
+    if new_textures {
+        journal_textures(st);
+    }
+    let keys: Vec<u64> = match &out.command {
+        Some(Command::Import(imp)) => imp.payload.materials.iter().map(|m| m.key.raw()).collect(),
+        _ => Vec::new(),
+    };
+    for (s, k) in summaries.iter_mut().zip(&keys) {
+        s["key"] = json!(k);
+    }
+    let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
+    let mut all = reply.get("warnings").and_then(Value::as_array).cloned().unwrap_or_default();
+    all.extend(warnings.into_iter().map(Value::from));
+    reply["keys"] = json!(keys);
+    reply["materials"] = json!(summaries);
+    reply["warnings"] = Value::Array(all);
+    reply["textures"] = textures_json;
+    Ok(reply)
+}
+
+/// Turns drafts into an import payload with their textures, keyed from the document's next key; nothing changes yet.
+pub(crate) fn prepare(st: &State, drafts: Vec<MaterialDraft>, label: &str, mut warnings: Vec<String>) -> Prepared {
     let mut raw = RawScene::named(label);
     let mut index: BTreeMap<(MapSource, &'static str), usize> = BTreeMap::new();
     let mut texture_of: Vec<Vec<Option<usize>>> = Vec::with_capacity(drafts.len());
@@ -122,40 +172,6 @@ pub(super) fn add(engine: &Engine, st: &mut State, drafts: Vec<MaterialDraft>, l
         payload.materials.push(ImportMaterial { key, material });
     }
 
-    let textures_json = embeds.json();
-    let new_textures = keep(st, &mut embeds.members);
-    st.editor.begin_group(label);
-    st.note_begin(label);
-    let out = match st.editor.execute(Command::Import(Import { parent: None, payload })) {
-        Ok(out) => {
-            st.note(&out);
-            st.editor.end_group()?;
-            st.note_end();
-            out
-        }
-        Err(e) => {
-            if let Ok(back) = st.editor.abandon_group() {
-                st.note(&back);
-            }
-            return Err(e.into());
-        }
-    };
-    if new_textures {
-        journal_textures(st);
-    }
-    let keys: Vec<u64> = match &out.command {
-        Some(Command::Import(imp)) => imp.payload.materials.iter().map(|m| m.key.raw()).collect(),
-        _ => Vec::new(),
-    };
-    for (s, k) in summaries.iter_mut().zip(&keys) {
-        s["key"] = json!(k);
-    }
-    let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
-    let mut all = reply.get("warnings").and_then(Value::as_array).cloned().unwrap_or_default();
-    all.extend(warnings.into_iter().map(Value::from));
-    reply["keys"] = json!(keys);
-    reply["materials"] = json!(summaries);
-    reply["warnings"] = Value::Array(all);
-    reply["textures"] = textures_json;
-    Ok(reply)
+    let textures = embeds.json();
+    Prepared { payload, summaries, textures, members: std::mem::take(&mut embeds.members), warnings }
 }

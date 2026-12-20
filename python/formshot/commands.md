@@ -1,6 +1,6 @@
 # FormShot commands from Python
 
-Generated from the engine's command catalogue (FormShot 0.25.0, 280 commands) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (FormShot 0.26.0, 280 commands) by `./formshot agents sync`; do not edit by hand.
 
 Every command is a method of the client: `fs = formshot.connect()`, then `fs.group.command(argument=value)`, or `fs.call("group.command", {...})`. Arguments are keywords; an argument named like a Python keyword takes a trailing underscore (`from_=`, `as_=`), and so does a group (`fs.import_.probe()`). A failing command raises `formshot.CommandError` with the engine's `code` and `message`. `help(fs.group.command)` shows the same text as below.
 
@@ -2707,7 +2707,7 @@ Note: reads only.
 
 `fs.handoff.open(path=..., ...)`
 
-Open what another Form app handed over, as a new document or added to the current one as one undo step; every node that arrives records source.app, source.path and source.node in its metadata, and FormSurface's maps arrive as texture references by role and colour space.
+Open what another Form app handed over, as a new document or added to the current one as one undo step; every node that arrives records source.app, source.path and source.node in its metadata, and FormSurface's maps arrive as texture references by role and colour space. A GoF entry's MaterialX sidecar (named by the entry's materialx field, or the model file's name with .mtlx) replaces the model's materials of the same name with its OpenPBR or Standard Surface materials and maps, in the same undo step.
 
 - `as_`: "new" | "add", default `"add"`. new replaces the document with a new one holding the hand-off; add puts it into the current document as one undo step.
 - `frame`: boolean. Frame the camera on the scene afterwards; by default when the document had no parts before, or for a new document.
@@ -3365,21 +3365,23 @@ Note: reads only.
 
 `fs.link.hello(source=..., ...)`
 
-Start a live link session from a modelling tool: names the client and the protocol and forgets the last transaction number of the source, so a restarted client may count from 0 again. Answers {protocol: 1, group: the link's group node or null before the first sync}. Changes nothing in the document.
+Start a live link session from a modelling tool: names the client and the protocol and forgets the last transaction number of the source, so a restarted client may count from 0 again, and sets the link's material policy (first or client). Answers {protocol: the lower of the client's and 2, material_policy, group: the link's group node or null before the first sync}. Changes nothing in the document.
 
 - `client`: string. The client's name and version, shown in FormShot and used to name the link's group
-- `protocol`: integer, default `1`, from 1 to inf. The link protocol the client speaks; FormShot answers the one it speaks (1)
+- `material_policy`: "first" | "client", default `"first"`. first: a material is used when its part first arrives and FormShot owns it afterwards; client: the link keeps writing a material it made until the person edits it in FormShot
+- `protocol`: integer, default `1`, from 1 to inf. The link protocol the client speaks; FormShot answers the lower of it and its own (2)
 - `source`: string, required. The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
 
 ### link.sync
 
 `fs.link.sync(source=..., txn=..., ...)`
 
-Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material is used on first arrival only, and name, material, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.
+Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material (protocol 2: a type or library preset, surface parameters and textures) is used on first arrival only, unless material_policy is client, which keeps writing the link's materials until the person edits one in FormShot; name, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.
 
 - `complete`: boolean, default `false`. The upserts are the whole scene: every key of the link not sent is hidden
 - `deletes`: array of string. Keys whose parts are hidden (never removed)
 - `label`: string. Undo label of this sync
+- `material_policy`: "first" | "client", default `"first"`. first: a material is used when its part first arrives and FormShot owns it afterwards; client: the link keeps writing a material it made until the person edits it in FormShot
 - `source`: string, required. The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
 - `txn`: integer, required, from 0 to inf. Increasing transaction number; a sync older than the last applied one is refused
 - `upserts`: array of object

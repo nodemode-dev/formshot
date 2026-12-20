@@ -281,6 +281,11 @@ impl Inspection {
         self.model.as_deref().unwrap_or(&self.path)
     }
 
+    /// The GoF entry's MaterialX sidecar, when the entry has one in its folder.
+    pub fn materialx(&self) -> Option<PathBuf> {
+        self.entry.as_ref()?.materialx_in(&self.gof.as_ref()?.folder)
+    }
+
     /// The unit the sender declares for the file apart from the file itself (a GoF entry's units).
     pub fn declared_unit(&self) -> Option<LengthUnit> {
         match self.entry.as_ref()?.units.as_deref()? {

@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 mod book;
+mod look;
 mod sync;
 mod wire;
 
@@ -20,7 +21,8 @@ pub(crate) const PART_OF: &str = "link.of";
 pub(crate) const PART_KEY: &str = "link.key";
 pub(crate) const HIDDEN: &str = "link.hidden";
 pub(crate) const MATERIALS: &str = "link.materials";
-const PROTOCOL: u64 = 1;
+pub(crate) const LOOKS: &str = "link.looks";
+const PROTOCOL: u64 = 2;
 const DRAG_GAP: Duration = Duration::from_millis(500);
 
 fn source_prop() -> Value {
@@ -31,8 +33,13 @@ fn hello_schema() -> Value {
     json!({"type": "object", "properties": {
         "source": source_prop(),
         "client": {"type": "string", "maxLength": 256, "description": "The client's name and version, shown in FormShot and used to name the link's group"},
-        "protocol": {"type": "integer", "minimum": 1, "default": 1, "description": "The link protocol the client speaks; FormShot answers the one it speaks (1)"}
+        "protocol": {"type": "integer", "minimum": 1, "default": 1, "description": "The link protocol the client speaks; FormShot answers the lower of it and its own (2)"},
+        "material_policy": policy_prop()
     }, "required": ["source"], "additionalProperties": false})
+}
+
+fn policy_prop() -> Value {
+    json!({"type": "string", "enum": ["first", "client"], "default": "first", "description": "first: a material is used when its part first arrives and FormShot owns it afterwards; client: the link keeps writing a material it made until the person edits it in FormShot"})
 }
 
 fn sync_schema() -> Value {
@@ -49,8 +56,23 @@ fn sync_schema() -> Value {
         "metallic": {"type": "number", "minimum": 0, "maximum": 1, "default": 0},
         "roughness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5},
         "opacity": {"type": "number", "minimum": 0, "maximum": 1, "default": 1},
-        "emission": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 3, "maxItems": 3, "description": "Linear RGB emission"}
-    }, "required": ["name", "base_color"], "additionalProperties": false, "description": "Used only when the part first arrives; afterwards the part's material is FormShot's"});
+        "emission": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 3, "maxItems": 3, "description": "Linear RGB emission"},
+        "type": {"type": "string", "description": "Protocol 2: start from this material type's defaults (material.types); not with preset"},
+        "preset": {"type": "string", "description": "Protocol 2: start from this library preset (library.list), as library.apply makes it; not with type"},
+        "surface": {"type": "object", "description": "Protocol 2: surface parameters by their FormShot names (material.set_params), set over the type or preset; colours in linear RGB"},
+        "textures": {"type": "object", "additionalProperties": {"type": "object", "properties": {
+            "path": {"type": "string", "description": "Image file; kept in the project when it is a PNG, JPEG, HDR or EXR"},
+            "data": {"type": "string", "contentEncoding": "base64", "description": "The image's bytes (PNG, JPEG, HDR or EXR), kept in the project"},
+            "colour_space": {"type": "string", "enum": ["srgb", "linear", "acescg", "data"]},
+            "uv_set": {"type": "integer", "minimum": 0, "maximum": 3},
+            "channel": {"type": "string", "enum": ["rgb", "r", "g", "b", "a", "luminance"]},
+            "multiply": {"type": "boolean"},
+            "strength": {"type": "number"},
+            "flip_y": {"type": "boolean"},
+            "scale": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+            "offset": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+        }, "additionalProperties": false}, "description": "Protocol 2: texture slots by input name (material.set_slot lists the inputs), each with path or data"}
+    }, "required": ["name"], "additionalProperties": false, "description": "base_color is needed unless type, preset, surface or textures is given. With material_policy first (the default) it is used only when the part first arrives; with client the link keeps writing it until the person edits it in FormShot"});
     let upsert = json!({"type": "object", "properties": {
         "key": {"type": "string", "minLength": 1, "maxLength": 512, "description": "The object's stable key in the client"},
         "name": {"type": "string", "description": "Name on first arrival (the key when absent); afterwards the name is FormShot's"},
@@ -66,7 +88,8 @@ fn sync_schema() -> Value {
         "txn": {"type": "integer", "minimum": 0, "description": "Increasing transaction number; a sync older than the last applied one is refused"},
         "complete": {"type": "boolean", "default": false, "description": "The upserts are the whole scene: every key of the link not sent is hidden"},
         "upserts": {"type": "array", "items": upsert},
-        "deletes": {"type": "array", "items": {"type": "string"}, "description": "Keys whose parts are hidden (never removed)"}
+        "deletes": {"type": "array", "items": {"type": "string"}, "description": "Keys whose parts are hidden (never removed)"},
+        "material_policy": policy_prop()
     }, "required": ["source", "txn"], "additionalProperties": false})
 }
 
@@ -97,7 +120,7 @@ fn forget_schema() -> Value {
 pub(super) static COMMANDS: &[ExtCommand] = &[
     ExtCommand {
         name: "link.hello",
-        description: "Start a live link session from a modelling tool: names the client and the protocol and forgets the last transaction number of the source, so a restarted client may count from 0 again. Answers {protocol: 1, group: the link's group node or null before the first sync}. Changes nothing in the document.",
+        description: "Start a live link session from a modelling tool: names the client and the protocol and forgets the last transaction number of the source, so a restarted client may count from 0 again, and sets the link's material policy (first or client). Answers {protocol: the lower of the client's and 2, material_policy, group: the link's group node or null before the first sync}. Changes nothing in the document.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -105,7 +128,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "link.sync",
-        description: "Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material is used on first arrival only, and name, material, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.",
+        description: "Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material (protocol 2: a type or library preset, surface parameters and textures) is used on first arrival only, unless material_policy is client, which keeps writing the link's materials until the person edits one in FormShot; name, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.",
         level: ChangeLevel::Full,
         mutates: true,
         read_only: false,
@@ -153,28 +176,35 @@ fn id_json(id: Option<fsh_core::NodeId>) -> Value {
 }
 
 fn hello(engine: &Engine, st: &State, args: &Value) -> Result<Value> {
-    check_keys(args, &["source", "client", "protocol"]).map_err(|e| EngineError::args(format!("link.hello: {e}")))?;
+    check_keys(args, &["source", "client", "protocol", "material_policy"]).map_err(|e| EngineError::args(format!("link.hello: {e}")))?;
+    let policy = match args.get("material_policy") {
+        None | Some(Value::Null) => wire::Policy::First,
+        Some(v) => wire::Policy::parse(v, "link.hello material_policy")?,
+    };
     let source = wire::source_of(args, "link.hello")?;
     let client = match args.get("client") {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(s)) if s.len() <= 256 => s.clone(),
         Some(_) => return Err(EngineError::args("link.hello: client must be a text of at most 256 bytes")),
     };
-    let protocol = match args.get("protocol") {
-        None | Some(Value::Null) => PROTOCOL,
+    let asked = match args.get("protocol") {
+        None | Some(Value::Null) => 1,
         Some(v) => v.as_u64().filter(|p| *p >= 1).ok_or_else(|| EngineError::args("link.hello: protocol must be a whole number of 1 or more"))?,
     };
+    let protocol = asked.min(PROTOCOL);
     book::update(engine, &source, |l| {
         l.client = client.clone();
         l.protocol = protocol;
         l.hello = true;
         l.last_txn = None;
+        l.policy = policy;
     });
     Ok(json!({
         "ok": true,
         "name": "link.hello",
         "change": "none",
-        "protocol": PROTOCOL,
+        "protocol": protocol,
+        "material_policy": policy.name(),
         "source": source,
         "group": id_json(sync::find_group(st.editor.document(), &source)),
     }))
@@ -251,6 +281,7 @@ fn status(engine: &Engine, st: &State, args: &Value) -> Result<Value> {
                 "group": id_json(sync::find_group(doc, &s)),
                 "client": l.client,
                 "protocol": if l.hello { json!(l.protocol) } else { Value::Null },
+                "material_policy": l.policy.name(),
                 "connected": l.hello,
                 "parts": parts.len(),
                 "hidden": hidden,
@@ -293,8 +324,10 @@ fn forget(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             };
             for g in &groups {
                 set(st, *g, SOURCE)?;
-                if st.editor.document().node(fsh_core::NodeId::from_raw(*g)).is_some_and(|n| n.metadata.contains_key(MATERIALS)) {
-                    set(st, *g, MATERIALS)?;
+                for k in [MATERIALS, LOOKS] {
+                    if st.editor.document().node(fsh_core::NodeId::from_raw(*g)).is_some_and(|n| n.metadata.contains_key(k)) {
+                        set(st, *g, k)?;
+                    }
                 }
             }
             for (id, keys) in &parts {

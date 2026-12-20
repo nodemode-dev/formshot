@@ -1,5 +1,6 @@
 //! Models and materials handed over by other Form apps (0.5.0).
 
+use super::import::textures::{journal_textures, keep};
 use super::ExtCommand;
 use crate::engine::{frame_values, Engine, State};
 use crate::error::{EngineError, Result};
@@ -26,7 +27,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "handoff.open",
-        description: "Open what another Form app handed over, as a new document or added to the current one as one undo step; every node that arrives records source.app, source.path and source.node in its metadata, and FormSurface's maps arrive as texture references by role and colour space.",
+        description: "Open what another Form app handed over, as a new document or added to the current one as one undo step; every node that arrives records source.app, source.path and source.node in its metadata, and FormSurface's maps arrive as texture references by role and colour space. A GoF entry's MaterialX sidecar (named by the entry's materialx field, or the model file's name with .mtlx) replaces the model's materials of the same name with its OpenPBR or Standard Surface materials and maps, in the same undo step.",
         level: ChangeLevel::Full,
         mutates: true,
         read_only: false,
@@ -188,6 +189,64 @@ fn stamp(cmd: &mut Command, insp: &Inspection) {
     }
 }
 
+/// Replaces the materials a GoF entry's model just brought in by the ones of the same name in its MaterialX sidecar
+/// (OpenPBR or Standard Surface, with their maps), inside the hand-off's undo step: parts move to the new material
+/// and the replaced one goes. A sidecar that cannot be read leaves the model's materials and says why. Answers the
+/// report and whether images new to the project were kept.
+fn apply_sidecar(st: &mut State, path: &Path, imported: &Outcome) -> Result<(Value, bool)> {
+    let read = match fsh_io::mtlx::read_mtlx(path) {
+        Ok(r) => r,
+        Err(e) => return Ok((json!({"path": path.to_string_lossy(), "error": e.to_string(), "replaced": []}), false)),
+    };
+    let arrived: Vec<(MaterialKey, String)> = match &imported.command {
+        Some(Command::Import(imp)) => imp.payload.materials.iter().map(|m| (m.key, m.material.name.clone())).collect(),
+        _ => Vec::new(),
+    };
+    let (drafts, unmatched): (Vec<_>, Vec<_>) = read.materials.into_iter().partition(|d| arrived.iter().any(|(_, n)| *n == d.name));
+    let unmatched: Vec<String> = unmatched.into_iter().map(|d| d.name).collect();
+    if drafts.is_empty() {
+        return Ok((json!({"path": path.to_string_lossy(), "replaced": [], "unmatched": unmatched, "warnings": read.warnings}), false));
+    }
+    let label = path.file_name().and_then(|n| n.to_str()).unwrap_or("MaterialX").to_string();
+    let mut prep = super::matimport::apply::prepare(st, drafts, &label, read.warnings);
+    let kept = keep(st, &mut prep.members);
+    let out = st.editor.execute(Command::Import(Import { parent: None, payload: prep.payload }))?;
+    st.note(&out);
+    let made: Vec<(MaterialKey, String)> = match &out.command {
+        Some(Command::Import(imp)) => imp.payload.materials.iter().map(|m| (m.key, m.material.name.clone())).collect(),
+        _ => Vec::new(),
+    };
+    let mut replaced = Vec::new();
+    for (new_key, name) in &made {
+        for (old_key, _) in arrived.iter().filter(|(_, n)| n == name) {
+            let parts: Vec<u64> = st
+                .editor
+                .document()
+                .nodes()
+                .iter()
+                .filter(|(_, n)| matches!(n.kind, NodeKind::Part { material: Some(m), .. } if m == *old_key))
+                .map(|(id, _)| id.raw())
+                .collect();
+            if !parts.is_empty() {
+                let o = st.editor.dispatch("material.assign", json!({"ids": parts, "material": new_key.raw()}))?;
+                st.note(&o);
+            }
+            let o = st.editor.dispatch("material.remove", json!({"key": old_key.raw()}))?;
+            st.note(&o);
+        }
+        replaced.push(name.clone());
+    }
+    let report = json!({
+        "path": path.to_string_lossy(),
+        "replaced": replaced,
+        "unmatched": unmatched,
+        "materials": prep.summaries,
+        "textures": prep.textures,
+        "warnings": prep.warnings,
+    });
+    Ok((report, kept))
+}
+
 fn has_parts(doc: &Document) -> bool {
     doc.nodes().values().any(|n| matches!(n.kind, NodeKind::Part { .. }))
 }
@@ -220,11 +279,19 @@ fn open(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     let from = insp.app.map(|a| a.name()).or(insp.writer.as_deref()).unwrap_or("another app");
     let label = format!("Hand-off from {from}: {}", insp.title);
     let frame = get_bool(args, "frame").unwrap_or(was_empty && !materials_only);
+    let sidecar = insp.materialx();
+    let mut sidecar_report = Value::Null;
+    let mut kept_images = false;
     st.editor.begin_group(&label);
     st.note_begin(&label);
     let result = (|| -> Result<Outcome> {
         let out = st.editor.execute(cmd)?;
         st.note(&out);
+        if let Some(path) = &sidecar {
+            let (report, kept) = apply_sidecar(st, path, &out)?;
+            sidecar_report = report;
+            kept_images = kept;
+        }
         if frame {
             if let Ok(values) = frame_values(st.editor.document(), 1.15) {
                 let index = st.editor.document().active_camera_index();
@@ -247,8 +314,12 @@ fn open(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             return Err(e);
         }
     };
+    if kept_images {
+        journal_textures(st);
+    }
     let mut reply = engine.changed(st, &Outcome { level: ChangeLevel::Full, ..out }, false);
     reply["name"] = json!("handoff.open");
+    reply["materialx"] = sidecar_report;
     reply["as"] = json!(mode);
     reply["app"] = json!(insp.app.map(|a| a.id()));
     reply["app_name"] = json!(from);

@@ -2,6 +2,28 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.27.0 · 2026-12-20
+
+Authored hair: strand parts from Alembic, USD, live links and GoF folders, rendered on the CPU.
+
+### New
+
+- Strand parts: a part can hold strands (hair, fur) with a radius and an optional colour per point, rendered with the curve primitive and the hair and fibre model that grown fibres use. The material's own fibre colour wins, then the strand colours, then its base colour.
+- Alembic import (`.abc`): every Curves object becomes a strand part, with its widths and an `arbGeomParams` colour.
+- USD import reads BasisCurves as strand parts (linear, and cubic Bezier, B-spline and Catmull-Rom sampled along their basis).
+- Live link protocol 2: an upsert may send `curves` instead of a mesh.
+- A GoF entry may be an Alembic or USD file of curves.
+- Projects keep strands in mesh layout 1.1; triangle meshes are written exactly as before.
+
+### Limits
+
+- Strands render on the CPU engine; the GPU hands such scenes over with the reason shown (the GPU port is planned). The window's raster viewport does not draw strands yet.
+- Alembic placements (Xform) and animation are not read, and cubic Alembic curves are drawn through their control points.
+
+### Checked
+
+- `cargo clippy -D warnings` of the touched crates, the fsh-commands integration tests, `cargo build --release -p fsh-cli`, `./formshot agents sync` and `check`, `npx tsc --noEmit -p frontend`, `./formshot i18n check`, CPU renders of 300 coloured strands sent over a live link and of a USD file with BasisCurves and a mesh, a GoF folder whose entry is that USD file, a strand project saved, reopened and resaved byte for byte (mesh layout 1.1), an older project resaved with only its writer version changed, the GPU handing a strand scene to the CPU with the reason, and `formshot-engine bench` on llvmpipe through GL (GPU within 1.05e-5 of the CPU). The GPU ran only on a software driver. Not run: an Alembic file (none was at hand to read), the window, Windows and macOS.
+
 ## 0.26.0 · 2026-12-20
 
 Live link protocol 2 with whole materials, and MaterialX beside a GoF model.

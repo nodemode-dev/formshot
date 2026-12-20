@@ -130,19 +130,23 @@ pub struct FibreCurves {
     pub root_radius: f32,
     /// Radius at the tip in local units; linear in between by point index.
     pub tip_radius: f32,
-    /// Root of each fibre.
+    /// Root of each fibre on the part's surface; empty for authored strands, which grow from no surface.
     pub roots: Vec<FibreRoot>,
+    /// Radius at every point (authored strands); empty when the root and tip radii apply.
+    pub radii: Vec<f32>,
+    /// Colour at every point, ACEScg (authored strands); empty when the material colours the fibres.
+    pub colours: Vec<Rgb>,
 }
 
 impl FibreCurves {
     /// Number of fibres.
     pub fn fibre_count(&self) -> usize {
-        self.roots.len()
+        self.points.len() / (self.segments as usize + 1)
     }
 
     /// Number of segments over all fibres.
     pub fn segment_count(&self) -> usize {
-        self.roots.len() * self.segments as usize
+        self.fibre_count() * self.segments as usize
     }
 
     /// Radius at point `k` of a fibre (0 is the root).
@@ -151,10 +155,72 @@ impl FibreCurves {
         self.root_radius + (self.tip_radius - self.root_radius) * t
     }
 
+    /// Radius at point `k` of fibre `fibre`: the authored radius when there is one, else `radius_at(k)`.
+    pub fn point_radius(&self, fibre: usize, k: u32) -> f32 {
+        let i = fibre * (self.segments as usize + 1) + k as usize;
+        self.radii.get(i).copied().unwrap_or_else(|| self.radius_at(k))
+    }
+
+    /// The authored colour at position `along` (0..1 of a segment) of segment `k` of fibre `fibre`, when the strands
+    /// carry colours.
+    pub fn colour_at(&self, fibre: usize, k: u32, along: f32) -> Option<Rgb> {
+        let i = fibre * (self.segments as usize + 1) + k as usize;
+        let (a, b) = (self.colours.get(i)?, self.colours.get(i + 1).unwrap_or(self.colours.get(i)?));
+        let t = along.clamp(0.0, 1.0);
+        Some(Rgb::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t))
+    }
+
     /// Heap bytes held.
     pub fn memory_bytes(&self) -> usize {
-        self.points.len() * std::mem::size_of::<Vec3>() + self.roots.len() * std::mem::size_of::<FibreRoot>()
+        self.points.len() * std::mem::size_of::<Vec3>()
+            + self.roots.len() * std::mem::size_of::<FibreRoot>()
+            + self.radii.len() * 4
+            + self.colours.len() * std::mem::size_of::<Rgb>()
     }
+}
+
+/// Most segments an authored strand is resampled to.
+pub const MAX_STRAND_SEGMENTS: u32 = 64;
+
+/// An authored strand mesh as fibre curves: every strand resampled by arc length to the same number of segments (one
+/// fewer than the longest strand's points, at most `MAX_STRAND_SEGMENTS`), radii and colours carried along; `keep`
+/// chooses which strands stay (the snapshot's thinning).
+pub fn strand_curves(mesh: &Mesh, keep: impl Fn(usize) -> bool) -> FibreCurves {
+    let longest = mesh.strands.iter().copied().max().unwrap_or(2);
+    let segs = (longest - 1).clamp(1, MAX_STRAND_SEGMENTS);
+    let coloured = mesh.colours.len() == mesh.positions.len();
+    let mut out = FibreCurves { segments: segs, ..FibreCurves::default() };
+    let mut start = 0usize;
+    for (s, &n) in mesh.strands.iter().enumerate() {
+        let n = n as usize;
+        let range = start..start + n;
+        start += n;
+        if !keep(s) {
+            continue;
+        }
+        let (Some(pts), Some(rad)) = (mesh.positions.get(range.clone()), mesh.radii.get(range.clone())) else { continue };
+        let mut along = Vec::with_capacity(n);
+        let mut acc = 0.0f32;
+        along.push(0.0);
+        for w in pts.windows(2) {
+            acc += (w[1] - w[0]).length();
+            along.push(acc);
+        }
+        for k in 0..=segs {
+            let target = acc * k as f32 / segs as f32;
+            let j = along.partition_point(|d| *d < target).clamp(1, n - 1);
+            let span = along[j] - along[j - 1];
+            let t = if span > 0.0 { ((target - along[j - 1]) / span).clamp(0.0, 1.0) } else { 0.0 };
+            out.points.push(lerp3(pts[j - 1], pts[j], t));
+            out.radii.push(rad[j - 1] + (rad[j] - rad[j - 1]) * t);
+            if coloured {
+                let (a, b) = (mesh.colours[range.start + j - 1], mesh.colours[range.start + j]);
+                let c = [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t];
+                out.colours.push(Rgb::from_linear_srgb(c.map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 })));
+            }
+        }
+    }
+    out
 }
 
 /// The fibres grown on one instance of a snapshot.
@@ -276,6 +342,8 @@ fn grow_over(mesh: &Mesh, t: &Transform, p: &SurfaceParams, count: u64, areas: V
         root_radius: 0.5 * p.fibre_root_width * inv_s,
         tip_radius: 0.5 * p.fibre_tip_width * inv_s,
         roots: Vec::new(),
+        radii: Vec::new(),
+        colours: Vec::new(),
     };
     let total: f64 = areas.iter().sum();
     if count == 0 || total.is_nan() || total <= 0.0 {
@@ -462,11 +530,43 @@ fn grow_cached_over(mesh: &Arc<Mesh>, t: &Transform, p: &SurfaceParams, count: u
     curves
 }
 
+type StrandCache = Mutex<Vec<(std::sync::Weak<Mesh>, u64, Arc<FibreCurves>)>>;
+
+/// `strand_curves` of a strand mesh at a thinning factor, remembering the last few so a snapshot rebuilt without a
+/// change to the strands reuses the same curves (and the tracer its curve hierarchy).
+fn strands_cached(mesh: &Arc<Mesh>, thin: f64) -> Arc<FibreCurves> {
+    static CACHE: OnceLock<StrandCache> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+    let bits = thin.to_bits();
+    if let Ok(mut c) = cache.lock() {
+        c.retain(|(w, _, _)| w.strong_count() > 0);
+        if let Some((_, _, curves)) = c.iter().find(|(w, b, _)| *b == bits && w.upgrade().is_some_and(|m| Arc::ptr_eq(&m, mesh))) {
+            return Arc::clone(curves);
+        }
+    }
+    let keep = |s: usize| thin >= 1.0 || ((s + 1) as f64 * thin).floor() > (s as f64 * thin).floor();
+    let curves = Arc::new(strand_curves(mesh, keep));
+    if let Ok(mut c) = cache.lock() {
+        if c.len() >= CACHE_ENTRIES {
+            c.remove(0);
+        }
+        c.push((Arc::downgrade(mesh), bits, Arc::clone(&curves)));
+    }
+    curves
+}
+
 /// The fibres of every instance whose material grows them, thinned evenly when the total would pass `MAX_SEGMENTS`.
 pub(crate) fn build(meshes: &[Arc<Mesh>], instances: &[Instance], materials: &[RenderMaterial], default_material: usize) -> Vec<RenderFibres> {
     let mut wanted: Vec<(usize, &SurfaceParams, u64, Vec<f64>)> = Vec::new();
+    let mut authored: Vec<usize> = Vec::new();
     let mut segments = 0u64;
     for (i, inst) in instances.iter().enumerate() {
+        if let Some(mesh) = meshes.get(inst.mesh.index()).filter(|m| m.is_strands()) {
+            let longest = mesh.strands.iter().copied().max().unwrap_or(2);
+            segments += mesh.strands.len() as u64 * u64::from((longest - 1).clamp(1, MAX_STRAND_SEGMENTS));
+            authored.push(i);
+            continue;
+        }
         let Some(m) = materials.get(inst.material.index()).or_else(|| materials.get(default_material)) else { continue };
         if !has_fibres(&m.params) {
             continue;
@@ -480,7 +580,7 @@ pub(crate) fn build(meshes: &[Arc<Mesh>], instances: &[Instance], materials: &[R
         }
     }
     let thin = if segments > MAX_SEGMENTS { MAX_SEGMENTS as f64 / segments as f64 } else { 1.0 };
-    wanted
+    let mut out: Vec<RenderFibres> = wanted
         .into_iter()
         .filter_map(|(i, p, n, areas)| {
             let inst = &instances[i];
@@ -489,5 +589,14 @@ pub(crate) fn build(meshes: &[Arc<Mesh>], instances: &[Instance], materials: &[R
             let curves = grow_cached_over(mesh, &inst.transform, p, count, Some(areas));
             (curves.fibre_count() > 0).then_some(RenderFibres { instance: i as u32, curves, requested: n })
         })
-        .collect()
+        .collect();
+    for i in authored {
+        let Some(mesh) = meshes.get(instances[i].mesh.index()) else { continue };
+        let curves = strands_cached(mesh, thin);
+        if curves.fibre_count() > 0 {
+            out.push(RenderFibres { instance: i as u32, curves, requested: mesh.strands.len() as u64 });
+        }
+    }
+    out.sort_by_key(|f| f.instance);
+    out
 }

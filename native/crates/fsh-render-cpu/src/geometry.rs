@@ -88,7 +88,7 @@ fn instance_program(snap: &RenderSnapshot, idx: usize) -> Option<Arc<Program>> {
 }
 
 fn vertex_coloured(mesh: &Mesh) -> bool {
-    !mesh.colours.is_empty() && mesh.colours.len() == mesh.positions.len()
+    !mesh.colours.is_empty() && mesh.colours.len() == mesh.positions.len() && !mesh.is_strands()
 }
 
 /// The vertex colour at a hit (linear sRGB, interpolated), when the mesh carries one per vertex.

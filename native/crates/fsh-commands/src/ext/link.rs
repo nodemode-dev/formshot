@@ -79,6 +79,13 @@ fn sync_schema() -> Value {
         "parent": {"type": ["string", "null"], "description": "Key of the parent object, null for the top of the link; absent keeps the current parent"},
         "matrix": {"type": "array", "items": {"type": "number"}, "minItems": 16, "maxItems": 16, "description": "World placement in the client's scene, column-major, Y up, metres; FormShot places it relative to the link's group. Absent keeps the placement"},
         "mesh": mesh,
+        "curves": {"type": "object", "properties": {
+            "positions": b64("Little-endian float32 x, y, z per point, metres, Y up"),
+            "counts": b64("Little-endian uint32 points per strand, 2 to 4096 each"),
+            "radii": b64("Little-endian float32 radius per point, metres"),
+            "colours": b64("Little-endian float32 linear r, g, b per point"),
+            "uvs": b64("Little-endian float32 u, v per point (the strand's root uv), v pointing down")
+        }, "required": ["positions", "counts", "radii"], "additionalProperties": false, "description": "Strands (hair, fur) instead of a mesh: the part becomes a strand part"},
         "material": material,
         "metadata": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Text fields set on the part; an empty text removes the field; keys starting with link. or source. are refused"}
     }, "required": ["key"], "additionalProperties": false});

@@ -57,7 +57,7 @@ pub use history::History;
 pub use labels::{validate_labels, Label, MaterialLabelAdd, MaterialLabelMove, MaterialLabelRef, MaterialLabelSet};
 pub use material::{Material, SurfaceParams, TextureRef, TextureRole, MATERIAL_FIELDS};
 pub use slots::{validate_projection, Channel, CoordSpace, MapProjection, MaterialInput, TextureSlot, UvTransform};
-pub use mesh::Mesh;
+pub use mesh::{Mesh, MAX_STRAND_POINTS};
 pub use motion::{
     flatten_frame, flatten_motion, CameraKey, CameraMotion, MotionBlur, ShutterPosition, DEFAULT_MOTION_STEPS,
     DEFAULT_SHUTTER, MAX_MOTION_KEYS, MOTION_STEPS_AUTO,

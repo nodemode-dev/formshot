@@ -2,6 +2,20 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.26.0 · 2026-12-20
+
+Live link protocol 2 with whole materials, and MaterialX beside a GoF model.
+
+### New
+
+- Live link protocol 2: a material sent with an object may start from a material type or a library preset and carry surface parameters and texture slots, with the images kept inside the project. Protocol 1 clients are read exactly as before.
+- The link's material policy: `first` (the default, as before) or `client`, which keeps writing the link's materials on every sync until you change one in FormShot; from then on it is yours. `link.hello`, `link.sync` and `link.status` show it, and a sync counts the materials it updated or left alone.
+- A GoF entry may bring its materials as a MaterialX document beside its model (named in the entry, or with the model's name): opening the hand-off gives the parts the sidecar's materials of the same name, subsurface, coat, fuzz and maps included, in the same undo step.
+
+### Checked
+
+- `cargo clippy -D warnings` of fsh-commands and fsh-io, `cargo check` of fsh-scene, the fsh-commands integration tests, `cargo build --release -p fsh-cli`, `./formshot agents sync` and `check`, a protocol 2 session through `formshot-engine dispatch` (a preset with a surface change and two textures, a type, a protocol 1 material, a client update, a resend that changed nothing, an edit in FormShot that the next sync left alone, and three malformed materials refused), and a GoF folder with a GLB and a MaterialX sidecar opened with `handoff.open`. Not run: FormFabric or another sender (they change later), the Blender add-on, the window, Windows and macOS.
+
 ## 0.25.0 · 2026-12-20
 
 Skin and eye materials: texture maps for subsurface scattering and fuzz, five new material types and fourteen presets.

@@ -4,7 +4,7 @@ FormShot is licensed under the Apache License 2.0 (see `LICENSE`). Copyright 202
 
 This file is the human list: what each component is and why it is there. `THIRD-PARTY-NOTICES.txt` lists every package that ships with its version and licence; `./formshot notices` replaces it with the full licence texts (copyright lines, conditions and disclaimers) from the installed Python packages, `frontend/package-lock.json`, `native/Cargo.lock`, `src-tauri/Cargo.lock` and the cargo registry, and `./formshot notices --check` checks it covers what ships. It ships in every installer beside this file, is frozen into the service, and is shown in Preferences under About.
 
-FormShot 0.26.0 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
+FormShot 0.27.1 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
 
 ## Included in this repository
 
@@ -38,6 +38,9 @@ FormShot 0.26.0 is not released yet; the latest release is 0.16.1. Licences mark
 | libloading 0.8.9 | ISC (read from the package's LICENSE and Cargo.toml in the cargo registry) | loads Intel Open Image Denoise at run time in native builds (fsh-oidn); it was already in the lock file through wgpu |
 | zune-jpeg 0.5.15 and zune-core 0.5.4 | MIT OR Apache-2.0 OR Zlib | decodes JPEG textures, baseline and progressive (fsh-io), in the engine and in the window's WebAssembly engine |
 | ufbx 0.11.5 (with the ufbx C library it compiles) | MIT OR Unlicense (used under MIT) | reads FBX files in native builds (fsh-io); the crate package carries no licence file: its Cargo.toml declares the licence and the upstream ufbx repository's LICENSE gives MIT or public domain |
+| ogawa-rs 0.4.0 (Traverse Research) | MIT OR Apache-2.0 | reads curves from Alembic (Ogawa) files in native builds (fsh-io) |
+| memmap2 0.5.10, half 2.7.1, anyhow 1.0.105, thiserror 1.0.69 and thiserror-impl 1.0.69 | MIT OR Apache-2.0 | used by ogawa-rs (fsh-io, native builds) |
+| byteorder 1.5.1 | Unlicense OR MIT (used under MIT) | used by ogawa-rs (fsh-io, native builds) |
 | crossbeam-deque, crossbeam-epoch, crossbeam-utils, either | MIT OR Apache-2.0 | pulled in by rayon |
 | itoa, zmij, memchr | MIT OR Apache-2.0; MIT; Unlicense OR MIT (used under MIT) | pulled in by serde_json |
 | serde_core, serde_derive, proc-macro2, quote, syn, unicode-ident | MIT OR Apache-2.0; unicode-ident (MIT OR Apache-2.0) AND Unicode-3.0 | serde's derive, compiled at build time |

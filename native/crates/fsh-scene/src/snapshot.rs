@@ -584,7 +584,7 @@ pub fn flatten(doc: &Document) -> Arc<RenderSnapshot> {
 
     let mut mesh_index: BTreeMap<MeshKey, MeshId> = BTreeMap::new();
     for (k, _, _, _, _, _) in &parts {
-        if doc.mesh(*k).is_some_and(|m| m.triangle_count() > 0) {
+        if doc.mesh(*k).is_some_and(|m| m.triangle_count() > 0 || m.is_strands()) {
             mesh_index.insert(*k, MeshId::INVALID);
         }
     }

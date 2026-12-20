@@ -28,6 +28,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -119,6 +125,12 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "byteorder"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "cc"
@@ -360,7 +372,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "fsh-accel"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-core",
  "rayon",
@@ -368,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-bake"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-core",
  "fsh-io",
@@ -378,7 +390,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-cad"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-core",
  "fsh-io",
@@ -387,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-cli"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-commands",
  "fsh-farm",
@@ -397,7 +409,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-commands"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-accel",
  "fsh-bake",
@@ -418,18 +430,18 @@ dependencies = [
 
 [[package]]
 name = "fsh-core"
-version = "0.26.0"
+version = "0.27.1"
 
 [[package]]
 name = "fsh-denoise"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "rayon",
 ]
 
 [[package]]
 name = "fsh-farm"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "chacha20poly1305",
  "fsh-format",
@@ -444,7 +456,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-format"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-core",
  "fsh-scene",
@@ -454,11 +466,12 @@ dependencies = [
 
 [[package]]
 name = "fsh-io"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "bevy_mikktspace",
  "fsh-core",
  "fsh-scene",
+ "ogawa-rs",
  "roxmltree",
  "serde_json",
  "ufbx",
@@ -467,7 +480,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-materials"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-core",
  "serde",
@@ -475,11 +488,11 @@ dependencies = [
 
 [[package]]
 name = "fsh-ocio"
-version = "0.26.0"
+version = "0.27.1"
 
 [[package]]
 name = "fsh-oidn"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-denoise",
  "libloading",
@@ -487,7 +500,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-py"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-commands",
  "pyo3",
@@ -495,7 +508,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-render-cpu"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-accel",
  "fsh-core",
@@ -508,7 +521,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-render-gpu"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "bytemuck",
  "fsh-accel",
@@ -524,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-scene"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-core",
  "fsh-materials",
@@ -534,14 +547,14 @@ dependencies = [
 
 [[package]]
 name = "fsh-uv"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "fsh-core",
 ]
 
 [[package]]
 name = "fsh-wasm"
-version = "0.26.0"
+version = "0.27.1"
 dependencies = [
  "bytemuck",
  "fsh-commands",
@@ -638,7 +651,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "log",
  "presser",
- "thiserror",
+ "thiserror 2.0.21",
  "windows",
 ]
 
@@ -847,6 +860,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "memmap2"
+version = "0.5.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83faa42c0a078c393f6b29d5db232d8be22776a891f8f56e5284faee4a20b327"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "memoffset"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -877,7 +899,7 @@ dependencies = [
  "once_cell",
  "rustc-hash",
  "spirv",
- "thiserror",
+ "thiserror 2.0.21",
  "unicode-ident",
 ]
 
@@ -890,7 +912,7 @@ dependencies = [
  "hashbrown 0.17.2",
  "indexmap",
  "rustc-hash",
- "thiserror",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -996,6 +1018,19 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "objc2-metal",
+]
+
+[[package]]
+name = "ogawa-rs"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fdf2409d65c59876941afbd39f931fdf1b1c74edc21f72f1a6b9b7052351133"
+dependencies = [
+ "anyhow",
+ "byteorder",
+ "half",
+ "memmap2",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -1426,11 +1461,31 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
+version = "1.0.69"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
+dependencies = [
+ "thiserror-impl 1.0.69",
+]
+
+[[package]]
+name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
 dependencies = [
- "thiserror-impl",
+ "thiserror-impl 2.0.21",
+]
+
+[[package]]
+name = "thiserror-impl"
+version = "1.0.69"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1634,7 +1689,7 @@ dependencies = [
  "raw-window-handle",
  "rustc-hash",
  "smallvec",
- "thiserror",
+ "thiserror 2.0.21",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
  "wgpu-core-deps-windows-linux-android",
@@ -1715,7 +1770,7 @@ dependencies = [
  "renderdoc-sys",
  "smallvec",
  "static_assertions",
- "thiserror",
+ "thiserror 2.0.21",
  "wasm-bindgen",
  "wayland-sys",
  "web-sys",

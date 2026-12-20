@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.26.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.27.1. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -683,3 +683,11 @@ The finder stays the family's 1.2.0 file: `agent_extra.register` adds `opencode`
 
 ### Verification
 `pytest` in `backend`: 271 passed, 35 skipped (the live tests need a built engine), before and after each change.
+
+## Alembic in the projects library (0.27.0)
+
+### app/project_library.py · MESH_SUFFIXES
+- refers-to: app/project_library.py :: MESH_SUFFIXES
+- kind: decision
+- logged: v0.27.0 · 2026-12-20
+The engine reads Alembic curves (strand parts) from 0.27.0, so `.abc` joins the model suffixes the projects library keeps beside a project, like every other format the importer reads.

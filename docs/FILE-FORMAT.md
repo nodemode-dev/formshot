@@ -190,6 +190,8 @@ After the name come, in this order:
 
 For layout 1.0 the member length must be exactly 64 + N rounded up to 4 + 4 bytes per float + 4I. A later minor version may append sections and flags; a 1.0 reader then requires only the prefix it knows. A different major version is refused.
 
+**Layout 1.1: strands.** A strand mesh (hair, fur; see `docs/MATERIALS.md`, Fibres) is written as layout 1.1 with flag 8 and no indices: the positions are the strands' points, colours (flag 4) and the first UV set are per point, and after the indices come a strand count C (unsigned 32-bit), C point counts (unsigned 32-bit, each 2 to 4096, summing to V) and V radii (32-bit floats, in the mesh's units). Triangle meshes are still written as layout 1.0, byte for byte as before. An engine older than 0.27.0 reads a 1.1 member's 1.0 prefix: the points arrive as a mesh with no triangles, so the strands are not drawn, and its next save writes the member back as 1.0 without them.
+
 ## Embedded textures
 
 A texture file can travel inside the project. It is stored as `textures/<first 32 lowercase hexadecimal digits of its SHA-256>.<ext>`, where the extension is one to eight lowercase letters or digits, and the texture reference's path becomes `fshot:textures/...`. Members written by earlier engines are named `textures/<16 lowercase hexadecimal digits of the FNV-1a 64 hash>-<byte length>.<ext>`; a load accepts both and checks each against its name (SHA-256 for the new form, hash and length for the old). An embedded texture may hold at most 256 MiB. A save writes only the textures the scene references and fails if a referenced texture has no bytes. A load refuses an `fshot:` reference whose member is missing. Any other path is an external reference and is left untouched.

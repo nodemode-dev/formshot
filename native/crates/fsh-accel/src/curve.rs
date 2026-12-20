@@ -195,6 +195,11 @@ impl CurveBvh {
     /// built over whole polylines (one per leaf, its segments tested together), which needs far fewer nodes than one
     /// reference per segment; polylines with no valid segment are left out.
     pub fn from_polylines(points: &[Vec3], per: usize, radius: impl Fn(usize) -> f32) -> Result<Self> {
+        Self::from_polylines_with(points, per, |_, j| radius(j))
+    }
+
+    /// `from_polylines` with a radius per point of each polyline: `radius(k, j)` for point j of polyline k.
+    pub fn from_polylines_with(points: &[Vec3], per: usize, radius: impl Fn(usize, usize) -> f32) -> Result<Self> {
         if per < 2 {
             return Self::build(&[]);
         }
@@ -204,9 +209,9 @@ impl CurveBvh {
             return Err(AccelError::TooLarge(lines * n));
         }
         let mut src = Vec::with_capacity(lines * n);
-        for line in points.chunks_exact(per) {
+        for (k, line) in points.chunks_exact(per).enumerate() {
             for j in 0..n {
-                src.push(CurveSegment { p0: line[j], r0: radius(j), p1: line[j + 1], r1: radius(j + 1) });
+                src.push(CurveSegment { p0: line[j], r0: radius(k, j), p1: line[j + 1], r1: radius(k, j + 1) });
             }
         }
         let mut refs: Vec<PrimRef> = src

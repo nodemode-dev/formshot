@@ -82,6 +82,10 @@ pub struct RawMesh {
     pub colours: Vec<Vec4>,
     /// Triangle list.
     pub indices: Vec<u32>,
+    /// Points per strand over the positions, for curves (hair); empty for a triangle mesh.
+    pub strands: Vec<u32>,
+    /// Strand radius per point in file units; empty for a triangle mesh.
+    pub radii: Vec<f32>,
     /// Index into `RawScene::materials`.
     pub material: Option<usize>,
     /// Set by the clean-up pass: this mesh equals another mesh under a rigid transform (rotation, possibly a

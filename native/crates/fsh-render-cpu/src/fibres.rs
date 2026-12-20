@@ -24,19 +24,20 @@ struct Layer {
     look: FibreLook,
 }
 
-/// What a fibre hit needs for shading: the fibre's frame and look.
+/// What a fibre hit needs for shading: the fibre's frame and look, and an authored strand's colour there.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FibreShading {
     tangent: Vec3,
     normal: Vec3,
     look: FibreLook,
+    strand: Option<Rgb>,
 }
 
 impl FibreShading {
-    /// The fibre BSDF; the colour is the material's base colour at the root (program and part tint applied) unless
-    /// the material gives the fibres their own.
+    /// The fibre BSDF; the colour is the material's own fibre colour when it gives one, else an authored strand's
+    /// colour at the hit, else the material's base colour at the root (program and part tint applied).
     pub(crate) fn bsdf(&self, inputs: &SurfaceInputs) -> FibreBsdf {
-        let colour = self.look.own.unwrap_or(inputs.base_color);
+        let colour = self.look.own.or(self.strand).unwrap_or(inputs.base_color);
         let fi = FibreInputs { colour, roughness: self.look.roughness, radial_roughness: self.look.radial_roughness };
         FibreBsdf::new(&fi, self.tangent, self.normal)
     }
@@ -70,7 +71,7 @@ fn curve_bvh(curves: &Arc<FibreCurves>) -> Result<Arc<CurveBvh>> {
         }
     }
     let per = curves.segments as usize + 1;
-    let bvh = Arc::new(CurveBvh::from_polylines(&curves.points, per, |j| curves.radius_at(j as u32))?);
+    let bvh = Arc::new(CurveBvh::from_polylines_with(&curves.points, per, |k, j| curves.point_radius(k, j as u32))?);
     if let Ok(mut c) = bvh_cache().lock() {
         c.push((Arc::downgrade(curves), Arc::clone(&bvh)));
     }
@@ -112,8 +113,13 @@ impl FibredScene {
     pub(crate) fn fibre_root(&self, hit: Hit) -> (Hit, Option<FibreShading>) {
         let Some(fh) = self.accel.fibre_hit(&hit) else { return (hit, None) };
         let Some(layer) = self.layers.iter().find(|l| l.instance_id == hit.instance_id) else { return (hit, None) };
-        let Some(root) = layer.curves.roots.get(fh.fibre as usize) else { return (hit, None) };
-        let shading = FibreShading { tangent: fh.tangent, normal: fh.normal, look: layer.look };
-        (Hit { prim: root.prim, u: root.b1, v: root.b2, ..hit }, Some(shading))
+        let k = fh.segment % layer.curves.segments.max(1);
+        let strand = layer.curves.colour_at(fh.fibre as usize, k, fh.along_segment);
+        let shading = FibreShading { tangent: fh.tangent, normal: fh.normal, look: layer.look, strand };
+        match layer.curves.roots.get(fh.fibre as usize) {
+            Some(root) => (Hit { prim: root.prim, u: root.b1, v: root.b2, ..hit }, Some(shading)),
+            None if layer.curves.roots.is_empty() => (hit, Some(shading)),
+            None => (hit, None),
+        }
     }
 }

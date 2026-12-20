@@ -195,7 +195,7 @@ impl Refusals {
             list.push(Refusal {
                 kind: RefusalKind::Feature,
                 code: "fibres",
-                message: "the scene has parts with grown fibres, which only the CPU engine renders".into(),
+                message: "the scene has grown fibres or strands (hair), which only the CPU engine renders".into(),
             });
         }
         if s.instances.iter().any(|i| s.meshes.get(i.mesh.index()).is_some_and(|m| !m.colours.is_empty() && m.colours.len() == m.positions.len())) {

@@ -18,7 +18,11 @@ pub const FLAG_NORMALS: u32 = 1;
 pub const FLAG_TANGENTS: u32 = 2;
 /// Flag: vertex colours present.
 pub const FLAG_COLOURS: u32 = 4;
-const KNOWN_FLAGS: u32 = FLAG_NORMALS | FLAG_TANGENTS | FLAG_COLOURS;
+/// Flag (layout 1.1): a strand section follows the indices.
+pub const FLAG_STRANDS: u32 = 8;
+/// Minor version written for a strand mesh; triangle meshes stay 1.0 byte for byte.
+pub const VERSION_MINOR_STRANDS: u16 = 1;
+const KNOWN_FLAGS: u32 = FLAG_NORMALS | FLAG_TANGENTS | FLAG_COLOURS | FLAG_STRANDS;
 const MAX_UV_SETS: u32 = 16;
 const MAX_NAME: u32 = 64 * 1024;
 
@@ -55,6 +59,14 @@ pub fn encode(m: &Mesh) -> Result<Vec<u8>> {
     if attr(m.colours.len(), "colours")? {
         flags |= FLAG_COLOURS;
     }
+    if m.is_strands() {
+        if attr(m.radii.len(), "radii")? && !m.radii.is_empty() {
+            flags |= FLAG_STRANDS;
+        } else {
+            return Err(FormatError::Document(format!("mesh {:?}: strands need a radius per point", m.name)));
+        }
+    }
+    let sc = u32::try_from(m.strands.len()).map_err(|_| FormatError::Document(format!("mesh {:?} has too many strands", m.name)))?;
     if m.uvs.len() as u32 > MAX_UV_SETS {
         return Err(FormatError::Document(format!("mesh {:?} has more than {MAX_UV_SETS} UV sets", m.name)));
     }
@@ -62,11 +74,12 @@ pub fn encode(m: &Mesh) -> Result<Vec<u8>> {
         return Err(FormatError::Document(format!("mesh {:?}: a UV set has {} entries for {v} vertices", m.name, s.len())));
     }
     let (bmin, bmax) = bounds(&m.positions);
-    let total = layout_size(vc, ic, flags, m.uvs.len() as u32, name.len() as u32);
+    let total = layout_size(vc, ic, flags, m.uvs.len() as u32, name.len() as u32) + strand_bytes(flags, vc, sc);
     let mut out = Vec::with_capacity(total as usize);
     out.extend_from_slice(&MAGIC);
     out.extend_from_slice(&VERSION_MAJOR.to_le_bytes());
-    out.extend_from_slice(&VERSION_MINOR.to_le_bytes());
+    let minor = if flags & FLAG_STRANDS != 0 { VERSION_MINOR_STRANDS } else { VERSION_MINOR };
+    out.extend_from_slice(&minor.to_le_bytes());
     for x in [HEADER_BYTES, vc, ic, flags, m.uvs.len() as u32, name.len() as u32] {
         out.extend_from_slice(&x.to_le_bytes());
     }
@@ -108,7 +121,24 @@ pub fn encode(m: &Mesh) -> Result<Vec<u8>> {
     for i in &m.indices {
         out.extend_from_slice(&i.to_le_bytes());
     }
+    if flags & FLAG_STRANDS != 0 {
+        out.extend_from_slice(&sc.to_le_bytes());
+        for c in &m.strands {
+            out.extend_from_slice(&c.to_le_bytes());
+        }
+        for r in &m.radii {
+            out.extend_from_slice(&r.to_le_bytes());
+        }
+    }
     Ok(out)
+}
+
+fn strand_bytes(flags: u32, vc: u32, sc: u32) -> u64 {
+    if flags & FLAG_STRANDS == 0 {
+        0
+    } else {
+        4 + 4 * sc as u64 + 4 * vc as u64
+    }
 }
 
 fn bounds(p: &[Vec3]) -> (Vec3, Vec3) {
@@ -194,7 +224,7 @@ pub fn decode(member: &str, b: &[u8]) -> Result<Mesh> {
     if header != HEADER_BYTES {
         return Err(bad(format!("declares a {header}-byte header, expected {HEADER_BYTES}")));
     }
-    let newer = minor > VERSION_MINOR;
+    let newer = minor > VERSION_MINOR_STRANDS;
     if !newer && flags & !KNOWN_FLAGS != 0 {
         return Err(bad(format!("has unknown flags {flags:#x}")));
     }
@@ -207,8 +237,16 @@ pub fn decode(member: &str, b: &[u8]) -> Result<Mesh> {
     if !ic.is_multiple_of(3) {
         return Err(bad(format!("index count {ic} is not a multiple of 3")));
     }
-    let need = layout_size(vc, ic, flags & KNOWN_FLAGS, uv_sets, name_len);
+    let mut need = layout_size(vc, ic, flags & KNOWN_FLAGS, uv_sets, name_len);
     let have = b.len() as u64;
+    let mut sc = 0u32;
+    if flags & FLAG_STRANDS != 0 && have >= need + 4 {
+        let at = need as usize;
+        sc = u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+        need += strand_bytes(flags, vc, sc);
+    } else if flags & FLAG_STRANDS != 0 {
+        need += 4;
+    }
     if have < need || (!newer && have != need) {
         return Err(bad(format!(
             "declares {vc} vertices and {ic} indices needing {need} bytes, but holds {have}"
@@ -230,6 +268,14 @@ pub fn decode(member: &str, b: &[u8]) -> Result<Mesh> {
     if let Some(bad_i) = indices.iter().find(|&&i| i >= vc) {
         return Err(bad(format!("index {bad_i} is out of range for {vc} vertices")));
     }
+    let (strands, radii) = if flags & FLAG_STRANDS != 0 {
+        c.at += 4;
+        let counts: Vec<u32> = (0..sc).map(|_| c.u32()).collect();
+        let radii: Vec<f32> = (0..vc).map(|_| c.f32()).collect();
+        (counts, radii)
+    } else {
+        (Vec::new(), Vec::new())
+    };
     let mut mesh = Mesh::default();
     mesh.name = name;
     mesh.positions = positions;
@@ -238,6 +284,8 @@ pub fn decode(member: &str, b: &[u8]) -> Result<Mesh> {
     mesh.colours = colours;
     mesh.tangents = tangents;
     mesh.indices = indices;
+    mesh.strands = strands;
+    mesh.radii = radii;
     mesh.validate().map_err(|e| bad(e.to_string()))?;
     let (lo, hi) = bounds(&mesh.positions);
     if lo != bmin || hi != bmax {

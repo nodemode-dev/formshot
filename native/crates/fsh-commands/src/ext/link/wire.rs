@@ -256,6 +256,43 @@ fn mesh(v: &Value, key: &str, name: &str) -> Result<Mesh> {
     Ok(m)
 }
 
+/// Strands (hair, fur) as a strand mesh: `positions` float32 x, y, z per point, `counts` uint32 points per strand,
+/// `radii` float32 per point (metres), optional `colours` float32 linear r, g, b per point and `uvs` float32 u, v per
+/// point (the strand's root uv, v pointing down).
+fn curves(v: &Value, key: &str, name: &str) -> Result<Mesh> {
+    let what = format!("upsert {key:?} curves");
+    let o = object(v, &what)?;
+    check_keys(v, &["positions", "counts", "radii", "colours", "uvs"]).map_err(|e| bad(format!("{what}: {e}")))?;
+    let need = |k: &str| o.get(k).filter(|x| !x.is_null()).ok_or_else(|| bad(format!("{what} needs {k}")));
+    let pos = floats(need("positions")?, &format!("{what} positions"), 3)?;
+    let n = pos.len() / 3;
+    let counts_text = need("counts")?.as_str().ok_or_else(|| bad(format!("{what} counts must be a base64 text")))?;
+    let counts_bytes = decode_base64(counts_text, &format!("{what} counts"))?;
+    if !counts_bytes.len().is_multiple_of(4) {
+        return Err(bad(format!("{what} counts holds {} bytes, which is not a whole number of uint32 values", counts_bytes.len())));
+    }
+    let counts: Vec<u32> = counts_bytes.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
+    let radii = floats(need("radii")?, &format!("{what} radii"), 1)?;
+    let points: Vec<Vec3> = pos.as_chunks::<3>().0.iter().map(|c| Vec3::new(c[0], c[1], c[2])).collect();
+    let mut m = Mesh::strands(name, points, counts, radii).map_err(|e| bad(format!("{what}: {e}")))?;
+    if let Some(x) = o.get("colours").filter(|x| !x.is_null()) {
+        let f = floats(x, &format!("{what} colours"), 3)?;
+        if f.len() / 3 != n {
+            return Err(bad(format!("{what} colours has {} entries for {n} points", f.len() / 3)));
+        }
+        m.colours = f.as_chunks::<3>().0.iter().map(|c| fsh_core::Vec4::new(c[0], c[1], c[2], 1.0)).collect();
+    }
+    if let Some(x) = o.get("uvs").filter(|x| !x.is_null()) {
+        let f = floats(x, &format!("{what} uvs"), 2)?;
+        if f.len() / 2 != n {
+            return Err(bad(format!("{what} uvs has {} entries for {n} points", f.len() / 2)));
+        }
+        m.uvs = vec![f.as_chunks::<2>().0.iter().map(|c| Vec2::new(c[0], 1.0 - c[1])).collect()];
+    }
+    m.validate().map_err(|e| bad(format!("{what}: {e}")))?;
+    Ok(m)
+}
+
 const V2_KEYS: [&str; 4] = ["type", "preset", "surface", "textures"];
 const COLOUR_FIELDS: [&str; 9] = [
     "base_color",
@@ -452,7 +489,10 @@ fn metadata(v: &Value, key: &str) -> Result<BTreeMap<String, String>> {
 fn upsert(v: &Value, i: usize) -> Result<Upsert> {
     let o = object(v, &format!("upserts[{i}]"))?;
     let key = key(o.get("key").ok_or_else(|| bad(format!("upserts[{i}] needs key")))?, &format!("upserts[{i}] key"))?;
-    check_keys(v, &["key", "name", "parent", "matrix", "mesh", "material", "metadata"]).map_err(|e| bad(format!("upsert {key:?}: {e}")))?;
+    check_keys(v, &["key", "name", "parent", "matrix", "mesh", "curves", "material", "metadata"]).map_err(|e| bad(format!("upsert {key:?}: {e}")))?;
+    if o.get("mesh").is_some_and(|x| !x.is_null()) && o.get("curves").is_some_and(|x| !x.is_null()) {
+        return Err(bad(format!("upsert {key:?}: give mesh or curves, not both")));
+    }
     let name = match o.get("name") {
         None | Some(Value::Null) => None,
         Some(x) => Some(text(x, &format!("upsert {key:?} name"), MAX_NAME)?),
@@ -470,9 +510,10 @@ fn upsert(v: &Value, i: usize) -> Result<Upsert> {
         Some(x) => Some(matrix(x, &format!("upsert {key:?} matrix"))?),
     };
     let shown = name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| key.clone());
-    let mesh = match o.get("mesh") {
-        None | Some(Value::Null) => None,
-        Some(x) => Some(mesh(x, &key, &shown)?),
+    let mesh = match (o.get("mesh"), o.get("curves")) {
+        (Some(x), _) if !x.is_null() => Some(mesh(x, &key, &shown)?),
+        (_, Some(x)) if !x.is_null() => Some(curves(x, &key, &shown)?),
+        _ => None,
     };
     let material = match o.get("material") {
         None | Some(Value::Null) => None,

@@ -14,6 +14,7 @@ This page describes how a model gets into a FormShot document: the formats read,
 | FBX | .fbx | fsh-io on ufbx, desktop engine only | the file's unit, Y up after conversion, Lambert, Phong and PBR materials, texture slots, embedded images; not in the browser engine |
 | USD | .usda, .usdc, .usdz | fsh-io (own text parser, crate reader and package reader) | one layer's prims, transforms, meshes, materials and textures; see [`USD.md`](USD.md) and [`USDZ.md`](USDZ.md) |
 | Rhino 3DM | .3dm | fsh-io (own reader) | archive versions 5 to 8: meshes, render meshes of polysurfaces and extrusions, block instances, layers and materials; see [`RHINO.md`](RHINO.md) |
+| Alembic | .abc | fsh-io through the ogawa-rs crate (native builds only) | Ogawa files: every Curves object becomes a strand part (points, widths halved to radii or an `arbGeomParams` radius or width, an `arbGeomParams` colour), first sample only; polygon meshes, Xform placements and animation are not read, and cubic curves are drawn through their control points. A GoF entry may be an Alembic or USD file of curves (a groom), which arrives the same way |
 | IFC | .ifc | fsh-io (own Part 21 reader) | the building's structure as groups, element geometry, class and style colours, properties as metadata; see [`IFC.md`](IFC.md) |
 | STEP | .step, .stp | fsh-cad through FormCAD's kernel worker | assemblies, body colours, face colours read from the file, shared shapes |
 | IGES | .iges, .igs | fsh-cad through the worker | solid colours and names read from the file |

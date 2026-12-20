@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.26.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.27.1. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -336,3 +336,11 @@ FormRig's scripts with FormShot's names: the window is built, pydantic-core and 
 - kind: change
 - logged: v0.24.0 · 2026-12-15
 Regenerated with `./formshot notices` from a Python 3.13 venv with `backend/requirements.txt` installed and `npm ci` run, so the runtime line and every npm licence text stayed as they were: the new sections are keyring, cryptography, cffi, pycparser, jaraco.classes, jaraco.context, jaraco.functools, more-itertools, jeepney and SecretStorage, and one crate whose source is now in the registry gained its licence text. pywin32-ctypes (keyring's Windows dependency) is not installed on Linux, so the generator cannot list it; NOTICE.md names it. `notices --check` reports only the crates without a licence file that it reported before.
+
+## Notices for the Alembic crates (0.27.1)
+
+### THIRD-PARTY-NOTICES.txt, setup/licence_texts · ogawa-rs and memmap2
+- refers-to: THIRD-PARTY-NOTICES.txt; NOTICE.md; setup/licence_texts/INDEX.json; setup/notices_crates.py :: vendored_texts
+- kind: change
+- logged: v0.27.1 · 2026-12-20
+0.27.0 added ogawa-rs 0.4.0 and its crates (memmap2, half, anyhow, thiserror 1 and thiserror-impl 1, byteorder) with NOTICE.md rows but did not regenerate the file; `notices --check` named memmap2 and ogawa-rs as having no notice. Regenerated with `setup/notices.py` run by a throwaway Python 3.13 venv outside the tree (`pip install -r backend/requirements.txt`, then idna 3.21, starlette 1.10.0 and opentelemetry-api 1.46.1 to match the transitive versions the file already listed), so the diff is only additions: memmap2 with its Apache and MIT texts, and ogawa-rs. half, anyhow, thiserror, thiserror-impl and byteorder were already listed in the file at the locked versions. The published ogawa-rs 0.4.0 carries no licence file because upstream added LICENSE-MIT (Copyright 2023 Traverse Research BV) and LICENSE-APACHE only after that release, so a generated entry would have named no text although both licences require it to travel with the software. `setup/licence_texts/` (the generator's own place for this, empty until now) holds the two upstream files unchanged from upstream commit 4c6b7f09, with `INDEX.json` and a `SOURCE.txt` giving the hashes; the generator reads them with no code change. `notices --check` now reports 45 crates, all of them Windows, Apple and webview crates reported before this change; ogawa-rs is no longer among them. Not done: those 45 still carry only a note.

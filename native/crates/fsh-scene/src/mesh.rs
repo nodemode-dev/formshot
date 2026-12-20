@@ -26,9 +26,19 @@ pub struct Mesh {
     pub tangents: Vec<Vec4>,
     /// Triangle list, three indices per triangle.
     pub indices: Vec<u32>,
+    /// Authored strands: points per strand, in order over the positions; empty for a triangle mesh. A strand mesh has
+    /// no triangles, and its colours and first uv set are per point.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub strands: Vec<u32>,
+    /// Strand radius at every point, in the mesh's units; empty for a triangle mesh.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub radii: Vec<f32>,
     #[serde(skip)]
     bounds: Aabb,
 }
+
+/// Most points a strand may have.
+pub const MAX_STRAND_POINTS: u32 = 4096;
 
 impl PartialEq for Mesh {
     fn eq(&self, o: &Self) -> bool {
@@ -39,6 +49,8 @@ impl PartialEq for Mesh {
             && self.colours == o.colours
             && self.tangents == o.tangents
             && self.indices == o.indices
+            && self.strands == o.strands
+            && self.radii == o.radii
     }
 }
 
@@ -48,6 +60,18 @@ impl Mesh {
         let mut m = Mesh { name: name.into(), positions, indices, ..Default::default() };
         m.validate()?;
         Ok(m)
+    }
+
+    /// A strand mesh: `counts` points per strand over `points`, with a radius per point.
+    pub fn strands(name: impl Into<String>, points: Vec<Vec3>, counts: Vec<u32>, radii: Vec<f32>) -> Result<Self> {
+        let mut m = Mesh { name: name.into(), positions: points, strands: counts, radii, ..Default::default() };
+        m.validate()?;
+        Ok(m)
+    }
+
+    /// True when the mesh holds strands instead of triangles.
+    pub fn is_strands(&self) -> bool {
+        !self.strands.is_empty()
     }
 
     /// Cached bounds of the positions (recomputed by `validate`).
@@ -120,7 +144,32 @@ impl Mesh {
         if let Some(bad) = self.indices.iter().find(|&&i| i as usize >= n) {
             return Err(SceneError::InvalidMesh(format!("{:?}: index {bad} is out of range for {n} vertices", self.name)));
         }
+        self.validate_strands()?;
         self.bounds = Aabb::from_points(&self.positions);
+        Ok(())
+    }
+
+    fn validate_strands(&self) -> Result<()> {
+        let bad = |why: String| Err(SceneError::InvalidMesh(format!("{:?}: {why}", self.name)));
+        if self.strands.is_empty() {
+            return if self.radii.is_empty() { Ok(()) } else { bad("radii without strands".into()) };
+        }
+        if !self.indices.is_empty() {
+            return bad("a strand mesh has no triangles".into());
+        }
+        if let Some(c) = self.strands.iter().find(|c| !(2..=MAX_STRAND_POINTS).contains(*c)) {
+            return bad(format!("a strand has {c} points (2 to {MAX_STRAND_POINTS})"));
+        }
+        let total: u64 = self.strands.iter().map(|c| u64::from(*c)).sum();
+        if total != self.positions.len() as u64 {
+            return bad(format!("the strands hold {total} points for {} positions", self.positions.len()));
+        }
+        if self.radii.len() != self.positions.len() {
+            return bad(format!("radii has {} entries for {} points", self.radii.len(), self.positions.len()));
+        }
+        if self.radii.iter().any(|r| !r.is_finite() || *r < 0.0) {
+            return bad("a radius is negative or not finite".into());
+        }
         Ok(())
     }
 

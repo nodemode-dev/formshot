@@ -5,6 +5,8 @@
 mod material;
 #[path = "import_mesh.rs"]
 mod mesh;
+#[path = "import_curves.rs"]
+mod curves;
 
 use super::usda::READ_NOTES;
 use super::{Prim, Property, PropertyKind, Specifier, Stage, Value};
@@ -285,9 +287,8 @@ struct Reader<'a, 'b> {
     mesh_done: usize,
 }
 
-const SKIPPED: [&str; 12] = [
+const SKIPPED: [&str; 11] = [
     "Points",
-    "BasisCurves",
     "NurbsCurves",
     "HermiteCurves",
     "NurbsPatch",
@@ -350,7 +351,7 @@ impl<'a> Reader<'a, '_> {
                 return Ok(());
             }
             t if SKIPPED.contains(&t) || t == "Capsule" || t == "Plane" => {
-                note(&mut self.notes, format!("{t} prims were skipped (only meshes are read)"));
+                note(&mut self.notes, format!("{t} prims were skipped (only meshes and basis curves are read)"));
                 return Ok(());
             }
             "SkelRoot" => note(&mut self.notes, "skinned meshes were read in their rest pose"),
@@ -363,6 +364,11 @@ impl<'a> Reader<'a, '_> {
         let mut node = RawNode { name: view.name.clone(), parent, transform, meshes: Vec::new() };
         if ty == "Mesh" {
             node.meshes = self.mesh(&view, binding.as_deref())?;
+        } else if ty == "BasisCurves" {
+            node.meshes = self.curves(&view)?;
+            if let (Some(&m), Some(mat)) = (node.meshes.first(), binding.as_deref().and_then(|b| self.material(b))) {
+                self.scene.meshes[m].material = Some(mat);
+            }
         }
         self.scene.nodes.push(node);
         let me = self.scene.nodes.len() - 1;

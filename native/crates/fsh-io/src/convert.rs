@@ -261,7 +261,7 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             _ => (mi, Mat4::IDENTITY),
         }
     };
-    let drawable = |mi: usize| mi < nm && !scene.meshes[source(mi).0].indices.is_empty();
+    let drawable = |mi: usize| mi < nm && (!scene.meshes[source(mi).0].indices.is_empty() || !scene.meshes[source(mi).0].strands.is_empty());
     let mut emit_mesh = vec![false; nm];
     let mut used_mat = vec![false; scene.materials.len()];
     for n in &scene.nodes {
@@ -307,7 +307,11 @@ pub fn to_import_command(scene: &RawScene, doc: &Document, opts: &ImportOptions,
             watch.step(Stage::Converting, mi as f32 / nm.max(1) as f32 * 0.8)?;
         }
         let r = &scene.meshes[mi];
-        let mut mesh = Mesh::new(r.name.clone(), r.positions.clone(), r.indices.clone())?;
+        let mut mesh = if r.strands.is_empty() {
+            Mesh::new(r.name.clone(), r.positions.clone(), r.indices.clone())?
+        } else {
+            Mesh::strands(r.name.clone(), r.positions.clone(), r.strands.clone(), r.radii.clone())?
+        };
         mesh.normals = r.normals.clone();
         mesh.uvs = r.uvs.clone();
         mesh.colours = r.colours.clone();

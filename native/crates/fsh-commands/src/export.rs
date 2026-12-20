@@ -64,6 +64,8 @@ impl Out<'_> {
             uvs: src.uvs.clone(),
             colours: src.colours.clone(),
             indices: src.indices.clone(),
+            strands: src.strands.clone(),
+            radii: src.radii.clone(),
             material: Some(mat),
             instance_of: None,
         });

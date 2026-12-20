@@ -1,6 +1,6 @@
 # The material library
 
-FormShot ships a library of 311 material presets made from measured and published physical data, with commands to list, search, apply and save them, CPU-rendered thumbnails, and a panel in the window. The presets are in `assets/library/`, the commands in `native/crates/fsh-commands/src/ext/library.rs` and `ext/library/`, the thumbnail route in `backend/app/routers/library.py` and the panel in `frontend/src/ui/library/`. [`assets/library/README.md`](../assets/library/README.md) is the presets' own description; the rationale is in the HASHOUT logs.
+FormShot ships a library of 325 material presets made from measured and published physical data and, for skin and eyes, values of its own, with commands to list, search, apply and save them, CPU-rendered thumbnails, and a panel in the window. The presets are in `assets/library/`, the commands in `native/crates/fsh-commands/src/ext/library.rs` and `ext/library/`, the thumbnail route in `backend/app/routers/library.py` and the panel in `frontend/src/ui/library/`. [`assets/library/README.md`](../assets/library/README.md) is the presets' own description; the rationale is in the HASHOUT logs.
 
 ## Format
 
@@ -12,7 +12,7 @@ assets/library/
     <category>/<slug>.json          one preset per file
 ```
 
-The twelve categories, in the window's order, with their counts: Metal 110, Plastic 39, Glass 31, Paint 22, Rubber 9, Fabric 13, Wood 10, Stone 10, Ceramic 10, Liquid 21, Gem 27, Emissive 9. The folder is the category in lower case. The whole tree is about 495 KB and must stay under 2 MB.
+The fourteen categories, in the window's order, with their counts: Metal 110, Plastic 39, Glass 31, Paint 22, Rubber 9, Fabric 13, Wood 10, Stone 10, Ceramic 10, Liquid 21, Gem 27, Emissive 9, Skin 6, Eye 8. The folder is the category in lower case. The whole tree is about 495 KB and must stay under 2 MB.
 
 A preset file is UTF-8 JSON with two-space indentation, keys in this order:
 
@@ -22,7 +22,7 @@ A preset file is UTF-8 JSON with two-space indentation, keys in this order:
 | `version` | 1; a reader refuses versions it does not know |
 | `id` | `<folder>/<slug>`, equal to the file's path below `materials/` without `.json`; slugs are `[a-z0-9]+(-[a-z0-9]+)*`, at most 48 characters. Never reused or renamed: favourites, thumbnails and documents refer to it |
 | `name` | plain English, unique within its category, sentence case with the finish after a comma ("Steel, brushed"); data, not a translated string |
-| `category` | one of the twelve, matching the folder |
+| `category` | one of the fourteen, matching the folder |
 | `type` | a material type id ([`MATERIALS.md`](MATERIALS.md)); it becomes the material's type |
 | `params` | surface parameters by `SurfaceParams` field name; an unknown key is an error |
 | `tags` | at most 8 from a fixed vocabulary (finish, optics, colour family, substance, use, and the flags `needs-graph` and `synthetic`) |
@@ -90,4 +90,4 @@ The node editor's live preview is not a library thumbnail. `graph.preview` rende
 
 ## The panel
 
-The Library panel on the left of the workspace has a search field (180 ms debounce; Enter searches now, Escape clears), shelves (All, Favorites, Recent, In project, User), the twelve categories with live counts of the current shelf and search, a grid of tiles in three sizes, and a save button. The grid is virtual: a fixed pool of tile nodes is rebound as you scroll, and thumbnails are asked for only when a tile is in view, so a long list scrolls without building nodes. Double-click or Enter applies a preset to the selected parts; the tile menu also applies to whole groups or to every part sharing the material, toggles favourite, shows details (the preset's source and references) and removes user presets. Dragging a tile onto the viewport outlines the part under the pointer and applies on drop (Alt: the whole group; Shift: every part with the same material). In project lists the document's own materials. The panel keeps its shelf, category, search, tile size, scroll and active tile across reloads.
+The Library panel on the left of the workspace has a search field (180 ms debounce; Enter searches now, Escape clears), shelves (All, Favorites, Recent, In project, User), the fourteen categories with live counts of the current shelf and search, a grid of tiles in three sizes, and a save button. The grid is virtual: a fixed pool of tile nodes is rebound as you scroll, and thumbnails are asked for only when a tile is in view, so a long list scrolls without building nodes. Double-click or Enter applies a preset to the selected parts; the tile menu also applies to whole groups or to every part sharing the material, toggles favourite, shows details (the preset's source and references) and removes user presets. Dragging a tile onto the viewport outlines the part under the pointer and applies on drop (Alt: the whole group; Shift: every part with the same material). In project lists the document's own materials. The panel keeps its shelf, category, search, tile size, scroll and active tile across reloads.

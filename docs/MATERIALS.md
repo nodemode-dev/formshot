@@ -4,7 +4,7 @@ This page describes how a FormShot material is stored, how texture slots and nod
 
 **State in this tree.** Types, slots, graphs, labels, the compiler, the interpreter, the ten procedurals, thin film and dispersion, the texture loader and every command below exist and ran. Both path tracers run material programs at every hit: the CPU through `Program::evaluate` with the engine's loaded textures, the GPU through `program.wgsl` with the same textures packed into its `tables` buffer, agreeing with the CPU within the parity tolerance on software drivers ([`GPU-ENGINE.md`](GPU-ENGINE.md)). The window's own WebGPU engine receives the same textures but has not drawn a picture anywhere yet. `material.preview_maps` bakes with the engine's loaded images too, so the window's Material preview mode shows image slots and labels.
 
-## One surface model, twenty types
+## One surface model, twenty-five types
 
 Every material is the same layered surface model, `SurfaceParams`, whose fields follow OpenPBR Surface: base, specular, transmission, subsurface, coat, fuzz, thin film, emission and geometry. A material type is only a preset of that model: its default parameters, the parameters its page shows (with ranges and units, and whether a texture may drive each), and optionally a preset graph. `fsh_scene::material_types()` lists them; `material.types` returns them to the window and agents.
 
@@ -30,6 +30,13 @@ Every material is the same layered surface model, `SurfaceParams`, whose fields 
 | stone | Stone | specular_roughness 0.5, diffuse roughness 0.5 | marble veins |
 | translucent | Generic | warm wax: base and subsurface colour (0.85, 0.80, 0.70), specular_roughness 0.35, specular_ior 1.45, subsurface_weight 1, subsurface_radius 0.005 | no |
 | volume | Generic | a box of fog or smoke: base white, specular_roughness 0, specular_ior 1, transmission 1, transmission_depth 1, transmission_scatter 0.5 grey | no |
+| skin | Skin | base and subsurface colour (0.56, 0.38, 0.29), subsurface 1, subsurface_radius 0.004 with scale (1, 0.38, 0.2), specular_roughness 0.5, specular_ior 1.4, diffuse roughness 0.3; coat 0.3, coat_roughness 0.25, coat_ior 1.47 as the oily second lobe; fuzz 0.06 with roughness 0.65 for fine hair | no |
+| eye_cornea | Eye | glass with specular_ior 1.376, medium_priority 2 | no |
+| eye_sclera | Eye | base (0.82, 0.78, 0.74), subsurface 1 in (0.84, 0.76, 0.72) with radius 0.0015 and scale (1, 0.55, 0.4), specular_roughness 0.25, specular_ior 1.37; a wet coat (1, roughness 0.03, ior 1.336) | no |
+| eye_iris | Eye | base (0.28, 0.17, 0.09), diffuse roughness 0.5, specular_roughness 0.55, specular_ior 1.4, subsurface 0.2 in (0.40, 0.26, 0.15) with radius 0.0005 | no |
+| tear | Eye | glass with specular_ior 1.336 (the tear film is mostly water), medium_priority 1 | no |
+
+**Skin and eyes.** Skin is a subsurface part whose broad specular lobe is the skin itself and whose coat is the thin oily layer over it; its fuzz is the fine hair at grazing angles. Its red light travels furthest, so ears and fingertips glow red when lit from behind; give it a mesh that is closed. An eye is built from geometry: a cornea shell (Cornea, a closed refracting solid) over a recessed iris disc (Iris) set in the eyeball (Sclera), with a thin strip along the lid (Tear film). Refraction through the shell does the rest: the iris is seen through the cornea from every angle and catches the light that the cornea focuses. The cornea's medium priority (2) above the tear film's (1) keeps their boundaries right where they touch. Every value in these types is FormShot's own, tuned on its own scenes.
 
 Colours are given in linear sRGB and converted with `Rgb::from_linear_srgb`. `fsh_scene::METALS` lists ten measured normal-incidence colours (iron, silver, aluminium, gold, copper, chromium, nickel, titanium, cobalt, platinum; Real-Time Rendering 4th ed. table 9.2) with a white edge tint; the library's metal presets carry more exact F0 and F82 tints computed from measured n and k (see [`LIBRARY.md`](LIBRARY.md)).
 
@@ -39,7 +46,7 @@ The preset graphs: wood uses a wood node (250 rings per metre, light (0.48, 0.30
 
 ## Texture slots
 
-A slot makes a texture drive one material input. Slots are allowed on `base_color`, `specular_roughness`, `base_metalness`, `specular_weight`, `coat_weight`, `coat_roughness`, `emission_color`, `geometry_opacity`, `normal`, `bump` and `displacement`. A slot holds:
+A slot makes a texture drive one material input. Slots are allowed on `base_color`, `specular_roughness`, `base_metalness`, `specular_weight`, `coat_weight`, `coat_roughness`, `emission_color`, `geometry_opacity`, `normal`, `bump`, `displacement`, `subsurface_weight`, `subsurface_color`, `subsurface_radius_scale`, `fuzz_weight`, `fuzz_color` and `fuzz_roughness`. `subsurface_radius_scale` takes three numbers and reads its image as data unless the slot names a colour space; a map holds 0 to 1, so a scale above 1 needs `multiply` (the map times the constant scale). A slot holds:
 
 | Field | Meaning (default) |
 | --- | --- |
@@ -130,7 +137,7 @@ Evaluation: registers start at zero; each instruction writes `dst`; then each ou
 | 23 | Proc | dst = procedural(kind = flags, output = b, args); consts[a] = n, then n argument register numbers |
 | 24 | Label | a = object position (w footprint), consts[b..b+12] = origin, right / width, up / height, normal / half depth, c = object normal; d = a.xyz - origin, `u = dot(d, right) + 0.5`, `v = dot(d, up) + 0.5`, `w = dot(d, normal)`, footprint `a.w max(abs(right), abs(up))`; mask 1 when u and v are in 0..1, w in -1..1 and (flags bit 0 clear, or the object normal faces the label's normal), else 0; dst = (u, v, footprint, mask) |
 
-Fields: 0 base_weight, 1 base_color, 2 base_metalness, 3 base_diffuse_roughness, 4 specular_weight, 5 specular_color, 6 specular_roughness, 7 specular_ior, 8 specular_anisotropy, 9 transmission_weight, 10 transmission_color, 11 coat_weight, 12 coat_color, 13 coat_roughness, 14 coat_ior, 15 fuzz_weight, 16 fuzz_color, 17 fuzz_roughness, 18 emission (scene units), 19 opacity, 20 normal, 21 displacement (metres along the normal, stored, not applied per hit).
+Fields: 0 base_weight, 1 base_color, 2 base_metalness, 3 base_diffuse_roughness, 4 specular_weight, 5 specular_color, 6 specular_roughness, 7 specular_ior, 8 specular_anisotropy, 9 transmission_weight, 10 transmission_color, 11 coat_weight, 12 coat_color, 13 coat_roughness, 14 coat_ior, 15 fuzz_weight, 16 fuzz_color, 17 fuzz_roughness, 18 emission (scene units), 19 opacity, 20 normal, 21 displacement (metres along the normal, stored, not applied per hit), 22 subsurface_weight, 23 subsurface_color, 24 subsurface_radius_scale.
 
 **The tangent frame and bump.** At a hit, N is the shading normal, T the mesh tangent (Gram-Schmidt against N) or dP/du when the mesh has none, and B = sign cross(N, T). Bump evaluates the height three times (at the hit, offset along u and along v) with `eps = clamp(0.5 footprint, 1e-6, 1e-2)` metres, then `dhdu = (h_u - h) / du`, `dhdv = (h_v - h) / dv`, `R1 = cross(dP/dv, N)`, `R2 = cross(N, dP/du)`, `det = dot(dP/du, R1)` and `n' = normalize(abs(det) N - sign(det) (dhdu R1 + dhdv R2))`, falling back to N when not finite. The uv footprint passed to Tex is the world footprint over `sqrt(abs(dP/du x dP/dv))`, times the transform's scale.
 
@@ -239,6 +246,8 @@ Transparent solids can hold a medium. Set a transmission depth above zero and th
 **Nesting.** Medium priority sorts transparent solids that overlap, such as a drink in a glass, ice in water or a part sealed in resin. Give the container the higher number and model the inner solid so that it overlaps slightly into the container's wall; where solids overlap, the higher priority owns the space and the lower one's surfaces there are ignored. Light then bends at the true boundary with the index of both materials (glass to water, not glass to air). Priority 0 (the default) keeps a part out of this: its surfaces always meet air.
 
 **Subsurface.** Subsurface weight scatters light inside the part: light enters, wanders and leaves somewhere else, which gives wax, skin, marble, milk and soap their soft glow and lets thin parts shine when lit from behind. Subsurface colour is the colour the part takes on; subsurface radius (in metres) times the radius scale (per red, green and blue) is how far light travels between scattering events, so a larger radius looks more translucent and a larger red scale lets red travel furthest, as in skin. Subsurface scatter anisotropy works as for transmission. The Translucent type starts from a warm wax. A weight between 0 and 1 blends the subsurface glow with the plain diffuse base.
+
+**Subsurface maps.** A texture slot or a graph output can drive the subsurface weight, colour and radius scale, so a skin map can say where light sinks in and how far each colour travels. The walk takes the values of the point where light enters and keeps them until it leaves (the radius and the anisotropy stay per material). A weight map works on a material whose constant weight is 0: the part becomes a subsurface part and only the mapped areas glow. Only the CPU engine follows these maps: a scene with such a material renders on the CPU, with the reason shown (refusal code `material_program`). Fuzz maps (weight, colour, roughness) render on both engines.
 
 **Limits.** Lamps light a cloudy medium directly only through surfaces that do not bend light (the Volume type); behind real glass a medium is lit only by light that finds its way in. Shadows that surfaces cast are still solid where a fog box stands. Both engines render media. The GPU engine follows a light path through at most four overlapping media at once; a scene where more than four transparent or subsurface parts with a depth or a priority overlap renders on the CPU engine, and the reason is shown (refusal code `media_depth`, see [`TRANSPORT.md`](TRANSPORT.md)).
 

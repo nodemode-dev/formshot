@@ -55,11 +55,17 @@ pub enum MaterialInput {
     Bump,
     /// Displacement height (stored; not applied per hit).
     Displacement,
+    /// `subsurface_weight`.
+    SubsurfaceWeight,
+    /// `subsurface_color`.
+    SubsurfaceColor,
+    /// `subsurface_radius_scale` (three numbers, read as data).
+    SubsurfaceRadiusScale,
 }
 
 impl MaterialInput {
     /// Every input in order.
-    pub const ALL: [MaterialInput; 23] = [
+    pub const ALL: [MaterialInput; 26] = [
         MaterialInput::BaseWeight,
         MaterialInput::BaseColor,
         MaterialInput::BaseMetalness,
@@ -83,10 +89,13 @@ impl MaterialInput {
         MaterialInput::Normal,
         MaterialInput::Bump,
         MaterialInput::Displacement,
+        MaterialInput::SubsurfaceWeight,
+        MaterialInput::SubsurfaceColor,
+        MaterialInput::SubsurfaceRadiusScale,
     ];
 
     /// Inputs that accept a texture slot.
-    pub const SLOTTABLE: [MaterialInput; 11] = [
+    pub const SLOTTABLE: [MaterialInput; 17] = [
         MaterialInput::BaseColor,
         MaterialInput::SpecularRoughness,
         MaterialInput::BaseMetalness,
@@ -98,6 +107,12 @@ impl MaterialInput {
         MaterialInput::Normal,
         MaterialInput::Bump,
         MaterialInput::Displacement,
+        MaterialInput::SubsurfaceWeight,
+        MaterialInput::SubsurfaceColor,
+        MaterialInput::SubsurfaceRadiusScale,
+        MaterialInput::FuzzWeight,
+        MaterialInput::FuzzColor,
+        MaterialInput::FuzzRoughness,
     ];
 
     /// True when a texture slot may drive this input.
@@ -131,6 +146,9 @@ impl MaterialInput {
             MaterialInput::Normal => "normal",
             MaterialInput::Bump => "bump",
             MaterialInput::Displacement => "displacement",
+            MaterialInput::SubsurfaceWeight => "subsurface_weight",
+            MaterialInput::SubsurfaceColor => "subsurface_color",
+            MaterialInput::SubsurfaceRadiusScale => "subsurface_radius_scale",
         }
     }
 
@@ -149,7 +167,14 @@ impl MaterialInput {
                 | MaterialInput::CoatColor
                 | MaterialInput::FuzzColor
                 | MaterialInput::EmissionColor
+                | MaterialInput::SubsurfaceColor
+                | MaterialInput::SubsurfaceRadiusScale
         )
+    }
+
+    /// True for three-component inputs read as data, not as a colour (the subsurface radius scale).
+    pub fn is_data_triple(self) -> bool {
+        self == MaterialInput::SubsurfaceRadiusScale
     }
 
     /// Program field written for this input (bump writes the normal).
@@ -177,6 +202,9 @@ impl MaterialInput {
             MaterialInput::GeometryOpacity => Field::Opacity,
             MaterialInput::Normal | MaterialInput::Bump => Field::Normal,
             MaterialInput::Displacement => Field::Displacement,
+            MaterialInput::SubsurfaceWeight => Field::SubsurfaceWeight,
+            MaterialInput::SubsurfaceColor => Field::SubsurfaceColor,
+            MaterialInput::SubsurfaceRadiusScale => Field::SubsurfaceRadiusScale,
         }
     }
 
@@ -207,6 +235,9 @@ impl MaterialInput {
             MaterialInput::GeometryOpacity => s(p.geometry_opacity),
             MaterialInput::Normal => [0.5, 0.5, 1.0, 1.0],
             MaterialInput::Bump | MaterialInput::Displacement => [0.0, 0.0, 0.0, 1.0],
+            MaterialInput::SubsurfaceWeight => s(p.subsurface_weight),
+            MaterialInput::SubsurfaceColor => c(p.subsurface_color),
+            MaterialInput::SubsurfaceRadiusScale => c(p.subsurface_radius_scale),
         }
     }
 }
@@ -405,8 +436,9 @@ impl TextureSlot {
 
     /// Colour space used: the override, else sRGB for colour inputs and data otherwise.
     pub fn colour_space_for(&self, input: MaterialInput, hint: Option<&str>) -> ColourSpace {
-        self.colour_space.or_else(|| if input.is_colour() { hint.and_then(ColourSpace::parse) } else { None }).unwrap_or(
-            if input.is_colour() {
+        let colour = input.is_colour() && !input.is_data_triple();
+        self.colour_space.or_else(|| if colour { hint.and_then(ColourSpace::parse) } else { None }).unwrap_or(
+            if colour {
                 ColourSpace::Srgb
             } else {
                 ColourSpace::Data

@@ -150,5 +150,11 @@
   "Wrap": "Wrap",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name} kan ikke slettes. {reason}",
-  "{name} copy": "{name} kopi"
+  "{name} copy": "{name} kopi",
+  "Cornea": "Hornhinde",
+  "Eye": "Øje",
+  "Iris": "Iris",
+  "Sclera": "Senehinde",
+  "Skin": "Hud",
+  "Tear film": "Tårefilm"
 }

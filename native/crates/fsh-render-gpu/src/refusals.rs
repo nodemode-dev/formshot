@@ -117,6 +117,9 @@ pub fn program_refusal(p: &Program) -> Option<String> {
     if p.registers as usize > REGISTERS {
         return Some(format!("it uses {} registers, the GPU interpreter holds {REGISTERS}", p.registers));
     }
+    if p.drives_subsurface() {
+        return Some("a texture or graph drives its subsurface weight, colour or radius scale, which only the CPU engine follows".into());
+    }
     for i in &p.code {
         let op = i.op as u32;
         if op >= 32 || GPU_OPCODES & (1 << op) == 0 {

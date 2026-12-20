@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "eye/iris-grey",
+  "name": "Iris, grey",
+  "category": "Eye",
+  "type": "eye_iris",
+  "params": {
+    "base_color": [0.2699, 0.2781, 0.3012],
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.55,
+    "specular_ior": 1.4,
+    "subsurface_weight": 0.25,
+    "subsurface_color": [0.3574, 0.3658, 0.3899],
+    "subsurface_radius": 0.0005,
+    "subsurface_radius_scale": [0.8, 0.9, 1.0]
+  },
+  "tags": ["eye", "iris", "character", "grey"],
+  "source": {
+    "kind": "authored",
+    "reference": "FormShot's own values, tuned on its own CPU renders",
+    "urls": [],
+    "notes": "The iris disc recessed behind the cornea: base sRGB #8c9096 authored, a rough fibrous surface with a weak, very short subsurface glow (0.5 mm). The pattern belongs in a base colour map and its relief in a bump or normal map.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "subsurface_weight", "subsurface_color", "subsurface_radius", "subsurface_radius_scale"]
+  },
+  "licence": "Apache-2.0"
+}

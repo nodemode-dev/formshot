@@ -1,0 +1,33 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "skin/skin-deep",
+  "name": "Skin, deep",
+  "category": "Skin",
+  "type": "skin",
+  "params": {
+    "base_color": [0.1179, 0.0675, 0.0377],
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.1179, 0.0675, 0.0377],
+    "subsurface_radius": 0.0035,
+    "subsurface_radius_scale": [1.0, 0.36, 0.18],
+    "base_diffuse_roughness": 0.3,
+    "specular_roughness": 0.46,
+    "specular_ior": 1.4,
+    "coat_weight": 0.35,
+    "coat_roughness": 0.24,
+    "coat_ior": 1.47,
+    "fuzz_weight": 0.05,
+    "fuzz_color": [0.8783, 0.8528, 0.8075],
+    "fuzz_roughness": 0.65
+  },
+  "tags": ["skin", "subsurface", "character", "dark"],
+  "source": {
+    "kind": "authored",
+    "reference": "FormShot's own values, tuned on its own CPU renders; tissue indices near 1.4 are textbook values",
+    "urls": [],
+    "notes": "A full subsurface walk: subsurface colour sRGB #6e4632 authored, the same as the base colour. Radius 3.5 mm with a per-channel scale of 1, 0.36 and 0.18: melanin absorbs most of the light that enters, so the glow is short and warm. The coat is the thin oily layer (roughness 0.24, ior 1.47 for skin lipids), stronger so the highlight shapes the face on a deep base, and a weak fuzz the fine hair at grazing angles.",
+    "authored": ["base_color", "subsurface_color", "subsurface_radius", "subsurface_radius_scale", "base_diffuse_roughness", "specular_roughness", "coat_weight", "coat_roughness", "fuzz_weight", "fuzz_color", "fuzz_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

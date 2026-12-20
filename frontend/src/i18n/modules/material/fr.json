@@ -150,5 +150,11 @@
   "Wrap": "Mode de répétition",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name} ne peut pas être supprimé. {reason}",
-  "{name} copy": "{name} copie"
+  "{name} copy": "{name} copie",
+  "Cornea": "Cornée",
+  "Eye": "Œil",
+  "Iris": "Iris",
+  "Sclera": "Sclérotique",
+  "Skin": "Peau",
+  "Tear film": "Film lacrymal"
 }

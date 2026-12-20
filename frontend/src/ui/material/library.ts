@@ -10,7 +10,7 @@ import { CMD, type MaterialStore } from './store';
 
 export interface LibraryHost { current(): string | null }
 
-const CATEGORIES = ['Metal', 'Plastic', 'Glass', 'Paint', 'Rubber', 'Fabric', 'Wood', 'Stone', 'Ceramic', 'Liquid', 'Gem', 'Emissive', 'Generic'];
+const CATEGORIES = ['Metal', 'Plastic', 'Glass', 'Paint', 'Rubber', 'Fabric', 'Wood', 'Stone', 'Ceramic', 'Liquid', 'Gem', 'Emissive', 'Skin', 'Eye', 'Generic'];
 
 export function mountLibraryHook(host: HTMLElement, ws: Workspace, store: MaterialStore, page: LibraryHost): Section {
   const root = el(`<div class="fsh-mat-lib">

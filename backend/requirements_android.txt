@@ -1,4 +1,4 @@
-fsh-py==0.24.0
+fsh-py==0.25.0
 fastapi==0.143.0
 starlette==1.10.0
 pydantic==2.14.4

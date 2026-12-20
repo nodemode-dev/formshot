@@ -1,6 +1,6 @@
 # native HASHOUT_LOG
 
-Living log for the Rust engine side, _v0.24.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
+Living log for the Rust engine side, _v0.25.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
 
 ## Org-navi-map
 
@@ -2686,3 +2686,39 @@ The export encodes the frames of the starting row into `spin.mp4` and `spin.gif`
 - kind: fix
 - logged: v0.21.0 · 2026-12-09
 CI's `./formshot engine check` (clippy 1.99 with `-D warnings`) failed on three lints from 0.16.2 to 0.18.0 that `cargo check` and the builds here did not run: the fold's `users` map type is named `MeshColour` (type_complexity), the column blur writes through `col.iter_mut().enumerate()` instead of indexing (needless_range_loop), and the light-group compose copies the `Copy` image style instead of cloning it (clone_on_copy). No behaviour changes. The whole workspace now passes the same clippy gate locally, with the release build, the CI test crates and the self-test.
+
+### fsh-materials/src/program.rs, inputs.rs, fsh-scene/src/slots.rs · subsurface and fuzz inputs a texture drives
+- refers-to: native/crates/fsh-materials/src/program.rs :: Field::SubsurfaceWeight, SubsurfaceColor, SubsurfaceRadiusScale, Field::SUBSURFACE, Program::drives_subsurface; native/crates/fsh-materials/src/inputs.rs :: SurfaceInputs; native/crates/fsh-scene/src/slots.rs :: MaterialInput, SLOTTABLE, is_data_triple
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+Skin and eye maps from FormSculpt and FormSurface need to say where light sinks in and how far each colour travels, so the program gains three fields at the end of the encoding (22 to 24) and `SurfaceInputs` carries the subsurface weight, colour and radius scale beside the rest; every existing field number stays, so encoded programs of older documents mean the same. The fuzz fields were already program fields and are now slottable too. The radius scale is a three-number input that reads its map as data (`is_data_triple`), since a scale is not a colour; maps are 0..1, so larger scales take `multiply`. The scale is sanitised to 0..1000, as the document validates it. Constant materials stay constant programs, and `base` equals `surface_inputs(params, None)` field for field, new fields included.
+
+### fsh-render-cpu/src/media.rs, integrator.rs, spectral/media.rs · the walk at the point light enters
+- refers-to: native/crates/fsh-render-cpu/src/media.rs :: Subsurface::at_point, Medium::driven_by, instance_medium; native/crates/fsh-render-cpu/src/spectral/media.rs :: walk_at
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+A textured subsurface cannot keep one coefficient set per part, so a walk now takes the weight, colour and radius scale its entry point evaluated to and carries those coefficients on its stack entry until it leaves, which is the usual choice of production path tracers and needs no lookup inside the part. Radius and anisotropy stay per material. `driven_by` marks the walk when the program writes a subsurface field or folded a constant one into `base`; a material whose constant weight is 0 but whose map gives weight starts a walk of weight 0 that each point overrides. Undriven parts take exactly the old path (the same coefficients, the same draws). In spectral mode the entry point's colour and scale are uplifted there (`walk_at`); photon caustics keep the material's constant walk.
+
+### fsh-render-gpu/src/refusals.rs · subsurface maps render on the CPU
+- refers-to: native/crates/fsh-render-gpu/src/refusals.rs :: program_refusal
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+The kernel reads walk coefficients from the material record at every step (`med_coeffs`), and a stack entry has no room for per-path coefficients, so a program that drives a subsurface field is refused (`material_program`, with the reason) and the scene renders on the CPU, as fibres do. This keeps the 0.005 parity rule for every scene the GPU still renders. Fuzz maps need nothing new on the GPU: fields 15 to 17 were already written by program.wgsl. Porting per-path walk coefficients is follow-up work for the GPU engine.
+
+### fsh-io/src/gltf.rs, mapset.rs · sheen maps drive fuzz
+- refers-to: native/crates/fsh-io/src/gltf.rs :: SHEEN, SHEEN_ROUGH; native/crates/fsh-io/src/mapset.rs :: MapRole::Sheen
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+With fuzz slottable, glTF sheenColorTexture drives fuzz_color and sheenRoughnessTexture (alpha, per KHR_materials_sheen) fuzz_roughness, both multiplied by their factors; the factor's colour is already split into weight and normalised colour, so the product is the glTF sheen colour. A texture set's sheen map becomes fuzz_color with weight 1 instead of a kept image and a warning.
+
+### fsh-scene/src/types.rs · the skin, cornea, sclera, iris and tear film types
+- refers-to: native/crates/fsh-scene/src/types.rs :: build (skin, eye_cornea, eye_sclera, eye_iris, tear), SKIN, EYE_CLEAR, SCLERA, IRIS
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+Final character renders are FormShot's, so skin and eyes are types of the one model rather than new lobes: skin is a full subsurface walk with the broad specular lobe as skin and the coat as the narrow oil lobe (the coat layers over the base instead of sharing one Fresnel, which is the mapping the clean spec names), and a little fuzz; the eye parts are a refracting cornea and tear film (glass at the indices of cornea and water) and two subsurface parts for sclera and iris. The values were chosen here from general tissue optics (indices near 1.4, red travelling about twice as far as green and five times as far as blue in skin) and checked on our own CPU renders (a 10 cm sphere and a 4 mm thick disc in skin under the dark-hero studio, and an eyeball with a recessed iris disc under a cornea cap under bright-catalogue, 64 samples, 320 by 240); none come from the reference app. The cornea's and tear film's medium priorities (2 and 1) live in the types, because a preset cannot carry a field the document leaves out at its default. Categories Skin and Eye are new. The pages list the subsurface group first, since that is what reads as skin.
+
+### fsh-commands/src/ext/library/preset.rs, assets/library/materials/skin, eye · fourteen categories
+- refers-to: native/crates/fsh-commands/src/ext/library/preset.rs :: CATEGORIES; assets/library/materials/index.json
+- kind: decision
+- logged: v0.25.0 · 2026-12-20
+Skin and Eye are appended after Emissive so no category's order index moves (favourites and panel state hold ids, not orders, but the window lists in this order). Six skin presets share the type's recipe with walks shortening and the coat strengthening as the tone deepens; the eye presets are cornea, tear film, sclera and five irises. Every value is authored here and said so in `source`. The index entries were written by hand with each file's SHA-256 (the generator lives outside the repository); `library.list` read all 325 presets with no warnings.

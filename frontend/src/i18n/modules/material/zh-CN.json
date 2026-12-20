@@ -150,5 +150,11 @@
   "Wrap": "环绕",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "无法删除 {name}。{reason}",
-  "{name} copy": "{name} 副本"
+  "{name} copy": "{name} 副本",
+  "Cornea": "角膜",
+  "Eye": "眼睛",
+  "Iris": "虹膜",
+  "Sclera": "巩膜",
+  "Skin": "皮肤",
+  "Tear film": "泪膜"
 }

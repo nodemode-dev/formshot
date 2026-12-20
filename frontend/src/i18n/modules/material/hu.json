@@ -150,5 +150,11 @@
   "Wrap": "Burkolás",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "A(z) {name} nem törölhető. {reason}",
-  "{name} copy": "{name} másolata"
+  "{name} copy": "{name} másolata",
+  "Cornea": "Szaruhártya",
+  "Eye": "Szem",
+  "Iris": "Írisz",
+  "Sclera": "Ínhártya",
+  "Skin": "Bőr",
+  "Tear film": "Könnyfilm"
 }

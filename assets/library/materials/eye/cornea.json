@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "eye/cornea",
+  "name": "Cornea",
+  "category": "Eye",
+  "type": "eye_cornea",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "specular_roughness": 0.0,
+    "specular_ior": 1.376
+  },
+  "tags": ["eye", "refraction", "character", "clear"],
+  "source": {
+    "kind": "published",
+    "reference": "Refractive index of the cornea, 1.376, from the Gullstrand schematic eye (a textbook value of physiological optics)",
+    "urls": [],
+    "notes": "A closed, clear, refracting shell over the iris: smooth, untinted, index 1.376. The Cornea type gives it medium priority 2, so that where the shell touches a tear film (priority 1) the boundary between them is the true cornea to water one. Model the shell as a closed solid with the iris disc recessed behind it.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

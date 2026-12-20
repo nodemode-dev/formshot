@@ -150,5 +150,11 @@
   "Wrap": "Sarma",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name} silinemez. {reason}",
-  "{name} copy": "{name} kopyası"
+  "{name} copy": "{name} kopyası",
+  "Cornea": "Kornea",
+  "Eye": "Göz",
+  "Iris": "İris",
+  "Sclera": "Sklera",
+  "Skin": "Cilt",
+  "Tear film": "Gözyaşı filmi"
 }

@@ -1,0 +1,33 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "skin/skin-tan",
+  "name": "Skin, tan",
+  "category": "Skin",
+  "type": "skin",
+  "params": {
+    "base_color": [0.2508, 0.1558, 0.0905],
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.2508, 0.1558, 0.0905],
+    "subsurface_radius": 0.0038,
+    "subsurface_radius_scale": [1.0, 0.37, 0.19],
+    "base_diffuse_roughness": 0.3,
+    "specular_roughness": 0.48,
+    "specular_ior": 1.4,
+    "coat_weight": 0.32,
+    "coat_roughness": 0.25,
+    "coat_ior": 1.47,
+    "fuzz_weight": 0.06,
+    "fuzz_color": [0.8783, 0.8528, 0.8075],
+    "fuzz_roughness": 0.65
+  },
+  "tags": ["skin", "subsurface", "character", "medium"],
+  "source": {
+    "kind": "authored",
+    "reference": "FormShot's own values, tuned on its own CPU renders; tissue indices near 1.4 are textbook values",
+    "urls": [],
+    "notes": "A full subsurface walk: subsurface colour sRGB #9a6a4f authored, the same as the base colour. Radius 3.8 mm with a per-channel scale of 1, 0.37 and 0.19: more melanin absorbs more, so light travels a little less far than in lighter presets. The coat is the thin oily layer (roughness 0.25, ior 1.47 for skin lipids), slightly stronger so the highlight still reads on a darker base, and a weak fuzz the fine hair at grazing angles.",
+    "authored": ["base_color", "subsurface_color", "subsurface_radius", "subsurface_radius_scale", "base_diffuse_roughness", "specular_roughness", "coat_weight", "coat_roughness", "fuzz_weight", "fuzz_color", "fuzz_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

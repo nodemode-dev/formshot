@@ -725,7 +725,13 @@ impl Ctx<'_> {
             } else if let Some(f) = fibre {
                 Closure::Surface(fsh_materials::Scatter::Fibre(f.bsdf(&inputs)))
             } else {
-                match self.path_medium(wl.as_ref(), h.instance_id, &inst.medium).subsurface.filter(|_| !inputs.thin_walled) {
+                let walk = self.path_medium(wl.as_ref(), h.instance_id, &inst.medium).subsurface.map(|s| {
+                    s.at_point(&inputs, |c, r, k, g| match &wl {
+                        Some(w) => crate::spectral::walk_at(w, c, r, k, g),
+                        None => fsh_materials::medium::subsurface_medium(c, r, k, g),
+                    })
+                });
+                match walk.filter(|_| !inputs.thin_walled) {
                     Some(sss) if media.draw(&sp) < sss.weight => Closure::subsurface(&inputs, &inst.optics, &frame, eta, wo, &sss),
                     _ => Closure::Surface(fsh_materials::Scatter::Surface(bsdf)),
                 }

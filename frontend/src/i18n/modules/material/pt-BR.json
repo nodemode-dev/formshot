@@ -150,5 +150,11 @@
   "Wrap": "Envolvimento",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "Não é possível excluir {name}. {reason}",
-  "{name} copy": "Cópia de {name}"
+  "{name} copy": "Cópia de {name}",
+  "Cornea": "Córnea",
+  "Eye": "Olho",
+  "Iris": "Íris",
+  "Sclera": "Esclera",
+  "Skin": "Pele",
+  "Tear film": "Filme lacrimal"
 }

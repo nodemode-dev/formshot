@@ -150,5 +150,11 @@
   "Wrap": "Randverhalten",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "{name} kann nicht gelöscht werden. {reason}",
-  "{name} copy": "{name} Kopie"
+  "{name} copy": "{name} Kopie",
+  "Cornea": "Hornhaut",
+  "Eye": "Auge",
+  "Iris": "Iris",
+  "Sclera": "Lederhaut",
+  "Skin": "Haut",
+  "Tear film": "Tränenfilm"
 }

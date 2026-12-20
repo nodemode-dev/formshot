@@ -10,6 +10,7 @@ mod uplift;
 
 use fsh_core::Rgb;
 
+pub(crate) use media::walk_at;
 pub(crate) use scene::{LampSpectrum, SpectralScene};
 pub use observer::{ACES_WHITE_XY, AP1_XY};
 pub use table::{uplift_lookup, uplift_table_z, UPLIFT_TABLE_RES};

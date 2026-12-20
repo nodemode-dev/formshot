@@ -150,5 +150,11 @@
   "Wrap": "Zalamování",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "Materiál {name} nelze smazat. {reason}",
-  "{name} copy": "{name} kopie"
+  "{name} copy": "{name} kopie",
+  "Cornea": "Rohovka",
+  "Eye": "Oko",
+  "Iris": "Duhovka",
+  "Sclera": "Bělima",
+  "Skin": "Kůže",
+  "Tear film": "Slzný film"
 }

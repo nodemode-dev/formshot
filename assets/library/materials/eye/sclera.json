@@ -1,0 +1,29 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "eye/sclera",
+  "name": "Sclera",
+  "category": "Eye",
+  "type": "eye_sclera",
+  "params": {
+    "base_color": [0.7279, 0.6782, 0.6147],
+    "subsurface_weight": 1.0,
+    "subsurface_color": [0.8368, 0.7959, 0.7272],
+    "subsurface_radius": 0.0015,
+    "subsurface_radius_scale": [1.0, 0.55, 0.4],
+    "specular_roughness": 0.25,
+    "specular_ior": 1.37,
+    "coat_weight": 1.0,
+    "coat_roughness": 0.03,
+    "coat_ior": 1.336
+  },
+  "tags": ["eye", "subsurface", "character", "white"],
+  "source": {
+    "kind": "authored",
+    "reference": "FormShot's own values, tuned on its own CPU renders; the coat index is that of tear fluid",
+    "urls": [],
+    "notes": "The white of the eye: a short subsurface walk (1.5 mm, scale 1, 0.55, 0.4) in an off-white sRGB #f0e6dc so it is never paper white, base sRGB #e3d6cc. The coat is the tear film that wets it, nearly smooth. Vessels and tints belong in a subsurface colour map.",
+    "authored": ["base_color", "subsurface_color", "subsurface_radius", "subsurface_radius_scale", "specular_roughness", "coat_roughness"]
+  },
+  "licence": "Apache-2.0"
+}

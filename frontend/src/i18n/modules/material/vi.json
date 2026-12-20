@@ -150,5 +150,11 @@
   "Wrap": "Bọc",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "Không thể xóa {name}. {reason}",
-  "{name} copy": "Bản sao của {name}"
+  "{name} copy": "Bản sao của {name}",
+  "Cornea": "Giác mạc",
+  "Eye": "Mắt",
+  "Iris": "Mống mắt",
+  "Sclera": "Củng mạc",
+  "Skin": "Da",
+  "Tear film": "Màng nước mắt"
 }

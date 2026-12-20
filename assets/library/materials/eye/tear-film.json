@@ -1,0 +1,24 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "eye/tear-film",
+  "name": "Tear film",
+  "category": "Eye",
+  "type": "tear",
+  "params": {
+    "base_color": [1.0, 1.0, 1.0],
+    "transmission_weight": 1.0,
+    "transmission_color": [1.0, 1.0, 1.0],
+    "specular_roughness": 0.0,
+    "specular_ior": 1.336
+  },
+  "tags": ["eye", "liquid", "character", "clear"],
+  "source": {
+    "kind": "published",
+    "reference": "Refractive index of tear fluid, about 1.336, close to water's 1.333",
+    "urls": [],
+    "notes": "The wet strip along the lid margin and the meniscus where lid meets eye: clear, smooth, the index of tear fluid. The Tear film type gives it medium priority 1, below the cornea's 2.",
+    "authored": []
+  },
+  "licence": "Apache-2.0"
+}

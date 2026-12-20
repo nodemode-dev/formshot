@@ -150,5 +150,11 @@
   "Wrap": "Обгортання",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "Не вдалося видалити {name}. {reason}",
-  "{name} copy": "{name} (копія)"
+  "{name} copy": "{name} (копія)",
+  "Cornea": "Рогівка",
+  "Eye": "Око",
+  "Iris": "Райдужка",
+  "Sclera": "Склера",
+  "Skin": "Шкіра",
+  "Tear film": "Слізна плівка"
 }

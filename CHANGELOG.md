@@ -2,6 +2,25 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.25.0 · 2026-12-20
+
+Skin and eye materials: texture maps for subsurface scattering and fuzz, five new material types and fourteen presets.
+
+### New
+
+- Texture slots and graph outputs for the subsurface weight, colour and radius scale and the fuzz weight, colour and roughness. A subsurface map says where light sinks in and how far each colour travels; light that enters takes the values of the point where it entered. A weight map works on a material whose own weight is 0, so only the mapped areas glow.
+- Material types Skin, Cornea, Sclera, Iris and Tear film. Skin is a full subsurface walk with the coat as its thin oily layer and a little fuzz for fine hair; an eye is built from a refracting cornea shell over a recessed iris, in the sclera, with a tear film along the lid.
+- The library's Skin and Eye categories: six skin tones and eight eye presets (cornea, tear film, sclera and five iris colours), all values FormShot's own.
+- glTF sheen textures and a texture set's sheen map now drive fuzz.
+
+### Changed
+
+- Scenes with a material whose subsurface is driven by a texture or graph render on the CPU engine, and the reason is shown; fuzz maps render on both engines.
+
+### Checked
+
+- `cargo check` of the touched crates, the fsh-commands integration tests (12 passed), `cargo build --release -p fsh-cli`, `npx tsc --noEmit -p frontend`, `./formshot i18n check` (40 lists complete), `./formshot agents sync`, `library.list` reading all 325 presets with no warning, CPU renders of a skin sphere, a thin skin disc lit from behind, a ball with subsurface weight and colour maps and an eye assembly, the self-check `formshot-engine bench` on llvmpipe through GL (GPU within 1.05e-5 of the CPU), and a skin and fuzz-map scene rendered on both engines (mean absolute difference 7.5e-8). The GPU ran only on a software driver. Not run: the desktop build, the window in a browser, Windows and macOS.
+
 ## 0.24.0 · 2026-12-15
 
 FormShot for Android, Chat through the language model provider of your choice, OpenCode and Ollama in the agent dock, and FormShot's own titlebar on Linux and Windows.

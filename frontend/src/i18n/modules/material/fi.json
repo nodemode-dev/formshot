@@ -150,5 +150,11 @@
   "Wrap": "Kääre",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "Kohdetta {name} ei voi poistaa. {reason}",
-  "{name} copy": "{name} kopio"
+  "{name} copy": "{name} kopio",
+  "Cornea": "Sarveiskalvo",
+  "Eye": "Silmä",
+  "Iris": "Iiris",
+  "Sclera": "Kovakalvo",
+  "Skin": "Iho",
+  "Tear film": "Kyynelkalvo"
 }

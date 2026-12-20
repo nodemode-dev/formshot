@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.24.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.25.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -256,7 +256,7 @@ Create a material, from a material type's preset when type is given.
 - `key`: integer; range 1 to inf; Key; allocated when absent
 - `material`: object; fields graph, labels, name, params, slots, textures, type_id
 - `name`: string; Name; the type's name when absent
-- `type`: string (generic | plastic | plastic_clear | metal | metal_brushed | paint | paint_metallic | glass | glass_thin | liquid | gem | rubber | fabric | ceramic | diffuse | emissive | wood | stone | translucent | volume); Start from this material type's preset (ignores material)
+- `type`: string (generic | plastic | plastic_clear | metal | metal_brushed | paint | paint_metallic | glass | glass_thin | liquid | gem | rubber | fabric | ceramic | diffuse | emissive | wood | stone | translucent | volume | skin | eye_cornea | eye_sclera | eye_iris | tear); Start from this material type's preset (ignores material)
 
 ## material.set_params
 
@@ -278,7 +278,7 @@ Change a material's type; keep false resets parameters and graph to the type's p
 Drive a material input with an image texture (an existing texture or a new path); give only the slot fields to change.
 
 - `colour_space`: string; Colour-space hint for the new texture
-- `input`: string (base_color | base_metalness | specular_weight | specular_roughness | coat_weight | coat_roughness | emission_color | geometry_opacity | normal | bump | displacement); required; Input the texture drives
+- `input`: string (base_color | base_metalness | specular_weight | specular_roughness | coat_weight | coat_roughness | fuzz_weight | fuzz_color | fuzz_roughness | emission_color | geometry_opacity | normal | bump | displacement | subsurface_weight | subsurface_color | subsurface_radius_scale); required; Input the texture drives
 - `key`: integer; required; range 1 to inf; Material (alias: material)
 - `path`: string; Image file to add as a new texture in the same step (instead of slot.texture)
 - `slot`: object; Only the slot fields to change; a new slot starts from the defaults; fields channel, colour_space, fallback, filter, flip_y, invert, multiply, projection, range, strength, texture, transform, wrap
@@ -287,7 +287,7 @@ Drive a material input with an image texture (an existing texture or a new path)
 
 Remove the texture slot of a material input; the constant applies again.
 
-- `input`: string (base_color | base_metalness | specular_weight | specular_roughness | coat_weight | coat_roughness | emission_color | geometry_opacity | normal | bump | displacement); required; Input
+- `input`: string (base_color | base_metalness | specular_weight | specular_roughness | coat_weight | coat_roughness | fuzz_weight | fuzz_color | fuzz_roughness | emission_color | geometry_opacity | normal | bump | displacement | subsurface_weight | subsurface_color | subsurface_radius_scale); required; Input
 - `key`: integer; required; range 1 to inf; Material (alias: material)
 
 ## material.set_graph
@@ -1494,7 +1494,7 @@ Apply a library preset to parts as one undo step: builds its material (or reuses
 
 Save a document material as one of the user's own library presets (user/<slug>).
 
-- `category`: string (Metal | Plastic | Glass | Paint | Rubber | Fabric | Wood | Stone | Ceramic | Liquid | Gem | Emissive); required; Library category
+- `category`: string (Metal | Plastic | Glass | Paint | Rubber | Fabric | Wood | Stone | Ceramic | Liquid | Gem | Emissive | Skin | Eye); required; Library category
 - `material`: integer; required; range 1 to inf; Material key of the document material to save
 - `name`: string; Preset name (the material's name when absent)
 

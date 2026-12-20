@@ -150,5 +150,11 @@
   "Wrap": "Zawijanie",
   "sRGB": "sRGB",
   "{name} cannot be deleted. {reason}": "Nie można usunąć {name}. {reason}",
-  "{name} copy": "{name} kopia"
+  "{name} copy": "{name} kopia",
+  "Cornea": "Rogówka",
+  "Eye": "Oko",
+  "Iris": "Tęczówka",
+  "Sclera": "Twardówka",
+  "Skin": "Skóra",
+  "Tear film": "Film łzowy"
 }

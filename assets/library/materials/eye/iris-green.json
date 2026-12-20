@@ -1,0 +1,27 @@
+{
+  "format": "formshot-material-preset",
+  "version": 1,
+  "id": "eye/iris-green",
+  "name": "Iris, green",
+  "category": "Eye",
+  "type": "eye_iris",
+  "params": {
+    "base_color": [0.1208, 0.1565, 0.0762],
+    "base_diffuse_roughness": 0.5,
+    "specular_roughness": 0.55,
+    "specular_ior": 1.4,
+    "subsurface_weight": 0.2,
+    "subsurface_color": [0.1896, 0.2283, 0.1243],
+    "subsurface_radius": 0.0005,
+    "subsurface_radius_scale": [1.0, 0.6, 0.4]
+  },
+  "tags": ["eye", "iris", "character", "green"],
+  "source": {
+    "kind": "authored",
+    "reference": "FormShot's own values, tuned on its own CPU renders",
+    "urls": [],
+    "notes": "The iris disc recessed behind the cornea: base sRGB #5a7048 authored, a rough fibrous surface with a weak, very short subsurface glow (0.5 mm). The pattern belongs in a base colour map and its relief in a bump or normal map.",
+    "authored": ["base_color", "base_diffuse_roughness", "specular_roughness", "subsurface_weight", "subsurface_color", "subsurface_radius", "subsurface_radius_scale"]
+  },
+  "licence": "Apache-2.0"
+}

@@ -4,7 +4,7 @@ Material presets for the Library window. Every preset here is our own work, writ
 
 ## Layout
 
-- `materials/<category>/<slug>.json`: one preset per file. Categories, in the window's order: Metal, Plastic, Glass, Paint, Rubber, Fabric, Wood, Stone, Ceramic, Liquid, Gem, Emissive. The folder is the category in lower case.
+- `materials/<category>/<slug>.json`: one preset per file. Categories, in the window's order: Metal, Plastic, Glass, Paint, Rubber, Fabric, Wood, Stone, Ceramic, Liquid, Gem, Emissive, Skin, Eye. The folder is the category in lower case.
 - `materials/index.json`: every preset with its id, name, category, type, tags, file and the SHA-256 of the file.
 - `studios/<id>.json`: the built-in studio presets (lights, environment, ground, cameras, views, image style and render settings around a product), described below.
 
@@ -31,7 +31,7 @@ Every studio preset is our own work, designed from common product-photography pr
 ```
 
 - `id` is `<folder>/<slug>`, stable for good: favourites, thumbnails and documents refer to it.
-- `type` is a material type id (`metal`, `metal_brushed`, `plastic`, `plastic_clear`, `paint`, `paint_metallic`, `glass`, `glass_thin`, `liquid`, `gem`, `rubber`, `fabric`, `ceramic`, `diffuse`, `emissive`, `wood`, `stone`, `generic`).
+- `type` is a material type id (`metal`, `metal_brushed`, `plastic`, `plastic_clear`, `paint`, `paint_metallic`, `glass`, `glass_thin`, `liquid`, `gem`, `rubber`, `fabric`, `ceramic`, `diffuse`, `emissive`, `wood`, `stone`, `generic`, `skin`, `eye_cornea`, `eye_sclera`, `eye_iris`, `tear`).
 - `params` uses the field names of the engine's surface model (`SurfaceParams` in fsh-scene, which follows the OpenPBR Surface parameter names). Applying a preset starts from the type's defaults and sets every key in `params`. Version 1 presets store the full value of every field that defines their look.
 - Colours are scene-linear ACEScg, the engine's working space. Lengths are metres, except `thin_film_thickness` in micrometres. `emission_luminance` is in nits (cd/m2) and `emission_color` is normalised to luminance 1, so the number is the surface's luminance.
 - `source` says where each number came from: `kind` is `measured`, `published` or `authored`; `reference` and `urls` cite the data; `notes` explains derivations and the reasoning behind authored values; `authored` lists the parameters we chose ourselves (roughness of a finish, the colour of a dyed plastic) when the rest of the preset is measured or published.
@@ -57,6 +57,7 @@ Only numbers are taken from these sources; the presets, names and notes are ours
 - Absorbing transparent materials (water, window glasses): `transmission_color` is the Beer-Lambert transmittance exp(-4 pi k d / lambda) at `transmission_depth` d, integrated to a colour like the metals.
 - Emitters: `emission_color` is the colour of a blackbody at the lamp's colour temperature, or of the emission line, normalised to luminance 1.
 - Authored values (finish roughness, dye and pigment colours, coat settings) are recorded in each preset's `source.authored` and explained in `source.notes`; authored colours give the 8-bit sRGB value they were picked as.
+- Skin and eyes: authored by FormShot and tuned on its own CPU renders of a head-sized sphere under the built-in studios, not measured. Six skin tones share one recipe (a full subsurface walk whose red travels about five times as far as blue, the broad specular lobe as the skin, the coat as its thin oily layer and a little fuzz), with shorter walks and a stronger coat as the tone deepens. The eye presets are the clear cornea (index 1.376, the textbook value of the Gullstrand schematic eye) and tear film (1.336), the sclera and five iris colours; iris patterns and sclera vessels belong in maps. No value comes from another application's presets.
 
 ## Adding a preset
 

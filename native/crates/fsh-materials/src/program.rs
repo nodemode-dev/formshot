@@ -282,11 +282,17 @@ pub enum Field {
     Normal = 20,
     /// Displacement in metres along the normal (not applied per hit).
     Displacement = 21,
+    /// `subsurface_weight`.
+    SubsurfaceWeight = 22,
+    /// `subsurface_color`.
+    SubsurfaceColor = 23,
+    /// `subsurface_radius_scale`.
+    SubsurfaceRadiusScale = 24,
 }
 
 impl Field {
     /// Every field in encoding order.
-    pub const ALL: [Field; 22] = [
+    pub const ALL: [Field; 25] = [
         Field::BaseWeight,
         Field::BaseColor,
         Field::BaseMetalness,
@@ -309,7 +315,13 @@ impl Field {
         Field::Opacity,
         Field::Normal,
         Field::Displacement,
+        Field::SubsurfaceWeight,
+        Field::SubsurfaceColor,
+        Field::SubsurfaceRadiusScale,
     ];
+
+    /// Fields that change the subsurface walk; the GPU interpreter writes none of them yet.
+    pub const SUBSURFACE: [Field; 3] = [Field::SubsurfaceWeight, Field::SubsurfaceColor, Field::SubsurfaceRadiusScale];
 
     /// Field from its number.
     pub fn from_u8(v: u8) -> Option<Field> {
@@ -326,6 +338,8 @@ impl Field {
                 | Field::CoatColor
                 | Field::FuzzColor
                 | Field::Emission
+                | Field::SubsurfaceColor
+                | Field::SubsurfaceRadiusScale
         )
     }
 
@@ -354,6 +368,9 @@ impl Field {
             Field::Opacity => "opacity",
             Field::Normal => "normal",
             Field::Displacement => "displacement",
+            Field::SubsurfaceWeight => "subsurface_weight",
+            Field::SubsurfaceColor => "subsurface_color",
+            Field::SubsurfaceRadiusScale => "subsurface_radius_scale",
         }
     }
 }
@@ -437,6 +454,11 @@ impl Program {
     /// True when nothing varies: use `base` and skip the interpreter.
     pub fn is_constant(&self) -> bool {
         self.code.is_empty() && self.outputs.is_empty()
+    }
+
+    /// True when the program writes a field of the subsurface walk.
+    pub fn drives_subsurface(&self) -> bool {
+        self.outputs.iter().any(|o| Field::SUBSURFACE.contains(&o.field))
     }
 
     /// The binary form (without `base`), every word below 2^24 except constants.

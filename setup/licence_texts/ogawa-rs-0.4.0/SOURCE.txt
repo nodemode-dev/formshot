@@ -1,0 +1,11 @@
+ogawa-rs 0.4.0 (crates.io), MIT OR Apache-2.0
+Repository: https://github.com/Traverse-Research/ogawa-rs
+
+The published 0.4.0 crate carries no licence file. Its release commit (e438503e55127f65d6666ae48bd71a65e83e84a1) predates the
+licence files; they were added upstream in commit 4c6b7f09b58f97403fbdc090947a79cfe91dfc56 (2023-12-04) and are unchanged on the
+default branch since. The two files here are copied unchanged from that commit:
+
+  LICENSE-MIT      sha256 472d0dfd67c0b2a01538fd24dd9da6175755184350f0dbcb399244851f507648
+  LICENSE-APACHE   sha256 62721dab1b68616d1bda48b7d61a7de88c41874d4b3b01bf9167730b51510b82
+
+Fetched from https://raw.githubusercontent.com/Traverse-Research/ogawa-rs/4c6b7f09b58f97403fbdc090947a79cfe91dfc56/ on 2026-12-20.

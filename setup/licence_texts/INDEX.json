@@ -1,0 +1,22 @@
+{
+  "packages": [
+    {
+      "ecosystem": "crate",
+      "name": "ogawa-rs",
+      "version": "0.4.0",
+      "spdx": "MIT OR Apache-2.0",
+      "repository": "https://github.com/Traverse-Research/ogawa-rs",
+      "folder": "ogawa-rs-0.4.0",
+      "files": ["LICENSE-APACHE", "LICENSE-MIT", "SOURCE.txt"],
+      "source": {
+        "kind": "upstream",
+        "repository": "https://github.com/Traverse-Research/ogawa-rs",
+        "ref": "4c6b7f09b58f97403fbdc090947a79cfe91dfc56",
+        "urls": [
+          "https://raw.githubusercontent.com/Traverse-Research/ogawa-rs/4c6b7f09b58f97403fbdc090947a79cfe91dfc56/LICENSE-MIT",
+          "https://raw.githubusercontent.com/Traverse-Research/ogawa-rs/4c6b7f09b58f97403fbdc090947a79cfe91dfc56/LICENSE-APACHE"
+        ]
+      }
+    }
+  ]
+}

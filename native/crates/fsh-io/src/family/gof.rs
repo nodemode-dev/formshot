@@ -42,12 +42,22 @@ pub struct GofEntry {
     pub app: Option<FamilyApp>,
     /// The writer's name as the manifest gives it, when it is not a family app.
     pub writer: String,
+    /// A MaterialX document beside the file that holds the entry's materials (`materialx` in the manifest).
+    pub materialx: Option<String>,
 }
 
 impl GofEntry {
     /// The file's path in `folder`.
     pub fn path_in(&self, folder: &Path) -> PathBuf {
         folder.join(&self.file)
+    }
+
+    /// The entry's MaterialX sidecar in `folder` when it is there: the one the manifest names, else a `.mtlx` file with
+    /// the model file's stem.
+    pub fn materialx_in(&self, folder: &Path) -> Option<PathBuf> {
+        let named = self.materialx.as_ref().map(|m| folder.join(m));
+        let beside = Path::new(&self.file).file_stem().map(|s| folder.join(format!("{}.mtlx", s.to_string_lossy())));
+        named.or(beside).filter(|p| p.is_file())
     }
 
     /// True when FormShot is meant to take it without being named (target any or formshot).
@@ -63,6 +73,7 @@ impl GofEntry {
             "revision": self.revision, "vertices": self.vertices, "triangles": self.triangles, "sent": self.sent,
             "returns": self.returns, "units": self.units, "scale": self.scale,
             "app": self.app.map(FamilyApp::id), "app_name": self.app.map(FamilyApp::name).unwrap_or(self.writer.as_str()),
+            "materialx": self.materialx_in(folder).map(|p| p.to_string_lossy().into_owned()),
         })
     }
 }
@@ -156,6 +167,8 @@ fn entry(v: &Value, top: Option<FamilyApp>, top_writer: &str) -> Option<GofEntry
         scale: v.get("scale").and_then(Value::as_f64),
         app,
         writer: if own.is_empty() { top_writer.to_string() } else { own },
+        materialx: Some(text(v, "materialx"))
+            .filter(|m| !m.is_empty() && Path::new(m).file_name().and_then(|n| n.to_str()) == Some(m.as_str()) && m.to_ascii_lowercase().ends_with(".mtlx")),
         file,
     })
 }

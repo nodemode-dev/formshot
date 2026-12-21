@@ -24,6 +24,7 @@ pub(crate) mod lightgroup;
 pub(crate) mod lighting;
 mod link;
 mod look;
+mod toon;
 mod materials;
 mod matimport;
 pub(crate) mod measure;
@@ -79,6 +80,7 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(guide::COMMANDS.iter())
         .chain(link::COMMANDS.iter())
         .chain(look::COMMANDS.iter())
+        .chain(toon::COMMANDS.iter())
         .chain(farm::COMMANDS.iter())
 }
 
@@ -169,6 +171,9 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
         return Some(r);
     }
     if let Some(r) = look::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = toon::dispatch(engine, st, name, args) {
         return Some(r);
     }
     farm::dispatch(engine, st, name, args)

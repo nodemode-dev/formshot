@@ -103,11 +103,11 @@ fn material_key(st: &State, args: &Value, field: &str) -> Result<Option<Material
     Ok(Some(k))
 }
 
-fn parse<T: serde::de::DeserializeOwned>(v: &Value, what: &str) -> Result<T> {
+pub(super) fn parse<T: serde::de::DeserializeOwned>(v: &Value, what: &str) -> Result<T> {
     serde_json::from_value(v.clone()).map_err(|e| EngineError::args(format!("{what}: {e}")))
 }
 
-fn vec3_arg(args: &Value, k: &str) -> Result<Option<Vec3>> {
+pub(super) fn vec3_arg(args: &Value, k: &str) -> Result<Option<Vec3>> {
     let Some(v) = args.get(k).filter(|v| !v.is_null()) else { return Ok(None) };
     let a: [f32; 3] = parse(v, k)?;
     if a.iter().any(|x| !x.is_finite()) {
@@ -125,7 +125,7 @@ fn map_size(args: &Value) -> Result<usize> {
 }
 
 /// Runs document commands as one history group and answers like a single command.
-fn grouped(engine: &Engine, st: &mut State, name: &str, label: &str, steps: Vec<(&str, Value)>, embedded: bool) -> Result<Value> {
+pub(super) fn grouped(engine: &Engine, st: &mut State, name: &str, label: &str, steps: Vec<(&str, Value)>, embedded: bool) -> Result<Value> {
     st.editor.begin_group(label);
     st.note_begin(label);
     let mut level = ChangeLevel::None;
@@ -149,7 +149,7 @@ fn grouped(engine: &Engine, st: &mut State, name: &str, label: &str, steps: Vec<
     Ok(engine.changed(st, &Outcome { name: name.into(), level, created: Vec::new(), merged: false, command: None }, false))
 }
 
-fn lin(c: [f32; 3]) -> Rgb {
+pub(super) fn lin(c: [f32; 3]) -> Rgb {
     Rgb::from_linear_srgb(c.map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 }))
 }
 
@@ -224,15 +224,19 @@ fn skin(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     Ok(reply)
 }
 
-fn png_member(st: &mut State, rgba: &[u8], size: usize) -> Result<(String, bool)> {
-    let bytes = fsh_io::write_png_rgba8(size as u32, size as u32, rgba).map_err(|e| EngineError::File(format!("could not encode a look map: {e}")))?;
+pub(super) fn png_member(st: &mut State, rgba: &[u8], size: usize) -> Result<(String, bool)> {
+    png_member_wh(st, rgba, size, size)
+}
+
+pub(super) fn png_member_wh(st: &mut State, rgba: &[u8], width: usize, height: usize) -> Result<(String, bool)> {
+    let bytes = fsh_io::write_png_rgba8(width as u32, height as u32, rgba).map_err(|e| EngineError::File(format!("could not encode a look map: {e}")))?;
     let member = fsh_format::texture_member(&bytes, "png").ok_or_else(|| EngineError::state("a look map has no project member name"))?;
     let new = !st.kept.textures.contains_key(&member);
     st.kept.textures.entry(member.clone()).or_insert(bytes);
     Ok((format!("{}{member}", fsh_format::EMBED_SCHEME), new))
 }
 
-fn srgb8(v: f32) -> u8 {
+pub(super) fn srgb8(v: f32) -> u8 {
     (fsh_core::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0 + 0.5) as u8
 }
 

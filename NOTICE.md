@@ -25,13 +25,14 @@ FormShot 0.29.0 is not released yet; the latest release is 0.16.1. Licences mark
 
 ## Built from the form3d pack
 
-The look crate comes from form3d 0.11.0 (Apache-2.0, Copyright 2026 NodeAgentc, Inc., published from nodemode-dev/formai-binaries). The archive is downloaded by `setup/form3d.py`, checked against the SHA-256 in `native/form3d.json` and unpacked to `vendor/form3d-0.11.0/`, which git ignores; its `LICENSE`, `NOTICE.md` and `THIRD-PARTY-NOTICES.txt` travel inside it. The engine links it unedited through a Cargo path dependency:
+The look and toon crates come from form3d 0.11.0 (Apache-2.0, Copyright 2026 NodeAgentc, Inc., published from nodemode-dev/formai-binaries). The archive is downloaded by `setup/form3d.py`, checked against the SHA-256 in `native/form3d.json` and unpacked to `vendor/form3d-0.11.0/`, which git ignores; its `LICENSE`, `NOTICE.md` and `THIRD-PARTY-NOTICES.txt` travel inside it. The engine links them unedited through Cargo path dependencies:
 
 | Crate | License | Why it is there |
 | --- | --- | --- |
 | frg-look 0.11.0 | Apache-2.0 | the spectral skin pigment model and its diffusion profile (`material.skin_from_pigment`), the eye material schema with the procedural iris and sclera (`material.eye_from_look`) and makeup masks and layers (`material.makeup`). Its spectral values come from published equations; the Prahl hemoglobin table is not used (form3d's own notice) |
+| frg-toon 0.11.0 | Apache-2.0 | the stylised head generator (`toon.head`) and outline extraction for any mesh (`toon.outlines`), after Hertzmann and Zorin's smooth silhouettes as cited in form3d's notice |
 
-No other crate of the pack is linked, so the ICT-FaceKit Light face template and the Momentum Human Rig joint limits in it are neither built nor shipped. frg-look's crates.io dependencies are glam (below), serde and serde_json.
+No other crate of the pack is linked, so the ICT-FaceKit Light face template and the Momentum Human Rig joint limits in it are neither built nor shipped. The crates.io dependencies of frg-look and frg-toon are glam (below), serde and serde_json.
 
 ## Distributed with the app
 

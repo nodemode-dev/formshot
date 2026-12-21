@@ -1,13 +1,13 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.27.1) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.28.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
 - Scene: `scene.add_group`, `scene.add_part`, `scene.add_primitive`, `scene.add_light`, `scene.add_cutaway`, `scene.remove`, `scene.rename`, `scene.set_transform`, `scene.set_visible`, `scene.set_locked`, `scene.set_ray_visibility`, `scene.set_part_colour`, `scene.set_metadata`, `scene.set_pivot`, `scene.set_part_mesh`, `scene.set_light`, `scene.set_cutaway`, `scene.reparent`, `scene.duplicate`, `scene.import`, `scene.summary`, `scene.meshes`, `scene.mesh_data`, `scene.retessellate`
 - Cutaway: `cutaway.set_enabled`, `cutaway.set_targets`
 - Mesh: `mesh.add`, `mesh.remove`, `mesh.replace`
-- Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`, `material.probe_import`, `material.import_mtlx`, `material.import_maps`
+- Materials: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`, `material.probe_import`, `material.import_mtlx`, `material.import_maps`, `material.skin_from_pigment`, `material.eye_from_look`, `material.makeup`
 - Texture: `texture.add`, `texture.remove`
 - Cameras: `camera.add`, `camera.set`, `camera.set_active`, `camera.remove`, `camera.duplicate`, `camera.rename`, `camera.frame`, `camera.pick_focus`, `camera.get`, `camera.lens_kinds`
 - Environment: `environment.set`, `environment.add_pin`, `environment.set_pin`, `environment.remove_pin`, `environment.set_image`, `environment.load_image`, `environment.edit`
@@ -2461,6 +2461,45 @@ Note: read-only.
 Drop a link's bookkeeping and keep its parts as ordinary parts (one undo step): the group and parts lose their link metadata, so the next sync from that source starts a new group.
 
 - `source`: string; required; The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+
+## material.skin_from_pigment
+
+Make a material skin from a pigment state (melanin, eumelanin share, epidermis thickness, blood volume, oxygenation) with form3d's spectral pigment model: base colour (or an authored albedo carried by the pigment's gain), subsurface colour, radius and per-channel scale from the diffusion profile, the broad skin lobe and the oil coat, and fuzz. One undo step; dry_run answers the values only.
+
+- `albedo`: array of number; An authored base colour (linear sRGB) carried to the pigment by its gain instead of the pigment's own colour
+- `dry_run`: boolean; default false; Answer the parameters without changing the material
+- `keep_type`: boolean; default false; Keep the material's type instead of making it Skin
+- `key`: integer; range 1 to inf; Material to write (alias: material)
+- `material`: integer; range 1 to inf; Same as key
+- `pigment`: object; melanin 0..0.5, eumelanin share 0..1, epidermis_um 35..160, hemoglobin (blood volume) 0.001..0.1, oxygenation 0..1; absent fields take form3d's defaults; fields epidermis_um, eumelanin, hemoglobin, melanin, oxygenation
+- `reference`: object; The pigment the authored albedo was made at (form3d's defaults when absent)
+- `skin`: object; A whole form3d skin look (pigment, reference, albedo, compression, modifiers, specular, subsurface, detail); pigment, albedo and reference above override its fields
+
+## material.eye_from_look
+
+Dress an eye from a form3d eye look: the eyeball material gets a baked map of the sclera with its vessels, the procedural iris and the pupil, with the sclera's scattering; the cornea material becomes the clear shell (index 1.376). One undo step; the map is kept in the project.
+
+- `cornea`: integer; range 1 to inf; Material of the clear cornea shell
+- `eyeball`: integer; range 1 to inf; Material of the eyeball under the cornea: gets the sclera, its vessels, the iris and the pupil as a base colour map on the front-hemisphere projection (texture radius 0.5 is 90 degrees off axis)
+- `look`: object; A form3d eye look (iris, pupil, cornea, sclera, seed); absent fields take its defaults
+- `size`: integer; default 1024; range 64 to 4096; Eye map side in pixels
+
+## material.makeup
+
+Bake makeup layers (foundation, concealer, blush, contour, highlight, bronzer, eyeshadow, eyeliner, brow tint, lipstick, lip gloss) over a face part's material into base colour, roughness and coat (gloss) maps on its uv set. Masks sit on a face chart fitted from the eye centres and optional nose tip, mouth, mouth corner and chin given in the part's mesh coordinates. One undo step; the maps are kept in the project.
+
+- `chin`: array of number
+- `eye_left`: array of number; required; Centre of the subject's left eye, in the part's mesh coordinates
+- `eye_right`: array of number; required; Centre of the subject's right eye, in the part's mesh coordinates
+- `key`: integer; range 1 to inf; Material that receives the maps; the part's own material when absent
+- `layers`: array of object; required; In order, bottom first: {kind (foundation, concealer, blush, contour, highlight, bronzer, eyeshadow, eyeliner, brow_tint, lipstick, lip_gloss), color (linear sRGB), opacity 0..1, optional blend (normal or multiply), roughness, gloss}
+- `mouth`: array of number; Mouth centre
+- `mouth_corner`: array of number
+- `nose_tip`: array of number
+- `part`: integer; required; range 1 to inf; The face part: a triangle mesh with a uv set
+- `size`: integer; default 1024; range 64 to 4096; Map side in pixels
+- `up`: array of number; The face's up direction (0, 1, 0)
+- `uv_set`: integer; default 0; range 0 to inf
 
 ## farm.workers
 

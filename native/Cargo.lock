@@ -381,7 +381,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-accel"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-core",
  "rayon",
@@ -389,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-bake"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-core",
  "fsh-io",
@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-cad"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-core",
  "fsh-io",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-cli"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-commands",
  "fsh-farm",
@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-commands"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "frg-look",
  "fsh-accel",
@@ -442,18 +442,18 @@ dependencies = [
 
 [[package]]
 name = "fsh-core"
-version = "0.27.1"
+version = "0.28.0"
 
 [[package]]
 name = "fsh-denoise"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "rayon",
 ]
 
 [[package]]
 name = "fsh-farm"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "chacha20poly1305",
  "fsh-format",
@@ -468,7 +468,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-format"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-core",
  "fsh-scene",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-io"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "bevy_mikktspace",
  "fsh-core",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-materials"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-core",
  "serde",
@@ -500,11 +500,11 @@ dependencies = [
 
 [[package]]
 name = "fsh-ocio"
-version = "0.27.1"
+version = "0.28.0"
 
 [[package]]
 name = "fsh-oidn"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-denoise",
  "libloading",
@@ -512,7 +512,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-py"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-commands",
  "pyo3",
@@ -520,7 +520,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-render-cpu"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-accel",
  "fsh-core",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-render-gpu"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "bytemuck",
  "fsh-accel",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-scene"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-core",
  "fsh-materials",
@@ -559,14 +559,14 @@ dependencies = [
 
 [[package]]
 name = "fsh-uv"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "fsh-core",
 ]
 
 [[package]]
 name = "fsh-wasm"
-version = "0.27.1"
+version = "0.28.0"
 dependencies = [
  "bytemuck",
  "fsh-commands",

@@ -2,6 +2,30 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.28.0 · 2026-12-20
+
+Characters dressed from form3d's look model: skin from a pigment state, eyes from the eye schema and makeup layers.
+
+### New
+
+- FormShot now builds against form3d 0.11.0: `setup/form3d.py` fetches the pack named by `native/form3d.json`, checks its SHA-256 and unpacks it to `vendor/` (git ignores it; `FORM3D_ARCHIVE` names a local copy). Every engine build script and CI's test job run it first. The engine links the look crate `frg-look` alone.
+- `material.skin_from_pigment`: a skin from melanin, its eumelanin share, epidermis thickness, blood volume and oxygenation through form3d's spectral pigment model. The base colour is the pigment's own, or an authored albedo carried to the pigment by its gain; subsurface colour, radius and per-channel scale come from the diffusion profile; the broad skin lobe, the oil coat and fuzz follow. `dry_run` answers the values only.
+- `material.eye_from_look`: the eyeball gets a baked map of the sclera with vessels, the procedural iris and the pupil on form3d's front-hemisphere projection, with the sclera's scattering; the cornea becomes the clear shell (index 1.376).
+- `material.makeup`: foundation, concealer, blush, contour, highlight, bronzer, eyeshadow, eyeliner, brow tint, lipstick and lip gloss, placed on a face chart fitted from the eyes (and optionally the nose tip, mouth, mouth corner and chin), baked over a face part's base colour, roughness and coat into maps on its uv set; over a skin's subsurface colour too when the material scatters.
+- Each of the three is one undo step; maps are kept inside the project.
+
+### Changed
+
+- `THIRD-PARTY-NOTICES.txt` and NOTICE.md carry glam 0.34.3, which frg-look uses; NOTICE.md lists the form3d pack record and frg-look.
+
+### Limits
+
+- A skin with a makeup map on its subsurface colour renders on the CPU engine (the GPU refuses subsurface maps, as before). Shimmer has no input yet. The eye map assumes eyeball uvs on form3d's front-hemisphere projection. The window has no panel for these commands yet; agents, scripts and the command line reach them.
+
+### Checked
+
+- `cargo clippy -D warnings` of fsh-commands, `cargo build --release --locked -p fsh-cli`, the fsh-commands integration tests (12 passed), `./formshot agents sync` and `check` (283 commands), `./formshot notices --check` (no missing notice besides the 45 crates without licence files reported before), and a dispatch session: a pigment skin (dry run and written), makeup with blush, lipstick and eyeshadow over that skin on a 96 by 48 sphere at 512 pixels (256,704 texels covered, 10,167 made up), an eye look on an eyeball and a cornea, undo and redo, then a CPU render that shows the makeup on the skin and the baked iris map looked at. The engine built for these checks also held this branch's uncommitted 0.29.0 GPU fibre code. Not run: the window, the desktop build, a GPU render of these materials, Windows and macOS.
+
 ## 0.27.1 · 2026-12-20
 
 Third-party notices for the Alembic reader.

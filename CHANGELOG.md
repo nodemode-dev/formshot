@@ -2,6 +2,32 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.32.0 · 2026-12-21
+
+Window panels for the character commands of 0.28.0 to 0.31.0, toon outlines that stay on their edges, and the round 4 screenshot fixes.
+
+### New
+
+- Material page, Character look: a Skin tab (melanin, eumelanin share, epidermis, blood volume, oxygenation, a dry-run swatch and scatter radius, Apply), an Eye tab (cornea material, eye part and its axis, iris colour and brightness, ring blend, pupil, cornea size, vessels, seed, map size, Bake) and a Makeup tab (face part, the face chart's points picked on the face in the viewport, a layer list with kind, colour, opacity and order, map size, Bake). They run `material.skin_from_pigment`, `material.eye_from_look` and `material.makeup`.
+- Scene menu: Add Toon Head, Toon... (head colour, height, lighting; outline width, crease angle, ink, silhouettes, creases, open edges, selected parts only, Draw and Clear outlines) and Character Clip... (a clip by path or chosen file, its facts and joint tree, binding by joint name under a group or per joint, start, cycles, in place, clip space).
+- Lighting: Add light offers the studio kinds (softbox, key disk, close light, flag) with azimuth, elevation, distance, grid and the light a flag cuts; the light list names studio lights by kind and shows flags with what they cut.
+- `material.eye_from_look` takes `eye_part` and `forward` to write the eye projection's uvs on a part, and warns when a part wearing the eyeball has other uvs. `scene.summary` gives nodes their `studio.*` and `toon.*` metadata as `tags`; a gridded softbox and a flag's blocked light are recorded there.
+
+### Fixed
+
+- Toon outlines on a cube follow its edges: a strand that fits the curve layout keeps every authored point (its longest spans are split to make up the count) instead of being resampled by arc length, and outlines are cut into pieces of at most 65 points.
+- The eyeball's sclera scattering is on (weight 1, it stayed 0) and the eye map is on its subsurface colour too.
+- `anim.sample` without a target says so and lists the target forms.
+- Home's demo previews load (they were requested before the signing key arrived and got 403); Preferences' folder rows wait and retry instead of saying the service is not reachable; a seek typed in the console moves the transport bar and playhead.
+
+### Limits
+
+- Skin from a pigment stays noisy: the CPU random walk is noisy on skin values at these samples, and frg-look's subsurface colour for the pigment skin is the dermis part only, far darker than its base colour (filed for form3d). The GPU engine's memory on llvmpipe (S-formshot-015) is not changed. A mapped subsurface colour (makeup, the eye map) renders on the CPU.
+
+### Checked
+
+- See the round 5 hand-back: the CI jobs run locally, and window, viewport and offscreen CPU renders for each issue, looked at.
+
 ## 0.31.0 · 2026-12-21
 
 Studio lights for people and products, and characters with motion: form3d's skeletal clips played on parts, and motion streamed over a live link.

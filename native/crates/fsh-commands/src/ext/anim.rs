@@ -170,8 +170,12 @@ fn rig_json(r: &fsh_scene::animation::rigs::Rig) -> Value {
 }
 
 fn sample(st: &State, args: &Value) -> Result<Value> {
-    let target: Target = serde_json::from_value(args.get("target").cloned().unwrap_or(Value::Null))
-        .map_err(|e| EngineError::args(format!("anim.sample target: {e}")))?;
+    const FORMS: &str = "{\"kind\":\"transform\",\"node\":id,\"field\":\"translation|rotation|scale\"}, {\"kind\":\"camera\",\"camera\":index,\"field\":...}, {\"kind\":\"material\",\"material\":key,\"param\":name}, {\"kind\":\"light\",\"node\":id,\"field\":...} or {\"kind\":\"visibility\",\"node\":id}";
+    let given = args.get("target").filter(|v| !v.is_null()).ok_or_else(|| EngineError::args(format!("anim.sample needs a target, one of {FORMS}")))?;
+    if !given.is_object() || given.get("kind").and_then(Value::as_str).is_none() {
+        return Err(EngineError::args(format!("anim.sample target must be an object with a kind, one of {FORMS}")));
+    }
+    let target: Target = serde_json::from_value(given.clone()).map_err(|e| EngineError::args(format!("anim.sample target does not fit its kind ({e}); the forms are {FORMS}")))?;
     let doc = st.editor.document();
     let times: Vec<f32> = match args.get("times") {
         None | Some(Value::Null) => frame_times(doc),

@@ -76,13 +76,13 @@ pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     }
 }
 
-struct Group {
+pub(super) struct Group {
     level: ChangeLevel,
     created: Vec<u64>,
 }
 
 impl Group {
-    fn run(&mut self, st: &mut State, name: &str, args: Value) -> Result<Outcome> {
+    pub(super) fn run(&mut self, st: &mut State, name: &str, args: Value) -> Result<Outcome> {
         let out = st.editor.dispatch(name, args)?;
         st.note(&out);
         self.level = self.level.max(out.level);
@@ -101,7 +101,7 @@ impl Group {
     }
 }
 
-fn in_group(engine: &Engine, st: &mut State, name: &str, label: &str, embedded: bool, body: impl FnOnce(&mut State, &mut Group) -> Result<()>) -> Result<Value> {
+pub(super) fn in_group(engine: &Engine, st: &mut State, name: &str, label: &str, embedded: bool, body: impl FnOnce(&mut State, &mut Group) -> Result<()>) -> Result<Value> {
     st.editor.begin_group(label);
     st.note_begin(label);
     let mut g = Group { level: ChangeLevel::None, created: Vec::new() };

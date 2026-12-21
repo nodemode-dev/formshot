@@ -1,5 +1,6 @@
 //! `link.sync`: one history group that adds, moves, reshapes, shows and hides the parts of one link.
 
+use super::super::motion::{bake, write, Binding, Lay};
 use super::book;
 use super::look;
 use super::wire::{Policy, SyncRequest, Upsert};
@@ -47,6 +48,8 @@ struct Report {
     materials_updated: usize,
     materials_kept: usize,
     kept_images: bool,
+    keyed: usize,
+    animated: usize,
     warnings: Vec<String>,
     created: Vec<u64>,
 }
@@ -531,7 +534,63 @@ fn apply(engine: &Engine, st: &mut State, req: &mut SyncRequest, rep: &mut Repor
         let text = serde_json::to_string(&materials).unwrap_or_default();
         run(st, "scene.set_metadata", json!({"id": group.raw(), "key": MATERIALS, "value": text}), outs)?;
     }
+    if req.time.is_some() || req.upserts.iter().any(|u| u.motion.is_some()) {
+        let ids: Vec<Option<NodeId>> = req.upserts.iter().map(|u| node_of(&u.key, &made)).collect();
+        animate(st, req, &plan, &ids, group, rep, outs)?;
+    }
     Ok(group)
+}
+
+/// Streamed placements keyed at `time`, and objects bound to a joint of a sent clip baked into tracks, with the
+/// link's group as the clip's space.
+fn animate(st: &mut State, req: &SyncRequest, plan: &Plan, ids: &[Option<NodeId>], group: NodeId, rep: &mut Report, outs: &mut Vec<Outcome>) -> Result<()> {
+    if let Some(time) = req.time {
+        for (i, u) in req.upserts.iter().enumerate() {
+            let (Some(id), Some(t), Some(_)) = (ids[i], plan.local[i], u.matrix) else { continue };
+            if u.motion.is_some() {
+                continue;
+            }
+            if st.editor.document().is_locked(id) {
+                rep.warnings.push(format!("{:?} is locked in FormShot, so its placement was not keyed", u.key));
+                continue;
+            }
+            let q = t.rotation;
+            let fields = [
+                ("translation", json!([t.translation.x, t.translation.y, t.translation.z])),
+                ("rotation", json!([q.x, q.y, q.z, q.w])),
+                ("scale", json!([t.scale.x, t.scale.y, t.scale.z])),
+            ];
+            for (field, value) in fields {
+                let target = json!({"kind": "transform", "node": id.raw(), "field": field});
+                run(st, "anim.key", json!({"target": target, "time": time, "value": value, "interpolation": "linear"}), outs)?;
+            }
+            rep.keyed += 1;
+        }
+        if rep.keyed > 0 && time > st.editor.document().data().animation.end {
+            run(st, "anim.set", json!({"end": time}), outs)?;
+        }
+    }
+    let mut lays: BTreeMap<(String, u32, u32, bool), Vec<Binding>> = BTreeMap::new();
+    for (i, u) in req.upserts.iter().enumerate() {
+        let (Some(id), Some(m)) = (ids[i], &u.motion) else { continue };
+        if st.editor.document().is_locked(id) {
+            rep.warnings.push(format!("{:?} is locked in FormShot, so it does not follow its clip", u.key));
+            continue;
+        }
+        lays.entry((m.clip.clone(), m.start.to_bits(), m.cycles, m.in_place)).or_default().push(Binding { node: id, joint: m.joint });
+    }
+    if lays.is_empty() {
+        return Ok(());
+    }
+    let space = st.editor.document().world_transform(group).map_err(EngineError::from)?.m;
+    for ((clip, start, cycles, in_place), binds) in lays {
+        let Some(c) = req.clips.get(&clip) else { continue };
+        let lay = Lay { start: f32::from_bits(start), cycles, in_place, space };
+        let baked = bake(st.editor.document(), c, &binds, &lay)?;
+        rep.animated += binds.len();
+        write(st, baked, |st, name, a| run(st, name, a, outs).map(|_| ()))?;
+    }
+    Ok(())
 }
 
 /// `link.sync`, checked by `wire::parse_sync` before it comes here.
@@ -605,6 +664,8 @@ pub(super) fn sync(engine: &Engine, st: &mut State, mut req: SyncRequest) -> Res
     reply["material_policy"] = json!(policy.name());
     reply["materials_updated"] = json!(rep.materials_updated);
     reply["materials_kept"] = json!(rep.materials_kept);
+    reply["keyed"] = json!(rep.keyed);
+    reply["animated"] = json!(rep.animated);
     reply["ids"] = Value::Object(ids);
     reply["warnings"] = Value::Array(warnings);
     reply["ms"] = json!(started.elapsed().as_millis() as u64);

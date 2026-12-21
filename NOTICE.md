@@ -31,8 +31,11 @@ The look and toon crates come from form3d 0.14.0 (Apache-2.0, Copyright 2026 Nod
 | --- | --- | --- |
 | frg-look 0.11.0 | Apache-2.0 | the spectral skin pigment model and its diffusion profile (`material.skin_from_pigment`), the eye material schema with the procedural iris and sclera (`material.eye_from_look`) and makeup masks and layers (`material.makeup`). Its spectral values come from published equations; the Prahl hemoglobin table is not used (form3d's own notice) |
 | frg-toon 0.11.0 | Apache-2.0 | the stylised head generator (`toon.head`) and outline extraction for any mesh (`toon.outlines`), after Hertzmann and Zorin's smooth silhouettes as cited in form3d's notice |
+| frg-motion 0.13.0 | Apache-2.0 | the F3CLIP skeletal clip format and its sampling (`anim.clip_info`, `anim.apply_clip`, and clips sent over `link.sync`). It holds no third-party data; FormShot ships no clips, so the Microsoft Rocketbox clips of the separate form3d-motion pack are neither built nor shipped |
+| frg-pose 0.7.0, frg-body 0.5.0, frg-drive 0.17.1, frg-anim 0.17.1, frg-core 0.17.1 | Apache-2.0 | linked because frg-motion needs them; FormShot calls none of them directly. frg-body reads body data only from the separate form3d-bodies pack, which FormShot neither reads nor ships |
+| Momentum Human Rig v1.2.2 joint limits and twist shares, Copyright (c) Meta Platforms, Inc. and affiliates, https://github.com/facebookresearch/MHR | Apache-2.0 (the same text as FormShot's `LICENSE`) | `crates/frg-pose/data/mhr.json` in the form3d pack, compiled into the engine with frg-pose. Changes, as form3d's notice states them: the per-model-parameter limits (`limit_min`, `limit_max`, `limit_parameter_index`) and the `parameter_transform` of the release's `rig.npz` were converted to per-joint Euler ranges in degrees and to twist shares for the `*_proc` joints; nothing else of the rig is included |
 
-No other crate of the pack is linked, so the ICT-FaceKit Light face template and the Momentum Human Rig joint limits in it are neither built nor shipped. The crates.io dependencies of frg-look and frg-toon are glam (below), serde and serde_json.
+No other crate of the pack is linked, so the ICT-FaceKit Light face template in it is neither built nor shipped. The crates.io dependencies of the linked form3d crates are glam (below), serde and serde_json; none is new with frg-motion.
 
 ## Distributed with the app
 

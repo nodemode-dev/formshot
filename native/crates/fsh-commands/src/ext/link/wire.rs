@@ -55,6 +55,16 @@ pub(super) struct Upsert {
     pub mesh: Option<Mesh>,
     pub material: Option<SentMaterial>,
     pub metadata: BTreeMap<String, String>,
+    pub motion: Option<SentMotion>,
+}
+
+/// An object's motion: a joint of a clip sent in the same sync, laid from `start` for `cycles` plays.
+pub(super) struct SentMotion {
+    pub clip: String,
+    pub joint: usize,
+    pub start: f32,
+    pub cycles: u32,
+    pub in_place: bool,
 }
 
 pub(super) struct SyncRequest {
@@ -65,6 +75,10 @@ pub(super) struct SyncRequest {
     pub policy: Option<Policy>,
     pub upserts: Vec<Upsert>,
     pub deletes: Vec<String>,
+    /// Seconds: the placements sent are also keyed at this time (streamed motion).
+    pub time: Option<f32>,
+    /// F3CLIP clips by name, for upserts' `motion`.
+    pub clips: BTreeMap<String, frg_motion::Clip>,
 }
 
 fn bad(msg: impl Into<String>) -> EngineError {
@@ -149,7 +163,7 @@ fn b64_table() -> [u8; 256] {
 }
 
 /// Strict standard base64 with padding; any other character, a wrong length or misplaced padding is refused.
-pub(super) fn decode_base64(s: &str, what: &str) -> Result<Vec<u8>> {
+pub(crate) fn decode_base64(s: &str, what: &str) -> Result<Vec<u8>> {
     let b = s.as_bytes();
     if !b.len().is_multiple_of(4) {
         return Err(bad(format!("{what} is not base64: its length {} is not a multiple of 4", b.len())));
@@ -486,10 +500,55 @@ fn metadata(v: &Value, key: &str) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
-fn upsert(v: &Value, i: usize) -> Result<Upsert> {
+fn motion(v: &Value, key: &str, clips: &BTreeMap<String, frg_motion::Clip>) -> Result<SentMotion> {
+    let what = format!("upsert {key:?} motion");
+    object(v, &what)?;
+    check_keys(v, &["clip", "joint", "start", "cycles", "in_place"]).map_err(|e| bad(format!("{what}: {e}")))?;
+    let clip = text(v.get("clip").unwrap_or(&Value::Null), &format!("{what} clip"), MAX_KEY)?;
+    let c = clips.get(&clip).ok_or_else(|| bad(format!("{what} names the clip {clip:?}, which this sync does not send in clips")))?;
+    let name = text(v.get("joint").unwrap_or(&Value::Null), &format!("{what} joint"), MAX_NAME)?;
+    let joint = c.skeleton.joint(&name).ok_or_else(|| bad(format!("{what}: the clip {clip:?} has no joint {name:?}")))?;
+    let start = match v.get("start") {
+        None | Some(Value::Null) => 0.0,
+        Some(x) => number(x, &format!("{what} start"))?,
+    };
+    let cycles = match v.get("cycles") {
+        None | Some(Value::Null) => 1,
+        Some(x) => x
+            .as_u64()
+            .filter(|n| (1..=super::super::motion::MAX_CYCLES as u64).contains(n))
+            .ok_or_else(|| bad(format!("{what} cycles is a whole number from 1 to {}", super::super::motion::MAX_CYCLES)))? as u32,
+    };
+    let in_place = match v.get("in_place") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(bad(format!("{what} in_place must be true or false"))),
+    };
+    Ok(SentMotion { clip, joint, start, cycles, in_place })
+}
+
+fn clips(v: Option<&Value>) -> Result<BTreeMap<String, frg_motion::Clip>> {
+    let mut out = BTreeMap::new();
+    let Some(v) = v.filter(|v| !v.is_null()) else { return Ok(out) };
+    for (name, data) in object(v, "link.sync clips")? {
+        if name.is_empty() || name.len() > MAX_KEY {
+            return Err(bad("link.sync clips names must be 1 to 512 bytes"));
+        }
+        let what = format!("link.sync clip {name:?}");
+        let s = data.as_str().ok_or_else(|| bad(format!("{what} must be base64 text")))?;
+        let bytes = decode_base64(s.trim(), &what)?;
+        if bytes.len() as u64 > super::super::motion::MAX_CLIP_BYTES {
+            return Err(bad(format!("{what} is larger than {} MiB", super::super::motion::MAX_CLIP_BYTES >> 20)));
+        }
+        out.insert(name.clone(), super::super::motion::read_clip(&bytes, &what)?);
+    }
+    Ok(out)
+}
+
+fn upsert(v: &Value, i: usize, clips: &BTreeMap<String, frg_motion::Clip>) -> Result<Upsert> {
     let o = object(v, &format!("upserts[{i}]"))?;
     let key = key(o.get("key").ok_or_else(|| bad(format!("upserts[{i}] needs key")))?, &format!("upserts[{i}] key"))?;
-    check_keys(v, &["key", "name", "parent", "matrix", "mesh", "curves", "material", "metadata"]).map_err(|e| bad(format!("upsert {key:?}: {e}")))?;
+    check_keys(v, &["key", "name", "parent", "matrix", "mesh", "curves", "material", "metadata", "motion"]).map_err(|e| bad(format!("upsert {key:?}: {e}")))?;
     if o.get("mesh").is_some_and(|x| !x.is_null()) && o.get("curves").is_some_and(|x| !x.is_null()) {
         return Err(bad(format!("upsert {key:?}: give mesh or curves, not both")));
     }
@@ -523,12 +582,21 @@ fn upsert(v: &Value, i: usize) -> Result<Upsert> {
         None | Some(Value::Null) => BTreeMap::new(),
         Some(x) => metadata(x, &key)?,
     };
-    Ok(Upsert { key, name, parent, matrix, mesh, material, metadata })
+    let motion = match o.get("motion") {
+        None | Some(Value::Null) => None,
+        Some(x) => Some(motion(x, &key, clips)?),
+    };
+    Ok(Upsert { key, name, parent, matrix, mesh, material, metadata, motion })
 }
 
 /// Reads and checks a whole `link.sync` request.
 pub(super) fn parse_sync(args: &Value) -> Result<SyncRequest> {
-    check_keys(args, &["source", "label", "txn", "complete", "upserts", "deletes", "material_policy"]).map_err(|e| bad(format!("link.sync: {e}")))?;
+    check_keys(args, &["source", "label", "txn", "complete", "upserts", "deletes", "material_policy", "time", "clips"]).map_err(|e| bad(format!("link.sync: {e}")))?;
+    let time = match args.get("time") {
+        None | Some(Value::Null) => None,
+        Some(x) => Some(number(x, "link.sync time")?),
+    };
+    let clips = clips(args.get("clips"))?;
     let policy = match args.get("material_policy") {
         None | Some(Value::Null) => None,
         Some(x) => Some(Policy::parse(x, "link.sync material_policy")?),
@@ -550,7 +618,7 @@ pub(super) fn parse_sync(args: &Value) -> Result<SyncRequest> {
     };
     let upserts = match args.get("upserts") {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(a)) => a.iter().enumerate().map(|(i, v)| upsert(v, i)).collect::<Result<Vec<_>>>()?,
+        Some(Value::Array(a)) => a.iter().enumerate().map(|(i, v)| upsert(v, i, &clips)).collect::<Result<Vec<_>>>()?,
         Some(_) => return Err(bad("link.sync upserts must be an array")),
     };
     let deletes = match args.get("deletes") {
@@ -579,5 +647,5 @@ pub(super) fn parse_sync(args: &Value) -> Result<SyncRequest> {
             }
         }
     }
-    Ok(SyncRequest { source, label, txn, complete, policy, upserts, deletes })
+    Ok(SyncRequest { source, label, txn, complete, policy, upserts, deletes, time, clips })
 }

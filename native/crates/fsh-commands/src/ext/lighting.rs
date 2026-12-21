@@ -128,7 +128,7 @@ fn base(st: &State) -> Option<&Path> {
 
 /// Bytes of a file a document names: an `fshot:` member from the project, otherwise from disk (relative paths start
 /// at the document's folder).
-fn file_bytes(st: &State, path: &str, limit: u64) -> Result<Vec<u8>> {
+pub(super) fn file_bytes(st: &State, path: &str, limit: u64) -> Result<Vec<u8>> {
     if path.starts_with(fsh_format::EMBED_SCHEME) {
         return st.kept.texture_bytes(path).map(<[u8]>::to_vec).ok_or_else(|| EngineError::File(format!("the project holds no member {path}")));
     }

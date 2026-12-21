@@ -371,9 +371,65 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "frg-anim"
+version = "0.17.1"
+dependencies = [
+ "frg-core",
+ "glam",
+]
+
+[[package]]
+name = "frg-body"
+version = "0.5.0"
+dependencies = [
+ "frg-core",
+ "frg-drive",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "frg-core"
+version = "0.17.1"
+dependencies = [
+ "glam",
+ "serde_json",
+]
+
+[[package]]
+name = "frg-drive"
+version = "0.17.1"
+dependencies = [
+ "frg-anim",
+ "frg-core",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frg-look"
 version = "0.11.0"
 dependencies = [
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "frg-motion"
+version = "0.13.0"
+dependencies = [
+ "frg-pose",
+ "glam",
+]
+
+[[package]]
+name = "frg-pose"
+version = "0.7.0"
+dependencies = [
+ "frg-body",
  "glam",
  "serde",
  "serde_json",
@@ -429,6 +485,7 @@ name = "fsh-commands"
 version = "0.30.0"
 dependencies = [
  "frg-look",
+ "frg-motion",
  "frg-toon",
  "fsh-accel",
  "fsh-bake",

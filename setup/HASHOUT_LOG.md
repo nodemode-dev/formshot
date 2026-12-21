@@ -352,3 +352,9 @@ Regenerated with `./formshot notices` from a Python 3.13 venv with `backend/requ
 - kind: decision
 - logged: v0.28.0 · 2026-12-20
 FormSculpt's pattern, unchanged but for the name: the record names the archive and its SHA-256, the script downloads it (or takes `FORM3D_ARCHIVE`), refuses any other hash, refuses members outside the top folder or that are not files or folders, unpacks through a staging folder and stamps the hash, so a second run does nothing. Every script that runs cargo on the engine calls it first, and CI's tests job runs it before its cargo build (the engine job already goes through `engine check`). `vendor/` is ignored. Until the release is published the URL does not resolve, so local builds set `FORM3D_ARCHIVE`. THIRD-PARTY-NOTICES.txt was regenerated for glam from a throwaway Python 3.13 venv with idna 3.21, starlette 1.10.0 and opentelemetry-api 1.46.1, as in 0.27.1, so the diff only adds glam.
+
+### native/form3d.json, fsh-commands path dependencies · form3d 0.14.0
+- refers-to: native/form3d.json; native/crates/fsh-commands/Cargo.toml; NOTICE.md (Built from the form3d pack)
+- kind: change
+- logged: v0.31.0 · 2026-12-21
+The record is now the 0.14.0 pack's JSON, copied byte for byte (`cmp` against the pack's record found no difference), and the two path dependencies point at `vendor/form3d-0.14.0/`. frg-look and frg-toon are the same 0.11.0 crates in both packs, so Cargo.lock does not move; 0.14.0 adds frg-motion (0.13.0), which 0.31.0's motion work links next, and form3d-export, form3d-view, frg-dna, frg-photofit and frg-tissue, which FormShot does not link. `setup/form3d.py` with `FORM3D_ARCHIVE` set unpacked it; the old `vendor/form3d-0.11.0/` was deleted by hand, since the script never removes another version's folder.

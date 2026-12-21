@@ -283,7 +283,7 @@ The fibres take the material's base colour where they grow (textures and part co
 
 ## Character looks from form3d
 
-Three engine commands dress a character from form3d's look crate, `frg-look` (form3d 0.11.0, fetched by `setup/form3d.py` against `native/form3d.json`). Each is one undo step built from ordinary material commands, and baked maps are kept inside the project.
+Three engine commands dress a character from form3d's look crate, `frg-look` (form3d 0.14.0, fetched by `setup/form3d.py` against `native/form3d.json`). Each is one undo step built from ordinary material commands, and baked maps are kept inside the project.
 
 **Skin from pigment.** `material.skin_from_pigment {key, pigment?, albedo?, reference?, skin?, keep_type?, dry_run?}` runs the spectral pigment model on a pigment state: `melanin` (0 to 0.5), `eumelanin` (its share against pheomelanin, 0 to 1), `epidermis_um` (35 to 160), `hemoglobin` (dermal blood volume, 0.001 to 0.1) and `oxygenation` (0 to 1); absent fields take form3d's defaults and values are clamped into range. The material becomes the Skin type (unless `keep_type`) and gets:
 

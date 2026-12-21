@@ -15,8 +15,8 @@ fsh-render-cpu = { path = "../fsh-render-cpu" }
 fsh-denoise = { path = "../fsh-denoise" }
 fsh-uv = { path = "../fsh-uv" }
 fsh-bake = { path = "../fsh-bake" }
-frg-look = { path = "../../../vendor/form3d-0.11.0/crates/frg-look" }
-frg-toon = { path = "../../../vendor/form3d-0.11.0/crates/frg-toon" }
+frg-look = { path = "../../../vendor/form3d-0.14.0/crates/frg-look" }
+frg-toon = { path = "../../../vendor/form3d-0.14.0/crates/frg-toon" }
 glam = "0.34"
 serde = "1"
 serde_json = "1"

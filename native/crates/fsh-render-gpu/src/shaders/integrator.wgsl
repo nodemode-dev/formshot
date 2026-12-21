@@ -262,6 +262,7 @@ fn pass_capture(sp: PixelSampler, depth: f32, p: vec3<f32>, n: vec3<f32>, rough:
 const CL_SURFACE: u32 = 0u;
 const CL_SSS: u32 = 1u;
 const CL_EXIT: u32 = 2u;
+const CL_FIBRE: u32 = 3u;
 
 fn exit_inputs() -> BsdfInputs {
     let one = vec3<f32>(1.0);
@@ -622,6 +623,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         var channel = NONE;
         var med_flags = 0u;
         var closure = CL_SURFACE;
+        var is_fibre = false;
+        var fib: FibreInfo;
+        var fbsdf: FibreBsdf;
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
@@ -639,8 +643,17 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         } else {
             ng = h.ng;
             let cap = USE_CUTAWAYS && cut_is_cap(h.slot);
+            if USE_FIBRES && fibre_is_slot(h.slot) {
+                fib = fibre_info(h);
+                if !fib.ok {
+                    break;
+                }
+                is_fibre = true;
+            }
             if cap {
                 p = ray.origin + ray.dir * h.t;
+            } else if is_fibre {
+                p = fib.p;
             } else {
                 p = hit_point(h.instance, h.slot, h.u, h.v);
             }
@@ -658,7 +671,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     continue;
                 }
             }
-            if cap {
+            if cap || is_fibre {
                 ns = ng;
             } else {
                 let sn = shading_normal(h.instance, h.slot, h.u, h.v);
@@ -667,13 +680,19 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             let ns0 = ns;
             if cap {
                 m = cap_shade_inputs(h, p, &ns, footprint);
+            } else if is_fibre {
+                if fib.root != NONE {
+                    m = shade_inputs(h.instance, fib.root, fib.b1, fib.b2, p, ng, &ns, footprint);
+                } else {
+                    m = instance_inputs(h.instance);
+                }
             } else {
                 m = shade_inputs(h.instance, h.slot, h.u, h.v, p, ng, &ns, footprint);
             }
             if any(ns != ns0) {
                 ns = clamp_bent_normal(ns, ng, wo);
             }
-            if USE_EDGES {
+            if USE_EDGES && !is_fibre {
                 let rounded = round_edges(sp, vertex, h, p, ng, ns0, ns);
                 if rounded.ok {
                     ns = clamp_bent_normal(rounded.v, ng, wo);
@@ -736,9 +755,19 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                         med_remove(&med, med.items[w].x);
                     }
                     closure = CL_EXIT;
-                } else if (med_flags & MED_SSS) != 0u && m.thin_walled == 0u && med_draw(sp, &med_draws) < optics.sss_weight {
+                } else if !is_fibre && (med_flags & MED_SSS) != 0u && m.thin_walled == 0u && med_draw(sp, &med_draws) < optics.sss_weight {
                     closure = CL_SSS;
                 }
+            }
+            if is_fibre && closure == CL_SURFACE {
+                closure = CL_FIBRE;
+                var fc = m.base_color;
+                if fib.has_own {
+                    fc = fib.own;
+                } else if fib.has_colour {
+                    fc = fib.colour;
+                }
+                fbsdf = fibre_new(fc, fib.roughness, fib.radial, fib.tangent, fib.normal);
             }
             film = vec3<f32>(optics.film_weight, optics.film_thickness, optics.film_ior);
         }
@@ -789,6 +818,8 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     bsdf_add_film(&rb, ri, eta, film.x, film.y, film.z);
                     var rc = bsdf_prepare(rb, wo);
                     out.albedo = bsdf_albedo_ctx(&rc);
+                } else if closure == CL_FIBRE {
+                    out.albedo = fbsdf.colour;
                 } else {
                     out.albedo = bsdf_albedo_ctx(&ctx);
                 }
@@ -796,10 +827,16 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     out.albedo += sss_entry;
                 }
                 first = false;
-                pass_capture(sp, h.t * length3(ray.dir), p, select(ng, -ng, dot3(ng, wo) < 0.0), m.specular_roughness, h, true);
+                var ph = h;
+                if is_fibre && fib.root != NONE {
+                    ph.slot = fib.root;
+                    ph.u = fib.b1;
+                    ph.v = fib.b2;
+                }
+                pass_capture(sp, h.t * length3(ray.dir), p, select(ng, -ng, dot3(ng, wo) < 0.0), m.specular_roughness, ph, true);
             }
             let e = bsdf_emitted_ctx(bsdf, &ctx);
-            if !is_black3(e) {
+            if !is_black3(e) && closure != CL_FIBRE {
                 var w = 1.0;
                 let k = emissive_index(h.instance, h.slot);
                 if k != NONE && !prev_delta {
@@ -824,7 +861,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         } else if med_vertex {
             choice = light_pick(sampler_1d(sp, bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
             lu = sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT));
-        } else if !bsdf_built_delta_only(bsdf) {
+        } else if closure == CL_FIBRE || !bsdf_built_delta_only(bsdf) {
             choice = light_pick(sampler_1d(sp, bounce_dim(vertex, BOUNCE_LIGHT_SELECT)));
             lu = sampler_2d(sp, bounce_dim(vertex, BOUNCE_LIGHT));
             if lt_present() && choice.kind == CHOICE_LAMP && !lt_lights(lt_lamp(choice.index), h.instance) {
@@ -898,7 +935,12 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             let pdf_l = ls.pdf * choice.prob;
             if ls.valid && pdf_l > 0.0 && !is_black3(ls.radiance) {
                 ls.radiance = spectral_light(choice, ls.radiance);
-                let ev = bsdf_eval_ctx(bsdf, &ctx, ls.wi);
+                var ev: BsdfEval;
+                if closure == CL_FIBRE {
+                    ev = fibre_eval(fbsdf, wo, ls.wi);
+                } else {
+                    ev = bsdf_eval_ctx(bsdf, &ctx, ls.wi);
+                }
                 var ev_pdf = ev.pdf;
                 if USE_MEDIA && closure == CL_SSS {
                     ev_pdf *= 1.0 - sss_p;
@@ -975,7 +1017,11 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                 if USE_MEDIA && closure == CL_SSS {
                     ul = clamp((ul - sss_p) / (1.0 - sss_p), 0.0, ONE_MINUS_EPSILON);
                 }
-                bs = bsdf_sample_ctx(bsdf, &ctx, ul, ub);
+                if closure == CL_FIBRE {
+                    bs = fibre_sample(fbsdf, wo, ul, ub);
+                } else {
+                    bs = bsdf_sample_ctx(bsdf, &ctx, ul, ub);
+                }
                 if USE_MEDIA && closure == CL_SSS && bs.valid != 0u {
                     bs.weight *= 1.0 / (1.0 - sss_p);
                     bs.pdf *= 1.0 - sss_p;

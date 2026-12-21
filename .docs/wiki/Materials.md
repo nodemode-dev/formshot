@@ -26,6 +26,12 @@ Both path tracers (processor and graphics card) render slots, graphs and labels,
 
 The **Labels** section of the Material page prints images onto the parts that wear the material, like stickers or printed logos: add one from an image, then **Place on Surface** and click where it goes on the part. Set its width and height (in millimetres, linked to the image's proportions), rotation, depth (how far through the part it reaches), opacity, one- or two-sided, and optionally its own roughness and metalness. Drag rows to change which label prints on top. Once a label is selected you can also place it in the viewport by dragging its footprint, and an image dropped on a part becomes a label (see [Editors](Editors)). Every change is undoable.
 
+## Skin, eyes and makeup for characters
+
+Characters from FormCharacter, FormSculpt and FormFabric can be dressed from the form family's look model. `material.skin_from_pigment` turns a pigment state (melanin, its eumelanin share, epidermis thickness, blood volume and oxygenation) into a skin material with its colour, scattering, oily sheen and fine fuzz. `material.eye_from_look` bakes an eye map (sclera with vessels, a procedural iris, the pupil) for the eyeball and makes the cornea clear. `material.makeup` bakes foundation, blush, contour, eyeshadow, eyeliner, lipstick, gloss and the other kinds over a face part from its eye positions. Each is one undo step, reachable from agents and scripts; see `docs/MATERIALS.md` in the repository.
+
+For drawn characters, `toon.head` adds a stylised head with a painted mouth and flat toon colours that ignore the scene's light, and `toon.outlines` draws ink outlines (silhouettes, creases, open edges) on any part as seen from the camera; run it again after moving the camera.
+
 ## Thin film and dispersion
 
 A thin film on a surface gives soap-bubble and anodised-metal colours that shift with the angle (thickness in micrometres, the film's refractive index, and a weight). Dispersion splits light by colour in glass and gems (the Abbe number and a scale): a prism shows separate red, green and blue images, a diamond coloured fire. Both work in both path tracers.

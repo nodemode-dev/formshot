@@ -85,6 +85,20 @@ pub struct GpuMeshRange {
     pub depth: u32,
 }
 
+/// A curve BVH flattened for a GPU (`CurveBvh::gpu_export`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GpuCurves {
+    /// Nodes in tree order: interior `data` is the right child (the left child is the next node), a leaf's `data` its
+    /// first slot and `meta` its segment count (0 for interior nodes).
+    pub nodes: Vec<GpuNode>,
+    /// Segments in slot order.
+    pub segments: Vec<crate::curve::CurveSegment>,
+    /// Source segment index of each slot.
+    pub ids: Vec<u32>,
+    /// Depth of the deepest leaf (root 1, empty 0).
+    pub depth: u32,
+}
+
 /// Two-level BVH flattened for storage buffers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GpuBvh {

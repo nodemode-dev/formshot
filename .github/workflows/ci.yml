@@ -61,6 +61,8 @@ jobs:
         with:
           workspaces: native
           key: tests
+      - name: The form3d pack, checked against native/form3d.json
+        run: python3 -I setup/form3d.py
       - name: Engine
         working-directory: native
         run: cargo build --release --locked -p fsh-cli

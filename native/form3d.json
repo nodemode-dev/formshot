@@ -1,0 +1,703 @@
+{
+  "schema": 1,
+  "library": "form3d",
+  "version": "0.14.0",
+  "tag": "form3d-0.14.0",
+  "asset": "form3d-0.14.0.tar",
+  "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/form3d-0.14.0/form3d-0.14.0.tar",
+  "sha256": "ef7bf7df6ad1349747867d044467f2c37df4bcd0af5e0c3c5d60665d404a3da8",
+  "bytes": 6000640,
+  "files": 320,
+  "crates": {
+    "form3d-export": "0.14.0",
+    "form3d-view": "0.14.0",
+    "frg-analyze": "0.17.1",
+    "frg-anim": "0.17.1",
+    "frg-attach": "0.7.0",
+    "frg-body": "0.5.0",
+    "frg-control": "0.17.1",
+    "frg-core": "0.17.1",
+    "frg-dna": "0.12.0",
+    "frg-drive": "0.17.1",
+    "frg-face": "0.17.1",
+    "frg-facefit": "0.17.1",
+    "frg-facesolve": "0.8.0",
+    "frg-groom": "0.10.0",
+    "frg-hairsim": "0.10.0",
+    "frg-layers": "0.6.0",
+    "frg-look": "0.11.0",
+    "frg-measure": "0.5.0",
+    "frg-morph": "0.17.1",
+    "frg-motion": "0.13.0",
+    "frg-mouth": "0.9.0",
+    "frg-photofit": "0.12.0",
+    "frg-pose": "0.7.0",
+    "frg-rig": "0.17.1",
+    "frg-skin": "0.17.1",
+    "frg-tissue": "0.12.0",
+    "frg-toon": "0.11.0",
+    "frg-weights": "0.17.1"
+  },
+  "toolchain": "1.99.1",
+  "source": {
+    "repository": "nodemode-dev/formai-binaries",
+    "path": "form3d",
+    "commit": "feadc9e749b8a49e2fffaa44377e08a5af391b94",
+    "note": "the commit that last changed a packed file when the record was written; a commit signed on merge gets a new hash, the sha256 is what binds the archive",
+    "origin": "nodemode-dev/formrig native/crates at ed87c64"
+  },
+  "licence": "Apache-2.0",
+  "documents": {
+    "LICENSE": "09f0164ed17629bd4af182c3d6bc7de6122396332347d95f0e727a6eb7b868c5",
+    "NOTICE.md": "a2fa73b5028f33f668ba436db534cfa81ea8fd29dbd79d567663b6e15e0ddf33",
+    "THIRD-PARTY-NOTICES.txt": "b8ea4f849e587856e15a12bd78970181e29cad72c703f349298675428d3d1752"
+  },
+  "data": {
+    "crates/frg-facefit/assets/ict_face.bin": {
+      "sha256": "39e1ff3589e73778b167101b1878716073862974845ab9e64088d78d5267ada5",
+      "bytes": 3199964,
+      "licence": "MIT",
+      "source": "ICT-FaceKit Light, https://github.com/ICT-VGL/ICT-FaceKit, Copyright (c) 2020 USC Institute for Creative Technologies",
+      "notice": "THIRD-PARTY-NOTICES.txt and crates/frg-facefit/assets/CREDITS.md; an app that links frg-facefit carries the notice and change list"
+    },
+    "crates/frg-pose/data/mhr.json": {
+      "sha256": "b039652349a808d4c307748deb115bbd6b2887f911f4cb962a8da38fa1374e32",
+      "bytes": 6680,
+      "licence": "Apache-2.0",
+      "source": "Momentum Human Rig v1.2.2 joint limits and twist shares, derived from rig.npz, https://github.com/facebookresearch/MHR, Copyright (c) Meta Platforms, Inc. and affiliates",
+      "notice": "THIRD-PARTY-NOTICES.txt and NOTICE.md; an app that links frg-pose carries the notice and change list"
+    }
+  },
+  "dependencies": {
+    "allocator-api2": {
+      "version": "0.2.22",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "android_system_properties": {
+      "version": "0.1.7",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "arrayvec": {
+      "version": "0.7.9",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "ash": {
+      "version": "0.38.0+1.3.281",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "autocfg": {
+      "version": "1.5.2",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "bit-set": {
+      "version": "0.10.0",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "bit-vec": {
+      "version": "0.9.1",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "bitflags": {
+      "version": "2.13.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "block2": {
+      "version": "0.6.2",
+      "licence": "MIT",
+      "inside": false
+    },
+    "bumpalo": {
+      "version": "3.20.4",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "bytemuck": {
+      "version": "1.25.2",
+      "licence": "Zlib OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "bytemuck_derive": {
+      "version": "1.12.1",
+      "licence": "Zlib OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "cfg-if": {
+      "version": "1.0.5",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "cfg_aliases": {
+      "version": "0.2.2",
+      "licence": "MIT",
+      "inside": false
+    },
+    "codespan-reporting": {
+      "version": "0.13.1",
+      "licence": "Apache-2.0",
+      "inside": false
+    },
+    "crunchy": {
+      "version": "0.2.4",
+      "licence": "MIT",
+      "inside": false
+    },
+    "dispatch2": {
+      "version": "0.3.1",
+      "licence": "Zlib OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "dlib": {
+      "version": "0.5.3",
+      "licence": "MIT",
+      "inside": false
+    },
+    "document-features": {
+      "version": "0.2.12",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "equivalent": {
+      "version": "1.0.3",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "foldhash": {
+      "version": "0.2.0",
+      "licence": "Zlib",
+      "inside": false
+    },
+    "futures-core": {
+      "version": "0.3.34",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "futures-task": {
+      "version": "0.3.34",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "futures-util": {
+      "version": "0.3.34",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "gl_generator": {
+      "version": "0.14.0",
+      "licence": "Apache-2.0",
+      "inside": false
+    },
+    "glam": {
+      "version": "0.34.3",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "glow": {
+      "version": "0.17.0",
+      "licence": "MIT OR Apache-2.0 OR Zlib",
+      "inside": false
+    },
+    "glutin_wgl_sys": {
+      "version": "0.6.1",
+      "licence": "Apache-2.0",
+      "inside": false
+    },
+    "gpu-allocator": {
+      "version": "0.28.0",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "half": {
+      "version": "2.7.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "hashbrown": {
+      "version": "0.16.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "hashbrown 0.17.2": {
+      "version": "0.17.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "indexmap": {
+      "version": "2.15.0",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "itoa": {
+      "version": "1.0.18",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "jni-sys": {
+      "version": "0.3.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "jni-sys 0.4.1": {
+      "version": "0.4.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "jni-sys-macros": {
+      "version": "0.4.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "js-sys": {
+      "version": "0.3.107",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "khronos-egl": {
+      "version": "6.0.0",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "khronos_api": {
+      "version": "3.1.0",
+      "licence": "Apache-2.0",
+      "inside": false
+    },
+    "libc": {
+      "version": "0.2.192",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "libloading": {
+      "version": "0.8.9",
+      "licence": "ISC",
+      "inside": false
+    },
+    "libm": {
+      "version": "0.2.16",
+      "licence": "MIT",
+      "inside": false
+    },
+    "litrs": {
+      "version": "1.1.0",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "lock_api": {
+      "version": "0.4.14",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "log": {
+      "version": "0.4.35",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "memchr": {
+      "version": "2.8.3",
+      "licence": "Unlicense OR MIT",
+      "inside": false
+    },
+    "naga": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "naga-types": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "ndk-sys": {
+      "version": "0.6.0+11769913",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "num-traits": {
+      "version": "0.2.19",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "objc2": {
+      "version": "0.6.5",
+      "licence": "MIT",
+      "inside": false
+    },
+    "objc2-core-foundation": {
+      "version": "0.3.2",
+      "licence": "Zlib OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "objc2-core-graphics": {
+      "version": "0.3.2",
+      "licence": "Zlib OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "objc2-encode": {
+      "version": "4.1.0",
+      "licence": "MIT",
+      "inside": false
+    },
+    "objc2-foundation": {
+      "version": "0.3.2",
+      "licence": "MIT",
+      "inside": false
+    },
+    "objc2-io-surface": {
+      "version": "0.3.2",
+      "licence": "Zlib OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "objc2-metal": {
+      "version": "0.3.2",
+      "licence": "Zlib OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "objc2-quartz-core": {
+      "version": "0.3.2",
+      "licence": "Zlib OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "once_cell": {
+      "version": "1.21.4",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "ordered-float": {
+      "version": "5.5.1",
+      "licence": "MIT",
+      "inside": false
+    },
+    "parking_lot": {
+      "version": "0.12.5",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "parking_lot_core": {
+      "version": "0.9.12",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "pin-project-lite": {
+      "version": "0.2.19",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "pkg-config": {
+      "version": "0.3.34",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "portable-atomic": {
+      "version": "1.15.0",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "portable-atomic-util": {
+      "version": "0.2.8",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "presser": {
+      "version": "0.3.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "proc-macro2": {
+      "version": "1.0.107",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "profiling": {
+      "version": "1.0.18",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "quote": {
+      "version": "1.0.47",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "range-alloc": {
+      "version": "0.1.5",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "raw-window-handle": {
+      "version": "0.6.2",
+      "licence": "MIT OR Apache-2.0 OR Zlib",
+      "inside": false
+    },
+    "raw-window-metal": {
+      "version": "1.1.0",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "redox_syscall": {
+      "version": "0.5.18",
+      "licence": "MIT",
+      "inside": false
+    },
+    "renderdoc-sys": {
+      "version": "1.1.0",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "rustc-hash": {
+      "version": "1.1.0",
+      "licence": "Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "rustversion": {
+      "version": "1.0.23",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "scopeguard": {
+      "version": "1.2.0",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "serde": {
+      "version": "1.0.230",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "serde_core": {
+      "version": "1.0.230",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "serde_derive": {
+      "version": "1.0.230",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "serde_json": {
+      "version": "1.0.157",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "slab": {
+      "version": "0.4.12",
+      "licence": "MIT",
+      "inside": false
+    },
+    "slotmap": {
+      "version": "1.1.1",
+      "licence": "Zlib",
+      "inside": false
+    },
+    "smallvec": {
+      "version": "1.16.7",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "spirv": {
+      "version": "0.4.0+sdk-1.4.341.0",
+      "licence": "Apache-2.0",
+      "inside": false
+    },
+    "static_assertions": {
+      "version": "1.1.0",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "syn": {
+      "version": "2.0.119",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "syn 3.0.9": {
+      "version": "3.0.9",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "thiserror": {
+      "version": "2.0.21",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "thiserror-impl": {
+      "version": "2.0.21",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "tokio": {
+      "version": "1.54.2",
+      "licence": "MIT",
+      "inside": false
+    },
+    "unicode-ident": {
+      "version": "1.0.27",
+      "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "inside": false
+    },
+    "unicode-width": {
+      "version": "0.2.3",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "version_check": {
+      "version": "0.9.5",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wasm-bindgen": {
+      "version": "0.2.130",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wasm-bindgen-futures": {
+      "version": "0.4.80",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wasm-bindgen-macro": {
+      "version": "0.2.130",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wasm-bindgen-macro-support": {
+      "version": "0.2.130",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wasm-bindgen-shared": {
+      "version": "0.2.130",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wayland-sys": {
+      "version": "0.31.11",
+      "licence": "MIT",
+      "inside": false
+    },
+    "web-sys": {
+      "version": "0.3.107",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wgpu": {
+      "version": "30.0.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wgpu-core": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wgpu-core-deps-apple": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wgpu-core-deps-emscripten": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wgpu-core-deps-windows-linux-android": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wgpu-hal": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wgpu-naga-bridge": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "wgpu-types": {
+      "version": "30.0.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows": {
+      "version": "0.62.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-collections": {
+      "version": "0.3.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-core": {
+      "version": "0.62.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-future": {
+      "version": "0.3.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-implement": {
+      "version": "0.60.2",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-interface": {
+      "version": "0.59.3",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-link": {
+      "version": "0.2.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-numerics": {
+      "version": "0.3.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-result": {
+      "version": "0.4.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-strings": {
+      "version": "0.5.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "windows-threading": {
+      "version": "0.2.1",
+      "licence": "MIT OR Apache-2.0",
+      "inside": false
+    },
+    "xml-rs": {
+      "version": "0.8.29",
+      "licence": "MIT",
+      "inside": false
+    },
+    "zerocopy": {
+      "version": "0.8.66",
+      "licence": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "zerocopy-derive": {
+      "version": "0.8.66",
+      "licence": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "inside": false
+    },
+    "zmij": {
+      "version": "1.0.23",
+      "licence": "MIT",
+      "inside": false
+    }
+  }
+}

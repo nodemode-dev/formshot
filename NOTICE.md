@@ -4,7 +4,7 @@ FormShot is licensed under the Apache License 2.0 (see `LICENSE`). Copyright 202
 
 This file is the human list: what each component is and why it is there. `THIRD-PARTY-NOTICES.txt` lists every package that ships with its version and licence; `./formshot notices` replaces it with the full licence texts (copyright lines, conditions and disclaimers) from the installed Python packages, `frontend/package-lock.json`, `native/Cargo.lock`, `src-tauri/Cargo.lock` and the cargo registry, and `./formshot notices --check` checks it covers what ships. It ships in every installer beside this file, is frozen into the service, and is shown in Preferences under About.
 
-FormShot 0.27.1 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
+FormShot 0.31.0 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
 
 ## Included in this repository
 
@@ -21,6 +21,21 @@ FormShot 0.27.1 is not released yet; the latest release is 0.16.1. Licences mark
 | Academy Color Encoding System (ACES) 1.3 CTL transforms (RRT, the sRGB 100 nit dim ODT, ACESlib tone scales and colour utilities; the ACES 1.x output transforms and built-ins), Copyright 2015 Academy of Motion Picture Arts and Sciences, ported operation for operation with their constants | the A.M.P.A.S. ACES licence (permissive; copies must keep the copyright notice, conditions and disclaimer, reproduced in `THIRD-PARTY-NOTICES.txt`) | `native/crates/fsh-render-cpu/src/develop/aces.rs`, `native/crates/fsh-ocio/src/aces.rs`, `native/crates/fsh-wasm/src/develop.wgsl` |
 | AgX inset and outset matrices and sigmoid parameters (T. Sobotka's AgX as built for Blender by E. Chow, AgX_LUT_Gen), as published in Filament's `ToneMapper.cpp`, Copyright (C) 2021 The Android Open Source Project | Apache-2.0 (Filament's file header); the licence of the AgX_LUT_Gen repository itself was not read when this list was written and is to confirm | `native/crates/fsh-render-cpu/src/develop/agx.rs`, `native/crates/fsh-wasm/src/develop.wgsl` |
 | Studio presets (seven built-in studios) | Apache-2.0, our own work | `assets/library/studios/` |
+| form3d 0.14.0 pack record (nodemode-ai, from formai-binaries) | Apache-2.0 | `native/form3d.json`, copied unchanged; `setup/form3d.py` fetches the archive it names |
+
+## Built from the form3d pack
+
+The look and toon crates come from form3d 0.14.0 (Apache-2.0, Copyright 2026 NodeAgentc, Inc., published from nodemode-dev/formai-binaries; frg-look and frg-toon are the same 0.11.0 crates the 0.11.0 pack carried). The archive is downloaded by `setup/form3d.py`, checked against the SHA-256 in `native/form3d.json` and unpacked to `vendor/form3d-0.14.0/`, which git ignores; its `LICENSE`, `NOTICE.md` and `THIRD-PARTY-NOTICES.txt` travel inside it. The engine links them unedited through Cargo path dependencies:
+
+| Crate | License | Why it is there |
+| --- | --- | --- |
+| frg-look 0.11.0 | Apache-2.0 | the spectral skin pigment model and its diffusion profile (`material.skin_from_pigment`), the eye material schema with the procedural iris and sclera (`material.eye_from_look`) and makeup masks and layers (`material.makeup`). Its spectral values come from published equations; the Prahl hemoglobin table is not used (form3d's own notice) |
+| frg-toon 0.11.0 | Apache-2.0 | the stylised head generator (`toon.head`) and outline extraction for any mesh (`toon.outlines`), after Hertzmann and Zorin's smooth silhouettes as cited in form3d's notice |
+| frg-motion 0.13.0 | Apache-2.0 | the F3CLIP skeletal clip format and its sampling (`anim.clip_info`, `anim.apply_clip`, and clips sent over `link.sync`). It holds no third-party data; FormShot ships no clips, so the Microsoft Rocketbox clips of the separate form3d-motion pack are neither built nor shipped |
+| frg-pose 0.7.0, frg-body 0.5.0, frg-drive 0.17.1, frg-anim 0.17.1, frg-core 0.17.1 | Apache-2.0 | linked because frg-motion needs them; FormShot calls none of them directly. frg-body reads body data only from the separate form3d-bodies pack, which FormShot neither reads nor ships |
+| Momentum Human Rig v1.2.2 joint limits and twist shares, Copyright (c) Meta Platforms, Inc. and affiliates, https://github.com/facebookresearch/MHR | Apache-2.0 (the same text as FormShot's `LICENSE`) | `crates/frg-pose/data/mhr.json` in the form3d pack, compiled into the engine with frg-pose. Changes, as form3d's notice states them: the per-model-parameter limits (`limit_min`, `limit_max`, `limit_parameter_index`) and the `parameter_transform` of the release's `rig.npz` were converted to per-joint Euler ranges in degrees and to twist shares for the `*_proc` joints; nothing else of the rig is included |
+
+No other crate of the pack is linked, so the ICT-FaceKit Light face template in it is neither built nor shipped. The crates.io dependencies of the linked form3d crates are glam (below), serde and serde_json; none is new with frg-motion.
 
 ## Distributed with the app
 
@@ -33,6 +48,7 @@ FormShot 0.27.1 is not released yet; the latest release is 0.16.1. Licences mark
 | regex, serde, serde_json | MIT OR Apache-2.0 (serde and serde_json read from the registry; regex to confirm) | shell and engine |
 | windows-sys (Windows), objc2, objc2-app-kit, objc2-foundation (macOS) | to confirm | desktop shell platform calls |
 | rayon 1.12.0 and rayon-core 1.13.0 | MIT OR Apache-2.0 | parallel BVH builds and render tiles |
+| glam 0.34.3 | MIT OR Apache-2.0 | the vector types of frg-look's face chart and makeup masks (fsh-commands, through frg-look) |
 | roxmltree 0.21.2 | MIT OR Apache-2.0 | reads the XML inside 3MF files (fsh-io) |
 | bevy_mikktspace 1.0.0 | Zlib AND (MIT OR Apache-2.0) | MikkTSpace tangents for imported meshes (fsh-io); the package carries the MIT and Apache texts, its README names the Zlib licence of the original MikkTSpace code |
 | libloading 0.8.9 | ISC (read from the package's LICENSE and Cargo.toml in the cargo registry) | loads Intel Open Image Denoise at run time in native builds (fsh-oidn); it was already in the lock file through wgpu |

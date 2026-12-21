@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.27.1. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.31.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -344,3 +344,17 @@ Regenerated with `./formshot notices` from a Python 3.13 venv with `backend/requ
 - kind: change
 - logged: v0.27.1 · 2026-12-20
 0.27.0 added ogawa-rs 0.4.0 and its crates (memmap2, half, anyhow, thiserror 1 and thiserror-impl 1, byteorder) with NOTICE.md rows but did not regenerate the file; `notices --check` named memmap2 and ogawa-rs as having no notice. Regenerated with `setup/notices.py` run by a throwaway Python 3.13 venv outside the tree (`pip install -r backend/requirements.txt`, then idna 3.21, starlette 1.10.0 and opentelemetry-api 1.46.1 to match the transitive versions the file already listed), so the diff is only additions: memmap2 with its Apache and MIT texts, and ogawa-rs. half, anyhow, thiserror, thiserror-impl and byteorder were already listed in the file at the locked versions. The published ogawa-rs 0.4.0 carries no licence file because upstream added LICENSE-MIT (Copyright 2023 Traverse Research BV) and LICENSE-APACHE only after that release, so a generated entry would have named no text although both licences require it to travel with the software. `setup/licence_texts/` (the generator's own place for this, empty until now) holds the two upstream files unchanged from upstream commit 4c6b7f09, with `INDEX.json` and a `SOURCE.txt` giving the hashes; the generator reads them with no code change. `notices --check` now reports 45 crates, all of them Windows, Apple and webview crates reported before this change; ogawa-rs is no longer among them. Not done: those 45 still carry only a note.
+
+## The form3d pack (0.28.0)
+
+### setup/form3d.py, setup/lib.sh, native/form3d.json · fetching and checking form3d
+- refers-to: setup/form3d.py :: main, unpack, installed; setup/lib.sh :: fsh_form3d; setup/engine_build, engine_check, engine_cli, engine_wasm, build_android; .github/workflows/ci.yml (tests job); .gitignore :: vendor/
+- kind: decision
+- logged: v0.28.0 · 2026-12-20
+FormSculpt's pattern, unchanged but for the name: the record names the archive and its SHA-256, the script downloads it (or takes `FORM3D_ARCHIVE`), refuses any other hash, refuses members outside the top folder or that are not files or folders, unpacks through a staging folder and stamps the hash, so a second run does nothing. Every script that runs cargo on the engine calls it first, and CI's tests job runs it before its cargo build (the engine job already goes through `engine check`). `vendor/` is ignored. Until the release is published the URL does not resolve, so local builds set `FORM3D_ARCHIVE`. THIRD-PARTY-NOTICES.txt was regenerated for glam from a throwaway Python 3.13 venv with idna 3.21, starlette 1.10.0 and opentelemetry-api 1.46.1, as in 0.27.1, so the diff only adds glam.
+
+### native/form3d.json, fsh-commands path dependencies · form3d 0.14.0
+- refers-to: native/form3d.json; native/crates/fsh-commands/Cargo.toml; NOTICE.md (Built from the form3d pack)
+- kind: change
+- logged: v0.31.0 · 2026-12-21
+The record is now the 0.14.0 pack's JSON, copied byte for byte (`cmp` against the pack's record found no difference), and the two path dependencies point at `vendor/form3d-0.14.0/`. frg-look and frg-toon are the same 0.11.0 crates in both packs, so Cargo.lock does not move; 0.14.0 adds frg-motion (0.13.0), which 0.31.0's motion work links next, and form3d-export, form3d-view, frg-dna, frg-photofit and frg-tissue, which FormShot does not link. `setup/form3d.py` with `FORM3D_ARCHIVE` set unpacked it; the old `vendor/form3d-0.11.0/` was deleted by hand, since the script never removes another version's folder.

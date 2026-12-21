@@ -144,7 +144,7 @@ struct Frame {
     walk_steps: u32,
     transport: u32,
     geometry: u32,
-    pad3: u32,
+    fibres: u32,
     pad4: u32,
     pad5: u32,
 }

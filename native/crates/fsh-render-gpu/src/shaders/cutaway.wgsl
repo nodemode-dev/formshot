@@ -445,7 +445,7 @@ fn cap_shade_inputs(h: TraceHit, p: vec3<f32>, ns: ptr<function, vec3<f32>>, foo
 }
 
 fn pass_triangle(h: TraceHit) -> Triangle {
-    if USE_CUTAWAYS && cut_is_cap(h.slot) {
+    if (USE_CUTAWAYS && cut_is_cap(h.slot)) || (USE_FIBRES && h.slot != NONE && h.slot >= 0x20000000u) {
         return Triangle(vec3<f32>(0.0), 0u, vec3<f32>(0.0), 0u, vec3<f32>(0.0), 0u);
     }
     return tris[h.slot];

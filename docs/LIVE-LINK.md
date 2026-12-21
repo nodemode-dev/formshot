@@ -28,7 +28,7 @@ The five `link.*` commands are ordinary engine commands in the catalogue, so the
 | Command | What it does |
 | --- | --- |
 | `link.hello {source, client?, protocol?, material_policy?}` | Starts a session. Names the client (shown in `link.status` and used to name a new group: "<client> link"), forgets the source's last `txn`, so a restarted client may count from 0 again, and sets the material policy (`first` by default, or `client`; see below). Answers `{protocol, material_policy, source, group}`: `protocol` is the lower of the client's (1 when absent) and FormShot's, 2; `group` the link's group node id or null before the first sync. Changes nothing in the document |
-| `link.sync {source, txn, label?, complete?, upserts?, deletes?, material_policy?}` | Brings the link's parts in step, as **one** undo step labelled `label` (default "Live link") and one render restart. `material_policy` sets the link's policy from this sync on |
+| `link.sync {source, txn, label?, complete?, upserts?, deletes?, material_policy?, time?, clips?}` | Brings the link's parts in step, as **one** undo step labelled `label` (default "Live link") and one render restart. `material_policy` sets the link's policy from this sync on; `time` and `clips` carry motion (see Motion) |
 | `link.camera {source, position, target, focal_length_mm, sensor_width_mm?}` | Sets the active camera (sensor 36 mm when absent, up along +Y). Calls that follow each other within half a second merge into one undo step, as a drag in the window does; a pause, a sync, any other edit or another link's camera starts a new one |
 | `link.status {source?}` | `{links: [{source, group, client, protocol, connected, parts, hidden, last_txn, syncs, seconds_since_sync, seconds_since_camera}]}`, every link of the document and session, or only one; `connected` is true once the source said `link.hello` in this engine session and stays true after the client's channel closes, until `link.forget` or a new engine |
 | `link.forget {source}` | Drops the link's bookkeeping and keeps its parts as ordinary parts, as one undo step: the group and the parts lose their `link.*` metadata, so the next sync from that source starts a new group |
@@ -77,6 +77,15 @@ With no `type` or `preset` a protocol 2 material starts from the Generic type.
 
 So, under the default policy, a material is used **only when the part first arrives**. Objects of one link that send the same material name share one FormShot material (the link remembers which material each name became, in its group's `link.materials` field), and once the person recolours it, tints it or swaps a library preset onto the part, later syncs never touch it. A new shape replaces the part's mesh in place (the part keeps its id, material and every setting). A part the person locked keeps its placement and shape, with a warning in the reply.
 
+### Motion
+
+Two optional fields of protocol 2 (0.31.0) let a client send characters that move; any client may send them without `link.hello` asking for more.
+
+- **Streamed placements.** With `time` (seconds), every upsert that sends a `matrix` is also keyed at that time: translation, rotation and scale keys, linear, on the part (`anim.key`, replacing a key already at that time), and the timeline's end moves out to `time` when it is earlier. A client plays its own animation and sends one sync per frame with that frame's time; the keys build up and the result plays on FormShot's timeline after the client stops. Without `time` a sync places parts as it always did; once a part has keys its stored placement no longer shows while the timeline plays.
+- **Clips.** `clips` is `{name: base64 F3CLIP}`, and an upsert's `motion {clip, joint, start?, cycles?, in_place?}` makes the object follow that joint of that clip, baked as `anim.apply_clip` bakes it ([`ANIMATION.md`](ANIMATION.md), Characters with motion) with the link's group as the clip's space and the placement the sync gives the object as its rest. Objects whose parent also has motion follow relative to it. An upsert with `motion` is not keyed by `time`. A clip that is not a valid F3CLIP, a `motion` naming a clip the sync does not carry or a joint the clip lacks, and `cycles` outside 1 to 1000 refuse the whole sync, as other refusals do.
+
+A locked part keeps its keys; the reply warns. The reply counts `keyed` (parts keyed at `time`) and `animated` (parts bound to a clip).
+
 ### Deleting, hiding and complete syncs
 
 FormShot never removes a linked part: a key in `deletes` hides the part, and a `complete` sync (the upserts are the client's whole scene) hides every key of the link it did not send. Parts hidden by the link carry `link.hidden`; when their key is sent again they show again. A part the person hid in FormShot stays hidden whatever the client sends.
@@ -97,6 +106,7 @@ A sync answers the change like every document command (`change`, `reset`, `revis
 | `shown`, `hidden` | parts shown again, parts hidden by `deletes` or `complete` |
 | `unchanged`, `unknown_deletes` | upserts that changed nothing, deleted keys the link never sent |
 | `material_policy`, `materials_updated`, `materials_kept` | the link's policy after this sync; existing materials the link wrote again; materials it left because the person changed them (client policy) |
+| `keyed`, `animated` | parts whose placement was keyed at `time`; parts bound to a clip (0.31.0) |
 | `warnings` | sentences: a missing parent, a locked part, a mesh for a group |
 | `txn`, `source`, `ms` | echoes, and the time the engine spent |
 

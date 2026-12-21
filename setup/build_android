@@ -56,6 +56,7 @@ mkdir -p "$STAGE/wheels" "$STAGE/python"
 [ -d "$STAGE/venv" ] || python3.13 -m venv "$STAGE/venv"
 "$STAGE/venv/bin/python" -m pip install -q --upgrade pip
 "$STAGE/venv/bin/python" -m pip install -q maturin==1.16.0
+python3.13 -I setup/form3d.py || fail "the form3d pack is not in vendor/ (see native/form3d.json; FORM3D_ARCHIVE names a local copy)"
 "$STAGE/venv/bin/python" setup/android_wheels.py --ndk "$NDK_HOME" --out "$STAGE/wheels"
 
 say "3 of 5: the service, the window and the material library, staged for Chaquopy"

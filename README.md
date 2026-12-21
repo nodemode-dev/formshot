@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <img alt="Status: Live - v0.27.1" src="https://img.shields.io/badge/status-Live%20--%20v0.27.1-2ea043?style=flat-square">
-  <img alt="version 0.27.1" src="https://img.shields.io/badge/version-0.27.1-eef0f4?style=flat-square">
+  <img alt="Status: Live - v0.31.0" src="https://img.shields.io/badge/status-Live%20--%20v0.31.0-2ea043?style=flat-square">
+  <img alt="version 0.31.0" src="https://img.shields.io/badge/version-0.31.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -129,16 +129,16 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.27.1)
+### Today (0.31.0)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
-- **Light and camera:** lights with spread, softness, IES and linking; environment pins, dome, backplate and background image; the physical sky; studio presets; every common lens, bladed apertures and Pick focus
+- **Light and camera:** lights with spread, softness, IES and linking; environment pins, dome, backplate and background image; the physical sky; studio presets; studio lights (softbox, key disk, close light and flag) sized to the subject; every common lens, bladed apertures and Pick focus
 - **The picture and output:** grade, lens effects and display transforms; OpenColorIO configs; 23 render passes with Cryptomatte; the Final Render window and the render queue; PNG, JPEG, TIFF, OpenEXR and PSD output; our own denoiser on CPU and GPU; Open Image Denoise on request
 - **Import and hand-offs:** import with background jobs and reimport; STEP and IGES through FormCAD's kernel; USD, Rhino 3DM and IFC readers; MaterialX and texture set import; hand-offs from the Form apps, kept in sync
-- **Materials:** material types, texture slots, the node graph and labels, rendered on both tracers; thin film and dispersion; the material library with 325 presets, skin and eyes included; material templates; the node editor with setups and a live preview; the UV editor; label placement in the viewport
-- **Shots, variants and animation:** shots; material variants and model sets; the configurator with rules and render-all; measurements; keyed animation and the timeline; turntables, orbits and camera paths; motion blur on both tracers; frame sequences and movies through ffmpeg
-- **Light transport:** nested media, volumes and subsurface; spectral rendering; photon caustics; cutaways with caps; rounded edges; fibres
+- **Materials:** material types, texture slots, the node graph and labels, rendered on both tracers; thin film and dispersion; the material library with 325 presets, skin and eyes included; material templates; the node editor with setups and a live preview; the UV editor; label placement in the viewport; character skin from a pigment state, eye materials with a procedural iris and makeup layers, from form3d's look model; toon rendering with a stylised head, flat toon colours and ink outlines
+- **Shots, variants and animation:** shots; material variants and model sets; the configurator with rules and render-all; measurements; keyed animation and the timeline; turntables, orbits and camera paths; characters with motion from form3d's skeletal clips, also streamed over a live link; motion blur on both tracers; frame sequences and movies through ffmpeg
+- **Light transport:** nested media, volumes and subsurface; spectral rendering; photon caustics; cutaways with caps; rounded edges; fibres and authored hair on both engines
 - **The window:** the Preferences table with search and export; the shortcut editor with key maps; workspaces; presentation mode; the console; the agent dock
 - **Export:** model export (GLB, OBJ, STL, PLY, USD, USDZ) with material baking; the web configurator; the spin viewer
 - **Agents and automation:** the command line render with setups by name and a self-test; MCP with profiles; the headless service; the agent guide; the scripting channel and Python; plugins; live links and the Blender add-on
@@ -147,7 +147,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 ### Planned
 
 - Region render on the CPU engine (after 0.4.0)
-- Caustics and fibres on the GPU (not scheduled yet)
+- Caustics on the GPU (not scheduled yet)
 
 ### Formats
 
@@ -163,7 +163,7 @@ FormShot opens on **Home**: your recent projects with previews, the five demo pr
 
 ## Built for agents
 
-The engine's 280 commands (113 document commands, 38 engine commands, 114 import, CAD, hand-off, material, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
+The engine's 289 commands (115 document commands, 38 engine commands, 121 import, CAD, hand-off, material, character look, toon, character motion, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
 ./formshot mcp                       # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity; starts a headless service when none answers

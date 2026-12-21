@@ -73,6 +73,7 @@ Document commands (undoable, journalled, in the catalogue):
 | `anim.move_key` | the track and key, `time` | moves a key; two keys of a track cannot share a time; merges while dragged |
 | `anim.remove_key` | the track and key | a track left without keys is removed |
 | `anim.remove_track` | `track` or `target` | |
+| `anim.set_track` | `target`, `keys` (`[{time, value, interpolation?}]`, 1 to 100000), `track?` | sets every key of the target's track at once, replacing the keys it had (creating the track); two keys at the same time are refused. For baked and streamed motion (0.31.0) |
 | `anim.clear` | `all?` | removes every track; `all` also removes the rigs and resets the timeline |
 
 `at` finds the key nearest to a time within half a frame, so an agent can address a key by the time it keyed it at.
@@ -85,6 +86,9 @@ Engine commands:
 | `anim.status` | `time`, `frame`, `start`, `end`, `fps`, `frames`, `duration`, `moves`, `tracks` (id, target, label, kind, valid, key `times`, `key_at_time` (the key within half a frame of the time shown, or null), and `keys` with id, time, value and interpolation) and `rigs` (the list of rigs, each with its id, kind, name, start, end and its other fields; `rig_count` counts them) |
 | `anim.sample {target, times?}` | the target's `values` at each time (every frame when `times` is absent), as the renderer sees them, and its `key_times`; rotations also as `euler_deg` (X, then Y, then Z about fixed axes; at Y of plus or minus 90 degrees the turn is put on Z) |
 
+| `anim.clip_info {clip \| path}` | an F3CLIP clip's `name`, `fps`, `frames`, `duration`, `looping`, `root_motion`, `root`, `travel`, `joints` (name and parent) and `animated_joints`; changes nothing |
+| `anim.apply_clip {clip \| path, bindings?, root?, space?, start?, cycles?, in_place?}` | plays a clip on nodes as one undo step (see Characters with motion); answers `bound`, `start`, `end` and `keys` |
+
 `anim.seek` answers `change: full` whenever the time shown changes on a document with tracks or rigs, including back to `null`, and `none` otherwise.
 
 Example, a part sliding and turning over two seconds:
@@ -96,6 +100,14 @@ Example, a part sliding and turning over two seconds:
 {"name": "anim.key", "args": {"target": {"kind": "transform", "node": 5, "field": "rotation"}, "time": 2, "value": [0, 90, 0], "interpolation": "linear"}}
 {"name": "anim.seek", "args": {"frame": 24}}
 ```
+
+## Characters with motion
+
+From 0.31.0 a character made of parts (a part per bone, or groups holding the parts that move together) can play skeletal motion in form3d's F3CLIP format, read by form3d's `frg-motion`. FormShot ships no clips; `clip` takes a clip as base64 and `path` a `.f3clip` file (relative paths start at the document's folder, as for other files an engine command reads; because both commands take `path`, the restricted MCP profile does not offer them). `anim.clip_info` lists a clip's joints.
+
+`anim.apply_clip` binds nodes to joints: `bindings` as `[{node, joint}]`, or, without it, every node under `root` (the whole scene when absent) whose name is a joint's name, ignoring case. A clip's space is Y up, Z forward, metres; `space` names the node whose frame it is (the world when absent). Each bound node follows its joint's motion relative to the clip's first frame: at time t its world placement is `S J(t) J(0)^-1 S^-1 W0`, where J is the joint's world placement in the clip, S the space's and W0 the node's placement now, so the node keeps where it is and how it is turned and only the motion is carried over. A node under another bound node follows relative to it (its local placement is its parent's placement at t, inverted, times its own), so a chain of bound parts stays attached; an unbound parent stays still. The clip is sampled at its own frame rate from `start` (seconds, 0 by default) for `cycles` plays (1 to 1000; a looping clip carries its root travel on from cycle to cycle), `in_place` removes the root's horizontal travel, and each node gets a translation and a rotation track of linear keys through `anim.set_track`, replacing the translation and rotation keys it had. The timeline's end moves out to the last key when it is earlier. Everything is one undo step, and what results is ordinary keyed animation: both tracers, motion blur, `anim.sample`, the timeline and the exports read it like any other keys.
+
+Live links stream motion too: `link.sync` takes a `time` that keys the placements it sends, and upserts with `motion` follow a joint of a clip sent in the same sync; see [`LIVE-LINK.md`](LIVE-LINK.md).
 
 ## Rigs: turntables, orbits and camera paths
 

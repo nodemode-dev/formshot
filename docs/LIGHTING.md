@@ -139,6 +139,19 @@ Undo restores everything touched. `studio.capture {name?, nodes?, path?}` does t
 
 Seven built-in presets ship in the app's library resources, `assets/library/studios/<id>.json` in the repository ([`assets/library/README.md`](../assets/library/README.md) lists them): Bright catalogue, Dark hero, Flat lay, Single spot, Strip reflections, Turntable even and Warm afternoon. They are our own work, tuned by rendering them on two sample products, and use only area, disc, spot and sun lights, uniform and studio environments and the shadow catcher, so they render the same on every engine. A user's own presets live in `<user data>/formshot/library/studios/*.json` (`FORMSHOT_USER_DATA` replaces the platform folder); `studio.list` lists the built-ins by name, then the user's, each with its path, a summary, and `valid: false` with the error for a file that does not validate. Listing never creates the folder; `studio.capture {path}` can write into it.
 
+### Studio lights
+
+`studio.add_light` (0.31.0) adds one studio light around a subject, for portraits and characters as well as products, as one undo step. The subject is the visible parts in `nodes` (every visible part when empty, leaving out earlier flags); its bounds give the centre and the radius `r` (half the diagonal, at least 0.05 m; an empty scene uses a 0.5 m subject half a metre above the ground). The light sits at `azimuth` degrees about +Y from the subject's front (+Z, positive toward +X), `elevation` degrees up (-89 to 89) and `distance` metres from the centre, faces the centre, and is a root node with metadata `studio.light` naming its kind. Absent values come from the kind, sized to the subject:
+
+| Kind | Shape | Azimuth, elevation | Distance | Size | Lumens | Spread, edge softness |
+| --- | --- | --- | --- | --- | --- | --- |
+| `softbox` | area rectangle | 35, 25 | 2.4 r | 0.8 r by 1.1 r | 12000 r^2 | 120, 0.25; with `grid` 50 |
+| `key_disk` | area disc | 0, 30 | 2.0 r | 0.3 r across | 10000 r^2 | 90, 0.1 |
+| `close_light` | area disc | -20, 5 | 0.7 r | 0.1 r across | 600 r^2 | 180, 0.3 |
+| `flag` | a plane part | 90, 0 | 1.2 r | 0.9 r by 1.3 r | none | |
+
+Lights are 5600 K unless `colour` says otherwise and are hidden from the camera like the presets' lights; `width`, `height` and `power` replace the sized values (a disc's `width` is its diameter), so the node keeps physical, editable numbers. A flag is a black card (a Generic material with base colour 0.02 and rough specular): the camera does not see it, but it casts shadows and soaks up bounce light, so it cuts light and adds negative fill on the side it stands. With `block` (a light's id) it stands between that light and the subject, `at` of the way from the light (0.05 to 0.95, 0.5), facing the light, and every other light in the document at that moment gets the flag in its `shadow_exclude`, so it cuts only the light it blocks; lights added later are not touched, and `light.set_links` edits the lists. Undo removes the light, the flag's mesh and material and the link entries together. The command uses only area lights, light links and ordinary parts, so both tracers render it.
+
 ## Commands
 
 Document commands (undoable, journalled):
@@ -154,6 +167,7 @@ Document commands (undoable, journalled):
 | `environment.remove_pin` | `{id}` | |
 | `environment.set_image` | `{role: backplate or background, texture?, path?, colour_space?, values?, clear?}` | |
 | `studio.apply_preset` | `{preset, nodes?, centre?, stand?, front?, keep_cameras?, keep_lights?}` | one step |
+| `studio.add_light` | `{kind, nodes?, azimuth?, elevation?, distance?, width?, height?, power?, colour?, grid?, name?, block?, at?}` | one step; see Studio lights |
 
 Engine commands:
 

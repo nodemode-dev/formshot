@@ -97,6 +97,22 @@ pub(crate) fn command_schema(name: &str) -> Option<Value> {
         "anim.remove_key" => key_ref(Vec::new(), &[]),
         "anim.move_key" => key_ref(vec![("time", seconds("New time, seconds"))], &["time"]),
         "anim.remove_track" => object(vec![("track", id("Track id (or give target)")), ("target", target_schema())], &[]),
+        "anim.set_track" => object(
+            vec![
+                ("target", target_schema()),
+                (
+                    "keys",
+                    json!({"type": "array", "minItems": 1, "maxItems": super::commands::MAX_TRACK_KEYS, "description": "Every key of the track, replacing the keys it had", "items": {
+                        "type": "object",
+                        "properties": {"time": seconds("Seconds"), "value": value(), "interpolation": interpolation()},
+                        "required": ["time", "value"],
+                        "additionalProperties": false
+                    }}),
+                ),
+                ("track", id("Track id for a new track; the target's track, or a new id, when absent")),
+            ],
+            &["target", "keys"],
+        ),
         "anim.clear" => object(vec![("all", json!({"type": "boolean", "description": "Also remove the rigs and reset the timeline"}))], &[]),
         _ => return None,
     })

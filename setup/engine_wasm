@@ -16,6 +16,7 @@ if [ -z "$bindgen" ]; then
   cargo install wasm-bindgen-cli --version "$want" --locked --root "$tools" --target-dir "$tdir/tools-build" || fsh_die "cargo install wasm-bindgen-cli --version $want failed"
   bindgen="$tools/bin/wasm-bindgen"
 fi
+fsh_form3d
 cd "$FSH_ROOT/native"
 target=wasm32-unknown-unknown
 sysroot="$(rustc --print sysroot)"

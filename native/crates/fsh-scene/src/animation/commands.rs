@@ -1,5 +1,6 @@
 //! Arguments, resolve and apply of the keyed animation commands (`anim.set`, `anim.key`, `anim.set_key`,
-//! `anim.remove_key`, `anim.move_key`, `anim.remove_track`, `anim.clear`); the command table in command.rs names them.
+//! `anim.remove_key`, `anim.move_key`, `anim.remove_track`, `anim.set_track`, `anim.clear`); the command table in
+//! command.rs names them.
 
 use super::{sample_target, Animation, Interpolation, Key, KeyValue, Target, Track};
 use crate::command::{ChangeLevel, MergeKey};
@@ -124,6 +125,35 @@ pub struct AnimTrackRef {
     /// The track's target (instead of `track`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Target>,
+}
+
+/// One key of `anim.set_track`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrackKey {
+    /// Seconds.
+    pub time: f32,
+    /// The value, as for `anim.key`.
+    pub value: Value,
+    /// Interpolation to the next key; smooth when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interpolation: Option<Interpolation>,
+}
+
+/// Most keys one `anim.set_track` may carry.
+pub const MAX_TRACK_KEYS: usize = 100_000;
+
+/// `anim.set_track` arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnimSetTrack {
+    /// What the keys drive.
+    pub target: Target,
+    /// Every key of the track, replacing the keys it had; times must differ.
+    pub keys: Vec<TrackKey>,
+    /// Track id; the target's track, or a new id, when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<String>,
 }
 
 /// `anim.clear` arguments.
@@ -418,6 +448,60 @@ impl AnimTrackRef {
             return Err(no_track(&format!("{track:?}")));
         }
         tx.animation_mut().tracks.retain(|t| t.id != *track);
+        Ok(ChangeLevel::Full)
+    }
+}
+
+impl AnimSetTrack {
+    fn keys(&self, doc: &Document) -> Result<Vec<Key>> {
+        if self.keys.is_empty() {
+            return Err(SceneError::value("keys", "give at least one key (anim.remove_track removes a track)"));
+        }
+        if self.keys.len() > MAX_TRACK_KEYS {
+            return Err(SceneError::value("keys", format!("{} keys; at most {MAX_TRACK_KEYS}", self.keys.len())));
+        }
+        let mut keys = Vec::with_capacity(self.keys.len());
+        for (i, k) in self.keys.iter().enumerate() {
+            check_time("keys.time", k.time)?;
+            let value = self.target.parse_value(&k.value)?;
+            self.target.check_value(&doc.d, &value)?;
+            keys.push(Key { id: format!("key{}", i + 1), time: k.time, value, interpolation: k.interpolation.unwrap_or_default() });
+        }
+        keys.sort_by(|a, b| a.time.total_cmp(&b.time));
+        if let Some(w) = keys.windows(2).find(|w| (w[1].time - w[0].time).abs() < SAME_TIME) {
+            return Err(SceneError::value("keys", format!("two keys sit at {} s", w[0].time)));
+        }
+        Ok(keys)
+    }
+
+    pub(crate) fn resolve(&mut self, doc: &Document) -> Result<()> {
+        self.target.check(&doc.d)?;
+        self.keys(doc)?;
+        let a = &doc.d.animation;
+        let existing = a.track_for(&self.target);
+        self.track = Some(match (existing, &self.track) {
+            (Some(t), Some(id)) if t.id != *id => {
+                return Err(SceneError::InvalidArguments(format!("{} already has track {}", self.target.label(), t.id)))
+            }
+            (Some(t), _) => t.id.clone(),
+            (None, Some(id)) if a.track(id).is_some() => {
+                return Err(SceneError::InvalidArguments(format!("track {id} keys another target")))
+            }
+            (None, Some(id)) => id.clone(),
+            (None, None) => next_id("track", a.tracks.iter().map(|t| t.id.as_str())),
+        });
+        Ok(())
+    }
+
+    pub(crate) fn apply(&self, tx: &mut Tx) -> Result<ChangeLevel> {
+        let Some(track) = &self.track else { return Err(crate::command::unresolved()) };
+        let keys = self.keys(&*tx.doc)?;
+        let a = tx.animation_mut();
+        match a.tracks.iter_mut().find(|t| t.id == *track) {
+            Some(t) if t.target != self.target => return Err(SceneError::InvalidArguments(format!("track {track} keys another target"))),
+            Some(t) => t.keys = keys,
+            None => a.tracks.push(Track { id: track.clone(), target: self.target.clone(), keys }),
+        }
         Ok(ChangeLevel::Full)
     }
 }

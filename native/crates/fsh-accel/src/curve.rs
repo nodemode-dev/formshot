@@ -281,6 +281,17 @@ impl CurveBvh {
             + (self.ids.len() + self.slots.len()) * 4
     }
 
+    /// The tree flattened for a GPU: nodes as stored (interior `data` is the right child, a leaf's `data` its first
+    /// slot and `meta` its segment count), the segments in slot order and the source segment of each slot.
+    pub fn gpu_export(&self) -> crate::gpu::GpuCurves {
+        crate::gpu::GpuCurves {
+            nodes: self.nodes.iter().map(|n| crate::gpu::GpuNode { min: n.min, data: n.data, max: n.max, meta: n.meta }).collect(),
+            segments: self.segs.clone(),
+            ids: self.ids.clone(),
+            depth: self.depth,
+        }
+    }
+
     /// Source segment `id`, or `None` when it was skipped or is out of range.
     pub fn segment(&self, id: u32) -> Option<CurveSegment> {
         let s = *self.slots.get(id as usize)?;

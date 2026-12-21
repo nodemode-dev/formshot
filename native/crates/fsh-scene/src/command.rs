@@ -1,7 +1,7 @@
 use crate::animation::rigs::commands::{
     apply_plan, AnimAddRig, AnimCameraPath, AnimOrbit, AnimRigRef, AnimSetRig, AnimTurntable,
 };
-use crate::animation::commands::{AnimClear, AnimKey, AnimKeyRef, AnimMoveKey, AnimSet, AnimSetKey, AnimTrackRef};
+use crate::animation::commands::{AnimClear, AnimKey, AnimKeyRef, AnimMoveKey, AnimSet, AnimSetKey, AnimSetTrack, AnimTrackRef};
 use crate::compile::{compile_material, TextureTable};
 use crate::cutaway::{CutawaySetEnabled, CutawaySetTargets};
 use crate::document::Document;
@@ -12,6 +12,7 @@ use crate::lighting::commands::{
     check_light_refs, forget_texture, EnvironmentAddPin, EnvironmentPinRef, EnvironmentSetImage, EnvironmentSetPin, LightSetIes, LightSetLinks,
 };
 use crate::lighting::studio::StudioApply;
+use crate::lighting::studio_lights::StudioLightAdd;
 use crate::material::{Material, SurfaceParams, TextureRef, TextureRole};
 use crate::slots::{MapProjection, MaterialInput, TextureSlot};
 use crate::types::material_type;
@@ -764,6 +765,7 @@ commands! {
     EnvironmentRemovePin(EnvironmentPinRef) = "environment.remove_pin", Full, "Remove an environment pin.";
     EnvironmentSetImage(EnvironmentSetImage) = "environment.set_image", Full, "Set the backplate or the background image (an existing texture or a new file path) and its placement, or clear it; neither lights the scene.";
     StudioApplyPreset(StudioApply) = "studio.apply_preset", Full, "Apply a studio preset object as one step: fit it to the product's size, optionally centre and stand the product, replace the previous studio's lights group, set environment, ground, cameras, image style and render settings, and apply its first view.";
+    StudioAddLight(StudioLightAdd) = "studio.add_light", Full, "Add a studio light around the subject as one step, sized to it and aimed at its centre: a softbox (optionally with a grid), a key disk, a close light, or a flag (a black card hidden from the camera; with block it stands between that light and the subject and cuts only that light).";
     ImageSetStyle(PatchBlock) = "image.set_style", Display, "Change exposure and tone mapping; only re-develops the image.";
     ImageSet(ImageSet) = "image.set", Display, "Change the image style (exposure, white balance, tones, saturation, contrast, bloom, sharpening, chromatic aberration, vignette, display transform); give only the fields to change at the top level; keeps every sample.";
     RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
@@ -815,6 +817,7 @@ commands! {
     AnimRemoveKey(AnimKeyRef) = "anim.remove_key", Full, "Remove one key; a track left without keys is removed.";
     AnimMoveKey(AnimMoveKey) = "anim.move_key", Full, "Move one key to another time; drags of the same key merge into one undo step.";
     AnimRemoveTrack(AnimTrackRef) = "anim.remove_track", Full, "Remove a track with all its keys; the target keeps its stored value.";
+    AnimSetTrack(AnimSetTrack) = "anim.set_track", Full, "Set every key of a target's track at once (creating the track), replacing the keys it had: for baked or streamed motion, one command instead of a key at a time.";
     AnimClear(AnimClear) = "anim.clear", Full, "Remove every keyed track; with all true also remove the rigs and reset the timeline, leaving no animation.";
     MeasureAddDistance(crate::measure::MeasureAddDistance) = "measure.add_distance", None, "Add a distance between two points, each pinned to a part in the part's own space (it follows the part) or free in the world; points are given in world space as picked; the id is distance<n> when not given.";
     MeasureAddSize(crate::measure::MeasureAddSize) = "measure.add_size", None, "Add a size box: the width (x), height (y) and depth (z) of the bounds of nodes together, in world axes or the first node's own axes; the id is size<n> when not given.";
@@ -1214,6 +1217,7 @@ impl Command {
             Command::EnvironmentSetPin(a) => a.resolve(doc)?,
             Command::EnvironmentSetImage(a) => a.resolve(doc)?,
             Command::StudioApplyPreset(a) => a.resolve(doc)?,
+            Command::StudioAddLight(a) => a.resolve(doc)?,
             Command::AnimAddRig(a) => a.resolve(doc)?,
             Command::AnimSetRig(a) => a.resolve(doc)?,
             Command::AnimTurntable(a) => a.resolve(doc)?,
@@ -1240,6 +1244,7 @@ impl Command {
             Command::AnimRemoveKey(a) => a.resolve(doc)?,
             Command::AnimMoveKey(a) => a.resolve(doc)?,
             Command::AnimRemoveTrack(a) => a.resolve(doc)?,
+            Command::AnimSetTrack(a) => a.resolve(doc)?,
             Command::MeasureAddDistance(a) => a.resolve(doc)?,
             Command::MeasureAddSize(a) => a.resolve(doc)?,
             Command::MeasureAddAngle(a) => a.resolve(doc)?,
@@ -1722,6 +1727,7 @@ impl Command {
             Command::EnvironmentRemovePin(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentSetImage(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
             Command::StudioApplyPreset(a) => a.apply(tx).map(|created| Applied { level: ChangeLevel::Full, created }),
+            Command::StudioAddLight(a) => a.apply(tx).map(|created| Applied { level: ChangeLevel::Full, created }),
             Command::AnimAddRig(a) => a.apply(tx).map(Applied::at),
             Command::AnimSetRig(a) => a.apply(tx).map(Applied::at),
             Command::AnimRemoveRig(a) => a.apply(tx).map(Applied::at),
@@ -1768,6 +1774,7 @@ impl Command {
             Command::AnimRemoveKey(a) => a.apply(tx).map(Applied::at),
             Command::AnimMoveKey(a) => a.apply(tx).map(Applied::at),
             Command::AnimRemoveTrack(a) => a.apply(tx).map(Applied::at),
+            Command::AnimSetTrack(a) => a.apply(tx).map(Applied::at),
             Command::AnimClear(a) => a.apply(tx).map(Applied::at),
             Command::MeasureAddDistance(a) => a.apply(tx).map(Applied::at),
             Command::MeasureAddSize(a) => a.apply(tx).map(Applied::at),

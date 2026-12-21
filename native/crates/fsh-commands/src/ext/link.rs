@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 mod book;
 mod look;
 mod sync;
-mod wire;
+pub(super) mod wire;
 
 pub(crate) const SOURCE: &str = "link.source";
 pub(crate) const PART_OF: &str = "link.of";
@@ -87,7 +87,14 @@ fn sync_schema() -> Value {
             "uvs": b64("Little-endian float32 u, v per point (the strand's root uv), v pointing down")
         }, "required": ["positions", "counts", "radii"], "additionalProperties": false, "description": "Strands (hair, fur) instead of a mesh: the part becomes a strand part"},
         "material": material,
-        "metadata": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Text fields set on the part; an empty text removes the field; keys starting with link. or source. are refused"}
+        "metadata": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Text fields set on the part; an empty text removes the field; keys starting with link. or source. are refused"},
+        "motion": {"type": "object", "properties": {
+            "clip": {"type": "string", "description": "Name of a clip in this sync's clips"},
+            "joint": {"type": "string", "description": "The joint of that clip the object follows"},
+            "start": {"type": "number", "default": 0, "description": "Seconds on the timeline where the clip's first frame lands"},
+            "cycles": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1},
+            "in_place": {"type": "boolean", "default": false, "description": "Remove the root's horizontal travel"}
+        }, "required": ["clip", "joint"], "additionalProperties": false, "description": "0.31.0: the object follows a joint of a clip relative to the clip's first frame, keyed as translation and rotation tracks (as anim.apply_clip, with the link's group as the clip's space); an object under another object with motion follows relative to it"}
     }, "required": ["key"], "additionalProperties": false});
     json!({"type": "object", "properties": {
         "source": source_prop(),
@@ -96,7 +103,9 @@ fn sync_schema() -> Value {
         "complete": {"type": "boolean", "default": false, "description": "The upserts are the whole scene: every key of the link not sent is hidden"},
         "upserts": {"type": "array", "items": upsert},
         "deletes": {"type": "array", "items": {"type": "string"}, "description": "Keys whose parts are hidden (never removed)"},
-        "material_policy": policy_prop()
+        "material_policy": policy_prop(),
+        "time": {"type": "number", "description": "0.31.0: seconds; every placement sent (matrix) is also keyed at this time (translation, rotation and scale, linear), so a client streams motion one sync per frame. The timeline grows to hold it"},
+        "clips": {"type": "object", "additionalProperties": {"type": "string", "contentEncoding": "base64"}, "description": "0.31.0: F3CLIP skeletal clips by name, for the upserts' motion"}
     }, "required": ["source", "txn"], "additionalProperties": false})
 }
 
@@ -135,7 +144,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "link.sync",
-        description: "Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material (protocol 2: a type or library preset, surface parameters and textures) is used on first arrival only, unless material_policy is client, which keeps writing the link's materials until the person edits one in FormShot; name, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.",
+        description: "Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material (protocol 2: a type or library preset, surface parameters and textures) is used on first arrival only, unless material_policy is client, which keeps writing the link's materials until the person edits one in FormShot; name, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Motion: with time every placement sent is also keyed at that time (streamed motion), and an upsert's motion makes the object follow a joint of a clip sent in clips. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.",
         level: ChangeLevel::Full,
         mutates: true,
         read_only: false,

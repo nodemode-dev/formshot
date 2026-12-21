@@ -2,6 +2,93 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.31.0 · 2026-12-21
+
+Studio lights for people and products, and characters with motion: form3d's skeletal clips played on parts, and motion streamed over a live link.
+
+### New
+
+- `studio.add_light`: one studio light around the subject as one step, placed by azimuth, elevation and distance, aimed at its centre and sized to it: a softbox (area rectangle, soft edge; `grid` narrows its spread to 50 degrees), a key disk, a small close light, or a flag. A flag is a black card the camera does not see; with `block` it stands between that light and the subject and is written into every other light's shadow exclusions, so it cuts only that light. Uses existing light shapes and links, so both engines render it.
+- `anim.set_track`: every key of a target's track in one command, replacing the keys it had. Baked and streamed motion use it instead of one `anim.key` step per key.
+- `anim.clip_info` and `anim.apply_clip`: read an F3CLIP skeletal clip (form3d's motion format, from a file or base64) and play it on nodes bound to its joints (by a list, or by node names matching joint names), each node following its joint's motion relative to the clip's first frame, in a space a node gives, from a start time for a number of cycles, with in-place playback as an option. A node under another bound node follows relative to it. The result is ordinary translation and rotation keys, one undo step, and the timeline grows to hold it.
+- Link protocol 2 carries motion: `link.sync` takes `time`, which keys every placement the sync sends (a client streams one sync per frame), and `clips` with upserts' `motion {clip, joint, start?, cycles?, in_place?}`, which bind objects to a sent clip as `anim.apply_clip` does, in the link group's space. Every clip and motion field is checked before the document is touched; the reply counts `keyed` and `animated`.
+- form3d's `frg-motion` 0.13.0 is linked from the pack, with frg-pose, frg-body, frg-drive, frg-anim and frg-core under it. NOTICE.md carries their rows and the Momentum Human Rig joint limits notice that frg-pose's embedded data needs. No new crates.io dependency.
+
+### Changed
+
+- FormShot pins form3d 0.14.0 (`native/form3d.json` is the 0.14.0 pack's record, byte for byte); frg-look and frg-toon are the same crates as in 0.11.0.
+
+### Limits
+
+- A flag cuts only the lights that exist when it is added; later lights are not linked (`light.set_links` edits the lists). FormShot ships no clips and has no skinning: a character is parts per bone, or groups. An unbound parent of a bound node stays still. Outlines from `toon.outlines` do not follow the motion. The window has no panel for these commands yet.
+
+### Checked
+
+- `cargo clippy` of fsh-scene and fsh-commands (no warnings), `cargo build --release --locked -p fsh-cli`, the fsh-commands integration tests (12 passed), `./formshot agents sync` and `check` (289 commands), `./formshot notices --check` (only the 45 crates known to carry no licence file). Dispatch sessions: studio lights on a ball (a gridded softbox, a key disk, a close light, a flag blocking the softbox with the other two lights excluding it, undo and redo, refusals for `block` on a light and an out-of-range elevation and power), then a CPU render looked at; a Rocketbox walk clip from the form3d-motion pack, kept outside the tree: `anim.clip_info`, bound by names and by a list, two cycles (486 keys, travel carried on), joint rotations read back with `anim.sample` (thigh about 16 degrees, forearm about 36 at 0.6 s), undo and redo, refusals for an unknown joint, bytes that are not a clip and two keys at one time; and over the link three streamed syncs with `time` and one sync binding two objects to the clip, plus a refusal for a clip the sync does not carry. Not run: a render of the moving character, a GPU render of any of this, the window, Windows and macOS.
+
+## 0.30.0 · 2026-12-21
+
+Toon rendering on form3d's toon crate: a stylised head with flat toon colours and ink outlines.
+
+### New
+
+- `toon.head`: a stylised head from form3d's generator as one step, a group with the skin and neck (its colour with the painted mouth baked into a map) and the eyeballs in almond openings (form3d's eye texture). Unlit by default: flat colours that read as themselves, hidden from bounce light so the head neither lights nor tints the scene, while it still casts shadows. `lit` makes it matte instead.
+- `toon.outlines`: ink outlines (silhouettes, creases sharper than a set angle, open edges) of any parts as seen from the active camera, kept as strand parts under each part in a shared Toon ink material, so both engines draw them. Running it again replaces the parts' outlines; `clear` removes them.
+- form3d's `frg-toon` 0.11.0 is linked from the pack, with its NOTICE row.
+
+### Limits
+
+- Outlines follow the camera only when the command runs again; animation does not refresh them. Lit surfaces get no banded (cel) shading yet. The window has no panel for these commands yet.
+
+### Checked
+
+- `cargo clippy -D warnings` of fsh-commands, `cargo build --release --locked -p fsh-cli`, the fsh-commands integration tests (12 passed), `./formshot agents sync` and `check` (285 commands), and a dispatch session: a toon head with a set eye look, a cube, the camera, outlines twice (461 segments over 3 parts, the second run removing the first's 3 parts), undo and redo, then a CPU render looked at (flat skin, painted mouth, eyes, outlines on the head, neck and cube). The first head call refused the default 1024 by 512 mouth map, which was fixed before this commit. Not run: a GPU render of the toon scene (the GPU engine's kernel with material programs was killed for lack of memory on this shared machine, as was the unchanged shoe demo, so no GPU parity is stated), the window, Windows and macOS.
+
+## 0.29.0 · 2026-12-20
+
+Fibres and authored hair on the GPU engine.
+
+### New
+
+- The GPU engine renders grown fibres (velvet, felt, fur) and strand parts (hair from Alembic, USD, live links and GoF folders): the curve tree the CPU builds is packed into a fibre block of the tables buffer, walked in WGSL beside the triangles, and shaded with a WGSL port of the hair and fibre BSDF, with the material read at each fibre's root and strand colours along each strand. No new storage binding; both traversal paths (software BVH and ray queries) see the fibres.
+
+### Changed
+
+- The GPU refuses fibres (code `fibres`) only together with cutaways or rounded edges, or past the fibre block's index range; a fibre block that does not fit the device's table binding sends the job to the CPU with the reason, as any oversized table does. Strand colours no longer count as varying vertex colours.
+- `transport.features` now reports fibres as rendered by the GPU.
+
+### Parity
+
+- On llvmpipe through GL at 320 by 240, mean absolute difference from the CPU picture per channel (red, green, blue): a wide fur and strand scene 0.00088, 0.00071, 0.00061 at 16 samples and 0.00065, 0.00052, 0.00045 at 64; a close-up of 400 dense strands 0.0083, 0.0049, 0.0013 at 16 samples and 0.0048, 0.0028, 0.0008 at 64. The close-up misses the 0.005 rule on red at 16 samples: the GPU intersects segments in f32 where the CPU uses f64, so grazing rays in dense hair pick a neighbouring fibre and the paths decorrelate. The image means agree within 0.0001 and the difference falls with samples, so it is noise rather than bias; the rule itself is unchanged.
+
+### Checked
+
+- `cargo check` and `cargo clippy -D warnings` of fsh-accel and fsh-render-gpu, the fsh-accel BVH tests (4 passed), `cargo build --release --locked -p fsh-cli`, `formshot-engine selftest` (both devices pass) and `bench` (GPU within 0.00001 of the CPU, unchanged), the parity renders above, a spectral render of the strands on both engines (same noise-level difference, equal means), render passes with fibres on the GPU, a spectral fur scene that the GPU hands to the CPU because its tables pass the 128 MiB binding, `transport.features` on the fur and strand project (fibres: the GPU renders, no refusal), and `./formshot agents sync` and `check`. The GPU ran only on a software driver (llvmpipe, GL). Not run: ray queries (no such device here), Vulkan, a hardware GPU, the window's WebGPU engine, Windows and macOS.
+
+## 0.28.0 · 2026-12-20
+
+Characters dressed from form3d's look model: skin from a pigment state, eyes from the eye schema and makeup layers.
+
+### New
+
+- FormShot now builds against form3d 0.11.0: `setup/form3d.py` fetches the pack named by `native/form3d.json`, checks its SHA-256 and unpacks it to `vendor/` (git ignores it; `FORM3D_ARCHIVE` names a local copy). Every engine build script and CI's test job run it first. The engine links the look crate `frg-look` alone.
+- `material.skin_from_pigment`: a skin from melanin, its eumelanin share, epidermis thickness, blood volume and oxygenation through form3d's spectral pigment model. The base colour is the pigment's own, or an authored albedo carried to the pigment by its gain; subsurface colour, radius and per-channel scale come from the diffusion profile; the broad skin lobe, the oil coat and fuzz follow. `dry_run` answers the values only.
+- `material.eye_from_look`: the eyeball gets a baked map of the sclera with vessels, the procedural iris and the pupil on form3d's front-hemisphere projection, with the sclera's scattering; the cornea becomes the clear shell (index 1.376).
+- `material.makeup`: foundation, concealer, blush, contour, highlight, bronzer, eyeshadow, eyeliner, brow tint, lipstick and lip gloss, placed on a face chart fitted from the eyes (and optionally the nose tip, mouth, mouth corner and chin), baked over a face part's base colour, roughness and coat into maps on its uv set; over a skin's subsurface colour too when the material scatters.
+- Each of the three is one undo step; maps are kept inside the project.
+
+### Changed
+
+- `THIRD-PARTY-NOTICES.txt` and NOTICE.md carry glam 0.34.3, which frg-look uses; NOTICE.md lists the form3d pack record and frg-look.
+
+### Limits
+
+- A skin with a makeup map on its subsurface colour renders on the CPU engine (the GPU refuses subsurface maps, as before). Shimmer has no input yet. The eye map assumes eyeball uvs on form3d's front-hemisphere projection. The window has no panel for these commands yet; agents, scripts and the command line reach them.
+
+### Checked
+
+- `cargo clippy -D warnings` of fsh-commands, `cargo build --release --locked -p fsh-cli`, the fsh-commands integration tests (12 passed), `./formshot agents sync` and `check` (283 commands), `./formshot notices --check` (no missing notice besides the 45 crates without licence files reported before), and a dispatch session: a pigment skin (dry run and written), makeup with blush, lipstick and eyeshadow over that skin on a 96 by 48 sphere at 512 pixels (256,704 texels covered, 10,167 made up), an eye look on an eyeball and a cornea, undo and redo, then a CPU render that shows the makeup on the skin and the baked iris map looked at. The engine built for these checks also held this branch's uncommitted 0.29.0 GPU fibre code. Not run: the window, the desktop build, a GPU render of these materials, Windows and macOS.
+
 ## 0.27.1 · 2026-12-20
 
 Third-party notices for the Alembic reader.

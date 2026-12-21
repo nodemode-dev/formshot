@@ -1,6 +1,6 @@
 # FormShot commands from Python
 
-Generated from the engine's command catalogue (FormShot 0.27.1, 280 commands) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (FormShot 0.31.0, 289 commands) by `./formshot agents sync`; do not edit by hand.
 
 Every command is a method of the client: `fs = formshot.connect()`, then `fs.group.command(argument=value)`, or `fs.call("group.command", {...})`. Arguments are keywords; an argument named like a Python keyword takes a trailing underscore (`from_=`, `as_=`), and so does a group (`fs.import_.probe()`). A failing command raises `formshot.CommandError` with the engine's `code` and `message`. `help(fs.group.command)` shows the same text as below.
 
@@ -9,18 +9,18 @@ Every command is a method of the client: `fs = formshot.connect()`, then `fs.gro
 - scene: `scene.add_group`, `scene.add_part`, `scene.add_primitive`, `scene.add_light`, `scene.add_cutaway`, `scene.remove`, `scene.rename`, `scene.set_transform`, `scene.set_visible`, `scene.set_locked`, `scene.set_ray_visibility`, `scene.set_part_colour`, `scene.set_metadata`, `scene.set_pivot`, `scene.set_part_mesh`, `scene.set_light`, `scene.set_cutaway`, `scene.reparent`, `scene.duplicate`, `scene.import`, `scene.summary`, `scene.meshes`, `scene.mesh_data`, `scene.retessellate`
 - cutaway: `cutaway.set_enabled`, `cutaway.set_targets`
 - mesh: `mesh.add`, `mesh.remove`, `mesh.replace`
-- material: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`, `material.probe_import`, `material.import_mtlx`, `material.import_maps`
+- material: `material.create`, `material.set_params`, `material.set_type`, `material.set_slot`, `material.clear_slot`, `material.set_graph`, `material.label_add`, `material.label_set`, `material.label_remove`, `material.label_move`, `material.assign`, `material.rename`, `material.remove`, `material.types`, `material.node_kinds`, `material.program`, `material.preview_maps`, `material.get`, `material.labels`, `material.probe_import`, `material.import_mtlx`, `material.import_maps`, `material.skin_from_pigment`, `material.eye_from_look`, `material.makeup`
 - texture: `texture.add`, `texture.remove`
 - camera: `camera.add`, `camera.set`, `camera.set_active`, `camera.remove`, `camera.duplicate`, `camera.rename`, `camera.frame`, `camera.pick_focus`, `camera.get`, `camera.lens_kinds`
 - environment: `environment.set`, `environment.add_pin`, `environment.set_pin`, `environment.remove_pin`, `environment.set_image`, `environment.load_image`, `environment.edit`
 - ground: `ground.set`
 - light: `light.set_ies`, `light.set_links`, `light.ies_info`, `light.load_ies`
-- studio: `studio.apply_preset`, `studio.list`, `studio.apply`, `studio.capture`
+- studio: `studio.apply_preset`, `studio.add_light`, `studio.list`, `studio.apply`, `studio.capture`
 - image: `image.set_style`, `image.set`, `image.display_transforms`, `image.ocio_info`
 - render: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.region`, `render.viewport`, `render.passes`, `render.queue_add`, `render.queue_list`, `render.queue_cancel`, `render.queue_remove`, `render.queue_move`, `render.queue_clear`, `render.queue_pause`, `render.output_formats`, `render.output_thumbnail`
 - units: `units.set_display`
 - document: `document.set_info`, `document.new`, `document.open`, `document.import`, `document.save`, `document.close`
-- anim: `anim.add_rig`, `anim.set_rig`, `anim.remove_rig`, `anim.turntable`, `anim.orbit`, `anim.camera_path`, `anim.set`, `anim.key`, `anim.set_key`, `anim.remove_key`, `anim.move_key`, `anim.remove_track`, `anim.clear`, `anim.seek`, `anim.status`, `anim.sample`, `anim.render`
+- anim: `anim.add_rig`, `anim.set_rig`, `anim.remove_rig`, `anim.turntable`, `anim.orbit`, `anim.camera_path`, `anim.set`, `anim.key`, `anim.set_key`, `anim.remove_key`, `anim.move_key`, `anim.remove_track`, `anim.set_track`, `anim.clear`, `anim.seek`, `anim.status`, `anim.sample`, `anim.render`, `anim.clip_info`, `anim.apply_clip`
 - config: `config.add_option`, `config.set_option`, `config.remove_option`, `config.move_option`, `config.add_choice`, `config.set_choice`, `config.remove_choice`, `config.move_choice`, `config.add_rule`, `config.remove_rule`, `config.select`, `config.apply`, `config.get`, `config.check`, `config.list`, `config.render_all`
 - shot: `shot.add`, `shot.update`, `shot.set`, `shot.remove`, `shot.move`, `shot.duplicate`, `shot.apply`, `shot.list`, `shot.render`
 - variant: `variant.add_set`, `variant.set_set`, `variant.remove_set`, `variant.capture`, `variant.add`, `variant.set`, `variant.remove`, `variant.move`, `variant.select`, `variant.apply_choice`, `variant.list`, `variant.diff`
@@ -45,6 +45,7 @@ Every command is a method of the client: `fs = formshot.connect()`, then `fs.gro
 - export: `export.formats`, `export.model`, `export.web`, `export.web_status`, `export.web_cancel`, `export.spin`, `export.spin_status`, `export.spin_cancel`
 - help: `help.guide`
 - link: `link.hello`, `link.sync`, `link.camera`, `link.status`, `link.forget`
+- toon: `toon.head`, `toon.outlines`
 - farm: `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit`, `farm.status`, `farm.cancel`
 - node: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - (top level): `undo`, `redo`
@@ -653,6 +654,57 @@ Add one material per PBR texture set found in a folder, a ZIP archive or the fol
 
 Note: changes the document (undoable).
 
+### material.skin_from_pigment
+
+`fs.material.skin_from_pigment(...)`
+
+Make a material skin from a pigment state (melanin, eumelanin share, epidermis thickness, blood volume, oxygenation) with form3d's spectral pigment model: base colour (or an authored albedo carried by the pigment's gain), subsurface colour, radius and per-channel scale from the diffusion profile, the broad skin lobe and the oil coat, and fuzz. One undo step; dry_run answers the values only.
+
+- `albedo`: array of number. An authored base colour (linear sRGB) carried to the pigment by its gain instead of the pigment's own colour
+- `dry_run`: boolean, default `false`. Answer the parameters without changing the material
+- `keep_type`: boolean, default `false`. Keep the material's type instead of making it Skin
+- `key`: integer, from 1 to inf. Material to write (alias: material)
+- `material`: integer, from 1 to inf. Same as key
+- `pigment`: object. melanin 0..0.5, eumelanin share 0..1, epidermis_um 35..160, hemoglobin (blood volume) 0.001..0.1, oxygenation 0..1; absent fields take form3d's defaults (fields epidermis_um, eumelanin, hemoglobin, melanin, oxygenation)
+- `reference`: object. The pigment the authored albedo was made at (form3d's defaults when absent)
+- `skin`: object. A whole form3d skin look (pigment, reference, albedo, compression, modifiers, specular, subsurface, detail); pigment, albedo and reference above override its fields
+
+Note: changes the document (undoable).
+
+### material.eye_from_look
+
+`fs.material.eye_from_look(...)`
+
+Dress an eye from a form3d eye look: the eyeball material gets a baked map of the sclera with its vessels, the procedural iris and the pupil, with the sclera's scattering; the cornea material becomes the clear shell (index 1.376). One undo step; the map is kept in the project.
+
+- `cornea`: integer, from 1 to inf. Material of the clear cornea shell
+- `eyeball`: integer, from 1 to inf. Material of the eyeball under the cornea: gets the sclera, its vessels, the iris and the pupil as a base colour map on the front-hemisphere projection (texture radius 0.5 is 90 degrees off axis)
+- `look`: object. A form3d eye look (iris, pupil, cornea, sclera, seed); absent fields take its defaults
+- `size`: integer, default `1024`, from 64 to 4096. Eye map side in pixels
+
+Note: changes the document (undoable).
+
+### material.makeup
+
+`fs.material.makeup(eye_left=..., eye_right=..., layers=..., part=..., ...)`
+
+Bake makeup layers (foundation, concealer, blush, contour, highlight, bronzer, eyeshadow, eyeliner, brow tint, lipstick, lip gloss) over a face part's material into base colour, roughness and coat (gloss) maps on its uv set. Masks sit on a face chart fitted from the eye centres and optional nose tip, mouth, mouth corner and chin given in the part's mesh coordinates. One undo step; the maps are kept in the project.
+
+- `chin`: array of number
+- `eye_left`: array of number, required. Centre of the subject's left eye, in the part's mesh coordinates
+- `eye_right`: array of number, required. Centre of the subject's right eye, in the part's mesh coordinates
+- `key`: integer, from 1 to inf. Material that receives the maps; the part's own material when absent
+- `layers`: array of object, required. In order, bottom first: {kind (foundation, concealer, blush, contour, highlight, bronzer, eyeshadow, eyeliner, brow_tint, lipstick, lip_gloss), color (linear sRGB), opacity 0..1, optional blend (normal or multiply), roughness, gloss}
+- `mouth`: array of number. Mouth centre
+- `mouth_corner`: array of number
+- `nose_tip`: array of number
+- `part`: integer, required, from 1 to inf. The face part: a triangle mesh with a uv set
+- `size`: integer, default `1024`, from 64 to 4096. Map side in pixels
+- `up`: array of number. The face's up direction (0, 1, 0)
+- `uv_set`: integer, default `0`, from 0 to inf
+
+Note: changes the document (undoable).
+
 ## texture
 
 ### texture.add
@@ -963,6 +1015,28 @@ Apply a studio preset object as one step: fit it to the product's size, optional
 - `nodes`: array of integer or string. The product: these nodes' parts (default every visible part)
 - `preset`: object, required. A studio preset (format formshot.studio, version 1) (fields cameras, description, environment, format, framing, ground, id, image_style, lights, name, product, render, version, views)
 - `stand`: boolean, default `false`. Override the preset: stand the product on the ground
+
+Note: changes the document (undoable).
+
+### studio.add_light
+
+`fs.studio.add_light(kind=..., ...)`
+
+Add a studio light around the subject as one step, sized to it and aimed at its centre: a softbox (optionally with a grid), a key disk, a close light, or a flag (a black card hidden from the camera; with block it stands between that light and the subject and cuts only that light).
+
+- `at`: number, from 0.05 to 0.95. Flag with block: share of the way from the light to the subject (0.5)
+- `azimuth`: number. Degrees about +Y from the subject's front (+Z), positive toward +X; by kind when absent
+- `block`: integer or string. Flag: the light it cuts; it stands between that light and the subject
+- `colour`: object. Colour as ACEScg rgb or a black-body temperature
+- `distance`: number, from 0 to inf. Metres from the subject's centre; sized to the subject when absent
+- `elevation`: number, from -89 to 89. Degrees above the subject's centre; by kind when absent
+- `grid`: boolean, default `false`. Softbox: a grid narrows the beam
+- `height`: number, from 0 to inf. Metres; sized to the subject when absent
+- `kind`: "softbox" | "key_disk" | "close_light" | "flag", required. What to add
+- `name`: string. Node name; the kind's name when empty
+- `nodes`: array of integer or string. The subject: these nodes' parts (default every visible part)
+- `power`: number, from 0 to inf. Lumens; sized to the subject when absent
+- `width`: number, from 0 to inf. Metres (a disc's diameter); sized to the subject when absent
 
 Note: changes the document (undoable).
 
@@ -1574,6 +1648,18 @@ Remove a track with all its keys; the target keeps its stored value.
 
 Note: changes the document (undoable).
 
+### anim.set_track
+
+`fs.anim.set_track(keys=..., target=..., ...)`
+
+Set every key of a target's track at once (creating the track), replacing the keys it had: for baked or streamed motion, one command instead of a key at a time.
+
+- `keys`: array of object, required. Every key of the track, replacing the keys it had
+- `target`: object, required. What the key drives
+- `track`: string. Track id for a new track; the target's track, or a new id, when absent
+
+Note: changes the document (undoable).
+
 ### anim.clear
 
 `fs.anim.clear(...)`
@@ -1647,6 +1733,34 @@ Render frames of the animation through the render queue, one job per frame (each
 - `width`: integer, from 1 to 16384. Output width; the document's when absent
 
 Note: destructive: writes or removes files, replaces the document or cancels render work, which undo cannot take back.
+
+### anim.clip_info
+
+`fs.anim.clip_info(...)`
+
+Read an F3CLIP skeletal clip (form3d's motion format) without changing anything: its name, frame rate, frames, duration, whether it loops, its root motion and travel, and its joints with their parents.
+
+- `clip`: string. An F3CLIP clip (form3d's skeletal clip format) as standard base64; or give path
+- `path`: string. An .f3clip file (relative paths start at the document's folder); or give clip
+
+Note: reads only.
+
+### anim.apply_clip
+
+`fs.anim.apply_clip(...)`
+
+Play an F3CLIP skeletal clip on nodes as one step: each bound node (a part per bone, or a group) follows its joint's motion relative to the clip's first frame, keyed as translation and rotation tracks from start, cycles times; a node under another bound node follows its joint relative to that node. The timeline grows to hold the clip. Replaces earlier translation and rotation keys of those nodes.
+
+- `bindings`: array of object. Which node follows which joint; when absent, every node under root whose name is a joint's name (ignoring case)
+- `clip`: string. An F3CLIP clip (form3d's skeletal clip format) as standard base64; or give path
+- `cycles`: integer, default `1`, from 1 to 1000. Times the clip plays in a row (a looping clip carries its travel on)
+- `in_place`: boolean, default `false`. Remove the root's horizontal travel
+- `path`: string. An .f3clip file (relative paths start at the document's folder); or give clip
+- `root`: integer or string. Without bindings, match joint names only under this node (the whole scene when absent)
+- `space`: integer or string. The node whose frame is the clip's space (Y up, Z forward, metres); the world when absent
+- `start`: number, default `0`. Seconds on the timeline where the clip's first frame lands
+
+Note: changes the document (undoable).
 
 ## config
 
@@ -3376,13 +3490,15 @@ Start a live link session from a modelling tool: names the client and the protoc
 
 `fs.link.sync(source=..., txn=..., ...)`
 
-Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material (protocol 2: a type or library preset, surface parameters and textures) is used on first arrival only, unless material_policy is client, which keeps writing the link's materials until the person edits one in FormShot; name, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.
+Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material (protocol 2: a type or library preset, surface parameters and textures) is used on first arrival only, unless material_policy is client, which keeps writing the link's materials until the person edits one in FormShot; name, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Motion: with time every placement sent is also keyed at that time (streamed motion), and an upsert's motion makes the object follow a joint of a clip sent in clips. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.
 
+- `clips`: object. 0.31.0: F3CLIP skeletal clips by name, for the upserts' motion
 - `complete`: boolean, default `false`. The upserts are the whole scene: every key of the link not sent is hidden
 - `deletes`: array of string. Keys whose parts are hidden (never removed)
 - `label`: string. Undo label of this sync
 - `material_policy`: "first" | "client", default `"first"`. first: a material is used when its part first arrives and FormShot owns it afterwards; client: the link keeps writing a material it made until the person edits it in FormShot
 - `source`: string, required. The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+- `time`: number. 0.31.0: seconds; every placement sent (matrix) is also keyed at this time (translation, rotation and scale, linear), so a client streams motion one sync per frame. The timeline grows to hold it
 - `txn`: integer, required, from 0 to inf. Increasing transaction number; a sync older than the last applied one is refused
 - `upserts`: array of object
 
@@ -3419,6 +3535,42 @@ Note: reads only.
 Drop a link's bookkeeping and keep its parts as ordinary parts (one undo step): the group and parts lose their link metadata, so the next sync from that source starts a new group.
 
 - `source`: string, required. The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+
+Note: changes the document (undoable).
+
+## toon
+
+### toon.head
+
+`fs.toon.head(...)`
+
+Add a stylised (toon) head from form3d's generator as one step: a group with the skin and neck part, wearing a flat toon colour with the painted mouth, and the two eyeballs, wearing form3d's eye texture, set in almond openings. Unlit by default (it ignores the scene's light, as drawn characters do); lit makes it matte. Answers the group and part ids.
+
+- `colour`: array of number. Skin colour, linear sRGB
+- `eyes`: object. A form3d eye look for both eyes
+- `lit`: boolean, default `false`. Shade the head with the scene's light (matte) instead of flat, unlit toon colours
+- `name`: string
+- `params`: object. form3d stylised head parameters (height_m, width, depth, jaw, chin_forward, cheek, forehead, crown, ears, neck_length, neck_radius, eyes, nose, mouth, rings, segments, paint_size); absent fields take its defaults. Lengths are in head heights except height_m
+- `parent`: integer, from 1 to inf
+- `position`: array of number. Where the head's origin (the chin's height, centred) goes, metres
+
+Note: changes the document (undoable).
+
+### toon.outlines
+
+`fs.toon.outlines(...)`
+
+Draw ink outlines on parts as seen from the active camera with form3d's outline extraction (silhouettes, creases, open edges), as strand parts under each part that both engines render. One step; running it again replaces the parts' outlines, so run it after moving the camera. clear only removes them.
+
+- `borders`: boolean, default `true`. Where two materials of one part meet (not used yet: one material per part)
+- `boundaries`: boolean, default `true`. Open edges of the mesh
+- `clear`: boolean, default `false`. Only remove the outlines of these parts
+- `colour`: array of number. Ink colour, linear sRGB (near black by default)
+- `crease_deg`: number, default `50`, from 0 to 180. Draw edges whose faces meet at more than this angle
+- `creases`: boolean, default `true`
+- `ids`: array of integer. Outline the visible triangle parts under these nodes (every visible part when absent)
+- `silhouettes`: boolean, default `true`
+- `width`: number, default `0.0015`, from 0 to 1. Line width in metres
 
 Note: changes the document (undoable).
 

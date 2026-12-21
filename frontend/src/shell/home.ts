@@ -6,6 +6,7 @@ import { el, escapeHtml, patchList, pendingClass, setChecked, setClass, setDisab
 import { icon } from './icons';
 import { callCommand, getCommand, registerCommands, registerSettingsPage, runCommand } from './registry';
 import { toast } from './toast';
+import { windowKeyReady } from './window-key';
 import { t } from '../i18n';
 import { barFloor, fitCap, fitMore, FIT_PILL, watchFit } from '../ui/menu-fit';
 import { library, projectPath, registerLibraryCommands, type ProjectSummary, type TemplateSummary, type TrashedProject } from './project-library';
@@ -782,9 +783,10 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
       const n = el(`<button class="fsh-home-card" type="button" data-template="${escapeHtml(x.id)}"><span class="fsh-home-card-preview" aria-hidden="true">${preview}</span><span class="fsh-home-card-body"><span class="fsh-home-card-name">${escapeHtml(x.name)}</span><span class="fsh-home-card-meta">${escapeHtml(x.category)}</span></span></button>`);
       n.title = t(x.description);
       const img = x.demo ? n.querySelector('img') : null;
-      if (img && x.demo) {
+      const demo = x.demo;
+      if (img && demo) {
         img.onerror = () => this.blank(n);
-        img.src = library.demoThumbUrl(x.demo);
+        void windowKeyReady().then(() => { img.src = library.demoThumbUrl(demo); });
       }
       return n;
     };

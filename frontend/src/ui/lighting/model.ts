@@ -39,6 +39,29 @@ export interface LightView {
   edgeSoftness: number;
   ies: IesInfo | null;
   links: Record<LinkList, string[]>;
+  studio: StudioKind | null;
+  grid: boolean;
+}
+
+export type StudioKind = 'softbox' | 'key_disk' | 'close_light' | 'flag';
+export const STUDIO_KINDS: readonly StudioKind[] = ['softbox', 'key_disk', 'close_light', 'flag'];
+
+export interface FlagView { key: string; id: NodeId; name: string; visible: boolean; locked: boolean; block: string | null }
+
+function tagsOf(n: NodeSummary): Record<string, unknown> {
+  return isObj(n.raw.tags) ? n.raw.tags : {};
+}
+
+function studioOf(n: NodeSummary): StudioKind | null {
+  const k = tagsOf(n)['studio.light'];
+  return (STUDIO_KINDS as readonly unknown[]).includes(k) ? k as StudioKind : null;
+}
+
+export function flagsOf(s: SceneSummary | null): FlagView[] {
+  return (s?.nodes ?? []).filter((n) => n.kind === 'part' && studioOf(n) === 'flag').map((n) => {
+    const b = tagsOf(n)['studio.block'];
+    return { key: `flag:${String(n.id)}`, id: n.id, name: n.name, visible: n.visible, locked: n.locked, block: typeof b === 'string' && b ? b : null };
+  });
 }
 
 export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -115,6 +138,8 @@ export function lightOf(n: NodeSummary): LightView | null {
       intensity: ies.intensity === 'file' ? 'file' : 'power',
     } : null,
     links: { include: ids(links.include), exclude: ids(links.exclude), shadow_include: ids(links.shadow_include), shadow_exclude: ids(links.shadow_exclude) },
+    studio: studioOf(n),
+    grid: tagsOf(n)['studio.grid'] === 'true',
   };
 }
 

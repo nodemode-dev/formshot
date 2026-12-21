@@ -3,10 +3,14 @@ import { icon, setIcon } from '../../shell/icons';
 import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import type { Edits } from './edits';
-import { glyph, setLitGlyph } from './glyphs';
-import { createdId, keyArg, lightsOf, newLight, SHAPES, type LightView, type ShapeKind } from './model';
+import { glyph, setLitGlyph, type LitGlyph } from './glyphs';
+import { createdId, flagsOf, keyArg, lightsOf, newLight, SHAPES, STUDIO_KINDS, type FlagView, type LightView, type ShapeKind, type StudioKind } from './model';
 import { Popover } from './popover';
 import { action } from './rows';
+import { STUDIO_CMD, STUDIO_NAMES, StudioAdd } from './studio-add';
+
+type Row = { light: LightView; flag?: undefined } | { flag: FlagView; light?: undefined };
+const STUDIO_GLYPH: Record<StudioKind, LitGlyph> = { softbox: 'softbox', key_disk: 'area_disc', close_light: 'area_rect', flag: 'flag' };
 
 export const LIGHT_CMD = {
   add: 'scene.add_light',
@@ -37,7 +41,13 @@ export interface Section { update(): void; dispose(): void }
 
 function powerText(l: LightView): string {
   const v = l.power >= 100 ? Math.round(l.power).toString() : +l.power.toPrecision(3) + '';
-  return `${t(SHAPE_NAMES[l.shape])} · ${v} ${UNIT_MARK[l.unit]}`;
+  const kind = l.studio ? `${t(STUDIO_NAMES[l.studio])}${l.grid ? `, ${t('grid')}` : ''}` : t(SHAPE_NAMES[l.shape]);
+  return `${kind} · ${v} ${UNIT_MARK[l.unit]}`;
+}
+
+function flagText(f: FlagView, lights: readonly LightView[]): string {
+  const cut = f.block ? lights.find((l) => l.key === f.block) : undefined;
+  return cut ? t('Flag · cuts {light}', { light: cut.name }) : f.block ? t('Flag · its light is gone') : t('Flag · blocks every light');
 }
 
 export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page: LightHost): Section {
@@ -78,13 +88,23 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
   setAttr(removeBtn, 'aria-label', t('Delete light'));
 
   const picker = new Popover('fsh-lit-types', t('Light types'));
-  picker.root.innerHTML = `<div class="fsh-lit-menu">${SHAPES.map((k) => `<button type="button" class="fsh-lit-menu-item" data-shape="${k}">${glyph(k)}<span>${escapeHtml(t(SHAPE_NAMES[k]))}</span></button>`).join('')}</div>`;
+  picker.root.innerHTML = `<div class="fsh-lit-menu">${SHAPES.map((k) => `<button type="button" class="fsh-lit-menu-item" data-shape="${k}">${glyph(k)}<span>${escapeHtml(t(SHAPE_NAMES[k]))}</span></button>`).join('')}
+<p class="fsh-lit-pop-title">${escapeHtml(t('Studio, around the subject'))}</p>
+${STUDIO_KINDS.map((k) => `<button type="button" class="fsh-lit-menu-item" data-studio="${k}">${glyph(STUDIO_GLYPH[k])}<span>${escapeHtml(t(STUDIO_NAMES[k]))}...</span></button>`).join('')}</div>`;
+  const studio = new StudioAdd(ws, (id) => { page.pick(id); selectNode(keyArg(id)); });
   picker.root.addEventListener('click', (e) => {
+    const s = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-studio]');
+    if (s) {
+      picker.close();
+      if (ws.canRun(STUDIO_CMD)) studio.open(s.dataset.studio as StudioKind, addBtn);
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-shape]');
     if (!b) return;
     picker.close();
     void add(b.dataset.shape as ShapeKind);
   });
+  let flagPicked: string | null = null;
 
   const selectNode = (id: string | number): void => {
     if (!ws.canRun(LIGHT_CMD.select)) return;
@@ -104,7 +124,10 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
     selectNode(keyArg(id));
   };
 
+  const pickedFlag = (): FlagView | null => (flagPicked === null ? null : flagsOf(ws.client.summary).find((f) => f.key === flagPicked) ?? null);
   const remove = async (): Promise<void> => {
+    const f = pickedFlag();
+    if (f) { flagPicked = null; await edits.once(LIGHT_CMD.remove, { id: f.id }); update(); return; }
     const l = page.current();
     if (!l) return;
     const lights = lightsOf(ws.client.summary);
@@ -114,17 +137,20 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
     page.pick(next?.key ?? null);
   };
 
-  const paintRow = (row: HTMLElement, l: LightView): void => {
-    setAttr(row, 'aria-selected', page.current()?.key === l.key ? 'true' : 'false');
-    setLitGlyph(q(row, '.fsh-lit-item-glyph'), l.shape);
-    setText(q(row, '.fsh-lit-item-name'), l.name);
-    setText(q(row, '.fsh-lit-item-sub'), powerText(l));
-    setClass(row, 'is-off', !l.visible);
+  const paintRow = (row: HTMLElement, r: Row): void => {
+    const lights = lightsOf(ws.client.summary);
+    const { key, name, visible } = r.light ?? r.flag;
+    const chosen = r.light ? flagPicked === null && page.current()?.key === key : flagPicked === key;
+    setAttr(row, 'aria-selected', chosen ? 'true' : 'false');
+    setLitGlyph(q(row, '.fsh-lit-item-glyph'), r.light ? (r.light.studio ? STUDIO_GLYPH[r.light.studio] : r.light.shape) : 'flag');
+    setText(q(row, '.fsh-lit-item-name'), name);
+    setText(q(row, '.fsh-lit-item-sub'), r.light ? powerText(r.light) : flagText(r.flag, lights));
+    setClass(row, 'is-off', !visible);
     const eye = q<HTMLButtonElement>(row, '.fsh-lit-item-eye');
-    setIcon(eye, l.visible ? 'eye' : 'eyeOff');
-    const label = l.visible ? t('Turn off') : t('Turn on');
+    setIcon(eye, visible ? 'eye' : 'eyeOff');
+    const label = visible ? t('Turn off') : t('Turn on');
     setAttr(eye, 'aria-label', label);
-    setAttr(eye, 'aria-pressed', l.visible ? 'false' : 'true');
+    setAttr(eye, 'aria-pressed', visible ? 'false' : 'true');
     const ok = ws.canRun(LIGHT_CMD.visible);
     setDisabled(eye, !ok);
     setTitle(eye, ok ? label : ws.why(LIGHT_CMD.visible));
@@ -132,8 +158,11 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
 
   const update = (): void => {
     const lights = lightsOf(ws.client.summary);
-    patchList(list, lights, {
-      key: (l) => l.key,
+    const flags = flagsOf(ws.client.summary);
+    if (flagPicked !== null && !flags.some((f) => f.key === flagPicked)) flagPicked = null;
+    const rows: Row[] = [...lights.map((light) => ({ light })), ...flags.map((flag) => ({ flag }))];
+    patchList(list, rows, {
+      key: (r) => (r.light ?? r.flag).key,
       create: (l) => {
         const row = el(`<div class="fsh-lit-item" role="option" tabindex="-1">
 <span class="fsh-lit-item-glyph"></span>
@@ -150,13 +179,13 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
     const msg = !ready || pendingKey !== null ? '' : lights.length ? '' : t('No lights yet. The environment lights the scene; add a light with Add light.');
     setText(empty, msg);
     setHidden(empty, msg === '');
-    const cur = page.current();
+    const cur = pickedFlag() ?? page.current();
     action(addBtn, 'Add light', ws.canRun(LIGHT_CMD.add), ws.why(LIGHT_CMD.add));
     action(removeBtn, 'Delete light', !!cur && !cur.locked && ws.canRun(LIGHT_CMD.remove),
       !cur ? t('Pick a light first') : cur.locked ? t('This light is locked') : ws.why(LIGHT_CMD.remove));
   };
 
-  addBtn.addEventListener('click', () => picker.toggle(addBtn));
+  addBtn.addEventListener('click', () => { studio.close(); picker.toggle(addBtn); });
   removeBtn.addEventListener('click', () => { void remove(); });
 
   const rowOf = (target: EventTarget | null): HTMLElement | null => (target as HTMLElement | null)?.closest<HTMLElement>('.fsh-lit-item') ?? null;
@@ -164,15 +193,18 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
     const row = rowOf(e.target);
     const key = row?.dataset.key;
     if (!row || !key) return;
-    const l = lightsOf(ws.client.summary).find((x) => x.key === key);
+    const l = lightsOf(ws.client.summary).find((x) => x.key === key) ?? flagsOf(ws.client.summary).find((x) => x.key === key);
     if (!l) return;
     if ((e.target as HTMLElement).closest('.fsh-lit-item-eye')) {
       void edits.once(LIGHT_CMD.visible, { id: l.id, visible: !l.visible });
       return;
     }
     row.focus();
-    page.pick(key);
+    const isFlag = key.startsWith('flag:');
+    flagPicked = isFlag ? key : null;
+    if (!isFlag) page.pick(key);
     selectNode(l.id);
+    update();
   });
   list.addEventListener('keydown', (e) => {
     const row = rowOf(e.target);
@@ -184,5 +216,5 @@ export function mountLights(host: HTMLElement, ws: Workspace, edits: Edits, page
   });
 
   update();
-  return { update, dispose: () => { window.clearTimeout(pendingTimer); picker.dispose(); } };
+  return { update, dispose: () => { window.clearTimeout(pendingTimer); picker.dispose(); studio.dispose(); } };
 }

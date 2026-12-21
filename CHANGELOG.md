@@ -2,6 +2,30 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.31.0 · 2026-12-21
+
+Studio lights for people and products, and characters with motion: form3d's skeletal clips played on parts, and motion streamed over a live link.
+
+### New
+
+- `studio.add_light`: one studio light around the subject as one step, placed by azimuth, elevation and distance, aimed at its centre and sized to it: a softbox (area rectangle, soft edge; `grid` narrows its spread to 50 degrees), a key disk, a small close light, or a flag. A flag is a black card the camera does not see; with `block` it stands between that light and the subject and is written into every other light's shadow exclusions, so it cuts only that light. Uses existing light shapes and links, so both engines render it.
+- `anim.set_track`: every key of a target's track in one command, replacing the keys it had. Baked and streamed motion use it instead of one `anim.key` step per key.
+- `anim.clip_info` and `anim.apply_clip`: read an F3CLIP skeletal clip (form3d's motion format, from a file or base64) and play it on nodes bound to its joints (by a list, or by node names matching joint names), each node following its joint's motion relative to the clip's first frame, in a space a node gives, from a start time for a number of cycles, with in-place playback as an option. A node under another bound node follows relative to it. The result is ordinary translation and rotation keys, one undo step, and the timeline grows to hold it.
+- Link protocol 2 carries motion: `link.sync` takes `time`, which keys every placement the sync sends (a client streams one sync per frame), and `clips` with upserts' `motion {clip, joint, start?, cycles?, in_place?}`, which bind objects to a sent clip as `anim.apply_clip` does, in the link group's space. Every clip and motion field is checked before the document is touched; the reply counts `keyed` and `animated`.
+- form3d's `frg-motion` 0.13.0 is linked from the pack, with frg-pose, frg-body, frg-drive, frg-anim and frg-core under it. NOTICE.md carries their rows and the Momentum Human Rig joint limits notice that frg-pose's embedded data needs. No new crates.io dependency.
+
+### Changed
+
+- FormShot pins form3d 0.14.0 (`native/form3d.json` is the 0.14.0 pack's record, byte for byte); frg-look and frg-toon are the same crates as in 0.11.0.
+
+### Limits
+
+- A flag cuts only the lights that exist when it is added; later lights are not linked (`light.set_links` edits the lists). FormShot ships no clips and has no skinning: a character is parts per bone, or groups. An unbound parent of a bound node stays still. Outlines from `toon.outlines` do not follow the motion. The window has no panel for these commands yet.
+
+### Checked
+
+- `cargo clippy` of fsh-scene and fsh-commands (no warnings), `cargo build --release --locked -p fsh-cli`, the fsh-commands integration tests (12 passed), `./formshot agents sync` and `check` (289 commands), `./formshot notices --check` (only the 45 crates known to carry no licence file). Dispatch sessions: studio lights on a ball (a gridded softbox, a key disk, a close light, a flag blocking the softbox with the other two lights excluding it, undo and redo, refusals for `block` on a light and an out-of-range elevation and power), then a CPU render looked at; a Rocketbox walk clip from the form3d-motion pack, kept outside the tree: `anim.clip_info`, bound by names and by a list, two cycles (486 keys, travel carried on), joint rotations read back with `anim.sample` (thigh about 16 degrees, forearm about 36 at 0.6 s), undo and redo, refusals for an unknown joint, bytes that are not a clip and two keys at one time; and over the link three streamed syncs with `time` and one sync binding two objects to the clip, plus a refusal for a clip the sync does not carry. Not run: a render of the moving character, a GPU render of any of this, the window, Windows and macOS.
+
 ## 0.30.0 · 2026-12-21
 
 Toon rendering on form3d's toon crate: a stylised head with flat toon colours and ink outlines.

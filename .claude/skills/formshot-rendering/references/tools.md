@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.30.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.31.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -13,12 +13,12 @@ Generated from the engine's command catalogue (formshot 0.30.0) by `./formshot a
 - Environment: `environment.set`, `environment.add_pin`, `environment.set_pin`, `environment.remove_pin`, `environment.set_image`, `environment.load_image`, `environment.edit`
 - Ground: `ground.set`
 - Lighting: `light.set_ies`, `light.set_links`, `light.ies_info`, `light.load_ies`
-- Studio: `studio.apply_preset`, `studio.list`, `studio.apply`, `studio.capture`
+- Studio: `studio.apply_preset`, `studio.add_light`, `studio.list`, `studio.apply`, `studio.capture`
 - Image: `image.set_style`, `image.set`, `image.display_transforms`, `image.ocio_info`
 - Rendering: `render.set_settings`, `render.start`, `render.status`, `render.frame`, `render.stop`, `render.still`, `render.develop`, `render.interaction`, `render.devices`, `render.set_device`, `render.region`, `render.viewport`, `render.passes`, `render.queue_add`, `render.queue_list`, `render.queue_cancel`, `render.queue_remove`, `render.queue_move`, `render.queue_clear`, `render.queue_pause`, `render.output_formats`, `render.output_thumbnail`
 - Units: `units.set_display`
 - Document: `document.set_info`, `document.new`, `document.open`, `document.import`, `document.save`, `document.close`
-- Anim: `anim.add_rig`, `anim.set_rig`, `anim.remove_rig`, `anim.turntable`, `anim.orbit`, `anim.camera_path`, `anim.set`, `anim.key`, `anim.set_key`, `anim.remove_key`, `anim.move_key`, `anim.remove_track`, `anim.clear`, `anim.seek`, `anim.status`, `anim.sample`, `anim.render`
+- Anim: `anim.add_rig`, `anim.set_rig`, `anim.remove_rig`, `anim.turntable`, `anim.orbit`, `anim.camera_path`, `anim.set`, `anim.key`, `anim.set_key`, `anim.remove_key`, `anim.move_key`, `anim.remove_track`, `anim.set_track`, `anim.clear`, `anim.seek`, `anim.status`, `anim.sample`, `anim.render`, `anim.clip_info`, `anim.apply_clip`
 - Config: `config.add_option`, `config.set_option`, `config.remove_option`, `config.move_option`, `config.add_choice`, `config.set_choice`, `config.remove_choice`, `config.move_choice`, `config.add_rule`, `config.remove_rule`, `config.select`, `config.apply`, `config.get`, `config.check`, `config.list`, `config.render_all`
 - Shot: `shot.add`, `shot.update`, `shot.set`, `shot.remove`, `shot.move`, `shot.duplicate`, `shot.apply`, `shot.list`, `shot.render`
 - Variant: `variant.add_set`, `variant.set_set`, `variant.remove_set`, `variant.capture`, `variant.add`, `variant.set`, `variant.remove`, `variant.move`, `variant.select`, `variant.apply_choice`, `variant.list`, `variant.diff`
@@ -486,6 +486,24 @@ Apply a studio preset object as one step: fit it to the product's size, optional
 - `preset`: object; required; A studio preset (format formshot.studio, version 1); fields cameras, description, environment, format, framing, ground, id, image_style, lights, name, product, render, version, views
 - `stand`: boolean; default false; Override the preset: stand the product on the ground
 
+## studio.add_light
+
+Add a studio light around the subject as one step, sized to it and aimed at its centre: a softbox (optionally with a grid), a key disk, a close light, or a flag (a black card hidden from the camera; with block it stands between that light and the subject and cuts only that light).
+
+- `at`: number; range 0.05 to 0.95; Flag with block: share of the way from the light to the subject (0.5)
+- `azimuth`: number; Degrees about +Y from the subject's front (+Z), positive toward +X; by kind when absent
+- `block`: ['integer', 'string']; Flag: the light it cuts; it stands between that light and the subject
+- `colour`: value; Colour as ACEScg rgb or a black-body temperature
+- `distance`: number; range 0 to inf; Metres from the subject's centre; sized to the subject when absent
+- `elevation`: number; range -89 to 89; Degrees above the subject's centre; by kind when absent
+- `grid`: boolean; default false; Softbox: a grid narrows the beam
+- `height`: number; range 0 to inf; Metres; sized to the subject when absent
+- `kind`: string (softbox | key_disk | close_light | flag); required; What to add
+- `name`: string; Node name; the kind's name when empty
+- `nodes`: array of ['integer', 'string']; The subject: these nodes' parts (default every visible part)
+- `power`: number; range 0 to inf; Lumens; sized to the subject when absent
+- `width`: number; range 0 to inf; Metres (a disc's diameter); sized to the subject when absent
+
 ## image.set_style
 
 Change exposure and tone mapping; only re-develops the image.
@@ -912,6 +930,14 @@ Remove a track with all its keys; the target keeps its stored value.
 
 - `target`: value; What the key drives
 - `track`: string; Track id (or give target)
+
+## anim.set_track
+
+Set every key of a target's track at once (creating the track), replacing the keys it had: for baked or streamed motion, one command instead of a key at a time.
+
+- `keys`: array of object; required; Every key of the track, replacing the keys it had
+- `target`: value; required; What the key drives
+- `track`: string; Track id for a new track; the target's track, or a new id, when absent
 
 ## anim.clear
 
@@ -2429,13 +2455,15 @@ Start a live link session from a modelling tool: names the client and the protoc
 
 ## link.sync
 
-Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material (protocol 2: a type or library preset, surface parameters and textures) is used on first arrival only, unless material_policy is client, which keeps writing the link's materials until the person edits one in FormShot; name, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.
+Bring one link's parts in step with the client's scene as one undo step under one group node (made on the first sync, found again by its metadata link.source). Each upsert adds an object or moves it (matrix), replaces its shape (mesh, base64 buffers) and sets its metadata; a material (protocol 2: a type or library preset, surface parameters and textures) is used on first arrival only, unless material_policy is client, which keeps writing the link's materials until the person edits one in FormShot; name, labels and visibility stay FormShot's afterwards. Deleted keys are hidden, not removed; complete hides every key not sent; a txn older than the last applied one is refused. Motion: with time every placement sent is also keyed at that time (streamed motion), and an upsert's motion makes the object follow a joint of a clip sent in clips. Malformed buffers or fields refuse the whole sync with nothing changed. Answers the counts, the node id of every sent key and warnings.
 
+- `clips`: object; 0.31.0: F3CLIP skeletal clips by name, for the upserts' motion
 - `complete`: boolean; default false; The upserts are the whole scene: every key of the link not sent is hidden
 - `deletes`: array of string; Keys whose parts are hidden (never removed)
 - `label`: string; Undo label of this sync
 - `material_policy`: string (first | client); default "first"; first: a material is used when its part first arrives and FormShot owns it afterwards; client: the link keeps writing a material it made until the person edits it in FormShot
 - `source`: string; required; The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+- `time`: number; 0.31.0: seconds; every placement sent (matrix) is also keyed at this time (translation, rotation and scale, linear), so a client streams motion one sync per frame. The timeline grows to hold it
 - `txn`: integer; required; range 0 to inf; Increasing transaction number; a sync older than the last applied one is refused
 - `upserts`: array of object
 
@@ -2527,6 +2555,28 @@ Draw ink outlines on parts as seen from the active camera with form3d's outline 
 - `ids`: array of integer; Outline the visible triangle parts under these nodes (every visible part when absent)
 - `silhouettes`: boolean; default true
 - `width`: number; default 0.0015; range -inf to 1; Line width in metres
+
+## anim.clip_info
+
+Read an F3CLIP skeletal clip (form3d's motion format) without changing anything: its name, frame rate, frames, duration, whether it loops, its root motion and travel, and its joints with their parents.
+
+- `clip`: string; An F3CLIP clip (form3d's skeletal clip format) as standard base64; or give path
+- `path`: string; An .f3clip file (relative paths start at the document's folder); or give clip
+
+Note: read-only.
+
+## anim.apply_clip
+
+Play an F3CLIP skeletal clip on nodes as one step: each bound node (a part per bone, or a group) follows its joint's motion relative to the clip's first frame, keyed as translation and rotation tracks from start, cycles times; a node under another bound node follows its joint relative to that node. The timeline grows to hold the clip. Replaces earlier translation and rotation keys of those nodes.
+
+- `bindings`: array of object; Which node follows which joint; when absent, every node under root whose name is a joint's name (ignoring case)
+- `clip`: string; An F3CLIP clip (form3d's skeletal clip format) as standard base64; or give path
+- `cycles`: integer; default 1; range 1 to 1000; Times the clip plays in a row (a looping clip carries its travel on)
+- `in_place`: boolean; default false; Remove the root's horizontal travel
+- `path`: string; An .f3clip file (relative paths start at the document's folder); or give clip
+- `root`: value; Without bindings, match joint names only under this node (the whole scene when absent)
+- `space`: value; The node whose frame is the clip's space (Y up, Z forward, metres); the world when absent
+- `start`: number; default 0; Seconds on the timeline where the clip's first frame lands
 
 ## farm.workers
 

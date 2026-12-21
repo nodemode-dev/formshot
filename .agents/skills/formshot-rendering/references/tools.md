@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.29.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.30.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -43,6 +43,7 @@ Generated from the engine's command catalogue (formshot 0.29.0) by `./formshot a
 - Export: `export.formats`, `export.model`, `export.web`, `export.web_status`, `export.web_cancel`, `export.spin`, `export.spin_status`, `export.spin_cancel`
 - Help: `help.guide`
 - Link: `link.hello`, `link.sync`, `link.camera`, `link.status`, `link.forget`
+- Toon: `toon.head`, `toon.outlines`
 - Farm: `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit`, `farm.status`, `farm.cancel`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
@@ -2500,6 +2501,32 @@ Bake makeup layers (foundation, concealer, blush, contour, highlight, bronzer, e
 - `size`: integer; default 1024; range 64 to 4096; Map side in pixels
 - `up`: array of number; The face's up direction (0, 1, 0)
 - `uv_set`: integer; default 0; range 0 to inf
+
+## toon.head
+
+Add a stylised (toon) head from form3d's generator as one step: a group with the skin and neck part, wearing a flat toon colour with the painted mouth, and the two eyeballs, wearing form3d's eye texture, set in almond openings. Unlit by default (it ignores the scene's light, as drawn characters do); lit makes it matte. Answers the group and part ids.
+
+- `colour`: array of number; Skin colour, linear sRGB
+- `eyes`: object; A form3d eye look for both eyes
+- `lit`: boolean; default false; Shade the head with the scene's light (matte) instead of flat, unlit toon colours
+- `name`: string
+- `params`: object; form3d stylised head parameters (height_m, width, depth, jaw, chin_forward, cheek, forehead, crown, ears, neck_length, neck_radius, eyes, nose, mouth, rings, segments, paint_size); absent fields take its defaults. Lengths are in head heights except height_m
+- `parent`: integer; range 1 to inf
+- `position`: array of number; Where the head's origin (the chin's height, centred) goes, metres
+
+## toon.outlines
+
+Draw ink outlines on parts as seen from the active camera with form3d's outline extraction (silhouettes, creases, open edges), as strand parts under each part that both engines render. One step; running it again replaces the parts' outlines, so run it after moving the camera. clear only removes them.
+
+- `borders`: boolean; default true; Where two materials of one part meet (not used yet: one material per part)
+- `boundaries`: boolean; default true; Open edges of the mesh
+- `clear`: boolean; default false; Only remove the outlines of these parts
+- `colour`: array of number; Ink colour, linear sRGB (near black by default)
+- `crease_deg`: number; default 50; range 0 to 180; Draw edges whose faces meet at more than this angle
+- `creases`: boolean; default true
+- `ids`: array of integer; Outline the visible triangle parts under these nodes (every visible part when absent)
+- `silhouettes`: boolean; default true
+- `width`: number; default 0.0015; range -inf to 1; Line width in metres
 
 ## farm.workers
 

@@ -2,6 +2,24 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.30.0 · 2026-12-21
+
+Toon rendering on form3d's toon crate: a stylised head with flat toon colours and ink outlines.
+
+### New
+
+- `toon.head`: a stylised head from form3d's generator as one step, a group with the skin and neck (its colour with the painted mouth baked into a map) and the eyeballs in almond openings (form3d's eye texture). Unlit by default: flat colours that read as themselves, hidden from bounce light so the head neither lights nor tints the scene, while it still casts shadows. `lit` makes it matte instead.
+- `toon.outlines`: ink outlines (silhouettes, creases sharper than a set angle, open edges) of any parts as seen from the active camera, kept as strand parts under each part in a shared Toon ink material, so both engines draw them. Running it again replaces the parts' outlines; `clear` removes them.
+- form3d's `frg-toon` 0.11.0 is linked from the pack, with its NOTICE row.
+
+### Limits
+
+- Outlines follow the camera only when the command runs again; animation does not refresh them. Lit surfaces get no banded (cel) shading yet. The window has no panel for these commands yet.
+
+### Checked
+
+- `cargo clippy -D warnings` of fsh-commands, `cargo build --release --locked -p fsh-cli`, the fsh-commands integration tests (12 passed), `./formshot agents sync` and `check` (285 commands), and a dispatch session: a toon head with a set eye look, a cube, the camera, outlines twice (461 segments over 3 parts, the second run removing the first's 3 parts), undo and redo, then a CPU render looked at (flat skin, painted mouth, eyes, outlines on the head, neck and cube). The first head call refused the default 1024 by 512 mouth map, which was fixed before this commit. Not run: a GPU render of the toon scene (the GPU engine's kernel with material programs was killed for lack of memory on this shared machine, as was the unchanged shoe demo, so no GPU parity is stated), the window, Windows and macOS.
+
 ## 0.29.0 · 2026-12-20
 
 Fibres and authored hair on the GPU engine.

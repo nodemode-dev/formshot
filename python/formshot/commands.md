@@ -1,6 +1,6 @@
 # FormShot commands from Python
 
-Generated from the engine's command catalogue (FormShot 0.29.0, 283 commands) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (FormShot 0.30.0, 285 commands) by `./formshot agents sync`; do not edit by hand.
 
 Every command is a method of the client: `fs = formshot.connect()`, then `fs.group.command(argument=value)`, or `fs.call("group.command", {...})`. Arguments are keywords; an argument named like a Python keyword takes a trailing underscore (`from_=`, `as_=`), and so does a group (`fs.import_.probe()`). A failing command raises `formshot.CommandError` with the engine's `code` and `message`. `help(fs.group.command)` shows the same text as below.
 
@@ -45,6 +45,7 @@ Every command is a method of the client: `fs = formshot.connect()`, then `fs.gro
 - export: `export.formats`, `export.model`, `export.web`, `export.web_status`, `export.web_cancel`, `export.spin`, `export.spin_status`, `export.spin_cancel`
 - help: `help.guide`
 - link: `link.hello`, `link.sync`, `link.camera`, `link.status`, `link.forget`
+- toon: `toon.head`, `toon.outlines`
 - farm: `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit`, `farm.status`, `farm.cancel`
 - node: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - (top level): `undo`, `redo`
@@ -3470,6 +3471,42 @@ Note: reads only.
 Drop a link's bookkeeping and keep its parts as ordinary parts (one undo step): the group and parts lose their link metadata, so the next sync from that source starts a new group.
 
 - `source`: string, required. The link's stable name, chosen by the client (for example the add-on name and the scene file); one group of parts per source
+
+Note: changes the document (undoable).
+
+## toon
+
+### toon.head
+
+`fs.toon.head(...)`
+
+Add a stylised (toon) head from form3d's generator as one step: a group with the skin and neck part, wearing a flat toon colour with the painted mouth, and the two eyeballs, wearing form3d's eye texture, set in almond openings. Unlit by default (it ignores the scene's light, as drawn characters do); lit makes it matte. Answers the group and part ids.
+
+- `colour`: array of number. Skin colour, linear sRGB
+- `eyes`: object. A form3d eye look for both eyes
+- `lit`: boolean, default `false`. Shade the head with the scene's light (matte) instead of flat, unlit toon colours
+- `name`: string
+- `params`: object. form3d stylised head parameters (height_m, width, depth, jaw, chin_forward, cheek, forehead, crown, ears, neck_length, neck_radius, eyes, nose, mouth, rings, segments, paint_size); absent fields take its defaults. Lengths are in head heights except height_m
+- `parent`: integer, from 1 to inf
+- `position`: array of number. Where the head's origin (the chin's height, centred) goes, metres
+
+Note: changes the document (undoable).
+
+### toon.outlines
+
+`fs.toon.outlines(...)`
+
+Draw ink outlines on parts as seen from the active camera with form3d's outline extraction (silhouettes, creases, open edges), as strand parts under each part that both engines render. One step; running it again replaces the parts' outlines, so run it after moving the camera. clear only removes them.
+
+- `borders`: boolean, default `true`. Where two materials of one part meet (not used yet: one material per part)
+- `boundaries`: boolean, default `true`. Open edges of the mesh
+- `clear`: boolean, default `false`. Only remove the outlines of these parts
+- `colour`: array of number. Ink colour, linear sRGB (near black by default)
+- `crease_deg`: number, default `50`, from 0 to 180. Draw edges whose faces meet at more than this angle
+- `creases`: boolean, default `true`
+- `ids`: array of integer. Outline the visible triangle parts under these nodes (every visible part when absent)
+- `silhouettes`: boolean, default `true`
+- `width`: number, default `0.0015`, from 0 to 1. Line width in metres
 
 Note: changes the document (undoable).
 

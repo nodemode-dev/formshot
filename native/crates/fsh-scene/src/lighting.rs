@@ -8,6 +8,7 @@ mod ies;
 pub(crate) mod schema;
 pub(crate) mod snapshot;
 pub mod studio;
+pub mod studio_lights;
 
 pub use ies::{IesTable, IES_HORIZONTAL, IES_VERTICAL};
 pub use snapshot::{

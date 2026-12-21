@@ -279,6 +279,24 @@ pub(crate) fn command_schema(name: &str, blocks: impl Fn(&str) -> Value) -> Opti
             ],
             &["preset"],
         ),
+        "studio.add_light" => obj(
+            vec![
+                ("kind", str_enum(&["softbox", "key_disk", "close_light", "flag"], "What to add")),
+                ("nodes", keys("The subject: these nodes' parts (default every visible part)")),
+                ("azimuth", json!({"type": "number", "description": "Degrees about +Y from the subject's front (+Z), positive toward +X; by kind when absent"})),
+                ("elevation", json!({"type": "number", "minimum": -89, "maximum": 89, "description": "Degrees above the subject's centre; by kind when absent"})),
+                ("distance", json!({"type": "number", "exclusiveMinimum": 0, "description": "Metres from the subject's centre; sized to the subject when absent"})),
+                ("width", json!({"type": "number", "exclusiveMinimum": 0, "description": "Metres (a disc's diameter); sized to the subject when absent"})),
+                ("height", json!({"type": "number", "exclusiveMinimum": 0, "description": "Metres; sized to the subject when absent"})),
+                ("power", json!({"type": "number", "minimum": 0, "description": "Lumens; sized to the subject when absent"})),
+                ("colour", blocks("light").pointer("/properties/colour").cloned().unwrap_or_else(|| json!({"type": "object"}))),
+                ("grid", boolean("Softbox: a grid narrows the beam", false)),
+                ("name", json!({"type": "string", "description": "Node name; the kind's name when empty"})),
+                ("block", key("Flag: the light it cuts; it stands between that light and the subject")),
+                ("at", json!({"type": "number", "minimum": 0.05, "maximum": 0.95, "description": "Flag with block: share of the way from the light to the subject (0.5)"})),
+            ],
+            &["kind"],
+        ),
         _ => return None,
     })
 }

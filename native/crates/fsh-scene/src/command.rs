@@ -12,6 +12,7 @@ use crate::lighting::commands::{
     check_light_refs, forget_texture, EnvironmentAddPin, EnvironmentPinRef, EnvironmentSetImage, EnvironmentSetPin, LightSetIes, LightSetLinks,
 };
 use crate::lighting::studio::StudioApply;
+use crate::lighting::studio_lights::StudioLightAdd;
 use crate::material::{Material, SurfaceParams, TextureRef, TextureRole};
 use crate::slots::{MapProjection, MaterialInput, TextureSlot};
 use crate::types::material_type;
@@ -764,6 +765,7 @@ commands! {
     EnvironmentRemovePin(EnvironmentPinRef) = "environment.remove_pin", Full, "Remove an environment pin.";
     EnvironmentSetImage(EnvironmentSetImage) = "environment.set_image", Full, "Set the backplate or the background image (an existing texture or a new file path) and its placement, or clear it; neither lights the scene.";
     StudioApplyPreset(StudioApply) = "studio.apply_preset", Full, "Apply a studio preset object as one step: fit it to the product's size, optionally centre and stand the product, replace the previous studio's lights group, set environment, ground, cameras, image style and render settings, and apply its first view.";
+    StudioAddLight(StudioLightAdd) = "studio.add_light", Full, "Add a studio light around the subject as one step, sized to it and aimed at its centre: a softbox (optionally with a grid), a key disk, a close light, or a flag (a black card hidden from the camera; with block it stands between that light and the subject and cuts only that light).";
     ImageSetStyle(PatchBlock) = "image.set_style", Display, "Change exposure and tone mapping; only re-develops the image.";
     ImageSet(ImageSet) = "image.set", Display, "Change the image style (exposure, white balance, tones, saturation, contrast, bloom, sharpening, chromatic aberration, vignette, display transform); give only the fields to change at the top level; keeps every sample.";
     RenderSetSettings(PatchBlock) = "render.set_settings", Full, "Change resolution, samples, bounces, seed and denoising.";
@@ -1214,6 +1216,7 @@ impl Command {
             Command::EnvironmentSetPin(a) => a.resolve(doc)?,
             Command::EnvironmentSetImage(a) => a.resolve(doc)?,
             Command::StudioApplyPreset(a) => a.resolve(doc)?,
+            Command::StudioAddLight(a) => a.resolve(doc)?,
             Command::AnimAddRig(a) => a.resolve(doc)?,
             Command::AnimSetRig(a) => a.resolve(doc)?,
             Command::AnimTurntable(a) => a.resolve(doc)?,
@@ -1722,6 +1725,7 @@ impl Command {
             Command::EnvironmentRemovePin(a) => a.apply(tx).map(Applied::at),
             Command::EnvironmentSetImage(a) => a.apply(tx).map(|(level, created)| Applied { level, created }),
             Command::StudioApplyPreset(a) => a.apply(tx).map(|created| Applied { level: ChangeLevel::Full, created }),
+            Command::StudioAddLight(a) => a.apply(tx).map(|created| Applied { level: ChangeLevel::Full, created }),
             Command::AnimAddRig(a) => a.apply(tx).map(Applied::at),
             Command::AnimSetRig(a) => a.apply(tx).map(Applied::at),
             Command::AnimRemoveRig(a) => a.apply(tx).map(Applied::at),

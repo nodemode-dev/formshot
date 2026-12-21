@@ -678,7 +678,9 @@ Note: changes the document (undoable).
 Dress an eye from a form3d eye look: the eyeball material gets a baked map of the sclera with its vessels, the procedural iris and the pupil, with the sclera's scattering; the cornea material becomes the clear shell (index 1.376). One undo step; the map is kept in the project.
 
 - `cornea`: integer, from 1 to inf. Material of the clear cornea shell
+- `eye_part`: integer, from 1 to inf. An eyeball part whose mesh gets uv set 0 on the front-hemisphere projection about its bounds' centre, so the map lands on a sphere made in FormShot (every part showing that mesh changes)
 - `eyeball`: integer, from 1 to inf. Material of the eyeball under the cornea: gets the sclera, its vessels, the iris and the pupil as a base colour map on the front-hemisphere projection (texture radius 0.5 is 90 degrees off axis)
+- `forward`: array of number, default `[0, 0, 1]`. The eye's line of sight in the eye part's mesh coordinates
 - `look`: object. A form3d eye look (iris, pupil, cornea, sclera, seed); absent fields take its defaults
 - `size`: integer, default `1024`, from 64 to 4096. Eye map side in pixels
 

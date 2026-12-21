@@ -17,6 +17,10 @@ use std::sync::Arc;
 
 /// Metadata key on a node `studio.add_light` made; its value is the kind.
 pub const STUDIO_LIGHT_KEY: &str = "studio.light";
+/// Metadata key on a softbox made with a grid.
+pub const STUDIO_GRID_KEY: &str = "studio.grid";
+/// Metadata key on a flag made to cut one light; its value is that light's node id.
+pub const STUDIO_BLOCK_KEY: &str = "studio.block";
 /// Smallest subject radius the defaults are sized for, metres.
 pub const MIN_SUBJECT_RADIUS: f32 = 0.05;
 
@@ -283,6 +287,12 @@ impl StudioLightAdd {
             node.rays = RayVisibility { camera: false, ..node.rays };
         }
         node.metadata.insert(STUDIO_LIGHT_KEY.into(), self.kind.name().into());
+        if self.grid && self.kind == StudioLightKind::Softbox {
+            node.metadata.insert(STUDIO_GRID_KEY.into(), "true".into());
+        }
+        if let (StudioLightKind::Flag, Some(b)) = (self.kind, self.block) {
+            node.metadata.insert(STUDIO_BLOCK_KEY.into(), b.raw().to_string());
+        }
         node.validate()?;
         tx.doc.observe(plan.id.raw());
         tx.put_node(plan.id, node);

@@ -93,6 +93,11 @@ fn node_entry(ed: &Editor, posed: &Document, nid: NodeId, depth: usize, out: &mu
     e.insert("locked".into(), json!(n.locked));
     e.insert("shown".into(), json!(doc.is_visible(nid)));
     e.insert("depth".into(), json!(depth));
+    let tags: Map<String, Value> =
+        n.metadata.iter().filter(|(k, _)| k.starts_with("studio.") || k.starts_with("toon.")).map(|(k, v)| (k.clone(), json!(v))).collect();
+    if !tags.is_empty() {
+        e.insert("tags".into(), Value::Object(tags));
+    }
     e.insert("children".into(), Value::Array(n.children.iter().map(|c| id(*c)).collect()));
     e.insert("transform".into(), n.transform.to_transform().map(|t| matrix(&t.m.m)).unwrap_or(Value::Null));
     e.insert("world".into(), posed.world_transform(nid).map(|t| matrix(&t.m.m)).unwrap_or(Value::Null));

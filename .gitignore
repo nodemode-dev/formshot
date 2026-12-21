@@ -10,6 +10,8 @@ __pycache__/
 .env.*
 !.env.example
 native/target/
+# The form3d pack, fetched and checked by setup/form3d.py from native/form3d.json.
+vendor/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/binaries/*

@@ -371,6 +371,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "frg-look"
+version = "0.11.0"
+dependencies = [
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fsh-accel"
 version = "0.27.1"
 dependencies = [
@@ -411,6 +420,7 @@ dependencies = [
 name = "fsh-commands"
 version = "0.27.1"
 dependencies = [
+ "frg-look",
  "fsh-accel",
  "fsh-bake",
  "fsh-cad",
@@ -424,7 +434,9 @@ dependencies = [
  "fsh-render-gpu",
  "fsh-scene",
  "fsh-uv",
+ "glam",
  "pollster",
+ "serde",
  "serde_json",
 ]
 
@@ -619,6 +631,12 @@ dependencies = [
  "log",
  "xml-rs",
 ]
+
+[[package]]
+name = "glam"
+version = "0.34.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff"
 
 [[package]]
 name = "glow"

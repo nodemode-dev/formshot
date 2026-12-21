@@ -6,6 +6,7 @@ bin="$(fsh_engine_bin)"
 if [ ! -x "$bin" ]; then
   command -v cargo >/dev/null 2>&1 || fsh_die "formshot-engine is not built and cargo is not found; install Rust from https://rustup.rs"
   fsh_say "building formshot-engine (native/crates/fsh-cli)"
+  fsh_form3d >&2
   ( cd "$FSH_ROOT/native" && cargo build --release -q -p fsh-cli ) >&2
 fi
 [ -x "$bin" ] || fsh_die "native/target/release/formshot-engine is missing after the build"

@@ -40,6 +40,11 @@ fsh_toolchain() { sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$FSH_ROOT/rust-too
 fsh_locked_version() {
   awk -v want="$1" '$0 == "name = \"" want "\"" { getline; gsub(/version = |"/, ""); print; exit }' "$FSH_ROOT/native/Cargo.lock" 2>/dev/null
 }
+fsh_form3d() {
+  local py
+  py="$(fsh_python)" || fsh_die "Python 3.12 or newer is needed to fetch the form3d pack"
+  "$py" -I "$FSH_ROOT/setup/form3d.py" || fsh_die "the form3d pack is not in vendor/ (see native/form3d.json; FORM3D_ARCHIVE names a local copy)"
+}
 fsh_rust_env() {
   [ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"
   export PATH

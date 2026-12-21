@@ -10,7 +10,8 @@ use crate::util::{get_bool, key_of};
 use frg_look::eye::{eye_texture, iris_atlas, EyeLook, IrisBands};
 use frg_toon::{generate, lift, HeadParams, OutlineParams, Region, Topology, View};
 use fsh_core::{DocKey, NodeId, Rgb, Vec2, Vec3};
-use fsh_scene::{ChangeLevel, Command, Mesh, MeshAdd, NodeKind, Outcome, Projection, MAX_STRAND_POINTS};
+use fsh_scene::fibres::MAX_STRAND_SEGMENTS;
+use fsh_scene::{ChangeLevel, Command, Mesh, MeshAdd, NodeKind, Outcome, Projection};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -282,7 +283,7 @@ fn outline_targets(st: &State, ids: Option<&Vec<Value>>) -> Result<Vec<NodeId>> 
 fn strands(lines: &[frg_toon::Line], radius: f32) -> Option<Mesh> {
     let mut m = Mesh::default();
     m.name = "Outline".into();
-    let cap = MAX_STRAND_POINTS as usize;
+    let cap = MAX_STRAND_SEGMENTS as usize + 1;
     for l in lines {
         let mut pts: Vec<Vec3> = l.points.iter().map(|p| Vec3::new(p[0], p[1], p[2])).collect();
         if l.closed && pts.len() > 2 {

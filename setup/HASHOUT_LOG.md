@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.28.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.29.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -350,5 +350,5 @@ Regenerated with `./formshot notices` from a Python 3.13 venv with `backend/requ
 ### setup/form3d.py, setup/lib.sh, native/form3d.json · fetching and checking form3d
 - refers-to: setup/form3d.py :: main, unpack, installed; setup/lib.sh :: fsh_form3d; setup/engine_build, engine_check, engine_cli, engine_wasm, build_android; .github/workflows/ci.yml (tests job); .gitignore :: vendor/
 - kind: decision
-- logged: v0.28.0 · 2026-12-21
+- logged: v0.28.0 · 2026-12-20
 FormSculpt's pattern, unchanged but for the name: the record names the archive and its SHA-256, the script downloads it (or takes `FORM3D_ARCHIVE`), refuses any other hash, refuses members outside the top folder or that are not files or folders, unpacks through a staging folder and stamps the hash, so a second run does nothing. Every script that runs cargo on the engine calls it first, and CI's tests job runs it before its cargo build (the engine job already goes through `engine check`). `vendor/` is ignored. Until the release is published the URL does not resolve, so local builds set `FORM3D_ARCHIVE`. THIRD-PARTY-NOTICES.txt was regenerated for glam from a throwaway Python 3.13 venv with idna 3.21, starlette 1.10.0 and opentelemetry-api 1.46.1, as in 0.27.1, so the diff only adds glam.

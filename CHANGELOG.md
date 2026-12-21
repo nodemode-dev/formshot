@@ -2,6 +2,27 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.29.0 · 2026-12-20
+
+Fibres and authored hair on the GPU engine.
+
+### New
+
+- The GPU engine renders grown fibres (velvet, felt, fur) and strand parts (hair from Alembic, USD, live links and GoF folders): the curve tree the CPU builds is packed into a fibre block of the tables buffer, walked in WGSL beside the triangles, and shaded with a WGSL port of the hair and fibre BSDF, with the material read at each fibre's root and strand colours along each strand. No new storage binding; both traversal paths (software BVH and ray queries) see the fibres.
+
+### Changed
+
+- The GPU refuses fibres (code `fibres`) only together with cutaways or rounded edges, or past the fibre block's index range; a fibre block that does not fit the device's table binding sends the job to the CPU with the reason, as any oversized table does. Strand colours no longer count as varying vertex colours.
+- `transport.features` now reports fibres as rendered by the GPU.
+
+### Parity
+
+- On llvmpipe through GL at 320 by 240, mean absolute difference from the CPU picture per channel (red, green, blue): a wide fur and strand scene 0.00088, 0.00071, 0.00061 at 16 samples and 0.00065, 0.00052, 0.00045 at 64; a close-up of 400 dense strands 0.0083, 0.0049, 0.0013 at 16 samples and 0.0048, 0.0028, 0.0008 at 64. The close-up misses the 0.005 rule on red at 16 samples: the GPU intersects segments in f32 where the CPU uses f64, so grazing rays in dense hair pick a neighbouring fibre and the paths decorrelate. The image means agree within 0.0001 and the difference falls with samples, so it is noise rather than bias; the rule itself is unchanged.
+
+### Checked
+
+- `cargo check` and `cargo clippy -D warnings` of fsh-accel and fsh-render-gpu, the fsh-accel BVH tests (4 passed), `cargo build --release --locked -p fsh-cli`, `formshot-engine selftest` (both devices pass) and `bench` (GPU within 0.00001 of the CPU, unchanged), the parity renders above, a spectral render of the strands on both engines (same noise-level difference, equal means), render passes with fibres on the GPU, a spectral fur scene that the GPU hands to the CPU because its tables pass the 128 MiB binding, `transport.features` on the fur and strand project (fibres: the GPU renders, no refusal), and `./formshot agents sync` and `check`. The GPU ran only on a software driver (llvmpipe, GL). Not run: ray queries (no such device here), Vulkan, a hardware GPU, the window's WebGPU engine, Windows and macOS.
+
 ## 0.28.0 · 2026-12-20
 
 Characters dressed from form3d's look model: skin from a pigment state, eyes from the eye schema and makeup layers.

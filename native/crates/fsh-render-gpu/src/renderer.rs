@@ -63,6 +63,8 @@ pub struct Features {
     pub cutaways: bool,
     /// Some part wears a material that rounds edges: `USE_EDGES`.
     pub edges: bool,
+    /// The scene has grown fibres or authored strands in the fibre block: `USE_FIBRES`.
+    pub fibres: bool,
 }
 
 impl Features {
@@ -79,6 +81,7 @@ impl Features {
         spectral: true,
         cutaways: true,
         edges: true,
+        fibres: true,
     };
 
     /// Every feature off; as `RendererOptions::features` it asks for exactly the scene's own variant.
@@ -94,6 +97,7 @@ impl Features {
         spectral: false,
         cutaways: false,
         edges: false,
+        fibres: false,
     };
 
     /// The features a host scene uses.
@@ -110,6 +114,7 @@ impl Features {
             spectral: host.transport.spectral,
             cutaways: host.geo.offset != crate::layout::NONE && host.geo.cuts > 0,
             edges: host.geo.offset != crate::layout::NONE && host.geo.edges,
+            fibres: host.fibres.offset != crate::layout::NONE,
         }
     }
 
@@ -126,6 +131,7 @@ impl Features {
             && (self.spectral || !need.spectral)
             && (self.cutaways || !need.cutaways)
             && (self.edges || !need.edges)
+            && (self.fibres || !need.fibres)
     }
 
     /// The features on in either.
@@ -142,6 +148,7 @@ impl Features {
             spectral: self.spectral || other.spectral,
             cutaways: self.cutaways || other.cutaways,
             edges: self.edges || other.edges,
+            fibres: self.fibres || other.fibres,
         }
     }
 
@@ -160,6 +167,7 @@ impl Features {
             ("USE_SPECTRAL", b(self.spectral)),
             ("USE_CUTAWAYS", b(self.cutaways)),
             ("USE_EDGES", b(self.edges)),
+            ("USE_FIBRES", b(self.fibres)),
         ]
     }
 }
@@ -335,7 +343,7 @@ impl GpuRenderer {
         let (width, height) = (snapshot.render.width, snapshot.render.height);
         let style = snapshot.image;
         let scene = GpuScene::new(ctx.clone(), snapshot.clone(), None, settings)?;
-        if let Some(r) = Refusals::stack(scene.host().bvh.stack_bound) {
+        if let Some(r) = Refusals::stack(scene.host().bvh.stack_bound.max(scene.host().fibre_depth)) {
             refusals.list.push(r);
         }
         let blocking = refusals.blocking();
@@ -664,7 +672,7 @@ impl GpuRenderer {
         let changes = self.scene.update(snapshot)?;
         self.scene.set_settings(self.settings);
         self.settle_traversal(Some(changes));
-        if let Some(r) = Refusals::stack(self.scene.host().bvh.stack_bound) {
+        if let Some(r) = Refusals::stack(self.scene.host().bvh.stack_bound.max(self.scene.host().fibre_depth)) {
             refusals.list.push(r);
         }
         refusals.list.extend(self.refusals.list.iter().filter(|r| r.code == TEXTURE_MEMORY).cloned());

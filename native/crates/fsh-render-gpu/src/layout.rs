@@ -265,7 +265,7 @@ pub struct Frame {
     pub walk_steps: u32,
     pub transport: u32,
     pub geometry: u32,
-    pub pad3: u32,
+    pub fibres: u32,
     pub pad4: u32,
     pub pad5: u32,
 }

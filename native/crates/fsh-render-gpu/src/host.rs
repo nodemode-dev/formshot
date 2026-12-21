@@ -89,6 +89,11 @@ pub struct HostScene {
     /// The geometry block (cutaways and rounded edges) after the transport block, offset `NONE` when the scene has
     /// neither.
     pub geo: crate::geo::GeoBlock,
+    /// The fibre block (curve trees, fibre looks, roots and strand colours) after the geometry block, offset `NONE`
+    /// when the scene has no fibres.
+    pub fibres: crate::fibres::FibreBlock,
+    /// Depth of the deepest curve tree the fibre block was built from (0 without fibres).
+    pub fibre_depth: u32,
     /// Sobol direction numbers.
     pub sobol: Sobol,
     /// The frame uniform.
@@ -412,6 +417,8 @@ impl HostScene {
             lighting_offset: NONE,
             transport: crate::transport::TransportBlock::default(),
             geo: previous.map(|p| p.geo.clone()).unwrap_or_default(),
+            fibres: previous.map(|p| p.fibres.clone()).unwrap_or_default(),
+            fibre_depth: 0,
             sobol: sobol_table(),
             frame: Frame::default(),
         };
@@ -434,6 +441,7 @@ impl HostScene {
         self.lighting_offset = crate::lighting::append(snap, &sources, &self.instance_ids, &self.ies, &mut self.tables);
         self.transport = crate::transport::append(snap, &self.instance_ids, &snap.camera.motion, &self.lights.records, &mut self.tables);
         self.geo.append(snap, &self.accel, &self.instance_ids, self.materials.len(), &mut self.tables);
+        self.fibre_depth = self.fibres.append(snap, &self.accel, &self.bvh, &self.instance_ids, &mut self.tables);
     }
 
     /// Replaces the IES tables (`RenderLighting::ies` order) and rebuilds the light table and the lighting block.
@@ -621,6 +629,7 @@ impl HostScene {
         f.lighting = self.lighting_offset;
         f.transport = self.transport.offset;
         f.geometry = self.geo.offset;
+        f.fibres = self.fibres.offset;
         BsdfTables::set_frame(self.bsdf_offsets, f);
     }
 }

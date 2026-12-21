@@ -5,6 +5,7 @@
 #include "trace.wgsl"
 #include "features.wgsl"
 #include "cutaway.wgsl"
+#include "fibres.wgsl"
 
 var<private> traced_rays: u32;
 
@@ -13,6 +14,9 @@ fn trace_closest_counted(ray: TraceRay, mask: u32) -> TraceHit {
     if cut_count() > 0u {
         return cut_closest(ray, mask);
     }
+    if USE_FIBRES {
+        return fibre_closest(ray, mask, trace_closest(ray, mask));
+    }
     return trace_closest(ray, mask);
 }
 
@@ -20,6 +24,9 @@ fn trace_occluded_counted(ray: TraceRay, mask: u32) -> bool {
     traced_rays += 1u;
     if cut_count() > 0u {
         return cut_occluded(ray, mask);
+    }
+    if USE_FIBRES && fibre_occluded(ray, mask) {
+        return true;
     }
     return trace_occluded(ray, mask);
 }

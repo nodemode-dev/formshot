@@ -69,7 +69,7 @@ Scenes without motion render byte for byte as before. The older refusal code `mo
 | Cutaways | yes | yes | `cutaways`: more than 32 cutaways, or a cutaway that caps a part with a thin film in a flat colour |
 | Rounded edges | yes | yes | `rounded_edges`: a material rounds edges on a part that a capping cutaway cuts, or rounds into other parts while some part is capped |
 | Photon caustics | yes | no | `caustics`: whenever the caustics mode is `photons` |
-| Fibres | yes | no | `fibres`: whenever a part wears a material with a fibre density above 0 |
+| Fibres and strands | yes | yes (0.29.0) | `fibres`: only together with a usable cutaway or a rounded-edge material, or past the fibre block's index range |
 
 Other refusals do not belong to one feature: `material_program` (a material graph uses an operation the GPU has no port for) and the device limits (`resolution`, `nodes`, `triangles`, `vertices`, `instances`, `materials`, `lights`, `frame_width`, `frame_size`, `bvh_depth`), which apply when the scene or the picture is larger than the device can hold. They are listed in `GPU-ENGINE.md`.
 

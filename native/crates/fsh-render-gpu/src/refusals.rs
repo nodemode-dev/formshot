@@ -191,14 +191,10 @@ impl Refusals {
             });
         }
         cutaway_refusal(s, &mut list);
-        if !s.fibres.is_empty() {
-            list.push(Refusal {
-                kind: RefusalKind::Feature,
-                code: "fibres",
-                message: "the scene has grown fibres or strands (hair), which only the CPU engine renders".into(),
-            });
+        if let Some(message) = crate::fibres::refusal(s) {
+            list.push(Refusal { kind: RefusalKind::Feature, code: "fibres", message });
         }
-        if s.instances.iter().any(|i| s.meshes.get(i.mesh.index()).is_some_and(|m| !m.colours.is_empty() && m.colours.len() == m.positions.len())) {
+        if s.instances.iter().any(|i| s.meshes.get(i.mesh.index()).is_some_and(|m| !m.is_strands() && !m.colours.is_empty() && m.colours.len() == m.positions.len())) {
             list.push(Refusal {
                 kind: RefusalKind::Feature,
                 code: "vertex_colours",

@@ -167,7 +167,7 @@ impl Ellie {
         order.sort_by_key(|i| depth(*i));
         let skin = &f.json["skins"][0];
         let joints: Vec<usize> = skin["joints"].as_array().ok_or_else(bad)?.iter().filter_map(|j| j.as_u64().map(|j| j as usize)).collect();
-        let inverse_bind: Vec<Mat4> = f.flat(&skin["inverseBindMatrices"])?.0.chunks_exact(16).map(Mat4::from_cols_slice).collect();
+        let inverse_bind: Vec<Mat4> = f.flat(&skin["inverseBindMatrices"])?.0.as_chunks::<16>().0.iter().map(Mat4::from_cols_array).collect();
         if joints.is_empty() || joints.len() != inverse_bind.len() || joints.iter().any(|j| *j >= nodes.len()) {
             return Err(bad());
         }
@@ -289,7 +289,7 @@ impl Ellie {
 
     /// Her file with every surface standing still where `placed` puts it: a node a surface, no skeleton, morphs or
     /// clips, the materials and textures as the pack has them.
-    pub fn still(&self, placed: &[(Vec<[f32; 3]>, Vec<[f32; 3]>)]) -> Result<Vec<u8>, String> {
+    pub fn still(&self, placed: &[crate::Placed]) -> Result<Vec<u8>, String> {
         let mut bin: Vec<u8> = Vec::new();
         let (mut views, mut accessors, mut meshes, mut nodes) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let mut store = |bin: &mut Vec<u8>, bytes: &[u8]| {

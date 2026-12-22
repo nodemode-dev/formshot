@@ -35,7 +35,7 @@ const STILL_M: f32 = 1e-5;
 pub const IDLES: &[(&str, &str, &str, f32)] = &[("idle:relaxed", "Idle, relaxed", "relaxed", 1.0), ("idle:lively", "Idle, lively", "relaxed", 1.8)];
 
 enum Rig {
-    Mesh(Rigged),
+    Mesh(Box<Rigged>),
     Body { model: Box<BodyModel>, shape: Shape, options: Options },
 }
 
@@ -246,7 +246,7 @@ impl Body {
             c.morph_weights.clear();
             character = c;
             skel = rigged.skeleton.clone();
-            rig = Rig::Mesh(rigged);
+            rig = Rig::Mesh(Box::new(rigged));
             (height_m, age_years, limited) = (mesh.height, None, BTreeMap::new());
         } else {
             let model = BodyModel::from_bytes(&read(&packs.need("bodies")?.join("bodies").join(format!("{}.f3body", base.file)))?)?;
@@ -439,8 +439,11 @@ impl Body {
     }
 }
 
-/// Pose ids with rotations or a face for a base: (id, name, category, usable here).
-pub fn pose_rows(packs: &Packs, base: &Base) -> Result<(Vec<(String, String, &'static str, bool)>, String, String), String> {
+/// A library pose for a base: id, name, category, usable here.
+pub type PoseRow = (String, String, &'static str, bool);
+
+/// The poses with rotations or a face for a base, the pack's credit line and its licence address.
+pub fn pose_rows(packs: &Packs, base: &Base) -> Result<(Vec<PoseRow>, String, String), String> {
     let held: Arc<PoseLibrary> = Arc::new(poses(packs)?);
     let faces = base.file == "mhr-lod1";
     let rows = held

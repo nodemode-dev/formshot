@@ -2,6 +2,29 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.33.0 · 2026-12-22
+
+People in the scene: whole characters with hair, eyes, mouth, poses, motion and real clothes, from form3d 0.17.2, and skin with much less noise.
+
+### New
+
+- Scene menu, Characters...: a window that adds a character and changes the selected one. Bodies: Blender Studio's realistic female (the first choice) and male and stylized female and male, the Momentum Human Rig and MPFB2 with body sliders, and Ellie from Sprite Fright in two hair styles with her own textures and clips. A character has skin, pores and lines, eyes, hair, brows, lashes, a mouth on the slider bodies, full body, hand and (on MHR) face poses by amount and mirrored, and idles that can play along the timeline.
+- Clothes are real garments with a mesh and thickness of their own, sewn in FormFabric. After every pose they are moved clear of the body, and the skin they cover is left out while they are worn. Only garments that passed the collision check on a body are offered on it, and two together only when that pair passed.
+- Base meshes: heads (child heads on their own among them), skull, skeleton, hands, feet, eyes and jaws as models.
+- Character packs download only when you ask, are checked by SHA-256 before use, and can be removed. None comes with the app.
+- `character.list`, `character.add`, `character.update` and `character.add_model` do the same for agents and scripts.
+- MHR's pose correctives are off. Turning them on asks first: they may be covered by third-party patents.
+- About shows the credits of the characters, poses and base meshes. The code of conduct has an Acceptable use section.
+
+### Fixed
+
+- Skin keeps most of its coloured speckle out: a random walk draws its flights from one channel and weighs its whole path over all three. Both engines draw the same.
+- Hair of more than nine segments a strand gets a box per segment in the curve tree. A head of long hair that did not finish one sample in six minutes renders at the speed of the rest of the picture.
+
+### Changed
+
+- FormShot pins form3d 0.17.2 (`native/form3d.json` is its record). GNM's head is not offered, since FormShot edits no heads.
+
 ## 0.32.0 · 2026-12-21
 
 Window panels for the character commands of 0.28.0 to 0.31.0, toon outlines that stay on their edges, and the round 4 screenshot fixes.

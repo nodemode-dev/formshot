@@ -19,25 +19,6 @@
    ]
   },
   {
-   "folder": "body-female-stylized",
-   "garment": "tank",
-   "bust_bare": 0,
-   "frames": 162,
-   "drawn_crossings": 0,
-   "drawn_crossings_in_sight": 0,
-   "visible_skin": 0,
-   "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 880,
-   "body_triangles": 25000,
-   "crossings_under_mask": 0,
-   "points": 7064,
-   "triangles": 14136,
-   "clearance_mm": [
-    5.0,
-    6.199999809265137
-   ]
-  },
-  {
    "folder": "body-female-realistic",
    "garment": "tank",
    "bust_bare": 0,
@@ -58,17 +39,53 @@
   },
   {
    "folder": "body-male-realistic",
+   "garment": "shorts",
+   "frames": 160,
+   "drawn_crossings": 0,
+   "drawn_crossings_in_sight": 0,
+   "visible_skin": 0,
+   "hidden_skin_out_mm": 0.0,
+   "masked_triangles": 747,
+   "body_triangles": 21160,
+   "crossings_under_mask": 4666,
+   "points": 14860,
+   "triangles": 29728,
+   "clearance_mm": [
+    4.5,
+    5.699999809265137
+   ]
+  },
+  {
+   "folder": "body-male-stylized",
    "garment": "tank",
    "frames": 160,
    "drawn_crossings": 0,
    "drawn_crossings_in_sight": 0,
    "visible_skin": 0,
    "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 534,
+   "masked_triangles": 509,
+   "body_triangles": 25000,
+   "crossings_under_mask": 0,
+   "points": 9586,
+   "triangles": 19180,
+   "clearance_mm": [
+    5.0,
+    6.199999809265137
+   ]
+  },
+  {
+   "folder": "body-male-realistic",
+   "garment": "tank",
+   "frames": 160,
+   "drawn_crossings": 0,
+   "drawn_crossings_in_sight": 0,
+   "visible_skin": 0,
+   "hidden_skin_out_mm": 0.0,
+   "masked_triangles": 395,
    "body_triangles": 21160,
    "crossings_under_mask": 0,
-   "points": 11178,
-   "triangles": 22364,
+   "points": 9434,
+   "triangles": 18876,
    "clearance_mm": [
     5.0,
     6.199999809265137
@@ -106,27 +123,15 @@
    "frames": 162,
    "cloth_cuts": 0,
    "drawn_crossings": 0
-  }
- ],
- "not_offered": [
+  },
   {
    "folder": "body-male-realistic",
-   "garment": "shorts",
+   "over": "tank",
+   "under": "shorts",
    "frames": 160,
-   "drawn_crossings": 196,
-   "drawn_crossings_in_sight": 0,
-   "visible_skin": 1,
-   "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 740,
-   "body_triangles": 21160,
-   "crossings_under_mask": 5039,
-   "points": 14872,
-   "triangles": 29760,
-   "clearance_mm": [
-    4.5,
-    17.200000762939453
-   ],
-   "worst_frame": "Cheerful 100%"
+   "cloth_cuts": 0,
+   "drawn_crossings": 0
   }
- ]
+ ],
+ "not_offered": []
 }

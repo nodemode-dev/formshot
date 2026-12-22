@@ -1,6 +1,6 @@
 # native HASHOUT_LOG
 
-Living log for the Rust engine side, _v0.32.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
+Living log for the Rust engine side, _v0.33.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
 
 ## Org-navi-map
 
@@ -2880,3 +2880,10 @@ Two garments go on together only when `passed.json` lists the pair, the lower on
 The Blender bodies spread their uvs over 24 unit tiles. `bake` wrapped them all into one, so the dark scalp under the hair was painted on the shoulders, elbows, hips and knees too. The tiles are now laid side by side in one when the body is made; measured on all six bodies, at most one texel in a million is shared. An exported body carries the new uvs, not the tiles.
 
 Teeth, gums and tongue have vertex colours and no uvs, and the GPU engine refuses varying vertex colours, so any MHR or MPFB2 character went to the CPU. Their colours lie close to a plane in colour space; `swatch` paints that plane on a 64 texel picture and gives each point its place on it, so a triangle blends between its corners as before.
+
+
+### fsh-scene/src/animation/mod.rs, fsh-commands/src/exchange/build.rs, ext/transport.rs · export of a playing character
+- refers-to: native/crates/fsh-scene/src/animation/mod.rs :: posed, deform; native/crates/fsh-commands/src/exchange/build.rs :: build; native/crates/fsh-commands/src/ext/transport.rs :: colours_used
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+A model export reads the stored document, so a character playing its idle left in the pose of its first moment whatever the playhead said. The export now takes `posed`: playing characters at the playhead, every keyed value still as stored, as before. The settled clothes go with it, since a frame's meshes are what `character` placed. `transport.features` counted coloured hair strands as varying vertex colours and so said the GPU refuses a scene it renders; it now leaves strands out, as the GPU's own refusal does.

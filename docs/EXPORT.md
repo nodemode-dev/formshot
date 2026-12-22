@@ -42,6 +42,7 @@ The reply gives `path`, `format`, `bytes`, `side_files` (the MTL and pictures of
 | cutaways | left out, with a warning |
 | hidden nodes | left out with a warning, or kept and marked hidden with `hidden` |
 | meshes | positions, normals, every uv set, tangents, vertex colours, triangle indices |
+| a character playing a clip | its meshes as they stand at the playhead, clothes already moved clear of the body and the skin under them left out; one pose, no skeleton and no clip |
 | a part's material | the material's index; parts without one get a "Default" material holding FormShot's default surface |
 | saved cameras | one root camera node each at the camera's look-at transform; `active_camera` is the document's active camera |
 | variant sets | one flat list of variants (named "set: variant" when there is more than one set); each part lists its material per variant |

@@ -37,13 +37,23 @@ pub fn evaluate(doc: &Document, time: f32) -> Document {
     let mut d: DocumentData = doc.d.clone();
     apply_tracks(&a.tracks, &mut d, time);
     rigs::apply(&a.rigs, &mut d, time);
-    if let Some(deform) = DEFORMER.get() {
-        for (key, mesh) in deform(doc, time) {
-            if let Some(m) = d.meshes.get_mut(&key) {
-                *m = mesh;
-            }
+    deform(doc, &mut d, time);
+    Document { d }
+}
+
+fn deform(doc: &Document, d: &mut DocumentData, time: f32) {
+    for (key, mesh) in DEFORMER.get().map(|f| f(doc, time)).unwrap_or_default() {
+        if let Some(m) = d.meshes.get_mut(&key) {
+            *m = mesh;
         }
     }
+}
+
+/// The document with playing characters as they stand at `time`, everything else as it is stored: what a model export
+/// writes.
+pub fn posed(doc: &Document, time: f32) -> Document {
+    let mut d = doc.d.clone();
+    deform(doc, &mut d, time);
     Document { d }
 }
 

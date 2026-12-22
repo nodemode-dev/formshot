@@ -3,9 +3,11 @@ import { toast } from '../../shell/toast';
 import type { Workspace } from '../context';
 import { CLIP_CMD, ClipWindow } from './clips';
 import { errorText } from './common';
+import { PEOPLE_CMD, PeopleWindow } from './people';
 import { addToonHead, TOON_CMD, ToonWindow } from './toon';
 
 export const CHARACTER_COMMANDS = {
+  people: 'scene.characters',
   toonHead: 'scene.addToonHead',
   toon: 'scene.toon',
   clip: 'anim.clipWindow',
@@ -14,10 +16,23 @@ export const CHARACTER_COMMANDS = {
 export function mountCharacter(ws: Workspace): void {
   let toon: ToonWindow | null = null;
   let clip: ClipWindow | null = null;
+  let people: PeopleWindow | null = null;
   const host = ws.ctx.slots.overlayRoot;
-  ws.client.onSummary(() => { if (clip?.open) clip.update(); if (toon?.open) toon.update(); });
-  ws.client.onCatalogue(() => { if (clip?.open) clip.update(); if (toon?.open) toon.update(); });
+  const update = (): void => { for (const w of [clip, toon, people]) if (w?.open) w.update(); };
+  ws.client.onSummary(update);
+  ws.client.onCatalogue(update);
   registerCommands([
+    {
+      id: CHARACTER_COMMANDS.people, label: 'Characters...', group: 'Scene',
+      description: 'Add people and base meshes to the scene, pose them, and choose their skin, eyes and hair.',
+      enabled: () => ws.canRun(PEOPLE_CMD.list),
+      checked: () => people?.open === true,
+      run: (args) => {
+        if (people?.open && args?.open !== true) { people.close(); return; }
+        if (!people) people = new PeopleWindow(host, ws);
+        people.show();
+      },
+    },
     {
       id: CHARACTER_COMMANDS.toonHead, label: 'Add Toon Head', group: 'Scene',
       description: 'Add a stylised head with flat toon colours, a painted mouth and eyes, as one group.',
@@ -47,6 +62,7 @@ export function mountCharacter(ws: Workspace): void {
     },
   ]);
   registerMenu({ id: 'scene', items: [
+    { command: CHARACTER_COMMANDS.people, section: 4 },
     { command: CHARACTER_COMMANDS.toonHead, section: 4 },
     { command: CHARACTER_COMMANDS.toon, section: 4 },
     { command: CHARACTER_COMMANDS.clip, section: 4 },

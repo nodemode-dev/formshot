@@ -137,6 +137,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 - **The picture and output:** grade, lens effects and display transforms; OpenColorIO configs; 23 render passes with Cryptomatte; the Final Render window and the render queue; PNG, JPEG, TIFF, OpenEXR and PSD output; our own denoiser on CPU and GPU; Open Image Denoise on request
 - **Import and hand-offs:** import with background jobs and reimport; STEP and IGES through FormCAD's kernel; USD, Rhino 3DM and IFC readers; MaterialX and texture set import; hand-offs from the Form apps, kept in sync
 - **Materials:** material types, texture slots, the node graph and labels, rendered on both tracers; thin film and dispersion; the material library with 325 presets, skin and eyes included; material templates; the node editor with setups and a live preview; the UV editor; label placement in the viewport; character skin from a pigment state, eye materials with a procedural iris and makeup layers, from form3d's look model; toon rendering with a stylised head, flat toon colours and ink outlines
+- **Characters:** realistic and stylized bodies, slider bodies and Ellie, with strand hair, brows and lashes, drawn eyes, library poses and playing clips, plus loose base meshes; data packs downloaded only on request
 - **Shots, variants and animation:** shots; material variants and model sets; the configurator with rules and render-all; measurements; keyed animation and the timeline; turntables, orbits and camera paths; characters with motion from form3d's skeletal clips, also streamed over a live link; motion blur on both tracers; frame sequences and movies through ffmpeg
 - **Light transport:** nested media, volumes and subsurface; spectral rendering; photon caustics; cutaways with caps; rounded edges; fibres and authored hair on both engines
 - **The window:** the Preferences table with search and export; the shortcut editor with key maps; workspaces; presentation mode; the console; the agent dock
@@ -163,7 +164,7 @@ FormShot opens on **Home**: your recent projects with previews, the five demo pr
 
 ## Built for agents
 
-The engine's 289 commands (115 document commands, 38 engine commands, 121 import, CAD, hand-off, material, character look, toon, character motion, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
+The engine's 293 commands (115 document commands, 38 engine commands, 125 import, CAD, hand-off, material, character look, toon, character motion, character, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
 ./formshot mcp                       # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity; starts a headless service when none answers

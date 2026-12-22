@@ -20,7 +20,8 @@ use glam::{Mat3, Mat4, Vec3};
 
 use crate::hair::{hair, tone, Wanted};
 use crate::marks::{face_marks, groom_head, weld, Marks};
-use crate::{look, read, Base, Kind, Packs, Paint, Piece, Recipe, Source};
+use crate::garment::{wear, Dressed};
+use crate::{look, read, Base, Kind, Packs, Paint, Piece, Placed, Recipe, Source};
 
 const RINGS: usize = 24;
 const TURNS: usize = 32;
@@ -43,6 +44,7 @@ pub struct Body {
     inverse_bind: Vec<Mat4>,
     skel: Skeleton,
     rig: Rig,
+    dressed: Option<Dressed>,
     pub pieces: Vec<Piece>,
     pub height_m: f32,
     pub age_years: Option<f32>,
@@ -159,6 +161,29 @@ fn mouth(out: &mut Vec<Piece>, character: &Character, model: &BodyModel, rig: &F
     Ok(skip)
 }
 
+/// Lays the unit tiles a mesh's uvs are spread over side by side in one, so one texture can hold them all.
+fn one_tile(mesh: &mut Mesh) {
+    if mesh.uvs.len() != mesh.positions.len() {
+        return;
+    }
+    let mut tile: Vec<Option<[i32; 2]>> = vec![None; mesh.uvs.len()];
+    for t in mesh.indices.as_chunks::<3>().0 {
+        let middle = [0, 1].map(|k| (t.iter().map(|v| mesh.uvs[*v as usize][k]).sum::<f32>() / 3.0).floor() as i32);
+        t.iter().for_each(|v| tile[*v as usize] = Some(middle));
+    }
+    let used: BTreeSet<[i32; 2]> = tile.iter().flatten().copied().collect();
+    if used.len() < 2 {
+        return;
+    }
+    let side = (used.len() as f32).sqrt().ceil();
+    let place: BTreeMap<[i32; 2], [f32; 2]> = used.into_iter().enumerate().map(|(i, t)| (t, [(i % side as usize) as f32, (i / side as usize) as f32])).collect();
+    for (uv, t) in mesh.uvs.iter_mut().zip(&tile) {
+        let t = t.unwrap_or_else(|| uv.map(|x| x.floor() as i32));
+        let at = place.get(&t).copied().unwrap_or_default();
+        *uv = [0, 1].map(|k| (at[k] + (uv[k] - t[k] as f32).clamp(0.0, 1.0)) / side);
+    }
+}
+
 fn leave_out(mesh: &mut Mesh, gone: &[u32]) {
     let gone: BTreeSet<u32> = gone.iter().copied().collect();
     if !gone.is_empty() {
@@ -189,6 +214,7 @@ impl Body {
         let map = NameMap::builtin(base.motion).ok_or_else(|| format!("{} has no joint name map", base.name))?;
         let mut pieces: Vec<Piece> = Vec::new();
         let mut open: Vec<u32> = Vec::new();
+        let mut coarse: Option<Mesh> = None;
         let (character, skel, rig, skin, marks, eyes, height_m, age_years, limited);
         if base.source == Source::Meshes {
             if !recipe.sliders.is_empty() {
@@ -197,6 +223,9 @@ impl Body {
             let mesh = BaseMesh::from_bytes(&read(&packs.need("basemeshes")?.join("meshes").join(format!("{}.f3base", base.file)))?)?;
             let rigged = mesh.rigged(recipe.level, None)?;
             let mut c = Character::from_document(&rigged.document)?;
+            if recipe.level > 0 && packs.0.contains_key("garments") {
+                coarse = Some(Character::from_document(&mesh.rigged(0, None)?.document)?.parts.swap_remove(0).mesh);
+            }
             let given: Marks = mesh.markers(None)?.into_iter().map(|m| (m.id, Vec3::from(m.position))).collect();
             let head = c.joint("head").map(|j| c.bind_world()[j].w_axis.truncate()).ok_or("this body has no head joint")?;
             let lips = if mesh.style == Style::Realistic { 1.45 } else { 0.92 };
@@ -210,7 +239,9 @@ impl Body {
                 }
             }
             eyes = balls;
-            skin = c.parts.swap_remove(0).mesh;
+            let mut whole = c.parts.swap_remove(0).mesh;
+            one_tile(&mut whole);
+            skin = whole;
             c.parts.clear();
             c.morph_weights.clear();
             character = c;
@@ -280,12 +311,22 @@ impl Body {
         }
         let v = look::values(&recipe.skin, &recipe.skin_values)?;
         let colours = look::skin(&v, &marks, &character, &map, &skin, &shade);
-        let mut skin = skin;
-        leave_out(&mut skin, &open);
-        skin.name = "Body".into();
-        pieces.insert(0, Piece { colours: Some(colours), ..Piece::new(Kind::Skin, skin, Paint { colour: look::shown(&v), roughness: 0.5 }) });
+        let mut shown = skin.clone();
+        leave_out(&mut shown, &open);
+        shown.name = "Body".into();
+        pieces.insert(0, Piece { colours: Some(colours), ..Piece::new(Kind::Skin, shown, Paint { colour: look::shown(&v), roughness: 0.5 }) });
+        let dressed = match packs.0.get("garments") {
+            Some(folder) => wear(folder, base, recipe, &character, &map, &skin, coarse.as_ref(), &mut pieces)?,
+            None if recipe.wear.as_ref().is_some_and(|w| !w.is_empty()) => return Err("FormShot's garments were not found; install it again".into()),
+            None => None,
+        };
+        if let Some(d) = dressed.as_ref().filter(|d| !d.hidden.is_empty()) {
+            open.extend(&d.hidden);
+            pieces[0].mesh.indices.clone_from(&skin.indices);
+            leave_out(&mut pieces[0].mesh, &open);
+        }
         let inverse_bind = character.joints.iter().map(|j| j.inverse_bind).collect();
-        Ok(Body { character, inverse_bind, skel, rig, pieces, height_m, age_years, limited })
+        Ok(Body { character, inverse_bind, skel, rig, dressed, pieces, height_m, age_years, limited })
     }
 
     pub fn has_expressions(&self) -> bool {
@@ -370,12 +411,12 @@ impl Body {
     }
 
     /// Every piece where the recipe's pose, or its idle at `time`, puts it: positions and normals, metres.
-    pub fn place(&self, recipe: &Recipe, packs: &Packs, time: f32, correctives: bool) -> Result<Vec<(Vec<[f32; 3]>, Vec<[f32; 3]>)>, String> {
+    pub fn place(&self, recipe: &Recipe, packs: &Packs, time: f32, correctives: bool) -> Result<Vec<Placed>, String> {
         let (solved, face) = self.solve(recipe, packs, time)?;
         let world = self.character.world(&self.locals(&solved)?);
         let palette: Vec<Mat4> = world.iter().zip(&self.inverse_bind).map(|(w, b)| *w * *b).collect();
         let extra = if correctives && self.has_correctives() { self.corrected(&solved)? } else { Vec::new() };
-        Ok(self
+        let mut placed: Vec<Placed> = self
             .pieces
             .iter()
             .map(|p| {
@@ -383,7 +424,18 @@ impl Body {
                 let turn = face.gaze.filter(|_| p.kind == Kind::Eye).map(|g| g[p.side]);
                 p.placed(&palette, &weights, if p.kind == Kind::Skin { &extra } else { &[] }, turn)
             })
-            .collect())
+            .collect();
+        if let Some(d) = &self.dressed {
+            let skin = std::mem::take(&mut placed[0].0);
+            d.settle(&self.pieces, &skin, &mut placed);
+            placed[0].0 = skin;
+        }
+        Ok(placed)
+    }
+
+    /// Body triangles through each garment of a placed character.
+    pub fn crossings(&self, placed: &[Placed]) -> Vec<(String, [usize; 2])> {
+        self.dressed.as_ref().map(|d| d.crossings(&self.pieces, &placed[0].0, placed)).unwrap_or_default()
     }
 }
 

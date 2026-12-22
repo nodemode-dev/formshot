@@ -1,5 +1,5 @@
 use super::super::import::textures::{embed, keep};
-use super::super::library::locate::cache_dir;
+use super::super::library::locate::{cache_dir, root as library_root};
 use super::super::look::{eye_map, lin, parse, png_member, skin_params, srgb8, vec3_arg};
 use super::super::toon::{in_group, Group};
 use crate::engine::{frame_values, has_parts, Engine, State};
@@ -23,6 +23,7 @@ pub const PIECE: &str = "character.piece";
 const CORRECTIVES: &str = "mhr_correctives";
 const SKIN_MAP: usize = 2048;
 const EYE_MAP: usize = 1024;
+const SWATCH: usize = 64;
 const PACKS: [&str; 6] = ["basemeshes", "bodies", "ellie", "groom", "looks", "poses"];
 
 type Placed = (Vec<[f32; 3]>, Vec<[f32; 3]>);
@@ -34,7 +35,9 @@ fn fail(e: String) -> EngineError {
 fn installed() -> Packs {
     let root = cache_dir().map(|d| d.join("formshot").join("packs"));
     let found = |name: &str| root.as_ref().map(|r| r.join(name)).filter(|p| p.join(".pack.json").is_file());
-    Packs(PACKS.iter().filter_map(|n| found(n).map(|p: PathBuf| (n.to_string(), p))).collect())
+    let own = library_root().ok().map(|(r, _)| r.join("garments")).filter(|p| p.join("passed.json").is_file());
+    let packs = PACKS.iter().filter_map(|n| found(n).map(|p: PathBuf| (n.to_string(), p)));
+    Packs(packs.chain(own.map(|p| ("garments".to_string(), p))).collect())
 }
 
 pub(super) fn list(args: &Value) -> Result<Value> {
@@ -55,6 +58,7 @@ pub(super) fn list(args: &Value) -> Result<Value> {
     });
     if let Some(id) = get_str(args, "base") {
         let base = fsh_character::base(id).map_err(fail)?;
+        out["garments"] = json!(fsh_character::garments(&packs, base, &BTreeMap::new()).map_err(fail)?);
         if base.source == fsh_character::Source::Ellie {
             out["clips"] = when("ellie", &|| {
                 let f = fsh_character::figure(&packs, &Recipe { base: id.into(), ..Recipe::default() })?;
@@ -76,18 +80,45 @@ fn mesh_of(p: &Piece, (positions, normals): &Placed) -> Result<Mesh> {
     let mut m = if p.counts.is_empty() {
         let mut m = Mesh::new(p.key(), points(positions), p.mesh.indices.clone())?;
         m.normals = points(normals);
-        if p.mesh.uvs.len() == positions.len() {
+        if let Some(colours) = p.colours.as_ref().filter(|_| p.kind != Kind::Skin) {
+            m.uvs = vec![swatch(colours).0];
+        } else if p.mesh.uvs.len() == positions.len() {
             m.uvs = vec![p.mesh.uvs.iter().map(|uv| Vec2::new(uv[0], 1.0 - uv[1])).collect()];
         }
         m
     } else {
-        Mesh::strands(p.key(), points(positions), p.counts.clone(), p.radii.clone())?
+        let mut m = Mesh::strands(p.key(), points(positions), p.counts.clone(), p.radii.clone())?;
+        m.colours = p.colours.iter().flatten().map(|c| Vec4::new(c[0], c[1], c[2], c[3])).collect();
+        m
     };
-    if let Some(c) = p.colours.as_ref().filter(|_| p.kind != Kind::Skin) {
-        m.colours = c.iter().map(|c| Vec4::new(c[0], c[1], c[2], c[3])).collect();
-    }
     m.validate()?;
     Ok(m)
+}
+
+/// Vertex colours as places on a small picture that runs evenly from the darkest to the lightest of them across and
+/// along what differs most from that line up, so a triangle blends between its corners as it would with the colours
+/// themselves. Answers the uvs (v up) and the picture.
+fn swatch(colours: &[[f32; 4]]) -> (Vec<Vec2>, Vec<u8>) {
+    let c: Vec<Vec3> = colours.iter().map(|c| Vec3::new(c[0], c[1], c[2])).collect();
+    let by = |f: &dyn Fn(&Vec3) -> f32| c.iter().copied().max_by(|a, b| f(a).total_cmp(&f(b))).unwrap_or_default();
+    let (low, high) = (by(&|v| -v.sum()), by(&|v| v.sum()));
+    let x = (high - low).normalize_or(Vec3::ZERO);
+    let off = |v: &Vec3| (*v - low) - x * (*v - low).dot(x);
+    let y = off(&by(&|v| off(v).length_squared())).normalize_or(Vec3::ZERO);
+    let span = |d: Vec3| c.iter().map(|v| (*v - low).dot(d)).fold((0.0f32, 0.0f32), |(a, b), t| (a.min(t), b.max(t)));
+    let ((x0, x1), (y0, y1)) = (span(x), span(y));
+    let (wide, tall) = ((x1 - x0).max(1.0e-6), (y1 - y0).max(1.0e-6));
+    let n = SWATCH as f32;
+    let place = |t: f32| (0.5 + t.clamp(0.0, 1.0) * (n - 1.0)) / n;
+    let uvs = c.iter().map(|v| Vec2::new(place(((*v - low).dot(x) - x0) / wide), 1.0 - place(((*v - low).dot(y) - y0) / tall))).collect();
+    let px = (0..SWATCH * SWATCH)
+        .flat_map(|i| {
+            let (s, t) = ((i % SWATCH) as f32 / (n - 1.0), (i / SWATCH) as f32 / (n - 1.0));
+            let v = low + x * (x0 + s * wide) + y * (y0 + t * tall);
+            [srgb8(v.x), srgb8(v.y), srgb8(v.z), 255]
+        })
+        .collect();
+    (uvs, px)
 }
 
 /// A vertex-coloured mesh's colours as a texture on its uvs, grown a few texels past every chart.
@@ -169,6 +200,7 @@ fn paint(g: &mut Group, st: &mut State, p: &Piece, r: &Recipe, who: &str, had: O
         Kind::Hair => ("generic", "hair"),
         Kind::Brows => ("generic", "brows"),
         Kind::Lashes => ("generic", "lashes"),
+        Kind::Cloth => ("fabric", p.key()),
         _ => ("generic", p.key()),
     };
     let key = match had {
@@ -209,6 +241,10 @@ fn paint(g: &mut Group, st: &mut State, p: &Piece, r: &Recipe, who: &str, had: O
             let colour = if p.colours.is_some() { [1.0; 3] } else { p.paint.colour };
             let v = SurfaceParams { base_color: lin(colour), specular_roughness: p.paint.roughness, ..now };
             g.run(st, "material.set_params", json!({"key": key, "values": values(v)}))?;
+            if let Some(colours) = &p.colours {
+                let (path, _) = png_member(st, &swatch(colours).1, SWATCH)?;
+                slot(g, st, key, "base_color", json!({"colour_space": "srgb", "wrap": "clamp"}), &path)?;
+            }
         }
     }
     Ok(key)
@@ -406,7 +442,7 @@ pub(super) fn update(engine: &Engine, st: &mut State, args: &Value) -> Result<Va
     let (figure, placed) = build(&r, args)?;
     let whole = r.base != old.base;
     let hair = (&r.hair, &r.brows, &r.hair_colour, &r.hair_values) != (&old.hair, &old.brows, &old.hair_colour, &old.hair_values);
-    let skin = hair || (&r.skin, &r.skin_values, &r.detail, &r.sliders, r.level) != (&old.skin, &old.skin_values, &old.detail, &old.sliders, old.level);
+    let skin = hair || r.wear != old.wear || (&r.skin, &r.skin_values, &r.detail, &r.sliders, r.level) != (&old.skin, &old.skin_values, &old.detail, &old.sliders, old.level);
     let repaint = |k: Kind| match k {
         Kind::Skin => whole || skin,
         Kind::Eye => whole || r.eyes != old.eyes,

@@ -1,0 +1,81 @@
+{
+ "passed": [
+  {
+   "folder": "body-female-realistic",
+   "garment": "shorts",
+   "frames": 162,
+   "drawn_crossings": 0,
+   "drawn_crossings_in_sight": 0,
+   "visible_skin": 0,
+   "hidden_skin_out_mm": 0.0,
+   "masked_triangles": 681,
+   "body_triangles": 21160,
+   "crossings_under_mask": 22,
+   "points": 11236,
+   "triangles": 22492,
+   "clearance_mm": [
+    4.5,
+    5.699999809265137
+   ]
+  },
+  {
+   "folder": "body-male-realistic",
+   "garment": "tank",
+   "frames": 160,
+   "drawn_crossings": 0,
+   "drawn_crossings_in_sight": 0,
+   "visible_skin": 0,
+   "hidden_skin_out_mm": 0.0,
+   "masked_triangles": 534,
+   "body_triangles": 21160,
+   "crossings_under_mask": 0,
+   "points": 11178,
+   "triangles": 22364,
+   "clearance_mm": [
+    5.0,
+    6.199999809265137
+   ]
+  }
+ ],
+ "not_offered": [
+  {
+   "folder": "body-female-realistic",
+   "garment": "tank",
+   "bust_bare": 0,
+   "frames": 162,
+   "drawn_crossings": 64,
+   "drawn_crossings_in_sight": 11,
+   "visible_skin": 0,
+   "hidden_skin_out_mm": 0.08046996593475342,
+   "masked_triangles": 967,
+   "body_triangles": 21160,
+   "crossings_under_mask": 118,
+   "points": 12526,
+   "triangles": 25060,
+   "clearance_mm": [
+    5.0,
+    17.200000762939453
+   ],
+   "worst_frame": "f_walk_neutral 1.20s"
+  },
+  {
+   "folder": "body-male-realistic",
+   "garment": "shorts",
+   "frames": 160,
+   "drawn_crossings": 215,
+   "drawn_crossings_in_sight": 16,
+   "visible_skin": 1,
+   "hidden_skin_out_mm": 0.0,
+   "masked_triangles": 625,
+   "body_triangles": 21160,
+   "crossings_under_mask": 3912,
+   "points": 12052,
+   "triangles": 24124,
+   "clearance_mm": [
+    4.5,
+    17.200000762939453
+   ],
+   "worst_frame": "Scared 100% mirrored"
+  }
+ ]
+}

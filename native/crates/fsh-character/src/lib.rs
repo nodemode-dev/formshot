@@ -4,9 +4,12 @@
 
 mod body;
 mod ellie;
+mod garment;
 mod hair;
 mod look;
 mod marks;
+#[allow(dead_code, clippy::all)]
+mod settle;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -112,6 +115,9 @@ pub struct Recipe {
     pub hair_density: f32,
     pub brows: String,
     pub lashes: String,
+    /// Garments worn; every garment offered for the body when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wear: Option<Vec<String>>,
 }
 
 impl Default for Recipe {
@@ -139,6 +145,7 @@ impl Default for Recipe {
             hair_density: 0.35,
             brows: "natural".into(),
             lashes: "natural".into(),
+            wear: None,
         }
     }
 }
@@ -196,6 +203,7 @@ pub enum Kind {
     Skin,
     Eye,
     Mouth,
+    Cloth,
     Hair,
     Brows,
     Lashes,
@@ -349,6 +357,14 @@ impl Figure {
         }
     }
 
+    /// How many body triangles cut through each garment of a placed character: drawn ones, then undrawn ones.
+    pub fn crossings(&self, placed: &[Placed]) -> Vec<(String, [usize; 2])> {
+        match &self.made {
+            Made::Body(b) => b.crossings(placed),
+            Made::Ellie(_) => Vec::new(),
+        }
+    }
+
     /// A finished model's file standing as `placed`, for the importer; `None` for a body FormShot paints itself.
     pub fn file(&self, placed: &[Placed]) -> Option<Result<Vec<u8>, String>> {
         match &self.made {
@@ -400,6 +416,14 @@ pub fn sliders(packs: &Packs) -> Result<Value, String> {
 pub fn poses(packs: &Packs, base: &Base) -> Result<Value, String> {
     let (rows, credit, licence) = body::pose_rows(packs, base)?;
     Ok(json!({"poses": rows.into_iter().map(|(id, name, category, here)| json!({"id": id, "name": name, "category": category, "supported": here})).collect::<Vec<_>>(), "credit": credit, "licence_url": licence}))
+}
+
+/// The garments that passed the collision gate on a base, at these slider values.
+pub fn garments(packs: &Packs, base: &Base, sliders: &BTreeMap<String, f32>) -> Result<Vec<String>, String> {
+    match packs.0.get("garments") {
+        Some(folder) if base.source != Source::Ellie => garment::offered(folder, base, sliders),
+        _ => Ok(Vec::new()),
+    }
 }
 
 /// The styles of the groom pack: hair, brows and lashes.

@@ -63,7 +63,7 @@ say "3 of 5: the service, the window and the material library, staged for Chaquo
 tar -C backend --exclude='__pycache__' --exclude='*.pyc' -cf - app formshot_android.py | tar -C "$STAGE/python" -xf -
 mkdir -p "$STAGE/python/formshot_dist" "$STAGE/python/formshot_library"
 tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$STAGE/python/formshot_dist" -xf -
-tar -C assets/library -cf - materials studios templates | tar -C "$STAGE/python/formshot_library" -xf -
+tar -C assets/library -cf - garments materials studios templates | tar -C "$STAGE/python/formshot_library" -xf -
 
 say "4 of 5: the notices for what the APK carries"
 "$STAGE/venv/bin/python" -m pip install -q --target "$STAGE/site" --no-compile \

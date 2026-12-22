@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "frg-measure"
-version = "0.15.0"
+version = "0.17.1"
 dependencies = [
  "frg-body",
  "glam",
@@ -501,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "frg-motion"
-version = "0.17.0"
+version = "0.17.2"
 dependencies = [
  "frg-pose",
  "glam",

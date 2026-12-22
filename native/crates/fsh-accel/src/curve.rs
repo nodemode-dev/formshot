@@ -7,6 +7,9 @@ use crate::tri::RayPre;
 /// Most segments stored in one curve BVH leaf.
 pub const MAX_LEAF_SEGMENTS: usize = 4;
 
+/// Most segments of a polyline kept together as one reference of the tree.
+const WHOLE_SEGMENTS: usize = 9;
+
 const NO_SLOT: u32 = u32::MAX;
 
 /// One round piece of a fibre: a truncated cone from `p0` (radius `r0`) to `p1` (radius `r1`), without end caps.
@@ -191,9 +194,10 @@ impl CurveBvh {
     }
 
     /// Builds over polylines that share a point count: polyline k owns `points[k * per .. (k + 1) * per]`, and point j
-    /// of each has radius `radius(j)`. Segment `k * (per - 1) + j` joins points j and j + 1 of polyline k. The tree is
-    /// built over whole polylines (one per leaf, its segments tested together), which needs far fewer nodes than one
-    /// reference per segment; polylines with no valid segment are left out.
+    /// of each has radius `radius(j)`. Segment `k * (per - 1) + j` joins points j and j + 1 of polyline k. Short
+    /// polylines (fur) make one reference each, their segments tested together, which needs far fewer nodes; past
+    /// `WHOLE_SEGMENTS` a polyline's box is mostly empty, so long ones (hair) make one reference per segment. What has
+    /// no valid segment is left out.
     pub fn from_polylines(points: &[Vec3], per: usize, radius: impl Fn(usize) -> f32) -> Result<Self> {
         Self::from_polylines_with(points, per, |_, j| radius(j))
     }
@@ -213,6 +217,9 @@ impl CurveBvh {
             for j in 0..n {
                 src.push(CurveSegment { p0: line[j], r0: radius(k, j), p1: line[j + 1], r1: radius(k, j + 1) });
             }
+        }
+        if n > WHOLE_SEGMENTS {
+            return Self::build(&src);
         }
         let mut refs: Vec<PrimRef> = src
             .chunks_exact(n)

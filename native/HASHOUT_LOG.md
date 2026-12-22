@@ -2854,3 +2854,27 @@ The group's metadata holds the recipe and each part names its piece, so an updat
 - kind: decision
 - logged: v0.33.0 · 2026-12-22
 A clip that deforms a mesh cannot be keys on nodes, and one mesh a frame would put gigabytes into the project (Ellie has 158,653 points and 330 idle frames). `evaluate`, which every viewport frame, sequence and movie already passes through, asks an installed function for the meshes at that time; fsh-scene still knows no characters. The function keeps the last six frames so the many readings of one frame share a mesh and its BVH. `play` also keys the group's visibility once, because `moves()` is what makes a document count as animated. Motion blur sees the node tracks only: a playing character is sharp within a frame. With the pack missing, the character keeps its saved pose.
+
+### fsh-accel/src/curve.rs · long polylines get a box per segment
+- refers-to: native/crates/fsh-accel/src/curve.rs :: CurveBvh::from_polylines_with, WHOLE_SEGMENTS
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+The curve tree held one reference per fibre, which is right for 4 mm fur: few nodes, tight boxes. A head of hair is strands of 20 to 40 cm that bend round the head and shoulders, so each box covers much of the head and a ray near it tests thousands of strands; a 320 by 320 picture of a head did not finish its first sample in six minutes on the loaded machine. Polylines of more than nine segments (the most grown fur has) now go through `build`, one reference per segment and four to a leaf. Segment ids, slots and hits mean the same, and the GPU copies the same nodes, so nothing else changes; the tree of a head of hair takes more memory.
+
+### crates/fsh-character/src/{garment,settle}.rs, assets/library/garments · clothes that keep clear of the body
+- refers-to: native/crates/fsh-character/src/garment.rs :: offered, wear, Dressed; settle.rs (FormFabric's, copied unchanged); assets/library/garments/passed.json
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+The owner's order after skin broke through a bodysuit: clothes are garments with a mesh and thickness of their own, never the body's surface pushed out. The garments are sewn and draped in FormFabric for one base each and shipped with FormShot (Apache-2.0, our own work); `passed.json` is their gate's table, and only a garment in it with 0 crossings is offered, on its own base, and on a slider body only at the slider values it was tried at. Each pose skins body and garment together and then runs FormFabric's `settle`: a point closer to the posed body than its clearance moves out along the body's normal, one way, nothing kept between poses and no constraints between points. The body it meets is the drawn one at its own level, with texture seams joined. A saved project, an export and a frame hold the settled points, since FormShot's characters are still meshes.
+
+A garment also names the skin triangles it covers in every pose of its gate (`extras.hide_skin`). They are left out of the drawn mesh, and so of exports, while it is worn, and come back when it comes off, because the skin mesh is rebuilt from the whole body; `settle` still meets the whole body. The numbers count the base's level 0 triangles. On a finer level a triangle is left out when its middle at rest is nearer to a masked triangle of the level 0 mesh than to any other. Masks add up over garments. They come from the garment's own gate and the body's triangles only; nothing is worked out with cages, and no garment is cut because of another (US 12,190,427).
+
+`settle` was fitted against the level 0 body. On level 1, the default here, three idle frames of 215 still had 3 or 4 skin triangles through the shorts, in creases that stand between cloth points each clear of the skin; a second pass of `settle` left them there. After it, `clear` moves only the points of cloth triangles that drawn skin still cuts, 1.5 mm at a time and at most six times, along the way out of the body. With it levels 0, 1 and 2 have none.
+
+### fsh-character/src/body.rs, fsh-commands/src/ext/character/run.rs · one texture for a body of many uv tiles, a colour picture for teeth and gums
+- refers-to: native/crates/fsh-character/src/body.rs :: one_tile; native/crates/fsh-commands/src/ext/character/run.rs :: bake, swatch
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+The Blender bodies spread their uvs over 24 unit tiles. `bake` wrapped them all into one, so the dark scalp under the hair was painted on the shoulders, elbows, hips and knees too. The tiles are now laid side by side in one when the body is made; measured on all six bodies, at most one texel in a million is shared. An exported body carries the new uvs, not the tiles.
+
+Teeth, gums and tongue have vertex colours and no uvs, and the GPU engine refuses varying vertex colours, so any MHR or MPFB2 character went to the CPU. Their colours lie close to a plane in colour space; `swatch` paints that plane on a 64 texel picture and gives each point its place on it, so a triangle blends between its corners as before.

@@ -55,9 +55,9 @@ fn bad() -> String {
     "the character file does not read; install the Ellie pack again".into()
 }
 
-struct File<'a> {
-    json: Value,
-    bin: &'a [u8],
+pub(crate) struct File<'a> {
+    pub json: Value,
+    pub bin: &'a [u8],
 }
 
 impl File<'_> {
@@ -87,7 +87,7 @@ impl File<'_> {
         Ok(out)
     }
 
-    fn flat(&self, accessor: &Value) -> Result<(Vec<f32>, usize), String> {
+    pub fn flat(&self, accessor: &Value) -> Result<(Vec<f32>, usize), String> {
         let a = accessor.as_u64().and_then(|i| self.json["accessors"].get(i as usize)).ok_or_else(bad)?;
         let width = match a["type"].as_str() {
             Some("SCALAR") => 1,
@@ -114,7 +114,7 @@ impl File<'_> {
         Ok((out, width))
     }
 
-    fn triples(&self, accessor: &Value) -> Result<Vec<[f32; 3]>, String> {
+    pub fn triples(&self, accessor: &Value) -> Result<Vec<[f32; 3]>, String> {
         let (v, w) = self.flat(accessor)?;
         if w != 3 {
             return Err(bad());

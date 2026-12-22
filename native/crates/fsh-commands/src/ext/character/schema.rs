@@ -36,7 +36,8 @@ fn recipe() -> Map<String, Value> {
         "hair_values": number("Hair colour sliders over the preset (depth, red, grey), 0 to 100"),
         "hair_density": {"type": "number", "minimum": 0.01, "maximum": 1, "default": 0.35, "description": "Share of the full strand count; fewer strands are drawn wider, so the hair covers the same"},
         "brows": text("Brow style; empty for none"),
-        "lashes": text("Lash style; empty for none")
+        "lashes": text("Lash style; empty for none"),
+        "wear": {"type": "array", "items": {"type": "string"}, "description": "Garments worn (character.list with base names those that fit); all of them when absent. Only garments that keep clear of the body in every pose are offered; they are moved out of the skin after each pose"}
     });
     match v {
         Value::Object(o) => o,

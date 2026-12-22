@@ -43,6 +43,7 @@
       "../LICENSE": "LICENSE",
       "../NOTICE.md": "NOTICE.md",
       "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+      "../assets/library/garments": "library/garments",
       "../assets/library/materials": "library/materials",
       "../assets/library/studios": "library/studios",
       "../assets/library/templates": "library/templates",

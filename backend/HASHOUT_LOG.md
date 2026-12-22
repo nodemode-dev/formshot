@@ -691,3 +691,17 @@ The finder stays the family's 1.2.0 file: `agent_extra.register` adds `opencode`
 - kind: decision
 - logged: v0.27.0 · 2026-12-20
 The engine reads Alembic curves (strand parts) from 0.27.0, so `.abc` joins the model suffixes the projects library keeps beside a project, like every other format the importer reads.
+
+## Character packs and the correctives setting (0.33.0)
+
+### app/routers/packs.py, app/characterpacks/ · data packs on request
+- refers-to: app/routers/packs.py :: install, unpack, remove_pack; app/characterpacks/ (records); setup/freeze_backend
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+Bodies, Ellie, hair, looks and poses are 382 MB together, so none ships: the service carries each pack's published record byte for byte and downloads a pack only on the window's POST with its key. The archive must have the record's SHA-256 and hold exactly the files the record lists before the folder is swapped in; a stamp (`.pack.json`) written last is what the engine takes for installed. Packs live in the cache folder beside the CAD worker and are removed from the same window. `FORM3D_<NAME>_ARCHIVE` names a local archive, held to the same hash. The frozen service bundles the records.
+
+### app/engine.py, app/settings.py · who may turn on MHR's pose correctives
+- refers-to: app/engine.py :: with_choice; app/settings.py :: CORRECTIVES, mhr_correctives
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+The owner's rule is that only a person's setting, after form3d's warning, turns them on. The setting is in `settings.json`, which only the window can write, and is left out of the preferences table so an imported preferences file cannot carry it. The bridge drops `mhr_correctives` from every `character.*` call, whoever sent it, and adds it itself when the setting is on; the engine's schema does not name the argument. A saved recipe never holds it either, so opening a project turns nothing on.

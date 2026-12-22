@@ -25,6 +25,7 @@ TAIL = 20
 DEVICE_KEY = "device"
 QUALITY_KEY = "viewportQuality"
 ADAPTIVE_KEY = "adaptiveSampling"
+CORRECTIVES_ARG = "mhr_correctives"
 QUALITIES = ("smooth", "balanced", "sharp")
 
 
@@ -235,6 +236,16 @@ def render_preferences() -> dict:
     return stored if isinstance(stored, dict) else {}
 
 
+def with_choice(name: str, args: dict | None) -> dict:
+    args = args or {}
+    if not name.startswith("character."):
+        return args
+    from app import settings
+
+    args = {k: v for k, v in args.items() if k != CORRECTIVES_ARG}
+    return {**args, CORRECTIVES_ARG: True} if settings.mhr_correctives() else args
+
+
 def apply_preferences(transport) -> list[str]:
     prefs = render_preferences()
     calls = []
@@ -316,12 +327,12 @@ class Engine:
 
     def dispatch(self, name: str, args: dict | None = None):
         with self.lock:
-            return self._connect().dispatch(name, args or {})
+            return self._connect().dispatch(name, with_choice(name, args))
 
     def dispatch_meta(self, name: str, args: dict | None = None):
         with self.lock:
             transport = self._connect()
-            result = transport.dispatch(name, args or {})
+            result = transport.dispatch(name, with_choice(name, args))
             return result, getattr(transport, "meta", None)
 
     def dispatch_outside(self, name: str, args: dict | None, source: str):

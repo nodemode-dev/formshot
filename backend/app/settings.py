@@ -15,6 +15,7 @@ HEADLESS_CHOICES = ("allow", "refuse")
 MCP_PROFILE = "agents.mcp_profile"
 MCP_PROFILES = ("standard", "full", "restricted")
 SCRIPTING = "scripting.enabled"
+CORRECTIVES = "characters.mhr_correctives"
 TEXT = {"author": 120, "locale": 20, "theme": 40, "units": 10, "defaultTemplate": 80, "codexBin": 4000, "cursorBin": 4000, "antigravityBin": 4000, "grokBin": 4000,
         "opencodeBin": 4000, "ollamaBin": 4000}
 FLAGS = ("autosave", "reduceMotion")
@@ -45,6 +46,7 @@ def read() -> dict:
         values[MCP_PROFILE] = "standard"
     if not isinstance(values.get(SCRIPTING), bool):
         values[SCRIPTING] = True
+    values[CORRECTIVES] = values.get(CORRECTIVES) is True
     return values
 
 
@@ -62,6 +64,10 @@ def mcp_profile() -> str:
 
 def scripting_enabled() -> bool:
     return read()[SCRIPTING]
+
+
+def mhr_correctives() -> bool:
+    return read()[CORRECTIVES]
 
 
 def clean(patch: dict, current: dict) -> dict:
@@ -83,6 +89,8 @@ def clean(patch: dict, current: dict) -> dict:
             out[key] = patch[key]
     if SCRIPTING in patch:
         out[SCRIPTING] = bool(patch[SCRIPTING])
+    if CORRECTIVES in patch:
+        out[CORRECTIVES] = patch[CORRECTIVES] is True
     if "keys" in patch:
         keys = patch["keys"] if isinstance(patch["keys"], dict) else {}
         out["keys"] = {str(cid)[:120]: [str(k)[:40] for k in combos][:4] for cid, combos in list(keys.items())[:2000] if isinstance(combos, list)}

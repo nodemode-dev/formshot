@@ -34,10 +34,13 @@ interface Listing {
   models: Model[] | null;
   poses?: { poses: Pose[] } | null;
   clips?: unknown;
+  garments?: string[];
 }
 interface Pack { name: string; title: string; about: string; bytes: number; version: string; installed: boolean; current: boolean }
 interface Job { state: string; name: string; fraction: number; message: string }
 interface PackStatus { packs: Pack[]; fetch: Job }
+
+const PICTURES = import.meta.glob<string>('./pictures/*.webp', { query: '?url', import: 'default', eager: true });
 
 const title = (id: string): string => id.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const megabytes = (bytes: number): string => (bytes < 1e6 ? '< 1 MB' : `${Math.round(bytes / 1e6)} MB`);
@@ -67,6 +70,9 @@ export class PeopleWindow {
   private readonly say: (text: string, bad?: boolean) => void;
   private readonly sayPacks: (text: string, bad?: boolean) => void;
   private readonly target: HTMLElement;
+  private readonly bodies: HTMLElement;
+  private readonly wearList: HTMLElement;
+  private readonly worn = new Map<string, Control<boolean>>();
   private readonly packList: HTMLElement;
   private readonly modelList: HTMLElement;
 
@@ -90,7 +96,8 @@ export class PeopleWindow {
     const who = box('who', 'Character');
     this.target = el('<p class="fsh-ws-hint" data-no-i18n></p>');
     who.appendChild(this.target);
-    this.choices.base = selectRow(who, 'Body', [], (v) => void this.chooseBase(v));
+    this.bodies = el(`<div class="fsh-chr-models" role="group" aria-label="${escapeHtml(t('Body'))}"></div>`);
+    who.appendChild(this.bodies);
     this.say = note(who);
     const act = buttons(who, [['get', 'Download'], ['add', 'Add character', true]]);
     this.getBtn = act.get;
@@ -119,6 +126,7 @@ export class PeopleWindow {
     this.density = numberRow(hair, { label: 'Strands', min: 1, max: 100, step: 1, unit: '%', onCommit: (v) => this.change({ hair_density: v / 100 }) });
     pick(hair, 'brows', 'Brows');
     pick(hair, 'lashes', 'Lashes');
+    this.wearList = box('wear', 'Clothes');
     box('body', 'Body');
 
     const models = box('models', 'Base meshes');
@@ -202,7 +210,7 @@ export class PeopleWindow {
   }
 
   private async chooseBase(id: string): Promise<void> {
-    this.change({ base: id, sliders: {}, pose: '', hand: '', face: '', clip: '', play: false }, false);
+    this.change({ base: id, sliders: {}, pose: '', hand: '', face: '', clip: '', play: false, wear: null }, false);
     await this.refresh();
     if (this.editing && !this.missing().length) this.send();
   }
@@ -312,7 +320,19 @@ export class PeopleWindow {
     const r = this.recipe;
     const base = this.base();
     const ellie = !!base && base.packs[0] === 'ellie';
-    this.options('base', l.characters.map((b) => [b.id, t(b.name)] as const));
+    patchList(this.bodies, l.characters, {
+      key: (b) => b.id,
+      create: (b) => {
+        const card = el(`<button type="button" class="fsh-chr-model is-person"><img alt="" width="288" height="360" src="${escapeHtml(PICTURES[`./pictures/${b.id}.webp`] ?? '')}"><span class="fsh-chr-model-name"></span></button>`);
+        card.addEventListener('click', () => { if (this.recipe.base !== b.id) void this.chooseBase(b.id); });
+        return card;
+      },
+      update: (card, b) => {
+        setText(q(card, '.fsh-chr-model-name'), t(b.name));
+        const on = String(b.id === r.base);
+        if (card.getAttribute('aria-pressed') !== on) card.setAttribute('aria-pressed', on);
+      },
+    });
     const poses = (l.poses?.poses ?? []).filter((p) => p.supported);
     const of = (...kinds: string[]): Pair[] => poses.filter((p) => kinds.includes(p.category)).map((p) => [p.id, t(p.name)] as const);
     this.options('pose', of('full'), 'At rest');
@@ -334,6 +354,18 @@ export class PeopleWindow {
     this.rows('skin', 'skin_values', looks.skin_sliders, looks.skin.find((s) => s.id === r.skin)?.values ?? {});
     this.rows('hair', 'hair_values', looks.hair_sliders, looks.hair_colours.find((s) => s.id === r.hair_colour)?.values ?? {});
     if (base?.sliders && l.sliders) this.rows('body', 'sliders', l.sliders.sliders, {});
+
+    const offered = l.garments ?? [];
+    const wear = (): string[] => (Array.isArray(this.recipe.wear) ? this.recipe.wear as string[] : this.list?.garments ?? []);
+    for (const g of offered) {
+      if (this.worn.has(g)) continue;
+      this.worn.set(g, toggleRow(this.wearList, title(g), (on) => {
+        const all = this.list?.garments ?? [];
+        this.change({ wear: all.filter((k) => (k === g ? on : wear().includes(k))) });
+      }));
+    }
+    for (const [g, c] of this.worn) { c.show(offered.includes(g)); c.set(wear().includes(g)); }
+    setHidden(this.wearList, !offered.length);
 
     const clip = !!text(r.clip);
     for (const k of ['pose', 'hand']) this.choices[k].show(!ellie);

@@ -23,6 +23,8 @@
 .fsh-chr-model:hover { background: var(--surface-2); color: var(--text-primary); }
 .fsh-chr-model:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent-color); }
 .fsh-chr-model img { width: 56px; height: 56px; object-fit: contain; }
+.fsh-chr-model.is-person img { width: 100%; max-width: 88px; height: auto; aspect-ratio: 4 / 5; }
+.fsh-chr-model[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-tint); color: var(--text-primary); }
 .fsh-chr-model-name { overflow-wrap: anywhere; line-height: var(--lh); text-align: center; }
 .fsh-chr-actions { display: flex; justify-content: flex-end; gap: var(--space-1); }
 .fsh-chr-actions .fsh-btn:disabled { opacity: 0.5; cursor: default; }

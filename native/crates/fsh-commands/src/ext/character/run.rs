@@ -9,7 +9,7 @@ use fsh_character::{Figure, Kind, Packs, Piece, Recipe, DETAILS};
 use fsh_core::{DocKey, MeshKey, NodeId, Vec2, Vec3, Vec4};
 use fsh_io::{CleanOptions, ImportOptions, ModelFormat, Siblings, Watch};
 use fsh_scene::mesh_replace::MeshReplace;
-use fsh_scene::{Command, Document, Mesh, MeshAdd, NodeKind, SurfaceParams};
+use fsh_scene::{Command, Document, MaterialInput, Mesh, MeshAdd, NodeKind, SurfaceParams};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -58,7 +58,10 @@ pub(super) fn list(args: &Value) -> Result<Value> {
     });
     if let Some(id) = get_str(args, "base") {
         let base = fsh_character::base(id).map_err(fail)?;
-        out["garments"] = json!(fsh_character::garments(&packs, base, &BTreeMap::new()).map_err(fail)?);
+        let ((garments, pairs), outfit) = fsh_character::garments(&packs, base, &BTreeMap::new()).map_err(fail)?;
+        out["garments"] = json!(garments);
+        out["garment_pairs"] = pairs.iter().map(|(over, under)| json!({"over": over, "under": under})).collect();
+        out["outfit"] = json!(outfit);
         if base.source == fsh_character::Source::Ellie {
             out["clips"] = when("ellie", &|| {
                 let f = fsh_character::figure(&packs, &Recipe { base: id.into(), ..Recipe::default() })?;
@@ -219,7 +222,8 @@ fn paint(g: &mut Group, st: &mut State, p: &Piece, r: &Recipe, who: &str, had: O
                 }
             }
             if r.detail.is_empty() {
-                if had.is_some() {
+                let doc = st.editor.document();
+                if doc.material(fsh_core::MaterialKey::from_raw(key)).is_some_and(|m| m.slots.contains_key(&MaterialInput::Normal)) {
                     g.run(st, "material.clear_slot", json!({"key": key, "input": "normal"}))?;
                 }
             } else {

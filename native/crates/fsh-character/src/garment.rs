@@ -19,11 +19,8 @@ use crate::{read, Base, Kind, Paint, Piece, Placed, Recipe};
 
 /// How far undrawn skin may stand outside the cloth, millimetres, as the gate has it.
 const OUT_MM: f32 = 5.0;
-/// Metres a cloth triangle that skin still cuts moves out by at a time, and how often at most.
-const STEP: f32 = 0.0015;
-const STEPS: usize = 6;
-/// Metres between a garment and the one worn under it.
-const APART: f32 = 0.0015;
+/// Metres the inner and the outer layer of a garment stay off the one worn under it, as FormFabric has them.
+const GAPS: [f32; 2] = [0.002, 0.0032];
 
 #[derive(Clone, Debug, Deserialize)]
 struct Row {
@@ -43,26 +40,67 @@ struct Mask {
     runs: Vec<[usize; 2]>,
 }
 
+/// Two garments that passed the gate worn together.
+#[derive(Clone, Debug, Deserialize)]
+struct Pair {
+    folder: String,
+    over: String,
+    under: String,
+}
+
 #[derive(Deserialize)]
 struct Table {
     passed: Vec<Row>,
+    #[serde(default)]
+    pairs: Vec<Pair>,
+}
+
+fn table(folder: &Path) -> Result<Table, String> {
+    serde_json::from_slice(&read(&folder.join("passed.json"))?).map_err(|e| format!("the garment table does not read ({e})"))
 }
 
 /// The garments offered for a base, as the gate's table has them: on a body with sliders, only at the values the
 /// garment was fitted and tried at.
-fn rows(folder: &Path, base: &Base, sliders: &BTreeMap<String, f32>) -> Result<Vec<Row>, String> {
-    let table: Table = serde_json::from_slice(&read(&folder.join("passed.json"))?).map_err(|e| format!("the garment table does not read ({e})"))?;
+fn rows(table: &Table, base: &Base, sliders: &BTreeMap<String, f32>) -> Vec<Row> {
     let family = base.file.split('-').next().unwrap_or(base.file);
-    Ok(table
+    table
         .passed
-        .into_iter()
+        .iter()
         .filter(|r| r.drawn_crossings == 0 && r.visible_skin == 0 && r.hidden_skin_out_mm <= OUT_MM)
         .filter(|r| r.folder == base.file || (!r.sliders.is_empty() && r.folder.split('-').next() == Some(family) && r.sliders == *sliders))
-        .collect())
+        .cloned()
+        .collect()
 }
 
-pub fn offered(folder: &Path, base: &Base, sliders: &BTreeMap<String, f32>) -> Result<Vec<String>, String> {
-    Ok(rows(folder, base, sliders)?.into_iter().map(|r| r.garment).collect())
+/// The garments offered for a base, and which of them go together: (over, under).
+pub type Offer = (Vec<String>, Vec<(String, String)>);
+
+pub fn offered(folder: &Path, base: &Base, sliders: &BTreeMap<String, f32>) -> Result<Offer, String> {
+    let table = table(folder)?;
+    let rows = rows(&table, base, sliders);
+    let on = |p: &&Pair| [&p.over, &p.under].iter().all(|g| rows.iter().any(|r| r.folder == p.folder && r.garment == **g));
+    let pairs = table.pairs.iter().filter(on).map(|p| (p.over.clone(), p.under.clone())).collect();
+    Ok((rows.into_iter().map(|r| r.garment).collect(), pairs))
+}
+
+/// The garments to put on, those underneath first: the ones asked for, or a first outfit when nothing is said.
+pub fn outfit(on_offer: &Offer, asked: Option<&[String]>, name: &str) -> Result<Vec<String>, String> {
+    let (garments, pairs) = on_offer;
+    let mut wanted: Vec<String> = match asked {
+        Some(list) => list.to_vec(),
+        None => pairs.first().map_or_else(|| garments.first().cloned().into_iter().collect(), |(over, under)| vec![under.clone(), over.clone()]),
+    };
+    if let Some(id) = wanted.iter().find(|id| !garments.contains(id)) {
+        return Err(format!("{id} is not offered for {name}: only garments that passed the collision check on a body are"));
+    }
+    wanted.sort_by_key(|g| pairs.iter().filter(|p| p.0 == *g).count());
+    wanted.dedup();
+    for (k, over) in wanted.iter().enumerate() {
+        if let Some(under) = wanted[..k].iter().find(|under| !pairs.iter().any(|p| p.0 == *over && p.1 == **under)) {
+            return Err(format!("{under} and {over} are not offered together for {name}: that pair has not passed the collision check"));
+        }
+    }
+    Ok(wanted)
 }
 
 /// The body as the garments meet it: texture seams joined, each point with the part of the body it belongs to.
@@ -87,20 +125,11 @@ struct Layer {
 }
 
 impl Layer {
-    fn of(mesh: &Mesh, shell: &Shell, rest: &Surface) -> Layer {
-        let outer: Vec<[u32; 3]> = mesh
-            .indices
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .filter(|t| {
-                let [a, b, c] = t.map(|v| Vec3::from(mesh.positions[v as usize]));
-                rest.nearest((a + b + c) / 3.0, shell.parts[t[0] as usize]).is_some_and(|n| n.2.dot((b - a).cross(c - a)) > 0.0)
-            })
-            .copied()
-            .collect();
-        let inner = shell.clearance.iter().copied().fold(f32::MAX, f32::min);
-        Layer { across: across(&outer), outer, gap: shell.clearance.iter().map(|c| APART + c - inner).collect() }
+    /// The first half of a garment's points is its inner layer, the second its outer one.
+    fn of(mesh: &Mesh) -> Layer {
+        let half = mesh.positions.len() / 2;
+        let outer: Vec<[u32; 3]> = mesh.indices.as_chunks::<3>().0.iter().filter(|t| t.iter().all(|v| *v as usize >= half)).copied().collect();
+        Layer { across: across(&outer), outer, gap: (0..mesh.positions.len()).map(|v| GAPS[usize::from(v >= half)]).collect() }
     }
 }
 
@@ -146,14 +175,9 @@ fn part_of(character: &Character, map: &NameMap) -> Vec<u16> {
 /// `coarse` is the same body at level 0 when `skin` is a finer one: the masks count its triangles.
 #[allow(clippy::too_many_arguments)]
 pub fn wear(folder: &Path, base: &Base, recipe: &Recipe, character: &Character, map: &NameMap, skin: &Mesh, coarse: Option<&Mesh>, pieces: &mut Vec<Piece>) -> Result<Option<Dressed>, String> {
-    let on_offer = rows(folder, base, &recipe.sliders)?;
-    let wanted: Vec<&Row> = match &recipe.wear {
-        None => on_offer.iter().collect(),
-        Some(list) => list
-            .iter()
-            .map(|id| on_offer.iter().find(|r| r.garment == *id).ok_or_else(|| format!("{id} is not offered for {}: only garments that passed the collision check on a body are", base.name)))
-            .collect::<Result<_, String>>()?,
-    };
+    let rows = rows(&table(folder)?, base, &recipe.sliders);
+    let outfit = outfit(&offered(folder, base, &recipe.sliders)?, recipe.wear.as_deref(), base.name)?;
+    let wanted: Vec<&Row> = outfit.iter().filter_map(|g| rows.iter().find(|r| r.garment == *g)).collect();
     if wanted.is_empty() {
         return Ok(None);
     }
@@ -167,7 +191,7 @@ pub fn wear(folder: &Path, base: &Base, recipe: &Recipe, character: &Character, 
         .iter()
         .map(|v| form3d_export::rigged::influences(&skin.skin, *v).into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).map_or(TRUNK, |(j, _)| part[j as usize]))
         .collect();
-    let mut shells = Vec::new();
+    let mut shells: Vec<(usize, Shell)> = Vec::new();
     let mut hidden = std::collections::BTreeSet::new();
     for row in wanted {
         let bytes = read(&folder.join(&row.folder).join(format!("{}.glb", row.garment)))?;
@@ -209,10 +233,7 @@ pub fn wear(folder: &Path, base: &Base, recipe: &Recipe, character: &Character, 
         pieces.push(Piece::new(Kind::Cloth, mesh, Paint { colour, roughness }));
     }
     let across = across(&body.triangles);
-    let layers = {
-        let rest = Surface::new(&body.points, &body.triangles, &across, &zones);
-        shells.iter().map(|(at, shell)| Layer::of(&pieces[*at].mesh, shell, &rest)).collect()
-    };
+    let layers = shells.iter().map(|(at, _)| Layer::of(&pieces[*at].mesh)).collect();
     let whole = |t: &[u32; 3]| { let t = t.map(|v| body.of[v as usize]); t[0] != t[1] && t[1] != t[2] && t[2] != t[0] };
     let undrawn = skin.indices.as_chunks::<3>().0.iter().enumerate().filter(|(_, t)| whole(t)).map(|(f, _)| hidden.contains(&(f as u32))).collect();
     Ok(Some(Dressed { body, first, zones, across, shells, layers, undrawn, hidden: hidden.into_iter().collect() }))
@@ -226,40 +247,19 @@ impl Dressed {
         for (k, (at, shell)) in self.shells.iter().enumerate() {
             let mut x: Vec<Vec3> = placed[*at].0.iter().map(|p| Vec3::from(*p)).collect();
             shell.settle(&body, &mut x);
+            let tris = pieces[*at].mesh.indices.as_chunks::<3>().0;
             for (layer, (at, under)) in self.layers.iter().zip(&self.shells).take(k) {
                 let worn: Vec<Vec3> = placed[*at].0.iter().map(|p| Vec3::from(*p)).collect();
-                shell.over(&Surface::new(&worn, &layer.outer, &layer.across, &under.parts), &self.layers[k].gap, &mut x);
+                let whole = pieces[*at].mesh.indices.as_chunks::<3>().0;
+                let outer = Surface::new(&worn, &layer.outer, &layer.across, &under.parts);
+                shell.over(&outer, &self.layers[k].gap, &mut x);
+                shell.free(tris, &Surface::new(&worn, whole, &across(whole), &[]), &outer, |_| true, &mut x);
             }
             let mesh = &pieces[*at].mesh;
-            self.clear(&body, shell, &mesh.indices, &mut x);
+            shell.free(tris, &body, &body, |f| !self.undrawn[f as usize], &mut x);
             let mut normals: Vec<Vec3> = placed[*at].1.iter().map(|n| Vec3::from(*n)).collect();
             crate::smooth(&mesh.positions, &x, &mesh.indices, &mut normals);
             placed[*at] = (x.iter().map(|p| p.to_array()).collect(), normals.iter().map(|n| n.to_array()).collect());
-        }
-    }
-
-    /// Moves the points of cloth triangles that drawn skin still cuts out of the body in small steps: on a finer body
-    /// than the garment was fitted to, a crease can stand between points that are each clear of it.
-    fn clear(&self, body: &Surface, shell: &Shell, indices: &[u32], x: &mut [Vec3]) {
-        let mut found = Vec::new();
-        for _ in 0..STEPS {
-            let mut cut: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
-            for t in indices.as_chunks::<3>().0 {
-                let mask = t.iter().fold(0, |m, v| m | shell.parts[*v as usize]);
-                found.clear();
-                body.crossing(t.map(|v| x[v as usize]), mask, &mut found);
-                if found.iter().any(|(f, _)| !self.undrawn[*f as usize]) {
-                    cut.extend(t);
-                }
-            }
-            if cut.is_empty() {
-                return;
-            }
-            for v in cut {
-                if let Some((_, _, out)) = body.nearest(x[v as usize], shell.parts[v as usize]) {
-                    x[v as usize] += out * STEP;
-                }
-            }
         }
     }
 

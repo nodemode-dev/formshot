@@ -418,11 +418,16 @@ pub fn poses(packs: &Packs, base: &Base) -> Result<Value, String> {
     Ok(json!({"poses": rows.into_iter().map(|(id, name, category, here)| json!({"id": id, "name": name, "category": category, "supported": here})).collect::<Vec<_>>(), "credit": credit, "licence_url": licence}))
 }
 
-/// The garments that passed the collision gate on a base, at these slider values.
-pub fn garments(packs: &Packs, base: &Base, sliders: &BTreeMap<String, f32>) -> Result<Vec<String>, String> {
+/// The garments that passed the collision gate on a base at these slider values, the pairs of them (over, under) that
+/// passed it together, and what the character wears when nothing is said.
+pub fn garments(packs: &Packs, base: &Base, sliders: &BTreeMap<String, f32>) -> Result<(garment::Offer, Vec<String>), String> {
     match packs.0.get("garments") {
-        Some(folder) if base.source != Source::Ellie => garment::offered(folder, base, sliders),
-        _ => Ok(Vec::new()),
+        Some(folder) if base.source != Source::Ellie => {
+            let offer = garment::offered(folder, base, sliders)?;
+            let first = garment::outfit(&offer, None, base.name)?;
+            Ok((offer, first))
+        }
+        _ => Ok(Default::default()),
     }
 }
 

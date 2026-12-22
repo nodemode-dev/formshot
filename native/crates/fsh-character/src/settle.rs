@@ -15,6 +15,8 @@ const VALLEY: f32 = 0.03;
 const FAR: f32 = 0.03;
 /// How deep one garment may lie inside another before they count as apart.
 const LAP: f32 = 0.04;
+const NUDGE: f32 = 0.0015;
+const NUDGES: usize = 6;
 
 pub const TRUNK: u16 = 1;
 pub const ARM: [u16; 2] = [2, 8];
@@ -216,10 +218,10 @@ impl<'a> Surface<'a> {
         self.corner[v as usize]
     }
 
-    /// How far it is from `q` on the surface along `n` to a part of the body that faces it, up to `reach`: the gap a
+    /// How far it is from `q` on the surface along `n` to one of the parts in `mask` that faces it, up to `reach`: the gap a
     /// fold of the hip, an armpit or an arm against the side leaves.
-    pub fn gap(&self, q: Vec3, n: Vec3, reach: f32) -> Option<f32> {
-        self.ahead(q, n, 1e-5, reach, -1.0, u16::MAX)
+    pub fn gap(&self, q: Vec3, n: Vec3, reach: f32, mask: u16) -> Option<f32> {
+        self.ahead(q, n, 1e-5, reach, -1.0, mask)
     }
 
     /// The first surface of the parts in `mask` that `n` meets between `from` and `reach`: one turned toward `q`
@@ -357,7 +359,7 @@ impl Shell {
         if d >= c {
             return p;
         }
-        if let Some(h) = body.gap(q, n, 4.0 * c) {
+        if let Some(h) = body.gap(q, n, 4.0 * c, self.parts[v]) {
             let room = 0.45 * h * c / (c + 0.003);
             if room < c {
                 return q + n * room;
@@ -395,6 +397,31 @@ impl Shell {
         }
         for (v, p) in x.iter_mut().enumerate().filter(|(v, _)| !clear[*v]) {
             *p = self.out(body, v, *p);
+        }
+    }
+
+    /// The last step, after `settle` or `over`: where a triangle of the garment is still cut by a counted triangle of
+    /// `solid` (a crease between points that are each clear of it), its points go `NUDGE` further out of `skin`, at
+    /// most `NUDGES` times. For skin, `solid` and `skin` are both the body and the drawn triangles count; for a
+    /// garment underneath, `solid` is all of it, `skin` its outer layer, and every triangle counts.
+    pub fn free(&self, triangles: &[[u32; 3]], solid: &Surface, skin: &Surface, counts: impl Fn(u32) -> bool, x: &mut [Vec3]) {
+        let mut hits = Vec::new();
+        for _ in 0..NUDGES {
+            let mut cut = vec![false; x.len()];
+            for t in triangles {
+                solid.crossing(t.map(|v| x[v as usize]), t.iter().fold(0, |m, v| m | self.parts[*v as usize]), &mut hits);
+                if hits.iter().any(|h| counts(h.0)) {
+                    t.iter().for_each(|v| cut[*v as usize] = true);
+                }
+            }
+            if !cut.contains(&true) {
+                return;
+            }
+            for v in (0..x.len()).filter(|v| cut[*v]) {
+                if let Some((_, _, out)) = skin.nearest(x[v], self.parts[v]) {
+                    x[v] += out * NUDGE;
+                }
+            }
         }
     }
 

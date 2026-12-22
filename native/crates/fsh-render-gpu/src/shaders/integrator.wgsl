@@ -462,6 +462,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var med_scattered = false;
     var med_exiting = false;
     var walk_steps = 0u;
+    var walk: MedFlight;
 
     loop {
         let h = trace_closest_counted(ray, mask);
@@ -513,25 +514,39 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             if w != NONE {
                 let wc = med_coeffs(med.items[w]);
                 let len = select(f32_inf(), h.t * length3(ray.dir), hit_geo);
-                let tr = medium_track(wc, len, &tp, sp, &med_draws);
-                if tr.kind == TRACK_ABSORB {
+                if walk_steps == 0u {
+                    walk = med_flight(tp, med_draw(sp, &med_draws));
+                }
+                let flown = med_flight_distance(&walk, wc, med_draw(sp, &med_draws));
+                let scatters = !hit_geo || flown < len;
+                if !med_flight_advance(&walk, wc, select(len, flown, scatters), scatters) {
                     break;
                 }
-                if tr.kind == TRACK_SCATTER {
+                tp = walk.entry * walk.gain;
+                if !finite_v3(tp) || is_black3(tp) {
+                    break;
+                }
+                if scatters {
                     walk_steps += 1u;
-                    if !finite_v3(tp) || is_black3(tp) || walk_steps > frame.walk_steps {
+                    if walk_steps > frame.walk_steps || is_inf_pos(flown) {
                         break;
+                    }
+                    let left = max_element3(tp) / max_element3(walk.entry);
+                    if left < WALK_ROULETTE {
+                        let keep = left / WALK_ROULETTE;
+                        if med_draw(sp, &med_draws) >= keep {
+                            break;
+                        }
+                        walk.gain *= 1.0 / keep;
+                        tp = walk.entry * walk.gain;
                     }
                     let d = normalize_or(ray.dir, vec3<f32>(0.0));
                     let u0 = med_draw(sp, &med_draws);
                     let u1 = med_draw(sp, &med_draws);
                     let ps = hg_sample(d, wc.g, vec2<f32>(u0, u1));
-                    ray = TraceRay(ray.origin + d * tr.x, 0.0, ps.xyz, f32_inf());
+                    ray = TraceRay(ray.origin + d * flown, 0.0, ps.xyz, f32_inf());
                     mask = M_TRANSMISSION;
                     continue;
-                }
-                if !hit_geo || !finite_v3(tp) || is_black3(tp) {
-                    break;
                 }
                 med_exiting = true;
             }

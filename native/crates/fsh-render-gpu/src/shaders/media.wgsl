@@ -6,14 +6,10 @@ const MEDIA_DIM_BASE: u32 = 1048576u;
 const MEDIUM_STACK: u32 = 4u;
 const MED_WALK: u32 = 0x80000000u;
 const MED_WALK_PRIORITY: u32 = 0xffffffffu;
-const MAX_NULL_COLLISIONS: u32 = 4096u;
-const MAJORANT_SCALE: f32 = 2.0;
+const WALK_ROULETTE: f32 = 0.2;
 const MIN_POSITIVE: f32 = 1.17549435e-38;
 const G_ISOTROPIC: f32 = 1e-3;
 const G_MAX: f32 = 0.99;
-const TRACK_PASS: u32 = 0u;
-const TRACK_SCATTER: u32 = 1u;
-const TRACK_ABSORB: u32 = 2u;
 
 struct MedStack {
     items: array<vec4<u32>, 4>,
@@ -34,9 +30,11 @@ struct MedSegment {
     scatter: bool,
 }
 
-struct MedTrack {
-    kind: u32,
-    x: f32,
+struct MedFlight {
+    entry: vec3<f32>,
+    channel: u32,
+    share: vec3<f32>,
+    gain: vec3<f32>,
 }
 
 fn med_draw(sp: PixelSampler, draws: ptr<function, u32>) -> f32 {
@@ -225,39 +223,43 @@ fn medium_segment(c: MediumCoeffs, length: f32, throughput: vec3<f32>, sp: Pixel
     return MedSegment(vec3<f32>(0.0), 0.0, false);
 }
 
-fn medium_track(c: MediumCoeffs, length: f32, t: ptr<function, vec3<f32>>, sp: PixelSampler, draws: ptr<function, u32>) -> MedTrack {
+fn med_flight(throughput: vec3<f32>, u: f32) -> MedFlight {
+    let p = med_channel_probabilities(throughput);
+    var k = 2u;
+    if u < p.x {
+        k = 0u;
+    } else if u < p.x + p.y {
+        k = 1u;
+    }
+    return MedFlight(throughput, k, p, vec3<f32>(1.0));
+}
+
+fn med_flight_distance(f: ptr<function, MedFlight>, c: MediumCoeffs, u: f32) -> f32 {
     let st = c.sigma_a + c.sigma_s;
-    let majorant = MAJORANT_SCALE * max_element3(st);
-    if !(majorant > 0.0 && finite_f32(majorant)) {
-        return MedTrack(TRACK_PASS, 0.0);
+    var s = st.z;
+    if (*f).channel == 0u {
+        s = st.x;
+    } else if (*f).channel == 1u {
+        s = st.y;
     }
-    let sn = non_negative3(vec3<f32>(majorant) - st);
-    let bounded = !is_inf_pos(length);
-    var x = 0.0;
-    for (var i = 0u; i < MAX_NULL_COLLISIONS; i += 1u) {
-        x += -log(maxf(1.0 - med_draw(sp, draws), MIN_POSITIVE)) / majorant;
-        if bounded && x >= length {
-            return MedTrack(TRACK_PASS, 0.0);
-        }
-        let tt = non_negative3(*t);
-        let pa = max_element3(tt * c.sigma_a);
-        let ps = max_element3(tt * c.sigma_s);
-        let pn = max_element3(tt * sn);
-        let total = pa + ps + pn;
-        if !(total > 0.0 && finite_f32(total)) {
-            return MedTrack(TRACK_ABSORB, 0.0);
-        }
-        let u = med_draw(sp, draws) * total;
-        if u < pa {
-            return MedTrack(TRACK_ABSORB, 0.0);
-        }
-        if u < pa + ps {
-            *t *= c.sigma_s * (total / (majorant * ps));
-            return MedTrack(TRACK_SCATTER, x);
-        }
-        *t *= sn * (total / (majorant * pn));
+    if s > 0.0 {
+        return -log(maxf(1.0 - u, MIN_POSITIVE)) / s;
     }
-    return MedTrack(TRACK_ABSORB, 0.0);
+    return f32_inf();
+}
+
+fn med_flight_advance(f: ptr<function, MedFlight>, c: MediumCoeffs, distance: f32, scatters: bool) -> bool {
+    let tr = med_transmittance(c, distance);
+    let value = select(tr, tr * c.sigma_s, scatters);
+    let density = select(tr, tr * (c.sigma_a + c.sigma_s), scatters);
+    let part = (*f).share * density;
+    let sum = part.x + part.y + part.z;
+    if !(sum > 0.0 && finite_f32(sum)) {
+        return false;
+    }
+    (*f).share = part * (1.0 / sum);
+    (*f).gain *= value * (1.0 / sum);
+    return true;
 }
 
 fn hg_eval(cos_theta: f32, g0: f32) -> f32 {

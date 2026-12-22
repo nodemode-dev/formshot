@@ -27,6 +27,7 @@
 .fsh-chr-model[aria-pressed="true"] { border-color: var(--accent-color); background: var(--accent-tint); color: var(--text-primary); }
 .fsh-chr-model-name { overflow-wrap: anywhere; line-height: var(--lh); text-align: center; }
 .fsh-chr-actions { display: flex; justify-content: flex-end; gap: var(--space-1); }
+.fsh-chr-win .fsh-chr-actions { min-height: var(--ctl-sm); }
 .fsh-chr-actions .fsh-btn[hidden] { display: none; }
 .fsh-chr-actions .fsh-btn:disabled { opacity: 0.5; cursor: default; }
 .fsh-chr-points { display: flex; flex-direction: column; gap: 2px; }

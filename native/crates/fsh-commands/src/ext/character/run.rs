@@ -303,7 +303,8 @@ fn write(g: &mut Group, st: &mut State, group: u64, figure: &Figure, placed: &[P
         }
         if old.is_none() {
             let mesh = Group::first(&g.exec(st, Command::MeshAdd(MeshAdd { key: None, mesh: Arc::new(mesh_of(p, at)?) }))?)?;
-            let part = Group::first(&g.run(st, "scene.add_part", json!({"name": p.key(), "mesh": mesh, "material": material, "parent": group}))?)?;
+            let name = p.key()[..1].to_uppercase() + &p.key()[1..];
+            let part = Group::first(&g.run(st, "scene.add_part", json!({"name": name,"mesh": mesh, "material": material, "parent": group}))?)?;
             g.run(st, "scene.set_metadata", json!({"id": part, "key": PIECE, "value": p.key()}))?;
         }
     }

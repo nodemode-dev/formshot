@@ -48,7 +48,7 @@ ${EDGES.map((e) => `<span class="fsh-graph-edge is-${e}" data-edge="${e}" aria-h
     host.appendChild(this.root);
     q(this.root, '.fsh-graph-close').addEventListener('click', () => this.close());
     this.listen();
-    window.addEventListener('resize', () => { if (!this.root.hidden) { this.box = this.clamp(this.box); this.place(); } });
+    window.addEventListener('resize', () => { if (!this.root.hidden) { this.box = this.fit(this.clamp(this.box)); this.place(); } });
   }
 
   get open(): boolean { return !this.root.hidden; }
@@ -59,7 +59,7 @@ ${EDGES.map((e) => `<span class="fsh-graph-edge is-${e}" data-edge="${e}" aria-h
   show(): void {
     if (!this.root.hidden) return;
     this.before = document.activeElement;
-    this.box = this.clamp(this.box);
+    this.box = this.fit(this.clamp(this.box));
     this.place();
     this.root.hidden = false;
   }
@@ -84,6 +84,11 @@ ${EDGES.map((e) => `<span class="fsh-graph-edge is-${e}" data-edge="${e}" aria-h
     const x = Math.min(Math.max(b.x, 40 - w), vw - 40);
     const y = Math.min(Math.max(b.y, 0), vh - 36);
     return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+  }
+
+  private fit(b: Box): Box {
+    const h = Math.max(MIN_H, Math.min(b.h, window.innerHeight - b.y));
+    return { ...b, h, y: Math.max(0, Math.min(b.y, window.innerHeight - h)) };
   }
 
   private place(): void {

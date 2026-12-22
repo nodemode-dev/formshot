@@ -1794,3 +1794,9 @@ S-formshot-001: demo cards are built at boot, before the signing key arrives, so
 - kind: decision
 - logged: v0.33.0 · 2026-12-22
 One window (Scene > Characters...) both adds and changes: with a character selected in the scene its recipe, read from the summary's `character.recipe` tag, fills the controls and every committed change is one `character.update`; with none selected the controls hold the next character. Changes made while one is running are folded into the next call, so a slow build never queues ten. Controls a base cannot use are hidden (sliders, face poses, correctives, everything but clips for Ellie), rows are patched in place, and the packs a base lacks turn Add into a Download with its size. The correctives switch asks with form3d's sentence, in English in every language since it must stay word for word, and lives here instead of Preferences so that no preferences file can carry it. Poses, styles, presets and base meshes show the packs' own English names. The new tables in `src/i18n/modules/people/` were written out by a small script from one list of translations.
+
+### src/ui/graph/window.ts, src/styles/topbar.css · nothing past the edge at 1280 by 800
+- refers-to: src/ui/graph/window.ts :: fit; src/styles/topbar.css; src/ui/character/people.ts :: add
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+An editor window kept its height when the app window shrank, so its foot was past the bottom edge; opening and resizing now fit it. The top bar needed 1374 px and cut the Render button at 1280: below 1400 px the labelled Claude Code and Chat with Claude buttons go, whose icon buttons stand beside them. The Characters window opens at the left, so the viewport stays in sight, and selects the character it adds, so the next change goes to it.

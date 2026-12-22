@@ -10,6 +10,7 @@ import { t } from '../../i18n';
 import type { Workspace } from '../context';
 import { EditorWindow } from '../graph/window';
 import { numberRow, selectRow, toggleRow, type Control } from '../lighting/rows';
+import { SELECT } from '../picking';
 import { buttons, errorText, fillSelect, heading, isObj, note } from './common';
 
 export const PEOPLE_CMD = { list: 'character.list', add: 'character.add', update: 'character.update', model: 'character.add_model' } as const;
@@ -249,8 +250,9 @@ export class PeopleWindow {
     setDisabled(this.addBtn, true);
     this.say(t('Building the character. This takes a moment.'));
     try {
-      await this.ws.client.dispatch(PEOPLE_CMD.add, this.recipe);
+      const made: unknown = await this.ws.client.dispatch(PEOPLE_CMD.add, this.recipe);
       this.say(t('Character added'));
+      if (isObj(made) && Number(made.character)) await this.ws.client.dispatch(SELECT, { ids: [Number(made.character)] });
     } catch (err) {
       this.say(errorText(err), true);
     } finally {

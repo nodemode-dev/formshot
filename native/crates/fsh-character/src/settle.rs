@@ -17,6 +17,12 @@ const FAR: f32 = 0.03;
 const LAP: f32 = 0.04;
 const NUDGE: f32 = 0.0015;
 const NUDGES: usize = 6;
+const PLEATS: usize = 40;
+const AGAIN: usize = 3;
+const THINNEST: f32 = 0.0001;
+/// How far a garment stays off the one under it (metres).
+const GAP: f32 = 0.002;
+const THINNER: usize = 8;
 
 pub const TRUNK: u16 = 1;
 pub const ARM: [u16; 2] = [2, 8];
@@ -333,7 +339,27 @@ pub struct Shell {
     next: Vec<u32>,
 }
 
+/// A garment already placed, for one worn over it: its points in this pose, all its triangles and its parts.
+pub struct Under<'a> {
+    pub points: &'a [Vec3],
+    pub triangles: &'a [[u32; 3]],
+    pub parts: &'a [u16],
+}
+
+/// The outer layer's triangles, by their place in the first half of the points.
+fn outer(triangles: &[[u32; 3]], half: usize) -> Vec<[usize; 3]> {
+    triangles.iter().filter(|t| t.iter().all(|v| *v as usize >= half)).map(|t| t.map(|v| v as usize - half)).collect()
+}
+
 impl Shell {
+    /// For a garment of two layers, the inner points first: the inner layer's triangles need not all be there (it
+    /// may be a facing along the openings), its points are joined as the outer ones are.
+    pub fn two(triangles: &[[u32; 3]], clearance: Vec<f32>, parts: Vec<u16>) -> Shell {
+        let inner = outer(triangles, clearance.len() / 2);
+        let all: Vec<[u32; 3]> = triangles.iter().copied().chain(inner.iter().map(|t| t.map(|v| v as u32))).collect();
+        Shell::new(&all, clearance, parts)
+    }
+
     pub fn new(triangles: &[[u32; 3]], clearance: Vec<f32>, parts: Vec<u16>) -> Shell {
         let mut pairs: Vec<(u32, u32)> = triangles.iter().flat_map(|t| (0..3).flat_map(move |k| [(t[k], t[(k + 1) % 3]), (t[(k + 1) % 3], t[k])])).collect();
         pairs.sort_unstable();
@@ -420,6 +446,130 @@ impl Shell {
             for v in (0..x.len()).filter(|v| cut[*v]) {
                 if let Some((_, _, out)) = skin.nearest(x[v], self.parts[v]) {
                     x[v] += out * NUDGE;
+                }
+            }
+        }
+    }
+
+    /// A two-layered garment on the posed body, every step in its order: call it with the skinned points `x`, all of
+    /// the garment's triangles, and which body triangles are drawn (not in `hide_skin`).
+    pub fn wear(&self, triangles: &[[u32; 3]], body: &Surface, drawn: impl Fn(u32) -> bool, x: &mut [Vec3]) {
+        let layer = outer(triangles, x.len() / 2);
+        self.settle(body, x);
+        self.unfold(&layer, 0, body, x);
+        self.free(triangles, body, body, &drawn, x);
+        self.thick(&layer, x);
+        self.unfold(&layer, x.len() / 2, body, x);
+    }
+
+    /// The same for a garment worn over another that `wear` has already placed.
+    pub fn wear_over(&self, triangles: &[[u32; 3]], body: &Surface, drawn: impl Fn(u32) -> bool, under: &Under, x: &mut [Vec3]) {
+        let half = x.len() / 2;
+        let layer = outer(triangles, half);
+        let shell: Vec<[u32; 3]> = outer(under.triangles, under.points.len() / 2).iter().map(|t| t.map(|v| (v + under.points.len() / 2) as u32)).collect();
+        let around = across(&shell);
+        let top = Surface::new(under.points, &shell, &around, under.parts);
+        let whole = Surface::new(under.points, under.triangles, &[], &[]);
+        let gap: Vec<f32> = (0..x.len()).map(|v| if v < half { GAP } else { GAP + self.clearance[v] - self.clearance[v - half] }).collect();
+        self.settle(body, x);
+        for _ in 0..AGAIN {
+            self.over(&top, &gap, x);
+            self.unfold(&layer, 0, body, x);
+        }
+        self.free(triangles, &whole, &top, |_| true, x);
+        self.free(triangles, body, body, &drawn, x);
+        self.thick(&layer, x);
+        self.unfold(&layer, half, body, x);
+    }
+
+    /// Opens small pleats of one layer (`at` 0 the inner, half the points the outer): points of a triangle that faces
+    /// against the cloth round it go toward the middle of their neighbours (along the hem, of those on the hem), and
+    /// out again to part of their clearance if that brought them near the skin.
+    fn unfold(&self, layer: &[[usize; 3]], at: usize, body: &Surface, x: &mut [Vec3]) {
+        let half = x.len() / 2;
+        let edges: std::collections::HashSet<(usize, usize)> = layer.iter().flat_map(|t| (0..3).map(move |k| (t[k], t[(k + 1) % 3]))).collect();
+        let mut rim = vec![Vec::new(); half];
+        for (a, b) in edges.iter().filter(|(a, b)| !edges.contains(&(*b, *a))) {
+            rim[*a].push(*b);
+            rim[*b].push(*a);
+        }
+        rim.iter_mut().for_each(|r| r.sort_unstable());
+        for round in 0..PLEATS {
+            let face: Vec<Vec3> = layer.iter().map(|t| (x[t[1] + at] - x[t[0] + at]).cross(x[t[2] + at] - x[t[0] + at])).collect();
+            let mut n = vec![Vec3::ZERO; half];
+            layer.iter().zip(&face).for_each(|(t, f)| t.iter().for_each(|v| n[*v] += *f));
+            let mut turned = vec![false; half];
+            for (t, f) in layer.iter().zip(&face) {
+                if f.normalize_or_zero().dot(t.iter().map(|v| n[*v].normalize_or_zero()).sum::<Vec3>().normalize_or_zero()) < 0.45 {
+                    t.iter().for_each(|v| turned[*v] = true);
+                }
+            }
+            if !turned.contains(&true) {
+                return;
+            }
+            for _ in 0..(8 * round / PLEATS).min(3) {
+                let near: Vec<usize> = (0..half).filter(|v| turned[*v]).flat_map(|v| self.beside(v).iter().map(|u| *u as usize)).filter(|u| *u < half).collect();
+                near.into_iter().for_each(|u| turned[u] = true);
+            }
+            let old: Vec<Vec3> = x[at..at + half].to_vec();
+            for v in (0..half).filter(|v| turned[*v]) {
+                let near: Vec<usize> = if rim[v].is_empty() { self.beside(v).iter().map(|u| *u as usize).filter(|u| *u < half).collect() } else { rim[v].clone() };
+                if near.is_empty() {
+                    continue;
+                }
+                let to = old[v].lerp(near.iter().map(|u| old[*u]).sum::<Vec3>() / near.len() as f32, 0.7);
+                let least = (0.5 - 0.45 * round as f32 / PLEATS as f32) * self.clearance[v + at];
+                x[v + at] = match body.nearest(to, self.parts[v]) {
+                    Some((d, _, out)) if d < least && d > -least => to + out * (least - d),
+                    _ => to,
+                };
+            }
+        }
+    }
+
+    /// Lays the outer layer (the second half of the points) back over the inner one, along the cloth's own normals,
+    /// after every other step: they move each point on its own, and a millimetre of thickness turns inside out
+    /// easily. Between a quarter and the whole of the thickness is kept, as much as the fold leaves; in a crease
+    /// tighter than the cloth is thick, where the outer side would turn over, it thins out until it does not.
+    fn thick(&self, layer: &[[usize; 3]], x: &mut [Vec3]) {
+        let half = x.len() / 2;
+        let facing = |t: &[usize; 3], x: &[Vec3], at: usize| (x[t[1] + at] - x[t[0] + at]).cross(x[t[2] + at] - x[t[0] + at]);
+        let mut n = vec![Vec3::ZERO; half];
+        layer.iter().for_each(|t| {
+            let f = facing(t, x, 0);
+            t.iter().for_each(|v| n[*v] += f);
+        });
+        n.iter_mut().for_each(|n| *n = n.normalize_or_zero());
+        let mut has: Vec<f32> = (0..half)
+            .map(|v| {
+                let full = self.clearance[v + half] - self.clearance[v];
+                x[v + half].distance(x[v]).clamp(0.25 * full, full)
+            })
+            .collect();
+        for _ in 0..THINNER {
+            for v in 0..half {
+                x[v + half] = x[v] + n[v] * has[v];
+            }
+            let mut round = vec![Vec3::ZERO; half];
+            let face: Vec<Vec3> = layer.iter().map(|t| facing(t, x, half)).collect();
+            layer.iter().zip(&face).for_each(|(t, f)| t.iter().for_each(|v| round[*v] += *f));
+            let mut thin = false;
+            for (t, f) in layer.iter().zip(&face) {
+                let f = f.normalize_or_zero();
+                let mean = t.iter().map(|v| round[*v].normalize_or_zero()).sum::<Vec3>().normalize_or_zero();
+                if f.dot(mean) < 0.2 || f.dot(facing(t, x, 0).normalize_or_zero()) < 0.3 {
+                    let one = t.iter().map(|v| n[*v]).sum::<Vec3>().normalize_or(n[t[0]]);
+                    t.iter().for_each(|v| (n[*v], has[*v]) = (one, (0.4 * has[*v]).max(THINNEST)));
+                    thin = true;
+                }
+            }
+            if !thin {
+                return;
+            }
+            for _ in 0..3 {
+                for v in 0..half {
+                    let least = self.beside(v).iter().map(|u| *u as usize).filter(|u| *u < half).map(|u| has[u] + 0.03 * x[u].distance(x[v])).fold(f32::MAX, f32::min);
+                    has[v] = has[v].min(least);
                 }
             }
         }

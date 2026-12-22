@@ -7,15 +7,36 @@
    "drawn_crossings": 0,
    "drawn_crossings_in_sight": 0,
    "visible_skin": 0,
+   "inside_out": 0,
    "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 684,
+   "masked_triangles": 676,
    "body_triangles": 21160,
-   "crossings_under_mask": 0,
-   "points": 11236,
-   "triangles": 22492,
+   "crossings_under_mask": 24,
+   "points": 11078,
+   "triangles": 13429,
    "clearance_mm": [
     4.5,
     5.699999809265137
+   ]
+  },
+  {
+   "folder": "body-female-stylized",
+   "garment": "tank",
+   "bust_bare": 0,
+   "frames": 162,
+   "drawn_crossings": 0,
+   "drawn_crossings_in_sight": 0,
+   "visible_skin": 0,
+   "inside_out": 0,
+   "hidden_skin_out_mm": 0.0,
+   "masked_triangles": 696,
+   "body_triangles": 25000,
+   "crossings_under_mask": 0,
+   "points": 5828,
+   "triangles": 9332,
+   "clearance_mm": [
+    5.0,
+    6.199999809265137
    ]
   },
   {
@@ -26,12 +47,13 @@
    "drawn_crossings": 0,
    "drawn_crossings_in_sight": 0,
    "visible_skin": 0,
+   "inside_out": 0,
    "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 962,
+   "masked_triangles": 938,
    "body_triangles": 21160,
    "crossings_under_mask": 0,
-   "points": 12512,
-   "triangles": 25036,
+   "points": 11300,
+   "triangles": 15342,
    "clearance_mm": [
     5.0,
     6.199999809265137
@@ -44,12 +66,13 @@
    "drawn_crossings": 0,
    "drawn_crossings_in_sight": 0,
    "visible_skin": 0,
-   "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 747,
+   "inside_out": 0,
+   "hidden_skin_out_mm": 1.2739986181259155,
+   "masked_triangles": 744,
    "body_triangles": 21160,
-   "crossings_under_mask": 4666,
-   "points": 14860,
-   "triangles": 29728,
+   "crossings_under_mask": 2999,
+   "points": 14424,
+   "triangles": 17570,
    "clearance_mm": [
     4.5,
     5.699999809265137
@@ -62,12 +85,13 @@
    "drawn_crossings": 0,
    "drawn_crossings_in_sight": 0,
    "visible_skin": 0,
+   "inside_out": 0,
    "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 509,
+   "masked_triangles": 504,
    "body_triangles": 25000,
    "crossings_under_mask": 0,
-   "points": 9586,
-   "triangles": 19180,
+   "points": 8760,
+   "triangles": 13714,
    "clearance_mm": [
     5.0,
     6.199999809265137
@@ -80,39 +104,17 @@
    "drawn_crossings": 0,
    "drawn_crossings_in_sight": 0,
    "visible_skin": 0,
+   "inside_out": 0,
    "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 395,
+   "masked_triangles": 376,
    "body_triangles": 21160,
    "crossings_under_mask": 0,
-   "points": 9434,
-   "triangles": 18876,
+   "points": 8614,
+   "triangles": 14230,
    "clearance_mm": [
     5.0,
     6.199999809265137
    ]
-  },
-  {
-   "folder": "mpfb2-female",
-   "garment": "shorts",
-   "frames": 149,
-   "drawn_crossings": 0,
-   "drawn_crossings_in_sight": 0,
-   "visible_skin": 0,
-   "hidden_skin_out_mm": 0.0,
-   "masked_triangles": 1570,
-   "body_triangles": 26756,
-   "crossings_under_mask": 13112,
-   "points": 17206,
-   "triangles": 34436,
-   "clearance_mm": [
-    4.5,
-    5.699999809265137
-   ],
-   "sliders": {
-    "form": 100,
-    "age": 25.0,
-    "height": 159.0
-   }
   }
  ],
  "pairs": [
@@ -122,7 +124,8 @@
    "under": "shorts",
    "frames": 162,
    "cloth_cuts": 0,
-   "drawn_crossings": 0
+   "drawn_crossings": 0,
+   "inside_out": 0
   },
   {
    "folder": "body-male-realistic",
@@ -130,8 +133,35 @@
    "under": "shorts",
    "frames": 160,
    "cloth_cuts": 0,
-   "drawn_crossings": 0
+   "drawn_crossings": 0,
+   "inside_out": 0
   }
  ],
- "not_offered": []
+ "not_offered": [
+  {
+   "folder": "mpfb2-female",
+   "garment": "shorts",
+   "frames": 149,
+   "drawn_crossings": 0,
+   "drawn_crossings_in_sight": 0,
+   "visible_skin": 0,
+   "inside_out": 3,
+   "hidden_skin_out_mm": 2.416320323944092,
+   "masked_triangles": 1571,
+   "body_triangles": 26756,
+   "crossings_under_mask": 5408,
+   "points": 15884,
+   "triangles": 18602,
+   "clearance_mm": [
+    4.5,
+    5.699999809265137
+   ],
+   "sliders": {
+    "form": 100,
+    "age": 25.0,
+    "height": 159.0
+   },
+   "worst_frame": "Cheerful 100%"
+  }
+ ]
 }

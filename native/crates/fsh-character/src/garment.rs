@@ -1,6 +1,6 @@
 //! Real garments: sewn and draped in FormFabric, with their own two-layer mesh, skin weights and a clearance per
-//! point, worn on the one base they passed the collision gate on. After skinning, `settle` moves every point that is
-//! closer to the posed body than its clearance out of it; the body never moves.
+//! point, worn on the one base they passed the collision gate on. After skinning, FormFabric's step (`Shell::wear`,
+//! `Shell::wear_over`) moves the cloth clear of the posed body and of a garment under it; the body never moves.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,13 +14,11 @@ use serde::Deserialize;
 
 use crate::ellie::File;
 use crate::marks::{weld, Welded};
-use crate::settle::{across, Shell, Surface, ARM, FORE, LEG, SHIN, TRUNK};
+use crate::settle::{across, Shell, Surface, Under, ARM, FORE, LEG, SHIN, TRUNK};
 use crate::{read, Base, Kind, Paint, Piece, Placed, Recipe};
 
 /// How far undrawn skin may stand outside the cloth, millimetres, as the gate has it.
 const OUT_MM: f32 = 5.0;
-/// Metres the inner and the outer layer of a garment stay off the one worn under it, as FormFabric has them.
-const GAPS: [f32; 2] = [0.002, 0.0032];
 
 #[derive(Clone, Debug, Deserialize)]
 struct Row {
@@ -28,6 +26,7 @@ struct Row {
     garment: String,
     drawn_crossings: u32,
     visible_skin: u32,
+    inside_out: u32,
     hidden_skin_out_mm: f32,
     #[serde(default)]
     sliders: BTreeMap<String, f32>,
@@ -66,7 +65,7 @@ fn rows(table: &Table, base: &Base, sliders: &BTreeMap<String, f32>) -> Vec<Row>
     table
         .passed
         .iter()
-        .filter(|r| r.drawn_crossings == 0 && r.visible_skin == 0 && r.hidden_skin_out_mm <= OUT_MM)
+        .filter(|r| r.drawn_crossings == 0 && r.visible_skin == 0 && r.inside_out == 0 && r.hidden_skin_out_mm <= OUT_MM)
         .filter(|r| r.folder == base.file || (!r.sliders.is_empty() && r.folder.split('-').next() == Some(family) && r.sliders == *sliders))
         .cloned()
         .collect()
@@ -110,27 +109,9 @@ pub struct Dressed {
     zones: Vec<u16>,
     across: Vec<[u32; 3]>,
     shells: Vec<(usize, Shell)>,
-    layers: Vec<Layer>,
     undrawn: Vec<bool>,
     /// Skin triangles that are not drawn under the garments worn, in the body's own order.
     pub hidden: Vec<u32>,
-}
-
-/// A garment as another one lies over it, or it over another: the triangles of its outer layer, and how far each of
-/// its points stays off the outer layer of what is under it.
-struct Layer {
-    outer: Vec<[u32; 3]>,
-    across: Vec<[u32; 3]>,
-    gap: Vec<f32>,
-}
-
-impl Layer {
-    /// The first half of a garment's points is its inner layer, the second its outer one.
-    fn of(mesh: &Mesh) -> Layer {
-        let half = mesh.positions.len() / 2;
-        let outer: Vec<[u32; 3]> = mesh.indices.as_chunks::<3>().0.iter().filter(|t| t.iter().all(|v| *v as usize >= half)).copied().collect();
-        Layer { across: across(&outer), outer, gap: (0..mesh.positions.len()).map(|v| GAPS[usize::from(v >= half)]).collect() }
-    }
 }
 
 /// The skin triangles `mask` leaves undrawn: its own numbers on the mesh it was made for; on a finer level those
@@ -229,14 +210,13 @@ pub fn wear(folder: &Path, base: &Base, recipe: &Recipe, character: &Character, 
         let value = |v: &serde_json::Value, or: f32| v.as_f64().map_or(or, |v| v as f32);
         let colour = [0, 1, 2].map(|k| value(&pbr["baseColorFactor"][k], 0.5));
         let roughness = value(&pbr["roughnessFactor"], 0.85);
-        shells.push((pieces.len(), Shell::new(mesh.indices.as_chunks::<3>().0, clearance, parts)));
+        shells.push((pieces.len(), Shell::two(mesh.indices.as_chunks::<3>().0, clearance, parts)));
         pieces.push(Piece::new(Kind::Cloth, mesh, Paint { colour, roughness }));
     }
     let across = across(&body.triangles);
-    let layers = shells.iter().map(|(at, _)| Layer::of(&pieces[*at].mesh)).collect();
     let whole = |t: &[u32; 3]| { let t = t.map(|v| body.of[v as usize]); t[0] != t[1] && t[1] != t[2] && t[2] != t[0] };
     let undrawn = skin.indices.as_chunks::<3>().0.iter().enumerate().filter(|(_, t)| whole(t)).map(|(f, _)| hidden.contains(&(f as u32))).collect();
-    Ok(Some(Dressed { body, first, zones, across, shells, layers, undrawn, hidden: hidden.into_iter().collect() }))
+    Ok(Some(Dressed { body, first, zones, across, shells, undrawn, hidden: hidden.into_iter().collect() }))
 }
 
 impl Dressed {
@@ -245,18 +225,19 @@ impl Dressed {
         let points: Vec<Vec3> = self.first.iter().map(|v| Vec3::from(skin[*v])).collect();
         let body = Surface::new(&points, &self.body.triangles, &self.across, &self.zones);
         for (k, (at, shell)) in self.shells.iter().enumerate() {
-            let mut x: Vec<Vec3> = placed[*at].0.iter().map(|p| Vec3::from(*p)).collect();
-            shell.settle(&body, &mut x);
-            let tris = pieces[*at].mesh.indices.as_chunks::<3>().0;
-            for (layer, (at, under)) in self.layers.iter().zip(&self.shells).take(k) {
-                let worn: Vec<Vec3> = placed[*at].0.iter().map(|p| Vec3::from(*p)).collect();
-                let whole = pieces[*at].mesh.indices.as_chunks::<3>().0;
-                let outer = Surface::new(&worn, &layer.outer, &layer.across, &under.parts);
-                shell.over(&outer, &self.layers[k].gap, &mut x);
-                shell.free(tris, &Surface::new(&worn, whole, &across(whole), &[]), &outer, |_| true, &mut x);
-            }
+            let points = |at: usize| -> Vec<Vec3> { placed[at].0.iter().map(|p| Vec3::from(*p)).collect() };
+            let mut x = points(*at);
             let mesh = &pieces[*at].mesh;
-            shell.free(tris, &body, &body, |f| !self.undrawn[f as usize], &mut x);
+            let tris = mesh.indices.as_chunks::<3>().0;
+            let drawn = |f: u32| !self.undrawn[f as usize];
+            match k.checked_sub(1).map(|u| &self.shells[u]) {
+                None => shell.wear(tris, &body, drawn, &mut x),
+                Some((lower, under)) => {
+                    let worn = points(*lower);
+                    let under = Under { points: &worn, triangles: pieces[*lower].mesh.indices.as_chunks::<3>().0, parts: &under.parts };
+                    shell.wear_over(tris, &body, drawn, &under, &mut x);
+                }
+            }
             let mut normals: Vec<Vec3> = placed[*at].1.iter().map(|n| Vec3::from(*n)).collect();
             crate::smooth(&mesh.positions, &x, &mesh.indices, &mut normals);
             placed[*at] = (x.iter().map(|p| p.to_array()).collect(), normals.iter().map(|n| n.to_array()).collect());

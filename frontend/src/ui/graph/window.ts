@@ -27,7 +27,7 @@ export class EditorWindow {
   private before: Element | null = null;
   onClose: (() => void) | null = null;
 
-  constructor(host: HTMLElement, private readonly store = STORE, titleId = 'fsh-graph-title') {
+  constructor(host: HTMLElement, private readonly store = STORE, titleId = 'fsh-graph-title', first?: () => Box) {
     this.root = el(`<section class="fsh-graph-win" role="dialog" aria-modal="false" aria-labelledby="${titleId}" hidden>
 <header class="fsh-graph-head">
 <span class="fsh-graph-grip" aria-hidden="true"></span>
@@ -43,7 +43,7 @@ ${EDGES.map((e) => `<span class="fsh-graph-edge is-${e}" data-edge="${e}" aria-h
     this.body = q(this.root, '.fsh-graph-body');
     this.tools = q(this.root, '.fsh-graph-tools');
     this.status = q(this.root, '.fsh-graph-status');
-    this.box = this.clamp(stored(this.store) ?? this.initial());
+    this.box = this.clamp(stored(this.store) ?? (first ?? this.initial)());
     this.place();
     host.appendChild(this.root);
     q(this.root, '.fsh-graph-close').addEventListener('click', () => this.close());

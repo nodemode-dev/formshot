@@ -35,6 +35,8 @@ interface Listing {
   poses?: { poses: Pose[] } | null;
   clips?: unknown;
   garments?: string[];
+  garment_pairs?: { over: string; under: string }[];
+  outfit?: string[];
 }
 interface Pack { name: string; title: string; about: string; bytes: number; version: string; installed: boolean; current: boolean }
 interface Job { state: string; name: string; fraction: number; message: string }
@@ -77,7 +79,7 @@ export class PeopleWindow {
   private readonly modelList: HTMLElement;
 
   constructor(host: HTMLElement, private readonly ws: Workspace) {
-    this.win = new EditorWindow(host, 'formshot.people.window', 'fsh-people-title');
+    this.win = new EditorWindow(host, 'formshot.people.window', 'fsh-people-title', () => ({ x: 16, y: 64, w: 520, h: Math.round(window.innerHeight * 0.82) }));
     this.win.root.classList.add('fsh-chr-win');
     this.win.setTitle(t('Characters'));
     const body = el('<div class="fsh-chr-win-body"></div>');
@@ -149,7 +151,7 @@ export class PeopleWindow {
 
   get open(): boolean { return this.win.open; }
   close(): void { this.win.close(); }
-  show(): void { this.win.show(); void this.refresh(); }
+  show(): void { this.update(); this.win.show(); void this.refresh(); }
 
   update(): void {
     const s = this.ws.client.summary;
@@ -356,12 +358,13 @@ export class PeopleWindow {
     if (base?.sliders && l.sliders) this.rows('body', 'sliders', l.sliders.sliders, {});
 
     const offered = l.garments ?? [];
-    const wear = (): string[] => (Array.isArray(this.recipe.wear) ? this.recipe.wear as string[] : this.list?.garments ?? []);
+    const wear = (): string[] => (Array.isArray(this.recipe.wear) ? this.recipe.wear as string[] : this.list?.outfit ?? []);
+    const together = (a: string, b: string): boolean => (this.list?.garment_pairs ?? []).some((p) => (p.over === a && p.under === b) || (p.over === b && p.under === a));
     for (const g of offered) {
       if (this.worn.has(g)) continue;
       this.worn.set(g, toggleRow(this.wearList, title(g), (on) => {
-        const all = this.list?.garments ?? [];
-        this.change({ wear: all.filter((k) => (k === g ? on : wear().includes(k))) });
+        const kept = wear().filter((k) => k !== g && (!on || together(k, g)));
+        this.change({ wear: on ? [...kept, g] : kept });
       }));
     }
     for (const [g, c] of this.worn) { c.show(offered.includes(g)); c.set(wear().includes(g)); }

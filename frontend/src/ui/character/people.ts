@@ -1,7 +1,7 @@
 import '../graph/graph.css';
 import '../lighting/lighting.css';
 import './character.css';
-import { el, escapeHtml, patchList, q, setDisabled, setHidden, setText } from '../../shell/dom';
+import { el, escapeHtml, patchList, type PatchListOptions, q,setDisabled, setHidden, setText } from '../../shell/dom';
 import { api } from '../../shell/api';
 import { confirmDialog } from '../../shell/dialog';
 import { events } from '../../shell/events';
@@ -48,6 +48,8 @@ const PICTURES = import.meta.glob<string>('./pictures/*.webp', { query: '?url', 
 const title = (id: string): string => id.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const megabytes = (bytes: number): string => (bytes < 1e6 ? '< 1 MB' : `${Math.round(bytes / 1e6)} MB`);
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+const drawList = <T>(host: HTMLElement, items: readonly T[], o: PatchListOptions<T>): void =>
+  patchList(host, items, { ...o, create: (i) => { const n = o.create(i); o.update(n, i); return n; } });
 const select = (c: Control<string>): HTMLSelectElement => q<HTMLSelectElement>(c.root, 'select');
 
 export class PeopleWindow {
@@ -324,7 +326,7 @@ export class PeopleWindow {
     const r = this.recipe;
     const base = this.base();
     const ellie = !!base && base.packs[0] === 'ellie';
-    patchList(this.bodies, l.characters, {
+    drawList(this.bodies, l.characters, {
       key: (b) => b.id,
       create: (b) => {
         const card = el(`<button type="button" class="fsh-chr-model is-person"><img alt="" width="288" height="360" src="${escapeHtml(PICTURES[`./pictures/${b.id}.webp`] ?? '')}"><span class="fsh-chr-model-name"></span></button>`);
@@ -400,7 +402,7 @@ export class PeopleWindow {
       { id: m.id, model: m, key: '', label: t(m.name) },
       ...m.keys.map((k) => ({ id: `${m.id}#${k}`, model: m, key: k, label: `${t(m.name)}: ${title(k)}${m.key_depicts[k] === 'child' ? ` (${t('child, a head on its own')})` : ''}` })),
     ]);
-    patchList(this.modelList, rows, {
+    drawList(this.modelList, rows, {
       key: (r) => r.id,
       create: (r) => {
         const b = el(`<button type="button" class="fsh-chr-model" role="listitem"><img alt="" loading="lazy" width="56" height="56"><span class="fsh-chr-model-name"></span></button>`);
@@ -422,7 +424,7 @@ export class PeopleWindow {
 
   private showPacks(): void {
     const job = this.job;
-    patchList(this.packList, this.packs, {
+    drawList(this.packList, this.packs, {
       key: (p) => p.name,
       create: (p) => {
         const row = el(`<div class="fsh-chr-pack" role="listitem"><span class="fsh-chr-pack-text"><span class="fsh-chr-pack-name"></span><span class="fsh-chr-pack-about"></span></span><button type="button" class="fsh-btn is-sm"></button></div>`);

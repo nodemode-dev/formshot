@@ -22,6 +22,7 @@ MESH_VERSION = 1
 ZIP_MAGIC = b"PK\x03\x04"
 JOURNAL_FOLDER = "sessions"
 TAIL = 20
+SLOW_FACTOR = 5
 DEVICE_KEY = "device"
 QUALITY_KEY = "viewportQuality"
 ADAPTIVE_KEY = "adaptiveSampling"
@@ -192,7 +193,7 @@ class Process:
             proc.stdin.flush()
         except (OSError, ValueError):
             raise self._stopped() from None
-        wait = timeout()
+        wait = timeout() * (SLOW_FACTOR if name.startswith("character.") else 1)
         while True:
             try:
                 line = self.lines.get(timeout=wait)

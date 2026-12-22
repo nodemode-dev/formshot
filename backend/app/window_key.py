@@ -36,6 +36,7 @@ SIGNED_READS = (
     re.compile(r"/api/exchange/exports/[^/]+/download"),
     re.compile(r"/api/projects/[^/]+/thumb"),
     re.compile(r"/api/project-templates/demo/[^/]+/thumb"),
+    re.compile(r"/api/packs/thumb/[^/]+"),
 )
 SOCKET_WAIT = 5.0
 TICKET_LIFE = 30.0

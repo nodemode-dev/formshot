@@ -705,3 +705,9 @@ Bodies, Ellie, hair, looks and poses are 382 MB together, so none ships: the ser
 - kind: decision
 - logged: v0.33.0 · 2026-12-22
 The owner's rule is that only a person's setting, after form3d's warning, turns them on. The setting is in `settings.json`, which only the window can write, and is left out of the preferences table so an imported preferences file cannot carry it. The bridge drops `mhr_correctives` from every `character.*` call, whoever sent it, and adds it itself when the setting is on; the engine's schema does not name the argument. A saved recipe never holds it either, so opening a project turns nothing on.
+
+### app/engine.py, app/window_key.py · time for characters, pictures of base meshes
+- refers-to: app/engine.py :: SLOW_FACTOR, dispatch; app/window_key.py :: SIGNED_READS
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+Adding a character takes about ten seconds of processor time (hair, scalp, the skin's texture). On a computer sixteen jobs deep it passed the 120 s limit, and passing it restarts the engine and loses the scene, so `character.*` gets five times the limit. The base mesh pictures are loaded by `<img>` with a signed address, which the guard accepted only for the paths it lists; theirs is now one of them.

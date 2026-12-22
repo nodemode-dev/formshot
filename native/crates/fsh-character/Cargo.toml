@@ -1,0 +1,21 @@
+[package]
+name = "fsh-character"
+version = "0.32.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+form3d-export = { path = "../../../vendor/form3d-0.17.0/crates/form3d-export" }
+frg-basemesh = { path = "../../../vendor/form3d-0.17.0/crates/frg-basemesh" }
+frg-body = { path = "../../../vendor/form3d-0.17.0/crates/frg-body" }
+frg-core = { path = "../../../vendor/form3d-0.17.0/crates/frg-core" }
+frg-facesolve = { path = "../../../vendor/form3d-0.17.0/crates/frg-facesolve" }
+frg-groom = { path = "../../../vendor/form3d-0.17.0/crates/frg-groom" }
+frg-look = { path = "../../../vendor/form3d-0.17.0/crates/frg-look" }
+frg-motion = { path = "../../../vendor/form3d-0.17.0/crates/frg-motion" }
+frg-mouth = { path = "../../../vendor/form3d-0.17.0/crates/frg-mouth" }
+frg-pose = { path = "../../../vendor/form3d-0.17.0/crates/frg-pose" }
+glam = "0.34"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

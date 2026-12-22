@@ -10,11 +10,25 @@ mod target;
 pub use target::{material_params, CameraField, LightField, Target, TransformField, ValueKind};
 
 use crate::document::{Document, DocumentData};
+use crate::mesh::Mesh;
+use fsh_core::MeshKey;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::borrow::Cow;
+use std::sync::{Arc, OnceLock};
 
-/// The document at `time` seconds: every track's value written in, then the rigs applied. Equals `doc` when there is
-/// no animation. Meshes are shared, so this costs a copy of the node, material and camera tables only.
+/// The meshes of a document that change shape by themselves, at a time in seconds: characters playing a clip.
+pub type Deformer = fn(&Document, f32) -> Vec<(MeshKey, Arc<Mesh>)>;
+
+static DEFORMER: OnceLock<Deformer> = OnceLock::new();
+
+/// Sets what moves the points of playing characters; the first call wins. This crate knows no characters.
+pub fn install_deformer(f: Deformer) {
+    let _ = DEFORMER.set(f);
+}
+
+/// The document at `time` seconds: every track's value written in, then the rigs applied, then the meshes of playing
+/// characters. Equals `doc` when there is no animation. Meshes are shared, so this costs a copy of the node, material
+/// and camera tables only.
 pub fn evaluate(doc: &Document, time: f32) -> Document {
     let a = &doc.d.animation;
     if !a.moves() {
@@ -23,6 +37,13 @@ pub fn evaluate(doc: &Document, time: f32) -> Document {
     let mut d: DocumentData = doc.d.clone();
     apply_tracks(&a.tracks, &mut d, time);
     rigs::apply(&a.rigs, &mut d, time);
+    if let Some(deform) = DEFORMER.get() {
+        for (key, mesh) in deform(doc, time) {
+            if let Some(m) = d.meshes.get_mut(&key) {
+                *m = mesh;
+            }
+        }
+    }
     Document { d }
 }
 

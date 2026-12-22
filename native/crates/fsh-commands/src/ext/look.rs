@@ -166,7 +166,7 @@ pub(super) fn lin(c: [f32; 3]) -> Rgb {
     Rgb::from_linear_srgb(c.map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 }))
 }
 
-fn skin_params(base: SurfaceParams, look: &LookRecord) -> SurfaceParams {
+pub(super) fn skin_params(base: SurfaceParams, look: &LookRecord) -> SurfaceParams {
     let s = look.openpbr_skin();
     let mut p = base;
     p.base_weight = s.base_weight;
@@ -253,6 +253,20 @@ pub(super) fn srgb8(v: f32) -> u8 {
     (fsh_core::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0 + 0.5) as u8
 }
 
+/// The whole eye (sclera, vessels, iris, pupil) drawn on the front-hemisphere projection, kept in the project.
+pub(super) fn eye_map(st: &mut State, look: &EyeLook, size: usize) -> Result<(String, bool)> {
+    let bands = IrisBands::new(look.seed, look.iris.pattern, size, (size / 4).max(16));
+    let atlas = iris_atlas(&bands, &look.iris);
+    let tex = eye_texture(look, &atlas, size);
+    let n = tex.width * tex.height;
+    let mut rgba = Vec::with_capacity(n * 4);
+    for i in 0..n {
+        let c = &tex.data[i * tex.channels..(i + 1) * tex.channels];
+        rgba.extend_from_slice(&[srgb8(c[0]), srgb8(*c.get(1).unwrap_or(&c[0])), srgb8(*c.get(2).unwrap_or(&c[0])), 255]);
+    }
+    png_member(st, &rgba, tex.width)
+}
+
 fn eye(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     let eyeball = material_key(st, args, "eyeball")?;
     let cornea = material_key(st, args, "cornea")?;
@@ -279,16 +293,7 @@ fn eye(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         steps.push(("material.set_params", json!({"key": k.raw(), "values": serde_json::to_value(p).unwrap_or(Value::Null)})));
     }
     if let Some(k) = eyeball {
-        let bands = IrisBands::new(look.seed, look.iris.pattern, size, (size / 4).max(16));
-        let atlas = iris_atlas(&bands, &look.iris);
-        let tex = eye_texture(&look, &atlas, size);
-        let n = tex.width * tex.height;
-        let mut rgba = Vec::with_capacity(n * 4);
-        for i in 0..n {
-            let c = &tex.data[i * tex.channels..(i + 1) * tex.channels];
-            rgba.extend_from_slice(&[srgb8(c[0]), srgb8(*c.get(1).unwrap_or(&c[0])), srgb8(*c.get(2).unwrap_or(&c[0])), 255]);
-        }
-        let (path, new) = png_member(st, &rgba, tex.width)?;
+        let (path, new) = eye_map(st, &look, size)?;
         embedded |= new;
         let p = st.editor.document().material(k).map(|m| m.params).unwrap_or_default();
         if st.editor.document().material(k).is_some_and(|m| m.type_id != "eye_sclera") {

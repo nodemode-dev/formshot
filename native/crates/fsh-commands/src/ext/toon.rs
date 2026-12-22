@@ -90,14 +90,18 @@ impl Group {
         Ok(out)
     }
 
-    fn exec(&mut self, st: &mut State, cmd: Command) -> Result<Outcome> {
+    pub(super) fn exec(&mut self, st: &mut State, cmd: Command) -> Result<Outcome> {
         let out = st.editor.execute(cmd)?;
         st.note(&out);
         self.level = self.level.max(out.level);
         Ok(out)
     }
 
-    fn first(out: &Outcome) -> Result<u64> {
+    pub(super) fn made(&mut self, id: u64) {
+        self.created.push(id);
+    }
+
+    pub(super) fn first(out: &Outcome) -> Result<u64> {
         out.created.first().copied().ok_or_else(|| EngineError::state(format!("{} made nothing", out.name)))
     }
 }

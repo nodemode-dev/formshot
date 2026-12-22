@@ -21,21 +21,36 @@ FormShot 0.32.0 is not released yet; the latest release is 0.16.1. Licences mark
 | Academy Color Encoding System (ACES) 1.3 CTL transforms (RRT, the sRGB 100 nit dim ODT, ACESlib tone scales and colour utilities; the ACES 1.x output transforms and built-ins), Copyright 2015 Academy of Motion Picture Arts and Sciences, ported operation for operation with their constants | the A.M.P.A.S. ACES licence (permissive; copies must keep the copyright notice, conditions and disclaimer, reproduced in `THIRD-PARTY-NOTICES.txt`) | `native/crates/fsh-render-cpu/src/develop/aces.rs`, `native/crates/fsh-ocio/src/aces.rs`, `native/crates/fsh-wasm/src/develop.wgsl` |
 | AgX inset and outset matrices and sigmoid parameters (T. Sobotka's AgX as built for Blender by E. Chow, AgX_LUT_Gen), as published in Filament's `ToneMapper.cpp`, Copyright (C) 2021 The Android Open Source Project | Apache-2.0 (Filament's file header); the licence of the AgX_LUT_Gen repository itself was not read when this list was written and is to confirm | `native/crates/fsh-render-cpu/src/develop/agx.rs`, `native/crates/fsh-wasm/src/develop.wgsl` |
 | Studio presets (seven built-in studios) | Apache-2.0, our own work | `assets/library/studios/` |
-| form3d 0.14.0 pack record (nodemode-ai, from formai-binaries) | Apache-2.0 | `native/form3d.json`, copied unchanged; `setup/form3d.py` fetches the archive it names |
+| form3d 0.17.0 pack record (nodemode-ai, from formai-binaries) | Apache-2.0 | `native/form3d.json`, copied unchanged; `setup/form3d.py` fetches the archive it names |
+| Character pack records (nodemode-ai, from formai-binaries) | Apache-2.0 | `backend/app/characterpacks/`, copied unchanged; the packs themselves are in "Character packs" below |
+| FormCraft's character building (nodemode-ai), our own code: face marks, the head hair grows on, eyes, mouth, skin and hair looks | Apache-2.0 | `native/crates/fsh-character/src/` (adapted from FormCraft 0.19.0's `fcb-core`) |
 
 ## Built from the form3d pack
 
-The look and toon crates come from form3d 0.14.0 (Apache-2.0, Copyright 2026 NodeAgentc, Inc., published from nodemode-dev/formai-binaries; frg-look and frg-toon are the same 0.11.0 crates the 0.11.0 pack carried). The archive is downloaded by `setup/form3d.py`, checked against the SHA-256 in `native/form3d.json` and unpacked to `vendor/form3d-0.14.0/`, which git ignores; its `LICENSE`, `NOTICE.md` and `THIRD-PARTY-NOTICES.txt` travel inside it. The engine links them unedited through Cargo path dependencies:
+The look, toon, motion and character crates come from form3d 0.17.0 (Apache-2.0, Copyright 2026 NodeAgentc, Inc., published from nodemode-dev/formai-binaries). The archive is downloaded by `setup/form3d.py`, checked against the SHA-256 in `native/form3d.json` and unpacked to `vendor/form3d-0.17.0/`, which git ignores; its `LICENSE`, `NOTICE.md` and `THIRD-PARTY-NOTICES.txt` travel inside it. The engine links them unedited through Cargo path dependencies:
 
 | Crate | License | Why it is there |
 | --- | --- | --- |
-| frg-look 0.11.0 | Apache-2.0 | the spectral skin pigment model and its diffusion profile (`material.skin_from_pigment`), the eye material schema with the procedural iris and sclera (`material.eye_from_look`) and makeup masks and layers (`material.makeup`). Its spectral values come from published equations; the Prahl hemoglobin table is not used (form3d's own notice) |
-| frg-toon 0.11.0 | Apache-2.0 | the stylised head generator (`toon.head`) and outline extraction for any mesh (`toon.outlines`), after Hertzmann and Zorin's smooth silhouettes as cited in form3d's notice |
-| frg-motion 0.13.0 | Apache-2.0 | the F3CLIP skeletal clip format and its sampling (`anim.clip_info`, `anim.apply_clip`, and clips sent over `link.sync`). It holds no third-party data; FormShot ships no clips, so the Microsoft Rocketbox clips of the separate form3d-motion pack are neither built nor shipped |
-| frg-pose 0.7.0, frg-body 0.5.0, frg-drive 0.17.1, frg-anim 0.17.1, frg-core 0.17.1 | Apache-2.0 | linked because frg-motion needs them; FormShot calls none of them directly. frg-body reads body data only from the separate form3d-bodies pack, which FormShot neither reads nor ships |
+| frg-look 0.16.0 | Apache-2.0 | the spectral skin pigment model and its diffusion profile (`material.skin_from_pigment`), the eye material schema with the procedural iris and sclera (`material.eye_from_look`) and makeup masks and layers (`material.makeup`). Its spectral values come from published equations; the Prahl hemoglobin table is not used (form3d's own notice) |
+| frg-toon 0.16.0 | Apache-2.0 | the stylised head generator (`toon.head`) and outline extraction for any mesh (`toon.outlines`), after Hertzmann and Zorin's smooth silhouettes as cited in form3d's notice |
+| frg-motion 0.17.0 | Apache-2.0 | the F3CLIP skeletal clip format and its sampling (`anim.clip_info`, `anim.apply_clip`, and clips sent over `link.sync`). It holds no third-party data; FormShot ships no clips, so the Microsoft Rocketbox clips of the separate form3d-motion pack are neither built nor shipped |
+| frg-basemesh 0.17.0, frg-body 0.17.0, frg-pose 0.17.0, frg-groom 0.16.0, frg-mouth 0.16.0, frg-facesolve 0.17.0, form3d-export 0.16.0 | Apache-2.0 | the characters of `character.*` (native builds only): bodies, poses, hair, brows, lashes, teeth and eyes. They hold no third-party data; what they read is in the character packs below. MHR's pose correctives are off unless a person turns them on, since the patents US 10,395,411 B2 and US 11,017,577 B2 may cover them |
+| frg-measure 0.15.0, frg-face 0.17.1, frg-rig 0.17.1, frg-skin 0.17.1, frg-weights 0.17.1, frg-analyze 0.17.1, frg-drive 0.17.1, frg-anim 0.17.1, frg-core 0.17.1 | Apache-2.0 | linked because the crates above need them |
 | Momentum Human Rig v1.2.2 joint limits and twist shares, Copyright (c) Meta Platforms, Inc. and affiliates, https://github.com/facebookresearch/MHR | Apache-2.0 (the same text as FormShot's `LICENSE`) | `crates/frg-pose/data/mhr.json` in the form3d pack, compiled into the engine with frg-pose. Changes, as form3d's notice states them: the per-model-parameter limits (`limit_min`, `limit_max`, `limit_parameter_index`) and the `parameter_transform` of the release's `rig.npz` were converted to per-joint Euler ranges in degrees and to twist shares for the `*_proc` joints; nothing else of the rig is included |
 
-No other crate of the pack is linked, so the ICT-FaceKit Light face template in it is neither built nor shipped. The crates.io dependencies of the linked form3d crates are glam (below), serde and serde_json; none is new with frg-motion.
+No other crate of the pack is linked, so the ICT-FaceKit Light face template in it is neither built nor shipped. The crates.io dependencies of the linked form3d crates are glam (below), serde and serde_json; none is new with frg-motion or the character crates.
+
+## Character packs
+
+Not in the repository, the app or its installer. The app downloads one when the person asks, checks it against the SHA-256 in `backend/app/characterpacks/` and unpacks it to the user cache, where it can be removed. Each pack carries its own `NOTICE.md` and licences. The About panel shows these credits.
+
+| Pack | Licence | What it holds and asks |
+| --- | --- | --- |
+| form3d-basemeshes 0.1.0 | CC0 1.0 | Human Base Meshes 1.4.1 by Blender Studio; authors Julien Kaspar, Dan Ulrich, Paul Kotelevets, Tonatiuh de San Julián |
+| form3d-ellie 0.1.0 | CC-BY (the source names no version; licence: https://creativecommons.org/licenses/by/4.0/) | Ellie from Sprite Fright, (c) Blender Foundation / Blender Studio, CC-BY; converted to glTF and given a bodysuit by NodeAgentc, Inc. |
+| form3d-poses 0.1.0 | CC-BY (the source names no version; licence: https://creativecommons.org/licenses/by/4.0/) | Poses: Ellie Pose Library v2.0.0 by Blender Studio (https://studio.blender.org/projects/sprite-fright/ellie/), copyright Blender Foundation; retargeted onto our bodies by NodeAgentc, Inc. |
+| form3d-bodies 0.3.0 | Apache-2.0 (Momentum Human Rig, Copyright (c) Meta Platforms, Inc. and affiliates) and CC0 1.0 (MPFB2, the MakeHuman community) | the slider bodies; the change list is in the pack |
+| form3d-groom 0.2.1, form3d-looks 0.2.0 | Apache-2.0 | our own hair, brow and lash styles and skin detail; no scans or photographs of people |
 
 ## Distributed with the app
 

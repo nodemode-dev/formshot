@@ -281,6 +281,7 @@ impl Engine {
     /// A session with chosen render threading.
     pub fn with_options(opts: EngineOptions) -> Self {
         fsh_render_cpu::install_ocio();
+        crate::ext::character::install();
         let doc = sample::build(None, "Untitled").unwrap_or_default();
         let mut editor = Editor::new(doc);
         editor.history_mut().mark_saved();

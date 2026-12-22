@@ -16,6 +16,7 @@ members = [
     "crates/fsh-uv",
     "crates/fsh-bake",
     "crates/fsh-farm",
+    "crates/fsh-character",
     "crates/fsh-commands",
     "crates/fsh-cli",
     "crates/fsh-py",
@@ -37,6 +38,7 @@ default-members = [
     "crates/fsh-uv",
     "crates/fsh-bake",
     "crates/fsh-farm",
+    "crates/fsh-character",
     "crates/fsh-commands",
     "crates/fsh-cli",
 ]

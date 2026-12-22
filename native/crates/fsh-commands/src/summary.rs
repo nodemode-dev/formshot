@@ -94,7 +94,7 @@ fn node_entry(ed: &Editor, posed: &Document, nid: NodeId, depth: usize, out: &mu
     e.insert("shown".into(), json!(doc.is_visible(nid)));
     e.insert("depth".into(), json!(depth));
     let tags: Map<String, Value> =
-        n.metadata.iter().filter(|(k, _)| k.starts_with("studio.") || k.starts_with("toon.")).map(|(k, v)| (k.clone(), json!(v))).collect();
+        n.metadata.iter().filter(|(k, _)| ["studio.", "toon.", "character."].iter().any(|p| k.starts_with(p))).map(|(k, v)| (k.clone(), json!(v))).collect();
     if !tags.is_empty() {
         e.insert("tags".into(), Value::Object(tags));
     }

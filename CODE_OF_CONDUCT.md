@@ -34,3 +34,17 @@ organisation, [@nodemode-ai](https://github.com/nodemode-ai) and
 The maintainers review every report and decide what is fair: a private word, a
 public note, removal of content, or a temporary or permanent ban from the project's
 spaces. People who report in good faith will not face retaliation.
+
+## Acceptable use
+
+You are responsible for what you make with this app and for following the laws that apply to you.
+
+Do not use it to:
+
+- make sexual content involving anyone under 18, or any character who is or appears to be under 18;
+- harass, threaten or demean a person;
+- make a likeness of a real person without the right to do so, or to deceive others.
+
+Characters and models that come from others keep their own licences and credits; keep those with your work where the licence asks for it.
+
+To the extent the law allows, NodeAgentc, Inc. is not responsible or liable for how people use this app or for what they make with it.

@@ -1,6 +1,6 @@
 # src-tauri HASHOUT_LOG
 
-Living log for the desktop shell and its service start, _v0.32.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the desktop shell and its service start, _v0.33.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 

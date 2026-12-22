@@ -10,6 +10,7 @@ People in the scene: whole characters with hair, eyes, mouth, poses, motion and 
 
 - Scene menu, Characters...: a window that adds a character and changes the selected one. Bodies: Blender Studio's realistic female (the first choice) and male and stylized female and male, the Momentum Human Rig and MPFB2 with body sliders, and Ellie from Sprite Fright in two hair styles with her own textures and clips. A character has skin, pores and lines, eyes, hair, brows, lashes, a mouth on the slider bodies, full body, hand and (on MHR) face poses by amount and mirrored, and idles that can play along the timeline.
 - Clothes are real garments with a mesh and thickness of their own, sewn in FormFabric. After every pose they are moved clear of the body, and the skin they cover is left out while they are worn. Only garments that passed the collision check on a body are offered on it, and two together only when that pair passed.
+- The stylized female always wears the plain base layer of form3d-basemeshes 0.1.1, as an opaque part of her own: in the viewport, renders and exports, as a character, as a base mesh, and when her body comes over a live link.
 - Base meshes: heads (child heads on their own among them), skull, skeleton, hands, feet, eyes and jaws as models.
 - Character packs download only when you ask, are checked by SHA-256 before use, and can be removed. None comes with the app.
 - `character.list`, `character.add`, `character.update` and `character.add_model` do the same for agents and scripts.
@@ -19,11 +20,20 @@ People in the scene: whole characters with hair, eyes, mouth, poses, motion and 
 ### Fixed
 
 - Skin keeps most of its coloured speckle out: a random walk draws its flights from one channel and weighs its whole path over all three. Both engines draw the same.
-- Hair of more than nine segments a strand gets a box per segment in the curve tree. A head of long hair that did not finish one sample in six minutes renders at the speed of the rest of the picture.
+- Hair of more than nine segments a strand gets a box per segment in the curve tree. A head of long hair that did not finish one sample in six minutes now takes 0.8 seconds a sample at 240 by 240.
+- Live links: hair sent again with other strand colours or thickness arrives; it was counted as unchanged.
+- At 1280 by 800 the Render button is no longer cut off, and editor windows stay inside the app window when it shrinks.
 
 ### Changed
 
 - FormShot pins form3d 0.17.2 (`native/form3d.json` is its record). GNM's head is not offered, since FormShot edits no heads.
+- A model export writes a playing character as it stands at the playhead.
+
+### Limits
+
+- Tank top and shorts are offered on both realistic bodies and a tank top on both stylized ones. The Momentum Human Rig and MPFB2 have no garment yet.
+- The Blender and slider bodies play two idles; other clips are Ellie's own. An export holds one pose, without a skeleton.
+- Skin still needs more samples than other materials, or the denoiser (S-formshot-011). The GPU engine's first shader compile on a software driver takes more than 2.5 GB (S-formshot-015); graphics cards were not measured.
 
 ## 0.32.0 · 2026-12-21
 

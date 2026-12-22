@@ -2893,3 +2893,9 @@ A model export reads the stored document, so a character playing its idle left i
 - kind: fix
 - logged: v0.33.0 · 2026-12-22
 A sync skips an object whose shape is the one FormShot has. Only points, triangles, normals and uvs were compared, so hair sent again with new strand colours, or with thicker strands, was counted as unchanged and stayed as it was.
+
+### crates/fsh-character/src/layer.rs · the stylized female's base layer
+- refers-to: native/crates/fsh-character/src/layer.rs :: layer, only, DRESSED; body.rs :: Body::new, model; native/crates/fsh-commands/src/ext/character/run.rs :: add_model
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+form3d-basemeshes 0.1.1 gives the two stylized female bodies a base layer that is their surface, marked by a face set in `index.json`, and asks an app to colour it before it shows either. FormShot cuts those faces out of the skin into a part of their own with an opaque fabric material in the pack's grey, as a character and as a base mesh. The part is not a garment: it is not in `character.list`'s garments and `wear` does not take it off, and the pack holds nothing under it. Both bodies are named in `DRESSED`: from a pack that does not mark the layer (0.1.0, never published) they are refused, so no install brings the old mesh back.

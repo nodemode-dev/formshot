@@ -484,7 +484,18 @@ pub(super) fn add_model(engine: &Engine, st: &mut State, args: &Value) -> Result
         g.made(group);
         let key = Group::first(&g.run(st, "material.create", json!({"type": "generic", "name": "Clay"}))?)?;
         g.run(st, "material.set_params", json!({"key": key, "values": {"base_color": lin([0.55, 0.5, 0.46]).to_array(), "specular_roughness": 0.55}}))?;
-        for m in &meshes {
+        let mut cloth: Option<u64> = None;
+        for (m, layer) in &meshes {
+            let material = match (layer, cloth) {
+                (None, _) => key,
+                (Some(_), Some(k)) => k,
+                (Some(colour), None) => {
+                    let k = Group::first(&g.run(st, "material.create", json!({"type": "fabric", "name": "Base layer"}))?)?;
+                    g.run(st, "material.set_params", json!({"key": k, "values": {"base_color": lin(*colour).to_array(), "specular_roughness": 0.85}}))?;
+                    cloth = Some(k);
+                    k
+                }
+            };
             let mut mesh = Mesh::new(m.name.clone(), points(&m.positions), m.indices.clone())?;
             mesh.normals = points(&m.normals);
             if m.uvs.len() == m.positions.len() {
@@ -492,7 +503,7 @@ pub(super) fn add_model(engine: &Engine, st: &mut State, args: &Value) -> Result
             }
             mesh.validate()?;
             let mk = Group::first(&g.exec(st, Command::MeshAdd(MeshAdd { key: None, mesh: Arc::new(mesh) }))?)?;
-            g.run(st, "scene.add_part", json!({"name": m.name, "mesh": mk, "material": key, "parent": group}))?;
+            g.run(st, "scene.add_part", json!({"name": m.name, "mesh": mk, "material": material, "parent": group}))?;
         }
         frame(g, st, was_empty)
     })

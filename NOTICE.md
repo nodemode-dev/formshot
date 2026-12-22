@@ -4,7 +4,7 @@ FormShot is licensed under the Apache License 2.0 (see `LICENSE`). Copyright 202
 
 This file is the human list: what each component is and why it is there. `THIRD-PARTY-NOTICES.txt` lists every package that ships with its version and licence; `./formshot notices` replaces it with the full licence texts (copyright lines, conditions and disclaimers) from the installed Python packages, `frontend/package-lock.json`, `native/Cargo.lock`, `src-tauri/Cargo.lock` and the cargo registry, and `./formshot notices --check` checks it covers what ships. It ships in every installer beside this file, is frozen into the service, and is shown in Preferences under About.
 
-FormShot 0.32.0 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
+FormShot 0.33.0 is not released yet; the latest release is 0.16.1. Licences marked "to confirm" below were not read from package metadata on the machine that wrote this file, and are confirmed when the lock files are complete and `./formshot notices` runs.
 
 ## Included in this repository
 
@@ -46,7 +46,7 @@ Not in the repository, the app or its installer. The app downloads one when the 
 
 | Pack | Licence | What it holds and asks |
 | --- | --- | --- |
-| form3d-basemeshes 0.1.0 | CC0 1.0 | Human Base Meshes 1.4.1 by Blender Studio; authors Julien Kaspar, Dan Ulrich, Paul Kotelevets, Tonatiuh de San Julián |
+| form3d-basemeshes 0.1.1 | CC0 1.0 | Human Base Meshes 1.4.1 by Blender Studio; authors Julien Kaspar, Dan Ulrich, Paul Kotelevets, Tonatiuh de San Julián. The pack gives the two stylized female bodies a plain fitted base layer in place of the surface the bundle has there |
 | form3d-ellie 0.1.0 | CC-BY (the source names no version; licence: https://creativecommons.org/licenses/by/4.0/) | Ellie from Sprite Fright, (c) Blender Foundation / Blender Studio, CC-BY; converted to glTF and given a bodysuit by NodeAgentc, Inc. |
 | form3d-poses 0.1.0 | CC-BY (the source names no version; licence: https://creativecommons.org/licenses/by/4.0/) | Poses: Ellie Pose Library v2.0.0 by Blender Studio (https://studio.blender.org/projects/sprite-fright/ellie/), copyright Blender Foundation; retargeted onto our bodies by NodeAgentc, Inc. |
 | form3d-bodies 0.3.0 | Apache-2.0 (Momentum Human Rig, Copyright (c) Meta Platforms, Inc. and affiliates) and CC0 1.0 (MPFB2, the MakeHuman community) | the slider bodies; the change list is in the pack |

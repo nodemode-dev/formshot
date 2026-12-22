@@ -24,7 +24,7 @@ interface Base { id: string; name: string; packs: string[]; installed: boolean; 
 interface Dial { id: string; name: string; min: number; max: number; default: number; unit?: string }
 interface Named { id: string; name: string; values?: Record<string, number> }
 interface Pose { id: string; name: string; category: string; supported: boolean }
-interface Model { id: string; name: string; category: string; keys: string[]; key_depicts: Record<string, string> }
+interface Model { id: string; name: string; category: string; keys: string[]; depicts?: string | null; key_depicts: Record<string, string> }
 interface Listing {
   characters: Base[];
   packs: Record<string, boolean>;
@@ -398,9 +398,10 @@ export class PeopleWindow {
   }
 
   private showModels(models: readonly Model[]): void {
+    const child = (d: string | null | undefined): string => (d === 'child' ? ` (${t('child, a head on its own')})` : '');
     const rows = models.flatMap((m) => [
-      { id: m.id, model: m, key: '', label: t(m.name) },
-      ...m.keys.map((k) => ({ id: `${m.id}#${k}`, model: m, key: k, label: `${t(m.name)}: ${title(k)}${m.key_depicts[k] === 'child' ? ` (${t('child, a head on its own')})` : ''}` })),
+      { id: m.id, model: m, key: '', label: t(m.name) + child(m.depicts) },
+      ...m.keys.map((k) => ({ id: `${m.id}#${k}`, model: m, key: k, label: `${t(m.name)}: ${title(k)}${child(m.key_depicts[k])}` })),
     ]);
     drawList(this.modelList, rows, {
       key: (r) => r.id,

@@ -21,6 +21,7 @@ use glam::{Mat3, Mat4, Vec3};
 use crate::hair::{hair, tone, Wanted};
 use crate::marks::{face_marks, groom_head, weld, Marks};
 use crate::garment::{wear, Dressed};
+use crate::layer::{layer, only, Layer};
 use crate::{look, read, Base, Kind, Packs, Paint, Piece, Placed, Recipe, Source};
 
 const RINGS: usize = 24;
@@ -215,12 +216,14 @@ impl Body {
         let mut pieces: Vec<Piece> = Vec::new();
         let mut open: Vec<u32> = Vec::new();
         let mut coarse: Option<Mesh> = None;
+        let mut based: Option<Layer> = None;
         let (character, skel, rig, skin, marks, eyes, height_m, age_years, limited);
         if base.source == Source::Meshes {
             if !recipe.sliders.is_empty() {
                 return Err(format!("{} has no body sliders", base.name));
             }
             let mesh = BaseMesh::from_bytes(&read(&packs.need("basemeshes")?.join("meshes").join(format!("{}.f3base", base.file)))?)?;
+            based = layer(packs.need("basemeshes")?, &mesh, recipe.level)?;
             let rigged = mesh.rigged(recipe.level, None)?;
             let mut c = Character::from_document(&rigged.document)?;
             if recipe.level > 0 && packs.0.contains_key("garments") {
@@ -320,11 +323,15 @@ impl Body {
             None if recipe.wear.as_ref().is_some_and(|w| !w.is_empty()) => return Err("FormShot's garments were not found; install it again".into()),
             None => None,
         };
-        if let Some(d) = dressed.as_ref().filter(|d| !d.hidden.is_empty()) {
-            open.extend(&d.hidden);
-            pieces[0].mesh.indices.clone_from(&skin.indices);
-            leave_out(&mut pieces[0].mesh, &open);
+        open.extend(dressed.iter().flat_map(|d| &d.hidden));
+        if let Some(l) = &based {
+            let under: BTreeSet<u32> = open.iter().copied().collect();
+            let mesh = only(&skin, "base layer", |f| l.triangles[0].contains(&f) && !under.contains(&f));
+            pieces.push(Piece::new(Kind::Cloth, mesh, Paint { colour: l.colour, roughness: 0.85 }));
+            open.extend(&l.triangles[0]);
         }
+        pieces[0].mesh.indices.clone_from(&skin.indices);
+        leave_out(&mut pieces[0].mesh, &open);
         let inverse_bind = character.joints.iter().map(|j| j.inverse_bind).collect();
         Ok(Body { character, inverse_bind, skel, rig, dressed, pieces, height_m, age_years, limited })
     }
@@ -460,8 +467,11 @@ pub fn models(packs: &Path) -> Result<frg_basemesh::Index, String> {
     frg_basemesh::Index::from_bytes(&read(&packs.join("index.json"))?)
 }
 
-/// One base mesh entry's parts at a level with shape keys set, as triangles.
-pub fn model(pack: &Path, id: &str, level: u32, keys: &BTreeMap<String, f32>) -> Result<Vec<Mesh>, String> {
+/// A mesh of a base mesh entry, with its colour (linear sRGB) when it is a base layer.
+pub type ModelPart = (Mesh, Option<[f32; 3]>);
+
+/// One base mesh entry's parts at a level with shape keys set, as triangles; a base layer comes as parts of its own.
+pub fn model(pack: &Path, id: &str, level: u32, keys: &BTreeMap<String, f32>) -> Result<Vec<ModelPart>, String> {
     let index = models(pack)?;
     let entry = index.entry(id).ok_or_else(|| format!("there is no base mesh called {id}"))?;
     let base = BaseMesh::from_bytes(&read(&pack.join(&entry.file))?)?;
@@ -469,5 +479,20 @@ pub fn model(pack: &Path, id: &str, level: u32, keys: &BTreeMap<String, f32>) ->
         return Err(format!("{} has no shape called {k}", entry.name));
     }
     let keys: Vec<(&str, f32)> = keys.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-    base.parts.iter().enumerate().map(|(i, p)| Ok(p.at_level(level, if i == 0 { &keys } else { &[] })?.to_mesh(&p.name).0)).collect()
+    let based = layer(pack, &base, level)?;
+    let mut out = Vec::new();
+    for (i, p) in base.parts.iter().enumerate() {
+        let mesh = p.at_level(level, if i == 0 { &keys } else { &[] })?.to_mesh(&p.name).0;
+        match based.as_ref().map(|l| (&l.triangles[i], l.colour)).filter(|l| !l.0.is_empty()) {
+            None => out.push((mesh, None)),
+            Some((cloth, colour)) => {
+                let rest = only(&mesh, &p.name, |f| !cloth.contains(&f));
+                if !rest.indices.is_empty() {
+                    out.push((rest, None));
+                }
+                out.push((only(&mesh, &format!("{} base layer", p.name), |f| cloth.contains(&f)), Some(colour)));
+            }
+        }
+    }
+    Ok(out)
 }

@@ -6,6 +6,7 @@ mod body;
 mod ellie;
 mod garment;
 mod hair;
+mod layer;
 mod look;
 mod marks;
 #[allow(dead_code, clippy::all)]
@@ -455,14 +456,14 @@ pub fn models(packs: &Packs) -> Result<Value, String> {
         .map(|e| {
             json!({
                 "id": e.id, "name": e.name, "category": e.category.as_str(), "style": e.style.as_str(), "description": e.description, "authors": e.authors,
-                "levels": e.levels, "vertices": e.vertices, "detail_vertices": e.detail_vertices, "height_m": e.height, "keys": e.keys, "key_depicts": e.key_depicts,
+                "levels": e.levels, "vertices": e.vertices, "detail_vertices": e.detail_vertices, "height_m": e.height, "keys": e.keys, "depicts": e.depicts, "key_depicts": e.key_depicts,
                 "thumbnail": pack.join(&e.thumbnail).to_string_lossy(),
             })
         })
         .collect())
 }
 
-/// One base mesh entry as triangle meshes.
-pub fn model(packs: &Packs, id: &str, level: u32, keys: &BTreeMap<String, f32>) -> Result<Vec<Mesh>, String> {
+/// One base mesh entry as triangle meshes; a base layer comes as meshes of its own with their colour.
+pub fn model(packs: &Packs, id: &str, level: u32, keys: &BTreeMap<String, f32>) -> Result<Vec<body::ModelPart>, String> {
     body::model(packs.need("basemeshes")?, id, level, keys)
 }

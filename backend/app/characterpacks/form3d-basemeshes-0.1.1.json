@@ -1,28 +1,28 @@
 {
   "schema": 1,
   "library": "form3d-basemeshes",
-  "version": "0.1.0",
-  "tag": "form3d-basemeshes-0.1.0",
-  "asset": "form3d-basemeshes-0.1.0.tar",
-  "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/form3d-basemeshes-0.1.0/form3d-basemeshes-0.1.0.tar",
-  "sha256": "849ead1ce1d8aeacb916b6f4820fd9314fa50d29398f599e31b4873e899c810e",
-  "bytes": 56811520,
+  "version": "0.1.1",
+  "tag": "form3d-basemeshes-0.1.1",
+  "asset": "form3d-basemeshes-0.1.1.tar",
+  "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/form3d-basemeshes-0.1.1/form3d-basemeshes-0.1.1.tar",
+  "sha256": "55a89581ac30dbc239fa2343ccaeb0c787f1f3b9d29293c78ce2051337bbd401",
+  "bytes": 56750080,
   "files": {
     "LICENSE": {
       "sha256": "09f0164ed17629bd4af182c3d6bc7de6122396332347d95f0e727a6eb7b868c5",
       "bytes": 11347
     },
     "NOTICE.md": {
-      "sha256": "c3092ce6bc60e65283cac71d96941ae265ce99a78d063d2a9fe0db61429804a3",
-      "bytes": 3135
+      "sha256": "66efba708ae6ca16dcca3670a5195f9f567d0db37e3b4a01aca6554f84a402ca",
+      "bytes": 3475
     },
     "README.md": {
-      "sha256": "3355deb683d450f4aabb98b84cd85625ffc6996de59f7c26cb178019a3362ea3",
-      "bytes": 9579
+      "sha256": "399f3366190684cc3e4f2c514bdadf69e23f92588d7cb5486b3bf955dce38d19",
+      "bytes": 11439
     },
     "basemeshes.json": {
-      "sha256": "7e612697d4698ee18bdc0b3edfa96674aec3f859d995dfca35fb21b14a58922f",
-      "bytes": 10836
+      "sha256": "ca776e10a88d537ed0dbeab84e4a82080c490c700f73cbcca9bd40ddec42950d",
+      "bytes": 10950
     },
     "export/body-female-primitive-realistic.glb": {
       "sha256": "1437d9f80e952cf23efa9d2bdebbfa14a0628571d428c3f8be3f825dc7899ef1",
@@ -33,12 +33,16 @@
       "bytes": 303503
     },
     "export/body-female-primitive-stylized.glb": {
-      "sha256": "aea8c651d7c0226b331babc23925205d6f40aa4388955a076a0080a83abc0c12",
-      "bytes": 578544
+      "sha256": "b9cfd7099de2df2c347da2f9c9c92779aaf43f089ee4669c4cb2577cf070c144",
+      "bytes": 579556
+    },
+    "export/body-female-primitive-stylized.mtl": {
+      "sha256": "e67227c63b5fc09d70ab9a7ef0cf91817335a1d7b8b0ae53e0752ff21a6f507f",
+      "bytes": 85
     },
     "export/body-female-primitive-stylized.obj": {
-      "sha256": "bb4133e9c5564b975951a4843e720626d34790c195674ffa6b5234dda7693d0d",
-      "bytes": 286830
+      "sha256": "da14708f3a9e3cc8441da09a415c4680dabb7aadf2450ac4de7cf8245ea0d861",
+      "bytes": 287777
     },
     "export/body-female-realistic.glb": {
       "sha256": "eeae46927ad9e121d069913d9de19275826ae8d60dc3f41b13192117ccecc49d",
@@ -49,12 +53,16 @@
       "bytes": 1124939
     },
     "export/body-female-stylized.glb": {
-      "sha256": "4f7581e1bce4b097b966bb27316b09706ce271770269007e33efb191001adcf1",
-      "bytes": 850856
+      "sha256": "78bbe10fe0f6d1739abd848b1d21990a70b396073cf1403656d416a6b917f475",
+      "bytes": 851200
+    },
+    "export/body-female-stylized.mtl": {
+      "sha256": "e67227c63b5fc09d70ab9a7ef0cf91817335a1d7b8b0ae53e0752ff21a6f507f",
+      "bytes": 85
     },
     "export/body-female-stylized.obj": {
-      "sha256": "b9f7476748d3725346b09aecda4ec6f1fcb6e6fe18160ab3da4c7649a58295f0",
-      "bytes": 1376824
+      "sha256": "7d0237d2cc532a90c3769d305fca8958cbb5e51965e5cccf6fc4a8a749f43d84",
+      "bytes": 1376902
     },
     "export/body-male-primitive-realistic.glb": {
       "sha256": "42d4a01b007b8d8826e96ba8a7d7dfbed35da21e0d1fa0184f28c8165fb89903",
@@ -225,35 +233,35 @@
       "bytes": 1148210
     },
     "index.json": {
-      "sha256": "14a6062780b4f8fc8ea3bd2d201ea7138adbebbbac0f37477f40db1361f3a9ad",
-      "bytes": 22647
+      "sha256": "20704d122092dd51db242cb52ece6928347d82bdad575f1dede52410b2e500e0",
+      "bytes": 23194
     },
     "licences/CC0-1.0.md": {
       "sha256": "f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c",
       "bytes": 6962
     },
     "meshes/body-female-primitive-realistic.f3base": {
-      "sha256": "46dc8d1721a8690b844329183dc9c509e3c857a562e7aca3ff6aa9f37177817e",
+      "sha256": "e1758c3d34461f7f80b65fd6ce6afd646e04116cf08a3dea9512d3004ef3bc46",
       "bytes": 666860
     },
     "meshes/body-female-primitive-stylized.f3base": {
-      "sha256": "20ddcf67ae7ed29c6034c16f32e89b4c41a28397ea18ef4e915399353cc3beba",
-      "bytes": 630788
+      "sha256": "d70e4b6f6bdffca455b48fb0b5db8a698b86a3ab2a087effd731ff903a986a8d",
+      "bytes": 631920
     },
     "meshes/body-female-realistic.f3base": {
       "sha256": "8382ade145fa8c5f86a6ca7d087037b65277383497126461e4e5099a30cd8b50",
       "bytes": 4821638
     },
     "meshes/body-female-stylized.f3base": {
-      "sha256": "293f3b0179a258b7e488f5cae48f7684bd2c37f8154c8799a545283477a3a259",
-      "bytes": 895644
+      "sha256": "3ece4175aa62264dddcb1f9ec7c1a8f1a0222c7fa2eb2aff6366d1b6aed275a6",
+      "bytes": 895804
     },
     "meshes/body-male-primitive-realistic.f3base": {
-      "sha256": "838b867181e4d0ce440cad656ebeba3257f0e1ea2506dd7c3f83b96b86db5ec1",
+      "sha256": "85dd0c2d62858e44a26b33043e4568d3a21d7245e91f64610c7d2d6c1f2a5584",
       "bytes": 652532
     },
     "meshes/body-male-primitive-stylized.f3base": {
-      "sha256": "834a52103355b476cfbb7736c58a2a0d37808ee50d8fae86c11e2ef1bb581dfb",
+      "sha256": "04fdec04159aa3e6b55ac1b1ac5e65ec2253ecdc6445a050fe91a1b975b50236",
       "bytes": 583452
     },
     "meshes/body-male-realistic.f3base": {
@@ -301,7 +309,7 @@
       "bytes": 1959332
     },
     "meshes/head-primitive.f3base": {
-      "sha256": "15d61807ab1bb79a4ebb76429f0ac58981e225138597e9cac7bcbb4068c47b44",
+      "sha256": "4af5e3d6a817daa40466c23e0f44edb0dcd821ea43af1add13c6c6f5d8131f84",
       "bytes": 223964
     },
     "meshes/head-sculpting-realistic.f3base": {
@@ -309,8 +317,8 @@
       "bytes": 364276
     },
     "meshes/head-stylized.f3base": {
-      "sha256": "523b3d22a20c1b8c908f2d5728355a81d24893aaeaa8be99a5ed72246c4c3bc6",
-      "bytes": 322392
+      "sha256": "91bd0b0887e69a6bf5af24f11a3166510c71006e69b686e971afc5e49ea13b28",
+      "bytes": 322376
     },
     "meshes/jaw-realistic.f3base": {
       "sha256": "023ee11651b8327d8964f242ec0d0d1a238292efa7b8776c9580b84619aa4f5d",
@@ -337,16 +345,16 @@
       "bytes": 64344
     },
     "thumbnails/body-female-primitive-stylized.png": {
-      "sha256": "93f0106a5668813009ff5427f9d560a3fb9ae91972c5e25265f79f410f9d804f",
-      "bytes": 61869
+      "sha256": "c9f6d67454c2d8fa320e2f9b137f5a9c65863ba8e6cf482678aadbc689919d43",
+      "bytes": 16105
     },
     "thumbnails/body-female-realistic.png": {
       "sha256": "65376817a4920f4a296203c047daa415940a58abf8a898253ab747a9046b6145",
       "bytes": 32548
     },
     "thumbnails/body-female-stylized.png": {
-      "sha256": "f191195d68b022fb17a0bbee533b2a28ec50de9ab8c8527fff77e17eeef62c09",
-      "bytes": 31134
+      "sha256": "4d96009b6732fe499cf7044b023a27c7f4fe518b899279b5d5bcbf93e2ff5158",
+      "bytes": 15976
     },
     "thumbnails/body-male-primitive-realistic.png": {
       "sha256": "d25e1fc6972aa55743ccfc0bd94db9336b57b88cca891f6ee7256cf2e3821480",
@@ -452,7 +460,8 @@
       "detail_faces": 678528,
       "keys": [],
       "key_depicts": {},
-      "joints": 55
+      "joints": 55,
+      "depicts": "adult"
     },
     "body-male-realistic": {
       "name": "Male body, realistic",
@@ -471,7 +480,8 @@
       "detail_faces": 678528,
       "keys": [],
       "key_depicts": {},
-      "joints": 55
+      "joints": 55,
+      "depicts": "adult"
     },
     "body-female-stylized": {
       "name": "Female body, stylized",
@@ -490,7 +500,9 @@
       "detail_faces": 14164,
       "keys": [],
       "key_depicts": {},
-      "joints": 55
+      "joints": 55,
+      "depicts": "young-looking",
+      "base_layer": true
     },
     "body-male-stylized": {
       "name": "Male body, stylized",
@@ -509,7 +521,8 @@
       "detail_faces": 14164,
       "keys": [],
       "key_depicts": {},
-      "joints": 55
+      "joints": 55,
+      "depicts": "adult"
     },
     "body-female-primitive-realistic": {
       "name": "Female body, primitives, realistic",
@@ -529,7 +542,8 @@
       "detail_faces": 73408,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "adult"
     },
     "body-male-primitive-realistic": {
       "name": "Male body, primitives, realistic",
@@ -549,7 +563,8 @@
       "detail_faces": 71808,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "adult"
     },
     "body-female-primitive-stylized": {
       "name": "Female body, primitives, stylized",
@@ -568,7 +583,9 @@
       "detail_faces": 69232,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "young-looking",
+      "base_layer": true
     },
     "body-male-primitive-stylized": {
       "name": "Male body, primitives, stylized",
@@ -587,7 +604,8 @@
       "detail_faces": 63896,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "adult"
     },
     "head-sculpting-realistic": {
       "name": "Head for sculpting, realistic",
@@ -606,7 +624,8 @@
       "detail_faces": 15098,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "adult"
     },
     "head-animation-realistic": {
       "name": "Head for animation, realistic",
@@ -625,7 +644,8 @@
       "detail_faces": 14836,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "adult"
     },
     "head-stylized": {
       "name": "Head, stylized",
@@ -644,7 +664,8 @@
       "detail_faces": 5798,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "child"
     },
     "head-planar": {
       "name": "Head, planes",
@@ -663,7 +684,8 @@
       "detail_faces": 323584,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "adult"
     },
     "head-primitive": {
       "name": "Head, primitives",
@@ -683,7 +705,8 @@
       "detail_faces": 24576,
       "keys": [],
       "key_depicts": {},
-      "joints": 0
+      "joints": 0,
+      "depicts": "adult"
     },
     "head-generic": {
       "name": "Head, generic topology",
@@ -715,7 +738,8 @@
         "kid_realistic": "child",
         "kid_anime": "child"
       },
-      "joints": 0
+      "joints": 0,
+      "depicts": "adult"
     },
     "skull-realistic": {
       "name": "Skull, realistic",
@@ -942,7 +966,7 @@
       "bytes": 50805476,
       "licence": "CC0-1.0",
       "supplied": "by the owner, 20 December 2026",
-      "converted_sha256sums": "b6551fb4577ed7d55e4c7282d42013cf5d557ab6969e5f4bcb21ae613c077724",
+      "converted_sha256sums": "f4e497d8369ca51a72a4df78cdaaacf7e0cf7d9447ce945191691a71cc0e8ce5",
       "tool": "convert.py with bpy 5.0.1 on Python 3.11, bake/ with frg-skin"
     }
   },
@@ -953,7 +977,7 @@
   "source": {
     "repository": "nodemode-dev/formai-binaries",
     "path": "form3d-basemeshes",
-    "commit": "62331569281a1776f6d762d7b84bfd0759dc291d",
+    "commit": "8b8459462209ba295628225fc6f97670b22164d3",
     "note": "the commit that last changed a packed or conversion file when the record was written; a commit signed on merge gets a new hash, the sha256 is what binds the archive"
   }
 }

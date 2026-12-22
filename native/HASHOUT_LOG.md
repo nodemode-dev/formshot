@@ -2887,3 +2887,9 @@ Teeth, gums and tongue have vertex colours and no uvs, and the GPU engine refuse
 - kind: fix
 - logged: v0.33.0 · 2026-12-22
 A model export reads the stored document, so a character playing its idle left in the pose of its first moment whatever the playhead said. The export now takes `posed`: playing characters at the playhead, every keyed value still as stored, as before. The settled clothes go with it, since a frame's meshes are what `character` placed. `transport.features` counted coloured hair strands as varying vertex colours and so said the GPU refuses a scene it renders; it now leaves strands out, as the GPU's own refusal does.
+
+### fsh-commands/src/ext/link/sync.rs :: same_shape · colours, counts and radii are part of the shape
+- refers-to: native/crates/fsh-commands/src/ext/link/sync.rs :: same_shape
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+A sync skips an object whose shape is the one FormShot has. Only points, triangles, normals and uvs were compared, so hair sent again with new strand colours, or with thicker strands, was counted as unchanged and stayed as it was.

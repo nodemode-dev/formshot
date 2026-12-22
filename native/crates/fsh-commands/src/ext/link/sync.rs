@@ -106,7 +106,7 @@ fn close(a: &Trs, b: &Trs) -> bool {
 }
 
 fn same_shape(a: &Mesh, b: &Mesh) -> bool {
-    a.positions == b.positions && a.indices == b.indices && a.normals == b.normals && a.uvs == b.uvs
+    a.positions == b.positions && a.indices == b.indices && a.normals == b.normals && a.uvs == b.uvs && a.colours == b.colours && a.strands == b.strands && a.radii == b.radii
 }
 
 /// Upserts in an order where every parent sent in the same sync comes before its children.

@@ -21,6 +21,7 @@ mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
 mod win_job;
+mod window_store;
 
 const OPENABLE_EXTS: &[&str] = &["fshot", "glb", "gltf", "obj", "stl", "ply", "3mf", "fbx", "usd", "usda", "usdc", "usdz", "3dm", "ifc", "step", "stp", "iges", "igs"];
 const EXIT_EVENT: &str = "formshot://exit-requested";
@@ -454,6 +455,7 @@ fn open_main(handle: &tauri::AppHandle, port: u16, key: Option<&str>) -> bool {
         .inner_size(width, height)
         .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
         .decorations(titlebar::decorated(handle))
+        .initialization_script(window_store::script(handle, &origin))
         .initialization_script(format!("window.__FORMSHOT_TITLEBAR = {:?};", titlebar::mode(handle)))
         .center();
     let builder = match key {
@@ -521,7 +523,8 @@ fn main() {
             ui_scale::ui_scale_get,
             ui_scale::ui_scale_set,
             titlebar::titlebar_get,
-            titlebar::titlebar_set
+            titlebar::titlebar_set,
+            window_store::window_store_set
         ])
         .setup(|app| {
             let handle = app.handle().clone();

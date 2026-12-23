@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.34.1 · 2026-12-23
+
+A small fix release: a right-click no longer opens the browser's menu.
+
+### Fixed
+
+- Right-clicking the window no longer opens the browser's menu (Back, Refresh, Save as, Print). Text fields and the terminal keep Cut, Copy and Paste, and FormShot's own right-click menus work as before.
+
+### Checked
+
+- `npm run build` and `./formshot i18n check`. The built window in headless Chrome, with a stand-in for the service's answers: Home, Preferences, the workspace, the command palette, the File menu, the agent dock with a terminal and the splash page were right-clicked point by point. Not run: the engine and service tests, `./formshot agents check`, which needs the built engine, and the installed app on Windows, macOS and Linux.
+
 ## 0.34.0 · 2026-12-23
 
 The window lines up with the rest of the Form family, Windows starts faster and more surely, and one command runs the MCP server.

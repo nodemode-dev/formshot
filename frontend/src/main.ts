@@ -1,6 +1,7 @@
 import './shell/window-key';
 import { startLanguage, startPageTranslator } from './i18n';
 import { startShell } from './shell/app-shell';
+import { hideBrowserMenu } from './shell/browser-menu';
 import { startDesktopEntry } from './shell/desktop-entry';
 import { revealApp } from './shell/dom';
 import { events } from './shell/events';
@@ -10,6 +11,7 @@ import { MODULES } from './modules';
 import { startAndroid } from './ui/android';
 import { startDropdowns } from './ui/dropdown';
 
+hideBrowserMenu();
 startAndroid();
 bootScale();
 void syncScale();

@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.34.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.34.1. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -18,6 +18,7 @@ frontend/
   src/styles/base.css           fonts, reset, boot visibility, the app grid, shared controls, dialog and toast
   src/shell/dom.ts              patchList, setText, swapMedia, delayedIndicator, reveal, byId, setAttr, setPressed
   src/shell/window-key.ts       window key fetch patch (X-Formshot-Window-Key)
+  src/shell/browser-menu.ts     the family's right-click rule: the browser's menu only where text is typed
   src/shell/api.ts              fetch helpers, cmd bus, health, catalogue, dispatch, ApiError
   src/shell/events.ts           SSE client with tickets
   src/shell/icons.ts            52 hand-authored currentColor icons, IconName
@@ -194,6 +195,7 @@ frontend/
 - [Plugins in the window](#plugins-in-the-window)
 - [The render farm in the window](#the-render-farm-in-the-window)
 - [The family's window (0.34.0)](#the-familys-window-0340)
+- [Right-click in the window (0.34.1)](#right-click-in-the-window-0341)
 
 ## The frame and the shell
 
@@ -1851,3 +1853,17 @@ Eleven strings (the tour row, More looks, Skip and the five new theme names) in 
 - kind: verification
 - logged: v0.34.0 · 2026-12-21
 `npm run build` passes. In headless Chrome against the service without its native engine: 39 swatches with the divider after the 26th, the seam's keys and double click, the window moved and reopened in place, 25 of 25 lists replaced, a list opened over Preferences and closed by Escape with Preferences still open, the tour once with Skip, not again, not over Home, and again from Preferences. The lists of a loaded scene were not used, because no scene can be loaded without the engine.
+
+## Right-click in the window (0.34.1)
+
+### src/shell/browser-menu.ts, src/main.ts, public/splash.html · the browser's menu only where text is typed
+- refers-to: src/shell/browser-menu.ts (new, the family's file) :: hideBrowserMenu, keepsBrowserMenu; src/main.ts; public/splash.html
+- kind: fix
+- logged: v0.34.1 · 2026-12-23
+The window is a web page, so a right-click on anything without a menu of its own opened the browser's menu (Back, Refresh, Save as, Print). One listener on `document`, in the bubble phase, now hides it; FormShot's own menus sit on elements below it and run first, so they are not touched. The menu stays only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches, so those types are named and left out. The terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste. Android is skipped: a long press selects text there and no browser menu exists. The splash page loads no module, so the line stands in its own script. `browser-menu.ts` is byte for byte the same in every Form app and is not edited here.
+
+### (checks)
+- refers-to: src/shell/browser-menu.ts; src/main.ts; public/splash.html
+- kind: verification
+- logged: v0.34.1 · 2026-12-23
+`npm run build` passes. In headless Chrome on the built page, with a stand-in for the service's answers, Home, nine sections of Preferences, an open list, the workspace, the command palette, the File menu, the agent dock with a terminal and the splash page were right-clicked point by point: the browser's menu opened only on text fields and in the terminal, and a project's own menu on Home still opened. With the listener switched off in the same page, 59 of 96 points of the workspace opened the browser's menu. Not run: the installed app, and FormShot's own menus that need a loaded scene (library tiles, timeline keys, variants, the node editor).

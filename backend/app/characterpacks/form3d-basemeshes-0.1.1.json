@@ -1,0 +1,983 @@
+{
+  "schema": 1,
+  "library": "form3d-basemeshes",
+  "version": "0.1.1",
+  "tag": "form3d-basemeshes-0.1.1",
+  "asset": "form3d-basemeshes-0.1.1.tar",
+  "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/form3d-basemeshes-0.1.1/form3d-basemeshes-0.1.1.tar",
+  "sha256": "55a89581ac30dbc239fa2343ccaeb0c787f1f3b9d29293c78ce2051337bbd401",
+  "bytes": 56750080,
+  "files": {
+    "LICENSE": {
+      "sha256": "09f0164ed17629bd4af182c3d6bc7de6122396332347d95f0e727a6eb7b868c5",
+      "bytes": 11347
+    },
+    "NOTICE.md": {
+      "sha256": "66efba708ae6ca16dcca3670a5195f9f567d0db37e3b4a01aca6554f84a402ca",
+      "bytes": 3475
+    },
+    "README.md": {
+      "sha256": "399f3366190684cc3e4f2c514bdadf69e23f92588d7cb5486b3bf955dce38d19",
+      "bytes": 11439
+    },
+    "basemeshes.json": {
+      "sha256": "ca776e10a88d537ed0dbeab84e4a82080c490c700f73cbcca9bd40ddec42950d",
+      "bytes": 10950
+    },
+    "export/body-female-primitive-realistic.glb": {
+      "sha256": "1437d9f80e952cf23efa9d2bdebbfa14a0628571d428c3f8be3f825dc7899ef1",
+      "bytes": 614004
+    },
+    "export/body-female-primitive-realistic.obj": {
+      "sha256": "232624af8f1cacaa932ea3951e57e2793c25eaa7ab7da9d64a8572942b64b081",
+      "bytes": 303503
+    },
+    "export/body-female-primitive-stylized.glb": {
+      "sha256": "b9cfd7099de2df2c347da2f9c9c92779aaf43f089ee4669c4cb2577cf070c144",
+      "bytes": 579556
+    },
+    "export/body-female-primitive-stylized.mtl": {
+      "sha256": "e67227c63b5fc09d70ab9a7ef0cf91817335a1d7b8b0ae53e0752ff21a6f507f",
+      "bytes": 85
+    },
+    "export/body-female-primitive-stylized.obj": {
+      "sha256": "da14708f3a9e3cc8441da09a415c4680dabb7aadf2450ac4de7cf8245ea0d861",
+      "bytes": 287777
+    },
+    "export/body-female-realistic.glb": {
+      "sha256": "eeae46927ad9e121d069913d9de19275826ae8d60dc3f41b13192117ccecc49d",
+      "bytes": 704224
+    },
+    "export/body-female-realistic.obj": {
+      "sha256": "1dfe7a8db134d15bb9671082f9b23059822d9ea4e38958bd2994023a100d8a05",
+      "bytes": 1124939
+    },
+    "export/body-female-stylized.glb": {
+      "sha256": "78bbe10fe0f6d1739abd848b1d21990a70b396073cf1403656d416a6b917f475",
+      "bytes": 851200
+    },
+    "export/body-female-stylized.mtl": {
+      "sha256": "e67227c63b5fc09d70ab9a7ef0cf91817335a1d7b8b0ae53e0752ff21a6f507f",
+      "bytes": 85
+    },
+    "export/body-female-stylized.obj": {
+      "sha256": "7d0237d2cc532a90c3769d305fca8958cbb5e51965e5cccf6fc4a8a749f43d84",
+      "bytes": 1376902
+    },
+    "export/body-male-primitive-realistic.glb": {
+      "sha256": "42d4a01b007b8d8826e96ba8a7d7dfbed35da21e0d1fa0184f28c8165fb89903",
+      "bytes": 600932
+    },
+    "export/body-male-primitive-realistic.obj": {
+      "sha256": "440c9cdb9dd158531a98dedc8b2df0f6b74be5d2b983871bcfac74d2ad1cbb70",
+      "bytes": 297919
+    },
+    "export/body-male-primitive-stylized.glb": {
+      "sha256": "beb2582ecb7c3e39caab727e79849767354fa0d9f9ef956f6b0f1331751b3c17",
+      "bytes": 535472
+    },
+    "export/body-male-primitive-stylized.obj": {
+      "sha256": "dbc902f95f4e1571c4c81b7debf7b0c819fc7414db4c21691380e1949b843850",
+      "bytes": 264289
+    },
+    "export/body-male-realistic.glb": {
+      "sha256": "6f5727d655481596092e904659010ca27f610cb1c930f031fe65be54548e549d",
+      "bytes": 704224
+    },
+    "export/body-male-realistic.obj": {
+      "sha256": "c035b3a1ea1959fa2e78cb307af76e11af65d9ab6c7efc54b56cb4698e9c5e61",
+      "bytes": 1125051
+    },
+    "export/body-male-stylized.glb": {
+      "sha256": "9d9600f5405a112af54ea45f93fc2d88e747ce1dc78b41ad6280d0f4e66b79e2",
+      "bytes": 850856
+    },
+    "export/body-male-stylized.obj": {
+      "sha256": "29d8d13d74b3d05c293503afee7ba93c7311c746dcdf47ce0a8ea83738b47ae7",
+      "bytes": 1377536
+    },
+    "export/eye-realistic.glb": {
+      "sha256": "816c329e51b57edb1d66ae15a1bdaec27185f22b0f35724530f738b034c9ce80",
+      "bytes": 56492
+    },
+    "export/eye-realistic.obj": {
+      "sha256": "f9278c4d40559ce4b87414d214366a7e19bff25a9f39944e47c8fada45d6eec1",
+      "bytes": 81477
+    },
+    "export/eye-stylized.glb": {
+      "sha256": "f4a9f190f119adb0a15233de604d44338fcdeed4c47543c22812034fff8bd037",
+      "bytes": 49192
+    },
+    "export/eye-stylized.obj": {
+      "sha256": "0c2c458c48d0e375fe7200d3b3eb5e88afaaf71e1cdc6b229f4c376fd7d6ab20",
+      "bytes": 70202
+    },
+    "export/foot-realistic.glb": {
+      "sha256": "24a91f0c61d4c7d98fbc0865b15656bbe0f06c5b254891e00c2d8b4ea108dde7",
+      "bytes": 91252
+    },
+    "export/foot-realistic.obj": {
+      "sha256": "856c4b539fd0d011e8017a7bc38d29883b9700e7516269800c3306c9dbc0ee7a",
+      "bytes": 135499
+    },
+    "export/foot-stylized.glb": {
+      "sha256": "770128ce320c940ad060913b2d980a2207908cddf29d737f50d880b3d35aa7c4",
+      "bytes": 51660
+    },
+    "export/foot-stylized.obj": {
+      "sha256": "7ccbb3b6fcb9b2422ac558c00a146a6e86442873ebe79d07a386239625c38a08",
+      "bytes": 71100
+    },
+    "export/hand-realistic.glb": {
+      "sha256": "2bed6c328c117f17904c9105458cf2e060830f3bd790a4a943d965f7e27c1690",
+      "bytes": 51876
+    },
+    "export/hand-realistic.obj": {
+      "sha256": "617c57e8bd48ff70b73a09d88b9a803ab5f06894e4ff09142e5c4eae6bbcb965",
+      "bytes": 73469
+    },
+    "export/hand-stylized.glb": {
+      "sha256": "21fb9a34484c4d159d3425aa14adf62bd7e5c5b81d2bf772bf67278796952531",
+      "bytes": 57544
+    },
+    "export/hand-stylized.obj": {
+      "sha256": "45b3a4484dcc4eddf2b4bb28f78c76477010b43e3792b1ac716b7829df3a6f1b",
+      "bytes": 79874
+    },
+    "export/head-animation-realistic.glb": {
+      "sha256": "ee6c95234ed3dc0266434565dd6f3384fb55786aee645a1867554c5f0bd40e33",
+      "bytes": 304416
+    },
+    "export/head-animation-realistic.obj": {
+      "sha256": "1af99ebecf5873107543bf14a5592b3eaf800ed0127bb9a63dbb2fefa7b520c9",
+      "bytes": 474823
+    },
+    "export/head-generic.glb": {
+      "sha256": "bc5517fc694132d1248b1197934a88fb0945874c089acc672cda4b7ff9e0c50b",
+      "bytes": 66664
+    },
+    "export/head-generic.obj": {
+      "sha256": "e8dbfcf263efde44ad806d93908ac0dcfb8945338ab659b74d3819cdf92be415",
+      "bytes": 28061
+    },
+    "export/head-planar.glb": {
+      "sha256": "af9deafde6d9c61e529cae9d5e14b407f0e2a76900c46110bd101c806b327863",
+      "bytes": 21412
+    },
+    "export/head-planar.obj": {
+      "sha256": "303e8a11d93b5f6d6e1ba1fc32f228c0a7b78d035ea08cb87d42752efefd8cca",
+      "bytes": 28042
+    },
+    "export/head-primitive.glb": {
+      "sha256": "c1104b2c742c88dc17c9d46677732b691cc36a6fbf08bd31fc9cd3eef28e0343",
+      "bytes": 206160
+    },
+    "export/head-primitive.obj": {
+      "sha256": "f1a7487fc915226e0722f87dd37c44a72e5465614cfeb44480d5cdacaaa3d8af",
+      "bytes": 93725
+    },
+    "export/head-sculpting-realistic.glb": {
+      "sha256": "f952170249a911f5857c97e47f8797002fb369d5882332dae4f7e51b63ce7698",
+      "bytes": 308468
+    },
+    "export/head-sculpting-realistic.obj": {
+      "sha256": "c61826dc1c4ea5e58ef7ecf7d178ca74d2470bcbf7de8f6e537985a8d3de17ad",
+      "bytes": 481294
+    },
+    "export/head-stylized.glb": {
+      "sha256": "b97b4d72d3c5864d744dbe38132c0e926e89661041a8cef6582edee87c7e49e8",
+      "bytes": 343324
+    },
+    "export/head-stylized.obj": {
+      "sha256": "60549400373065a28ba8274a85e138be80617221131e886b6823129a07a25539",
+      "bytes": 536725
+    },
+    "export/jaw-realistic.glb": {
+      "sha256": "485d62a1d9031772acf60dfec7522bab282c1f34b9a46b7d04a0420862f81a28",
+      "bytes": 322768
+    },
+    "export/jaw-realistic.obj": {
+      "sha256": "22f5551db16c314c834899c9e09637d1c44853a69260e299547005464976923c",
+      "bytes": 461045
+    },
+    "export/jaw-stylized.glb": {
+      "sha256": "c4279057893a5554f0985f9fe6fc6844dc494f5e07216d42eda6a6044eb7eb2c",
+      "bytes": 396596
+    },
+    "export/jaw-stylized.obj": {
+      "sha256": "439259ce5c84056e21866f8f0e86f20a2b6a5af1b4878b3ccd6b0cb80a25106f",
+      "bytes": 602579
+    },
+    "export/skeleton-realistic.glb": {
+      "sha256": "44f4f21cd54af4c0bc623423c2aba6a7555dd052127971ba1f8e996f53c216ff",
+      "bytes": 2813888
+    },
+    "export/skeleton-realistic.obj": {
+      "sha256": "416b714e3c2053251d5163b857bb687212fd8de062d4948b3470c9988880693f",
+      "bytes": 4218890
+    },
+    "export/skull-planar.glb": {
+      "sha256": "1cd730faba795a14781a56689d95072780097151b16685fa4faad0e90f3749c9",
+      "bytes": 55404
+    },
+    "export/skull-planar.obj": {
+      "sha256": "ec8b62656fa55bb0fbabf072b7de49ed90ceec8ef9742e0fc39f90b1f9dcb8f4",
+      "bytes": 78781
+    },
+    "export/skull-realistic.glb": {
+      "sha256": "cd91c258c7dacac473c48e034f30e688ca0f37423835ad48297faf7e56a352c2",
+      "bytes": 723948
+    },
+    "export/skull-realistic.obj": {
+      "sha256": "d547b1b71045f982cffae66ec2d28a8f7d49fdca6dd13886bc3a0754cd70658f",
+      "bytes": 1148210
+    },
+    "index.json": {
+      "sha256": "20704d122092dd51db242cb52ece6928347d82bdad575f1dede52410b2e500e0",
+      "bytes": 23194
+    },
+    "licences/CC0-1.0.md": {
+      "sha256": "f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c",
+      "bytes": 6962
+    },
+    "meshes/body-female-primitive-realistic.f3base": {
+      "sha256": "e1758c3d34461f7f80b65fd6ce6afd646e04116cf08a3dea9512d3004ef3bc46",
+      "bytes": 666860
+    },
+    "meshes/body-female-primitive-stylized.f3base": {
+      "sha256": "d70e4b6f6bdffca455b48fb0b5db8a698b86a3ab2a087effd731ff903a986a8d",
+      "bytes": 631920
+    },
+    "meshes/body-female-realistic.f3base": {
+      "sha256": "8382ade145fa8c5f86a6ca7d087037b65277383497126461e4e5099a30cd8b50",
+      "bytes": 4821638
+    },
+    "meshes/body-female-stylized.f3base": {
+      "sha256": "3ece4175aa62264dddcb1f9ec7c1a8f1a0222c7fa2eb2aff6366d1b6aed275a6",
+      "bytes": 895804
+    },
+    "meshes/body-male-primitive-realistic.f3base": {
+      "sha256": "85dd0c2d62858e44a26b33043e4568d3a21d7245e91f64610c7d2d6c1f2a5584",
+      "bytes": 652532
+    },
+    "meshes/body-male-primitive-stylized.f3base": {
+      "sha256": "04fdec04159aa3e6b55ac1b1ac5e65ec2253ecdc6445a050fe91a1b975b50236",
+      "bytes": 583452
+    },
+    "meshes/body-male-realistic.f3base": {
+      "sha256": "5724367c69664f82d68543525fcdd7c7158e1dbe687f32b66f2b1fc24cc12a70",
+      "bytes": 4822076
+    },
+    "meshes/body-male-stylized.f3base": {
+      "sha256": "3d3edda8838af975c0ac506cbe3eb79aa359abbe086ee9ddcaf26b3e103a4819",
+      "bytes": 895420
+    },
+    "meshes/eye-realistic.f3base": {
+      "sha256": "5e4def214489798bc557c345a58cbeac96377201073d66f3e8ec501ef67ab83b",
+      "bytes": 50284
+    },
+    "meshes/eye-stylized.f3base": {
+      "sha256": "ffe43630f755c0faccaf1d23b8a37361c872eb4c234ee9e73fd2cc9789dc1c9c",
+      "bytes": 46060
+    },
+    "meshes/foot-realistic.f3base": {
+      "sha256": "bb8a7c63ed4e8754d93dd57521bdaf426991a11e8707e8d916dea7e69779cebe",
+      "bytes": 120068
+    },
+    "meshes/foot-stylized.f3base": {
+      "sha256": "8d74c754ef83f4d1ddc8b0e3e92f5db7ccd091704d477807d3085fd64512fd8e",
+      "bytes": 45688
+    },
+    "meshes/hand-realistic.f3base": {
+      "sha256": "5a7cd16bbca760c347342d8d297c87d97f408007250f9d22fa502f5d2a5f08e3",
+      "bytes": 67076
+    },
+    "meshes/hand-stylized.f3base": {
+      "sha256": "eac8757cb202a2935e094d7551a204c4b9764c468aa82680e0114be54307990d",
+      "bytes": 50588
+    },
+    "meshes/head-animation-realistic.f3base": {
+      "sha256": "6faf619654d45eb5c2d957f718003415d8b4684b5cc318ef90d6bb290d93ce14",
+      "bytes": 359000
+    },
+    "meshes/head-generic.f3base": {
+      "sha256": "ff1b73198be13ac646e2d827005148d7d7946f0b0921baf37642e02904cbf64f",
+      "bytes": 129264
+    },
+    "meshes/head-planar.f3base": {
+      "sha256": "550f63fc40814c95d381ba710fea0a6d413e9c72b44d470645efeefbf1e3f3a5",
+      "bytes": 1959332
+    },
+    "meshes/head-primitive.f3base": {
+      "sha256": "4af5e3d6a817daa40466c23e0f44edb0dcd821ea43af1add13c6c6f5d8131f84",
+      "bytes": 223964
+    },
+    "meshes/head-sculpting-realistic.f3base": {
+      "sha256": "6d7b94208913f09475e625966f51d4d72b429a82fee1e4d2c17f6e4be895cc8b",
+      "bytes": 364276
+    },
+    "meshes/head-stylized.f3base": {
+      "sha256": "91bd0b0887e69a6bf5af24f11a3166510c71006e69b686e971afc5e49ea13b28",
+      "bytes": 322376
+    },
+    "meshes/jaw-realistic.f3base": {
+      "sha256": "023ee11651b8327d8964f242ec0d0d1a238292efa7b8776c9580b84619aa4f5d",
+      "bytes": 280336
+    },
+    "meshes/jaw-stylized.f3base": {
+      "sha256": "17a357072b39dbde8106c783886a62310a22d2fe4d2ea744b61a6664c5015ef0",
+      "bytes": 351428
+    },
+    "meshes/skeleton-realistic.f3base": {
+      "sha256": "ae832e8a659489065ff8fba1444289de5797b9942849bbe6ca05908e067e63b3",
+      "bytes": 5548388
+    },
+    "meshes/skull-planar.f3base": {
+      "sha256": "eecf6537680dc9fe20e7a034dde99d7ef2ab0d0721cb672ee0b450684a39b8f2",
+      "bytes": 84096
+    },
+    "meshes/skull-realistic.f3base": {
+      "sha256": "d84ffcfbb9ac753e2b3174ff9ef46d1b8501f27100424c6f59522a14c52d006c",
+      "bytes": 5115156
+    },
+    "thumbnails/body-female-primitive-realistic.png": {
+      "sha256": "9468731e11168005f99e6c4dffbc7c8b8fb5a138b4f1fb5258f73e98fe692432",
+      "bytes": 64344
+    },
+    "thumbnails/body-female-primitive-stylized.png": {
+      "sha256": "c9f6d67454c2d8fa320e2f9b137f5a9c65863ba8e6cf482678aadbc689919d43",
+      "bytes": 16105
+    },
+    "thumbnails/body-female-realistic.png": {
+      "sha256": "65376817a4920f4a296203c047daa415940a58abf8a898253ab747a9046b6145",
+      "bytes": 32548
+    },
+    "thumbnails/body-female-stylized.png": {
+      "sha256": "4d96009b6732fe499cf7044b023a27c7f4fe518b899279b5d5bcbf93e2ff5158",
+      "bytes": 15976
+    },
+    "thumbnails/body-male-primitive-realistic.png": {
+      "sha256": "d25e1fc6972aa55743ccfc0bd94db9336b57b88cca891f6ee7256cf2e3821480",
+      "bytes": 65643
+    },
+    "thumbnails/body-male-primitive-stylized.png": {
+      "sha256": "f9583518ea5629de707633b189aa71299cdbb063fc0dc72666a96d2f1b9e56d1",
+      "bytes": 65756
+    },
+    "thumbnails/body-male-realistic.png": {
+      "sha256": "05dc03b62a9e76216217f2026103accdd823894e0d0f7d7bfbe930359efb9c44",
+      "bytes": 66179
+    },
+    "thumbnails/body-male-stylized.png": {
+      "sha256": "615f3f74dd47403689b3132ee2f6c163c5012d422513edbbba6afdb975171104",
+      "bytes": 33545
+    },
+    "thumbnails/eye-realistic.png": {
+      "sha256": "600a723105c7c5e92ea5670954c75cab0b959f9d4abf4c66aff0b9d14092517e",
+      "bytes": 37504
+    },
+    "thumbnails/eye-stylized.png": {
+      "sha256": "2d075219197c5b2bcfc62be7cc6cb705a29a13fe97ff25004dd33c111c09879f",
+      "bytes": 50533
+    },
+    "thumbnails/foot-realistic.png": {
+      "sha256": "7e49d6879d0d41bceac17c4c04a3a86499b0546e6b0766bda598d4995c18640b",
+      "bytes": 44861
+    },
+    "thumbnails/foot-stylized.png": {
+      "sha256": "3dfb8f5083f37a072b106cb178e088a6ba6852c5e4ef4509141978591d1ad8b4",
+      "bytes": 49571
+    },
+    "thumbnails/hand-realistic.png": {
+      "sha256": "01b118b9a3c58fadd748cf0febe32bbc210de4fd3a2b734bdd577ed8dd7ba5c4",
+      "bytes": 36889
+    },
+    "thumbnails/hand-stylized.png": {
+      "sha256": "879f9fb0f0695bed847c3a7181ae3b68804b4b581b742c264f6007db32776292",
+      "bytes": 40899
+    },
+    "thumbnails/head-animation-realistic.png": {
+      "sha256": "36a3f33a554ab4b934a6eb7b96012e3e73256678c35bd0eedbb202f76afa1f52",
+      "bytes": 57406
+    },
+    "thumbnails/head-generic.png": {
+      "sha256": "ceaf7a346b4a2ba90f84ebb797561ac73eb385a262004a4693f2f8da0df16105",
+      "bytes": 69019
+    },
+    "thumbnails/head-planar.png": {
+      "sha256": "ceab67bb869aca51ddc47934108ce4a862891aa231f1b507420ccbef8d230afd",
+      "bytes": 76111
+    },
+    "thumbnails/head-primitive.png": {
+      "sha256": "3f198a67486640e0725406fe157f33aad5d4176fb3743cf1b011a0ba3d5e5b13",
+      "bytes": 84386
+    },
+    "thumbnails/head-sculpting-realistic.png": {
+      "sha256": "e179b6aba8385b270a24d3b030b3cae6e3d826e16c5c1134707905fd78d73f61",
+      "bytes": 56695
+    },
+    "thumbnails/head-stylized.png": {
+      "sha256": "ca88ee174b22a2d433fbcf4e7b0149a2fbeffdf205339a82d67c8d5bf8e1ab65",
+      "bytes": 64317
+    },
+    "thumbnails/jaw-realistic.png": {
+      "sha256": "dd4e660be8b2ade390ed185928c6f4d5bc2eb0b924637d45332b38fd09979693",
+      "bytes": 52225
+    },
+    "thumbnails/jaw-stylized.png": {
+      "sha256": "4a5748a282d86f188576790cf189ef4f5e8556ab78c495feee917504c9d335c2",
+      "bytes": 57671
+    },
+    "thumbnails/skeleton-realistic.png": {
+      "sha256": "7bec948d2f2dca06c8aa363e4ae44b91208e4f51732116e2f15a3928bb50a635",
+      "bytes": 46098
+    },
+    "thumbnails/skull-planar.png": {
+      "sha256": "1914cd55a518ec3352305037db9effa9847bc13f176a6fb75a1ccb48e3f6c3e7",
+      "bytes": 72481
+    },
+    "thumbnails/skull-realistic.png": {
+      "sha256": "dc1855a381e7c8e0cd0db0a09e254a69fe8ecf422a2a11ef768d13a799adef2a",
+      "bytes": 66590
+    }
+  },
+  "default": "body-female-realistic",
+  "entries": {
+    "body-female-realistic": {
+      "name": "Female body, realistic",
+      "category": "body",
+      "style": "realistic",
+      "sex": "female",
+      "authors": [
+        "Dan Ulrich"
+      ],
+      "height": 1.6393198643345386,
+      "parts": 3,
+      "levels": 3,
+      "vertices": 11674,
+      "faces": 11678,
+      "detail_vertices": 678534,
+      "detail_faces": 678528,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 55,
+      "depicts": "adult"
+    },
+    "body-male-realistic": {
+      "name": "Male body, realistic",
+      "category": "body",
+      "style": "realistic",
+      "sex": "male",
+      "authors": [
+        "Dan Ulrich"
+      ],
+      "height": 1.6899610231630504,
+      "parts": 3,
+      "levels": 3,
+      "vertices": 11674,
+      "faces": 11678,
+      "detail_vertices": 678534,
+      "detail_faces": 678528,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 55,
+      "depicts": "adult"
+    },
+    "body-female-stylized": {
+      "name": "Female body, stylized",
+      "category": "body",
+      "style": "stylized",
+      "sex": "female",
+      "authors": [
+        "Julien Kaspar"
+      ],
+      "height": 1.6169147761538625,
+      "parts": 3,
+      "levels": 0,
+      "vertices": 14106,
+      "faces": 14164,
+      "detail_vertices": 14106,
+      "detail_faces": 14164,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 55,
+      "depicts": "young-looking",
+      "base_layer": true
+    },
+    "body-male-stylized": {
+      "name": "Male body, stylized",
+      "category": "body",
+      "style": "stylized",
+      "sex": "male",
+      "authors": [
+        "Julien Kaspar"
+      ],
+      "height": 1.7979613542556763,
+      "parts": 3,
+      "levels": 0,
+      "vertices": 14106,
+      "faces": 14164,
+      "detail_vertices": 14106,
+      "detail_faces": 14164,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 55,
+      "depicts": "adult"
+    },
+    "body-female-primitive-realistic": {
+      "name": "Female body, primitives, realistic",
+      "category": "body",
+      "style": "primitive",
+      "sex": "female",
+      "authors": [
+        "Paul Kotelevets",
+        "Julien Kaspar"
+      ],
+      "height": 1.6385819101706147,
+      "parts": 50,
+      "levels": 2,
+      "vertices": 4674,
+      "faces": 4604,
+      "detail_vertices": 73510,
+      "detail_faces": 73408,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "adult"
+    },
+    "body-male-primitive-realistic": {
+      "name": "Male body, primitives, realistic",
+      "category": "body",
+      "style": "primitive",
+      "sex": "male",
+      "authors": [
+        "Paul Kotelevets",
+        "Julien Kaspar"
+      ],
+      "height": 1.6986797514837235,
+      "parts": 49,
+      "levels": 2,
+      "vertices": 4570,
+      "faces": 4504,
+      "detail_vertices": 71906,
+      "detail_faces": 71808,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "adult"
+    },
+    "body-female-primitive-stylized": {
+      "name": "Female body, primitives, stylized",
+      "category": "body",
+      "style": "primitive",
+      "sex": "female",
+      "authors": [
+        "Paul Kotelevets"
+      ],
+      "height": 1.619667874649167,
+      "parts": 51,
+      "levels": 2,
+      "vertices": 4412,
+      "faces": 4344,
+      "detail_vertices": 69334,
+      "detail_faces": 69232,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "young-looking",
+      "base_layer": true
+    },
+    "body-male-primitive-stylized": {
+      "name": "Male body, primitives, stylized",
+      "category": "body",
+      "style": "primitive",
+      "sex": "male",
+      "authors": [
+        "Paul Kotelevets"
+      ],
+      "height": 1.7853180086240172,
+      "parts": 49,
+      "levels": 2,
+      "vertices": 4075,
+      "faces": 4010,
+      "detail_vertices": 63994,
+      "detail_faces": 63896,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "adult"
+    },
+    "head-sculpting-realistic": {
+      "name": "Head for sculpting, realistic",
+      "category": "head",
+      "style": "realistic",
+      "sex": null,
+      "authors": [
+        "Dan Ulrich"
+      ],
+      "height": 0.36375995352864265,
+      "parts": 5,
+      "levels": 1,
+      "vertices": 5199,
+      "faces": 5188,
+      "detail_vertices": 15104,
+      "detail_faces": 15098,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "adult"
+    },
+    "head-animation-realistic": {
+      "name": "Head for animation, realistic",
+      "category": "head",
+      "style": "realistic",
+      "sex": null,
+      "authors": [
+        "Dan Ulrich"
+      ],
+      "height": 0.37089906819164753,
+      "parts": 5,
+      "levels": 1,
+      "vertices": 5134,
+      "faces": 5122,
+      "detail_vertices": 14842,
+      "detail_faces": 14836,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "adult"
+    },
+    "head-stylized": {
+      "name": "Head, stylized",
+      "category": "head",
+      "style": "stylized",
+      "sex": null,
+      "authors": [
+        "Julien Kaspar"
+      ],
+      "height": 0.3756723999977112,
+      "parts": 3,
+      "levels": 0,
+      "vertices": 5722,
+      "faces": 5798,
+      "detail_vertices": 5722,
+      "detail_faces": 5798,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "child"
+    },
+    "head-planar": {
+      "name": "Head, planes",
+      "category": "head",
+      "style": "planar",
+      "sex": null,
+      "authors": [
+        "Paul Kotelevets"
+      ],
+      "height": 0.22455695271492004,
+      "parts": 1,
+      "levels": 5,
+      "vertices": 318,
+      "faces": 316,
+      "detail_vertices": 323586,
+      "detail_faces": 323584,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "adult"
+    },
+    "head-primitive": {
+      "name": "Head, primitives",
+      "category": "head",
+      "style": "primitive",
+      "sex": null,
+      "authors": [
+        "Paul Kotelevets",
+        "Julien Kaspar"
+      ],
+      "height": 0.23064732179045677,
+      "parts": 11,
+      "levels": 2,
+      "vertices": 1542,
+      "faces": 1552,
+      "detail_vertices": 24598,
+      "detail_faces": 24576,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0,
+      "depicts": "adult"
+    },
+    "head-generic": {
+      "name": "Head, generic topology",
+      "category": "head",
+      "style": "primitive",
+      "sex": null,
+      "authors": [
+        "Paul Kotelevets"
+      ],
+      "height": 0.23401246964931488,
+      "parts": 1,
+      "levels": 1,
+      "vertices": 318,
+      "faces": 316,
+      "detail_vertices": 1266,
+      "detail_faces": 1264,
+      "keys": [
+        "male_realistic",
+        "female_realistic",
+        "kid_realistic",
+        "male_toon",
+        "female_toon",
+        "kid_anime",
+        "animal_toon",
+        "orc",
+        "monkey"
+      ],
+      "key_depicts": {
+        "kid_realistic": "child",
+        "kid_anime": "child"
+      },
+      "joints": 0,
+      "depicts": "adult"
+    },
+    "skull-realistic": {
+      "name": "Skull, realistic",
+      "category": "skull",
+      "style": "realistic",
+      "sex": null,
+      "authors": [
+        "Paul Kotelevets",
+        "Tonatiuh de San Julián"
+      ],
+      "height": 0.2141081765294075,
+      "parts": 1,
+      "levels": 3,
+      "vertices": 11682,
+      "faces": 11634,
+      "detail_vertices": 744624,
+      "detail_faces": 744576,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "skull-planar": {
+      "name": "Skull, planes",
+      "category": "skull",
+      "style": "planar",
+      "sex": null,
+      "authors": [
+        "Tonatiuh de San Julián"
+      ],
+      "height": 0.21478457748889923,
+      "parts": 1,
+      "levels": 1,
+      "vertices": 900,
+      "faces": 898,
+      "detail_vertices": 3594,
+      "detail_faces": 3592,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "skeleton-realistic": {
+      "name": "Skeleton, realistic",
+      "category": "skeleton",
+      "style": "realistic",
+      "sex": null,
+      "authors": [
+        "Paul Kotelevets"
+      ],
+      "height": 1.7575970813632011,
+      "parts": 135,
+      "levels": 2,
+      "vertices": 42986,
+      "faces": 42694,
+      "detail_vertices": 542318,
+      "detail_faces": 542032,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "jaw-realistic": {
+      "name": "Teeth and gums, realistic",
+      "category": "jaw",
+      "style": "realistic",
+      "sex": null,
+      "authors": [
+        "Dan Ulrich"
+      ],
+      "height": 0.058174530044198036,
+      "parts": 1,
+      "levels": 0,
+      "vertices": 5294,
+      "faces": 5058,
+      "detail_vertices": 5294,
+      "detail_faces": 5058,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "jaw-stylized": {
+      "name": "Teeth and gums, stylized",
+      "category": "jaw",
+      "style": "stylized",
+      "sex": null,
+      "authors": [
+        "Julien Kaspar"
+      ],
+      "height": 0.06276286020874977,
+      "parts": 1,
+      "levels": 0,
+      "vertices": 6566,
+      "faces": 6308,
+      "detail_vertices": 6566,
+      "detail_faces": 6308,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "eye-realistic": {
+      "name": "Eye, realistic",
+      "category": "eye",
+      "style": "realistic",
+      "sex": null,
+      "authors": [
+        "Dan Ulrich"
+      ],
+      "height": 0.03374501317739487,
+      "parts": 1,
+      "levels": 0,
+      "vertices": 946,
+      "faces": 944,
+      "detail_vertices": 946,
+      "detail_faces": 944,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "eye-stylized": {
+      "name": "Eye, stylized",
+      "category": "eye",
+      "style": "stylized",
+      "sex": null,
+      "authors": [
+        "Julien Kaspar"
+      ],
+      "height": 0.0767524242401123,
+      "parts": 1,
+      "levels": 0,
+      "vertices": 802,
+      "faces": 832,
+      "detail_vertices": 802,
+      "detail_faces": 832,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "hand-realistic": {
+      "name": "Hand, realistic",
+      "category": "hand",
+      "style": "realistic",
+      "sex": null,
+      "authors": [
+        "Dan Ulrich"
+      ],
+      "height": 0.2826323136687279,
+      "parts": 1,
+      "levels": 1,
+      "vertices": 831,
+      "faces": 820,
+      "detail_vertices": 3300,
+      "detail_faces": 3298,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "hand-stylized": {
+      "name": "Hand, stylized",
+      "category": "hand",
+      "style": "stylized",
+      "sex": null,
+      "authors": [
+        "Julien Kaspar"
+      ],
+      "height": 0.23510417935904115,
+      "parts": 1,
+      "levels": 0,
+      "vertices": 871,
+      "faces": 880,
+      "detail_vertices": 871,
+      "detail_faces": 880,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "foot-realistic": {
+      "name": "Foot, realistic",
+      "category": "foot",
+      "style": "realistic",
+      "sex": null,
+      "authors": [
+        "Dan Ulrich"
+      ],
+      "height": 0.1781414970755577,
+      "parts": 1,
+      "levels": 1,
+      "vertices": 1497,
+      "faces": 1481,
+      "detail_vertices": 5954,
+      "detail_faces": 5952,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    },
+    "foot-stylized": {
+      "name": "Foot, stylized",
+      "category": "foot",
+      "style": "stylized",
+      "sex": null,
+      "authors": [
+        "Julien Kaspar"
+      ],
+      "height": 0.10842499881982803,
+      "parts": 1,
+      "levels": 0,
+      "vertices": 786,
+      "faces": 798,
+      "detail_vertices": 786,
+      "detail_faces": 798,
+      "keys": [],
+      "key_depicts": {},
+      "joints": 0
+    }
+  },
+  "formats": {
+    "F3BASE": 1
+  },
+  "reader": "form3d frg-basemesh (form3d 0.17.0 or later)",
+  "sources": {
+    "bundle": {
+      "name": "Human Base Meshes",
+      "publisher": "Blender Studio",
+      "release": "1.4.1",
+      "file": "human-base-meshes-bundle-v1_4_1.zip",
+      "sha256": "811f43accbb31a88266d932f8f5563b2d13586fca0ba2693aad1f5fe582b3515",
+      "bytes": 50805476,
+      "licence": "CC0-1.0",
+      "supplied": "by the owner, 20 December 2026",
+      "converted_sha256sums": "f4e497d8369ca51a72a4df78cdaaacf7e0cf7d9447ce945191691a71cc0e8ce5",
+      "tool": "convert.py with bpy 5.0.1 on Python 3.11, bake/ with frg-skin"
+    }
+  },
+  "licences": {
+    "index.json, meshes/**, export/**, thumbnails/**": "CC0 1.0, NOTICE.md and licences/CC0-1.0.md",
+    "README.md, NOTICE.md, basemeshes.json": "Apache-2.0 (LICENSE), Copyright 2026 NodeAgentc, Inc."
+  },
+  "source": {
+    "repository": "nodemode-dev/formai-binaries",
+    "path": "form3d-basemeshes",
+    "commit": "8b8459462209ba295628225fc6f97670b22164d3",
+    "note": "the commit that last changed a packed or conversion file when the record was written; a commit signed on merge gets a new hash, the sha256 is what binds the archive"
+  }
+}

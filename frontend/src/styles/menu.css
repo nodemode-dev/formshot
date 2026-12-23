@@ -31,3 +31,5 @@
 .fsh-about > p { margin: 0; color: var(--text-secondary); }
 .fsh-about > .fsh-about-name { color: var(--text-primary); font-size: var(--fs-16); font-weight: var(--fw-semibold); }
 .fsh-about > .fsh-about-legal { color: var(--text-muted); font-size: var(--fs-12); }
+.fsh-about-credits { display: grid; gap: var(--space-1); max-width: 60ch; margin-top: var(--space-2); }
+.fsh-about-credits > p { margin: 0; color: var(--text-muted); font-size: var(--fs-11); line-height: var(--lh); overflow-wrap: anywhere; }

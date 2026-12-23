@@ -2,6 +2,7 @@
 
 use super::super::motion::{bake, write, Binding, Lay};
 use super::book;
+use super::layer::LAYER;
 use super::look;
 use super::wire::{Policy, SyncRequest, Upsert};
 use super::{HIDDEN, LOOKS, MATERIALS, PART_KEY, PART_OF, SOURCE};
@@ -106,7 +107,7 @@ fn close(a: &Trs, b: &Trs) -> bool {
 }
 
 fn same_shape(a: &Mesh, b: &Mesh) -> bool {
-    a.positions == b.positions && a.indices == b.indices && a.normals == b.normals && a.uvs == b.uvs
+    a.positions == b.positions && a.indices == b.indices && a.normals == b.normals && a.uvs == b.uvs && a.colours == b.colours && a.strands == b.strands && a.radii == b.radii
 }
 
 /// Upserts in an order where every parent sent in the same sync comes before its children.
@@ -414,6 +415,7 @@ fn apply(engine: &Engine, st: &mut State, req: &mut SyncRequest, rep: &mut Repor
     let known: BTreeSet<String> = materials.keys().cloned().collect();
     req.policy = Some(req.policy.or_else(|| book::get(engine, &req.source).map(|l| l.policy)).unwrap_or_default());
     let plan = plan(doc, group, &index, req, rep)?;
+    let shaped: BTreeSet<String> = req.upserts.iter().filter(|u| u.mesh.is_some()).map(|u| u.key.clone()).collect();
 
     let mut made: BTreeMap<usize, NodeId> = BTreeMap::new();
     for slot in 0..plan.pending.len() {
@@ -520,7 +522,11 @@ fn apply(engine: &Engine, st: &mut State, req: &mut SyncRequest, rep: &mut Repor
     }
     if req.complete {
         let sent: BTreeSet<&str> = req.upserts.iter().map(|u| u.key.as_str()).chain(req.deletes.iter().map(String::as_str)).collect();
-        gone.extend(index.iter().filter(|(k, _)| !sent.contains(k.as_str())).map(|(_, id)| *id));
+        let unshaped = |k: &str| k.strip_suffix(LAYER).is_some_and(|body| sent.contains(body) && !shaped.contains(body));
+        gone.extend(index.iter().filter(|(k, _)| !sent.contains(k.as_str()) && !unshaped(k)).map(|(_, id)| *id));
+    } else {
+        let layers = shaped.iter().map(|k| format!("{k}{LAYER}"));
+        gone.extend(layers.filter(|k| !req.upserts.iter().any(|u| u.key == *k)).filter_map(|k| index.get(&k).copied()));
     }
     hide(st, &gone, rep, outs)?;
 

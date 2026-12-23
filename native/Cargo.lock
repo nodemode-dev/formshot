@@ -371,6 +371,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "form3d-export"
+version = "0.16.0"
+dependencies = [
+ "frg-body",
+ "frg-core",
+ "frg-groom",
+ "frg-look",
+ "frg-measure",
+ "frg-motion",
+ "frg-mouth",
+ "frg-pose",
+ "frg-weights",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "frg-analyze"
+version = "0.17.1"
+dependencies = [
+ "frg-core",
+ "glam",
+]
+
+[[package]]
 name = "frg-anim"
 version = "0.17.1"
 dependencies = [
@@ -379,8 +405,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "frg-basemesh"
+version = "0.17.0"
+dependencies = [
+ "frg-core",
+ "frg-pose",
+ "frg-rig",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frg-body"
-version = "0.5.0"
+version = "0.17.0"
 dependencies = [
  "frg-core",
  "frg-drive",
@@ -409,8 +447,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "frg-face"
+version = "0.17.1"
+dependencies = [
+ "frg-core",
+ "frg-drive",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "frg-facesolve"
+version = "0.17.0"
+dependencies = [
+ "frg-body",
+ "frg-core",
+ "frg-face",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "frg-groom"
+version = "0.16.0"
+dependencies = [
+ "frg-body",
+ "frg-facesolve",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frg-look"
-version = "0.11.0"
+version = "0.16.0"
 dependencies = [
  "glam",
  "serde",
@@ -418,16 +490,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "frg-motion"
-version = "0.13.0"
-dependencies = [
- "frg-pose",
- "glam",
-]
-
-[[package]]
-name = "frg-pose"
-version = "0.7.0"
+name = "frg-measure"
+version = "0.17.1"
 dependencies = [
  "frg-body",
  "glam",
@@ -436,16 +500,73 @@ dependencies = [
 ]
 
 [[package]]
+name = "frg-motion"
+version = "0.17.2"
+dependencies = [
+ "frg-pose",
+ "glam",
+]
+
+[[package]]
+name = "frg-mouth"
+version = "0.16.0"
+dependencies = [
+ "frg-body",
+ "frg-facesolve",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "frg-pose"
+version = "0.17.0"
+dependencies = [
+ "frg-body",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "frg-rig"
+version = "0.17.1"
+dependencies = [
+ "frg-core",
+ "glam",
+]
+
+[[package]]
+name = "frg-skin"
+version = "0.17.1"
+dependencies = [
+ "frg-analyze",
+ "frg-core",
+ "glam",
+]
+
+[[package]]
 name = "frg-toon"
-version = "0.11.0"
+version = "0.16.0"
 dependencies = [
  "glam",
  "serde",
 ]
 
 [[package]]
+name = "frg-weights"
+version = "0.17.1"
+dependencies = [
+ "frg-core",
+ "frg-drive",
+ "frg-skin",
+ "glam",
+ "serde_json",
+]
+
+[[package]]
 name = "fsh-accel"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-core",
  "rayon",
@@ -453,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-bake"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-core",
  "fsh-io",
@@ -463,7 +584,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-cad"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-core",
  "fsh-io",
@@ -471,8 +592,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "fsh-character"
+version = "0.33.0"
+dependencies = [
+ "form3d-export",
+ "frg-basemesh",
+ "frg-body",
+ "frg-core",
+ "frg-facesolve",
+ "frg-groom",
+ "frg-look",
+ "frg-motion",
+ "frg-mouth",
+ "frg-pose",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fsh-cli"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-commands",
  "fsh-farm",
@@ -482,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-commands"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "frg-look",
  "frg-motion",
@@ -490,6 +630,7 @@ dependencies = [
  "fsh-accel",
  "fsh-bake",
  "fsh-cad",
+ "fsh-character",
  "fsh-core",
  "fsh-denoise",
  "fsh-farm",
@@ -508,18 +649,18 @@ dependencies = [
 
 [[package]]
 name = "fsh-core"
-version = "0.31.0"
+version = "0.33.0"
 
 [[package]]
 name = "fsh-denoise"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "rayon",
 ]
 
 [[package]]
 name = "fsh-farm"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "chacha20poly1305",
  "fsh-format",
@@ -534,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-format"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-core",
  "fsh-scene",
@@ -544,7 +685,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-io"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "bevy_mikktspace",
  "fsh-core",
@@ -558,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-materials"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-core",
  "serde",
@@ -566,11 +707,11 @@ dependencies = [
 
 [[package]]
 name = "fsh-ocio"
-version = "0.31.0"
+version = "0.33.0"
 
 [[package]]
 name = "fsh-oidn"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-denoise",
  "libloading",
@@ -578,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-py"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-commands",
  "pyo3",
@@ -586,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-render-cpu"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-accel",
  "fsh-core",
@@ -599,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-render-gpu"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "bytemuck",
  "fsh-accel",
@@ -615,7 +756,7 @@ dependencies = [
 
 [[package]]
 name = "fsh-scene"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-core",
  "fsh-materials",
@@ -625,14 +766,14 @@ dependencies = [
 
 [[package]]
 name = "fsh-uv"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "fsh-core",
 ]
 
 [[package]]
 name = "fsh-wasm"
-version = "0.31.0"
+version = "0.33.0"
 dependencies = [
  "bytemuck",
  "fsh-commands",

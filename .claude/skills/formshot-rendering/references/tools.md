@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.31.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.33.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -44,6 +44,7 @@ Generated from the engine's command catalogue (formshot 0.31.0) by `./formshot a
 - Help: `help.guide`
 - Link: `link.hello`, `link.sync`, `link.camera`, `link.status`, `link.forget`
 - Toon: `toon.head`, `toon.outlines`
+- Character: `character.list`, `character.add`, `character.update`, `character.add_model`
 - Farm: `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit`, `farm.status`, `farm.cancel`
 - Nodes: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - Undo: `undo`
@@ -2509,7 +2510,9 @@ Make a material skin from a pigment state (melanin, eumelanin share, epidermis t
 Dress an eye from a form3d eye look: the eyeball material gets a baked map of the sclera with its vessels, the procedural iris and the pupil, with the sclera's scattering; the cornea material becomes the clear shell (index 1.376). One undo step; the map is kept in the project.
 
 - `cornea`: integer; range 1 to inf; Material of the clear cornea shell
+- `eye_part`: integer; range 1 to inf; An eyeball part whose mesh gets uv set 0 on the front-hemisphere projection about its bounds' centre, so the map lands on a sphere made in FormShot (every part showing that mesh changes)
 - `eyeball`: integer; range 1 to inf; Material of the eyeball under the cornea: gets the sclera, its vessels, the iris and the pupil as a base colour map on the front-hemisphere projection (texture radius 0.5 is 90 degrees off axis)
+- `forward`: array of number; default [0, 0, 1]; The eye's line of sight in the eye part's mesh coordinates
 - `look`: object; A form3d eye look (iris, pupil, cornea, sclera, seed); absent fields take its defaults
 - `size`: integer; default 1024; range 64 to 4096; Eye map side in pixels
 
@@ -2577,6 +2580,85 @@ Play an F3CLIP skeletal clip on nodes as one step: each bound node (a part per b
 - `root`: value; Without bindings, match joint names only under this node (the whole scene when absent)
 - `space`: value; The node whose frame is the clip's space (Y up, Z forward, metres); the world when absent
 - `start`: number; default 0; Seconds on the timeline where the clip's first frame lands
+
+## character.list
+
+The characters FormShot offers, the default first, with the data packs each needs and whether they are installed; the skin, hair and eye looks and their sliders; the hair, brow and lash styles; the body sliders; the base mesh library (heads with their shapes, skull, skeleton, hands, feet, eyes, jaws); and, for base, its poses by category and its clips. Packs are downloaded only when the person asks for them in the Characters window.
+
+- `base`: string (blender-female | blender-male | stylized-female | stylized-male | mhr | mpfb2 | ellie | ellie-short-hair); Also list this character's poses and clips
+
+Note: read-only.
+
+## character.add
+
+Add a character as one group: skin with its pigment and scattering, drawn eyes, teeth where the base has them, brows, lashes and hair as strands, posed from the pose library. Ellie arrives with her own textures, clothes and clips. Everything is one undo step, and the group keeps its recipe, so character.update can change it later.
+
+- `amount`: number; default 1; range 0 to 1; How far the poses are applied
+- `base`: string (blender-female | blender-male | stylized-female | stylized-male | mhr | mpfb2 | ellie | ellie-short-hair); default "blender-female"
+- `brows`: string; Brow style; empty for none
+- `clip`: string; A clip instead of a pose: idle:relaxed or idle:lively, or for Ellie one of her own clips
+- `detail`: string; Pores and fine lines from the looks pack: face-fine, face-coarse, nose-oily, body, aged or dry; empty for none
+- `eyes`: string; Eye colour
+- `face`: string; A face, eye or mouth pose; only for a base with expressions (mhr)
+- `hair`: string; Hairstyle; empty for none
+- `hair_colour`: string; Hair colour preset
+- `hair_density`: number; default 0.35; range 0.01 to 1; Share of the full strand count; fewer strands are drawn wider, so the hair covers the same
+- `hair_values`: object; Hair colour sliders over the preset (depth, red, grey), 0 to 100
+- `hand`: string; A hand pose over it
+- `hands`: string (both | left | right); default "both"
+- `lashes`: string; Lash style; empty for none
+- `level`: integer; default 1; range 0 to 3; Subdivision of a base mesh body; 2 for close-ups of the skin
+- `mirrored`: boolean; default false
+- `name`: string
+- `parent`: integer; range 1 to inf
+- `play`: boolean; default false; Play the clip along the timeline, in the viewport, frames and movies
+- `pose`: string; A full pose of the pose library (character.list with base names them); empty stands at rest
+- `position`: array of number; Where the feet (or the model's origin) go, metres
+- `skin`: string; Skin preset
+- `skin_values`: object; Skin sliders over the preset, 0 to 100
+- `sliders`: object; Body sliders in their shown units (mhr and mpfb2 only; character.list describes them)
+- `time`: number; default 0; Seconds into the clip shown when it does not play
+- `wear`: array of string; Garments worn (character.list with base names those that fit, the garment_pairs that go together and the outfit put on when this is absent); [] for none. Only garments that keep clear of the body in every pose are offered; they are moved out of the skin after each pose
+
+## character.update
+
+Change a character made with character.add: another pose, look, hairstyle or slider value. Fields left out stay as they are, null puts one back to its default. Parts keep their materials unless what changed is their look. One undo step.
+
+- `amount`: value
+- `base`: value
+- `brows`: value
+- `clip`: value
+- `detail`: value
+- `eyes`: value
+- `face`: value
+- `hair`: value
+- `hair_colour`: value
+- `hair_density`: value
+- `hair_values`: value
+- `hand`: value
+- `hands`: value
+- `id`: integer; required; range 1 to inf; The character's group
+- `lashes`: value
+- `level`: value
+- `mirrored`: value
+- `play`: value
+- `pose`: value
+- `skin`: value
+- `skin_values`: value
+- `sliders`: value
+- `time`: value
+- `wear`: value
+
+## character.add_model
+
+Add one entry of the base mesh library (character.list names them) as a group: a head with its shape keys, a skull, the skeleton, a hand, foot, eye or jaw, or a body as authored, at a level of detail. Shapes marked child are heads on their own.
+
+- `level`: integer; default 1; range 0 to 5
+- `model`: string; required; Entry id of the base mesh library
+- `name`: string
+- `parent`: integer; range 1 to inf
+- `position`: array of number; Where the feet (or the model's origin) go, metres
+- `shapes`: object; Shape keys by name, 0 to 1
 
 ## farm.workers
 

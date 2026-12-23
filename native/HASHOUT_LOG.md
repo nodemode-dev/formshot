@@ -1,6 +1,6 @@
 # native HASHOUT_LOG
 
-Living log for the Rust engine side, _v0.31.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
+Living log for the Rust engine side, _v0.33.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full. Entries are appended to their crate's section as each part lands; the GPU engine's entries (fsh-render-gpu, last) carry the buffer layout contract, the WGSL module map and the recipe for running it on software Vulkan, GL and WebGPU, and docs/GPU-ENGINE.md restates them as tables.
 
 ## Org-navi-map
 
@@ -2806,3 +2806,102 @@ Toon rendering is built from what both engines already draw, so it needs no new 
 - kind: decision
 - logged: v0.31.0 · 2026-12-21
 Motion lands as ordinary keyed tracks, not as a new skeletal block in the document: both tracers, motion blur, `anim.sample`, the timeline and the exports already read node tracks, and FormShot has no skinning, so a character is parts per bone (or groups) whose placements move. A new document command, `anim.set_track`, sets a whole track in one command, because a clip of 40 frames on 60 joints would otherwise be thousands of `anim.key` steps in the journal; it replaces the keys and keeps one id scheme (key1 ...). The bake carries each joint's motion relative to the clip's first frame (`S J(t) J(0)^-1 S^-1 W0`) instead of copying the clip's absolute pose, so a part keeps its own rest placement and size and only the motion transfers; that is what makes it work on parts that were never modelled on the clip's skeleton. A bound node's parent placement at t is taken from its nearest bound ancestor, so chains stay attached; an unbound ancestor is treated as still, which the docs say. Rotations are made sign-continuous before keying, as slerp between q and -q would spin the long way. Keys are linear at the clip's own frame rate, so playback at another rate interpolates between them. `frg-motion` is linked unedited; it pulls frg-pose (with MHR's joint limits, hence the NOTICE row form3d asks for) and frg-body, frg-drive, frg-anim and frg-core, with no new crates.io dependency. On the link, clips travel once per sync in `clips` and upserts name them, so a hundred parts of one character share one decoded clip; every clip and motion field is read and checked in `wire.rs` before the document is touched, as the protocol promises. `time` keys translation, rotation and scale through `anim.key` so a client streaming one sync per frame builds the animation up; the protocol stays 2 because both fields are optional and older clients never send them. Checked by a dispatch session on a Rocketbox walk clip from the form3d-motion pack (kept outside the tree): joint names bound by name and by list, two cycles with travel carried on, the thigh swinging about 16 degrees and the forearm about 36, undo and redo, the refusals, and three streamed syncs and one clip sync over the link.
+
+### fsh-scene/src/fibres.rs, fsh-commands/src/ext/toon.rs · authored strands keep their points
+- refers-to: native/crates/fsh-scene/src/fibres.rs :: strand_curves, kept_stops; native/crates/fsh-commands/src/ext/toon.rs :: strands
+- kind: fix
+- logged: v0.32.0 · 2026-12-21
+S-formshot-009: toon outlines on a cube leaned, kinked and cut across the top face. form3d's lines were exact; `strand_curves` resampled every strand by arc length to one point count (the longest strand's), so a three-point corner on a cube whose longest outline had five points lost its corner and became a diagonal. Every strand of a part must have the same count because the curve layout indexes fibres by `k * (segments + 1)`, so the count stays, and a strand that fits now keeps every authored point: the missing points split its longest spans (greedy by span length over pieces), so corners and straight runs are exact. Only a strand with more points than `MAX_STRAND_SEGMENTS + 1` is still resampled by arc length, so `toon.outlines` now cuts its lines into pieces of at most that many points (before: 4096), and outlines are never resampled. Both tracers read `FibreCurves`, so the GPU follows. Checked by a CPU render of a toon head and a 0.12 m cube with outlines (all twelve visible cube edges straight and on the edges, the top-back edges present, no line across the top).
+
+### fsh-commands/src/ext/look.rs · the eyeball's scattering, its map and its uvs
+- refers-to: native/crates/fsh-commands/src/ext/look.rs :: eye, grouped_with, eye_uv, eye_frame, eye_uvs, eye_uvs_match
+- kind: fix
+- logged: v0.32.0 · 2026-12-21
+S-formshot-012: `material.eye_from_look` wrote the sclera's subsurface colour and radius but kept the material's own weight (0 on a fresh material), so the scattering it wrote was off; it now writes weight 1. With the walk on, OpenPBR takes the diffuse colour from the subsurface colour, so the baked eye map goes on `subsurface_color` too, or the iris would vanish under the walk; the GPU refuses a mapped subsurface colour and sends such scenes to the CPU, as for makeup. S-formshot-010: the map is form3d's azimuthal equidistant projection of the front hemisphere (texture radius 0.5 at 90 degrees off axis), which a FormShot sphere's uvs are not. `eye_part` (with `forward` in the part's mesh coordinates, +Z by default) writes uv set 0 on that projection about the mesh's bounds centre in the same undo group (`mesh.replace` through `grouped_with`; every part showing the mesh changes), and without it every part wearing the eyeball material whose uvs differ from the projection by more than 0.05 on average over its front gets a warning that names `eye_part`. The projection has no seam except at the back pole, where the uvs fall outside 0..1 and the clamped map shows sclera.
+
+### fsh-commands/src/ext/anim.rs · anim.sample's target refusal
+- refers-to: native/crates/fsh-commands/src/ext/anim.rs :: sample
+- kind: fix
+- logged: v0.32.0 · 2026-12-21
+S-formshot-014: a call without `target` answered serde's "invalid type: null, expected internally tagged enum Target". The refusal now names the missing target and lists its five forms; a target that is not an object with a kind says so, and one whose fields do not fit its kind keeps serde's detail inside the sentence.
+
+### fsh-scene/src/lighting/studio_lights.rs, fsh-commands/src/summary.rs · studio tags in the summary
+- refers-to: native/crates/fsh-scene/src/lighting/studio_lights.rs :: STUDIO_GRID_KEY, STUDIO_BLOCK_KEY; native/crates/fsh-commands/src/summary.rs :: node_entry
+- kind: decision
+- logged: v0.32.0 · 2026-12-21
+S-formshot-007: the window could not tell a studio light from a plain one, nor find a flag (a part). A studio light already carried `studio.light` in its metadata; a gridded softbox now also carries `studio.grid` and a flag made with `block` carries `studio.block` (the light's id), and `scene.summary` gives each node its `studio.*` and `toon.*` metadata as `tags`, so the window reads kind, grid, the flag and what it cuts without new commands. Metadata is document data, so undo, redo and saved projects keep it; older projects have only `studio.light`, and the window then says a flag blocks every light it shadows.
+
+### fsh-render-cpu/src/media.rs, fsh-render-gpu/src/shaders/{media,integrator}.wgsl · one flight channel per subsurface walk
+- refers-to: native/crates/fsh-render-cpu/src/media.rs :: Flight, walk, WALK_ROULETTE; native/crates/fsh-render-gpu/src/shaders/media.wgsl :: MedFlight, med_flight, med_flight_distance, med_flight_advance
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+S-formshot-011: skin whose red travels several times as far as its blue came out as red, orange and green speckle. Two causes in the old walk (`track`, spectral tracking after Kutz et al. 2017 at a majorant of twice the largest extinction): every null collision multiplied the short channels down and every scattering event up by the ratio of extinctions, so blue and green swung by large factors over a walk whose choices followed red; and absorption ended walks outright, all or nothing. The walk now picks one channel at its entry (half uniform, half by throughput, as `sample_segment` does), draws every flight from that channel's extinction and weighs the finished path by the balance heuristic over the three channels' densities of the whole path (Veach 1995; Wilkie et al. 2014). A channel's weight is its albedo power over its pick probability at most, whatever the walk's length, and there are no null collisions. Absorption is carried as weight, with roulette once the strongest channel has under a fifth of what it entered with. The estimator's mean is the same; the draws differ, so skin pictures are not pixel-equal to 0.32.0's. Removed: `track`, `Track`, `MAX_NULL_COLLISIONS`, `MAJORANT_SCALE`, and `medium_track`, `MedTrack` and their constants in the shader. The GPU kernel takes the same draws in the same order.
+
+### crates/fsh-character · characters built outside the document
+- refers-to: native/crates/fsh-character/src/lib.rs :: Recipe, Figure, Piece, figure; body.rs :: Body; ellie.rs :: Ellie; hair.rs, look.rs, marks.rs
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+A new crate turns a recipe (base, pose, look, hair) into pieces at rest with skin weights and places them for a pose; `ext/character` writes them into the document. It is native only, like fsh-cad and fsh-farm: it reads packs from disk and would add the body and hair crates to the browser engine for nothing. The marks, scalp, eyes, mouth and looks follow FormCraft 0.19.0's `fcb-core` (same owner, Apache-2.0), rewritten for strands and for posing here instead of a GLB. Not offered: GNM's head, since FormShot edits no heads, and FormCraft's shell garments, which the owner has ruled out (skin broke through them): clothes come only as garments with a mesh of their own that pass the collision gate. Rest builds are held (three) by recipe without its pose, so a pose, an amount or a clip frame costs skinning only. The strand colours are frg-groom's own per point (`Pigment::colour`, the coarse colour for brows and lashes); the fibre BSDF turns a colour into absorption by Chiang et al.'s inversion, which form3d-view's hair pass uses too, so both read the same groom alike. `Pigment::absorption` is the melanin absorption those colours are computed from.
+
+### fsh-commands/src/ext/character · recipe in the group, pieces by name
+- refers-to: native/crates/fsh-commands/src/ext/character/run.rs :: RECIPE, PIECE, write, update, playing, bake
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+The group's metadata holds the recipe and each part names its piece, so an update replaces meshes under their keys (`mesh.replace`), keeps the materials a person edited unless the look itself changed, and is one undo step. Skin colour varies over the body and the subsurface walk reads its colour from a map, never from vertex colours, so the per-vertex colours are baked to a 2048 map on the body's uvs for both `base_color` and `subsurface_color`; such skin renders on the CPU, as makeup does. Ellie goes through the GLB importer (her 62 materials and 76 textures are the importer's job): `Ellie::still` writes her file again with every surface posed and no skeleton, one node a surface, and later poses write the new positions into the imported meshes, which needs the importer's weld and instance detection off so the points keep their order.
+
+### fsh-scene/src/animation/mod.rs · playing characters in evaluate
+- refers-to: native/crates/fsh-scene/src/animation/mod.rs :: Deformer, install_deformer, evaluate; native/crates/fsh-commands/src/ext/character/run.rs :: playing
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+A clip that deforms a mesh cannot be keys on nodes, and one mesh a frame would put gigabytes into the project (Ellie has 158,653 points and 330 idle frames). `evaluate`, which every viewport frame, sequence and movie already passes through, asks an installed function for the meshes at that time; fsh-scene still knows no characters. The function keeps the last six frames so the many readings of one frame share a mesh and its BVH. `play` also keys the group's visibility once, because `moves()` is what makes a document count as animated. Motion blur sees the node tracks only: a playing character is sharp within a frame. With the pack missing, the character keeps its saved pose.
+
+### fsh-accel/src/curve.rs · long polylines get a box per segment
+- refers-to: native/crates/fsh-accel/src/curve.rs :: CurveBvh::from_polylines_with, WHOLE_SEGMENTS
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+The curve tree held one reference per fibre, which is right for 4 mm fur: few nodes, tight boxes. A head of hair is strands of 20 to 40 cm that bend round the head and shoulders, so each box covers much of the head and a ray near it tests thousands of strands; a 320 by 320 picture of a head did not finish its first sample in six minutes on the loaded machine. Polylines of more than nine segments (the most grown fur has) now go through `build`, one reference per segment and four to a leaf. Segment ids, slots and hits mean the same, and the GPU copies the same nodes, so nothing else changes; the tree of a head of hair takes more memory.
+
+### crates/fsh-character/src/{garment,settle}.rs, assets/library/garments · clothes that keep clear of the body
+- refers-to: native/crates/fsh-character/src/garment.rs :: offered, wear, Dressed; settle.rs (FormFabric's, copied unchanged); assets/library/garments/passed.json
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+The owner's order after skin broke through a bodysuit: clothes are garments with a mesh and thickness of their own, never the body's surface pushed out. The garments are sewn and draped in FormFabric for one base each and shipped with FormShot (Apache-2.0, our own work); `passed.json` is their gate's table, and only a garment in it with 0 crossings is offered, on its own base, and on a slider body only at the slider values it was tried at. Each pose skins body and garment together and then runs FormFabric's `settle`: a point closer to the posed body than its clearance moves out along the body's normal, one way, nothing kept between poses and no constraints between points. The body it meets is the drawn one at its own level, with texture seams joined. A saved project, an export and a frame hold the settled points, since FormShot's characters are still meshes.
+
+A garment also names the skin triangles it covers in every pose of its gate (`extras.hide_skin`). They are left out of the drawn mesh, and so of exports, while it is worn, and come back when it comes off, because the skin mesh is rebuilt from the whole body; `settle` still meets the whole body. The numbers count the base's level 0 triangles. On a finer level a triangle is left out when its middle at rest is nearer to a masked triangle of the level 0 mesh than to any other. Masks add up over garments. They come from the garment's own gate and the body's triangles only; nothing is worked out with cages, and no garment is cut because of another (US 12,190,427).
+
+`settle` was fitted against the level 0 body. On level 1, the default here, three idle frames of 215 still had 3 or 4 skin triangles through the shorts, in creases that stand between cloth points each clear of the skin; a second pass of `settle` left them there. A last step now moves only the points of cloth triangles that drawn skin still cuts, 1.5 mm at a time and at most six times, along the way out of the body. It was written here and is now `free` in FormFabric's `settle.rs`. The first set of garments still showed dark dashes where the inner layer came through the outer one, so FormFabric gave the inner layer triangles only along the openings and put the whole order into two calls: `wear` for a garment on the body and `wear_over` for one over another, with steps that keep the layers in order. A garment with an `inside_out` count is not offered.
+
+Two garments go on together only when `passed.json` lists the pair, the lower one first. With nothing asked for, a character wears the first listed pair, else the first garment.
+
+### fsh-character/src/body.rs, fsh-commands/src/ext/character/run.rs · one texture for a body of many uv tiles, a colour picture for teeth and gums
+- refers-to: native/crates/fsh-character/src/body.rs :: one_tile; native/crates/fsh-commands/src/ext/character/run.rs :: bake, swatch
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+The Blender bodies spread their uvs over 24 unit tiles. `bake` wrapped them all into one, so the dark scalp under the hair was painted on the shoulders, elbows, hips and knees too. The tiles are now laid side by side in one when the body is made; measured on all six bodies, at most one texel in a million is shared. An exported body carries the new uvs, not the tiles.
+
+Teeth, gums and tongue have vertex colours and no uvs, and the GPU engine refuses varying vertex colours, so any MHR or MPFB2 character went to the CPU. Their colours lie close to a plane in colour space; `swatch` paints that plane on a 64 texel picture and gives each point its place on it, so a triangle blends between its corners as before.
+
+
+### fsh-scene/src/animation/mod.rs, fsh-commands/src/exchange/build.rs, ext/transport.rs · export of a playing character
+- refers-to: native/crates/fsh-scene/src/animation/mod.rs :: posed, deform; native/crates/fsh-commands/src/exchange/build.rs :: build; native/crates/fsh-commands/src/ext/transport.rs :: colours_used
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+A model export reads the stored document, so a character playing its idle left in the pose of its first moment whatever the playhead said. The export now takes `posed`: playing characters at the playhead, every keyed value still as stored, as before. The settled clothes go with it, since a frame's meshes are what `character` placed. `transport.features` counted coloured hair strands as varying vertex colours and so said the GPU refuses a scene it renders; it now leaves strands out, as the GPU's own refusal does.
+
+### fsh-commands/src/ext/link/sync.rs :: same_shape · colours, counts and radii are part of the shape
+- refers-to: native/crates/fsh-commands/src/ext/link/sync.rs :: same_shape
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+A sync skips an object whose shape is the one FormShot has. Only points, triangles, normals and uvs were compared, so hair sent again with new strand colours, or with thicker strands, was counted as unchanged and stayed as it was.
+
+### crates/fsh-character/src/layer.rs · the stylized female's base layer
+- refers-to: native/crates/fsh-character/src/layer.rs :: layer, only, DRESSED; body.rs :: Body::new, model; native/crates/fsh-commands/src/ext/character/run.rs :: add_model
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+form3d-basemeshes 0.1.1 gives the two stylized female bodies a base layer that is their surface, marked by a face set in `index.json`, and asks an app to colour it before it shows either. FormShot cuts those faces out of the skin into a part of their own with an opaque fabric material in the pack's grey, as a character and as a base mesh. The part is not a garment: it is not in `character.list`'s garments and `wear` does not take it off, and the pack holds nothing under it. Both bodies are named in `DRESSED`: from a pack that does not mark the layer (0.1.0, never published) they are refused, so no install brings the old mesh back.
+
+### fsh-commands/src/ext/link/layer.rs, base_layer.json · her base layer over a live link
+- refers-to: native/crates/fsh-commands/src/ext/link/layer.rs :: dress, find, stray, LAYER; base_layer.json; wire.rs :: parse_sync; sync.rs (the keys that are hidden)
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+A sender that passes on form3d's document sends the stylized female in one skin colour. FormShot knows her by a hash of the triangle list, but the stylized male has the same points, faces and uvs, and the primitive bodies share theirs too, so edge lengths decide: posing keeps nearly all of them, and the middle distance of 160 edges from her lengths and from his, scale taken out, says which body it is. The primitive body does not bend, so there each edge set must lie within one percent of hers. The layer becomes a part under the body with the key `<body>#base-layer` and an opaque grey material, so it moves, hides and undoes with the body; an object that is layer all over gets the material itself. A body that comes back as another shape has its old layer hidden. `base_layer.json` is made from the CC0 pack (triangle ranges, hashes, edge lengths; no geometry). Not recognised: a body whose triangles the sender has cut, welded or reordered; such a sender colours the layer itself, as FormCraft 0.19.0 does in the texture it sends.

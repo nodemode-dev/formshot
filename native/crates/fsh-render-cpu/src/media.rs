@@ -315,61 +315,60 @@ pub(crate) fn sample_segment(c: &MediumCoefficients, length: f32, throughput: Rg
     }
 }
 
-/// Most null collisions spectral tracking takes on one segment before it counts the path as absorbed.
-const MAX_NULL_COLLISIONS: u32 = 4096;
-/// Spectral tracking's majorant over the largest channel extinction. Above 1 every channel keeps a null-collision
-/// coefficient, so a null collision never zeroes the densest channel (which broke near-grey marble into coloured
-/// speckles at exactly the largest extinction).
-const MAJORANT_SCALE: f32 = 2.0;
-
-/// What spectral tracking found along one segment.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Track {
-    Pass,
-    Scatter(f32),
-    Absorb,
-}
+/// A walk whose strongest channel carries less than this share of what it carried at its entry plays roulette.
+const WALK_ROULETTE: f32 = 0.2;
 
 fn max3(v: Rgb) -> f32 {
     v.r.max(v.g).max(v.b)
 }
 
-/// Spectral tracking along a segment of `length` (Kutz, Habel, Li and Novak, Spectral and Decomposition Tracking
-/// for Rendering Heterogeneous Volumes, 2017): flights at a majorant above the largest channel extinction, then at
-/// each collision absorption, scattering or a null collision with history-aware probabilities (the largest
-/// throughput-weighted coefficient of each event), updating the throughput `t` in place. Unlike per-channel distance
-/// sampling, the weight of the strongest channel never grows over a long walk, so chromatic walks do not break up
-/// into coloured speckles.
-fn track(c: &MediumCoefficients, length: f32, t: &mut Rgb, media: &mut PathMedia, sp: &PixelSampler) -> Track {
-    let st = c.sigma_t();
-    let majorant = MAJORANT_SCALE * max3(st);
-    if !(majorant > 0.0 && majorant.is_finite()) {
-        return Track::Pass;
+/// The channels of one subsurface walk. One channel, picked at the entry, draws every flight of the walk; `share` is
+/// each channel's part of the mixture density of the whole path so far and `gain` the path's value over that mixture
+/// (the balance heuristic over channels, taken over the walk instead of over each segment: Veach 1995, Wilkie et al.
+/// 2014). A channel's gain never passes one over its pick probability, however long the walk, so walks whose channels
+/// travel different distances do not break up into coloured speckles.
+struct Flight {
+    channel: usize,
+    share: Rgb,
+    gain: Rgb,
+}
+
+impl Flight {
+    fn start(throughput: Rgb, u: f32) -> Self {
+        let p = channel_probabilities(throughput);
+        let channel = if u < p[0] {
+            0
+        } else if u < p[0] + p[1] {
+            1
+        } else {
+            2
+        };
+        Self { channel, share: Rgb::new(p[0], p[1], p[2]), gain: Rgb::splat(1.0) }
     }
-    let sn = (Rgb::splat(majorant) - st).non_negative();
-    let mut x = 0.0f32;
-    for _ in 0..MAX_NULL_COLLISIONS {
-        x += -(1.0 - media.draw(sp)).max(f32::MIN_POSITIVE).ln() / majorant;
-        if x >= length {
-            return Track::Pass;
+
+    fn distance(&self, st: Rgb, u: f32) -> f32 {
+        let s = [st.r, st.g, st.b][self.channel];
+        if s > 0.0 {
+            -(1.0 - u).max(f32::MIN_POSITIVE).ln() / s
+        } else {
+            f32::INFINITY
         }
-        let tt = t.non_negative();
-        let (pa, ps, pn) = (max3(tt * c.sigma_a), max3(tt * c.sigma_s), max3(tt * sn));
-        let total = pa + ps + pn;
-        if !(total > 0.0 && total.is_finite()) {
-            return Track::Absorb;
-        }
-        let u = media.draw(sp) * total;
-        if u < pa {
-            return Track::Absorb;
-        }
-        if u < pa + ps {
-            *t *= c.sigma_s * (total / (majorant * ps));
-            return Track::Scatter(x);
-        }
-        *t *= sn * (total / (majorant * pn));
     }
-    Track::Absorb
+
+    /// Carries the walk along `distance`, into a scattering event or through to the segment's end; false when no
+    /// channel can have made it.
+    fn advance(&mut self, c: &MediumCoefficients, distance: f32, scatters: bool) -> bool {
+        let tr = transmittance(c, distance);
+        let (value, density) = if scatters { (tr * c.sigma_s, tr * c.sigma_t()) } else { (tr, tr) };
+        let part = self.share * density;
+        let sum = part.r + part.g + part.b;
+        if !(sum > 0.0 && sum.is_finite()) {
+            return false;
+        }
+        self.share = part * (1.0 / sum);
+        self.gain *= value * (1.0 / sum);
+        true
+    }
 }
 
 /// What scatters light at a surface point: the layered BSDF or a fibre's, the BSDF's subsurface variant, or the exit
@@ -501,10 +500,11 @@ impl Closure {
     }
 }
 
-/// A random walk inside a subsurface medium from `ray` (whose closest hit is `first`): spectral tracking and
+/// A random walk inside a subsurface medium from `ray` (whose closest hit is `first`): flights and
 /// Henyey-Greenstein turns, updating the path throughput `t`, until the walk reaches a surface, which it returns
-/// with the last segment. `None` when the walk escapes, is absorbed or takes more than `max_steps` scattering events
-/// (the path ends there: what it carried is dropped).
+/// with the last segment. Absorption is carried as weight, and a walk that has lost most of it plays roulette. `None`
+/// when the walk escapes, loses the roulette or takes more than `max_steps` scattering events (the path ends there:
+/// what it carried is dropped).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walk(
     scene: &Scene,
@@ -519,22 +519,38 @@ pub(crate) fn walk(
 ) -> Option<(Hit, Ray)> {
     let mut r = ray;
     let mut hit = first;
+    let entry = *t;
+    let whole = max3(entry);
+    let st = c.sigma_t();
+    let mut flight = Flight::start(entry, media.draw(sp));
     for _ in 0..=max_steps {
         let len = hit.map_or(f32::INFINITY, |h| h.t) * r.direction.length();
-        match track(c, len, t, media, sp) {
-            Track::Absorb => return None,
-            Track::Pass => return hit.filter(|_| t.is_finite() && !t.is_black()).map(|h| (h, r)),
-            Track::Scatter(distance) => {
-                if !t.is_finite() || t.is_black() {
-                    return None;
-                }
-                let d = r.direction.normalize();
-                let ps = sample_henyey_greenstein(d, c.g, media.draw2(sp));
-                r = Ray::new(r.origin + d * distance, ps.wi);
-                *rays += 1;
-                hit = scene.closest_hit(&r, M_TRANSMISSION);
-            }
+        let distance = flight.distance(st, media.draw(sp));
+        let scatters = distance < len;
+        if !flight.advance(c, distance.min(len), scatters) {
+            return None;
         }
+        *t = entry * flight.gain;
+        if !t.is_finite() || t.is_black() {
+            return None;
+        }
+        if !scatters {
+            return hit.map(|h| (h, r));
+        }
+        let left = max3(*t) / whole;
+        if left < WALK_ROULETTE {
+            let keep = left / WALK_ROULETTE;
+            if media.draw(sp) >= keep {
+                return None;
+            }
+            flight.gain *= 1.0 / keep;
+            *t = entry * flight.gain;
+        }
+        let d = r.direction.normalize();
+        let ps = sample_henyey_greenstein(d, c.g, media.draw2(sp));
+        r = Ray::new(r.origin + d * distance, ps.wi);
+        *rays += 1;
+        hit = scene.closest_hit(&r, M_TRANSMISSION);
     }
     None
 }

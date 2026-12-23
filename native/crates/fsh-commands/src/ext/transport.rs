@@ -145,7 +145,7 @@ fn colours_on(s: &mut RenderSnapshot) -> bool {
 }
 
 fn colours_used(s: &RenderSnapshot, _: &Document) -> bool {
-    s.instances.iter().any(|i| s.meshes.get(i.mesh.index()).is_some_and(|m| !m.colours.is_empty() && m.colours.len() == m.positions.len()))
+    s.instances.iter().any(|i| s.meshes.get(i.mesh.index()).is_some_and(|m| !m.is_strands() && !m.colours.is_empty() && m.colours.len() == m.positions.len()))
 }
 
 fn motion_on(s: &mut RenderSnapshot) -> bool {

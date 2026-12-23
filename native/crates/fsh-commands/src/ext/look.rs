@@ -9,7 +9,9 @@ use frg_look::eye::{eye_texture, iris_atlas, EyeLook, IrisBands};
 use frg_look::makeup::{composite, vertex_masks, FaceChart, FaceFrame, Layer, Surface};
 use frg_look::{LookRecord, SkinLook};
 use fsh_core::{DocKey, MaterialKey, NodeId, Rgb, Vec2, Vec3};
-use fsh_scene::{ChangeLevel, Outcome, SurfaceParams};
+use fsh_scene::mesh_replace::MeshReplace;
+use fsh_scene::{ChangeLevel, Command, Mesh, NodeKind, Outcome, SurfaceParams};
+use std::sync::Arc;
 use serde_json::{json, Value};
 
 /// Most texels on a side of a baked eye or makeup map.
@@ -36,7 +38,9 @@ fn eye_schema() -> Value {
         "eyeball": {"type": "integer", "minimum": 1, "description": "Material of the eyeball under the cornea: gets the sclera, its vessels, the iris and the pupil as a base colour map on the front-hemisphere projection (texture radius 0.5 is 90 degrees off axis)"},
         "cornea": {"type": "integer", "minimum": 1, "description": "Material of the clear cornea shell"},
         "look": {"type": "object", "description": "A form3d eye look (iris, pupil, cornea, sclera, seed); absent fields take its defaults"},
-        "size": {"type": "integer", "minimum": MIN_LOOK_MAP, "maximum": MAX_LOOK_MAP, "default": 1024, "description": "Eye map side in pixels"}
+        "size": {"type": "integer", "minimum": MIN_LOOK_MAP, "maximum": MAX_LOOK_MAP, "default": 1024, "description": "Eye map side in pixels"},
+        "eye_part": {"type": "integer", "minimum": 1, "description": "An eyeball part whose mesh gets uv set 0 on the front-hemisphere projection about its bounds' centre, so the map lands on a sphere made in FormShot (every part showing that mesh changes)"},
+        "forward": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "default": [0, 0, 1], "description": "The eye's line of sight in the eye part's mesh coordinates"}
     }, "additionalProperties": false})
 }
 
@@ -126,10 +130,19 @@ fn map_size(args: &Value) -> Result<usize> {
 
 /// Runs document commands as one history group and answers like a single command.
 pub(super) fn grouped(engine: &Engine, st: &mut State, name: &str, label: &str, steps: Vec<(&str, Value)>, embedded: bool) -> Result<Value> {
+    grouped_with(engine, st, name, label, Vec::new(), steps, embedded)
+}
+
+fn grouped_with(engine: &Engine, st: &mut State, name: &str, label: &str, first: Vec<Command>, steps: Vec<(&str, Value)>, embedded: bool) -> Result<Value> {
     st.editor.begin_group(label);
     st.note_begin(label);
     let mut level = ChangeLevel::None;
     let result = (|| -> Result<()> {
+        for c in first {
+            let out = st.editor.execute(c)?;
+            st.note(&out);
+            level = level.max(out.level);
+        }
         for (n, a) in steps {
             let out = st.editor.dispatch(n, a)?;
             st.note(&out);
@@ -153,7 +166,7 @@ pub(super) fn lin(c: [f32; 3]) -> Rgb {
     Rgb::from_linear_srgb(c.map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 }))
 }
 
-fn skin_params(base: SurfaceParams, look: &LookRecord) -> SurfaceParams {
+pub(super) fn skin_params(base: SurfaceParams, look: &LookRecord) -> SurfaceParams {
     let s = look.openpbr_skin();
     let mut p = base;
     p.base_weight = s.base_weight;
@@ -240,6 +253,20 @@ pub(super) fn srgb8(v: f32) -> u8 {
     (fsh_core::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0 + 0.5) as u8
 }
 
+/// The whole eye (sclera, vessels, iris, pupil) drawn on the front-hemisphere projection, kept in the project.
+pub(super) fn eye_map(st: &mut State, look: &EyeLook, size: usize) -> Result<(String, bool)> {
+    let bands = IrisBands::new(look.seed, look.iris.pattern, size, (size / 4).max(16));
+    let atlas = iris_atlas(&bands, &look.iris);
+    let tex = eye_texture(look, &atlas, size);
+    let n = tex.width * tex.height;
+    let mut rgba = Vec::with_capacity(n * 4);
+    for i in 0..n {
+        let c = &tex.data[i * tex.channels..(i + 1) * tex.channels];
+        rgba.extend_from_slice(&[srgb8(c[0]), srgb8(*c.get(1).unwrap_or(&c[0])), srgb8(*c.get(2).unwrap_or(&c[0])), 255]);
+    }
+    png_member(st, &rgba, tex.width)
+}
+
 fn eye(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     let eyeball = material_key(st, args, "eyeball")?;
     let cornea = material_key(st, args, "cornea")?;
@@ -266,16 +293,7 @@ fn eye(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         steps.push(("material.set_params", json!({"key": k.raw(), "values": serde_json::to_value(p).unwrap_or(Value::Null)})));
     }
     if let Some(k) = eyeball {
-        let bands = IrisBands::new(look.seed, look.iris.pattern, size, (size / 4).max(16));
-        let atlas = iris_atlas(&bands, &look.iris);
-        let tex = eye_texture(&look, &atlas, size);
-        let n = tex.width * tex.height;
-        let mut rgba = Vec::with_capacity(n * 4);
-        for i in 0..n {
-            let c = &tex.data[i * tex.channels..(i + 1) * tex.channels];
-            rgba.extend_from_slice(&[srgb8(c[0]), srgb8(*c.get(1).unwrap_or(&c[0])), srgb8(*c.get(2).unwrap_or(&c[0])), 255]);
-        }
-        let (path, new) = png_member(st, &rgba, tex.width)?;
+        let (path, new) = eye_map(st, &look, size)?;
         embedded |= new;
         let p = st.editor.document().material(k).map(|m| m.params).unwrap_or_default();
         if st.editor.document().material(k).is_some_and(|m| m.type_id != "eye_sclera") {
@@ -283,6 +301,7 @@ fn eye(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         }
         let p = SurfaceParams {
             base_color: lin(pbr.sclera_color),
+            subsurface_weight: 1.0,
             subsurface_color: lin(pbr.sclera_color),
             subsurface_radius: (pbr.sclera_subsurface_radius * 1.0e-3).max(1.0e-6),
             specular_roughness: pbr.sclera_specular_roughness,
@@ -290,12 +309,90 @@ fn eye(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         };
         steps.push(("material.set_params", json!({"key": k.raw(), "values": serde_json::to_value(p).unwrap_or(Value::Null)})));
         steps.push(("material.set_slot", json!({"key": k.raw(), "input": "base_color", "slot": {"colour_space": "srgb", "wrap": "clamp"}, "path": path})));
+        steps.push(("material.set_slot", json!({"key": k.raw(), "input": "subsurface_color", "slot": {"colour_space": "srgb", "wrap": "clamp"}, "path": path})));
         map = json!(path);
     }
-    let mut reply = grouped(engine, st, "material.eye_from_look", "Eye from look", steps, embedded)?;
+    let forward = vec3_arg(args, "forward")?.unwrap_or(Vec3::Z);
+    if forward.length() < 1.0e-6 {
+        return Err(EngineError::args("forward must not be zero"));
+    }
+    let forward = forward.normalize();
+    let mut first = Vec::new();
+    let mut warnings = Vec::new();
+    if let Some(v) = args.get("eye_part").filter(|v| !v.is_null()) {
+        let id = key_of(v).map(NodeId::from_raw).ok_or_else(|| EngineError::args("eye_part must be a node id"))?;
+        let doc = st.editor.document();
+        let Some(NodeKind::Part { mesh: mk, .. }) = doc.node(id).map(|n| &n.kind) else {
+            return Err(EngineError::args(format!("node {} is not a part", id.raw())));
+        };
+        let mk = *mk;
+        let mesh = doc.mesh(mk).filter(|m| m.triangle_count() > 0).ok_or_else(|| EngineError::args("the eye part's mesh has no triangles"))?;
+        let mut m: Mesh = Mesh::clone(mesh);
+        let uvs = eye_uvs(&m, forward);
+        if m.uvs.is_empty() {
+            m.uvs.push(uvs);
+        } else {
+            m.uvs[0] = uvs;
+        }
+        first.push(Command::MeshReplace(MeshReplace { key: mk, mesh: Arc::new(m), merge: false }));
+    } else if let Some(k) = eyeball {
+        let doc = st.editor.document();
+        for (id, n) in doc.nodes() {
+            let NodeKind::Part { mesh, material: Some(mat) } = n.kind else { continue };
+            if mat != k {
+                continue;
+            }
+            if doc.mesh(mesh).is_some_and(|m| !eye_uvs_match(m, forward)) {
+                warnings.push(format!(
+                    "part {} ({}) has no uvs on the front-hemisphere projection, so the iris will not show on it; run again with eye_part {} to write them",
+                    id.raw(),
+                    n.name,
+                    id.raw()
+                ));
+            }
+        }
+    }
+    let mut reply = grouped_with(engine, st, "material.eye_from_look", "Eye from look", first, steps, embedded)?;
+    if !warnings.is_empty() {
+        reply["warnings"] = json!(warnings);
+    }
     reply["eye_map"] = map;
     reply["cornea_ior"] = json!(pbr.cornea_ior);
     Ok(reply)
+}
+
+fn eye_uv(d: Vec3, forward: Vec3, side: Vec3, up: Vec3) -> Vec2 {
+    let r = d.dot(forward).clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
+    let phi = d.dot(up).atan2(d.dot(side));
+    Vec2::new(0.5 + r * phi.cos(), 0.5 + r * phi.sin())
+}
+
+fn eye_frame(forward: Vec3) -> (Vec3, Vec3) {
+    let helper = if forward.y.abs() > 0.9 { Vec3::Z } else { Vec3::Y };
+    let side = helper.cross(forward).normalize();
+    (side, forward.cross(side))
+}
+
+fn eye_uvs(mesh: &Mesh, forward: Vec3) -> Vec<Vec2> {
+    let b = mesh.bounds();
+    let c = (b.min + b.max) * 0.5;
+    let (side, up) = eye_frame(forward);
+    mesh.positions.iter().map(|p| eye_uv((*p - c).normalize_or(forward), forward, side, up)).collect()
+}
+
+fn eye_uvs_match(mesh: &Mesh, forward: Vec3) -> bool {
+    let Some(have) = mesh.uvs.first().filter(|u| u.len() == mesh.positions.len()) else { return false };
+    let want = eye_uvs(mesh, forward);
+    let b = mesh.bounds();
+    let c = (b.min + b.max) * 0.5;
+    let (mut sum, mut n) = (0.0f32, 0usize);
+    for ((p, h), w) in mesh.positions.iter().zip(have).zip(&want) {
+        if (*p - c).normalize_or(Vec3::ZERO).dot(forward) > 0.5 {
+            sum += (*h - *w).length();
+            n += 1;
+        }
+    }
+    n > 0 && sum / (n as f32) < 0.05
 }
 
 struct Texels {

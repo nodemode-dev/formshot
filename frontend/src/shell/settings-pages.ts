@@ -864,11 +864,18 @@ function foldersBlock(env: BlockEnv): Row {
       paint();
       if (asked || !env.isOpen()) return;
       asked = true;
-      void api.health().then((h) => {
-        found = { data: typeof h.data === 'string' ? h.data : '', projects: typeof h.projects === 'string' ? h.projects : '' };
-        state = 'done';
-        paint();
-      }, () => { state = 'failed'; paint(); });
+      const ask = (tries: number): void => {
+        void api.health({ timeoutMs: 10000 }).then((h) => {
+          found = { data: typeof h.data === 'string' ? h.data : '', projects: typeof h.projects === 'string' ? h.projects : '' };
+          state = 'done';
+          paint();
+        }, () => {
+          if (tries > 1 && asked) { window.setTimeout(() => ask(tries - 1), 1500); return; }
+          state = 'failed';
+          paint();
+        });
+      };
+      ask(4);
     },
   };
 }

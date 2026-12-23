@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.31.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.33.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -1762,3 +1762,41 @@ The library and the type picker gain the two categories at the end, after Emissi
 - kind: decision
 - logged: v0.27.0 · 2026-12-20
 Alembic files of curves import as strand parts, so the import dialog and Home's drop list accept `.abc`. The raster viewport draws no strands yet (a strand mesh has no triangles); the path tracer renders them.
+
+## Character panels and fixes (0.32.0)
+
+### src/ui/character/{look,common}.ts, src/ui/pages/material.ts · Character look on the Material page
+- refers-to: src/ui/character/look.ts :: mountLook, mountSkin, mountEye, mountMakeup; src/ui/character/common.ts :: pickInViewport, worldToLocal, hexToLinear
+- kind: decision
+- logged: v0.32.0 · 2026-12-21
+S-formshot-003, 004, 005: skin from pigment, eye from the look and makeup had no window. They are one Material page section with three tabs (Skin, Eye, Makeup; Eye opens for eye materials), each driving its existing command through `ws.client.dispatch` so a refusal shows in the section and the material store refreshes. Skin keeps the five pigment values and dry-runs on every commit for a swatch and the scatter radius, then Apply writes. Eye offers the cornea material, the eye part (which writes the projection's uvs) and its axis, iris colour and brightness on form3d's palette, pupil, cornea size, vessels and seed, and prints the command's warnings. Makeup keeps a layer list (kind, colour, opacity, order) and the face chart's points, picked in the viewport by a one-shot viewport grab that sends `view.pick` and turns the world point into the part's mesh coordinates with the inverse of its world matrix; Esc cancels. Colours are linear sRGB, as the commands take them. Rows reuse the lighting rows and patch in place.
+
+### src/ui/character/{index,toon,clips}.ts · Toon and Character Clip windows
+- refers-to: src/ui/character/index.ts :: mountCharacter, CHARACTER_COMMANDS; src/ui/character/toon.ts :: ToonWindow, addToonHead; src/ui/character/clips.ts :: ClipWindow
+- kind: decision
+- logged: v0.32.0 · 2026-12-21
+S-formshot-006, 008: Scene gains Add Toon Head, Toon... (head colour, height and lighting; outline width, crease angle, ink, the three edge kinds, selected parts only, draw and clear) and Character Clip... (a path or a chosen file sent as base64, `anim.clip_info`'s facts and joint tree, binding by name under a group or per joint, start, cycles, in place, the clip space). They are editor windows like the HDRI editor, registered by the workspace because they read the scene summary.
+
+### src/ui/lighting/{lights,model,studio-add,glyphs}.ts · studio lights and flags
+- refers-to: src/ui/lighting/lights.ts :: mountLights, flagText; src/ui/lighting/model.ts :: flagsOf, StudioKind; src/ui/lighting/studio-add.ts :: StudioAdd
+- kind: decision
+- logged: v0.32.0 · 2026-12-21
+S-formshot-007: Add light lists the four studio kinds after the shapes; each opens a small form (azimuth, elevation, distance sized to the subject or given, grid for a softbox, the light a flag cuts and how far along, the selection as subject) that runs `studio.add_light`. The light list reads the summary's `tags`: studio lights show their kind (and grid) and flags join the list as rows of their own with what they cut; a flag row selects, hides and deletes the flag part.
+
+### src/shell/home.ts, src/shell/settings-pages.ts, src/ui/console/panel.ts · three fixes
+- refers-to: src/shell/home.ts :: renderTemplates; src/shell/settings-pages.ts :: foldersBlock; src/ui/console/panel.ts :: announce
+- kind: fix
+- logged: v0.32.0 · 2026-12-21
+S-formshot-001: demo cards are built at boot, before the signing key arrives, so their thumb URL went out unsigned and got 403; the card now sets its picture after `windowKeyReady()`. S-formshot-002: the folder rows asked the health route once with a 4 s limit and said "not reachable" on any failure; they now wait up to 10 s and retry three times, 1.5 s apart, showing "Asking the service..." meanwhile (the failure did not recur on this run, so its timing cause is inferred). S-formshot-013: the console announced a command only when the catalogue says it mutates, and `anim.seek` changes the time shown, not the document; a reply whose change is not none is now announced too, so the timeline reloads and the transport bar and playhead follow the seek.
+
+### src/ui/character/people.ts · the Characters window
+- refers-to: src/ui/character/people.ts :: PeopleWindow; src/ui/character/index.ts; src/shell/menus.ts :: about; src/i18n/modules/people/
+- kind: decision
+- logged: v0.33.0 · 2026-12-22
+One window (Scene > Characters...) both adds and changes: with a character selected in the scene its recipe, read from the summary's `character.recipe` tag, fills the controls and every committed change is one `character.update`; with none selected the controls hold the next character. Changes made while one is running are folded into the next call, so a slow build never queues ten. Controls a base cannot use are hidden (sliders, face poses, correctives, everything but clips for Ellie), rows are patched in place, and the packs a base lacks turn Add into a Download with its size. The correctives switch asks with form3d's sentence, in English in every language since it must stay word for word, and lives here instead of Preferences so that no preferences file can carry it. Poses, styles, presets and base meshes show the packs' own English names. The new tables in `src/i18n/modules/people/` were written out by a small script from one list of translations.
+
+### src/ui/graph/window.ts, src/styles/topbar.css · nothing past the edge at 1280 by 800
+- refers-to: src/ui/graph/window.ts :: fit; src/styles/topbar.css; src/ui/character/people.ts :: add
+- kind: fix
+- logged: v0.33.0 · 2026-12-22
+An editor window kept its height when the app window shrank, so its foot was past the bottom edge; opening and resizing now fit it. The top bar needed 1374 px and cut the Render button at 1280: below 1400 px the labelled Claude Code and Chat with Claude buttons go, whose icon buttons stand beside them. The Characters window opens at the left, so the viewport stays in sight, and selects the character it adds, so the next change goes to it.

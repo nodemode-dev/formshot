@@ -1,0 +1,192 @@
+{
+  "schema": 1,
+  "library": "form3d-bodies",
+  "version": "0.3.0",
+  "tag": "form3d-bodies-0.3.0",
+  "asset": "form3d-bodies-0.3.0.tar",
+  "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/form3d-bodies-0.3.0/form3d-bodies-0.3.0.tar",
+  "sha256": "74441155b68c9cafa63bf412bf50000b46e275dc11bbd491650ae3a5d2b06787",
+  "bytes": 143667200,
+  "files": {
+    "LICENSE": {
+      "sha256": "09f0164ed17629bd4af182c3d6bc7de6122396332347d95f0e727a6eb7b868c5",
+      "bytes": 11347
+    },
+    "NOTICE.md": {
+      "sha256": "1e1addd906274826429c49dd2b08421ffb76df29011231aae8c1cff2ff919764",
+      "bytes": 5300
+    },
+    "README.md": {
+      "sha256": "3041009e57d4c0837f5b98a5d80f6e6c5eb0fd0bdbc482ad3033f17e39d5c668",
+      "bytes": 8267
+    },
+    "bodies.json": {
+      "sha256": "bef6aaeb53721046c6639ce09e573654c1a27628dde27fdc84df48cec15dcef0",
+      "bytes": 49236
+    },
+    "bodies/mhr-lod0.f3body": {
+      "sha256": "73e5d08129eea263a2ec4cbf82047407d58931c8e770227df9e7c4b83bcb9ac4",
+      "bytes": 98337404
+    },
+    "bodies/mhr-lod1.f3body": {
+      "sha256": "c68939cf5659e496a9866a3d34d9c33d28a765e12cb6378c546648277aab13b4",
+      "bytes": 18262764
+    },
+    "bodies/mpfb2.f3body": {
+      "sha256": "8563cacc81d52a3c644fedd9d0fe340e1ec6a2b505050c995bab390a2f52594a",
+      "bytes": 26915180
+    },
+    "licences/MHR-LICENSE.txt": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    "licences/MPFB2-LICENSE.ASSETS.md": {
+      "sha256": "f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c",
+      "bytes": 6962
+    },
+    "sliders.json": {
+      "sha256": "1ccf98cce0ad7d399e6c8e53e06db940907f6542808b3b36eb2c553bbdedb224",
+      "bytes": 41769
+    }
+  },
+  "bodies": {
+    "mhr-lod0": {
+      "kind": "mhr",
+      "format": 1,
+      "vertices": 73639,
+      "triangles": 147274,
+      "quads": 0,
+      "joints": 127,
+      "components": {
+        "identity": 45,
+        "expression": 72
+      },
+      "controls": 0,
+      "parameters": 204,
+      "correctives": true,
+      "licence": "Apache-2.0"
+    },
+    "mhr-lod1": {
+      "kind": "mhr",
+      "format": 1,
+      "vertices": 18439,
+      "triangles": 36874,
+      "quads": 0,
+      "joints": 127,
+      "components": {
+        "identity": 45,
+        "expression": 72
+      },
+      "controls": 0,
+      "parameters": 204,
+      "correctives": true,
+      "licence": "Apache-2.0"
+    },
+    "mpfb2": {
+      "kind": "mpfb",
+      "format": 1,
+      "vertices": 13380,
+      "triangles": 0,
+      "quads": 13378,
+      "joints": 53,
+      "components": {
+        "macro": 492,
+        "target": 76,
+        "face": 264
+      },
+      "controls": 38,
+      "parameters": 159,
+      "correctives": false,
+      "licence": "CC0-1.0"
+    }
+  },
+  "reader": "form3d frg-body, F3BODY format 1; sliders.json through frg-body's SliderTable (form3d 0.5.0 or later)",
+  "sources": {
+    "mhr": {
+      "name": "Momentum Human Rig v1.2.2",
+      "repository": "facebookresearch/MHR",
+      "release": "v1.2.2",
+      "commit": "eaa6b64da221e15cded4d0141bd85870beb5969d",
+      "licence": "Apache-2.0",
+      "files": {
+        "mhr-assets-v1-common.zip": {
+          "url": "https://github.com/facebookresearch/MHR/releases/download/v1.2.2/mhr-assets-v1-common.zip",
+          "sha256": "e8fa874ccdaa12a87ee830d5aac84581c68bde6dceb919836d75c39671c05724"
+        },
+        "mhr-assets-v1-lod0.zip": {
+          "url": "https://github.com/facebookresearch/MHR/releases/download/v1.2.2/mhr-assets-v1-lod0.zip",
+          "sha256": "9fb40c41bb2a629c670c2133bde36341546ee37a08ed0128ea2cbe3eb8fb9183"
+        },
+        "mhr-assets-v1-lod1.zip": {
+          "url": "https://github.com/facebookresearch/MHR/releases/download/v1.2.2/mhr-assets-v1-lod1.zip",
+          "sha256": "2ce8cb91de90873ec80813a0c587344738496819ba3f09fefbc5393c40dc6e2e"
+        },
+        "face_expression.py": {
+          "url": "https://raw.githubusercontent.com/facebookresearch/MHR/eaa6b64da221e15cded4d0141bd85870beb5969d/mhr/face_expression.py",
+          "sha256": "3a6ae979e5cdf5a82842f71c2067ec48ed5a2393555f303d12324bf437316055"
+        }
+      }
+    },
+    "mpfb2": {
+      "name": "MPFB2 assets (MakeHuman base mesh hm08, game engine rig and weights, shape targets)",
+      "repository": "makehumancommunity/mpfb2",
+      "commit": "232321450cb8f1090efb30dd70465c6749dc94d6",
+      "licence": "CC0-1.0",
+      "files": 848,
+      "pinned": {
+        "count": 474,
+        "sha256": "3129f1ae2dc4ba8fb7ae90609501941b91993a0ff15956df0bfc0bc27855fa4d",
+        "covers": "every other file convert.py reads (the height, proportion and breast corners and the regional pairs added in 0.3.0): SHA-256 of their sorted lines '<path>  <sha256>'"
+      }
+    }
+  },
+  "sliders": {
+    "format": 1,
+    "version": "0.3.0",
+    "sliders": [
+      "height",
+      "age",
+      "form",
+      "frame",
+      "fullness",
+      "muscle",
+      "torsoLength",
+      "shoulders",
+      "shoulderSlope",
+      "chest",
+      "bust",
+      "waist",
+      "hips",
+      "belly",
+      "legLength",
+      "thighs",
+      "calves",
+      "glutes",
+      "legShape",
+      "footLength",
+      "armLength",
+      "upperArms",
+      "forearms",
+      "handSize",
+      "fingerLength",
+      "headSize",
+      "neckLength",
+      "neckGirth",
+      "faceLength",
+      "jaw"
+    ],
+    "rows": 104,
+    "limits": 1
+  },
+  "licences": {
+    "bodies/mhr-*.f3body": "Apache-2.0, NOTICE.md and licences/MHR-LICENSE.txt",
+    "bodies/mpfb2.f3body": "CC0-1.0, licences/MPFB2-LICENSE.ASSETS.md",
+    "README.md, NOTICE.md, bodies.json, sliders.json": "Apache-2.0 (LICENSE), Copyright 2026 NodeAgentc, Inc."
+  },
+  "source": {
+    "repository": "nodemode-dev/formai-binaries",
+    "path": "form3d-bodies",
+    "commit": "935d897f9653bc3274689f9635a94e5c9d911fbf",
+    "note": "the commit that last changed a packed or conversion file when the record was written; a commit signed on merge gets a new hash, the sha256 is what binds the archive"
+  }
+}

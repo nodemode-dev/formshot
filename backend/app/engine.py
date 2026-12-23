@@ -22,9 +22,11 @@ MESH_VERSION = 1
 ZIP_MAGIC = b"PK\x03\x04"
 JOURNAL_FOLDER = "sessions"
 TAIL = 20
+SLOW_FACTOR = 5
 DEVICE_KEY = "device"
 QUALITY_KEY = "viewportQuality"
 ADAPTIVE_KEY = "adaptiveSampling"
+CORRECTIVES_ARG = "mhr_correctives"
 QUALITIES = ("smooth", "balanced", "sharp")
 
 
@@ -191,7 +193,7 @@ class Process:
             proc.stdin.flush()
         except (OSError, ValueError):
             raise self._stopped() from None
-        wait = timeout()
+        wait = timeout() * (SLOW_FACTOR if name.startswith("character.") else 1)
         while True:
             try:
                 line = self.lines.get(timeout=wait)
@@ -233,6 +235,16 @@ def render_preferences() -> dict:
 
     stored = settings.read().get("render")
     return stored if isinstance(stored, dict) else {}
+
+
+def with_choice(name: str, args: dict | None) -> dict:
+    args = args or {}
+    if not name.startswith("character."):
+        return args
+    from app import settings
+
+    args = {k: v for k, v in args.items() if k != CORRECTIVES_ARG}
+    return {**args, CORRECTIVES_ARG: True} if settings.mhr_correctives() else args
 
 
 def apply_preferences(transport) -> list[str]:
@@ -316,12 +328,12 @@ class Engine:
 
     def dispatch(self, name: str, args: dict | None = None):
         with self.lock:
-            return self._connect().dispatch(name, args or {})
+            return self._connect().dispatch(name, with_choice(name, args))
 
     def dispatch_meta(self, name: str, args: dict | None = None):
         with self.lock:
             transport = self._connect()
-            result = transport.dispatch(name, args or {})
+            result = transport.dispatch(name, with_choice(name, args))
             return result, getattr(transport, "meta", None)
 
     def dispatch_outside(self, name: str, args: dict | None, source: str):

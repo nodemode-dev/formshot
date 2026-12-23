@@ -307,7 +307,7 @@ export class Console {
       const ms = Math.round(performance.now() - started);
       const failed = isObject(result) && result.ok === false;
       this.push({ kind: failed ? 'error' : 'result', source: 'window', time: this.now(), chip: '', who: '', text: p.name, ms, ok: !failed, body: pretty(result) });
-      if (!failed) await this.announce(p.name);
+      if (!failed) await this.announce(p.name, isObject(result) ? result.change : undefined);
     } catch (err) {
       const ms = Math.round(performance.now() - started);
       this.push({ kind: 'error', source: 'window', time: this.now(), chip: '', who: '', text: `${p.name} · ${errText(err)}`, ms, ok: false });
@@ -316,11 +316,12 @@ export class Console {
     }
   }
 
-  private async announce(name: string): Promise<void> {
+  private async announce(name: string, change: unknown): Promise<void> {
     await this.loadCatalogue();
     const target = this.aliases.get(name) ?? name;
     const entry = this.commands?.get(target);
-    if (!target.startsWith('selection.') && entry && entry.mutates === false) return;
+    const shown = typeof change === 'string' && change !== 'none';
+    if (!target.startsWith('selection.') && !shown && entry && entry.mutates === false) return;
     events.emit({ type: changeEvent(target), source: 'console', command: target });
   }
 

@@ -9,6 +9,7 @@ use serde_json::Value;
 pub(crate) mod anim;
 pub(crate) mod cad;
 mod camera;
+pub(crate) mod character;
 pub(crate) mod configurator;
 pub(crate) mod denoise;
 mod exchange;
@@ -83,6 +84,7 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static ExtCommand> {
         .chain(look::COMMANDS.iter())
         .chain(toon::COMMANDS.iter())
         .chain(motion::COMMANDS.iter())
+        .chain(character::COMMANDS.iter())
         .chain(farm::COMMANDS.iter())
 }
 
@@ -179,6 +181,9 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
         return Some(r);
     }
     if let Some(r) = motion::dispatch(engine, st, name, args) {
+        return Some(r);
+    }
+    if let Some(r) = character::dispatch(engine, st, name, args) {
         return Some(r);
     }
     farm::dispatch(engine, st, name, args)

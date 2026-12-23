@@ -182,9 +182,10 @@ impl FibreCurves {
 /// Most segments an authored strand is resampled to.
 pub const MAX_STRAND_SEGMENTS: u32 = 64;
 
-/// An authored strand mesh as fibre curves: every strand resampled by arc length to the same number of segments (one
-/// fewer than the longest strand's points, at most `MAX_STRAND_SEGMENTS`), radii and colours carried along; `keep`
-/// chooses which strands stay (the snapshot's thinning).
+/// An authored strand mesh as fibre curves: every strand brought to the same number of segments (one fewer than the
+/// longest strand's points, at most `MAX_STRAND_SEGMENTS`), radii and colours carried along; `keep` chooses which
+/// strands stay (the snapshot's thinning). A strand that fits keeps every authored point (its longest spans are split
+/// to make up the count), so corners stay; only a longer strand is resampled by arc length.
 pub fn strand_curves(mesh: &Mesh, keep: impl Fn(usize) -> bool) -> FibreCurves {
     let longest = mesh.strands.iter().copied().max().unwrap_or(2);
     let segs = (longest - 1).clamp(1, MAX_STRAND_SEGMENTS);
@@ -206,11 +207,19 @@ pub fn strand_curves(mesh: &Mesh, keep: impl Fn(usize) -> bool) -> FibreCurves {
             acc += (w[1] - w[0]).length();
             along.push(acc);
         }
-        for k in 0..=segs {
-            let target = acc * k as f32 / segs as f32;
-            let j = along.partition_point(|d| *d < target).clamp(1, n - 1);
-            let span = along[j] - along[j - 1];
-            let t = if span > 0.0 { ((target - along[j - 1]) / span).clamp(0.0, 1.0) } else { 0.0 };
+        let stops: Vec<(usize, f32)> = if n - 1 <= segs as usize {
+            kept_stops(&along, segs as usize)
+        } else {
+            (0..=segs)
+                .map(|k| {
+                    let target = acc * k as f32 / segs as f32;
+                    let j = along.partition_point(|d| *d < target).clamp(1, n - 1);
+                    let span = along[j] - along[j - 1];
+                    (j, if span > 0.0 { ((target - along[j - 1]) / span).clamp(0.0, 1.0) } else { 0.0 })
+                })
+                .collect()
+        };
+        for (j, t) in stops {
             out.points.push(lerp3(pts[j - 1], pts[j], t));
             out.radii.push(rad[j - 1] + (rad[j] - rad[j - 1]) * t);
             if coloured {
@@ -221,6 +230,28 @@ pub fn strand_curves(mesh: &Mesh, keep: impl Fn(usize) -> bool) -> FibreCurves {
         }
     }
     out
+}
+
+fn kept_stops(along: &[f32], segs: usize) -> Vec<(usize, f32)> {
+    let spans: Vec<f32> = along.windows(2).map(|w| w[1] - w[0]).collect();
+    let mut pieces = vec![1usize; spans.len()];
+    for _ in spans.len()..segs {
+        let mut best = 0usize;
+        for i in 1..spans.len() {
+            if spans[i] * pieces[best] as f32 > spans[best] * pieces[i] as f32 {
+                best = i;
+            }
+        }
+        pieces[best] += 1;
+    }
+    let mut stops = Vec::with_capacity(segs + 1);
+    stops.push((1, 0.0));
+    for (i, &m) in pieces.iter().enumerate() {
+        for q in 1..=m {
+            stops.push((i + 1, q as f32 / m as f32));
+        }
+    }
+    stops
 }
 
 /// The fibres grown on one instance of a snapshot.

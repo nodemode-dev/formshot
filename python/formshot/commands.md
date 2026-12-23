@@ -1,6 +1,6 @@
 # FormShot commands from Python
 
-Generated from the engine's command catalogue (FormShot 0.31.0, 289 commands) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (FormShot 0.33.0, 293 commands) by `./formshot agents sync`; do not edit by hand.
 
 Every command is a method of the client: `fs = formshot.connect()`, then `fs.group.command(argument=value)`, or `fs.call("group.command", {...})`. Arguments are keywords; an argument named like a Python keyword takes a trailing underscore (`from_=`, `as_=`), and so does a group (`fs.import_.probe()`). A failing command raises `formshot.CommandError` with the engine's `code` and `message`. `help(fs.group.command)` shows the same text as below.
 
@@ -46,6 +46,7 @@ Every command is a method of the client: `fs = formshot.connect()`, then `fs.gro
 - help: `help.guide`
 - link: `link.hello`, `link.sync`, `link.camera`, `link.status`, `link.forget`
 - toon: `toon.head`, `toon.outlines`
+- character: `character.list`, `character.add`, `character.update`, `character.add_model`
 - farm: `farm.workers`, `farm.add_worker`, `farm.remove_worker`, `farm.token`, `farm.submit`, `farm.status`, `farm.cancel`
 - node: `node.set_visible`, `node.set_locked`, `node.rename`, `node.remove`
 - (top level): `undo`, `redo`
@@ -678,7 +679,9 @@ Note: changes the document (undoable).
 Dress an eye from a form3d eye look: the eyeball material gets a baked map of the sclera with its vessels, the procedural iris and the pupil, with the sclera's scattering; the cornea material becomes the clear shell (index 1.376). One undo step; the map is kept in the project.
 
 - `cornea`: integer, from 1 to inf. Material of the clear cornea shell
+- `eye_part`: integer, from 1 to inf. An eyeball part whose mesh gets uv set 0 on the front-hemisphere projection about its bounds' centre, so the map lands on a sphere made in FormShot (every part showing that mesh changes)
 - `eyeball`: integer, from 1 to inf. Material of the eyeball under the cornea: gets the sclera, its vessels, the iris and the pupil as a base colour map on the front-hemisphere projection (texture radius 0.5 is 90 degrees off axis)
+- `forward`: array of number, default `[0, 0, 1]`. The eye's line of sight in the eye part's mesh coordinates
 - `look`: object. A form3d eye look (iris, pupil, cornea, sclera, seed); absent fields take its defaults
 - `size`: integer, default `1024`, from 64 to 4096. Eye map side in pixels
 
@@ -3571,6 +3574,101 @@ Draw ink outlines on parts as seen from the active camera with form3d's outline 
 - `ids`: array of integer. Outline the visible triangle parts under these nodes (every visible part when absent)
 - `silhouettes`: boolean, default `true`
 - `width`: number, default `0.0015`, from 0 to 1. Line width in metres
+
+Note: changes the document (undoable).
+
+## character
+
+### character.list
+
+`fs.character.list(...)`
+
+The characters FormShot offers, the default first, with the data packs each needs and whether they are installed; the skin, hair and eye looks and their sliders; the hair, brow and lash styles; the body sliders; the base mesh library (heads with their shapes, skull, skeleton, hands, feet, eyes, jaws); and, for base, its poses by category and its clips. Packs are downloaded only when the person asks for them in the Characters window.
+
+- `base`: "blender-female" | "blender-male" | "stylized-female" | "stylized-male" | "mhr" | "mpfb2" | "ellie" | "ellie-short-hair". Also list this character's poses and clips
+
+Note: reads only.
+
+### character.add
+
+`fs.character.add(...)`
+
+Add a character as one group: skin with its pigment and scattering, drawn eyes, teeth where the base has them, brows, lashes and hair as strands, posed from the pose library. Ellie arrives with her own textures, clothes and clips. Everything is one undo step, and the group keeps its recipe, so character.update can change it later.
+
+- `amount`: number, default `1`, from 0 to 1. How far the poses are applied
+- `base`: "blender-female" | "blender-male" | "stylized-female" | "stylized-male" | "mhr" | "mpfb2" | "ellie" | "ellie-short-hair", default `"blender-female"`
+- `brows`: string. Brow style; empty for none
+- `clip`: string. A clip instead of a pose: idle:relaxed or idle:lively, or for Ellie one of her own clips
+- `detail`: string. Pores and fine lines from the looks pack: face-fine, face-coarse, nose-oily, body, aged or dry; empty for none
+- `eyes`: string. Eye colour
+- `face`: string. A face, eye or mouth pose; only for a base with expressions (mhr)
+- `hair`: string. Hairstyle; empty for none
+- `hair_colour`: string. Hair colour preset
+- `hair_density`: number, default `0.35`, from 0.01 to 1. Share of the full strand count; fewer strands are drawn wider, so the hair covers the same
+- `hair_values`: object. Hair colour sliders over the preset (depth, red, grey), 0 to 100
+- `hand`: string. A hand pose over it
+- `hands`: "both" | "left" | "right", default `"both"`
+- `lashes`: string. Lash style; empty for none
+- `level`: integer, default `1`, from 0 to 3. Subdivision of a base mesh body; 2 for close-ups of the skin
+- `mirrored`: boolean, default `false`
+- `name`: string
+- `parent`: integer, from 1 to inf
+- `play`: boolean, default `false`. Play the clip along the timeline, in the viewport, frames and movies
+- `pose`: string. A full pose of the pose library (character.list with base names them); empty stands at rest
+- `position`: array of number. Where the feet (or the model's origin) go, metres
+- `skin`: string. Skin preset
+- `skin_values`: object. Skin sliders over the preset, 0 to 100
+- `sliders`: object. Body sliders in their shown units (mhr and mpfb2 only; character.list describes them)
+- `time`: number, default `0`. Seconds into the clip shown when it does not play
+- `wear`: array of string. Garments worn (character.list with base names those that fit, the garment_pairs that go together and the outfit put on when this is absent); [] for none. Only garments that keep clear of the body in every pose are offered; they are moved out of the skin after each pose
+
+Note: changes the document (undoable).
+
+### character.update
+
+`fs.character.update(id=..., ...)`
+
+Change a character made with character.add: another pose, look, hairstyle or slider value. Fields left out stay as they are, null puts one back to its default. Parts keep their materials unless what changed is their look. One undo step.
+
+- `amount`: number or null
+- `base`: "blender-female" | "blender-male" | "stylized-female" | "stylized-male" | "mhr" | "mpfb2" | "ellie" | "ellie-short-hair" or null
+- `brows`: string or null
+- `clip`: string or null
+- `detail`: string or null
+- `eyes`: string or null
+- `face`: string or null
+- `hair`: string or null
+- `hair_colour`: string or null
+- `hair_density`: number or null
+- `hair_values`: object or null
+- `hand`: string or null
+- `hands`: "both" | "left" | "right" or null
+- `id`: integer, required, from 1 to inf. The character's group
+- `lashes`: string or null
+- `level`: integer or null
+- `mirrored`: boolean or null
+- `play`: boolean or null
+- `pose`: string or null
+- `skin`: string or null
+- `skin_values`: object or null
+- `sliders`: object or null
+- `time`: number or null
+- `wear`: array of string or null
+
+Note: changes the document (undoable).
+
+### character.add_model
+
+`fs.character.add_model(model=..., ...)`
+
+Add one entry of the base mesh library (character.list names them) as a group: a head with its shape keys, a skull, the skeleton, a hand, foot, eye or jaw, or a body as authored, at a level of detail. Shapes marked child are heads on their own.
+
+- `level`: integer, default `1`, from 0 to 5
+- `model`: string, required. Entry id of the base mesh library
+- `name`: string
+- `parent`: integer, from 1 to inf
+- `position`: array of number. Where the feet (or the model's origin) go, metres
+- `shapes`: object. Shape keys by name, 0 to 1
 
 Note: changes the document (undoable).
 

@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 mod book;
+mod layer;
 mod look;
 mod sync;
 pub(super) mod wire;

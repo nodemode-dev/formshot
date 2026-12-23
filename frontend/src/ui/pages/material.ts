@@ -3,6 +3,7 @@ import { el, setHidden, setText } from '../../shell/dom';
 import type { NodeSummary } from '../../engine/types';
 import type { Workspace } from '../context';
 import { Edits } from '../material/edits';
+import { mountLook } from '../character/look';
 import { mountLabels } from '../labels';
 import { mountGraph } from '../material/graph';
 import { mountLibraryHook } from '../material/library';
@@ -79,6 +80,10 @@ export const mountMaterialPage: PageMount = (host, ws) => {
   listeners.add(params.update);
   listeners.add(slots.update);
 
+  const look = mountLook(section(host, 'Character look'), ws, store, { current: () => (current !== null && store.row(current) ? current : null) });
+  listeners.add(look.update);
+  const offLookParts = ws.client.onSummary(look.update);
+
   const graph = mountGraph(section(host, 'Graph'), ws, store, { current: () => current });
   listeners.add(graph.update);
 
@@ -134,5 +139,5 @@ export const mountMaterialPage: PageMount = (host, ws) => {
   paintNone();
   showLabels();
   const offs = [store.onChange(follow), store.onChange(paintStatus), store.onChange(paintNone), ws.client.onSummary(follow)];
-  return () => { watch.disconnect(); offLayout(); offNote(); list.dispose(); params.dispose(); slots.dispose(); graph.dispose(); library.dispose(); for (const off of offs) off(); };
+  return () => { watch.disconnect(); offLayout(); offNote(); offLookParts(); list.dispose(); params.dispose(); slots.dispose(); look.dispose(); graph.dispose(); library.dispose(); for (const off of offs) off(); };
 };

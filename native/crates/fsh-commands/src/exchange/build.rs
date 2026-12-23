@@ -325,7 +325,8 @@ fn pics_ref(pics: &maps::Pictures, key: fsh_core::TextureKey) -> Option<Value> {
 }
 
 fn build(st: &State, opts: &BuildOptions) -> Result<ExportScene> {
-    let doc = st.editor.document();
+    let shown = st.editor.time().map(|t| fsh_scene::animation::posed(st.editor.document(), t));
+    let doc = shown.as_ref().unwrap_or_else(|| st.editor.document());
     let keep = if opts.selection_only {
         let sel = st.editor.selection().nodes();
         if sel.is_empty() {

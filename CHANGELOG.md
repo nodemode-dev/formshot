@@ -2,6 +2,65 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.33.0 · 2026-12-22
+
+People in the scene: whole characters with hair, eyes, mouth, poses, motion and real clothes, from form3d 0.17.2, and skin with much less noise.
+
+### New
+
+- Scene menu, Characters...: a window that adds a character and changes the selected one. Bodies: Blender Studio's realistic female (the first choice) and male and stylized female and male, the Momentum Human Rig and MPFB2 with body sliders, and Ellie from Sprite Fright in two hair styles with her own textures and clips. A character has skin, pores and lines, eyes, hair, brows, lashes, a mouth on the slider bodies, full body, hand and (on MHR) face poses by amount and mirrored, and idles that can play along the timeline.
+- Clothes are real garments with a mesh and thickness of their own, sewn in FormFabric. After every pose they are moved clear of the body, and the skin they cover is left out while they are worn. Only garments that passed the collision check on a body are offered on it, and two together only when that pair passed.
+- The stylized female always wears the plain base layer of form3d-basemeshes 0.1.1, as an opaque part of her own: in the viewport, renders and exports, as a character, as a base mesh, and when her body comes over a live link.
+- Base meshes: heads (child heads on their own among them), skull, skeleton, hands, feet, eyes and jaws as models.
+- Character packs download only when you ask, are checked by SHA-256 before use, and can be removed. None comes with the app.
+- `character.list`, `character.add`, `character.update` and `character.add_model` do the same for agents and scripts.
+- MHR's pose correctives are off. Turning them on asks first: they may be covered by third-party patents.
+- About shows the credits of the characters, poses and base meshes. The code of conduct has an Acceptable use section.
+
+### Fixed
+
+- Skin keeps most of its coloured speckle out: a random walk draws its flights from one channel and weighs its whole path over all three. Both engines draw the same.
+- Hair of more than nine segments a strand gets a box per segment in the curve tree. A head of long hair that did not finish one sample in six minutes now takes 0.8 seconds a sample at 240 by 240.
+- Live links: hair sent again with other strand colours or thickness arrives; it was counted as unchanged.
+- At 1280 by 800 the Render button is no longer cut off, and editor windows stay inside the app window when it shrinks.
+
+### Changed
+
+- FormShot pins form3d 0.17.2 (`native/form3d.json` is its record). GNM's head is not offered, since FormShot edits no heads.
+- A model export writes a playing character as it stands at the playhead.
+
+### Limits
+
+- Tank top and shorts are offered on both realistic bodies and a tank top on both stylized ones. The Momentum Human Rig and MPFB2 have no garment yet.
+- The Blender and slider bodies play two idles; other clips are Ellie's own. An export holds one pose, without a skeleton.
+- Skin still needs more samples than other materials, or the denoiser (S-formshot-011). The GPU engine's first shader compile on a software driver takes more than 2.5 GB (S-formshot-015); graphics cards were not measured.
+
+## 0.32.0 · 2026-12-21
+
+Window panels for the character commands of 0.28.0 to 0.31.0, toon outlines that stay on their edges, and the round 4 screenshot fixes.
+
+### New
+
+- Material page, Character look: a Skin tab (melanin, eumelanin share, epidermis, blood volume, oxygenation, a dry-run swatch and scatter radius, Apply), an Eye tab (cornea material, eye part and its axis, iris colour and brightness, ring blend, pupil, cornea size, vessels, seed, map size, Bake) and a Makeup tab (face part, the face chart's points picked on the face in the viewport, a layer list with kind, colour, opacity and order, map size, Bake). They run `material.skin_from_pigment`, `material.eye_from_look` and `material.makeup`.
+- Scene menu: Add Toon Head, Toon... (head colour, height, lighting; outline width, crease angle, ink, silhouettes, creases, open edges, selected parts only, Draw and Clear outlines) and Character Clip... (a clip by path or chosen file, its facts and joint tree, binding by joint name under a group or per joint, start, cycles, in place, clip space).
+- Lighting: Add light offers the studio kinds (softbox, key disk, close light, flag) with azimuth, elevation, distance, grid and the light a flag cuts; the light list names studio lights by kind and shows flags with what they cut.
+- `material.eye_from_look` takes `eye_part` and `forward` to write the eye projection's uvs on a part, and warns when a part wearing the eyeball has other uvs. `scene.summary` gives nodes their `studio.*` and `toon.*` metadata as `tags`; a gridded softbox and a flag's blocked light are recorded there.
+
+### Fixed
+
+- Toon outlines on a cube follow its edges: a strand that fits the curve layout keeps every authored point (its longest spans are split to make up the count) instead of being resampled by arc length, and outlines are cut into pieces of at most 65 points.
+- The eyeball's sclera scattering is on (weight 1, it stayed 0) and the eye map is on its subsurface colour too.
+- `anim.sample` without a target says so and lists the target forms.
+- Home's demo previews load (they were requested before the signing key arrived and got 403); Preferences' folder rows wait and retry instead of saying the service is not reachable; a seek typed in the console moves the transport bar and playhead.
+
+### Limits
+
+- Skin from a pigment stays noisy: the CPU random walk is noisy on skin values at these samples, and frg-look's subsurface colour for the pigment skin is the dermis part only, far darker than its base colour (filed for form3d). The GPU engine's memory on llvmpipe (S-formshot-015) is not changed. A mapped subsurface colour (makeup, the eye map) renders on the CPU.
+
+### Checked
+
+- See the round 5 hand-back: the CI jobs run locally, and window, viewport and offscreen CPU renders for each issue, looked at.
+
 ## 0.31.0 · 2026-12-21
 
 Studio lights for people and products, and characters with motion: form3d's skeletal clips played on parts, and motion streamed over a live link.

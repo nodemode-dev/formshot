@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "library": "form3d-looks",
+  "version": "0.2.0",
+  "tag": "form3d-looks-0.2.0",
+  "asset": "form3d-looks-0.2.0.tar",
+  "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/form3d-looks-0.2.0/form3d-looks-0.2.0.tar",
+  "sha256": "33948d2c23fb365b053e89b981eae5db08adaed2554d67c75aa57f07261f12d1",
+  "bytes": 14950400,
+  "files": {
+    "LICENSE": {
+      "sha256": "09f0164ed17629bd4af182c3d6bc7de6122396332347d95f0e727a6eb7b868c5",
+      "bytes": 11347
+    },
+    "NOTICE.md": {
+      "sha256": "e647b36c2647ee504938220fad3bd4c655cd01efc3456b656d01efb8a3040cf3",
+      "bytes": 1633
+    },
+    "README.md": {
+      "sha256": "706abd5561927481a7354229b5504761d522326451f1331516519a5392bc345d",
+      "bytes": 5915
+    },
+    "catalogue.json": {
+      "sha256": "96d47c452a914ac6c6fc294354b5725bc9048bc5855317523a9042667a4b475d",
+      "bytes": 36483
+    },
+    "licences/README.md": {
+      "sha256": "86e54d1008370d272f22c0689ba4cd9c33dcec64afc5d7e7208a37d79a1ab08b",
+      "bytes": 389
+    },
+    "lines/deep.png": {
+      "sha256": "7539db63323a80982faa9698d6e539723cc0c3c546dc83325845e54d50deaa81",
+      "bytes": 65865
+    },
+    "lines/fine.png": {
+      "sha256": "b6623554b6710c67892a3006270013fe28848966730257f8e42e627a73525ce0",
+      "bytes": 65865
+    },
+    "lines/medium.png": {
+      "sha256": "325b66d5db77fee4a2eb96543d47b3ff696c330309c3bf8cfcb35ae8601c89d8",
+      "bytes": 65865
+    },
+    "looks.json": {
+      "sha256": "034f4a9f9139d78f288fc003994b803cd9d99c5281b23ad7efb9e08a59b6ddc9",
+      "bytes": 2621
+    },
+    "masks/blush.png": {
+      "sha256": "8cfb67e28512bdba0b70caafaa1d1dc1f6a6ddfccb079079cf0d54e6f148dc17",
+      "bytes": 262744
+    },
+    "masks/bronzer.png": {
+      "sha256": "a2fa902a524a5b14417fbce63147375f040314590c426841de4841e9172a6da8",
+      "bytes": 262744
+    },
+    "masks/brow_tint.png": {
+      "sha256": "a3e54757108a67d2e0ab9eb53eee0a64cff6451acbf385fae762258524c91617",
+      "bytes": 262744
+    },
+    "masks/concealer.png": {
+      "sha256": "0a8f62191580ecc271f1bed73d0f3b8e3313172cf67a588264d98696fbe40473",
+      "bytes": 262744
+    },
+    "masks/contour.png": {
+      "sha256": "3554998473563d121dabc3cfb4cd72441b4ded2248dbea8fcedf64d6c78e9b5b",
+      "bytes": 262744
+    },
+    "masks/eyeliner.png": {
+      "sha256": "f921c7ba0c00b3803a08d1b53f27e89a842d7643f44ad1b1d44ed44e03584e8b",
+      "bytes": 262744
+    },
+    "masks/eyeshadow.png": {
+      "sha256": "b6639042b3161583a91d2f6835848e5042b7c43aa4275d23c6380f458fe536ce",
+      "bytes": 262744
+    },
+    "masks/foundation.png": {
+      "sha256": "a2161fcba887ee06c3404bb8bc223105ac9d6a8cae0a239910772007d5da12ce",
+      "bytes": 262744
+    },
+    "masks/highlight.png": {
+      "sha256": "ace849b517701f8d9e4950a0cf58782935dd927f2b16713d752e54f47dfe43e1",
+      "bytes": 262744
+    },
+    "masks/lip_gloss.png": {
+      "sha256": "9b82e2e2855afe39427ab7d76b8b0a773113885cc4f209b1ee684e091e164d0f",
+      "bytes": 262744
+    },
+    "masks/lipstick.png": {
+      "sha256": "0e524812e69e5fb31456f7961d50fefd44b4bd2fde4b09a2efe5b626c92eb948",
+      "bytes": 262744
+    },
+    "pores/coarse.png": {
+      "sha256": "316fbe1cc69bef527000336f593c7c34ad3ffc9ffbbe9e933122a554dedfe492",
+      "bytes": 65865
+    },
+    "pores/fine.png": {
+      "sha256": "ea02b22eb712d9b3e211c58174172a62bc6a2a42f6bf2295667a296a2ac3eb59",
+      "bytes": 65865
+    },
+    "pores/medium.png": {
+      "sha256": "3779e74e3257334623f5c2142d5f43ba961426dd330d62551250d9269e789567",
+      "bytes": 65865
+    },
+    "tables/curvature-lut.png": {
+      "sha256": "6724ca89faca938f45dce1bf2e0f920a6c1d469fc0fc6f029423c94bb604c22f",
+      "bytes": 196819
+    },
+    "tables/iris-palette.png": {
+      "sha256": "b33ccef052032b2f1da4873168eba7d97370f749667dba66fd016bd03d8da668",
+      "bytes": 98505
+    },
+    "tables/pigment.json": {
+      "sha256": "ff6b1338dd5810f86bb2da0a441084333ba279ff6df26e011f888a85a4776772",
+      "bytes": 224842
+    },
+    "tables/spectra.json": {
+      "sha256": "d1c29b7163616a63db373dcac96633621713ca85121ae70c5d04d6a0f3c99c36",
+      "bytes": 6475
+    },
+    "tiles/aged/cavity.png": {
+      "sha256": "be0725608b4f499dee1b15d6f3163cd5bf758fd23933a8e0bffd887eea06d576",
+      "bytes": 262744
+    },
+    "tiles/aged/height.png": {
+      "sha256": "0ca776e84c88e44213574a0798f02be9c3eb4e1a8fd38593d000cf3ba05a423e",
+      "bytes": 524908
+    },
+    "tiles/aged/normal.png": {
+      "sha256": "b5234775edf295e8728b8a601a15d9d517e2315e582efbc4c16e968a8fe83bdd",
+      "bytes": 787072
+    },
+    "tiles/aged/roughness.png": {
+      "sha256": "305e945e74b3f76ca01ba68bbb6f0b4ebe55069a4a3b85c2af8452d72185d70f",
+      "bytes": 262744
+    },
+    "tiles/body/cavity.png": {
+      "sha256": "9ed2c911883e6e2f085c08de2e250c6fb72c9997f67064f17a4315317cfdb86d",
+      "bytes": 262744
+    },
+    "tiles/body/height.png": {
+      "sha256": "5da25a7dd0d57dd00441372a9e300fb9003107a7ded0457c57b3f257b8031ff1",
+      "bytes": 524908
+    },
+    "tiles/body/normal.png": {
+      "sha256": "f7e35bcd89cff89e3e2c80a3f4346e50cfe05d308ad93209e49d3e8bbd18cacd",
+      "bytes": 787072
+    },
+    "tiles/body/roughness.png": {
+      "sha256": "9c6fcded3d4722d9ba2e8ea9bd43865261412057a7d9ef3c94ff727b12ada7d0",
+      "bytes": 262744
+    },
+    "tiles/dry/cavity.png": {
+      "sha256": "98f3c4b1d885ea1f56db92d1d1a65550ec4ad4dc4f7f444ba51ec054ce51c012",
+      "bytes": 262744
+    },
+    "tiles/dry/height.png": {
+      "sha256": "3b295b4fd7cb6501df637e5145c5f6c8a5687f3c516536b23307bc7dfe90b3a3",
+      "bytes": 524908
+    },
+    "tiles/dry/normal.png": {
+      "sha256": "831155f305bbb73de272783a5185189ca36edc3cbbb42be95a68f3623f3f4454",
+      "bytes": 787072
+    },
+    "tiles/dry/roughness.png": {
+      "sha256": "ac3b61bb86a7790baa64bc5be3201a0105cbc63d980c18ca9eed32557c82c503",
+      "bytes": 262744
+    },
+    "tiles/face-coarse/cavity.png": {
+      "sha256": "7ea2355ee0d351af2daca668668db522a56c96026983e3f7dd16bb360c8828ff",
+      "bytes": 262744
+    },
+    "tiles/face-coarse/height.png": {
+      "sha256": "c9ce2a6c4730249c6d610803b5fcd32638c213c14df1b2bd87a00091bbd0b1f1",
+      "bytes": 524908
+    },
+    "tiles/face-coarse/normal.png": {
+      "sha256": "8b301f55f9b39789dd0f35ae3c6b7a2084d39297a856448f7cc9ffbc6b27f157",
+      "bytes": 787072
+    },
+    "tiles/face-coarse/roughness.png": {
+      "sha256": "77332de5bfaf56e96c15e84fbc7f69b1a6b0cffe8f71f26c7631e972a42baf20",
+      "bytes": 262744
+    },
+    "tiles/face-fine/cavity.png": {
+      "sha256": "6285c0b33bd08f88364cb7e7f06f255de55c52296b80c405253bb9545d32b383",
+      "bytes": 262744
+    },
+    "tiles/face-fine/height.png": {
+      "sha256": "48e539c8b885c5d3c1205546529647d972a6b31457658940d6290dfc17c99c49",
+      "bytes": 524908
+    },
+    "tiles/face-fine/normal.png": {
+      "sha256": "c3fc6e8563b1833ace40e959f4a039eac27ccd5c80b0eb621f064526dbf7f84f",
+      "bytes": 787072
+    },
+    "tiles/face-fine/roughness.png": {
+      "sha256": "d52fff427e8f593705e31e3a5690cbdfa886756aabd74080893fdbabca664e8c",
+      "bytes": 262744
+    },
+    "tiles/nose-oily/cavity.png": {
+      "sha256": "8dccba3a18d88b3d66694fb66b4820ff022ea19eeb6ddeae7b9e108b8b4a3fd4",
+      "bytes": 262744
+    },
+    "tiles/nose-oily/height.png": {
+      "sha256": "8335199dcc1787e3a06a493b66b75f8abaf161232a0057e5410b201fc9220665",
+      "bytes": 524908
+    },
+    "tiles/nose-oily/normal.png": {
+      "sha256": "03ae4f5271d11392ba7be83a8fb9c81788f886916997f25f2a3e89795badce08",
+      "bytes": 787072
+    },
+    "tiles/nose-oily/roughness.png": {
+      "sha256": "6f312a8753c3e01f3b58207ca6ca83bf1612fb69c05047b1d5f6e6baf9408683",
+      "bytes": 262744
+    }
+  },
+  "contents": {
+    "lines": [
+      "deep",
+      "fine",
+      "medium"
+    ],
+    "masks": [
+      "blush",
+      "bronzer",
+      "brow_tint",
+      "concealer",
+      "contour",
+      "eyeliner",
+      "eyeshadow",
+      "foundation",
+      "highlight",
+      "lip_gloss",
+      "lipstick"
+    ],
+    "pores": [
+      "coarse",
+      "fine",
+      "medium"
+    ],
+    "tables": [
+      "curvature-lut",
+      "iris-palette",
+      "pigment",
+      "spectra"
+    ],
+    "tiles": [
+      "aged",
+      "body",
+      "dry",
+      "face-coarse",
+      "face-fine",
+      "nose-oily"
+    ]
+  },
+  "generator": {
+    "crate": "frg-look",
+    "version": "0.16.0",
+    "example": "bake",
+    "toolchain": "1.99.1",
+    "spec": "looks.json"
+  },
+  "licences": {
+    "*": "Apache-2.0 (LICENSE), Copyright 2026 NodeAgentc, Inc.; generated by our own code, no third-party data"
+  },
+  "source": {
+    "repository": "nodemode-dev/formai-binaries",
+    "path": "form3d-looks",
+    "commit": "08cfff1f1503ae8a5cbcb3f5495cb83d994647b7",
+    "note": "the commit that last changed a packed text file, the pack script or the generator when the record was written; a commit signed on merge gets a new hash, the sha256 is what binds the archive"
+  }
+}

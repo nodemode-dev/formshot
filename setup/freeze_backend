@@ -28,6 +28,7 @@ pyinstaller --noconfirm --clean --onefile --name "$FSH_SIDECAR" \
   --paths "$(fsh_native_path "$FSH_ROOT/backend")" \
   --add-data "$(fsh_native_path "$FSH_ROOT/frontend/dist")${sep}frontend_dist" \
   --add-data "$(fsh_native_path "$FSH_ROOT/mcp")${sep}mcp" \
+  --add-data "$(fsh_native_path "$FSH_ROOT/backend/app/characterpacks")${sep}app/characterpacks" \
   --add-data "$(fsh_native_path "$FSH_ROOT/THIRD-PARTY-NOTICES.txt")${sep}." \
   --collect-submodules app --collect-submodules uvicorn --collect-submodules mcp.server --collect-submodules mcp.shared \
   --collect-submodules httpx --collect-submodules keyring.backends ${collect[@]+"${collect[@]}"} \

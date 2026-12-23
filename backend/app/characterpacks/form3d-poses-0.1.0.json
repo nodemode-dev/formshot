@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "library": "form3d-poses",
+  "version": "0.1.0",
+  "tag": "form3d-poses-0.1.0",
+  "asset": "form3d-poses-0.1.0.tar",
+  "url": "https://github.com/nodemode-dev/formai-binaries/releases/download/form3d-poses-0.1.0/form3d-poses-0.1.0.tar",
+  "sha256": "c0ff2dd14e6e2ecb10cd23b9a28d0bd003b2dda19c5c3b8ed7e3601b9acd753b",
+  "bytes": 225280,
+  "files": {
+    "LICENSE": {
+      "sha256": "09f0164ed17629bd4af182c3d6bc7de6122396332347d95f0e727a6eb7b868c5",
+      "bytes": 11347
+    },
+    "NOTICE.md": {
+      "sha256": "b7ded413fc2d8b86d2d533638a20364d77cae76923bd8ac418d1c529899b4556",
+      "bytes": 3290
+    },
+    "README.md": {
+      "sha256": "75d88e3be7ec2b28309bac39af3e169fbb69a3bd6117cbd574fb788439188baf",
+      "bytes": 6739
+    },
+    "library.json": {
+      "sha256": "3973ef9fcc113ee8e15d77c65bec87c2584b2d26ab691eb656b22f6fc6b90577",
+      "bytes": 3691
+    },
+    "licences/README.md": {
+      "sha256": "e936e6789d4e797d1e02308586f8cc7b8caf3ff3e39be7fdd5edca78784c3a6c",
+      "bytes": 1068
+    },
+    "neutral.json": {
+      "sha256": "424ac901cdcca4fb2fe861935d6eb97beea00d56d31308a1c0a0a02f3cb3f881",
+      "bytes": 60492
+    },
+    "poses.json": {
+      "sha256": "ade683b6a947df40194e33595b206823ff610044ce1e11b5c826bec2688ff1ea",
+      "bytes": 128121
+    }
+  },
+  "poses": {
+    "full": 5,
+    "hands": 7,
+    "face": 9,
+    "eyes": 7,
+    "mouth": 9
+  },
+  "bases": [
+    "mhr",
+    "mpfb",
+    "body-female-realistic",
+    "body-male-realistic",
+    "body-female-stylized",
+    "body-male-stylized"
+  ],
+  "reader": {
+    "form3d": "0.17.0",
+    "crate": "frg-pose",
+    "format": 1
+  },
+  "credit": {
+    "title": "Ellie Pose Library v2.0.0",
+    "author": "Blender Studio",
+    "licence": "CC-BY",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://studio.blender.org/projects/sprite-fright/ellie/",
+    "changes": "Poses only, read from the rig's deform bones and retargeted onto the Form family's adult bodies by NodeAgentc, Inc.; no mesh, texture or proportions of the character.",
+    "line": "Poses: Ellie Pose Library v2.0.0 by Blender Studio (https://studio.blender.org/projects/sprite-fright/ellie/), copyright Blender Foundation, CC-BY (the source names no version; licence: https://creativecommons.org/licenses/by/4.0/); retargeted onto our bodies by NodeAgentc, Inc."
+  },
+  "licences": {
+    "poses.json, neutral.json": "CC-BY (Ellie Pose Library v2.0.0, Blender Studio), changed as NOTICE.md lists",
+    "*": "Apache-2.0 (LICENSE), Copyright 2026 NodeAgentc, Inc."
+  },
+  "sources": {
+    "name": "Ellie Pose Library",
+    "version": "2.0.0",
+    "author": "Blender Studio",
+    "licence": "CC-BY",
+    "listing": "https://www.blender.org/download/demo-files/",
+    "zip": {
+      "name": "ellie-pose-library-v2.0.0.zip",
+      "sha256": "547a997488b91683df68eb2925423fcfbbb1b6e3e7bedd0d4cd4f67d23090231"
+    },
+    "blend": {
+      "path": "asset-demo-bundle-4.0-ellie-animation/ellie_animation/ellie_animation.blend",
+      "sha256": "f0a1cad1bc4d7e273d37d1e2877b233a07b600302df0605784c6b5bd4387cf0a"
+    }
+  },
+  "source": {
+    "repository": "nodemode-dev/formai-binaries",
+    "path": "form3d-poses",
+    "commit": "266e1d1a8a66ef8a39f3d6267bd3237221f2ecf9",
+    "note": "the commit that last changed a packed or source file when the record was written; a commit signed on merge gets a new hash, the sha256 is what binds the archive"
+  }
+}

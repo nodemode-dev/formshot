@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.31.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.33.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -358,3 +358,9 @@ FormSculpt's pattern, unchanged but for the name: the record names the archive a
 - kind: change
 - logged: v0.31.0 · 2026-12-21
 The record is now the 0.14.0 pack's JSON, copied byte for byte (`cmp` against the pack's record found no difference), and the two path dependencies point at `vendor/form3d-0.14.0/`. frg-look and frg-toon are the same 0.11.0 crates in both packs, so Cargo.lock does not move; 0.14.0 adds frg-motion (0.13.0), which 0.31.0's motion work links next, and form3d-export, form3d-view, frg-dna, frg-photofit and frg-tissue, which FormShot does not link. `setup/form3d.py` with `FORM3D_ARCHIVE` set unpacked it; the old `vendor/form3d-0.11.0/` was deleted by hand, since the script never removes another version's folder.
+
+### native/form3d.json, fsh-character and fsh-commands path dependencies · form3d 0.17.2
+- refers-to: native/form3d.json; native/crates/{fsh-character,fsh-commands}/Cargo.toml; NOTICE.md (Built from the form3d pack)
+- kind: change
+- logged: v0.33.0 · 2026-12-22
+The record is the 0.17.2 pack's JSON as it came. Against 0.17.1 only frg-core and frg-motion (now 0.17.2) differ in code: the head thrown back when a clip is retargeted to the Blender bodies, and the metallic and roughness factors of imported materials. FormShot had no workaround for either.

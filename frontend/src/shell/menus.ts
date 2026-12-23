@@ -158,6 +158,12 @@ function about(): void {
 <p class="fsh-about-name" translate="no"></p>
 <p></p>
 <p class="fsh-about-legal"></p>
+<div class="fsh-about-credits" data-no-i18n>
+<p>Human Base Meshes by Blender Studio, CC0 1.0. Authors: Julien Kaspar, Dan Ulrich, Paul Kotelevets, Tonatiuh de San Julián.</p>
+<p>Ellie from Sprite Fright, (c) Blender Foundation / Blender Studio, CC-BY; converted to glTF and given a bodysuit by NodeAgentc, Inc. Licence: https://creativecommons.org/licenses/by/4.0/</p>
+<p>Poses: Ellie Pose Library v2.0.0 by Blender Studio (https://studio.blender.org/projects/sprite-fright/ellie/), copyright Blender Foundation, CC-BY (the source names no version; licence: https://creativecommons.org/licenses/by/4.0/); retargeted onto our bodies by NodeAgentc, Inc.</p>
+<p>Momentum Human Rig, Copyright (c) Meta Platforms, Inc. and affiliates, Apache-2.0. MPFB2 by the MakeHuman community, CC0 1.0.</p>
+</div>
 </div>`));
   const ps = d.body.querySelectorAll('p');
   ps[0].textContent = `${APP_NAME} ${VERSION}`;

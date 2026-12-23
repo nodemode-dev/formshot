@@ -616,7 +616,7 @@ pub(super) fn parse_sync(args: &Value) -> Result<SyncRequest> {
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err(bad("link.sync complete must be true or false")),
     };
-    let upserts = match args.get("upserts") {
+    let mut upserts = match args.get("upserts") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(a)) => a.iter().enumerate().map(|(i, v)| upsert(v, i, &clips)).collect::<Result<Vec<_>>>()?,
         Some(_) => return Err(bad("link.sync upserts must be an array")),
@@ -647,5 +647,6 @@ pub(super) fn parse_sync(args: &Value) -> Result<SyncRequest> {
             }
         }
     }
+    super::layer::dress(&mut upserts)?;
     Ok(SyncRequest { source, label, txn, complete, policy, upserts, deletes, time, clips })
 }

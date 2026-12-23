@@ -1,8 +1,10 @@
 import json
 import logging
 import os
-import runpy
 import sys
+
+import engine_mcp
+import engine_start
 
 if sys.stdin is None:
     sys.stdin = open(os.devnull, encoding="utf-8")
@@ -58,12 +60,41 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
+def mcp_bridge():
+    import importlib.util
+
+    frozen = bool(getattr(sys, "frozen", False))
+    root = resource_dir() if frozen else os.path.dirname(resource_dir())
+    spec = importlib.util.spec_from_file_location("formshot_mcp_bridge", os.path.join(root, "mcp", "server.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def run_mcp() -> int:
-    folder = os.path.join(resource_dir(), "mcp")
-    sys.path.insert(0, folder)
-    sys.argv = [os.path.join(folder, "server.py")]
-    runpy.run_path(sys.argv[0], run_name="__main__")
-    return 0
+    import signal
+    import tempfile
+    from pathlib import Path
+
+    from app import startup
+
+    bridge = mcp_bridge()
+
+    def route():
+        from app import engine as engine_module
+        from app.routers import mcp
+
+        journal = tempfile.TemporaryDirectory(prefix="formshot-mcp-", ignore_cleanup_errors=True)
+        engine_module.journal_dir = lambda: Path(journal.name)
+        return mcp.router
+
+    if not getattr(sys, "frozen", False):
+        engine_mcp.beside = lambda _startup: bridge.start_service
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        return engine_mcp.serve("FormShot", route, startup, url=lambda: bridge.URL, headers=bridge.caller_headers)
+    finally:
+        bridge.stop_service()
 
 
 def release(data) -> None:
@@ -174,9 +205,10 @@ def stop_on_request(app) -> None:
 
 
 def main() -> int:
+    asked_mcp = engine_start.prepare(["--mcp"])
     if "--selfcheck" in sys.argv:
         return selfcheck()
-    if "--mcp" in sys.argv:
+    if asked_mcp or "--mcp" in sys.argv:
         return run_mcp()
     bundled = os.path.join(resource_dir(), "frontend_dist")
     if os.path.isdir(bundled):
@@ -194,6 +226,7 @@ def main() -> int:
         print(f"formshot cannot use its data folder: {err}", file=sys.stderr)
         return 5
     startup.keep_errors(logs)
+    starting = engine_start.watch_start("formshot")
     log = logging.getLogger("formshot")
     if startup.alone():
         beside = startup.app_beside(Path(sys.executable))
@@ -224,6 +257,7 @@ def main() -> int:
     port = usable_port(int(os.environ.get("FORMSHOT_PORT", str(PORT)) or PORT)) or free_port()
     os.environ["FORMSHOT_PORT"] = str(port)
     server = uvicorn.Server(uvicorn.Config(fastapi_app, host="127.0.0.1", port=port, log_level="info", timeout_graceful_shutdown=1))
+    starting.set()
     try:
         server.run()
     finally:

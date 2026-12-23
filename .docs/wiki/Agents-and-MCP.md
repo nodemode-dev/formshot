@@ -12,7 +12,8 @@ FormShot is driven by agents through one MCP server that exposes the engine's co
 | `backend/app/mcptools/places.py` | The folders an outside agent may read and write |
 | `backend/app/agent/consent.py` | The yes or no prompt in the window for an outside agent's first change |
 | `backend/app/agent/` | The dock's programs: terminals, Claude Code, Chat, providers, the external agents |
-| `mcp/server.py` | The stdio bridge behind `./formshot mcp` |
+| `mcp/server.py` | The stdio bridge behind `./formshot run mcp` |
+| `backend/engine_mcp.py` | The packaged service's own answers when no window is open |
 | `frontend/src/dock/` | The agent dock module (shared with the family; its engine contract is `frontend/src/dock/CONTRACT.md`) |
 | `setup/agents.py` | `./formshot agents sync`, `check` and `install` |
 | `.claude/skills/formshot-rendering/`, `.claude/skills/formshot-harness/` | The agent skills; `.agents/skills/formshot-rendering/` is the mirror for Codex and other clients |
@@ -21,7 +22,7 @@ FormShot is driven by agents through one MCP server that exposes the engine's co
 
 ## How it works
 
-**Transports.** The service answers MCP on `POST /mcp`. Clients that start a program use `./formshot mcp` (`formshot.bat mcp` on Windows), which runs `mcp/server.py`: it reads JSON-RPC on stdin and forwards it to `/mcp`. It refuses any service address that is not 127.0.0.1, localhost or ::1. When no service answers, it starts `./formshot serve --headless` and stops it when the client goes away; a service already running with its window is used as it is.
+**Transports.** The service answers MCP on `POST /mcp`. Clients that start a program use `./formshot run mcp` (`formshot.bat run mcp` on Windows; `mcp` alone works too): it reads JSON-RPC on stdin and forwards it to `/mcp`. It refuses any service address that is not 127.0.0.1, localhost or ::1. When no service answers, it starts `./formshot serve --headless` for the first tool call and stops it when the client goes away; a service already running with its window is used as it is. The installed app's service, `formshot-engine-backend run mcp`, lists its tools with no window open and opens FormShot for the first tool call. `run mcp --check` prints the name, version and number of tools and ends.
 
 **Profiles.** An outside agent gets the `standard` profile unless it asks for another with `FORMSHOT_MCP_PROFILE` (sent as the `x-formshot-mcp-profile` header) or the setting `agents.mcp_profile` says otherwise. `standard` is the curated `formshot_*` tools plus every read-only command; `full` adds every catalogue command as a tool under its dotted name; `restricted` removes the tools that let the caller choose file paths. At 0.24.0 the MCP tools/list call answered 93 tools on the default profile. Every tool carries the four MCP hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). An agent should call `formshot_guide` first.
 

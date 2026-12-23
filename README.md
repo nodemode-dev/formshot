@@ -167,7 +167,8 @@ FormShot opens on **Home**: your recent projects with previews, the five demo pr
 The engine's 293 commands (115 document commands, 38 engine commands, 125 import, CAD, hand-off, material, character look, toon, character motion, character, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
-./formshot mcp                       # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity; starts a headless service when none answers
+./formshot run mcp                   # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity; starts a headless service when none answers
+./formshot run mcp --check           # print the server's name, version and number of tools, then end
 ./formshot serve --headless          # the service alone, with no window, for agents and scripts
 ./formshot script my_script.py       # run a Python script against the scripting channel (--service starts a headless service)
 ./formshot agents install --dry-run  # say what registering the MCP server would change, and change nothing

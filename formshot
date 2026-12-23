@@ -24,7 +24,7 @@ usage: ./formshot [command] [options]
   app [flags]         build the installable desktop app start to finish (same as ./build_app)
   cad [fetch|status]  download and verify the STEP and IGES reader (OpenCASCADE worker), or show whether it is installed
   oidn [fetch|status] download and verify Intel Open Image Denoise (the optional denoiser), or show whether it is installed
-  mcp                 formshot over MCP's stdio transport, bridged to the running service's /mcp
+  run mcp [--check]   formshot over MCP's stdio transport; --check prints its name, version and tool count (mcp alone works too)
   script FILE [args]  run a Python script against FormShot's scripting channel
   i18n extract|check  collect the English interface strings, or check each language table against its strings.json (app and modules)
   agents sync|check|install [--dry-run]  write agents/manifest.json and the skill's tool reference (sync), validate
@@ -37,6 +37,8 @@ EOT
 }
 cmd="${1:-boot}"
 [ $# -gt 0 ] && shift
+if [ "$cmd" = --mcp ]; then cmd=mcp; fi
+if [ "$cmd" = run ] && [ "${1:-}" = mcp ]; then cmd=mcp; shift; fi
 case "$cmd" in
   boot|dev) exec setup/boot_all "$@" ;;
   install) exec setup/install_all "$@" ;;
@@ -68,7 +70,15 @@ case "$cmd" in
       *) usage; exit 2 ;;
     esac ;;
   app) exec ./build_app "$@" ;;
-  mcp) exec python3 -I mcp/server.py "$@" ;;
+  mcp)
+    py=venv/bin/python
+    [ -x "backend/$py" ] || py=venv/Scripts/python.exe
+    if [ ! -e "backend/$py" ]; then
+      [ "${1:-}" != --check ] || { printf '[formshot] backend venv missing, run ./formshot install\n' >&2; exit 1; }
+      exec python3 -I mcp/server.py
+    fi
+    cd backend
+    exec "$py" formshot_engine.py run mcp "$@" ;;
   script) FSH_CWD="${OLDPWD:-$PWD}" exec setup/script "$@" ;;
   i18n) exec python3 -I setup/i18n.py "$@" ;;
   agents) exec python3 -I setup/agents.py "$@" ;;

@@ -7,10 +7,10 @@ FormShot's service can run without its window, so that an agent or a script driv
 | Way | What happens |
 | --- | --- |
 | `./formshot serve --headless` | the service on `127.0.0.1:${FORMSHOT_PORT:-${FSH_PORT:-8300}}` with `FORMSHOT_HEADLESS=1`; no frontend build, no static files |
-| `./formshot mcp` (and `setup/mcp_stdio.py`) | the MCP stdio bridge; when no service answers at the bridge's address, it starts `./formshot serve --headless` on that port, waits up to 90 s for `/api/health`, and stops that service again when its input ends or it is asked to stop |
+| `./formshot run mcp` (and `setup/mcp_stdio.py`) | the MCP stdio server; when no service answers at the bridge's address, it lists its tools itself and, for the first tool call, starts `./formshot serve --headless` on that port, waits up to 90 s for `/api/health`, and stops that service again when its input ends or it is asked to stop |
 | `./formshot serve`, `./formshot backend`, the desktop app | the service with the window, unchanged |
 
-A headless service started by the bridge writes its output to `formshot-headless-<port>.log` in the system temporary folder. The bridge never starts one when `FORMSHOT_SERVICE` names an address of its own or `FORMSHOT_MCP_AUTOSTART=0` is set, and a bridge that finds a service already answering (the window's, or a headless one started by hand) uses it as it is and leaves it running. The frozen desktop sidecar's `--mcp` mode has no launcher beside it, so it starts nothing.
+A headless service started by the bridge writes its output to `formshot-headless-<port>.log` in the system temporary folder. The bridge never starts one when `FORMSHOT_SERVICE` names an address of its own or `FORMSHOT_MCP_AUTOSTART=0` is set, and a bridge that finds a service already answering (the window's, or a headless one started by hand) uses it as it is and leaves it running. The installed app's service (`formshot-engine-backend run mcp`) has no launcher beside it: it lists its tools itself and opens FormShot for the first tool call.
 
 `GET /api/health` answers `"headless": true` in a headless service and `false` otherwise; `GET /` and every other window file answer 404 there. The scripting channel's discovery file carries the same field.
 

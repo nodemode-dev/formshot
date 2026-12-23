@@ -62,6 +62,7 @@ fsh_rust_fresh() {
   printf '%s' "$now" > "$target/.formshot-rustc"
 }
 FSH_SIDECAR=formshot-engine-backend
+FSH_ENGINE_FILES=formshot-engine-files
 fsh_engine_bin() { printf '%s' "$FSH_ROOT/native/target/release/formshot-engine$(fsh_exe)"; }
 fsh_py_module() {
   local manifest="$FSH_ROOT/native/crates/fsh-py/pyproject.toml" py

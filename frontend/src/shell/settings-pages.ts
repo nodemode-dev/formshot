@@ -8,7 +8,7 @@ import { hasIcon, icon } from './icons';
 import { language, languages, setLanguage, t } from '../i18n';
 import { isLang } from '../i18n/langs';
 import { commandChecked, commandEnabled, getCommand, runCommand, type CommandSpec } from './registry';
-import { DEFAULT_ACCENT, DEFAULT_THEME, THEMES, themeLabel, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
+import { DEFAULT_ACCENT, DEFAULT_THEME, FIRST_OWN_THEME, THEMES, themeLabel, currentAccent, currentTheme, motionPref, setAccent, setAccentIntensity, setMotion, setTheme, type Motion } from './themes';
 import { toast } from './toast';
 import { UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS, readScale, setScale } from './ui-scale';
 import { NAV_PRESETS } from '../ui/navigation';
@@ -317,6 +317,8 @@ export const SETTINGS: readonly SettingDef[] = [
     description: 'The program the dock starts for this agent. Leave it empty to find it automatically.' },
   { id: 'externalEditor', page: 'agents', group: 'Other Apps', label: 'External image editor', control: 'text', def: '', store: 'prefs', placeholder: 'The default app for PNG files',
     description: 'The program that opens renders and pictures for editing.' },
+  { id: 'dockTour', page: 'agents', group: 'Agent Dock', label: 'Agent dock tour', control: 'action', button: 'Show agent dock tour again', command: 'agent.guideAgain',
+    description: 'The short walk through the agent dock shows once, the first time the dock opens.' },
 
   { id: 'agentsHeadless', page: 'scripting', group: 'Outside Agents', label: 'When no window is open', control: 'segment', def: 'allow', store: 'service', key: 'agents.headless',
     options: [['allow', 'Allow'], ['refuse', 'Refuse']],
@@ -753,6 +755,11 @@ function themesBlock(def: SettingDef): Row {
   grid.setAttribute('aria-label', t('Theme'));
   const name = q(root, '.fsh-settings-theme-name');
   for (const [id, text, , colors] of THEMES) {
+    if (id === FIRST_OWN_THEME) {
+      const more = el('<p class="fsh-settings-theme-more"></p>');
+      setText(more, t('More looks'));
+      grid.appendChild(more);
+    }
     const b = el<HTMLButtonElement>('<button class="fsh-settings-swatch" type="button" aria-pressed="false"><span class="fsh-settings-swatch-ink"></span></button>');
     b.dataset.themeId = id;
     b.title = t(text);
@@ -770,7 +777,7 @@ function themesBlock(def: SettingDef): Row {
     el: root,
     sync: () => {
       const active = currentTheme(), accent = currentAccent();
-      for (const b of Array.from(grid.children) as HTMLElement[]) {
+      for (const b of Array.from(grid.querySelectorAll<HTMLElement>('[data-theme-id]'))) {
         const id = b.dataset.themeId ?? '';
         const on = id === active;
         setClass(b, 'is-active', on);

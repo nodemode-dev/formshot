@@ -22,8 +22,10 @@ cd "$FSH_ROOT/backend"
 sep=":"
 [ "$(fsh_os)" = windows ] && sep=";"
 ext="$(fsh_exe)"
+mode=(--onefile)
+[ "$(fsh_os)" = windows ] && mode=(--onedir --contents-directory "$FSH_ENGINE_FILES")
 rm -rf build/pyinstaller dist-engine
-pyinstaller --noconfirm --clean --onefile --name "$FSH_SIDECAR" \
+pyinstaller --noconfirm --clean "${mode[@]}" --name "$FSH_SIDECAR" \
   --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
   --paths "$(fsh_native_path "$FSH_ROOT/backend")" \
   --add-data "$(fsh_native_path "$FSH_ROOT/frontend/dist")${sep}frontend_dist" \
@@ -39,6 +41,15 @@ pyinstaller --noconfirm --clean --onefile --name "$FSH_SIDECAR" \
   "$(fsh_native_path "$entry")"
 mkdir -p "$FSH_ROOT/src-tauri/binaries"
 out="$FSH_ROOT/src-tauri/binaries/${FSH_SIDECAR}-${triple}${ext}"
+if [ "$(fsh_os)" = windows ]; then
+  files="$FSH_ROOT/src-tauri/binaries/$FSH_ENGINE_FILES"
+  "dist-engine/$FSH_SIDECAR/$FSH_SIDECAR$ext" --selfcheck || fsh_die "the frozen service failed its selfcheck"
+  cp "dist-engine/$FSH_SIDECAR/$FSH_SIDECAR$ext" "$out"
+  rm -rf "$files"
+  cp -R "dist-engine/$FSH_SIDECAR/$FSH_ENGINE_FILES" "$files"
+  fsh_say "sidecar ready: $out, its files in $files"
+  exit 0
+fi
 cp "dist-engine/${FSH_SIDECAR}${ext}" "$out"
 "$out" --selfcheck || fsh_die "the frozen service failed its selfcheck"
 fsh_say "sidecar ready: $out"

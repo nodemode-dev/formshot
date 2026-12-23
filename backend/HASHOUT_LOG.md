@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.33.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.34.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -71,6 +71,8 @@ backend/
 - [Hand-off sync](#hand-off-sync)
 - [Lead fixes for P18](#lead-fixes-for-p18)
 - [The farm token is the person's](#the-farm-token-is-the-persons)
+- [Alembic in the projects library (0.27.0)](#alembic-in-the-projects-library-0270)
+- [Start and MCP (0.34.0)](#start-and-mcp-0340)
 
 ## Layout and names
 
@@ -711,3 +713,33 @@ The owner's rule is that only a person's setting, after form3d's warning, turns 
 - kind: fix
 - logged: v0.33.0 · 2026-12-22
 Adding a character takes about ten seconds of processor time (hair, scalp, the skin's texture). On a computer sixteen jobs deep it passed the 120 s limit, and passing it restarts the engine and loses the scene, so `character.*` gets five times the limit. The base mesh pictures are loaded by `<img>` with a signed address, which the guard accepted only for the paths it lists; theirs is now one of them.
+
+## Start and MCP (0.34.0)
+
+### formshot_engine.py, engine_mcp.py · run mcp answers with no window open
+- refers-to: formshot_engine.py :: mcp_bridge, run_mcp, main; engine_mcp.py :: serve; ../mcp/server.py :: caller_headers
+- kind: change
+- logged: v0.34.0 · 2026-12-21
+`run mcp`, `mcp` and `--mcp` are one thing. A running FormShot answers every line, as before. With none running, the packaged service answers `initialize` and `tools/list` itself through its own `/mcp` route, and the first tool call opens the app; from source the bridge starts its headless service, as before. The engine a list needs keeps its journal in a temporary folder, so it never meets the journal of an open window. `engine_mcp.py` is the family's file and is not edited here. `caller_headers` was split out of `post` in `mcp/server.py` so both paths send the tab, agent and profile headers. From source the old entry looked for `backend/mcp/server.py`, which does not exist. Removed from `formshot_engine.py`:
+```python
+def run_mcp() -> int:
+    folder = os.path.join(resource_dir(), "mcp")
+    sys.path.insert(0, folder)
+    sys.argv = [os.path.join(folder, "server.py")]
+    runpy.run_path(sys.argv[0], run_name="__main__")
+    return 0
+```
+
+### formshot_engine.py, engine_start.py · a start that says when it is stuck
+- refers-to: engine_start.py :: prepare, watch_start; formshot_engine.py :: main
+- kind: change
+- logged: v0.34.0 · 2026-12-21
+**The pipe from the window (2026-12-21).** `own_stdin()`, called by `prepare()`, moves stdin to a private descriptor and gives 0 the null device before anything loads. On Windows the C runtime locks descriptor 0 while a read waits; NumPy's OpenBLAS (its Fortran runtime looks at stdin as it loads), or a program that inherits the pipe, then waits for ever. This, not WMI, is what stopped FormWav 2.48.5: no report has shown the WMI hang described below, so that part is a precaution. GFORTRAN_STDIN_UNIT=-1 is set with `os.putenv`, so programs given a copy of `os.environ` do not get it. Checked on Linux with a shim that adds Windows' lock; not run on Windows.
+
+`prepare` runs first: on Windows `platform` no longer asks WMI, whose service can hold a first query for minutes, and `--check` prints the name, version and tool count and ends. `watch_start` writes every thread's stack to the error output and the log when the service is not listening after 30 seconds, and `starting.set()` ends the watch just before uvicorn runs. The file is the family's.
+
+### app/key_index.py, app/keys.py · a status check never opens the keychain
+- refers-to: app/key_index.py :: summary, adopt, store; app/keys.py :: summary, where, migrate; app/agent/providers.py :: key_views
+- kind: change
+- logged: v0.34.0 · 2026-12-21
+`key_index.py` is the family's file over `form_secrets.py`, which is unchanged. `keys.json` in the data folder (0600) holds the names of the saved keys and their last four characters, never a key. `key_views` asks `keys.summary`, so opening the app or Preferences no longer reads the keychain, which on a Mac could raise a password prompt. The first status question after the update lists the names saved before. A key read is held in memory for the session. A refusal is now said when the key is used or saved, not in the list, and `where` no longer reports `backend`, which nothing read. Removed from `key_views`: `key, error = _key(p["id"]), None`, which read every provider's key at each look.

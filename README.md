@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <img alt="Status: Live - v0.33.0" src="https://img.shields.io/badge/status-Live%20--%20v0.33.0-2ea043?style=flat-square">
-  <img alt="version 0.33.0" src="https://img.shields.io/badge/version-0.33.0-eef0f4?style=flat-square">
+  <img alt="Status: Live - v0.34.0" src="https://img.shields.io/badge/status-Live%20--%20v0.34.0-2ea043?style=flat-square">
+  <img alt="version 0.34.0" src="https://img.shields.io/badge/version-0.34.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -129,7 +129,7 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.33.0)
+### Today (0.34.0)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
@@ -167,7 +167,8 @@ FormShot opens on **Home**: your recent projects with previews, the five demo pr
 The engine's 293 commands (115 document commands, 38 engine commands, 125 import, CAD, hand-off, material, character look, toon, character motion, character, library, lighting, camera, image, output, denoise, shot, variant, configurator, template, measurement, animation, video, transport, graph, UV, export, material import, guide, live link and render farm commands, and 15 aliases) are listed in one catalogue built by `native/crates/fsh-commands`; the window, the command line and the MCP server all call them.
 
 ```sh
-./formshot mcp                       # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity; starts a headless service when none answers
+./formshot run mcp                   # MCP server on stdio for Claude Code, Codex, OpenCode, Grok Build, Cursor and Antigravity; starts a headless service when none answers
+./formshot run mcp --check           # print the server's name, version and number of tools, then end
 ./formshot serve --headless          # the service alone, with no window, for agents and scripts
 ./formshot script my_script.py       # run a Python script against the scripting channel (--service starts a headless service)
 ./formshot agents install --dry-run  # say what registering the MCP server would change, and change nothing

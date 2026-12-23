@@ -28,7 +28,7 @@
 .fsh-xch-dlg .fsh-render-line { height: calc(var(--fs-12) * var(--lh)); }
 .fsh-xch-dlg .fsh-render-line.is-two { height: calc(var(--fs-12) * var(--lh) * 2); white-space: normal; }
 .fsh-xch-dlg .fsh-render-check:has(input:disabled) { color: var(--text-faint); }
-.fsh-xch-dlg .fsh-render-row > select, .fsh-xch-dlg .fsh-render-row > .fsh-input { width: 100%; }
+.fsh-xch-dlg .fsh-render-row > select, .fsh-xch-dlg .fsh-render-row > .fsh-dd-btn, .fsh-xch-dlg .fsh-render-row > .fsh-input { width: 100%; }
 .fsh-xch-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-4); }
 .fsh-xch-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2) var(--space-4); }
 .fsh-xch-pair .fsh-render-row { grid-template-columns: 12ch minmax(0, 1fr); }

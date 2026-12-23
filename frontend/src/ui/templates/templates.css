@@ -67,7 +67,7 @@
 .fsh-tpl-ed-rule { padding: 2px 0; }
 .fsh-tpl-ed-rule .fsh-input { height: var(--ctl-md); min-width: 0; font-size: var(--fs-11); }
 .fsh-tpl-ed-when { display: flex; gap: 2px; min-width: 0; }
-.fsh-tpl-ed-when select { flex: 1; min-width: 0; }
+.fsh-tpl-ed-when select, .fsh-tpl-ed-when .fsh-dd-btn { flex: 1; min-width: 0; }
 .fsh-tpl-ed-when input { width: 84px; }
 .fsh-tpl-ed-when input[hidden] { display: none; }
 .fsh-tpl-ed-tools { display: inline-flex; gap: 2px; }
@@ -75,4 +75,4 @@
 .fsh-tpl-ed-tools .fsh-icon-btn:disabled { opacity: 0.4; cursor: default; }
 .fsh-tpl-ed-add { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; }
 .fsh-tpl-ed-error { min-height: calc(var(--fs-11) * 1.45); margin: 0; color: var(--warn); font-size: var(--fs-11); line-height: 1.45; }
-.fsh-tpl-import select:disabled { opacity: 0.6; }
+.fsh-tpl-import select:disabled, .fsh-tpl-import .fsh-dd-btn:disabled { opacity: 0.6; }

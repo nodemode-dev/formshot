@@ -20,8 +20,8 @@ const BUTTONS: TopbarButtonSpec[] = [
   { id: 'terminal', command: 'view.terminal', zone: 'end', icon: 'terminal', title: 'Terminal', order: 20 },
   { id: 'claude', command: 'agent.claude', zone: 'end', icon: 'agent', title: 'Claude Code', order: 30 },
   { id: 'chat', command: 'agent.chat', zone: 'end', icon: 'chat', title: 'Chat with Claude', order: 40 },
-  { id: 'settings', command: 'app.settings', zone: 'end', icon: 'sliders', title: 'Settings', order: 50 },
   { id: 'render', command: 'render.start', zone: 'end', icon: 'render', label: 'Render', title: 'Render the current view', order: 100, primary: true },
+  { id: 'settings', command: 'app.settings', zone: 'end', icon: 'settings', title: 'Preferences', order: 1000 },
 ];
 
 const DESKTOP_ONLY = new Set(['terminal', 'claude']);
@@ -98,6 +98,11 @@ class Topbar {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.tb = i.spec.id;
+    if (i.spec.command === 'app.settings') {
+      b.dataset.prefsOpen = '';
+      b.setAttribute('aria-haspopup', 'dialog');
+      b.setAttribute('aria-expanded', 'false');
+    }
     if (i.spec.primary || i.spec.label) {
       b.className = `fsh-btn fsh-tb-text${i.spec.primary ? ' is-primary' : ' is-ghost'}`;
       const ic = iconEl(i.spec.icon ?? 'play', 16);

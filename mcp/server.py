@@ -68,16 +68,21 @@ def reply_error(msg, code: int, text: str) -> str | None:
     return json.dumps({"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": code, "message": text}})
 
 
-def post(line: str, msg) -> str:
-    params = (msg.get("params") or {}) if isinstance(msg, dict) else {}
-    version = (params.get("_meta") or {}).get("io.modelcontextprotocol/protocolVersion") or params.get("protocolVersion") or "2025-11-25"
-    headers = {"Content-Type": "application/json", "Accept": "application/json", "MCP-Protocol-Version": version, **agent_headers()}
+def caller_headers() -> dict:
+    headers = agent_headers()
     if TAB:
         headers["x-formshot-tab"] = TAB
     if AGENT:
         headers["x-formshot-agent"] = AGENT
     if PROFILE:
         headers[PROFILE_HEADER] = PROFILE
+    return headers
+
+
+def post(line: str, msg) -> str:
+    params = (msg.get("params") or {}) if isinstance(msg, dict) else {}
+    version = (params.get("_meta") or {}).get("io.modelcontextprotocol/protocolVersion") or params.get("protocolVersion") or "2025-11-25"
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "MCP-Protocol-Version": version, **caller_headers()}
     req = urllib.request.Request(URL, data=line.encode(), method="POST", headers=headers)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=660) as r:

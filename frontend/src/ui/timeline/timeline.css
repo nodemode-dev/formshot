@@ -114,7 +114,7 @@
 .fsh-tl-form-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: var(--ctl-md); }
 .fsh-tl-form-row[hidden] { display: none; }
 .fsh-tl-form-row > span { color: var(--text-secondary); }
-.fsh-tl-form-row select, .fsh-tl-form-row input[type="text"], .fsh-tl-form-row input[type="number"] { width: 100%; height: var(--ctl-md); padding: 0 var(--space-2); border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--surface-field); color: var(--text-primary); font-size: var(--fs-12); }
+.fsh-tl-form-row select, .fsh-tl-form-row .fsh-dd-btn, .fsh-tl-form-row input[type="text"], .fsh-tl-form-row input[type="number"] { width: 100%; height: var(--ctl-md); padding: 0 var(--space-2); border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--surface-field); color: var(--text-primary); font-size: var(--fs-12); }
 .fsh-tl-form-row input[type="checkbox"] { justify-self: start; width: 16px; height: 16px; margin: 0; accent-color: var(--accent-color); }
 .fsh-tl-form-note { margin: var(--space-1) 0 0; color: var(--text-faint); font-size: var(--fs-11); line-height: var(--lh); }
 .fsh-tl-form-foot { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }

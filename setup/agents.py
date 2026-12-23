@@ -139,6 +139,15 @@ def skill_list() -> list[dict]:
     return found
 
 
+def launch() -> dict:
+    bins = json.loads((ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))["bundle"]["externalBin"]
+    entry = (ROOT / "backend" / "formshot_engine.py").read_text(encoding="utf-8")
+    engine = next((Path(b).name for b in bins if Path(b).name.endswith("-engine-backend")), None)
+    if engine is None or 'engine_start.prepare(["--mcp"])' not in entry:
+        raise SystemExit("[formshot] the bundled service does not answer run mcp")
+    return {"binary": engine, "args": ["run", "mcp"]}
+
+
 def manifest_text(cat: dict) -> str:
     names = [c["name"] for c in cat["commands"]]
     read_only = [c["name"] for c in cat["commands"] if (c.get("annotations") or {}).get("readOnlyHint") is True]
@@ -149,7 +158,7 @@ def manifest_text(cat: dict) -> str:
         "format": "form-agent-manifest",
         "version": 1,
         "app": LAUNCHER,
-        "mcp": {"tools": names, "read_only": read_only, "approval_gated": [n for n in names if n not in read_only], "transports": transports},
+        "mcp": {"tools": names, "read_only": read_only, "approval_gated": [n for n in names if n not in read_only], "transports": transports, "launch": launch()},
         "skills": skill_list(),
         "dock": DOCK if DOCK_DIR.is_dir() else None,
         "extensions": None,

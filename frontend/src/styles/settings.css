@@ -1,8 +1,9 @@
 .fsh-settings-scrim { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; background: var(--bg-scrim); -webkit-backdrop-filter: blur(14px) saturate(0.9); backdrop-filter: blur(14px) saturate(0.9); }
 .fsh-settings-scrim[hidden] { display: none; }
+.fsh-settings:focus { outline: 0; }
 
 .fsh-settings { position: relative; display: grid; grid-template-rows: 44px minmax(0, 1fr) auto; width: min(760px, calc(100vw - 280px)); min-width: 0; height: min(86vh, 720px); margin-left: 240px; border: 1px solid var(--line-3); border-radius: var(--radius-2xl); background: var(--bg-node); box-shadow: var(--shadow-window); color: var(--text-primary); font-size: var(--fs-12); }
-.fsh-settings-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--line-1); }
+.fsh-settings-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--line-1); cursor: move; user-select: none; touch-action: none; }
 .fsh-settings-headicon { display: inline-flex; flex: none; color: var(--text-secondary); }
 .fsh-settings-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; font-size: var(--fs-14); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
 .fsh-settings-find { position: relative; display: flex; flex: 0 1 240px; align-items: center; min-width: 120px; color: var(--text-muted); }
@@ -127,6 +128,7 @@
 
 .fsh-settings-themes { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .fsh-settings-theme-grid { display: grid; grid-template-columns: repeat(auto-fill, 32px); gap: var(--space-2); }
+.fsh-settings-theme-more { grid-column: 1 / -1; margin: 2px 0 0; color: var(--text-muted); font-size: var(--fs-11); font-weight: var(--fw-semibold); }
 .fsh-settings-swatch { position: relative; width: 32px; height: 32px; padding: 0; border: 2px solid transparent; border-radius: var(--radius); cursor: pointer; }
 .fsh-settings-swatch-ink { position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border-radius: var(--radius-pill); }
 .fsh-settings-swatch.is-active { box-shadow: 0 0 0 2px var(--accent-glow); }

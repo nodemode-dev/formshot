@@ -104,7 +104,7 @@
 .fsh-plg-f.is-toggle { grid-template-columns: minmax(0, 1fr) auto; }
 .fsh-plg-f.is-label { margin: 0; min-height: 0; color: var(--text-muted); line-height: 1.5; overflow-wrap: anywhere; }
 .fsh-plg-f.is-button .fsh-btn { width: 100%; }
-.fsh-plg-f select.fsh-input, .fsh-plg-f input.fsh-input { width: 100%; box-sizing: border-box; }
+.fsh-plg-f select.fsh-input, .fsh-plg-f .fsh-dd-btn, .fsh-plg-f input.fsh-input { width: 100%; box-sizing: border-box; }
 .fsh-plg-colour { display: grid; grid-template-columns: var(--ctl-md) minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
 .fsh-plg-swatch { width: var(--ctl-md); height: var(--ctl-md); padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius-md); background: none; cursor: pointer; }
 .fsh-plg-swatch:disabled { cursor: default; opacity: 0.5; }

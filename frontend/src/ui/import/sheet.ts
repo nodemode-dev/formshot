@@ -141,7 +141,7 @@ export class ImportSheet {
     for (const key of Object.keys(this.boxes) as Array<keyof typeof this.boxes>) setChecked(this.boxes[key], k[key]);
     this.units.addEventListener('change', () => { this.unitsTouched = true; this.unitNote(); });
     this.root.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.target instanceof HTMLSelectElement || this.phase !== 'ready') return;
+      if (e.key !== 'Enter' || e.target instanceof HTMLSelectElement || (e.target as HTMLElement).matches('.fsh-dd-btn') || this.phase !== 'ready') return;
       e.preventDefault();
       e.stopPropagation();
       this.start();

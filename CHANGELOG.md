@@ -2,6 +2,31 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.34.0 · 2026-12-23
+
+The window lines up with the rest of the Form family, Windows starts faster and more surely, and one command runs the MCP server.
+
+### New
+
+- Agents: `formshot run mcp` starts the MCP server from the launcher and from the installed app's service, `formshot-engine-backend run mcp`. The installed one lists its tools with no window open and opens FormShot for the first tool call. `run mcp --check` prints the app, its version and the number of tools, then ends. `mcp` and `--mcp` do the same.
+- Preferences: all 26 themes of the Form family, in the same order in every app; FormShot's own are under More looks. New here: Graphite, Dusk, Fjord, Aurora and Cocoa; Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green and High Contrast are offered again.
+- Preferences: Agent Programs has "Show agent dock tour again". The tour now shows once, the first time the agent dock opens, and has a Skip button. It does not come back after a restart or an update.
+- Preferences: the window moves by its title and opens again where you left it.
+- Home: the side panel can be sized with the keyboard, and a double click on its edge puts the width back.
+
+### Changed
+
+- Every list in the window is FormShot's own, in the colours of the theme, instead of the one the system draws.
+- The Preferences button is the family's gear and is the last button of the top bar.
+- Windows: the service is installed as a folder of files instead of one file that unpacked itself at every start.
+
+### Fixed
+
+- The theme, the panel sizes and other window choices are kept when FormShot starts on another port.
+- Windows: two ways a start could hang are closed. The service no longer asks a part of Windows (WMI) that may never answer, and nothing it loads or starts can wait on the pipe to its window, which stopped FormWav on one PC. Neither was reported for FormShot.
+- Keys: opening FormShot or its Preferences no longer opens the system's password store. It is asked only when a key is saved, removed or used.
+- Preferences: Escape closes the window after a press on an empty part of it.
+
 ## 0.33.0 · 2026-12-22
 
 People in the scene: whole characters with hair, eyes, mouth, poses, motion and real clothes, from form3d 0.17.2, and skin with much less noise.

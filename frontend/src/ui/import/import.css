@@ -22,7 +22,7 @@
 
 .fsh-imp-options { display: grid; align-content: start; gap: var(--space-1); }
 .fsh-imp-row { display: grid; grid-template-columns: minmax(0, 1fr) 168px; align-items: center; gap: var(--space-2); height: var(--ctl-lg); color: var(--text-secondary); }
-.fsh-imp-row > select { width: 100%; }
+.fsh-imp-row > select, .fsh-imp-row > .fsh-dd-btn { width: 100%; }
 .fsh-imp-check { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); color: var(--text-primary); cursor: pointer; }
 .fsh-imp-check input { margin: 0; accent-color: var(--accent-color); }
 .fsh-imp-cad.is-off { visibility: hidden; }

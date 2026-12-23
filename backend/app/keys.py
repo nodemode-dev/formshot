@@ -5,7 +5,7 @@ earlier FormShot kept in plain text (localModelKey in prefs.json, the Chat tab's
 provider:local, removing the plain copy only after migrate_plain returned. A key that cannot be sealed stays where it
 was and is reported when read, never treated as absent."""
 
-from app import form_secrets
+from app import form_secrets, key_index
 from app.agent import config
 
 APP_ID = "formshot"
@@ -27,6 +27,7 @@ def migrate() -> None:
             continue
         try:
             form_secrets.migrate_plain(name, value.strip())
+            key_index.get(name)
         except SecretsError as err:
             _failed[name] = f"The key kept in plain text in prefs.json could not be sealed, so it was left there: {err}"
             continue
@@ -35,6 +36,8 @@ def migrate() -> None:
 
 def start(android_key=None) -> None:
     form_secrets.configure(APP_ID, config.data_dir(), android_key=android_key)
+    key_index._held.clear()
+    key_index._asked["once"] = False
     _started["done"] = True
     migrate()
 
@@ -49,30 +52,37 @@ def ensure() -> None:
 
 def get(name: str) -> str | None:
     ensure()
-    value = form_secrets.get(name)
+    value = key_index.get(name)
     if value is None and name in _failed:
         raise SecretsError(_failed[name])
     return value or None
 
 
+def summary(name: str) -> tuple[bool, str]:
+    ensure()
+    present, last4 = key_index.summary(name)
+    if not present and name in _failed:
+        raise SecretsError(_failed[name])
+    return present, last4
+
+
 def put(name: str, value: str) -> None:
     ensure()
-    form_secrets.set(name, value)
+    key_index.put(name, value)
     _failed.pop(name, None)
 
 
 def delete(name: str) -> None:
     ensure()
-    form_secrets.delete(name)
+    key_index.delete(name)
     _failed.pop(name, None)
 
 
 def where() -> dict:
     ensure()
-    found = form_secrets.where()
-    if found["store"] == "system":
-        return {**found, "message": "Keys are kept in this computer's password store."}
     if config.android():
-        return {**found, "message": "Keys are kept in an encrypted file in FormShot's own storage, its key held by the Android Keystore."}
-    return {**found, "message": "No system password store answers here, so keys are kept in an encrypted file in the FormShot data folder, "
+        return {"store": "file", "message": "Keys are kept in an encrypted file in FormShot's own storage, its key held by the Android Keystore."}
+    if key_index.store() == "system":
+        return {"store": "system", "message": "Keys are kept in this computer's password store."}
+    return {"store": "file", "message": "No system password store answers here, so keys are kept in an encrypted file in the FormShot data folder, "
                                 "readable only by your account, with its key in your config folder."}

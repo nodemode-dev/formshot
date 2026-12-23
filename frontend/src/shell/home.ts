@@ -17,6 +17,7 @@ interface ShotTemplate { id: string; name: string; category: string; description
 
 const NAV_KEY = 'formshot.homeNav';
 const NAV_HIDDEN_KEY = 'formshot.homeNavHidden';
+const NAV_WIDTH = 232;
 const PREF_LAUNCH = 'homeAtLaunch';
 const PREF_CLOSE = 'homeOnLastClose';
 const MODEL_EXTS = ['glb', 'gltf', 'obj', 'stl', 'ply', '3mf', 'fbx', 'usd', 'usda', 'usdc', 'usdz', '3dm', 'ifc', 'abc'];
@@ -143,18 +144,18 @@ class Home {
     this.root = el(`<section class="fsh-home" aria-label="Home" tabindex="-1">
 <div class="fsh-home-drag" data-tauri-drag-region></div>
 <nav class="fsh-home-nav" aria-label="Home">
-<div class="fsh-home-brand" translate="no">${brandMark(26)}FormShot <span>by nodemode.ai</span></div>
+<div class="fsh-home-brand" translate="no">${brandMark(26)}<span class="fsh-home-brand-text"><b>FormShot</b><span>by nodemode.ai</span></span></div>
 ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'Recent projects', 'fsh-home-project-count')}${nav('templates', icon('grid', 16), 'Templates', 'fsh-home-tpl-count')}${nav('trash', icon('trash', 16), 'Trash', 'fsh-home-trash-count')}
 <div class="fsh-home-open" hidden><div class="fsh-home-nav-sep"></div><div class="fsh-home-nav-title">Open project</div><button class="fsh-home-nav-item" type="button" data-a="back">${icon('scene', 16)}<span class="fsh-home-open-name" data-no-i18n></span></button></div>
 <div class="fsh-home-nav-sep"></div>
 <div class="fsh-home-nav-title">Agents</div>
-<button class="fsh-home-nav-item" type="button" data-a="agents">${icon('agent', 16)}<span>Claude Code, Codex, Cursor, Antigravity, Grok</span></button>
+<button class="fsh-home-nav-item fsh-home-nav-agents" type="button" data-a="agents">${icon('agent', 16)}<span translate="no">Claude Code, Codex, Cursor, Antigravity, Grok Build</span></button>
 <div class="fsh-home-nav-foot">
 <button class="fsh-home-nav-item fsh-home-back" type="button" data-a="back" hidden>${icon('chevronLeft', 16)}<span>Back to Workspace</span></button>
 <button class="fsh-home-nav-item" type="button" data-a="local" title="Your projects stay on this computer">${cloudOff(16)}<span>Local only</span></button>
-<button class="fsh-home-nav-item" type="button" data-a="prefs">${icon('settings', 16)}<span>Preferences</span></button>
+<button class="fsh-home-nav-item" type="button" data-a="prefs" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}<span>Preferences</span></button>
 </div></nav>
-<div class="fsh-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel"></div>
+<div class="fsh-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0" aria-valuemin="180" aria-valuemax="420" aria-valuenow="232"></div>
 <button class="fsh-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>
 <button class="fsh-home-nav-show" type="button" title="Show the side panel" aria-label="Show the side panel">${icon('chevronRight', 14)}</button>
 <div class="fsh-home-main">
@@ -217,24 +218,45 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
         localStorage.setItem(NAV_HIDDEN_KEY, root.classList.contains('is-nav-hidden') ? '1' : '0');
       } catch { return; }
     };
-    const hide = (on: boolean): void => { setClass(root, 'is-nav-hidden', on); save(); };
+    const hide = (on: boolean): void => {
+      setClass(root, 'is-nav-hidden', on);
+      save();
+      root.querySelector<HTMLElement>(on ? '.fsh-home-nav-show' : '.fsh-home-nav-hide')?.focus();
+    };
+    let width = NAV_WIDTH;
+    const paint = (w: number): void => {
+      width = Math.round(Math.max(180, Math.min(420, w)));
+      root.style.setProperty('--fsh-home-nav-w', `${width}px`);
+      bar.setAttribute('aria-valuenow', String(width));
+    };
     try {
-      const w = localStorage.getItem(NAV_KEY);
-      if (w && /^\d{2,4}px$/.test(w.trim())) root.style.setProperty('--fsh-home-nav-w', `${Math.max(180, Math.min(420, parseInt(w, 10)))}px`);
+      const w = parseFloat(localStorage.getItem(NAV_KEY) ?? '');
+      if (Number.isFinite(w)) paint(w);
       if (localStorage.getItem(NAV_HIDDEN_KEY) === '1') root.classList.add('is-nav-hidden');
     } catch { void 0; }
+    bar.addEventListener('dblclick', () => { paint(NAV_WIDTH); save(); });
+    bar.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 32 : 8;
+      const to = e.key === 'ArrowRight' ? width + step : e.key === 'ArrowLeft' ? width - step : e.key === 'Home' ? 180 : e.key === 'End' ? 420 : e.key === 'Enter' ? NAV_WIDTH : Number.NaN;
+      if (Number.isNaN(to)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      paint(to);
+      save();
+    });
     root.querySelector('.fsh-home-nav-hide')?.addEventListener('click', () => hide(true));
     root.querySelector('.fsh-home-nav-show')?.addEventListener('click', () => hide(false));
     bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
       e.preventDefault();
       const x0 = e.clientX;
-      const start = root.querySelector('.fsh-home-nav')?.getBoundingClientRect().width || 250;
+      const start = root.querySelector('.fsh-home-nav')?.getBoundingClientRect().width || NAV_WIDTH;
       bar.classList.add('is-dragging');
       const mv = (ev: PointerEvent): void => {
         const raw = start + ev.clientX - x0;
         const collapse = raw < 120;
         if (root.classList.contains('is-nav-hidden') !== collapse) setClass(root, 'is-nav-hidden', collapse);
-        if (!collapse) root.style.setProperty('--fsh-home-nav-w', `${Math.round(Math.max(180, Math.min(420, raw)))}px`);
+        if (!collapse) paint(raw);
       };
       const up = (): void => {
         bar.classList.remove('is-dragging');

@@ -17,11 +17,14 @@ import { onTheme } from './themes';
 import { keyMessage, windowKeyReady } from './window-key';
 import { onLanguage, t } from '../i18n';
 import { androidTabs, onAndroid } from '../ui/android';
+import { DOCK_STORE, setDockTourSeen } from './dock-tour';
+import { anyDialogOpen } from './menu';
 
 export type AgentKind = 'antigravity' | 'grok' | 'opencode' | 'ollama';
 type Kind = DockKind | AgentKind;
 
-export const DOCK_STORE = 'formshot.agentDock';
+const homeShown = (): boolean => document.getElementById('fsh-home')?.hidden === false;
+const settingsShown = (): boolean => !!document.querySelector('.fsh-settings-scrim:not([hidden])');
 const KINDS_SINCE = '2.2.0';
 const GROK_SINCE = '2.3.0';
 const SETTINGS_PAGE = 'dock.agents';
@@ -29,7 +32,7 @@ const EXIT = '{"type": "exit"}';
 const FULL: Kind[] = ['chat', 'shell', 'claude', 'codex', 'opencode', 'grok', 'cursor', 'antigravity', 'ollama'];
 const SINCE_GROK: Kind[] = ['grok', 'opencode', 'ollama'];
 const ANDROID: Kind[] = ['chat'];
-const ANDROID_COMMANDS = new Set(['view.dock', 'agent.chat', 'agent.guide', 'agent.outside']);
+const ANDROID_COMMANDS = new Set(['view.dock', 'agent.chat', 'agent.guide', 'agent.guideAgain', 'agent.outside']);
 const BASIC: Kind[] = ['chat', 'shell', 'claude'];
 const INSTALLS: Array<['claude' | 'codex' | 'cursor' | AgentKind, string]> = [
   ['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok Build'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'],
@@ -196,7 +199,12 @@ function formshotDock(ctx: ModuleContext, dock: () => Dock<AgentKind>, builtin: 
   };
   return {
     words: { ...WORDS, lead: LEAD },
-    strings: { grok: 'Grok Build' },
+    strings: { grok: 'Grok Build', tourClose: 'Skip' },
+    firstRun: () => {
+      if (homeShown() || settingsShown() || anyDialogOpen()) return false;
+      setDockTourSeen(true);
+      return true;
+    },
     placement: {
       mode: 'own',
       storage: { key: DOCK_STORE },
@@ -381,6 +389,17 @@ export function mount(ctx: ModuleContext): void {
       id: 'agent.guide', label: 'Show Me Around the Agent Dock', group: 'Agent', icon: 'help',
       description: 'Walks through the agent dock step by step.',
       run: () => d.guide(),
+    },
+    {
+      id: 'agent.guideAgain', label: 'Show agent dock tour again', group: 'Agent', palette: false,
+      description: 'Shows the agent dock tour now when the dock is open, else the next time it opens.',
+      run: () => {
+        const now = d.isOpen() && !homeShown();
+        setDockTourSeen(now);
+        if (!now) { ctx.toast(t('The tour starts the next time you open the agent dock.')); return; }
+        if (settingsShown()) runCommand('app.settings');
+        void d.guide();
+      },
     },
     {
       id: 'agent.outside', label: 'Outside Agents...', group: 'Agent', icon: 'lock',

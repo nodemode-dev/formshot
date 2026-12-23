@@ -8,6 +8,7 @@ import { toast } from './shell/toast';
 import { bootScale, syncScale } from './shell/ui-scale';
 import { MODULES } from './modules';
 import { startAndroid } from './ui/android';
+import { startDropdowns } from './ui/dropdown';
 
 startAndroid();
 bootScale();
@@ -16,6 +17,7 @@ await startLanguage();
 const shell = startShell();
 await shell.mountModules(MODULES);
 startPageTranslator();
+startDropdowns();
 revealApp();
 events.start();
 startDesktopEntry(toast);

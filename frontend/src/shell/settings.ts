@@ -14,6 +14,7 @@ import {
   tableRows, writeSetting, type ApplyReport, type BlockEnv, type PageId, type PageView, type SkipReason,
 } from './settings-pages';
 
+const SPOT_KEY = 'formshot.dialogSpots';
 const MARK = 'fsh-settings-find';
 const MARKED = '.fsh-settings-name, .fsh-settings-desc, .fsh-settings-label, .fsh-settings-seclabel, .fsh-settings-tablabel';
 const FILE_LIMIT = 1048576;
@@ -59,6 +60,8 @@ class SettingsWindow {
   private spyMuted = 0;
   private wireD = '';
   private portY = Number.NaN;
+  private offset = { x: 0, y: 0 };
+  private kept = { x: 0, y: 0 };
 
   constructor(private readonly ctx: ModuleContext) {
     this.env = {
@@ -67,7 +70,7 @@ class SettingsWindow {
       onClose: (fn) => { this.closers.add(fn); },
       isOpen: () => this.openNow,
     };
-    this.scrim = el(`<div class="fsh-settings-scrim" hidden><div class="fsh-settings" role="dialog" aria-modal="true">
+    this.scrim = el(`<div class="fsh-settings-scrim" hidden><div class="fsh-settings" role="dialog" aria-modal="true" tabindex="-1">
 <header class="fsh-settings-head"><span class="fsh-settings-headicon">${icon('settings', 16)}</span><h2 class="fsh-settings-title"></h2><label class="fsh-settings-find">${icon('search', 14)}<input class="fsh-input" type="search" spellcheck="false" autocomplete="off" data-no-i18n><span class="fsh-settings-find-count fsh-tabular" aria-live="polite"></span></label><button type="button" class="fsh-icon-btn fsh-settings-x" data-a="close">${icon('close', 16)}</button></header>
 <div class="fsh-settings-pages"></div>
 <p class="fsh-settings-none" hidden></p>
@@ -100,6 +103,7 @@ class SettingsWindow {
     x.title = t('Close');
     setText(q(this.scrim, '[data-a="done"]'), t('Done'));
     this.listen();
+    this.bindMove();
     this.paintRail();
     this.place();
     (document.getElementById('overlay-root') ?? document.body).appendChild(this.scrim);
@@ -139,6 +143,43 @@ class SettingsWindow {
     onRegistryChange('settings', () => this.place());
     onRegistryChange('commands', () => this.queueSync());
     onRegistryChange('state', () => this.queueSync());
+  }
+
+  private bindMove(): void {
+    try {
+      const s = JSON.parse(localStorage.getItem(SPOT_KEY) ?? 'null') as { x?: unknown; y?: unknown } | null;
+      if (typeof s?.x === 'number' && typeof s.y === 'number') this.kept = { x: s.x, y: s.y };
+    } catch { void 0; }
+    this.head.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button, input, label'))) return;
+      const at = { ...this.offset }, sx = e.clientX, sy = e.clientY;
+      this.head.setPointerCapture(e.pointerId);
+      const move = (ev: PointerEvent): void => this.moveFrame(at.x + ev.clientX - sx, at.y + ev.clientY - sy);
+      const up = (): void => {
+        this.head.removeEventListener('pointermove', move);
+        this.head.removeEventListener('pointerup', up);
+        this.head.removeEventListener('pointercancel', up);
+        this.kept = { ...this.offset };
+        try { localStorage.setItem(SPOT_KEY, JSON.stringify(this.kept)); } catch { return; }
+      };
+      this.head.addEventListener('pointermove', move);
+      this.head.addEventListener('pointerup', up);
+      this.head.addEventListener('pointercancel', up);
+    });
+  }
+
+  private moveFrame(x: number, y: number): void {
+    const was = this.offset, r = this.frame.getBoundingClientRect();
+    if (!r.width) return;
+    const left = r.left - was.x, top = r.top - was.y;
+    const nx = Math.min(Math.max(x, 48 - r.width - left), window.innerWidth - 48 - left);
+    const ny = Math.min(Math.max(y, -top), window.innerHeight - 44 - top);
+    this.offset = { x: nx, y: ny };
+    this.frame.style.translate = nx || ny ? `${nx}px ${ny}px` : '';
+  }
+
+  private markOpeners(on: boolean): void {
+    for (const b of Array.from(document.querySelectorAll('[data-prefs-open]'))) setAttr(b, 'aria-expanded', String(on));
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -267,6 +308,8 @@ class SettingsWindow {
       this.mountPending();
       this.sync();
       setHidden(this.scrim, false);
+      this.moveFrame(this.kept.x, this.kept.y);
+      this.markOpeners(true);
       void loadRemote().then(() => this.queueSync(), () => undefined);
     }
     if (target) {
@@ -282,6 +325,7 @@ class SettingsWindow {
     this.openNow = false;
     for (const fn of this.closers) fn();
     setHidden(this.scrim, true);
+    this.markOpeners(false);
     if (this.find.value) this.clearSearch();
     const back = this.before;
     this.before = null;

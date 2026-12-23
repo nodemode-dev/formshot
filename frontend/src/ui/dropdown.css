@@ -1,0 +1,19 @@
+.fsh-dd-native, .fsh-dd-btn[hidden] { display: none; }
+.fsh-dd-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-1); box-sizing: border-box; max-width: 100%; cursor: pointer; text-align: left; }
+.fsh-dd-btn:disabled { cursor: default; }
+.fsh-dd-btn > .fsh-icon { flex: none; color: var(--text-muted); }
+.fsh-dd-btn[aria-expanded="true"] > .fsh-icon { transform: rotate(180deg); }
+.fsh-dd-text { display: grid; flex: 1 1 auto; min-width: 0; }
+.fsh-dd-label, .fsh-dd-size { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-dd-size { visibility: hidden; }
+.fsh-dd-label:empty::before { content: "\00a0"; }
+
+.fsh-dd-pop { position: fixed; inset: auto; width: max-content; max-width: min(420px, calc(100vw - 8px)); height: auto; margin: 0; padding: var(--space-1); box-sizing: border-box; border: 1px solid var(--glass-border); border-radius: var(--radius-lg); background: var(--glass-bg); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); color: var(--text-primary); font: var(--fs-12) var(--font-ui); text-transform: none; letter-spacing: normal; }
+.fsh-dd-head { padding: var(--space-2) var(--space-2) var(--space-1); color: var(--text-muted); font-size: var(--fs-11); font-weight: var(--fw-semibold); }
+.fsh-dd-item { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: var(--ctl-md); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-primary); font-size: var(--fs-12); text-align: left; cursor: pointer; }
+.fsh-dd-item[hidden] { display: none; }
+.fsh-dd-item > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsh-dd-item > .fsh-icon { flex: none; visibility: hidden; color: var(--accent-color); }
+.fsh-dd-item.is-chosen > .fsh-icon { visibility: visible; }
+.fsh-dd-item.is-picked { background: var(--bg-hover); outline: none; }
+.fsh-dd-item:disabled { color: var(--text-faint); cursor: default; }

@@ -1,6 +1,7 @@
 # frontend HASHOUT_LOG
 
 Living log for the window side, _v0.33.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.32.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -1837,7 +1838,7 @@ The panel starts at the family's 232 px (it was 250) and a double click on the s
 - refers-to: src/ui/dropdown.ts :: startDropdowns, enhance; src/ui/menu-fit.ts
 - kind: decision
 - logged: v0.32.0 · 2026-12-21
-The 53 `<select>` templates stay as they are and keep their values, events and places in the code; `startDropdowns` hides each one as it enters the page and puts a button with the same classes after it. A choice sets the select's value and sends `input` and `change` from it. The button follows the select's class, `disabled`, `hidden`, title and label, and an unseen copy of the longest entry keeps its width when the value changes. The list is a `popover="manual"` element beside the button: the browser draws it above everything, dialogs included, so it needs no z-index, while the page still counts it as inside the panel or menu that holds the select, which close on a press outside themselves. It is in the page only while open, has the menus' height cap, fade and pill, and closes on Escape, Tab, a press outside, a scroll, a resize or a blur. A browser without popovers keeps its own lists.
+The 53 `<select>` templates stay as they are and keep their values, events and places in the code; `startDropdowns` hides each one as it enters the page and puts a button with the same classes after it. A choice sets the select's value and sends `input` and `change` from it. The button follows the select's class, `disabled`, `hidden`, title and label, and an unseen copy of the longest entry keeps its width when the value changes. The list is a `popover="manual"` element beside the button: the browser draws it above everything, dialogs included, so it needs no z-index, while the page still counts it as inside the panel or menu that holds the select, which close on a press outside themselves. It is in the page only while open, has the menus' height cap, fade and pill, and closes on Escape, Tab, a press outside, a scroll, a resize or a blur. A browser without popovers keeps its own lists. The import sheet, where Enter imports except on a select, leaves these buttons out too.
 
 ### src/i18n/modules/family/ · the new words
 - refers-to: src/i18n/modules/family/strings.json

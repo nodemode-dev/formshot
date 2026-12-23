@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.33.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.34.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -45,7 +45,7 @@ VERSION, rust-toolchain.toml, .editorconfig, .gitattributes, .gitignore, .mcp.js
 - [Python scripting](#python-scripting)
 - [The agent guide sync](#the-agent-guide-sync)
 - [Grok Build and the module string lists (0.23.0)](#grok-build-and-the-module-string-lists-0230)
-- [The Windows service as a folder, run mcp and the CI mirrors (0.32.0)](#the-windows-service-as-a-folder-run-mcp-and-the-ci-mirrors-0320)
+- [The Windows service as a folder, run mcp and the CI mirrors (0.34.0)](#the-windows-service-as-a-folder-run-mcp-and-the-ci-mirrors-0340)
 
 ## The launcher
 
@@ -365,12 +365,13 @@ The record is now the 0.14.0 pack's JSON, copied byte for byte (`cmp` against th
 - kind: change
 - logged: v0.33.0 · 2026-12-22
 The record is the 0.17.2 pack's JSON as it came. Against 0.17.1 only frg-core and frg-motion (now 0.17.2) differ in code: the head thrown back when a clip is retargeted to the Blender bodies, and the metallic and roughness factors of imported materials. FormShot had no workaround for either.
-## The Windows service as a folder, run mcp and the CI mirrors (0.32.0)
+
+## The Windows service as a folder, run mcp and the CI mirrors (0.34.0)
 
 ### setup/freeze_backend, formshot.bat, setup/lib.sh · one folder on Windows
 - refers-to: setup/freeze_backend; formshot.bat :: :freeze; setup/lib.sh :: FSH_ENGINE_FILES; ../src-tauri/tauri.windows.conf.json
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 On Windows the freeze is `--onedir --contents-directory formshot-engine-files`: the one-file service unpacked itself into %TEMP% at every start, and security software can hold it there past the window's limit. The program and its folder land beside each other in `src-tauri/binaries`, and the selfcheck runs on the folder build before anything is copied. FormCompiler builds FormShot on Windows with bash, so `setup/freeze_backend` is the one releases use; `formshot.bat` does the same. macOS and Linux keep the one file. Removed from `formshot.bat`: `--onefile` in the pyinstaller line, and
 ```bat
 copy /y backend\dist-engine\formshot-engine-backend.exe "src-tauri\binaries\formshot-engine-backend-%TRIPLE%.exe" >nul || exit /b 1
@@ -381,11 +382,11 @@ echo [formshot] sidecar ready: src-tauri\binaries\formshot-engine-backend-%TRIPL
 ### formshot, formshot.bat, setup/agents.py · run mcp
 - refers-to: formshot :: mcp, usage; formshot.bat :: :mcp, :mcpengine; setup/agents.py :: launch, manifest_text
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 `run mcp` is the family's command; `mcp` and `--mcp` stay. With the venv in place the launcher runs `backend/formshot_engine.py run mcp`; without it, the bridge alone as before, which needs only Python. `--check` needs the venv and says so. `agents/manifest.json` gains `mcp.launch`, the packaged program and its arguments. Removed: `mcp) exec python3 -I mcp/server.py "$@" ;;` in `formshot` and `python -I mcp\server.py %2 %3 %4 %5 %6 %7 %8 %9` in `formshot.bat`.
 
 ### .github/workflows/ci.yml · Linux packages
 - refers-to: .github/workflows/ci.yml
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 Both apt steps use FormCompiler's `actions/linux-packages`, which measures the mirrors, takes the fastest, and keeps the packages between runs. Removed: the "Apt mirror fallback" step, which rewrote `/etc/apt/apt-mirrors.txt` to `mirrors.edge.kernel.org` and `archive.ubuntu.com` and set `Acquire::Retries "3"`, and the two `sudo apt-get update` and `sudo apt-get install -y` pairs.

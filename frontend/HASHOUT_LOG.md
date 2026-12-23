@@ -1,7 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.33.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
-Living log for the window side, _v0.32.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.34.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -194,7 +193,7 @@ frontend/
 - [The console and the Agents and Scripting page](#the-console-and-the-agents-and-scripting-page)
 - [Plugins in the window](#plugins-in-the-window)
 - [The render farm in the window](#the-render-farm-in-the-window)
-- [The family's window (0.32.0)](#the-familys-window-0320)
+- [The family's window (0.34.0)](#the-familys-window-0340)
 
 ## The frame and the shell
 
@@ -1802,52 +1801,53 @@ One window (Scene > Characters...) both adds and changes: with a character selec
 - kind: fix
 - logged: v0.33.0 · 2026-12-22
 An editor window kept its height when the app window shrank, so its foot was past the bottom edge; opening and resizing now fit it. The top bar needed 1374 px and cut the Render button at 1280: below 1400 px the labelled Claude Code and Chat with Claude buttons go, whose icon buttons stand beside them. The Characters window opens at the left, so the viewport stays in sight, and selects the character it adds, so the next change goes to it.
-## The family's window (0.32.0)
+
+## The family's window (0.34.0)
 
 ### src/shell/themes.ts, src/shell/settings-pages.ts, index.html · the 26 and More looks
 - refers-to: src/shell/themes.ts :: THEMES, FIRST_OWN_THEME; src/shell/settings-pages.ts :: themesBlock; index.html :: THEMES
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 `THEMES` starts with the family's 26 in the family's order; the 13 from `nineties` on are FormShot's own, under "More looks" in the picker. Graphite, Dusk, Fjord, Aurora and Cocoa are new, here and in the first-paint table. Removed: `SAVED_ONLY`, the list of eight themes that worked when saved but were not offered (Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green, High Contrast); they are ordinary entries of `THEMES` with the same values. No saved id changes meaning.
 
 ### src/shell/icons.ts, src/shell/topbar.ts, src/shell/settings.ts · one gear, last in the bar
 - refers-to: src/shell/icons.ts :: ICONS.settings; src/shell/topbar.ts :: BUTTONS, create; src/shell/settings.ts :: markOpeners
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 `settings` is FormDeck's solid gear, in the top bar, on Home and at the head of the window. The top bar's button came before the dock buttons with the sliders icon and the title Settings; it is now last, titled Preferences as the window is. Every opener carries `data-prefs-open` and its `aria-expanded` follows the window. Removed the outline gear: `<circle cx="12" cy="12" r="2.8"/>` with a toothed path.
 
 ### src/shell/settings.ts, src/styles/settings.css · the window moves by its head
 - refers-to: src/shell/settings.ts :: bindMove, moveFrame, open
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 FormTools' code. The rail, the wire and the port are children of the window, so they move with it. The offset is kept in `formshot.dialogSpots` and clamped again at every opening. The window has `tabindex="-1"`: a press on its head or a blank part used to send the focus to the page, and Escape then did nothing.
 
 ### src/shell/dock-tour.ts, src/shell/dock-adapter.ts · the dock's tour shows once
 - refers-to: src/shell/dock-tour.ts :: DOCK_STORE, setDockTourSeen; src/shell/dock-adapter.ts :: firstRun, agent.guideAgain; src/shell/settings-pages.ts :: dockTour
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 The tour counts as seen when it starts, not when it ends, so closing the dock half way does not bring it back. The shared module (`src/dock/`) is untouched: it asks `firstRun` last. Home, Preferences or a dialog holds the tour back and leaves the flag unset. The closing button says Skip. Preferences, Agent Programs has "Show agent dock tour again", which starts it now when the dock is showing, else at its next opening. "Show Me Around the Agent Dock" stays as it was. The flag outlives a change of port through `../src-tauri/src/window_store.rs`.
 
 ### src/shell/home.ts, src/styles/home.css · the side panel's seam
 - refers-to: src/shell/home.ts :: sidePanel, NAV_WIDTH
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 The panel starts at the family's 232 px (it was 250) and a double click on the seam goes back to it. The seam takes focus and the arrow keys (8 px, with Shift 32), Home, End and Enter; hiding and showing hand the focus to the other tab. The maker's name stands under the app's, and the agents row may wrap.
 
 ### src/ui/dropdown.ts, src/ui/dropdown.css, src/main.ts · every list is the app's own
 - refers-to: src/ui/dropdown.ts :: startDropdowns, enhance; src/ui/menu-fit.ts
 - kind: decision
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 The 53 `<select>` templates stay as they are and keep their values, events and places in the code; `startDropdowns` hides each one as it enters the page and puts a button with the same classes after it. A choice sets the select's value and sends `input` and `change` from it. The button follows the select's class, `disabled`, `hidden`, title and label, and an unseen copy of the longest entry keeps its width when the value changes. The list is a `popover="manual"` element beside the button: the browser draws it above everything, dialogs included, so it needs no z-index, while the page still counts it as inside the panel or menu that holds the select, which close on a press outside themselves. It is in the page only while open, has the menus' height cap, fade and pill, and closes on Escape, Tab, a press outside, a scroll, a resize or a blur. A browser without popovers keeps its own lists. The import sheet, where Enter imports except on a select, leaves these buttons out too.
 
 ### src/i18n/modules/family/ · the new words
 - refers-to: src/i18n/modules/family/strings.json
 - kind: change
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 Eleven strings (the tour row, More looks, Skip and the five new theme names) in 23 languages; es-MX and fr-CA differ in none.
 
 ### (checks)
 - refers-to: src/ui/dropdown.ts; src/shell/settings.ts; src/shell/home.ts; src/shell/dock-adapter.ts
 - kind: verification
-- logged: v0.32.0 · 2026-12-21
+- logged: v0.34.0 · 2026-12-21
 `npm run build` passes. In headless Chrome against the service without its native engine: 39 swatches with the divider after the 26th, the seam's keys and double click, the window moved and reopened in place, 25 of 25 lists replaced, a list opened over Preferences and closed by Escape with Preferences still open, the tour once with Skip, not again, not over Home, and again from Preferences. The lists of a loaded scene were not used, because no scene can be loaded without the engine.

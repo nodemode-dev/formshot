@@ -21,6 +21,8 @@ if /i "%CMD%"=="desktop" goto desktop
 if /i "%CMD%"=="app" goto app
 if /i "%CMD%"=="doctor" goto doctor
 if /i "%CMD%"=="mcp" goto mcp
+if /i "%CMD%"=="--mcp" goto mcp
+if /i "%CMD%"=="run" if /i "%SUB%"=="mcp" ( shift /1 & goto mcp )
 if /i "%CMD%"=="script" goto script
 if /i "%CMD%"=="cad" goto cad
 if /i "%CMD%"=="i18n" goto i18n
@@ -193,12 +195,14 @@ if exist build\pyinstaller rmdir /s /q build\pyinstaller
 if exist dist-engine rmdir /s /q dist-engine
 set "FSH_CONSOLE=--noconsole"
 if "%FSH_ENGINE_WINDOWED%"=="0" set "FSH_CONSOLE="
-pyinstaller --noconfirm --clean --onefile --name formshot-engine-backend --distpath dist-engine --workpath build\pyinstaller --specpath build\pyinstaller --paths "%~dp0backend" --add-data "%~dp0frontend\dist;frontend_dist" --add-data "%~dp0mcp;mcp" --add-data "%~dp0THIRD-PARTY-NOTICES.txt;." --collect-submodules app --collect-submodules uvicorn --collect-submodules mcp.server --collect-submodules mcp.shared --collect-submodules httpx %FSH_COLLECT% --hidden-import app.agent.router --hidden-import app.agent.terminal --hidden-import app.agent.claude_code --hidden-import urllib.request --hidden-import winpty %FSH_CONSOLE% "%~dp0backend\formshot_engine.py" || ( popd & exit /b 1 )
+pyinstaller --noconfirm --clean --onedir --contents-directory formshot-engine-files --name formshot-engine-backend --distpath dist-engine --workpath build\pyinstaller --specpath build\pyinstaller --paths "%~dp0backend" --add-data "%~dp0frontend\dist;frontend_dist" --add-data "%~dp0mcp;mcp" --add-data "%~dp0THIRD-PARTY-NOTICES.txt;." --collect-submodules app --collect-submodules uvicorn --collect-submodules mcp.server --collect-submodules mcp.shared --collect-submodules httpx %FSH_COLLECT% --hidden-import app.agent.router --hidden-import app.agent.terminal --hidden-import app.agent.claude_code --hidden-import urllib.request --hidden-import winpty %FSH_CONSOLE% "%~dp0backend\formshot_engine.py" || ( popd & exit /b 1 )
 popd
+backend\dist-engine\formshot-engine-backend\formshot-engine-backend.exe --selfcheck || exit /b 1
 if not exist src-tauri\binaries mkdir src-tauri\binaries
-copy /y backend\dist-engine\formshot-engine-backend.exe "src-tauri\binaries\formshot-engine-backend-%TRIPLE%.exe" >nul || exit /b 1
-"src-tauri\binaries\formshot-engine-backend-%TRIPLE%.exe" --selfcheck || exit /b 1
-echo [formshot] sidecar ready: src-tauri\binaries\formshot-engine-backend-%TRIPLE%.exe
+copy /y backend\dist-engine\formshot-engine-backend\formshot-engine-backend.exe "src-tauri\binaries\formshot-engine-backend-%TRIPLE%.exe" >nul || exit /b 1
+if exist src-tauri\binaries\formshot-engine-files rmdir /s /q src-tauri\binaries\formshot-engine-files
+xcopy /e /i /q /y backend\dist-engine\formshot-engine-backend\formshot-engine-files src-tauri\binaries\formshot-engine-files >nul || exit /b 1
+echo [formshot] sidecar ready: src-tauri\binaries\formshot-engine-backend-%TRIPLE%.exe, its files in src-tauri\binaries\formshot-engine-files
 exit /b 0
 :desktop
 if not exist src-tauri\tauri.conf.json ( echo [formshot] src-tauri\tauri.conf.json is missing; the desktop shell is not there yet & exit /b 1 )
@@ -259,7 +263,13 @@ for %%P in (%FRONTPORT% %PREVPORT% %SVCPORT%) do ( netstat -an | findstr /r /c:"
 if "%FAIL%"=="0" ( echo [formshot] ready ) else ( echo [formshot] fix the FAIL lines above )
 exit /b %FAIL%
 :mcp
-python -I mcp\server.py %2 %3 %4 %5 %6 %7 %8 %9
+if exist backend\venv\Scripts\python.exe goto mcpengine
+if /i "%~2"=="--check" ( echo [formshot] backend venv missing, run formshot install 1>&2 & exit /b 1 )
+python -I mcp\server.py
+exit /b %errorlevel%
+:mcpengine
+cd backend
+venv\Scripts\python.exe formshot_engine.py run mcp %2 %3 %4
 exit /b %errorlevel%
 :script
 python setup\script.py %2 %3 %4 %5 %6 %7 %8 %9
@@ -294,6 +304,6 @@ exit /b 0
 echo usage: formshot [command]
 echo   boot ^| install ^| install-desktop ^| backend ^| frontend ^| build ^| serve ^| freeze
 echo   engine [build^|check^|wasm] ^| render IN OUT [flags] ^| cli [args] ^| desktop dev^|build ^| app [flags]
-echo   cad [fetch^|status] ^| mcp ^| i18n extract^|check ^| agents sync^|check^|install ^| notices [--check] ^| doctor ^| clean [--all] ^| help
+echo   cad [fetch^|status] ^| run mcp [--check] ^| i18n extract^|check ^| agents sync^|check^|install ^| notices [--check] ^| doctor ^| clean [--all] ^| help
 :end
 endlocal

@@ -685,6 +685,7 @@ impl Engine {
             let snap = Self::view_snapshot(st);
             let mut held = self.render.hold();
             Self::sync_env(st, &mut held, &mut w);
+            crate::textures::sync(st, &mut held, &snap, &mut w);
             Self::sync_ies(st, &mut held, &snap, &mut w);
             if let Some(r) = held.renderer() {
                 if r.set_snapshot(snap).is_err() {

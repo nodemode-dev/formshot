@@ -8,7 +8,7 @@
 //! given a path, and with `apply` points the environment at it with brightness 1 (and no pins when they were baked).
 
 use super::ExtCommand;
-use crate::engine::State;
+use crate::engine::{Engine, State};
 use crate::error::{EngineError, Result};
 use crate::util::{base64, get_bool, get_f32, get_str, get_u32};
 use fsh_core::math::dir_from_equirect_uv;
@@ -234,7 +234,7 @@ fn preview(w: u32, h: u32, px: &[[f32; 3]], width: u32) -> Result<Vec<u8>> {
     Ok(fsh_io::write_png_rgba8(pw, ph, &rgba)?)
 }
 
-fn edit(st: &mut State, args: &Value) -> Result<Value> {
+fn edit(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     let e = edit_of(args)?;
     let bake = get_bool(args, "bake_pins").unwrap_or(true);
     let apply = get_bool(args, "apply").unwrap_or(false);
@@ -270,23 +270,33 @@ fn edit(st: &mut State, args: &Value) -> Result<Value> {
         std::fs::write(p, &bytes).map_err(|err| EngineError::state(format!("cannot write {p}: {err}")))?;
         written = json!(p);
     }
-    let mut applied = false;
+    let mut change = None;
     if apply {
         let mut values = json!({"source": {"kind": "hdri", "path": path}, "brightness": 1.0});
         if bake {
             values["pins"] = json!([]);
         }
-        st.editor.dispatch("environment.set", json!({"values": values}))?;
-        applied = true;
+        let mut set = json!({"values": values});
+        let embedded = crate::textures::embed_command_path(st, "environment.set", &mut set);
+        let out = st.editor.dispatch("environment.set", set)?;
+        st.note(&out);
+        st.journal_embedded(embedded);
+        change = Some(engine.changed(st, &out, false));
     }
     let side = get_u32(args, "preview")?.unwrap_or(PREVIEW_WIDTH).clamp(64, 2048);
     let png = preview(w, h, &out, side)?;
-    Ok(json!({"width": w, "height": h, "path": written, "applied": applied, "pins_baked": bake && !pins.is_empty(), "png_base64": base64(&png)}))
+    let mut answer = json!({"width": w, "height": h, "path": written, "applied": change.is_some(), "pins_baked": bake && !pins.is_empty(), "png_base64": base64(&png)});
+    if let Some(change) = change {
+        for k in ["change", "revision", "dirty"] {
+            answer[k] = change[k].clone();
+        }
+    }
+    Ok(answer)
 }
 
-pub(super) fn dispatch(st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
+pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value) -> Option<Result<Value>> {
     match name {
-        "environment.edit" => Some(edit(st, args)),
+        "environment.edit" => Some(edit(engine, st, args)),
         _ => None,
     }
 }

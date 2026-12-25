@@ -108,7 +108,7 @@ pub(crate) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
     if let Some(r) = lighting::dispatch(engine, st, name, args) {
         return Some(r);
     }
-    if let Some(r) = hdri::dispatch(st, name, args) {
+    if let Some(r) = hdri::dispatch(engine, st, name, args) {
         return Some(r);
     }
     if let Some(r) = camera::dispatch(engine, st, name, args) {

@@ -278,9 +278,11 @@ pub(crate) fn encode(project: &Project, opts: &SaveOptions, strict: bool) -> Res
             embedded.insert(m.to_string());
         }
     }
-    if let fsh_scene::EnvironmentSource::Hdri { path } = &data.environment.source {
-        if let Some(m) = path.strip_prefix(EMBED_SCHEME).filter(|m| project.textures.contains_key(*m)) {
-            embedded.insert(m.to_string());
+    for env in std::iter::once(&data.environment).chain(data.shots.list.iter().map(|s| &s.environment)) {
+        if let fsh_scene::EnvironmentSource::Hdri { path } = &env.source {
+            if let Some(m) = path.strip_prefix(EMBED_SCHEME).filter(|m| project.textures.contains_key(*m)) {
+                embedded.insert(m.to_string());
+            }
         }
     }
     if let Some(p) = &project.preview_png {

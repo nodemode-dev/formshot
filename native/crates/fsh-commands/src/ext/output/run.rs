@@ -107,7 +107,7 @@ fn execute(shared: &Shared, id: u64, spec: &Spec, cancel: &AtomicBool) -> Result
         }
     });
     stopped(cancel)?;
-    let inputs = Inputs { snapshot: Arc::clone(&p.snapshot), env: p.env.clone(), textures: p.textures.clone(), threads: spec.threads };
+    let inputs = Inputs { snapshot: Arc::clone(&p.snapshot), env: p.env.clone(), textures: p.textures.clone(), ies: p.ies.clone(), threads: spec.threads };
     let (mut r, mut note) = JobRenderer::open(&spec.device, &inputs, &spec.failed).map_err(|e| Stop::Failed(e, "render_failed"))?;
     let shown = |r: &JobRenderer, note: &Option<String>| {
         let (d, b, n) = (r.device().to_string(), r.backend().to_string(), note.clone());

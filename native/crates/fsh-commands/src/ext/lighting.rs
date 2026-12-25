@@ -9,6 +9,7 @@ use crate::error::{EngineError, Result};
 use crate::textures::texture_location;
 use crate::util::{get_str, key_of};
 use fsh_core::{DocKey, NodeId, TextureKey};
+use fsh_format::Project;
 use fsh_scene::lighting::commands::{EnvironmentSetImage, ImageRole, LightSetIes};
 use fsh_scene::lighting::studio::capture_studio;
 use fsh_scene::lighting::{IesIntensity, IesTable};
@@ -129,10 +130,14 @@ fn base(st: &State) -> Option<&Path> {
 /// Bytes of a file a document names: an `fshot:` member from the project, otherwise from disk (relative paths start
 /// at the document's folder).
 pub(super) fn file_bytes(st: &State, path: &str, limit: u64) -> Result<Vec<u8>> {
+    bytes_of(&st.kept, base(st), path, limit)
+}
+
+fn bytes_of(project: &Project, folder: Option<&Path>, path: &str, limit: u64) -> Result<Vec<u8>> {
     if path.starts_with(fsh_format::EMBED_SCHEME) {
-        return st.kept.texture_bytes(path).map(<[u8]>::to_vec).ok_or_else(|| EngineError::File(format!("the project holds no member {path}")));
+        return project.texture_bytes(path).map(<[u8]>::to_vec).ok_or_else(|| EngineError::File(format!("the project holds no member {path}")));
     }
-    let at = texture_location(path, base(st));
+    let at = texture_location(path, folder);
     let meta = std::fs::metadata(&at).map_err(|e| EngineError::File(format!("{}: {e}", at.display())))?;
     if !meta.is_file() || meta.len() > limit {
         return Err(EngineError::File(format!("{} is not a file of at most {} MiB", at.display(), limit >> 20)));
@@ -147,10 +152,19 @@ fn ies_err(e: fsh_io::ies::IesError) -> EngineError {
 /// The IES tables of a snapshot, one per `snap.lighting.ies` in order: a file that cannot be read or parsed stands as
 /// `IesTable::uniform()`, with a warning naming it. Wave 2 hands these to the renderers.
 pub(crate) fn ies_tables(st: &State, snap: &RenderSnapshot) -> (Vec<Arc<IesTable>>, Vec<String>) {
+    tables_from(snap, |path, limit| file_bytes(st, path, limit))
+}
+
+/// `ies_tables` for a project read from disk, which is not the open document.
+pub(crate) fn project_ies_tables(project: &Project, folder: Option<&Path>, snap: &RenderSnapshot) -> (Vec<Arc<IesTable>>, Vec<String>) {
+    tables_from(snap, |path, limit| bytes_of(project, folder, path, limit))
+}
+
+fn tables_from(snap: &RenderSnapshot, read: impl Fn(&str, u64) -> Result<Vec<u8>>) -> (Vec<Arc<IesTable>>, Vec<String>) {
     let mut out = Vec::with_capacity(snap.lighting.ies.len());
     let mut warnings = Vec::new();
     for p in &snap.lighting.ies {
-        let table = file_bytes(st, &p.path, fsh_io::ies::MAX_IES_BYTES as u64).and_then(|b| fsh_io::ies::read_table(&b).map_err(ies_err));
+        let table = read(&p.path, fsh_io::ies::MAX_IES_BYTES as u64).and_then(|b| fsh_io::ies::read_table(&b).map_err(ies_err));
         match table {
             Ok(t) => out.push(Arc::new(t)),
             Err(e) => {

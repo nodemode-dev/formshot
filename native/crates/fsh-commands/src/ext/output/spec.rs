@@ -11,6 +11,7 @@ use fsh_io::write::{
 };
 use fsh_render_cpu::{EnvImage, STUDIO_PATH};
 use fsh_scene::fsh_materials::TextureSet;
+use fsh_scene::lighting::IesTable;
 use fsh_scene::{BackgroundMode, Document, Editor, EnvironmentSource, RenderSnapshot};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -53,6 +54,7 @@ pub(crate) struct Prepared {
     pub snapshot: Arc<RenderSnapshot>,
     pub env: Option<EnvImage>,
     pub textures: Option<TextureSet>,
+    pub ies: Vec<Arc<IesTable>>,
     pub samples: u32,
     pub denoise: bool,
     pub camera_index: usize,
@@ -314,6 +316,8 @@ pub(crate) fn from_project(path: &Path, camera: &Pick, o: &Overrides) -> Result<
     let loaded = crate::textures::TextureCache::default().load(&snapshot.textures, &project, base);
     warnings.extend(loaded.warnings);
     let textures = (!loaded.set.images.is_empty()).then_some(loaded.set);
+    let (ies, ies_warnings) = crate::ext::lighting::project_ies_tables(&project, base, &snapshot);
+    warnings.extend(ies_warnings);
     let title = if doc.info().name.trim().is_empty() { crate::engine::title_from(path) } else { doc.info().name.clone() };
-    Ok(Prepared { snapshot, env, textures, samples, denoise, camera_index: index, camera_name, title, warnings })
+    Ok(Prepared { snapshot, env, textures, ies, samples, denoise, camera_index: index, camera_name, title, warnings })
 }

@@ -4,6 +4,7 @@ use crate::device::{self, Failed};
 use fsh_render_cpu::{EnvImage, PassBuffer, PixelMean, Renderer};
 use fsh_render_gpu::{ContextOptions, GpuContext, GpuError, GpuRenderer, RendererOptions};
 use fsh_scene::fsh_materials::TextureSet;
+use fsh_scene::lighting::IesTable;
 use fsh_scene::RenderSnapshot;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::AtomicBool;
@@ -14,6 +15,7 @@ pub(crate) struct Inputs {
     pub snapshot: Arc<RenderSnapshot>,
     pub env: Option<EnvImage>,
     pub textures: Option<TextureSet>,
+    pub ies: Vec<Arc<IesTable>>,
     pub threads: usize,
 }
 
@@ -39,6 +41,9 @@ impl JobRenderer {
         }
         if inputs.textures.is_some() {
             r.set_textures(inputs.textures.clone());
+        }
+        if !inputs.ies.is_empty() {
+            r.set_ies(inputs.ies.clone());
         }
         Ok(JobRenderer::Cpu(Box::new(r)))
     }
@@ -75,6 +80,9 @@ impl JobRenderer {
             }
             if inputs.textures.is_some() {
                 r.set_textures(inputs.textures.clone());
+            }
+            if !inputs.ies.is_empty() {
+                r.set_ies(inputs.ies.clone());
             }
             r.context().check()?;
             Ok(r)

@@ -343,7 +343,7 @@ fn add(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             let measure = get_bool(args, "measurements").unwrap_or(false).then(|| crate::ext::measure::drawing(doc)).flatten();
             for (k, i) in spec::cameras(doc, &pick)?.into_iter().enumerate() {
                 let (snapshot, samples, denoise, name) = spec::scene(doc, i, &overrides)?;
-                let shown = spec::Prepared { snapshot, env: None, textures: None, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: Vec::new() };
+                let shown = spec::Prepared { snapshot, env: None, textures: None, ies: Vec::new(), samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: Vec::new() };
                 let mut s = spec_for(k, spec::Source::Project(path.clone()), spec::Pick::Index(i));
                 s.output.measure = measure.clone();
                 jobs.push(new_job(s, label, Some(&shown), &title, Some(path.to_string_lossy().into_owned()), (i, name)));
@@ -413,7 +413,10 @@ fn queue_items(engine: &Engine, st: &mut State, args: &Value, items: Vec<Queued>
             let (snapshot, samples, denoise, name) = spec::scene_at(&doc, i, &overrides, item.time)?;
             let set = crate::textures::lookup(st, &snapshot.textures);
             let textures = (!set.images.is_empty()).then_some(set);
-            let p = spec::Prepared { snapshot, env: env.clone(), textures, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: warnings.clone() };
+            let (ies, ies_warnings) = crate::ext::lighting::ies_tables(st, &snapshot);
+            let mut warnings = warnings.clone();
+            warnings.extend(ies_warnings);
+            let p = spec::Prepared { snapshot, env: env.clone(), textures, ies, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings };
             let mut out = output.clone();
             out.frame = output.frame + k;
             out.tokens = item.tokens.clone();

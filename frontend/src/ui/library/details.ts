@@ -1,5 +1,7 @@
 import { el, escapeHtml, patchList, q, setAttr, setHidden, setStyleVar, setText } from '../../shell/dom';
 import { icon } from '../../shell/icons';
+import { rootZoom } from '../../shell/ui-scale';
+import { viewHeight, viewWidth } from '../menu-fit';
 import { t } from '../../i18n';
 import { TYPE_LABEL, parseDetail, type Preset, type PresetDetail } from './data';
 
@@ -115,8 +117,9 @@ export class DetailsPopover {
     if (this.before instanceof HTMLElement && document.contains(this.before)) this.before.focus({ preventScroll: true });
   }
 
-  private place(anchor: DOMRect | null): void {
-    const vw = window.innerWidth, vh = window.innerHeight;
+  private place(at: DOMRect | null): void {
+    const z = rootZoom(), vw = viewWidth(), vh = viewHeight();
+    const anchor = at ? new DOMRect(at.left / z, at.top / z, at.width / z, at.height / z) : null;
     let x = anchor ? anchor.right + MARGIN : (vw - WIDTH) / 2;
     if (x + WIDTH > vw - MARGIN) x = Math.max(MARGIN, (anchor ? anchor.left - WIDTH - MARGIN : vw - WIDTH - MARGIN));
     const y = Math.max(MARGIN, Math.min(anchor ? anchor.top : vh / 4, vh - 360));

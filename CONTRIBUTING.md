@@ -89,6 +89,9 @@ Only the maintainers push to `main`. Everyone else forks the repository and open
 pull request into `main`. A pull request merges when every CI check passes on an
 up-to-date branch and a maintainer has approved it after its last push.
 
+So that GitHub credits the work to you, read the organization's
+[contributing page](https://github.com/nodemode-dev/.github/blob/main/CONTRIBUTING.md) before you commit.
+
 ## Releases
 
 A release is a version, and only the maintainers make one: the version bump is the last commit on `main`, a maintainer cuts

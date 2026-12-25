@@ -670,6 +670,11 @@ impl Engine {
     }
 
     pub(crate) fn install_editor(&self, st: &mut State, editor: Editor, path: Option<PathBuf>, kept: Project) {
+        if st.editor.history().is_dirty() {
+            if let Some(j) = st.journal.as_mut() {
+                j.keep_aside();
+            }
+        }
         st.editor = editor;
         st.path = path;
         st.kept = Project { document: Document::default(), ..kept };

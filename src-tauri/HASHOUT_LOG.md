@@ -209,3 +209,9 @@ Tauri merges this file on Windows only. It ships `binaries/formshot-engine-files
 - kind: change
 - logged: v0.34.0 · 2026-12-21
 FormPath's file with FormShot's name. The service listens on 8300 when it can and on any free port when it cannot, and a web view keeps localStorage per origin, port included, so the theme, the panel sizes and the dock tour's flag could be lost at a start. The first initialization script puts the kept entries back before any page script runs, then saves every change to `window-store.json` in the app's config folder. It answers the service's own origin only. The window key is not in localStorage.
+
+### src/window_store.rs, win_job.rs, desktop_entry.rs · reload, quit and menu entry
+- refers-to: src/window_store.rs :: script; src/win_job.rs :: create; src/desktop_entry.rs :: quoted, value
+- kind: change
+- logged: v0.34.2 · 2026-12-25
+The restore runs once per window session, so a reload no longer puts old settings back. The job allows breakaway, so programs opened on purpose can outlive the app. The menu entry escapes `%`, `$` and backslashes. Compiled for the three desktop systems; not run on Windows.

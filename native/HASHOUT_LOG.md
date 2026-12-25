@@ -2911,3 +2911,9 @@ A sender that passes on form3d's document sends the stylized female in one skin 
 - kind: change
 - logged: v0.34.2 · 2026-12-25
 A replaced document with unsaved changes keeps its journal session (marked `replaced`, the newest five stay); before, `restart` deleted it. Projects saved earlier without other shots' HDRIs cannot be repaired. Pictures change for scenes with cutouts, moving media, spectral volumes, and for AgX or ACES 16-bit output. A trailing comment on an OBJ name line is now part of the name. Queued jobs load IES tables. Open: the still EXR stays linear sRGB; `shot.render`, `config.render_all`, `lightgroup.render` and `export.spin` do not follow the playhead.
+
+### ext/shots.rs, configurator.rs, lightgroup.rs, spin.rs, farm, output.rs, fsh-io exr.rs · time shown, EXR, camera names
+- refers-to: ext/shots.rs, configurator.rs, lightgroup.rs, spin.rs, measure.rs, web.rs, farm/run.rs, output.rs :: queue_items; fsh-io exr.rs :: write_exr
+- kind: decision
+- logged: v0.34.2 · 2026-12-25
+This closes the two open points above. Every render of the open document follows the time shown; a spin turns from the pose shown, and a farm batch that is not a frame range renders the frame shown. The still EXR stays linear sRGB and now names its chromaticities (docs/CLI.md). Because one animation frame now has one number for all cameras, a name without `{camera}` gets it added, and cameras sharing a name get their number.

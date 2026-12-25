@@ -33,3 +33,13 @@ service URLs to `saveUrl` (streamed from 127.0.0.1 after the person picks a plac
 The sprint note asked for MediaProjection where the capture feature needs it. FormShot has no screen capture: its
 "capture" commands save a scene's materials or lighting as presets, and its pictures come from its own renderer. So
 the manifest asks for no capture permission and no foreground service; nothing desktop-only is lost here.
+
+## Intake, saves and retries
+
+- refers-to: MainActivity.kt; Engine.kt; Files.kt
+- kind: change
+- logged: v0.34.2 · 2026-12-25
+
+An intent is taken once, not again when the system brings the app back. A failed save says so and removes the empty
+document; after the process was ended during the save dialog the save cannot be finished, only reported. A failed
+engine start is tried again at the next `onStart`. File names keep letters of any script. Kotlin type check only.

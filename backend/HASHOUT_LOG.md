@@ -749,3 +749,9 @@ def run_mcp() -> int:
 - kind: change
 - logged: v0.34.2 · 2026-12-25
 A command over its time limit now answers 504 and keeps the engine; only one silent for an hour is restarted. This replaces the earlier statement in this log that a timeout restarts the child. With camera `all` and a path, each camera gets its own file. On Windows a default app is opened through `explorer` (needs a try on Windows).
+
+### app/agent/agent_lookup.py, app/startup.py, routers/output.py · what leaves the bundle and the job
+- refers-to: agent/agent_lookup.py :: shell_env, shell_path; agent/terminal.py; startup.py :: open_app; routers/output.py :: reveal
+- kind: change
+- logged: v0.34.2 · 2026-12-25
+The PATH probe and the plain and install shell tabs drop the AppImage's variables and libraries (finder 1.2.2). On Windows the app window opened for an agent asks to leave the engine's job, and Show folder is handed to `explorer`; neither was run on Windows.

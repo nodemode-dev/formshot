@@ -1875,3 +1875,9 @@ The window is a web page, so a right-click on anything without a menu of its own
 - kind: change
 - logged: v0.34.2 · 2026-12-25
 Every window path that replaces or ends the document asks first. Autosave was a switch nothing read; it is on by default, so projects with a file are now written without Save, never one without a file or inside a history group. The Home thumbnail is not refreshed by it. Dock Quit and logout on a Mac still end without asking. The import window's own confirm was removed; its string in i18n/modules/import is unused. Dock 2.3.2.
+
+### dock/, shell/browser-menu.ts, popups · zoom, selection and the shared dock
+- refers-to: src/dock/; src/shell/browser-menu.ts, menu.ts, home.ts; src/ui/menu-fit.ts, graph/menu.ts, library/details.ts, library/drag.ts, configurator/sheet.ts
+- kind: change
+- logged: v0.34.2 · 2026-12-25
+The dock is now 2.4.2, which replaces the 2.3.2 named above. A right click on selected text gets the system menu. Popups, the library card, its drag label and the option sheet divide window coordinates by the page zoom once; floating windows were not audited for it.

@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 PROGRAMS: dict = {
     "claude": {"title": "Claude Code", "names": ("claude",), "setting": "claudeBin",
                "install": "curl -fsSL https://claude.ai/install.sh | bash", "install_windows": "irm https://claude.ai/install.ps1 | iex",
@@ -346,11 +346,27 @@ def find(program: str, setting: str | None = None, override_vars: tuple = (), en
     return found
 
 
+def _leave_bundle(env: dict, inside) -> None:
+    preload = env.pop("LD_PRELOAD", "")
+    kept = [p for p in re.split(r"[: ]+", preload) if p and not inside(p) and not os.path.basename(p).startswith("libwayland-")]
+    if kept:
+        env["LD_PRELOAD"] = ":".join(kept)
+    for name, value in list(env.items()):
+        if name in ("APPDIR", "PWD", "LD_PRELOAD") or not any(inside(p) for p in value.split(":")):
+            continue
+        rest = [p for p in value.split(":") if not inside(p)] if name in ("PATH", "XDG_DATA_DIRS", *LIBRARY_VARS) else []
+        if any(rest):
+            env[name] = ":".join(rest)
+        else:
+            del env[name]
+
+
 def child_env(path: str | os.PathLike | None = None, base: dict | None = None, extra: dict | None = None, front: tuple | list = (),
               home: str | os.PathLike | None = None, platform: str | None = None, shell_timeout: float = 10.0, keep: frozenset | set = KEEP_ENV) -> dict:
     """The environment every start of an agent program gets. PATH is the program's own folder, the app's own folders
     (front), the person's shell PATH, the known install folders that exist, then the engine's PATH. CLAUDE* variables other
-    than keep are left out, and a frozen engine's library path is put back as it was. extra is applied last."""
+    than keep are left out, and a frozen engine's library path is put back as it was. From an AppImage, what points into the
+    bundle is left out too. extra is applied last."""
     base = dict(os.environ if base is None else base)
     env = {k: v for k, v in base.items() if not k.startswith("CLAUDE") or k in keep}
     for name in LIBRARY_VARS:
@@ -359,9 +375,14 @@ def child_env(path: str | os.PathLike | None = None, base: dict | None = None, e
             env[name] = original
         elif getattr(sys, "frozen", False) or base.get("_MEIPASS2"):
             env.pop(name, None)
+    appdir = base.get("APPDIR", "").rstrip("/")
+    inside = lambda p: bool(appdir) and (p == appdir or p.startswith(appdir + "/"))
+    if appdir:
+        _leave_bundle(env, inside)
     dirs, _note = shell_path(base, shell_timeout, False, platform)
     known = [str(f) for program in PROGRAMS for f in folders(program, home, base, platform) if f.is_dir()]
-    parts = ([str(Path(path).parent)] if path else []) + [str(f) for f in front] + dirs + known + base.get("PATH", "").split(os.pathsep)
+    rest = [p for p in dirs + known + env.get("PATH", "").split(os.pathsep) if not inside(p)]
+    parts = ([str(Path(path).parent)] if path else []) + [str(f) for f in front] + rest
     env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in parts if p))
     env.update(extra or {})
     return env

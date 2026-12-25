@@ -1,7 +1,7 @@
 import './dropdown.css';
 import { el, q, setAttr, setClass, setHidden, setText } from '../shell/dom';
 import { icon } from '../shell/icons';
-import { barFloor, fitCap, fitMore, FIT_PAD, FIT_PILL, watchFit } from './menu-fit';
+import { barFloor, fitCap, fitMore, FIT_PAD, FIT_PILL, viewHeight, viewRect, viewWidth, watchFit } from './menu-fit';
 
 const NATIVE = 'fsh-dd-native';
 const WANTED = `select:not(.${NATIVE}):not([multiple]):not([size])`;
@@ -92,13 +92,13 @@ function enhance(select: HTMLSelectElement): void {
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
   const place = (): void => {
-    const r = btn.getBoundingClientRect(), floor = barFloor();
+    const r = viewRect(btn), floor = barFloor();
     pop.style.minWidth = `${Math.round(r.width)}px`;
     fitCap(pop, floor);
     const w = pop.offsetWidth, h = pop.offsetHeight;
-    const below = r.bottom + 4 + h <= window.innerHeight - FIT_PAD;
-    pop.style.left = `${Math.round(Math.max(FIT_PAD, Math.min(r.left, window.innerWidth - w - FIT_PAD)))}px`;
-    pop.style.top = `${Math.round(below ? r.bottom + 4 : Math.max(floor, Math.min(r.top - 4 - h, window.innerHeight - h - FIT_PAD)))}px`;
+    const below = r.bottom + 4 + h <= viewHeight() - FIT_PAD;
+    pop.style.left = `${Math.round(Math.max(FIT_PAD, Math.min(r.left, viewWidth() - w - FIT_PAD)))}px`;
+    pop.style.top = `${Math.round(below ? r.bottom + 4 : Math.max(floor, Math.min(r.top - 4 - h, viewHeight() - h - FIT_PAD)))}px`;
     fitMore(pop, list, true);
   };
   const outside = (e: Event): void => { const n = e.target as Node; if (!pop.contains(n) && !btn.contains(n)) close(false); };

@@ -1,5 +1,5 @@
 import { el, q, setHidden, setStyleVar } from '../../shell/dom';
-import { barFloor, fitCap, fitMore, FIT_PILL, watchFit } from '../menu-fit';
+import { barFloor, fitCap, fitMore, FIT_PILL, viewHeight, viewRect, viewWidth, watchFit } from '../menu-fit';
 
 export class Popover {
   readonly root: HTMLElement;
@@ -38,12 +38,12 @@ export class Popover {
     if (!this.anchor || this.card.hidden) return;
     const floor = Math.max(8, barFloor());
     fitCap(this.card, floor);
-    const r = this.anchor.getBoundingClientRect();
+    const r = viewRect(this.anchor);
     const w = this.card.offsetWidth;
     const h = this.card.offsetHeight;
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
+    const left = Math.max(8, Math.min(viewWidth() - w - 8, r.right - w));
     const below = r.bottom + 4;
-    const top = Math.max(floor, below + h > window.innerHeight - 8 ? r.top - h - 4 : below);
+    const top = Math.max(floor, below + h > viewHeight() - 8 ? r.top - h - 4 : below);
     setStyleVar(this.card, '--fsh-lit-pop-x', `${Math.round(left)}px`);
     setStyleVar(this.card, '--fsh-lit-pop-y', `${Math.round(top)}px`);
     if (instant) this.root.scrollTop = 0;

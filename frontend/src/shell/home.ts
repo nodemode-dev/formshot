@@ -9,7 +9,8 @@ import { callCommand, getCommand, registerCommands, registerSettingsPage, runCom
 import { toast } from './toast';
 import { windowKeyReady } from './window-key';
 import { t } from '../i18n';
-import { barFloor, fitCap, fitMore, FIT_PILL, watchFit } from '../ui/menu-fit';
+import { barFloor, fitCap, fitMore, FIT_PILL, viewHeight, viewWidth, watchFit } from '../ui/menu-fit';
+import { rootZoom } from './ui-scale';
 import { library, projectPath, registerLibraryCommands, type ProjectSummary, type TemplateSummary, type TrashedProject } from './project-library';
 
 type HomePage = 'start' | 'recent' | 'templates' | 'trash';
@@ -607,8 +608,9 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     fitCap(this.menu, floor);
     this.menuList.scrollTop = 0;
     const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
-    this.menu.style.left = `${Math.round(Math.max(4, Math.min(x, window.innerWidth - w - 4)))}px`;
-    this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y, window.innerHeight - h - 4)))}px`;
+    const z = rootZoom();
+    this.menu.style.left = `${Math.round(Math.max(4, Math.min(x / z, viewWidth() - w - 4)))}px`;
+    this.menu.style.top = `${Math.round(Math.max(floor, Math.min(y / z, viewHeight() - h - 4)))}px`;
     fitMore(this.menu, this.menuList, true);
     this.menu.style.visibility = '';
     (this.menuList.firstElementChild as HTMLElement | null)?.focus();

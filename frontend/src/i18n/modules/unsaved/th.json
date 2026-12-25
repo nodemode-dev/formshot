@@ -1,0 +1,9 @@
+{
+  "Continue": "ดำเนินการต่อ",
+  "Do not save": "ไม่บันทึก",
+  "Opened a copy in your projects.": "เปิดสำเนาในโปรเจกต์ของคุณแล้ว",
+  "Quit FormShot": "ออกจาก FormShot",
+  "Save your changes?": "บันทึกการเปลี่ยนแปลงหรือไม่",
+  "The engine did not answer, so unsaved changes cannot be checked.": "เอนจินไม่ตอบสนอง จึงตรวจสอบการเปลี่ยนแปลงที่ยังไม่บันทึกไม่ได้",
+  "The open project has changes that are not saved.": "โปรเจกต์ที่เปิดอยู่มีการเปลี่ยนแปลงที่ยังไม่บันทึก"
+}

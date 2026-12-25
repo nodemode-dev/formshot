@@ -2,6 +2,7 @@ import { commandChecked, commandEnabled, commandLabel, getCommand, menuBarMenus,
 import { textFieldFocused } from './dom';
 import { anyDialogOpen, type PendingInfo } from './menu';
 import { t } from '../i18n';
+import { quitAfterAsking } from './unsaved';
 
 export const isMacDesktop = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform);
 export const wantsNativeMenus = (): boolean => isMacDesktop();
@@ -125,7 +126,7 @@ export class NativeMenus {
         await api.PredefinedMenuItem.new({ item: 'HideOthers' }),
         await api.PredefinedMenuItem.new({ item: 'ShowAll' }),
         await sep(),
-        await api.PredefinedMenuItem.new({ item: 'Quit' }),
+        await api.MenuItem.new({ id: 'app-quit', text: t('Quit FormShot'), accelerator: 'CmdOrCtrl+Q', action: () => { void quitAfterAsking(); } }),
       ] as never[] }));
       const windowItems = async (): Promise<unknown[]> => [
         await api.PredefinedMenuItem.new({ item: 'Minimize' }),

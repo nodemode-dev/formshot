@@ -2,7 +2,8 @@ import '../styles/home.css';
 import type { ModuleContext } from './app-shell';
 import { brandMark } from './brand';
 import { Dialog } from './dialog';
-import { el, escapeHtml, patchList, pendingClass, setChecked, setClass, setDisabled, setHidden, setText, swapMedia, type Disposer } from './dom';
+import { el, escapeHtml, inTauri, patchList, pendingClass, setChecked, setClass, setDisabled, setHidden, setText, swapMedia, type Disposer } from './dom';
+import { settleUnsaved } from './unsaved';
 import { icon } from './icons';
 import { callCommand, getCommand, registerCommands, registerSettingsPage, runCommand } from './registry';
 import { toast } from './toast';
@@ -374,7 +375,27 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     });
   }
 
+  private async openInPlace(): Promise<void> {
+    let name = '';
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const path = await invoke<string | null>('plugin:dialog|open', { options: { multiple: false, directory: false, filters: [{ name: 'FormShot', extensions: [PROJECT_EXT, ...MODEL_EXTS] }] } });
+      if (!path) return;
+      name = path.split(/[\\/]/).pop() ?? path;
+      if (extOf(name) === PROJECT_EXT) {
+        await callCommand('workspace.load', { path, title: baseName(name), saved: true });
+        return;
+      }
+      const before = this.doc;
+      await this.create(DEFAULT_TEMPLATE, baseName(name));
+      if (this.doc !== before && this.doc.hasDocument) runCommand('import.recent', { path });
+    } catch (e) {
+      toast(t('Could not open {name}: {reason}', { name, reason: why(e) }), 'error');
+    }
+  }
+
   pick(kind: 'open' | 'import'): void {
+    if (kind === 'open' && inTauri()) { void this.openInPlace(); return; }
     const models = MODEL_EXTS.map((x) => `.${x}`).join(',');
     this.picker.accept = kind === 'open' ? `.${PROJECT_EXT},${models}` : models;
     this.picker.click();
@@ -393,6 +414,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     this.busy = true;
     const project = extOf(file.name) === PROJECT_EXT;
     try {
+      if (!await settleUnsaved()) return;
       const made = await library.create(project ? { title: baseName(file.name) } : { title: baseName(file.name), mesh: file.name });
       if (project) await library.putFile(made.id, file);
       else await library.putMesh(made.id, file, file.name);
@@ -406,6 +428,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
         mesh: project ? '' : file.name,
         meshUrl: project ? '' : library.meshUrl(made.id),
       });
+      if (project) toast(t('Opened a copy in your projects.'));
     } catch (e) {
       toast(t('Could not open {name}: {reason}', { name: file.name, reason: why(e) }), 'error');
     } finally {
@@ -422,7 +445,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
 
   private async load(id: string, extra: Record<string, unknown>): Promise<boolean> {
     const path = projectPath(this.folder, id);
-    const res = await callCommand('workspace.load', { path, project: id, file: library.fileUrl(id), ...extra });
+    const res = await callCommand('workspace.load', { path, project: id, file: library.fileUrl(id), ...extra, asked: true });
     if (!res.ran) throw new Error(t('The workspace is not ready to open projects yet.'));
     if (res.result === false) return false;
     if (!extra.isNew) void library.opened(id).catch(() => undefined);
@@ -441,6 +464,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     card?.setAttribute('aria-busy', 'true');
     const d = this.projects.find((x) => x.id === id);
     try {
+      if (!await settleUnsaved()) return;
       await this.load(id, { title: d?.title ?? id, saved: d?.saved ?? true, template: d?.template ?? '', mesh: d?.mesh ?? '', meshUrl: d?.meshStored ? library.meshUrl(id) : '', isNew: false });
     } catch (e) {
       toast(t('Could not open {name}: {reason}', { name: d?.title ?? id, reason: why(e) }), 'error');
@@ -458,6 +482,7 @@ ${nav('start', icon('home', 16), 'Start')}${nav('recent', icon('layers', 16), 'R
     const cards = Array.from(this.root.querySelectorAll<HTMLElement>(`.fsh-home-card[data-template="${CSS.escape(tpl.id)}"]`));
     const undo = cards.map((c) => { c.setAttribute('aria-busy', 'true'); return pendingClass(c); });
     try {
+      if (!await settleUnsaved()) return;
       const made = await library.create({ title: title || t(tpl.name), template: tpl.demo ? tpl.service[0] : this.serviceId(tpl.id) });
       this.ctx.events.emit({ type: 'ui.home.created', project: made.id, template: tpl.id });
       if (tpl.demo) await this.load(made.id, { title: made.title, saved: true, isNew: false, template: tpl.id });

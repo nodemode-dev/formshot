@@ -23,7 +23,11 @@ interface Tab {
   seen: boolean;
   closed: boolean;
   status: string;
+  tries: number;
 }
+
+const RETRIES = 4;
+const RETRY_MS = 1000;
 
 interface Program { kind: DockAgentKind; button: HTMLButtonElement; row: HTMLElement }
 
@@ -196,8 +200,10 @@ export class Dock<K extends string = never> {
   }
 
   async newTerminal(): Promise<void> {
-    if (!this.isOpen()) this.toggle(true);
-    else await this.open();
+    if (!this.isOpen()) this.toggle(true, 'none');
+    if (!this.isOpen()) return;
+    await this.ensure('none');
+    await this.open();
   }
 
   activeKind(): DockKind | K | null {
@@ -357,7 +363,7 @@ export class Dock<K extends string = never> {
     this.asked = null;
     const st = (await this.agents())?.[kind];
     void this.programs();
-    if (!st?.installed) return;
+    if (!st?.installed) { this.say(this.s('installFailed', { program: this.label(agentKind(kind), st) })); return; }
     this.say(this.s('installed', { program: this.label(agentKind(kind), st) }));
     if (kind === 'claude') await this.claude();
     else await this.program(kind);
@@ -370,7 +376,7 @@ export class Dock<K extends string = never> {
 
   async sync(): Promise<void> {
     if (!this.started) return;
-    for (const info of await this.list()) if (info.kind === 'agent') this.adopt(info);
+    for (const info of (await this.list()) ?? []) if (info.kind === 'agent') this.adopt(info);
   }
 
   private keep(): void { this.place.keep(this.activeKind()); }
@@ -437,8 +443,8 @@ export class Dock<K extends string = never> {
     return this.asked;
   }
 
-  private async list(): Promise<DockTerminal<string>[]> {
-    try { return await this.a.terminal.list(); } catch { return []; }
+  private async list(): Promise<DockTerminal<string>[] | null> {
+    try { return await this.a.terminal.list(); } catch { return null; }
   }
 
   private ensure(seed: DockKind | 'none' = 'shell'): Promise<void> {
@@ -448,9 +454,11 @@ export class Dock<K extends string = never> {
 
   private async boot(seed: DockKind | 'none'): Promise<void> {
     if (!this.started) {
-      this.started = true;
+      const saved = this.place.savedTab();
       const listed = await this.list();
-      for (const info of listed) this.adopt(info);
+      this.started = listed !== null;
+      for (const info of listed ?? []) this.adopt(info);
+      if (saved === 'chat' && listed?.length && this.offers('chat')) await this.showChat();
     }
     const shown = !!this.chatTab || [...this.tabs.values()].some((x) => x.kind !== 'agent');
     if (!shown && seed === 'shell') {
@@ -517,6 +525,8 @@ export class Dock<K extends string = never> {
         if ((e.target as HTMLElement).closest('.ft-dock-tab-x')) this.closeChat();
         else this.select('chat');
       });
+      tab.title = this.s('closeKey');
+      this.closesByKey(tab, () => this.closeChat());
       this.tabsEl.prepend(tab);
       this.chatTab = tab;
     }
@@ -560,7 +570,8 @@ export class Dock<K extends string = never> {
     if (this.active === 'chat' && this.chat) {
       if (this.chat.isBusy()) return;
       this.ask.value = '';
-      await this.chat.send(text);
+      const went = await this.chat.send(text);
+      if (!went && !this.ask.value) this.ask.value = text;
       return;
     }
     this.ask.value = '';
@@ -663,8 +674,9 @@ export class Dock<K extends string = never> {
     });
     this.stage.appendChild(host);
     this.tabsEl.appendChild(tab);
-    if (info.tip) tab.dataset.tip = info.tip;
-    const entry: Tab = { id: info.id, term: null, host, tab, channel: null, kind, seen: false, closed: false, status: info.status ?? '' };
+    tab.dataset.tip = info.tip ? `${info.tip} · ${this.s('closeKey')}` : this.s('closeKey');
+    this.closesByKey(tab, () => this.close(info.id));
+    const entry: Tab = { id: info.id, term: null, host, tab, channel: null, kind, seen: false, closed: false, status: info.status ?? '', tries: 0 };
     this.tabs.set(info.id, entry);
     setHidden(this.empty, true);
     this.ended(entry, !info.alive);
@@ -679,15 +691,40 @@ export class Dock<K extends string = never> {
     await this.connect(entry);
   }
 
-  private async connect(entry: Tab): Promise<void> {
-    const silent = (): void => { if (!entry.seen && !entry.closed) this.say(this.s('noAnswer')); };
+  private closesByKey(tab: HTMLElement, close: () => unknown): void {
+    tab.setAttribute('aria-keyshortcuts', 'Delete');
+    tab.addEventListener('keydown', (e) => {
+      if (e.key !== 'Delete' || e.repeat) return;
+      e.preventDefault();
+      void Promise.resolve(close()).then(() => {
+        const next = this.active === 'chat' ? this.chatTab : this.active ? this.tabs.get(this.active)?.tab : null;
+        next?.focus();
+      });
+    });
+  }
+
+  private lost(entry: Tab): void {
+    const over = (): boolean => entry.closed || entry.channel !== null || entry.tab.classList.contains('is-ended');
+    if (over()) return;
+    if (entry.tries >= RETRIES) { this.say(this.s(entry.seen ? 'lost' : 'noAnswer')); return; }
+    entry.tries += 1;
+    window.setTimeout(() => { if (!over()) void this.connect(entry, true); }, RETRY_MS * entry.tries);
+  }
+
+  private async connect(entry: Tab, again = false): Promise<void> {
     let channel: DockChannel;
-    try { channel = await this.a.terminal.channel(entry.id); } catch { silent(); return; }
-    if (entry.closed) { channel.close(); return; }
+    try { channel = await this.a.terminal.channel(entry.id); } catch { this.lost(entry); return; }
+    if (entry.closed || entry.channel) { channel.close(); return; }
     entry.channel = channel;
-    channel.onData((data) => { entry.seen = true; entry.term?.write(data); });
+    let replay = again;
+    channel.onData((data) => {
+      if (replay) { replay = false; entry.term?.reset(); }
+      entry.seen = true;
+      entry.tries = 0;
+      entry.term?.write(data);
+    });
     channel.onExit(() => { entry.seen = true; this.ended(entry, true); });
-    channel.onClose?.(() => { if (entry.channel === channel) entry.channel = null; silent(); });
+    channel.onClose?.(() => { if (entry.channel !== channel) return; entry.channel = null; this.lost(entry); });
     channel.onStatus?.((text) => { entry.status = text; this.showStatus(); });
     this.sendSize(entry);
   }
@@ -756,6 +793,7 @@ export class Dock<K extends string = never> {
     x.host.remove();
     x.tab.remove();
     this.tabs.delete(id);
+    if (this.installing.delete(id)) { this.dismiss(); this.asked = null; void this.programs(); }
     await this.a.terminal.close(id).catch(() => undefined);
     if (this.active === id) {
       this.active = null;

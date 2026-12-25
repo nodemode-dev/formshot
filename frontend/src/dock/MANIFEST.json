@@ -1,21 +1,21 @@
 {
   "module": "dock",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "files": {
-    "CONTRACT.md": "d6560d7b5618c3780db8cac749dd200a3d040e6e59d478af9c0f44d7456488f5",
+    "CONTRACT.md": "90c8fd96217f833371b1feca78baa4e520a8babeb8effe0933dec88ca6b69d6f",
     "adapter.ts": "a07816b37e3e7511c4f5eeda7648d35ef127cdb551cb9485fec6fa036b0a783e",
     "agents.ts": "0cac544d9b9c943bd502cbd5b3e11311e289a0de7a3dfd063c998bfed728732d",
-    "chat.ts": "994878030b9fbff729734d34e2baa5b018e7d0b8555c24bfb7c98962c50446fa",
-    "consent.ts": "922a2c9fb6a3d83a6b70f1bb02918646ae180f5ed1ed7325e71b2caf01358737",
+    "chat.ts": "37b393267f92cebf37ef18c1b10c861f7748ff0e88ab15ccbc32b7284a76f7fc",
+    "consent.ts": "81f293afd6b42506e8eae1e87a1de5bb3102a5d370c3135b3c19dc3c9e91d80e",
     "dock.css": "cdf700d9e4bf0604dbbef88944789521ca5df989b67145ed65d054833d3aa640",
-    "dock.ts": "79c0be937c47b7bf86f6514cdc7d80de3a716930cc68d30d2c34b05fcc24e914",
-    "dom.ts": "dc2adf64e70e600f28eaa2d84eed0b4ad7deadb6e200cd489ee7abb583269e62",
+    "dock.ts": "363b0ba4469dadcd2de7722badbfc3b58d7725f628bb2aeb892d3815f26e6a8a",
+    "dom.ts": "d5f9869fa1a28964364903b54e22edf47f73eac5cde9d9dc293db7914c405a36",
     "icons.ts": "637e4544ce4347df142283e9cfde23a6ee8a26dd65d9596eff10882c835696e9",
     "keys.ts": "1adfc7daefa35b0e6eb8957250dca3926ded1c59fd51db7d60da6346caf0d561",
-    "placement.ts": "0f7e03ef0b720af07995111f30dcb5ed124529d44cf5cb67ae4bfb1f96c7f880",
+    "placement.ts": "6c0ac98b78649a9140678912ea54137ac64937531b247a06dddc66266b0b5ac8",
     "state.ts": "bef508e8343737f67adfbd7ae8cb8efb446968dfd4e7e0aff37da11f996955d7",
-    "strings.ts": "635b9b28d0d6c291e3f873cf43aec38608319dab175a245c557adf327949a1f5",
+    "strings.ts": "3770babaf564e0302587e0b8bc4723d6c9dcb1058f117901f72e37514ef8fa1b",
     "terminal.ts": "8bf886a7ad4dc69323e803acc13641a66e1d8614e9b85a6a60977fa30d8a56fc",
-    "tour.ts": "2f83994051f4370c5d1630a827b4539eb12fd50e7fe9531f5641a4bf75615782"
+    "tour.ts": "98daae287bbe18381a1c3b4e20d7857497cd1103b4773fc889455e8bc1f9419b"
   }
 }

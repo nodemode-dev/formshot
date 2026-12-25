@@ -1,6 +1,6 @@
 # The dock's engine contract
 
-Module version 2.3.1. This file travels with the shared dock folder and is the same in every app.
+Module version 2.3.2. This file travels with the shared dock folder and is the same in every app.
 
 The dock's frontend never talks to an engine. It calls the functions of `DockAdapter` (adapter.ts), and each app's adapter turns them into its engine's routes, sockets or event streams. This file says what an engine has to provide so that an adapter can deliver each function, in words that do not depend on the engine's language. Paths, header names and transports are each app's own. Where a clause says "the adapter", the engine may do the work instead; where it says "the engine", the adapter cannot make it up.
 
@@ -84,6 +84,16 @@ An adapter written for 2.2.x compiles and behaves as before apart from the first
 ## Module 2.3.1
 
 The two Install buttons (`menu.install.[kind]` and `note.install`) carry the adapter's `classes.button` as well as `classes.primaryButton`, as every other primary button of the module does, so they are drawn as buttons in an app whose primary class is only a modifier. Nothing else changed; an adapter written for 2.3.0 needs no change.
+
+## Module 2.3.2
+
+Fixes only; an adapter written for 2.3.x needs no change.
+
+- **Consent.** A click or Escape within one second of a request appearing, or of the next one taking its place, does nothing and the request stays. An adapter needs no guard of its own. When `consent.answer` throws, the request stays on screen with a sentence saying so, so an adapter must not swallow a failed call; it still returns normally for a request the engine no longer knows.
+- **Terminals.** New Terminal adds a shell tab also when the dock was closed. A stream that closes while its program runs is opened again a few times, and then the note says the connection was lost. A failed first `terminal.list()` is asked again the next time the dock opens. Chat stays in front after a reload. Delete on a focused tab closes it.
+- **Installing and chat.** Closing an install tab frees the Install buttons. An install that ends without the program says so. A chat message that was not sent stays in the line, a refused change of permission mode puts the box back, and a failed Allow or Deny in the chat shows a note.
+- **Zoomed pages.** In a browser tab whose root element carries a CSS `zoom`, the dock's size, dragging and guide follow it.
+- **Words.** New: `consentFailed`, `installFailed`, `lost`, `closeKey`. An app that translates the module's sentences translates these.
 
 ## The manifest
 

@@ -88,6 +88,7 @@ export class Dock<K extends string = never> {
       <button type="button" class="${ib} ft-dock-hide" data-dock-part="hide" title="${s('hideTitle', { chord: chordLabel(a) })}" aria-label="${s('hide')}">${icon('close', 15)}</button>
     </div>
     <div class="ft-dock-menu" data-dock-part="menu" role="menu" hidden>
+      <p class="ft-dock-menu-group ${c.note}" hidden>${s('notFound')}</p>
       <div class="ft-dock-menu-row ft-dock-menu-links"><button type="button" class="${c.button} ft-dock-menu-settings" data-dock-part="menu.settings" role="menuitem">${s('outsideAgents')}</button><button type="button" class="${c.button} ft-dock-menu-tour" data-dock-part="menu.guide" role="menuitem">${s('showAround')}</button></div>
     </div>
     <div class="ft-dock-stage" data-dock-part="screen"><p class="ft-dock-empty ${c.note}" hidden>${s('empty')}</p>
@@ -109,6 +110,10 @@ export class Dock<K extends string = never> {
     this.ask = q<HTMLInputElement>(this.root, '.ft-dock-ask-input');
     this.restartBtn = q<HTMLButtonElement>(this.root, '.ft-dock-restart');
     this.place = placementFor(a);
+    a.onLanguage?.(() => {
+      q(this.root, '.ft-dock-hide').title = this.s('hideTitle', { chord: chordLabel(a) });
+      this.syncAsk();
+    });
     q(this.root, '.ft-dock-new').addEventListener('click', () => void this.open());
     q(this.root, '.ft-dock-claude').addEventListener('click', () => void this.claude());
     q(this.root, '.ft-dock-chat').addEventListener('click', () => void this.showChat());
@@ -249,17 +254,23 @@ export class Dock<K extends string = never> {
       q(row, '.ft-dock-menu-go').addEventListener('click', () => { this.menu(false); void this.program(kind.id); });
       const next = order.slice(at + 1).map((later) => this.kinds.get(later.id)).find((later) => later !== undefined);
       q(this.root, '.ft-dock-head').insertBefore(button, next?.button ?? q(this.root, '.ft-dock-new'));
-      q(this.root, '.ft-dock-menu').insertBefore(row, next?.row ?? q(this.root, '.ft-dock-menu-links'));
+      q(this.root, '.ft-dock-menu').insertBefore(row, next?.row ?? q(this.root, '.ft-dock-menu-group'));
       this.kinds.set(kind.id, { kind, button, row });
     }
   }
 
   private async programs(): Promise<void> {
     const status = await this.agents();
+    const group = q(this.root, '.ft-dock-menu-group');
+    let missing = 0;
     for (const { kind, button, row } of this.kinds.values()) {
       const st = status?.[kind.id];
       const offered = this.offers(kind.id);
       const found = offered && !!st?.installed;
+      const below = (group.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      if (found && below) group.before(row);
+      else if (!found && !below) q(this.root, '.ft-dock-menu-links').before(row);
+      if (offered && st && !found) missing++;
       setHidden(row, !offered || !st);
       setHidden(button, !found);
       setHidden(q(row, '.ft-dock-menu-go'), !found);
@@ -275,6 +286,7 @@ export class Dock<K extends string = never> {
       button.setAttribute('aria-label', name);
       setText(q(row, '.ft-dock-menu-go > span:last-child'), name);
     }
+    setHidden(group, missing === 0);
   }
 
   private offers(kind: string): boolean {

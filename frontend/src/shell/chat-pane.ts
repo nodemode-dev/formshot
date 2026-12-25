@@ -242,8 +242,8 @@ export class ChatPane {
     }
   }
 
-  async send(text: string, context = '', note = ''): Promise<void> {
-    try { await this.api.cmd('chat.send', { text, context, note }); } catch (err) { this.onFail(err); }
+  async send(text: string, context = '', note = ''): Promise<boolean> {
+    try { await this.api.cmd('chat.send', { text, context, note }); return true; } catch (err) { this.onFail(err); return false; }
   }
 
   isBusy(): boolean { return this.busy; }

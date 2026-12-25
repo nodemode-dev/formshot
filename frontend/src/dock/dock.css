@@ -32,6 +32,8 @@
 .ft-dock-menu[hidden], .ft-dock-menu-go[hidden], .ft-dock-menu-cmd[hidden], .ft-dock-menu-install[hidden] { display: none; }
 .ft-dock-menu-install, .ft-dock-note-install { flex: none; white-space: nowrap; }
 .ft-dock-menu-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--dock-space-1); }
+.ft-dock-menu-group { margin: var(--dock-space-1) 0 0; padding-top: var(--dock-space-2); border-top: 1px solid var(--dock-border); font-size: var(--dock-fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.ft-dock-menu-group[hidden] { display: none; }
 .ft-dock-menu-go { display: inline-flex; align-items: center; gap: 6px; }
 .ft-dock-menu-how { margin: 0; line-height: 1.4; }
 .ft-dock-menu-cmd { padding: var(--dock-space-1) var(--dock-space-2); border-radius: var(--dock-radius-sm); background: var(--dock-input-bg); font-family: var(--dock-font-mono); font-size: var(--dock-fs-xs); overflow-wrap: anywhere; }

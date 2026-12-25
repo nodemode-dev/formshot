@@ -23,6 +23,7 @@ router = APIRouter(prefix="/api/output", tags=["output"])
 EXTENSIONS = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".exr": "exr", ".psd": "psd", ".tif": "tiff", ".tiff": "tiff"}
 MIN_SIZE, MAX_SIZE, DEFAULT_SIZE = 16, 1024, 256
 MAX_FILES = 2000
+BREAKAWAY = 0x01000000
 THUMB_KEEP = 4000
 
 
@@ -141,12 +142,16 @@ class OpenFolder(BaseModel):
 
 
 def reveal(folder: Path) -> None:
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "start_new_session": True}
     if sys.platform.startswith("win"):
-        getattr(os, "startfile")(str(folder))
+        command = f'explorer "{folder}"'
+        try:
+            subprocess.Popen(command, creationflags=BREAKAWAY, **quiet)
+        except OSError:
+            subprocess.Popen(command, **quiet)
         return
     program = "open" if sys.platform == "darwin" else "xdg-open"
-    subprocess.Popen([program, str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    subprocess.Popen([program, str(folder)], **quiet)
 
 
 @router.post("/open")

@@ -42,12 +42,13 @@ function choose(doc: DocumentSummary, revision: number): Promise<boolean> {
     d.onClose = () => { if (!answered) resolve(false); };
     d.action('Cancel', () => d.close());
     d.action('Do not save', () => { discarded = revision; answer(true); }, 'danger');
-    d.action('Save', async () => {
+    const save = d.action('Save', async () => {
       answered = true;
       d.close();
       resolve(await saveOpen(doc));
     }, 'primary');
     d.open();
+    save.focus();
   });
 }
 

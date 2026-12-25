@@ -26,7 +26,7 @@ FormShot has the test suites the owner asked for at 0.15.2 and no others: `backe
 5. Throttled DOM check: observe mutations on the shell while idle and while the render converges. Expected: no unexpected node churn, no flash, no layout shift.
 6. Kit: `./formshot i18n check`, `./formshot notices --check`, `./formshot agents check`.
 7. Law scan on the change: raw z-index numbers, icon-library imports, emoji, em dashes, new comments, test files outside the suites above.
-8. Release gate: the version bumped at every site together (`VERSION`, `frontend/package.json` and lock, `frontend/src/version.ts`, `backend/app/__init__.py`, the crates' `Cargo.toml` and `native/Cargo.lock`, `src-tauri/Cargo.toml` and `tauri.conf.json`, the README version and Live status badges, CHANGELOG), a Conventional Commit authored as nodemode-ai, the desktop build launched.
+8. Release gate: the version bumped at every site together (`VERSION`, `frontend/package.json` and lock, `frontend/src/version.ts`, `backend/app/__init__.py`, the crates' `Cargo.toml` and `native/Cargo.lock`, `src-tauri/Cargo.toml` and `tauri.conf.json`, the README version and Live status badges, CHANGELOG), a Conventional Commit authored as nodemode-ai (a release is nodemode-ai's own work; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased), the desktop build launched.
 9. Report literally what ran and what did not.
 
 ## Gate

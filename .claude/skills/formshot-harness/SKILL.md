@@ -102,7 +102,7 @@ These come from the dev-rules operating mode and apply to every sub-skill.
 5. No emoji anywhere. No em dash (use a comma, colon, parentheses or the interpunct).
 6. Near-zero comments and no commented-out code. Rationale goes to the HASHOUT_LOG of the side (`frontend/`, `backend/`, `native/`, `setup/`, `src-tauri/`).
 7. Versions v*.*.* are bumped together at every site: `VERSION`, `frontend/package.json` and lock, `frontend/src/version.ts`, `backend/app/__init__.py`, every `native/crates/*/Cargo.toml` and `native/Cargo.lock`, `src-tauri/Cargo.toml` and `tauri.conf.json`, the README version badge and Live status badge, CHANGELOG.
-8. Conventional Commits with the version in the summary, authored as nodemode-ai, no attribution lines.
+8. Conventional Commits with the version in the summary, no attribution lines. nodemode-ai's own work is authored as nodemode-ai; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased.
 9. Tests only where the owner asked for them (0.15.2): `backend/tests/` and the integration tests of fsh-accel (`tests/bvh.rs`), fsh-farm (`tests/wire.rs`) and fsh-commands (`tests/engine_contract.rs`). Run them when a change touches what they cover and extend them with it; any other test suite still waits for the owner to ask in words. Verification is otherwise by building and running.
 10. Planning docs (DEV_PLAN, BUILD_NOTES, TEST_PLAN, REFERENCE_STUDY, root HASHOUT_LOG) live in the planning sidecar zip, not in the tree.
 11. Licences: MIT, Apache-2.0, BSD, ISC, zlib only for linked code; no GPL, LGPL or AGPL linked in. Every new dependency gets a row in `NOTICE.md` in the same commit.

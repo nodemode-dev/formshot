@@ -173,8 +173,15 @@ class Session:
 def beside(startup):
     program = Path(sys.executable)
 
+    def image() -> Path | None:
+        """The AppImage this engine runs from: an app opened from inside the mount would lose its files when this engine leaves."""
+        kept, inside = os.environ.get("APPIMAGE", ""), os.environ.get("APPDIR", "")
+        if not kept or not inside or not os.path.isfile(kept):
+            return None
+        return Path(kept) if os.path.realpath(inside) in map(str, program.resolve().parents) else None
+
     def open_app() -> bool:
-        app = startup.app_beside(program) if getattr(sys, "frozen", False) else None
+        app = (image() or startup.app_beside(program)) if getattr(sys, "frozen", False) else None
         return app is not None and startup.open_app(app)
 
     return open_app

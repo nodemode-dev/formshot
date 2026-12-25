@@ -44,7 +44,7 @@ class Engine(private val context: Context) {
             result.onSuccess { EngineProvider.publish(it.origin, it.key, MCP_PATH) }.onFailure { EngineProvider.clear() }
             if (result.isSuccess) watch()
             main.post {
-                outcome = result
+                outcome = result.takeIf { it.isSuccess }
                 starting = false
                 val calls = waiting.toList()
                 waiting.clear()

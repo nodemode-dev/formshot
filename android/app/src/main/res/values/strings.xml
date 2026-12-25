@@ -4,4 +4,5 @@
     <string name="engine_failed">FormShot could not start its engine: %1$s</string>
     <string name="webview_old">FormShot needs a newer Android System WebView. Update it from the Play Store, then open FormShot again.</string>
     <string name="open_failed">FormShot could not read that file.</string>
+    <string name="save_failed">FormShot could not save the file.</string>
 </resources>

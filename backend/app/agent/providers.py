@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
@@ -51,6 +52,11 @@ PRESETS = (
 
 class ProviderError(RuntimeError):
     pass
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
 
 
 def preset(pid: str) -> Preset | None:
@@ -216,11 +222,14 @@ def _request(p: dict, method: str, path: str, body: dict | None = None, timeout:
             headers["Authorization"] = f"Bearer {key}"
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(path if path.startswith("https://") else base + path, data=data, method=method, headers=headers)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if _loopback(base) else urllib.request.build_opener()
+    opener = urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({})) if _loopback(base) else urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(req, timeout=timeout) as r:
             text = r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            host = urllib.parse.urlsplit(urllib.parse.urljoin(exc.url, exc.headers.get("Location") or "")).hostname
+            raise ProviderError(f"{p['name']}: the address redirects to {host}; set that address if it is right") from None
         raw = exc.read().decode("utf-8", "replace")
         try:
             parsed = json.loads(raw)

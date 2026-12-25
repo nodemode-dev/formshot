@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from app.agent import config, events
@@ -23,6 +24,7 @@ ZIP_MAGIC = b"PK\x03\x04"
 JOURNAL_FOLDER = "sessions"
 TAIL = 20
 SLOW_FACTOR = 5
+HUNG_AFTER = 3600.0
 DEVICE_KEY = "device"
 QUALITY_KEY = "viewportQuality"
 ADAPTIVE_KEY = "adaptiveSampling"
@@ -127,12 +129,14 @@ class Process:
         self.listed = None
         self.applying = False
         self.meta = None
+        self.stuck: float | None = None
 
     def _start(self) -> subprocess.Popen:
         if self.proc is not None and self.proc.poll() is None:
             return self.proc
         self.lines = queue.Queue()
         self.tail = []
+        self.stuck = None
         try:
             proc = subprocess.Popen([self.path, "dispatch", "--journal", str(journal_dir())], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     text=True, encoding="utf-8", errors="replace", bufsize=1, cwd=str(config.data_dir()))
@@ -198,10 +202,16 @@ class Process:
             try:
                 line = self.lines.get(timeout=wait)
             except queue.Empty:
-                self.close()
-                raise EngineError(f"The engine did not answer {name} within {wait:.0f} s, so it was restarted", 504) from None
+                now = time.monotonic()
+                if self.stuck is None:
+                    self.stuck = now
+                if now - self.stuck >= HUNG_AFTER:
+                    self.close()
+                    raise EngineError(f"The engine did not answer {name} and has been silent too long, so it was restarted", 504) from None
+                raise EngineError(f"The engine has not answered {name} within {wait:.0f} s. It is still working; the open project is kept", 504) from None
             if line is None:
                 raise self._stopped()
+            self.stuck = None
             try:
                 reply = json.loads(line)
             except ValueError:

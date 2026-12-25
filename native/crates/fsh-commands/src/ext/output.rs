@@ -224,12 +224,12 @@ pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
         "render.queue_add" => add(engine, st, args),
         "render.queue_list" => Ok(q.list()),
         "render.queue_cancel" => job_id(args).and_then(|id| q.cancel(id)),
-        "render.queue_remove" => job_id(args).and_then(|id| q.remove(id)),
+        "render.queue_remove" => job_id(args).and_then(|id| q.remove(id, &super::spin::needed_jobs(engine))),
         "render.queue_move" => job_id(args).and_then(|id| {
             let index = get_u32(args, "index")?.ok_or_else(|| EngineError::args("render.queue_move needs index"))?;
             q.move_to(id, index as usize)
         }),
-        "render.queue_clear" => Ok(q.clear()),
+        "render.queue_clear" => Ok(q.clear(&super::spin::needed_jobs(engine))),
         "render.queue_pause" => match get_bool(args, "paused") {
             Some(p) => Ok(q.pause(p)),
             None => Err(EngineError::args("render.queue_pause needs paused (true or false)")),
@@ -350,7 +350,8 @@ fn add(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             }
         } else {
             let doc = st.editor.document().clone();
-            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new(), time: None, measure: None }]);
+            let time = st.editor.time();
+            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new(), time, measure: None }]);
         }
         pushed(engine, jobs)
     }
@@ -373,6 +374,15 @@ pub(crate) struct Queued {
 /// configuration or a frame applied), with render.queue_add's output, settings, camera and device arguments. Frame
 /// numbers count on from `frame` across every job. Answers like render.queue_add.
 pub(crate) fn queue_documents(engine: &Engine, st: &mut State, args: &Value, items: Vec<Queued>) -> Result<Value> {
+    queue_items(engine, st, args, items, false)
+}
+
+/// `queue_documents` for one animation frame: every camera's job keeps `frame` as its number.
+pub(super) fn queue_frame(engine: &Engine, st: &mut State, args: &Value, item: Queued) -> Result<Value> {
+    queue_items(engine, st, args, vec![item], true)
+}
+
+fn queue_items(engine: &Engine, st: &mut State, args: &Value, items: Vec<Queued>, same_frame: bool) -> Result<Value> {
     if cfg!(target_arch = "wasm32") {
         return Err(EngineError::Render { code: "unsupported", message: NO_QUEUE.into() });
     }
@@ -408,7 +418,7 @@ pub(crate) fn queue_documents(engine: &Engine, st: &mut State, args: &Value, ite
             out.frame = output.frame + k;
             out.tokens = item.tokens.clone();
             out.measure = measure.clone();
-            k += 1;
+            k += u32::from(!same_frame);
             let s = queue::Spec {
                 source: spec::Source::Ready(Box::new(p.clone())),
                 pick: spec::Pick::Index(i),

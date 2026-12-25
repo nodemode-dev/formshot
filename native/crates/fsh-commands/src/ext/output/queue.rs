@@ -145,6 +145,19 @@ impl QState {
     pub(crate) fn job_mut(&mut self, id: u64) -> Option<&mut Job> {
         self.jobs.iter_mut().find(|j| j.id == id)
     }
+
+    fn movie_frames_needed(&self) -> std::collections::BTreeSet<u64> {
+        self.movies
+            .iter()
+            .filter(|(id, _)| self.jobs.iter().any(|j| j.id == **id && !j.state.finished()))
+            .filter_map(|(_, m)| match &m.frames {
+                crate::ext::video::MovieFrames::Jobs(ids) => Some(ids),
+                crate::ext::video::MovieFrames::Files(_) => None,
+            })
+            .flatten()
+            .copied()
+            .collect()
+    }
 }
 
 pub(crate) struct Shared {
@@ -256,10 +269,13 @@ impl Queue {
     }
 
     /// Removes a queued or finished job; a running one is cancelled and removed when it stops.
-    pub(crate) fn remove(&self, id: u64) -> crate::error::Result<Value> {
+    pub(crate) fn remove(&self, id: u64, held: &[u64]) -> crate::error::Result<Value> {
         {
             let mut q = lock(&self.shared);
             let i = q.jobs.iter().position(|j| j.id == id).ok_or_else(|| unknown(id))?;
+            if q.jobs[i].state == JobState::Done && (held.contains(&id) || q.movie_frames_needed().contains(&id)) {
+                return Err(crate::error::EngineError::state(format!("job {id} is a frame of a movie or spin export that is still being made; remove it when that is finished")));
+            }
             if q.jobs[i].state.active() {
                 q.jobs[i].cancel.store(true, Ordering::SeqCst);
                 q.jobs[i].remove_when_stopped = true;
@@ -287,11 +303,12 @@ impl Queue {
         Ok(self.list())
     }
 
-    /// Removes every finished job.
-    pub(crate) fn clear(&self) -> Value {
+    /// Removes every finished job but the frames a movie or spin export still needs.
+    pub(crate) fn clear(&self, held: &[u64]) -> Value {
         {
             let mut q = lock(&self.shared);
-            q.jobs.retain(|j| !j.state.finished());
+            let needed = q.movie_frames_needed();
+            q.jobs.retain(|j| !j.state.finished() || needed.contains(&j.id) || held.contains(&j.id));
             q.touch();
         }
         self.list()

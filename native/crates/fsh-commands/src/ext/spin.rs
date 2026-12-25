@@ -584,6 +584,13 @@ fn sync_all(engine: &Engine) {
     }
 }
 
+/// Frame jobs of the exports still rendering, which the queue must keep.
+pub(super) fn needed_jobs(engine: &Engine) -> Vec<u64> {
+    sync_all(engine);
+    let me = owner(engine);
+    spins().iter().filter(|s| s.owner == me && matches!(s.lock().phase, Phase::Rendering)).flat_map(|s| s.jobs.iter().copied()).collect()
+}
+
 fn spin_json(spin: &Spin) -> Value {
     let p = spin.lock();
     let n = spin.plan.views.len().max(1);

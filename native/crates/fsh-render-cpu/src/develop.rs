@@ -188,6 +188,17 @@ pub fn upscale(radiance: &[Rgb], alpha: &[f32], sw: u32, sh: u32, dw: u32, dh: u
 
 /// Develops mean radiance (ACEScg) and coverage into display and linear buffers.
 pub fn develop(radiance: &[Rgb], alpha: &[f32], width: u32, height: u32, style: &ImageStyle, transparent: bool) -> Image {
+    develop_into(radiance, alpha, width, height, style, transparent, None)
+}
+
+/// `develop`, and for AgX and ACES also the display values before the 8-bit step, for files with more bits.
+pub fn develop_precise(radiance: &[Rgb], alpha: &[f32], width: u32, height: u32, style: &ImageStyle, transparent: bool) -> (Image, Option<Vec<[f32; 3]>>) {
+    let mut shown = matches!(style.tone_map, ToneMap::Agx | ToneMap::Aces).then(Vec::new);
+    let image = develop_into(radiance, alpha, width, height, style, transparent, shown.as_mut());
+    (image, shown)
+}
+
+fn develop_into(radiance: &[Rgb], alpha: &[f32], width: u32, height: u32, style: &ImageStyle, transparent: bool, precise: Option<&mut Vec<[f32; 3]>>) -> Image {
     let (w, h) = (width as usize, height as usize);
     let n = w * h;
     let gain = if style.exposure.is_finite() { 2.0f32.powf(style.exposure.clamp(-20.0, 20.0)) } else { 1.0 };
@@ -225,6 +236,12 @@ pub fn develop(radiance: &[Rgb], alpha: &[f32], width: u32, height: u32, style: 
     });
     if !style.effects_off() {
         apply_effects(&mut colour, w, h, style);
+    }
+    if let Some(out) = precise {
+        out.extend(colour.iter().map(|&c| match style.tone_map {
+            ToneMap::Aces => aces_srgb_linear(c).map(|v| aces_encode(v.clamp(0.0, 1.0))),
+            _ => agx_display_linear(colour::apply_f(&colour::matrices().ap1_to_rec2020, c)).map(|v| srgb_encode(v.clamp(0.0, 1.0))),
+        }));
     }
     let ocio = match style.tone_map {
         ToneMap::Ocio(_) => ocio_processor(style.tone_map).ok(),

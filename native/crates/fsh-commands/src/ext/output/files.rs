@@ -6,7 +6,7 @@ use super::denoise::Beauty;
 use super::naming;
 use super::spec::Output;
 use fsh_io::write::{encode, Alpha, Chromaticities, Depth, Layer, LayeredImage, Metadata, TiffSample, WriteOptions};
-use fsh_render_cpu::{develop, develop_pass, display, PassBuffer};
+use fsh_render_cpu::{develop_pass, develop_precise, display, PassBuffer};
 use fsh_scene::{BackgroundMode, PassClass, PassKind, RenderSnapshot, ToneMap};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -87,10 +87,12 @@ fn beauty_layer(cx: &Context, b: &Beauty, w: u32, h: u32, linear: bool, alpha: b
         }
         return (Layer::new("beauty", channels, data), Alpha::Premultiplied);
     }
-    let img = develop(&b.radiance, &b.alpha, w, h, &cx.snapshot.image, transparent);
+    let (img, shown) = develop_precise(&b.radiance, &b.alpha, w, h, &cx.snapshot.image, transparent);
     let precise = sixteen(&cx.output.options) && !matches!(cx.snapshot.image.tone_map, ToneMap::Ocio(_));
     for i in 0..n {
-        let rgb = if precise {
+        let rgb = if let Some(v) = shown.as_ref().filter(|_| precise) {
+            v[i]
+        } else if precise {
             let l = &img.linear[i * 4..i * 4 + 3];
             display([l[0], l[1], l[2]], cx.snapshot.image.tone_map)
         } else {

@@ -409,8 +409,12 @@ fn queue_items(engine: &Engine, st: &mut State, args: &Value, items: Vec<Queued>
         };
         let mut warnings = Vec::new();
         let env = spec::environment(&doc, &st.kept, &mut warnings);
-        for i in spec::cameras(&doc, &pick)? {
+        let cameras = spec::cameras(&doc, &pick)?;
+        let token = |n: usize| doc.cameras().get(n).map(|c| naming::safe(&c.name).to_lowercase());
+        for &i in &cameras {
             let (snapshot, samples, denoise, name) = spec::scene_at(&doc, i, &overrides, item.time)?;
+            let twin = same_frame && cameras.iter().any(|&o| o != i && token(o) == token(i));
+            let name = if twin { format!("{name} {}", i + 1) } else { name };
             let set = crate::textures::lookup(st, &snapshot.textures);
             let textures = (!set.images.is_empty()).then_some(set);
             let (ies, ies_warnings) = crate::ext::lighting::ies_tables(st, &snapshot);
@@ -421,6 +425,9 @@ fn queue_items(engine: &Engine, st: &mut State, args: &Value, items: Vec<Queued>
             out.frame = output.frame + k;
             out.tokens = item.tokens.clone();
             out.measure = measure.clone();
+            if same_frame && cameras.len() > 1 && !out.name.contains("{camera}") {
+                out.name.push_str("_{camera}");
+            }
             k += u32::from(!same_frame);
             let s = queue::Spec {
                 source: spec::Source::Ready(Box::new(p.clone())),

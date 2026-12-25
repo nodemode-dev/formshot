@@ -402,8 +402,8 @@ fn medium_shadow(ray: TraceRay, link: u32, shadows: bool, stack: MedStack) -> ve
     return vec3<f32>(0.0);
 }
 
-fn lamp_visible(flags: u32, vertex: u32, camera_chain: bool) -> bool {
-    if vertex == 0u {
+fn lamp_visible(flags: u32, primary: bool, camera_chain: bool) -> bool {
+    if primary {
         return (flags & LF_CAMERA) != 0u;
     }
     if camera_chain {
@@ -449,6 +449,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
     var regularize = false;
     var first = true;
     var passes = 0u;
+    var passed = 0.0;
     var mirror = false;
     var mirror_b = vec3<f32>(0.0);
     var mirror_f = 0.0;
@@ -493,6 +494,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             }
             tp = tp * mirror_w * refl;
             camera_chain = false;
+            primary = false;
             prev_delta = true;
             arrive_direct = true;
             direct = true;
@@ -578,7 +580,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         if USE_LAMPS && !med_vertex {
             let lamps = lamp_count();
             for (var i = 0u; i < lamps; i += 1u) {
-                if !lamp_visible(lights[i].flags, vertex, camera_chain) {
+                if !lamp_visible(lights[i].flags, primary, camera_chain) {
                     continue;
                 }
                 if lt_present() && origin_inst != NONE && !lt_lights(lt_lamp(i), origin_inst) {
@@ -599,7 +601,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         let catcher = !is_inf_pos(t_ground);
         if !catcher && !hit_geo && !med_vertex {
             if camera_chain {
-                let bg = background(ray.origin, normalize_or(ray.dir, vec3<f32>(0.0)), vertex == 0u, primary, film_pos);
+                let bg = background(ray.origin, normalize_or(ray.dir, vec3<f32>(0.0)), primary, primary, film_pos);
                 if bg.w > 0.0 && first {
                     out.alpha = 1.0;
                 }
@@ -644,12 +646,12 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
         if catcher {
             p = ray.origin + ray.dir * t_ground;
             p = vec3<f32>(p.x, frame.ground_height, p.z);
-            b = spectral_emitted(background(ray.origin, dir, vertex == 0u, primary, film_pos).xyz);
+            b = spectral_emitted(background(ray.origin, dir, primary, primary, film_pos).xyz);
             m = bsdf_inputs(frame.ground_material);
             if first {
                 out.albedo = vec3<f32>(1.0);
                 out.normal = UP;
-                out.depth = t_ground * length3(ray.dir);
+                out.depth = passed + t_ground * length3(ray.dir);
                 out.hit = true;
                 pass_capture(sp, out.depth, p, UP, m.specular_roughness, h, false);
             }
@@ -680,6 +682,9 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     med_skips += 1u;
                     if med_skips > MAX_PASS_THROUGH {
                         break;
+                    }
+                    if first {
+                        passed += h.t * length3(ray.dir);
                     }
                     ray = ray_spawn(p, ng, dir);
                     vertex += 1u;
@@ -719,7 +724,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
             if first {
                 out.alpha = 1.0;
                 out.hit = true;
-                out.depth = h.t * length3(ray.dir);
+                out.depth = passed + h.t * length3(ray.dir);
                 out.normal = select(ns, -ns, dot3(ns, wo) < 0.0);
             }
             if m.opacity < 1.0 {
@@ -732,6 +737,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     if first {
                         out.alpha = 0.0;
                         out.hit = false;
+                        passed += h.t * length3(ray.dir);
                     }
                     ray = ray_spawn(p, ng, dir);
                     vertex += 1u;
@@ -848,7 +854,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                     ph.u = fib.b1;
                     ph.v = fib.b2;
                 }
-                pass_capture(sp, h.t * length3(ray.dir), p, select(ng, -ng, dot3(ng, wo) < 0.0), m.specular_roughness, ph, true);
+                pass_capture(sp, passed + h.t * length3(ray.dir), p,select(ng, -ng, dot3(ng, wo) < 0.0), m.specular_roughness, ph, true);
             }
             let e = bsdf_emitted_ctx(bsdf, &ctx);
             if !is_black3(e) && closure != CL_FIBRE {
@@ -941,7 +947,7 @@ fn path_sample(x: u32, y: u32, pixel: u32, sample: u32, centre: bool) -> SampleO
                         w = power_heuristic(1.0, pdf_l, 1.0, phase);
                     }
                     shadow_rays[0] = shadow_ray(p, ls.wi, ls.wi, ls.aim, ls.has_aim);
-                    shadow_value[0] = tp * ls.radiance * (phase * w / pdf_l);
+                    shadow_value[0] = tp * spectral_light(choice, ls.radiance) * (phase * w / pdf_l);
                     shadow_link[0] = lamp_link;
                     shadows = 1u;
                 }

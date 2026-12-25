@@ -548,7 +548,7 @@ pub(crate) fn walk(
         }
         let d = r.direction.normalize();
         let ps = sample_henyey_greenstein(d, c.g, media.draw2(sp));
-        r = Ray::new(r.origin + d * distance, ps.wi);
+        r = Ray::new(r.origin + d * distance, ps.wi).at_time(r.time);
         *rays += 1;
         hit = scene.closest_hit(&r, M_TRANSMISSION);
     }

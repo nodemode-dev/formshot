@@ -134,6 +134,10 @@
  "{n} steps": "{n} trinn",
  "{n} tokens": "{n} tokens",
  "{program} is installed. It may ask you to sign in the first time.": "{program} er installert. Det kan be deg logge på første gang.",
+ "{program} was not found after the install. Its tab shows why.": "Fant ikke {program} etter installasjonen. Fanen viser hvorfor.",
+ "The connection to this terminal was lost.": "Forbindelsen til denne terminalen ble brutt.",
+ "Delete closes this tab": "Delete lukker denne fanen",
+ "The answer was not received. Try again.": "Svaret ble ikke mottatt. Prøv igjen.",
  "{program} is installed. Start it in a new tab.": "{program} er installert. Start det i en ny fane.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} finnes ikke på denne datamaskinen ennå. Installer det her med ett klikk, eller kjør kommandoen nedenfor; det ber deg logge på første gang."
 }

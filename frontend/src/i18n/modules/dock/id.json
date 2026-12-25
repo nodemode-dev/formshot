@@ -134,6 +134,10 @@
  "{n} steps": "{n} langkah",
  "{n} tokens": "{n} token",
  "{program} is installed. It may ask you to sign in the first time.": "{program} sudah terpasang. Program ini mungkin meminta Anda masuk saat pertama kali.",
+ "{program} was not found after the install. Its tab shows why.": "{program} tidak ditemukan setelah pemasangan. Tabnya menunjukkan alasannya.",
+ "The connection to this terminal was lost.": "Koneksi ke terminal ini terputus.",
+ "Delete closes this tab": "Delete menutup tab ini",
+ "The answer was not received. Try again.": "Jawaban tidak diterima. Coba lagi.",
  "{program} is installed. Start it in a new tab.": "{program} sudah terpasang. Jalankan di tab baru.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} belum ada di komputer ini. Pasang di sini dengan satu klik, atau jalankan perintah di bawah; program ini meminta Anda masuk saat pertama kali."
 }

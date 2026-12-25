@@ -134,6 +134,10 @@
  "{n} steps": "{n} steg",
  "{n} tokens": "{n} tokens",
  "{program} is installed. It may ask you to sign in the first time.": "{program} är installerat. Det kan be dig logga in första gången.",
+ "{program} was not found after the install. Its tab shows why.": "{program} hittades inte efter installationen. Fliken visar varför.",
+ "The connection to this terminal was lost.": "Anslutningen till den här terminalen bröts.",
+ "Delete closes this tab": "Delete stänger den här fliken",
+ "The answer was not received. Try again.": "Svaret togs inte emot. Försök igen.",
  "{program} is installed. Start it in a new tab.": "{program} är installerat. Starta det i en ny flik.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} finns inte på den här datorn ännu. Installera det här med ett klick, eller kör kommandot nedan; det ber dig logga in första gången."
 }

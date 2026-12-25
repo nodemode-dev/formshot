@@ -134,6 +134,10 @@
   "{n} steps": "{n} 步",
   "{n} tokens": "{n} 個權杖",
   "{program} is installed. It may ask you to sign in the first time.": "{program} 已安裝。第一次使用時可能會要求你登入。",
+  "{program} was not found after the install. Its tab shows why.": "安裝後找不到 {program}。原因請見其分頁。",
+  "The connection to this terminal was lost.": "與此終端機的連線已中斷。",
+  "Delete closes this tab": "按 Delete 鍵關閉此分頁",
+  "The answer was not received. Try again.": "未收到回覆。請再試一次。",
   "{program} is installed. Start it in a new tab.": "{program} 已安裝。請在新分頁中啟動它。",
   "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "這部電腦上還沒有 {program}。可在這裡一鍵安裝，或執行下方的命令；第一次使用時會要求你登入。"
 }

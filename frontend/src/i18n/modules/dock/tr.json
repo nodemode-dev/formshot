@@ -134,6 +134,10 @@
  "{n} steps": "{n} adım",
  "{n} tokens": "{n} belirteç",
  "{program} is installed. It may ask you to sign in the first time.": "{program} yüklendi. İlk seferde oturum açmanızı isteyebilir.",
+ "{program} was not found after the install. Its tab shows why.": "{program} kurulumdan sonra bulunamadı. Nedeni sekmesinde görünür.",
+ "The connection to this terminal was lost.": "Bu terminalle bağlantı kesildi.",
+ "Delete closes this tab": "Delete bu sekmeyi kapatır",
+ "The answer was not received. Try again.": "Yanıt alınamadı. Yeniden deneyin.",
  "{program} is installed. Start it in a new tab.": "{program} yüklü. Yeni bir sekmede başlatın.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} henüz bu bilgisayarda yok. Burada tek tıklamayla yükleyin ya da aşağıdaki komutu çalıştırın; ilk seferde oturum açmanızı ister."
 }

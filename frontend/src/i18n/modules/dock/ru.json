@@ -134,6 +134,10 @@
  "{n} steps": "Шагов: {n}",
  "{n} tokens": "Токенов: {n}",
  "{program} is installed. It may ask you to sign in the first time.": "{program} установлен. При первом запуске он может попросить войти в систему.",
+ "{program} was not found after the install. Its tab shows why.": "{program} не найден после установки. Причина видна на его вкладке.",
+ "The connection to this terminal was lost.": "Соединение с этим терминалом потеряно.",
+ "Delete closes this tab": "Клавиша Delete закрывает эту вкладку",
+ "The answer was not received. Try again.": "Ответ не получен. Попробуйте ещё раз.",
  "{program} is installed. Start it in a new tab.": "{program} установлен. Запустите его в новой вкладке.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} пока нет на этом компьютере. Установите его здесь одним щелчком или выполните команду ниже; при первом запуске он попросит войти в систему."
 }

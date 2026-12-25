@@ -134,6 +134,10 @@
  "{n} steps": "{n} stappen",
  "{n} tokens": "{n} tokens",
  "{program} is installed. It may ask you to sign in the first time.": "{program} is geïnstalleerd. De eerste keer kan het je vragen om aan te melden.",
+ "{program} was not found after the install. Its tab shows why.": "{program} is na de installatie niet gevonden. Het tabblad laat zien waarom.",
+ "The connection to this terminal was lost.": "De verbinding met deze terminal is verbroken.",
+ "Delete closes this tab": "Delete sluit dit tabblad",
+ "The answer was not received. Try again.": "Het antwoord is niet ontvangen. Probeer het opnieuw.",
  "{program} is installed. Start it in a new tab.": "{program} is geïnstalleerd. Start het in een nieuw tabblad.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} staat nog niet op deze computer. Installeer het hier met één klik, of voer de opdracht hieronder uit; de eerste keer vraagt het je om aan te melden."
 }

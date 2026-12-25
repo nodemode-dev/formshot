@@ -134,6 +134,10 @@
  "{n} steps": "{n} lépés",
  "{n} tokens": "{n} token",
  "{program} is installed. It may ask you to sign in the first time.": "A(z) {program} telepítve van. Első alkalommal bejelentkezést kérhet.",
+ "{program} was not found after the install. Its tab shows why.": "A(z) {program} a telepítés után nem található. Az ok a lapján látható.",
+ "The connection to this terminal was lost.": "A kapcsolat megszakadt ezzel a terminállal.",
+ "Delete closes this tab": "A Delete bezárja ezt a lapot",
+ "The answer was not received. Try again.": "A válasz nem érkezett meg. Próbálja újra.",
  "{program} is installed. Start it in a new tab.": "A(z) {program} telepítve van. Indítsa el egy új lapon.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "A(z) {program} még nincs ezen a számítógépen. Telepítse itt egy kattintással, vagy futtassa az alábbi parancsot; első alkalommal bejelentkezést kér."
 }

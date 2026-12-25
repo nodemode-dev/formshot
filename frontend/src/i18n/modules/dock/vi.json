@@ -134,6 +134,10 @@
  "{n} steps": "{n} bước",
  "{n} tokens": "{n} token",
  "{program} is installed. It may ask you to sign in the first time.": "{program} đã được cài đặt. Lần đầu nó có thể yêu cầu bạn đăng nhập.",
+ "{program} was not found after the install. Its tab shows why.": "Không tìm thấy {program} sau khi cài đặt. Tab của nó cho biết lý do.",
+ "The connection to this terminal was lost.": "Đã mất kết nối với terminal này.",
+ "Delete closes this tab": "Phím Delete đóng tab này",
+ "The answer was not received. Try again.": "Chưa nhận được câu trả lời. Hãy thử lại.",
  "{program} is installed. Start it in a new tab.": "{program} đã được cài đặt. Hãy khởi động nó trong tab mới.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "Máy tính này chưa có {program}. Hãy cài ở đây chỉ với một cú nhấp, hoặc chạy lệnh bên dưới; lần đầu nó sẽ yêu cầu bạn đăng nhập."
 }

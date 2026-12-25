@@ -134,6 +134,10 @@
  "{n} steps": "{n} vaihetta",
  "{n} tokens": "{n} tokenia",
  "{program} is installed. It may ask you to sign in the first time.": "{program} on asennettu. Se voi pyytää kirjautumaan sisään ensimmäisellä kerralla.",
+ "{program} was not found after the install. Its tab shows why.": "Ohjelmaa {program} ei löytynyt asennuksen jälkeen. Sen välilehti kertoo syyn.",
+ "The connection to this terminal was lost.": "Yhteys tähän päätteeseen katkesi.",
+ "Delete closes this tab": "Delete sulkee tämän välilehden",
+ "The answer was not received. Try again.": "Vastausta ei vastaanotettu. Yritä uudelleen.",
  "{program} is installed. Start it in a new tab.": "{program} on asennettu. Käynnistä se uudella välilehdellä.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} ei ole vielä tällä tietokoneella. Asenna se tästä yhdellä napsautuksella tai suorita alla oleva komento; se pyytää kirjautumaan sisään ensimmäisellä kerralla."
 }

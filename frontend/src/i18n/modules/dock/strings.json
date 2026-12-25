@@ -134,6 +134,10 @@
 "{n} steps",
 "{n} tokens",
 "{program} is installed. It may ask you to sign in the first time.",
+"{program} was not found after the install. Its tab shows why.",
+"The connection to this terminal was lost.",
+"Delete closes this tab",
+"The answer was not received. Try again.",
 "{program} is installed. Start it in a new tab.",
 "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time."
 ]

@@ -247,7 +247,7 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         return Err(EngineError::args("measure.render renders the open document; it takes no project"));
     }
     let doc = st.editor.document().clone();
-    let Some(shapes) = drawing(&doc) else {
+    let Some(shapes) = drawing(&st.editor.evaluated()) else {
         return Err(EngineError::args("there is no visible measurement to draw (measure.add_distance adds one)"));
     };
     let label = get_str(args, "label").filter(|l| !l.trim().is_empty()).unwrap_or("Measured").to_string();
@@ -255,7 +255,7 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
     if let Some(o) = a.as_object_mut() {
         o.remove("label");
     }
-    queue_documents(engine, st, &a, vec![Queued { doc, label, tokens: BTreeMap::new(), time: None, measure: Some(shapes) }])
+    queue_documents(engine, st, &a, vec![Queued { doc, label, tokens: BTreeMap::new(), time: st.editor.time(), measure: Some(shapes) }])
 }
 
 fn point(v: &Value) -> Option<Vec3> {

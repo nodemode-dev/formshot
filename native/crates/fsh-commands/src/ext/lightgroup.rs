@@ -12,6 +12,7 @@ use crate::error::{EngineError, Result};
 use crate::util::{base64, get_bool, get_str, get_u32};
 use fsh_core::{MaterialKey, NodeId, Rgb};
 use fsh_render_cpu::develop;
+use fsh_scene::animation::Target;
 use fsh_scene::{BackgroundMode, ChangeLevel, Document, Editor, ImageStyle, NodeKind};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -68,7 +69,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "lightgroup.render",
-        description: "Queue one final render per light group into folder, each of a copy of the document with every other group off and a neutral image style, as float OpenEXR files lightgroup_<group>.exr, and write lightgroups.json there. Takes render.queue_add's size, samples, seed, denoise, transparent, camera and device arguments. The document itself is not changed; lightgroup.compose then mixes the pictures without rendering.",
+        description: "Queue one final render per light group into folder, each of a copy of the document with every other group off and a neutral image style, at the time shown (anim.seek), as float OpenEXR files lightgroup_<group>.exr, and write lightgroups.json there. Takes render.queue_add's size, samples, seed, denoise, transparent, camera and device arguments. The document itself is not changed; lightgroup.compose then mixes the pictures without rendering.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -137,6 +138,21 @@ pub(crate) fn groups(doc: &Document) -> Vec<Group> {
 /// A copy of the document lit by `group` alone, with the neutral image style (so the file is plain light).
 pub(crate) fn isolate(doc: &Document, group: &Group, all: &[Group]) -> Result<Document> {
     let mut ed = Editor::new(doc.clone());
+    let overriding: Vec<String> = doc
+        .data()
+        .animation
+        .tracks
+        .iter()
+        .filter(|t| match &t.target {
+            Target::Material { param, .. } => group.name != EMISSIVE && param == "emission_luminance",
+            Target::Visibility { node } => all.iter().any(|g| g.name != group.name && g.lights.contains(node)),
+            _ => false,
+        })
+        .map(|t| t.id.clone())
+        .collect();
+    for track in overriding {
+        ed.dispatch("anim.remove_track", json!({"track": track}))?;
+    }
     let hide: Vec<u64> = all.iter().filter(|g| g.name != group.name).flat_map(|g| g.lights.iter().map(|id| id.raw())).collect();
     if !hide.is_empty() {
         ed.dispatch("scene.set_visible", json!({"ids": hide, "visible": false}))?;
@@ -188,7 +204,7 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         return Err(EngineError::args("lightgroup.render makes one picture per group: give one camera, not all"));
     }
     let doc = st.editor.document().clone();
-    let all = groups(&doc);
+    let all = groups(&st.editor.evaluated());
     if all.is_empty() {
         return Err(EngineError::args("the scene gives no light: add a light, an environment or an emissive material"));
     }
@@ -216,7 +232,7 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             o.insert("overwrite".into(), json!(true));
             o.insert("label".into(), json!(format!("Light group: {}", g.name)));
         }
-        let queued = Queued { doc: copy, label: format!("Light group: {}", g.name), tokens: BTreeMap::new(), time: None, measure: None };
+        let queued = Queued { doc: copy, label: format!("Light group: {}", g.name), tokens: BTreeMap::new(), time: st.editor.time(), measure: None };
         jobs.push(queue_documents(engine, st, &a, vec![queued])?);
         listed.push(json!({"name": g.name, "file": format!("{name}.exr")}));
     }

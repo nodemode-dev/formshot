@@ -120,7 +120,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "render.queue_remove",
-        description: "Remove a job from the queue (a running job is cancelled first). Answers the queue.",
+        description: "Remove a job from the queue (a running job is cancelled first). A finished job whose frame a movie or spin export still being made needs is kept, and the call is refused. Answers the queue.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -136,7 +136,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "render.queue_clear",
-        description: "Remove every done, failed and cancelled job from the queue. Answers the queue.",
+        description: "Remove every done, failed and cancelled job from the queue, keeping the finished frames that a movie or spin export still being made needs. Answers the queue.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,

@@ -63,7 +63,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "config.render_all",
-        description: "Queue one final render per valid configuration (up to limit): each renders a copy of the document with that configuration applied, so the open document never changes. Takes render.queue_add's arguments; file names may use {config} and {variant}, and default to {project}_{config}_{pass}. Answers the new jobs.",
+        description: "Queue one final render per valid configuration (up to limit): each renders a copy of the document with that configuration applied, at the time shown (anim.seek), so the open document never changes. Takes render.queue_add's arguments; file names may use {config} and {variant}, and default to {project}_{config}_{pass}. Answers the new jobs.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -200,7 +200,7 @@ fn render_all(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             tokens.insert("variant", variants.join(" - "));
         }
         let label = if label.is_empty() { name.clone() } else { format!("{label}: {name}") };
-        items.push(Queued { doc: copy, label, tokens, time: None, measure: None });
+        items.push(Queued { doc: copy, label, tokens, time: st.editor.time(), measure: None });
         names.push(name);
     }
     let mut args = args.clone();

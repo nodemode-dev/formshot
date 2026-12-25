@@ -70,7 +70,7 @@ fn status_schema() -> Value {
 pub(super) static COMMANDS: &[ExtCommand] = &[
     ExtCommand {
         name: "export.spin",
-        description: "Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server, plus spin.mp4 and spin.gif, one turn of the camera's own row encoded by ffmpeg (12 frames a second by default). The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.",
+        description: "Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. With a time shown (anim.seek) the turn starts from the pose shown. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server, plus spin.mp4 and spin.gif, one turn of the camera's own row encoded by ffmpeg (12 frames a second by default). The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -398,7 +398,12 @@ fn export(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         Some(n) if (64..=16384).contains(&n) => n,
         Some(n) => return Err(bad(format!("gif_width must be 64 to 16384, got {n}"))),
     };
-    let doc = st.editor.document().clone();
+    let mut doc = st.editor.evaluated().into_owned();
+    if st.editor.time().is_some() && doc.data().animation.moves() {
+        let mut ed = Editor::new(doc);
+        ed.dispatch("anim.clear", json!({"all": true}))?;
+        doc = ed.into_document();
+    }
     let (list, start_row, distance) = views(&doc, args, columns, rows)?;
     let title = match get_str(args, "title").map(str::trim).filter(|t| !t.is_empty()) {
         Some(t) => t.to_string(),

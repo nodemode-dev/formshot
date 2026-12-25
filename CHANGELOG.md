@@ -2,6 +2,34 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.34.2 · 2026-12-25
+
+A fix release: unsaved work is kept, and saved projects and final renders match what is on screen.
+
+### New
+
+- FormShot asks about unsaved changes before it closes, quits, updates, or opens another project.
+
+### Fixed
+
+- "Save projects as you work" now saves a project that already has a file.
+- A document with unsaved changes that is replaced stays in the crash journal.
+- A long command no longer restarts the engine and empties the open project.
+- Saving keeps the HDRI of every shot.
+- Final renders use IES light profiles.
+- Every render of the open project, shots, spin exports and farm jobs included, draws the moment shown on the timeline.
+- Movies, frame numbers and movie options in the render queue; each camera gets its own file when all cameras are rendered.
+- 16-bit and EXR output, cutouts, motion blur in media, spectral volumes and the depth pass. A still EXR names its colour primaries.
+- Re-imported models keep shared meshes, and OBJ names with `#` stay whole.
+- On the desktop, Open works on the chosen file.
+- Selected text can be copied from the right-click menu again, and menus and popups open in place in a zoomed browser tab.
+- Shell tabs in the Linux AppImage use your own libraries; on Windows, programs opened from FormShot stay open after it quits.
+- Agent dock 2.4.2, terminals, saved provider keys and Android file handling.
+
+### Checked
+
+- Window type check and build, `./formshot i18n check`, `./formshot agents check`, the engine's clippy and tests, its self-test with a software GPU, and the backend tests against a built engine (306 passed). The desktop shell compiles for Linux, Windows and macOS, and the Android sources type-check. Not run: the installed app on any system, an Android build, a real GPU.
+
 ## 0.34.1 · 2026-12-23
 
 A small fix release: a right-click no longer opens the browser's menu.

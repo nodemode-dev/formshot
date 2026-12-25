@@ -13,6 +13,7 @@ from app.agent import config
 router = APIRouter()
 NAME = re.compile(r"^[A-Za-z0-9_.-]{1,80}\Z")
 PNG = b"\x89PNG\r\n\x1a\n"
+BREAKAWAY = 0x01000000
 
 
 def _path(name: str) -> Path:
@@ -30,13 +31,16 @@ def _open(path: Path) -> str:
         if sys.platform == "darwin":
             cmd = ["open", "-a", app, str(path)] if app else ["open", str(path)]
         elif os.name == "nt":
-            if not app:
-                os.startfile(str(path))
-                return "the default app"
-            cmd = [app, str(path)]
+            cmd = [app, str(path)] if app else f'explorer "{path}"'
         else:
             cmd = [app, str(path)] if app else ["xdg-open", str(path)]
-        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "start_new_session": True}
+        try:
+            subprocess.Popen(cmd, creationflags=BREAKAWAY if os.name == "nt" else 0, **quiet)
+        except OSError:
+            if os.name != "nt":
+                raise
+            subprocess.Popen(cmd, **quiet)
     except (OSError, ValueError) as exc:
         raise HTTPException(500, f"Could not open {path.name} in {app or 'the default app'}: {exc}") from None
     return app or "the default app"

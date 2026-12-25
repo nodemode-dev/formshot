@@ -21,7 +21,7 @@ fn saved(app: &AppHandle) -> Map<String, Value> {
 pub fn script(app: &AppHandle, origin: &str) -> String {
     let entries = Value::Object(saved(app)).to_string();
     format!(
-        "(function(){{if(window.location.origin!=={origin:?})return;var s;try{{s=window.localStorage;}}catch(e){{return;}}if(!s)return;var saved={entries};try{{for(var k in saved){{if(Object.prototype.hasOwnProperty.call(saved,k))s.setItem(k,saved[k]);}}}}catch(e){{}}\
+        "(function(){{if(window.top!==window||window.location.origin!=={origin:?})return;var s;try{{s=window.localStorage;}}catch(e){{return;}}if(!s)return;var saved={entries};try{{var once=window.sessionStorage;if(!once.getItem('form.window-store')){{for(var k in saved){{if(Object.prototype.hasOwnProperty.call(saved,k))s.setItem(k,saved[k]);}}once.setItem('form.window-store','1');}}}}catch(e){{}}\
 var P=Storage.prototype,set=P.setItem,del=P.removeItem,clr=P.clear,t=0;\
 function save(){{t=0;var all={{}};for(var i=0;i<s.length;i++){{var k=s.key(i);if(k!==null)all[k]=s.getItem(k);}}var I=window.__TAURI_INTERNALS__;if(I)I.invoke('window_store_set',{{entries:all}}).catch(function(){{}});}}\
 function later(o){{if(o===s&&!t)t=setTimeout(save,250);}}\

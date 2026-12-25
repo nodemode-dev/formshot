@@ -196,13 +196,21 @@ fn index_in_parent(doc: &Document, id: NodeId) -> Option<usize> {
 }
 
 /// Replaces a part's mesh by the re-read one in place (`scene.set_part_mesh`): the part keeps its id, place, name,
-/// material, transform, children and every other setting, and its old mesh goes when nothing else uses it.
-fn replace_mesh(st: &mut State, d: NodeId, mesh: &ImportMesh, outs: &mut Vec<Outcome>) -> Result<NodeId> {
+/// material, transform, children and every other setting, and its old mesh goes when nothing else uses it. Parts that
+/// shared a mesh in the file share the one added here (`made`).
+fn replace_mesh(st: &mut State, d: NodeId, mesh: &ImportMesh, made: &mut BTreeMap<MeshKey, u64>, outs: &mut Vec<Outcome>) -> Result<NodeId> {
     if part_of(st.editor.document().get_node(d)?).is_none() {
         return Ok(d);
     }
-    exec(st, Command::MeshAdd(MeshAdd { key: None, mesh: Arc::clone(&mesh.mesh) }), outs)?;
-    let key = outs.last().and_then(|o| o.created.first().copied()).ok_or_else(|| EngineError::state("mesh.add created no key"))?;
+    let key = match made.get(&mesh.key) {
+        Some(key) => *key,
+        None => {
+            exec(st, Command::MeshAdd(MeshAdd { key: None, mesh: Arc::clone(&mesh.mesh) }), outs)?;
+            let key = outs.last().and_then(|o| o.created.first().copied()).ok_or_else(|| EngineError::state("mesh.add created no key"))?;
+            made.insert(mesh.key, key);
+            key
+        }
+    };
     dispatch(st, "scene.set_part_mesh", json!({"id": d.raw(), "mesh": key, "remove_unused": true}), outs)?;
     Ok(d)
 }
@@ -384,8 +392,9 @@ fn reread(st: &mut State, top: NodeId, outs: &mut Vec<Outcome>, rep: &mut FileRe
             dispatch(st, "scene.set_metadata", json!({"id": id, "key": source::MISSING, "value": null}), outs)?;
         }
     }
+    let mut made = BTreeMap::new();
     for (d, mesh) in swaps {
-        replace_mesh(st, d, &mesh, outs)?;
+        replace_mesh(st, d, &mesh, &mut made, outs)?;
         rep.updated += 1;
     }
     for (parent, nodes) in added {

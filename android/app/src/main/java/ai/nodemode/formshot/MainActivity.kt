@@ -163,6 +163,10 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         (getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(devices, null)
         reform()
+        if (failed) {
+            failed = false
+            start()
+        }
     }
 
     override fun onStop() {

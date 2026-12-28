@@ -190,6 +190,9 @@ pub(super) fn submit(engine: &Engine, st: &mut State, args: &Value) -> Result<Va
         t => t.to_string(),
     };
     let current_frame = anim["frame"].as_u64().unwrap_or(1) as u32;
+    if !matches!(jobs, Jobs::Frames { .. }) && anim["moves"] == true {
+        base.frame = anim["frame"].as_i64().map(|f| (f.max(0) as u32 + 1).min(frame_count));
+    }
     let specs = dispatch::plan(&Plan { jobs, template, title: &title, shots: &shots, configs: &configs, current_frame, base: &base }).map_err(engine_error)?;
     if farm().workers().is_empty() {
         return Err(EngineError::state("the farm has no workers: add one with farm.add_worker"));

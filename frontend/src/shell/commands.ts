@@ -5,8 +5,10 @@ import type { RenderLoop } from '../engine/render';
 import { t } from '../i18n';
 import { callCommand, getCommand, registerCommands, registerMenu, type CommandSpec, type Disposer } from './registry';
 import { toast } from './toast';
+import { settleUnsaved } from './unsaved';
 
 export const ENGINE_PREFIX = 'engine.';
+const REPLACES_DOCUMENT: ReadonlySet<string> = new Set(['file.new', 'file.open', 'file.close', 'file.recover', 'document.new', 'document.open', 'document.close']);
 
 export const ENGINE_COMMANDS = {
   create: 'document.new',
@@ -109,7 +111,10 @@ function catalogueSpecs(client: EngineClient): CommandSpec[] {
     group: t('Engine'),
     palette: !entryRequiresArgs(entry),
     enabled: () => client.state === 'ready',
-    run: (args?: Record<string, unknown>) => run(entry.name, args ?? {}),
+    run: async (args?: Record<string, unknown>) => {
+      if (REPLACES_DOCUMENT.has(entry.name) && !await settleUnsaved()) return undefined;
+      return run(entry.name, args ?? {});
+    },
   }));
 }
 
@@ -169,6 +174,7 @@ export function registerWorkspaceCommands(client: EngineClient, render: RenderLo
         const str = (k: string): string => (typeof a[k] === 'string' ? a[k] as string : '');
         const path = str('path');
         if (!path) throw new Error(t('No project path was given'));
+        if (a.asked !== true && !await settleUnsaved()) return false;
         project = str('project');
         const fresh = a.saved === false || a.isNew === true;
         const first = fresh ? ENGINE_COMMANDS.create : ENGINE_COMMANDS.open;
@@ -203,6 +209,7 @@ export function registerWorkspaceCommands(client: EngineClient, render: RenderLo
       id: 'workspace.close', label: 'Close Project', group: 'File',
       enabled: () => canRun(ENGINE_COMMANDS.close),
       run: async () => {
+        if (!await settleUnsaved()) return workspaceState();
         const out = await run(ENGINE_COMMANDS.close, {});
         if (out === undefined) return workspaceState();
         project = '';

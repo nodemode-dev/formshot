@@ -134,6 +134,10 @@
  "{n} steps": "{n} Schritte",
  "{n} tokens": "{n} Tokens",
  "{program} is installed. It may ask you to sign in the first time.": "{program} ist installiert. Beim ersten Mal fordert es dich eventuell zur Anmeldung auf.",
+ "{program} was not found after the install. Its tab shows why.": "{program} wurde nach der Installation nicht gefunden. Der Tab zeigt den Grund.",
+ "The connection to this terminal was lost.": "Die Verbindung zu diesem Terminal wurde getrennt.",
+ "Delete closes this tab": "Entf schließt diesen Tab",
+ "The answer was not received. Try again.": "Die Antwort ist nicht angekommen. Versuche es erneut.",
  "{program} is installed. Start it in a new tab.": "{program} ist installiert. Starte es in einem neuen Tab.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} ist noch nicht auf diesem Computer. Installiere es hier mit einem Klick oder führe den Befehl unten aus; beim ersten Mal fordert es dich zur Anmeldung auf."
 }

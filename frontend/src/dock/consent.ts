@@ -3,6 +3,7 @@ import { el, q, setClass, setHidden, setText } from './dom';
 import { fill, strings, type Say } from './strings';
 
 const CHOICES: ConsentChoice[] = ['deny', 'once', 'always'];
+const SETTLE_MS = 1000;
 
 export class Consent {
   private root: HTMLDialogElement | null = null;
@@ -12,6 +13,9 @@ export class Consent {
   private opening = false;
   private ours = false;
   private timer = 0;
+  private front = '';
+  private since = 0;
+  private failed = false;
   onChange: (open: boolean) => void = () => undefined;
   private readonly onKey = (e: KeyboardEvent): void => {
     const at = e.target as Node;
@@ -38,6 +42,7 @@ export class Consent {
       <p class="ft-consent-what" id="ft-consent-what"></p>
       <p class="ft-consent-notes" hidden></p>
       <p class="ft-consent-notice ${c.note}" role="status" hidden>${s('consentChanged')}</p>
+      <p class="ft-consent-notice ft-consent-failed ${c.note}" role="status" hidden>${s('consentFailed')}</p>
       <div class="ft-consent-buttons">
         <button type="button" class="${c.button} ft-consent-btn ft-consent-deny" data-dock-part="consent.deny" data-choice="deny">${s('consentDeny')}</button>
         <button type="button" class="${c.button} ft-consent-btn ft-consent-once" data-dock-part="consent.once" data-choice="once">${s('consentOnce')}</button>
@@ -81,6 +86,8 @@ export class Consent {
     if (!r) { this.shut(); return; }
     const d = this.build();
     const s = this.s;
+    if (r.id !== this.front) { this.front = r.id; this.since = Date.now(); this.failed = false; }
+    setHidden(q(d, '.ft-consent-failed'), !this.failed);
     setText(q(d, '.ft-consent-title'), r.agent ? fill(s('consentTitle'), { agent: r.agent }) : s('consentTitleUnnamed'));
     setText(q(d, '.ft-consent-what'), fill(s('consentWhat'), { what: r.what }));
     const notes = q(d, '.ft-consent-notes');
@@ -105,11 +112,13 @@ export class Consent {
     setHidden(q(d, '.ft-consent-notice'), !changed);
     window.addEventListener('keydown', this.onKey, true);
     d.showModal();
+    this.since = Date.now();
     this.onChange(true);
   }
 
   private shut(): void {
     const d = this.root;
+    this.front = '';
     if (!d?.open) return;
     this.ours = true;
     d.close();
@@ -129,19 +138,25 @@ export class Consent {
 
   private async pick(choice: ConsentChoice): Promise<void> {
     const r = this.queue[0];
-    if (this.busy || !r || !r.offers.includes(choice)) return;
+    if (this.busy || !r || !r.offers.includes(choice) || this.unread()) return;
     this.busy = true;
-    try { await this.a.consent?.answer(r.id, choice); } catch { this.busy = false; } finally { this.busy = false; }
+    try { await this.a.consent?.answer(r.id, choice); } catch {
+      this.failed = this.queue[0] === r;
+      void this.render();
+      return;
+    } finally { this.busy = false; }
     const at = this.queue.indexOf(r);
     if (at >= 0) this.queue.splice(at, 1);
     this.watch();
     void this.render();
   }
 
+  private unread(): boolean { return Date.now() - this.since < SETTLE_MS; }
+
   private escape(): void {
     const r = this.queue[0];
-    if (!r || this.busy) return;
-    if (r.escape === 'deny' && r.offers.includes('deny')) { void this.pick('deny'); return; }
+    if (!r || this.busy || this.unread()) return;
+    if (r.escape === 'deny' && r.offers.includes('deny') && !this.failed) { void this.pick('deny'); return; }
     this.queue.shift();
     this.watch();
     void this.render();

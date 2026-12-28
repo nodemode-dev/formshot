@@ -1,0 +1,9 @@
+{
+  "Continue": "続行",
+  "Do not save": "保存しない",
+  "Opened a copy in your projects.": "プロジェクトにコピーを作成して開きました。",
+  "Quit FormShot": "FormShot を終了",
+  "Save your changes?": "変更を保存しますか？",
+  "The engine did not answer, so unsaved changes cannot be checked.": "エンジンが応答しないため、未保存の変更を確認できません。",
+  "The open project has changes that are not saved.": "開いているプロジェクトに未保存の変更があります。"
+}

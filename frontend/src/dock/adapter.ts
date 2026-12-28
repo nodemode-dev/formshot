@@ -101,6 +101,7 @@ export interface DockAdapter<K extends string = never> {
   tabs(): DockTabs<K>;
   classes: { iconButton: string; button: string; primaryButton: string; input: string; select: string; note: string };
   t(key: string, english: string): string;
+  onLanguage?(handler: () => void): void;
   onTheme(handler: () => void): void;
   keyHeaders?(): Record<string, string>;
   errors: { message(err: unknown): string | null; kind?(err: unknown): DockErrorKind | null };

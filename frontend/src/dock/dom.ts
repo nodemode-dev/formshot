@@ -22,6 +22,11 @@ export function setClass(node: Element | null, cls: string, on: boolean): void {
 export function setHidden(node: HTMLElement, hidden: boolean): void { if (node.hidden !== hidden) node.hidden = hidden; }
 export function setDisabled(node: HTMLButtonElement | HTMLInputElement | HTMLSelectElement, disabled: boolean): void { if (node.disabled !== disabled) node.disabled = disabled; }
 
+export function rootZoom(): number {
+  const zoom = Number.parseFloat(document.documentElement.style.getPropertyValue('zoom'));
+  return zoom > 0 ? zoom : 1;
+}
+
 export function cssToken(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }

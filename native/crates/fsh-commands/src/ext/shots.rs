@@ -48,7 +48,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "shot.render",
-        description: "Queue one final render per shot (the given ids, or every shot), each of a copy of the document with that shot applied; the document itself is not changed. Takes render.queue_add's output, size, samples, passes, camera and device arguments; the file name's {shot} token is the shot's name (default name {project}_{shot}_{pass}). Answers the new jobs and the queue.",
+        description: "Queue one final render per shot (the given ids, or every shot), each of a copy of the document with that shot applied, at the time shown (anim.seek); the document itself is not changed. Takes render.queue_add's output, size, samples, passes, camera and device arguments; the file name's {shot} token is the shot's name (default name {project}_{shot}_{pass}). Answers the new jobs and the queue.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -80,7 +80,7 @@ fn render(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
         let mut tokens = BTreeMap::new();
         tokens.insert("shot", shot.name.clone());
         let label = label.map_or_else(|| format!("Shot: {}", shot.name), str::to_string);
-        items.push(Queued { doc: shot_document(doc, id)?, label, tokens, time: None, measure: None });
+        items.push(Queued { doc: shot_document(doc, id)?, label, tokens, time: st.editor.time(), measure: None });
     }
     let mut a = args.clone();
     if let Some(o) = a.as_object_mut() {

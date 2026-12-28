@@ -134,6 +134,10 @@
   "{n} steps": "{n} 步",
   "{n} tokens": "{n} 个令牌",
   "{program} is installed. It may ask you to sign in the first time.": "{program} 已安装。首次使用时可能会要求你登录。",
+  "{program} was not found after the install. Its tab shows why.": "安装后未找到 {program}。原因见其标签页。",
+  "The connection to this terminal was lost.": "与此终端的连接已断开。",
+  "Delete closes this tab": "按 Delete 键关闭此标签页",
+  "The answer was not received. Try again.": "未收到回复。请重试。",
   "{program} is installed. Start it in a new tab.": "{program} 已安装。请在新标签页中启动它。",
   "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "这台电脑上还没有 {program}。可在这里一键安装，或运行下面的命令；首次使用时会要求你登录。"
 }

@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.34.1) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.34.2) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -1728,7 +1728,7 @@ Note: destructive: writes or removes files, replaces the document or cancels ren
 
 ## render.queue_remove
 
-Remove a job from the queue (a running job is cancelled first). Answers the queue.
+Remove a job from the queue (a running job is cancelled first). A finished job whose frame a movie or spin export still being made needs is kept, and the call is refused. Answers the queue.
 
 - `id`: integer; required; range 1 to inf; Job id from render.queue_list
 
@@ -1743,7 +1743,7 @@ Move a queued job to another position in the run order. Answers the queue.
 
 ## render.queue_clear
 
-Remove every done, failed and cancelled job from the queue. Answers the queue.
+Remove every done, failed and cancelled job from the queue, keeping the finished frames that a movie or spin export still being made needs. Answers the queue.
 
 - no parameters
 
@@ -1811,7 +1811,7 @@ Note: read-only.
 
 ## shot.render
 
-Queue one final render per shot (the given ids, or every shot), each of a copy of the document with that shot applied; the document itself is not changed. Takes render.queue_add's output, size, samples, passes, camera and device arguments; the file name's {shot} token is the shot's name (default name {project}_{shot}_{pass}). Answers the new jobs and the queue.
+Queue one final render per shot (the given ids, or every shot), each of a copy of the document with that shot applied, at the time shown (anim.seek); the document itself is not changed. Takes render.queue_add's output, size, samples, passes, camera and device arguments; the file name's {shot} token is the shot's name (default name {project}_{shot}_{pass}). Answers the new jobs and the queue.
 
 - `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
 - `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
@@ -1850,7 +1850,7 @@ Note: read-only.
 
 ## lightgroup.render
 
-Queue one final render per light group into folder, each of a copy of the document with every other group off and a neutral image style, as float OpenEXR files lightgroup_<group>.exr, and write lightgroups.json there. Takes render.queue_add's size, samples, seed, denoise, transparent, camera and device arguments. The document itself is not changed; lightgroup.compose then mixes the pictures without rendering.
+Queue one final render per light group into folder, each of a copy of the document with every other group off and a neutral image style, at the time shown (anim.seek), as float OpenEXR files lightgroup_<group>.exr, and write lightgroups.json there. Takes render.queue_add's size, samples, seed, denoise, transparent, camera and device arguments. The document itself is not changed; lightgroup.compose then mixes the pictures without rendering.
 
 - `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
 - `camera`: value; Camera index or name; the active camera when absent (all is refused: one picture per group)
@@ -1926,7 +1926,7 @@ Note: read-only.
 
 ## config.render_all
 
-Queue one final render per valid configuration (up to limit): each renders a copy of the document with that configuration applied, so the open document never changes. Takes render.queue_add's arguments; file names may use {config} and {variant}, and default to {project}_{config}_{pass}. Answers the new jobs.
+Queue one final render per valid configuration (up to limit): each renders a copy of the document with that configuration applied, at the time shown (anim.seek), so the open document never changes. Takes render.queue_add's arguments; file names may use {config} and {variant}, and default to {project}_{config}_{pass}. Answers the new jobs.
 
 - `alpha`: boolean; Write an alpha channel with the beauty; on for a transparent background when absent (never in jpeg)
 - `ao_distance`: number; range -inf to 1000; Reach of the ambient_occlusion pass in metres
@@ -2370,7 +2370,7 @@ Note: destructive: writes or removes files, replaces the document or cancels ren
 
 ## export.spin
 
-Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server, plus spin.mp4 and spin.gif, one turn of the camera's own row encoded by ffmpeg (12 frames a second by default). The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.
+Export a spin viewer: one final render per view of cameras generated around the active camera's target (at its distance, turning about world up; columns views per row, default 36, and rows at elevations over a range), each queued as a normal render job with its own camera, so the document never changes and no undo step is added. With a time shown (anim.seek) the turn starts from the pose shown. When every frame is written the engine makes the folder: frames/<row>_<column>.jpg (or png), a sprite sheet of every frame (scaled so no side passes sprite_max, its scale in the manifest), manifest.json and manifest.js, and index.html with spin.js and spin.css, a page that turns the product by dragging, touch or arrow keys and opens from the file system without a server, plus spin.mp4 and spin.gif, one turn of the camera's own row encoded by ffmpeg (12 frames a second by default). The folder appears only when complete. Poll export.spin_status for progress; export.spin_cancel stops it.
 
 - `background`: string; document (the default: as the document renders it), transparent (png only) or a colour #rrggbb the product is rendered over; the page uses the colour too
 - `columns`: integer; range 1 to 360; Views around the product per row (default 36: one every 10 degrees)
@@ -2694,7 +2694,7 @@ Note: destructive: writes or removes files, replaces the document or cancels ren
 
 ## farm.submit
 
-Render the open document on the farm's workers: saves it to a temporary project, packs it with the files it references, and queues one job per shot, per valid configuration, per frame of a range, or the current view, named from the name template with the command line's tokens {name} {shot} {config} {frame}. Pictures arrive in folder through part files. Answers the batch id and its status (poll farm.status).
+Render the open document on the farm's workers: saves it to a temporary project, packs it with the files it references, and queues one job per shot, per valid configuration, per frame of a range, or the current view (all but a range at the time shown), named from the name template with the command line's tokens {name} {shot} {config} {frame}. Pictures arrive in folder through part files. Answers the batch id and its status (poll farm.status).
 
 - `device`: string (cpu | gpu | auto); Device on the workers; each worker's own setting when absent
 - `folder`: string; required; Absolute output folder; created when missing. Each picture is written as a part file and renamed when whole.

@@ -408,6 +408,7 @@ impl Ctx<'_> {
         let mut regularize = false;
         let mut first = true;
         let mut passes = 0u32;
+        let mut passed = 0.0f32;
         let mut pending: Option<Option<Hit>> = None;
         let (mut cone_width, mut cone_spread) = self.cam.pixel_cone();
         let mut hero = false;
@@ -459,7 +460,7 @@ impl Ctx<'_> {
                             }
                             let d = ray.direction.normalize();
                             let p = ray.origin + d * distance;
-                            let lit = self.medium_light(&sp, wl.as_ref(), &media.stack, p, d, c.g, vertex, rays);
+                            let lit = self.medium_light(&sp, wl.as_ref(), &media.stack, p, d, c.g, vertex, ray.time, rays);
                             if !lit.is_black() {
                                 let added = self.add(&mut l, t * lit, direct, rr_scale);
                                 if let Some(a) = aux.as_deref_mut() {
@@ -492,7 +493,7 @@ impl Ctx<'_> {
                                 t /= q;
                                 rr_scale /= q;
                             }
-                            ray = Ray::new(p, ps.wi);
+                            ray = Ray::new(p, ps.wi).at_time(ray.time);
                             vertex += 1;
                             continue;
                         }
@@ -515,7 +516,7 @@ impl Ctx<'_> {
             let t_near = t_geo.min(t_ground);
 
             for (i, lamp) in self.lights.lamps.iter().enumerate() {
-                let visible = if vertex == 0 {
+                let visible = if primary {
                     lamp.camera
                 } else if camera_chain {
                     lamp.specular
@@ -540,13 +541,13 @@ impl Ctx<'_> {
                 let p = ray.origin + ray.direction * t_ground;
                 let p = Vec3::new(p.x, g.height, p.z);
                 let d = ray.direction.normalize();
-                let (b, _) = self.background(ray.origin, d, vertex == 0, primary, film_pos);
+                let (b, _) = self.background(ray.origin, d, primary, primary, film_pos);
                 let b = Self::spectral_emitted(wl.as_ref(), b);
                 let f = self.catcher_ratio(&sp, vertex, p, rays);
                 if first {
                     out.albedo = Rgb::WHITE;
                     out.normal = Vec3::Y;
-                    out.depth = t_ground * ray.direction.length();
+                    out.depth = passed + t_ground * ray.direction.length();
                     out.hit = true;
                     if let Some(a) = aux.as_deref_mut() {
                         a.depth = out.depth;
@@ -581,6 +582,7 @@ impl Ctx<'_> {
                             pending = Some(h2);
                             origin = None;
                             camera_chain = false;
+                            primary = false;
                             prev_delta = true;
                             arrive_direct = true;
                             direct = true;
@@ -603,7 +605,7 @@ impl Ctx<'_> {
 
             let Some(h) = hit else {
                 if camera_chain {
-                    let (b, plate) = self.background(ray.origin, ray.direction.normalize(), vertex == 0, primary, film_pos);
+                    let (b, plate) = self.background(ray.origin, ray.direction.normalize(), primary, primary, film_pos);
                     if plate && first {
                         out.alpha = 1.0;
                     }
@@ -642,7 +644,10 @@ impl Ctx<'_> {
                 if media.skips > MAX_PASS_THROUGH {
                     break;
                 }
-                ray = Ray::spawn(surf.p, surf.ng, dir);
+                if first {
+                    passed += dist;
+                }
+                ray = Ray::spawn(surf.p, surf.ng, dir).at_time(ray.time);
                 vertex += 1;
                 continue;
             }
@@ -666,7 +671,7 @@ impl Ctx<'_> {
             if first {
                 out.alpha = 1.0;
                 out.hit = true;
-                out.depth = dist;
+                out.depth = passed + dist;
                 out.normal = if ns.dot(wo) < 0.0 { -ns } else { ns };
             }
             if inputs.opacity < 1.0 {
@@ -679,6 +684,7 @@ impl Ctx<'_> {
                     if first {
                         out.alpha = 0.0;
                         out.hit = false;
+                        passed += dist;
                     }
                     ray = Ray::spawn(surf.p, surf.ng, dir).at_time(time);
                     vertex += 1;
@@ -748,7 +754,7 @@ impl Ctx<'_> {
                 };
                 first = false;
                 if let Some(a) = aux.as_deref_mut() {
-                    a.depth = dist;
+                    a.depth = passed + dist;
                     a.position = surf.p;
                     a.roughness = inputs.specular_roughness;
                     a.instance = h.instance_id + 1;
@@ -930,7 +936,7 @@ impl Ctx<'_> {
     /// the light's radiance times the Henyey-Greenstein phase value and the transmittance to the light, MIS-weighted
     /// against phase sampling.
     #[allow(clippy::too_many_arguments)]
-    fn medium_light(&self, sp: &PixelSampler, wl: Option<&Wavelengths>, stack: &MediumStack, p: Vec3, d: Vec3, g: f32, vertex: u32, rays: &mut u64) -> Rgb {
+    fn medium_light(&self, sp: &PixelSampler, wl: Option<&Wavelengths>, stack: &MediumStack, p: Vec3, d: Vec3, g: f32, vertex: u32, time: f32, rays: &mut u64) -> Rgb {
         let Some((choice, psel)) = self.lights.pick(sp.get_1d(bounce_dim(vertex, BOUNCE_LIGHT_SELECT))) else { return Rgb::BLACK };
         let Some(mut ls) = self.sample_light(choice, p, sp.get_2d(bounce_dim(vertex, BOUNCE_LIGHT))) else { return Rgb::BLACK };
         ls.radiance = self.spectral_light(wl, choice, ls.radiance);
@@ -946,7 +952,8 @@ impl Ctx<'_> {
         let r = match ls.target {
             Some(q) => Ray::spawn_to(p, ls.wi, q),
             None => Ray::spawn(p, ls.wi, ls.wi),
-        };
+        }
+        .at_time(time);
         let tr = self.medium_shadow(wl, stack, r, ls.lamp, ls.shadows, rays);
         if tr.is_black() {
             return Rgb::BLACK;

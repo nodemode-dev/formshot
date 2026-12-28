@@ -18,7 +18,7 @@ Planning documents (DEV_PLAN, BUILD_NOTES, TEST_PLAN, REFERENCE_STUDY and the ro
 - **The shared dock.** `frontend/src/dock/` is copied byte for byte from the family; adapt in `frontend/src/shell/dock-adapter.ts`, never edit the module.
 - **Strings.** A new interface string lands in every table under `frontend/src/i18n/` in the same change (`./formshot i18n extract`, then `./formshot i18n check`).
 - **Versions** are written `vX.Y.Z` with dots, in tags, archive names and prose.
-- **Commits** are authored and committed by `nodemode-ai <mackin@nodemode.ai>`, in Conventional Commits form with the version in the summary, and carry no attribution trailers.
+- **Commits** are in Conventional Commits form with the version in the summary, and carry no attribution trailers. nodemode-ai's own work is authored and committed by `nodemode-ai <mackin@nodemode.ai>`; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased.
 - **Characters.** No emoji and no em dash in any tracked text; CI fails on either.
 - **Tests** exist only where the owner asked for them: `backend/tests/` and the three engine integration tests `native/crates/fsh-accel/tests/bvh.rs`, `native/crates/fsh-farm/tests/wire.rs` and `native/crates/fsh-commands/tests/engine_contract.rs`. Do not add a test suite without the owner asking. A change to MCP tools, consent, agent folders, the farm wire, the BVH, undo or the catalogue's hints runs these tests before hand-back.
 

@@ -1,11 +1,12 @@
 import { el, escapeHtml, patchList, q, setAttr, setClass, setHidden, setStyleVar } from '../../shell/dom';
 import { menuCap } from '../../shell/menu';
+import { rootZoom } from '../../shell/ui-scale';
 import { t } from '../../i18n';
 
 export interface PickItem { id: string; label: string; group: string; hint?: string; deep?: boolean }
 
 const MENU_W = 260, MENU_H = 340, MENU_PAD = 4;
-const barFloor = (): number => { const r = document.querySelector('.fsh-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD; };
+const barFloor = (): number => { const r = document.querySelector('.fsh-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom / rootZoom() + MENU_PAD : MENU_PAD; };
 const MORE_PILL = '<div class="fsh-graph-menu-more" aria-hidden="true"><svg viewBox="0 0 12 8"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
 
 function ranked(items: PickItem[], terms: string[]): PickItem[] {
@@ -71,13 +72,14 @@ ${MORE_PILL}
     const floor = barFloor();
     this.root.style.visibility = 'hidden';
     setHidden(this.root, false);
-    this.root.style.maxHeight = `${Math.min(MENU_H, menuCap(floor))}px`;
+    const z = rootZoom(), wide = window.innerWidth / z, tall = window.innerHeight / z;
+    this.root.style.maxHeight = `${Math.min(MENU_H, menuCap(floor, z))}px`;
     this.list.scrollTop = 0;
-    const { width, height } = this.root.getBoundingClientRect();
-    const w = width || MENU_W, h = height;
-    const fitsRight = x + w <= window.innerWidth - MENU_PAD, fitsBelow = y + h <= window.innerHeight - MENU_PAD;
-    const left = Math.max(MENU_PAD, Math.min(fitsRight ? x : x - w, window.innerWidth - w - MENU_PAD));
-    const top = Math.max(floor, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - MENU_PAD));
+    const w = this.root.offsetWidth || MENU_W, h = this.root.offsetHeight;
+    const px = x / z, py = y / z;
+    const fitsRight = px + w <= wide - MENU_PAD, fitsBelow = py + h <= tall - MENU_PAD;
+    const left = Math.max(MENU_PAD, Math.min(fitsRight ? px : px - w, wide - w - MENU_PAD));
+    const top = Math.max(floor, Math.min(fitsBelow ? py : py - h, tall - h - MENU_PAD));
     setStyleVar(this.root, '--fsh-graph-mx', `${Math.round(left)}px`);
     setStyleVar(this.root, '--fsh-graph-my', `${Math.round(top)}px`);
     this.showMore(true);

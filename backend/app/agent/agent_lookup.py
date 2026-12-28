@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.2.2"
 PROGRAMS: dict = {
     "claude": {"title": "Claude Code", "names": ("claude",), "setting": "claudeBin",
                "install": "curl -fsSL https://claude.ai/install.sh | bash", "install_windows": "irm https://claude.ai/install.ps1 | iex",
@@ -45,6 +45,7 @@ PROGRAMS: dict = {
 }
 KEEP_ENV = frozenset({"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CONFIG_DIR"})
 LIBRARY_VARS = ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH")
+APPIMAGE_VARS = ("APPDIR", "APPIMAGE", "ARGV0", "OWD", "APPIMAGE_UUID")
 WINDOWS_ENDINGS = (".exe", ".cmd", ".bat")
 MARK = "__FORM_AGENT_LOOKUP__"
 HOW = {"setting": "your setting", "override": "the development override", "path": "the engine's PATH", "folder": "a known install folder", "shell": "your shell's PATH"}
@@ -283,7 +284,7 @@ def shell_path(env: dict | None = None, timeout: float = 10.0, fresh: bool = Fal
     """The person's own PATH: on macOS and Linux what their login, interactive shell ends up with (login only when the
     interactive start gives nothing), on Windows the user and system Path values in the registry. Asked once and kept; an
     empty answer is asked again after a minute, or at once with fresh."""
-    env = dict(os.environ if env is None else env)
+    env = shell_env(env)
     with _lock:
         if _shell and not fresh and (_shell["path"] or time.monotonic() - _shell["at"] < RETRY_SECONDS):
             return list(_shell["path"]), _shell["note"]
@@ -346,22 +347,65 @@ def find(program: str, setting: str | None = None, override_vars: tuple = (), en
     return found
 
 
-def child_env(path: str | os.PathLike | None = None, base: dict | None = None, extra: dict | None = None, front: tuple | list = (),
-              home: str | os.PathLike | None = None, platform: str | None = None, shell_timeout: float = 10.0, keep: frozenset | set = KEEP_ENV) -> dict:
-    """The environment every start of an agent program gets. PATH is the program's own folder, the app's own folders
-    (front), the person's shell PATH, the known install folders that exist, then the engine's PATH. CLAUDE* variables other
-    than keep are left out, and a frozen engine's library path is put back as it was. extra is applied last."""
+def _leave_bundle(env: dict, inside) -> None:
+    preload = env.pop("LD_PRELOAD", "")
+    kept = [p for p in re.split(r"[: ]+", preload) if p and not inside(p) and not os.path.basename(p).startswith("libwayland-")]
+    if kept:
+        env["LD_PRELOAD"] = ":".join(kept)
+    for name, value in list(env.items()):
+        if name in ("APPDIR", "PWD", "LD_PRELOAD") or not any(inside(p) for p in value.split(":")):
+            continue
+        rest = [p for p in value.split(":") if not inside(p)] if name in ("PATH", "XDG_DATA_DIRS", *LIBRARY_VARS) else []
+        if any(rest):
+            env[name] = ":".join(rest)
+        else:
+            del env[name]
+
+
+def _inside(env: dict):
+    appdir = env.get("APPDIR", "").rstrip("/")
+    return lambda p: bool(appdir) and (p == appdir or p.startswith(appdir + "/"))
+
+
+def outside_env(base: dict | None = None) -> dict:
+    """base as a program that is not part of the app gets it: a frozen engine's library path is put back as it was, and from
+    an AppImage what points into the bundle is left out."""
     base = dict(os.environ if base is None else base)
-    env = {k: v for k, v in base.items() if not k.startswith("CLAUDE") or k in keep}
+    env = dict(base)
     for name in LIBRARY_VARS:
         original = base.get(name + "_ORIG")
         if original is not None:
             env[name] = original
         elif getattr(sys, "frozen", False) or base.get("_MEIPASS2"):
             env.pop(name, None)
+    if base.get("APPDIR", "").rstrip("/"):
+        _leave_bundle(env, _inside(base))
+    return env
+
+
+def shell_env(base: dict | None = None) -> dict:
+    """For a shell the person types in: outside_env, without the variables that only describe the packaging."""
+    env = outside_env(base)
+    marks = [name + "_ORIG" for name in LIBRARY_VARS]
+    if env.get("APPDIR"):
+        marks += APPIMAGE_VARS
+    for name in marks:
+        env.pop(name, None)
+    return env
+
+
+def child_env(path: str | os.PathLike | None = None, base: dict | None = None, extra: dict | None = None, front: tuple | list = (),
+              home: str | os.PathLike | None = None, platform: str | None = None, shell_timeout: float = 10.0, keep: frozenset | set = KEEP_ENV) -> dict:
+    """The environment every start of an agent program gets. PATH is the program's own folder, the app's own folders
+    (front), the person's shell PATH, the known install folders that exist, then the engine's PATH. CLAUDE* variables other
+    than keep are left out, and the rest is as outside_env gives it. extra is applied last."""
+    base = dict(os.environ if base is None else base)
+    env = outside_env({k: v for k, v in base.items() if not k.startswith("CLAUDE") or k in keep})
+    inside = _inside(base)
     dirs, _note = shell_path(base, shell_timeout, False, platform)
     known = [str(f) for program in PROGRAMS for f in folders(program, home, base, platform) if f.is_dir()]
-    parts = ([str(Path(path).parent)] if path else []) + [str(f) for f in front] + dirs + known + base.get("PATH", "").split(os.pathsep)
+    rest = [p for p in dirs + known + env.get("PATH", "").split(os.pathsep) if not inside(p)]
+    parts = ([str(Path(path).parent)] if path else []) + [str(f) for f in front] + rest
     env["PATH"] = os.pathsep.join(dict.fromkeys(p for p in parts if p))
     env.update(extra or {})
     return env

@@ -134,6 +134,10 @@
  "{n} steps": "{n} ขั้นตอน",
  "{n} tokens": "{n} โทเคน",
  "{program} is installed. It may ask you to sign in the first time.": "ติดตั้ง {program} แล้ว ครั้งแรกอาจขอให้คุณลงชื่อเข้าใช้",
+ "{program} was not found after the install. Its tab shows why.": "ไม่พบ {program} หลังการติดตั้ง แท็บของโปรแกรมแสดงสาเหตุ",
+ "The connection to this terminal was lost.": "การเชื่อมต่อกับเทอร์มินัลนี้ขาดหายไป",
+ "Delete closes this tab": "ปุ่ม Delete ปิดแท็บนี้",
+ "The answer was not received. Try again.": "ไม่ได้รับคำตอบ โปรดลองอีกครั้ง",
  "{program} is installed. Start it in a new tab.": "ติดตั้ง {program} แล้ว เริ่มใช้งานในแท็บใหม่",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "ยังไม่มี {program} ในคอมพิวเตอร์เครื่องนี้ ติดตั้งได้ที่นี่ด้วยการคลิกครั้งเดียว หรือเรียกใช้คำสั่งด้านล่าง ครั้งแรกจะขอให้คุณลงชื่อเข้าใช้"
 }

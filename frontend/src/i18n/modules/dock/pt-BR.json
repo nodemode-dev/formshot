@@ -134,6 +134,10 @@
  "{n} steps": "{n} passos",
  "{n} tokens": "{n} tokens",
  "{program} is installed. It may ask you to sign in the first time.": "{program} está instalado. Ele pode pedir login na primeira vez.",
+ "{program} was not found after the install. Its tab shows why.": "{program} não foi encontrado após a instalação. A aba mostra o motivo.",
+ "The connection to this terminal was lost.": "A conexão com este terminal foi perdida.",
+ "Delete closes this tab": "Delete fecha esta aba",
+ "The answer was not received. Try again.": "A resposta não foi recebida. Tente novamente.",
  "{program} is installed. Start it in a new tab.": "{program} está instalado. Inicie-o em uma nova aba.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} ainda não está neste computador. Instale-o aqui com um clique ou execute o comando abaixo; ele pede login na primeira vez."
 }

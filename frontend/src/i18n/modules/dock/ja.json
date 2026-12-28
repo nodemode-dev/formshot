@@ -134,6 +134,10 @@
   "{n} steps": "{n} ステップ",
   "{n} tokens": "{n} トークン",
   "{program} is installed. It may ask you to sign in the first time.": "{program} をインストールしました。初回はサインインを求められることがあります。",
+  "{program} was not found after the install. Its tab shows why.": "インストール後に {program} が見つかりませんでした。理由はタブに表示されています。",
+  "The connection to this terminal was lost.": "このターミナルとの接続が切れました。",
+  "Delete closes this tab": "Delete キーでこのタブを閉じます",
+  "The answer was not received. Try again.": "回答が届きませんでした。もう一度お試しください。",
   "{program} is installed. Start it in a new tab.": "{program} はインストール済みです。新しいタブで起動してください。",
   "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "このコンピュータにはまだ {program} がありません。ここからワンクリックでインストールするか、下のコマンドを実行してください。初回はサインインを求められます。"
 }

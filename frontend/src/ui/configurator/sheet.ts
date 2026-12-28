@@ -7,6 +7,7 @@ import type { Workspace } from '../context';
 import { ACTION_KINDS, choiceOf, obj, optionOf, str, type Action, type ActionKind, type NodeRef } from './model';
 import { problemList } from './rules';
 import { CONFIG_CMD, type ConfigStore } from './store';
+import { viewRect, viewWidth } from '../menu-fit';
 
 const LISTS = { variants: 'variant.list', modelSets: 'model_set.list', shots: 'shot.list' } as const;
 
@@ -115,8 +116,8 @@ export class ChoiceSheet {
     this.drafts = c.actions.map((a) => ({ uid: ++this.uid, action: structuredClone(a) }));
     this.nameInput.value = c.name;
     this.note('');
-    const box = anchor?.getBoundingClientRect();
-    const right = box ? Math.max(8, window.innerWidth - box.left + 8) : 8;
+    const box = anchor ? viewRect(anchor) : null;
+    const right = box ? Math.max(8, viewWidth() - box.left + 8) : 8;
     setStyleVar(this.root, '--fsh-cfg-sheet-right', `${Math.round(right)}px`);
     setHidden(this.root, false);
     this.paint();

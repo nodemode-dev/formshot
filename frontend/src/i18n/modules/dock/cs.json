@@ -134,6 +134,10 @@
  "{n} steps": "Kroky: {n}",
  "{n} tokens": "{n} tokenů",
  "{program} is installed. It may ask you to sign in the first time.": "{program} je nainstalován. Při prvním spuštění vás může požádat o přihlášení.",
+ "{program} was not found after the install. Its tab shows why.": "{program} nebyl po instalaci nalezen. Důvod ukazuje jeho karta.",
+ "The connection to this terminal was lost.": "Spojení s tímto terminálem bylo ztraceno.",
+ "Delete closes this tab": "Klávesa Delete zavře tuto kartu",
+ "The answer was not received. Try again.": "Odpověď nebyla přijata. Zkuste to znovu.",
  "{program} is installed. Start it in a new tab.": "{program} je nainstalován. Spusťte jej na nové kartě.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} zatím není v tomto počítači. Nainstalujte jej zde jedním kliknutím, nebo spusťte příkaz níže; při prvním spuštění vás požádá o přihlášení."
 }

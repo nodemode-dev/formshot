@@ -1,5 +1,5 @@
 import type { DockAdapter } from './adapter';
-import { el, q, setHidden, setText } from './dom';
+import { el, q, rootZoom, setHidden, setText } from './dom';
 import { contain } from './keys';
 import { strings, type Say, type StringKey } from './strings';
 
@@ -138,8 +138,9 @@ export class Tour {
       if (!this.go(this.at + 1, 1) && !this.go(this.at - 1, -1)) { this.end(true); return; }
     }
     const r = (this.target as HTMLElement).getBoundingClientRect();
-    const vw = window.innerWidth, vh = window.innerHeight;
-    const box = { left: Math.max(0, r.left - PAD), top: Math.max(0, r.top - PAD), right: Math.min(vw, r.right + PAD), bottom: Math.min(vh, r.bottom + PAD) };
+    const z = rootZoom();
+    const vw = window.innerWidth / z, vh = window.innerHeight / z;
+    const box = { left: Math.max(0, r.left / z - PAD), top: Math.max(0, r.top / z - PAD), right: Math.min(vw, r.right / z + PAD), bottom: Math.min(vh, r.bottom / z + PAD) };
     this.put(this.ring, box.left, box.top, box.right - box.left, box.bottom - box.top);
     const cw = this.card.offsetWidth || 320, ch = this.card.offsetHeight || 160;
     const clampX = (x: number): number => Math.min(Math.max(EDGE, x), vw - cw - EDGE);

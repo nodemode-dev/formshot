@@ -58,7 +58,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "farm.submit",
-        description: "Render the open document on the farm's workers: saves it to a temporary project, packs it with the files it references, and queues one job per shot, per valid configuration, per frame of a range, or the current view, named from the name template with the command line's tokens {name} {shot} {config} {frame}. Pictures arrive in folder through part files. Answers the batch id and its status (poll farm.status).",
+        description: "Render the open document on the farm's workers: saves it to a temporary project, packs it with the files it references, and queues one job per shot, per valid configuration, per frame of a range, or the current view (all but a range at the time shown), named from the name template with the command line's tokens {name} {shot} {config} {frame}. Pictures arrive in folder through part files. Answers the batch id and its status (poll farm.status).",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,

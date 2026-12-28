@@ -26,7 +26,7 @@ ARGS = ["mcp"]
 MANIFEST = ROOT / "agents" / "manifest.json"
 DOCK = {"present": True, "positions": ["bottom"], "tabs": ["chat", "terminal", "claude-code", "codex", "opencode", "grok", "cursor", "antigravity", "ollama"]}
 DOCK_DIR = ROOT / "frontend" / "src" / "dock"
-DOCK_VERSION = "2.3.1"
+DOCK_VERSION = "2.4.2"
 ENGINE = ROOT / "native" / "target" / "release" / ("formshot-engine.exe" if os.name == "nt" else "formshot-engine")
 GROUP_TITLES = {
     "system": "Engine",
@@ -261,7 +261,7 @@ def check() -> int:
         now = {n: hashlib.sha256(p.read_bytes()).hexdigest() for n, p in files_under(DOCK_DIR).items() if n != "MANIFEST.json"}
         for name in sorted(set(kept) | set(now)):
             if kept.get(name) != now.get(name):
-                problems.append(f"frontend/src/dock/{name} does not match MANIFEST.json (the shared dock module changes only as a whole new version, copied from FormVis)")
+                problems.append(f"frontend/src/dock/{name} does not match MANIFEST.json (the shared dock module changes only as a whole new version)")
     else:
         missing.append("frontend/src/dock")
     for rel in missing:

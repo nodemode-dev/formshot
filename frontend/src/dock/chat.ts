@@ -71,6 +71,7 @@ export class ChatPane implements DockChatView {
   private offline = false;
   private wanted = false;
   private session: string | null = null;
+  private held = '';
 
   constructor(private readonly a: ChatHost) {
     const s = strings(a);
@@ -105,7 +106,11 @@ export class ChatPane implements DockChatView {
     q(this.root, '.ft-chat-handoff').addEventListener('click', () => void this.handoff());
     q(this.root, '.ft-chat-copy').addEventListener('click', () => { void navigator.clipboard?.writeText(this.info?.install ?? '').catch(() => undefined); });
     this.stopBtn.addEventListener('click', () => { void a.chat.stop?.().catch(() => undefined); });
-    this.mode.addEventListener('change', () => { if (this.running) void this.begin(false); });
+    this.held = this.mode.value;
+    this.mode.addEventListener('change', () => {
+      if (!this.running) { this.held = this.mode.value; return; }
+      void this.begin(false).then((ok) => { if (!ok) this.mode.value = this.held; });
+    });
   }
 
   private get meter(): HTMLElement { return q(this.root, '.ft-chat-meter'); }
@@ -145,6 +150,7 @@ export class ChatPane implements DockChatView {
       this.state = this.info.state;
       this.session = this.info.session ?? this.session;
       if (this.info.mode && this.mode.value !== this.info.mode && this.info.running) this.mode.value = this.info.mode;
+      if (this.info.mode && this.info.running) this.held = this.info.mode;
     }
     this.paint();
     this.root.classList.add('is-loaded');
@@ -208,8 +214,10 @@ export class ChatPane implements DockChatView {
   }
 
   private async begin(fresh: boolean): Promise<boolean> {
+    const mode = this.mode.value;
     try {
-      await this.a.chat.start?.(this.a.chat.modes?.length ? this.mode.value as ChatMode : null, fresh);
+      await this.a.chat.start?.(this.a.chat.modes?.length ? mode as ChatMode : null, fresh);
+      this.held = mode;
       if (fresh) this.wipe();
       return true;
     } catch (err) {
@@ -250,6 +258,7 @@ export class ChatPane implements DockChatView {
         this.state = ev.state;
         this.session = ev.session ?? this.session;
         if (ev.running && ev.mode && this.mode.value !== ev.mode) this.mode.value = ev.mode;
+        if (ev.running && ev.mode) this.held = ev.mode;
         this.paint();
         break;
       case 'user': {
@@ -333,8 +342,9 @@ export class ChatPane implements DockChatView {
       el(`<div class="ft-chat-ask-row"><button type="button" class="${c.button} ${c.primaryButton} ft-chat-allow">${this.s('consentOnce')}</button><button type="button" class="${c.button} ft-chat-deny">${this.s('deny')}</button><span class="ft-chat-ask-state"></span></div>`));
     setText(q(card, '.ft-chat-ask-text'), this.s('asksToUse', { tool: toolName(tool) }));
     setText(q(card, '.ft-chat-ask-sum'), summary);
-    q(card, '.ft-chat-allow').addEventListener('click', () => { void this.a.chat.answer?.(id, true).catch(() => undefined); });
-    q(card, '.ft-chat-deny').addEventListener('click', () => { void this.a.chat.answer?.(id, false).catch(() => undefined); });
+    const answer = (allow: boolean): void => { void this.a.chat.answer?.(id, allow).catch((err: unknown) => this.note('note', this.a.errors.message(err) ?? this.s('failed'))); };
+    q(card, '.ft-chat-allow').addEventListener('click', () => answer(true));
+    q(card, '.ft-chat-deny').addEventListener('click', () => answer(false));
     this.asks.set(id, card);
   }
 }

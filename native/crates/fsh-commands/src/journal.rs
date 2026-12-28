@@ -4,6 +4,18 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const SNAPSHOT_EVERY: u64 = 100;
+const REPLACED_MARK: &str = "replaced";
+const REPLACED_KEPT: usize = 5;
+
+fn drop_oldest_replaced(root: &Path) {
+    let Ok(entries) = std::fs::read_dir(root) else { return };
+    let mut marked: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.join(REPLACED_MARK).is_file()).collect();
+    marked.sort();
+    let extra = marked.len().saturating_sub(REPLACED_KEPT);
+    for dir in marked.into_iter().take(extra) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
 
 /// The session's crash journal: an fsh-format `Session` under `root`, fed after every successful history change.
 /// A write failure stops journalling for the rest of the document and is reported, never raised.
@@ -47,6 +59,16 @@ impl CrashJournal {
             let _ = s.close();
         }
         self.open(editor, kept, project);
+    }
+
+    /// Leaves the current session on disk, recoverable, when its unsaved document is replaced.
+    pub(crate) fn keep_aside(&mut self) {
+        let Some(s) = self.session.take() else { return };
+        let marked = std::fs::write(s.dir().join(REPLACED_MARK), b"");
+        drop(s);
+        if marked.is_ok() {
+            drop_oldest_replaced(&self.root);
+        }
     }
 
     /// Copies newly kept CAD sources into the session folder so a recovery restores them.

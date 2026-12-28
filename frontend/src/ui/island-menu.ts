@@ -1,7 +1,7 @@
 import { el, escapeHtml, q, setAttr, setDisabled, setHidden, setStyleVar, setText, setTitle } from '../shell/dom';
 import { icon } from '../shell/icons';
 import { t } from '../i18n';
-import { barFloor, fitCap, fitMore, FIT_PILL, watchFit } from './menu-fit';
+import { barFloor, fitCap, fitMore, FIT_PILL, viewRect, watchFit } from './menu-fit';
 
 export interface IslandItem {
   id: string;
@@ -67,7 +67,7 @@ export class IslandMenu {
   }
 
   private place(instant = false): void {
-    const r = this.button.getBoundingClientRect();
+    const r = viewRect(this.button);
     const top = Math.max(barFloor(), Math.round(r.bottom + 6));
     fitCap(this.menu, top);
     setStyleVar(this.menu, '--fsh-ws-menu-x', `${Math.round(r.right)}px`);

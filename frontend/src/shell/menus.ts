@@ -2,6 +2,7 @@ import { commandForCombo, getCommand, registerCommand, registerMenu, type Comman
 import { el, inTauri, textFieldFocused } from './dom';
 import { Dialog, confirmDialog } from './dialog';
 import { toast } from './toast';
+import { settleUnsaved } from './unsaved';
 import { THEMES, currentTheme, setTheme } from './themes';
 import { zoomIn, zoomOut, zoomReset } from './ui-scale';
 import { APP_NAME } from './brand';
@@ -181,7 +182,7 @@ async function checkUpdates(): Promise<void> {
     const report = await invoke<UpdateReport>('check_for_update');
     if (report.status !== 'available') { toast(report.message, report.status === 'failed' ? 'error' : 'info'); return; }
     const yes = await confirmDialog('Update available', t('Version {version} is available. Install it and restart FormShot?', { version: report.version ?? '' }), { ok: 'Install and Restart', cancel: 'Later' });
-    if (!yes) return;
+    if (!yes || !await settleUnsaved()) return;
     await invoke('install_update');
   } catch (err) {
     toast(err instanceof Error ? err.message : String(err), 'error');

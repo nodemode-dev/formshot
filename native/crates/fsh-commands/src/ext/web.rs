@@ -389,7 +389,7 @@ fn export(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             .map(|(c, slug)| {
                 let mut tokens = BTreeMap::new();
                 tokens.insert("config", slug.clone());
-                Queued { doc: c.doc.clone(), label: format!("{title}: {}", c.name), tokens, time: None, measure: None }
+                Queued { doc: c.doc.clone(), label: format!("{title}: {}", c.name), tokens, time: st.editor.time(), measure: None }
             })
             .collect();
         let out = queue_documents(engine, st, &q, items)?;

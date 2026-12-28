@@ -119,10 +119,14 @@ class Store:
             if self._mode is None:
                 kr = _keychain()
                 if kr is not None:
+                    from keyring.errors import InitError, NoKeyringError
+
                     try:
                         kr.get_password(self.app_id, INDEX)
-                    except Exception:
+                    except (InitError, NoKeyringError):
                         kr = None
+                    except Exception as err:
+                        raise SecretsError(f"the system keychain did not answer ({type(err).__name__})") from None
                 self._kr = kr
                 self._mode = "keychain" if kr is not None else "file"
             return self._mode
@@ -224,18 +228,23 @@ class Store:
         with self._lock:
             if self.mode() != "keychain":
                 return self._read_map().get(name)
+            unread = None
+            if self.file.exists():
+                try:
+                    newer = self._read_map().get(name)
+                except SecretsError as err:
+                    unread = err
+                else:
+                    if newer is not None:
+                        self._keychain_set(name, newer)
+                        self._file_change(name, None)
+                        return newer
             try:
                 value = self._kr.get_password(self.app_id, name)
             except Exception as err:
                 raise SecretsError(f"the system keychain did not answer for {name!r} ({type(err).__name__})") from None
-            if value is not None:
-                return value
-            if not self.file.exists():
-                return None
-            value = self._read_map().get(name)
-            if value is not None:
-                self._keychain_set(name, value)
-                self._file_change(name, None)
+            if value is None and unread is not None:
+                raise unread
             return value
 
     def _keychain_set(self, name: str, value: str) -> None:

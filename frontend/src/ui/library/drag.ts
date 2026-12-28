@@ -1,5 +1,6 @@
 import { el, escapeHtml, q, setAttr, setClass, setHidden, setStyleVar, setText } from '../../shell/dom';
 import { toast } from '../../shell/toast';
+import { rootZoom } from '../../shell/ui-scale';
 import { t } from '../../i18n';
 import type { Preset, Scope } from './data';
 import { dropTarget, type DropHit } from './drop';
@@ -96,8 +97,9 @@ export class PresetDrag {
   }
 
   private paint(): void {
-    setStyleVar(this.ghost, '--fsh-lib-ghost-x', `${Math.round(this.last.x + 14)}px`);
-    setStyleVar(this.ghost, '--fsh-lib-ghost-y', `${Math.round(this.last.y + 14)}px`);
+    const z = rootZoom();
+    setStyleVar(this.ghost, '--fsh-lib-ghost-x', `${Math.round(this.last.x / z + 14)}px`);
+    setStyleVar(this.ghost, '--fsh-lib-ghost-y', `${Math.round(this.last.y / z + 14)}px`);
     let hint: string;
     if (!this.hit.inside) hint = t('Drop on a part in the viewport');
     else if (this.hit.node === null) hint = t('No part here');

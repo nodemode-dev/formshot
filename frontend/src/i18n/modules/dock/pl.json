@@ -134,6 +134,10 @@
  "{n} steps": "Kroki: {n}",
  "{n} tokens": "Tokeny: {n}",
  "{program} is installed. It may ask you to sign in the first time.": "{program} jest zainstalowany. Za pierwszym razem może poprosić o zalogowanie.",
+ "{program} was not found after the install. Its tab shows why.": "Po instalacji nie znaleziono programu {program}. Powód widać na jego karcie.",
+ "The connection to this terminal was lost.": "Utracono połączenie z tym terminalem.",
+ "Delete closes this tab": "Delete zamyka tę kartę",
+ "The answer was not received. Try again.": "Odpowiedź nie dotarła. Spróbuj ponownie.",
  "{program} is installed. Start it in a new tab.": "{program} jest zainstalowany. Uruchom go w nowej karcie.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} nie jest jeszcze na tym komputerze. Zainstaluj go tutaj jednym kliknięciem albo uruchom polecenie poniżej; za pierwszym razem poprosi o zalogowanie."
 }

@@ -134,6 +134,10 @@
  "{n} steps": "Кроків: {n}",
  "{n} tokens": "Токенів: {n}",
  "{program} is installed. It may ask you to sign in the first time.": "{program} встановлено. Першого разу він може попросити увійти.",
+ "{program} was not found after the install. Its tab shows why.": "{program} не знайдено після встановлення. Причину видно на його вкладці.",
+ "The connection to this terminal was lost.": "З'єднання з цим терміналом втрачено.",
+ "Delete closes this tab": "Клавіша Delete закриває цю вкладку",
+ "The answer was not received. Try again.": "Відповідь не отримано. Спробуйте ще раз.",
  "{program} is installed. Start it in a new tab.": "{program} встановлено. Запустіть його в новій вкладці.",
  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.": "{program} ще немає на цьому комп'ютері. Встановіть його тут одним клацанням або виконайте команду нижче; першого разу він попросить увійти."
 }

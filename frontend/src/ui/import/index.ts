@@ -6,7 +6,6 @@ import { t } from '../../i18n';
 import { catalogue, COMMANDS, errorText, resultCounts, type Outcome } from './engine';
 import { acceptList, baseName, extOf, isModel, stemOf } from './formats';
 import { desktop, expandPaths, listenOpens, pickPaths } from './desktop';
-import { confirmDialog } from '../../shell/dialog';
 import { mountDropZone } from './drop';
 import { forgetImports, recentImports, rememberImport } from './recent';
 import { ImportSheet, type Source } from './sheet';
@@ -186,11 +185,9 @@ export function mount(ctx: ModuleContext): void {
     if (projects.length > 1) ctx.toast(t('FormShot opens one project at a time; {n} other project files were left unopened.', { n: projects.length - 1 }));
     if (projects.length) {
       const path = projects[0];
-      const state = await documentState();
-      const sure = !state.hasDocument || !state.dirty || await confirmDialog(t('Discard unsaved changes?'), t('Opening {name} will close the open project and discard its unsaved changes.', { name: baseName(path) }));
-      if (!sure) return;
       try {
-        await registry.callCommand('workspace.load', { path, title: stemOf(path), saved: true });
+        const out = await registry.callCommand('workspace.load', { path, title: stemOf(path), saved: true });
+        if (out.result === false) return;
       } catch (err) {
         ctx.toast(t('Could not open {name}: {reason}', { name: baseName(path), reason: errorText(err) }), 'error');
         return;

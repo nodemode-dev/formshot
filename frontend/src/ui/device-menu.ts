@@ -7,7 +7,7 @@ import {
 } from '../engine/devices';
 import { checkNote } from '../engine/gpu/selfcheck';
 import type { Workspace } from './context';
-import { barFloor, fitCap, fitMore, FIT_PILL, watchFit } from './menu-fit';
+import { barFloor, fitCap, fitMore, FIT_PILL, viewRect, watchFit } from './menu-fit';
 
 export interface Drawing { device: string; backend: string; label: string; note: string }
 
@@ -93,7 +93,7 @@ ${row('menuitemcheckbox', 'data-item="region"', t('Render Region'))}
   }
 
   private place(instant = false): void {
-    const r = this.button.getBoundingClientRect();
+    const r = viewRect(this.button);
     const top = Math.max(barFloor(), Math.round(r.bottom + 6));
     fitCap(this.menu, top);
     setStyleVar(this.menu, '--fsh-ws-menu-x', `${Math.round(r.right)}px`);

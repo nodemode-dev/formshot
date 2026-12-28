@@ -1,4 +1,5 @@
 import '../styles/workspace.css';
+import { startAutosave } from '../shell/autosave';
 import type { ModuleContext } from '../shell/app-shell';
 import { CommandPalette } from '../shell/command-palette';
 import { canRun, preference, registerWorkspaceCommands, run, why } from '../shell/commands';
@@ -48,6 +49,7 @@ export function mount(ctx: ModuleContext): void {
     if (client.state === 'ready') render.retryNow();
   });
   client.onSummary(refreshState);
+  startAutosave(ctx, client);
   client.onCatalogue(refreshState);
   render.onChange(refreshState);
   render.onFrame(refreshState);

@@ -29,6 +29,8 @@ Exit codes: 0 when the work is done, 1 when it failed (the reason on stderr), 2 
 
 The picture options (`--samples`, `--width`, `--height`, `--threads`, `--seed`, `--exposure`, `--tonemap`, `--denoise`, `--environment`, `--transparent`, `--device`), the queue options (`--passes`, `--format`, `--depth`, `--float`), the sequence options (`--frames`, `--turntable`, `--fps`, `--quality`, `--keep-frames`, `--motion-blur`, `--spectral`) and the import options for model files (`--units`, `--up`, `--floor`, `--center`, `--merge`) are listed by `formshot-engine help`. A picture with `.png`, `.hdr` or `.exr` and none of the queue options takes the still path; `.jpg`, `.tif`, `.psd` or a queue option goes through the render queue; `.mp4`, `.webm`, `.mov`, `.gif`, `--frames` or `--turntable` renders a sequence.
 
+**The two kinds of EXR.** The still path (`out.exr` with no queue option, and `render.still` and `file.export_image` in the engine) writes 32-bit float linear sRGB as developed, with exposure and grade applied, RGB multiplied by alpha, and names the sRGB (Rec. 709, D65) chromaticities in the file. The queue (for example `--passes` or `--float`) writes scene-linear ACEScg before exposure, also multiplied by alpha, with the ACEScg chromaticities. A compositor that reads chromaticities places both correctly; their pixel values differ.
+
 ## Render setups
 
 A project keeps saved cameras, shots, a configurator and can take studio presets. `render` chooses them by name:

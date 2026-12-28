@@ -5,6 +5,7 @@ import {
   type MenuEntry, type MergedMenu,
 } from './registry';
 import { onLanguage, t } from '../i18n';
+import { rootZoom } from './ui-scale';
 
 type Sub = { label: string; items: MenuEntry[]; section?: number };
 type Cmd = { command: string; label?: string; section?: number; args?: Record<string, unknown> };
@@ -15,8 +16,11 @@ let pending: (id: string) => PendingInfo | undefined = () => undefined;
 export function setPendingInfo(fn: (id: string) => PendingInfo | undefined): void { pending = fn; }
 
 const MENU_SHARE = 0.75, MENU_PAD = 4;
-export const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)));
-const barFloor = (): number => { const r = document.querySelector('.fsh-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD; };
+export const menuCap = (top: number, zoom = 1): number => {
+  const tall = window.innerHeight / zoom;
+  return Math.max(0, Math.min(Math.floor(tall * MENU_SHARE), Math.floor(tall - top - MENU_PAD)));
+};
+const barFloor = (): number => { const r = document.querySelector('.fsh-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom / rootZoom() + MENU_PAD : MENU_PAD; };
 const isRtl = (): boolean => getComputedStyle(document.documentElement).direction === 'rtl';
 export const anyDialogOpen = (): boolean => !!document.querySelector('.fsh-scrim:not([hidden])');
 
@@ -157,13 +161,15 @@ export class PopupMenu {
     this.refresh();
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
-    this.panel.style.maxHeight = `${menuCap(this.floor)}px`;
+    const z = rootZoom(), wide = window.innerWidth / z, tall = window.innerHeight / z;
+    this.panel.style.maxHeight = `${menuCap(this.floor, z)}px`;
     this.list.scrollTop = 0;
-    const { width: w, height: h } = this.panel.getBoundingClientRect();
-    const fitsRight = x + w <= window.innerWidth - MENU_PAD, fitsLeft = x - w >= MENU_PAD, fitsBelow = y + h <= window.innerHeight - MENU_PAD;
-    const want = isRtl() ? (fitsLeft ? x - w : x) : (fitsRight ? x : x - w);
-    const left = Math.max(MENU_PAD, Math.min(want, window.innerWidth - w - MENU_PAD));
-    const top = Math.max(this.floor, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - MENU_PAD));
+    const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
+    const px = x / z, py = y / z;
+    const fitsRight = px + w <= wide - MENU_PAD, fitsLeft = px - w >= MENU_PAD, fitsBelow = py + h <= tall - MENU_PAD;
+    const want = isRtl() ? (fitsLeft ? px - w : px) : (fitsRight ? px : px - w);
+    const left = Math.max(MENU_PAD, Math.min(want, wide - w - MENU_PAD));
+    const top = Math.max(this.floor, Math.min(fitsBelow ? py : py - h, tall - h - MENU_PAD));
     this.panel.style.left = `${Math.round(left)}px`;
     this.panel.style.top = `${Math.round(top)}px`;
     this.showMore(true);
@@ -171,17 +177,18 @@ export class PopupMenu {
   }
 
   openUnder(anchor: DOMRect, y: number): void {
-    this.floor = y;
+    const z = rootZoom(), under = y / z;
+    this.floor = under;
     this.refresh();
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
-    this.panel.style.maxHeight = `${menuCap(y)}px`;
+    this.panel.style.maxHeight = `${menuCap(under, z)}px`;
     this.list.scrollTop = 0;
     const w = this.panel.offsetWidth;
-    const want = isRtl() ? anchor.right - w : anchor.left;
-    const left = Math.max(MENU_PAD, Math.min(want, window.innerWidth - w - MENU_PAD));
+    const want = isRtl() ? anchor.right / z - w : anchor.left / z;
+    const left = Math.max(MENU_PAD, Math.min(want, window.innerWidth / z - w - MENU_PAD));
     this.panel.style.left = `${Math.round(left)}px`;
-    this.panel.style.top = `${Math.round(y)}px`;
+    this.panel.style.top = `${Math.round(under)}px`;
     this.showMore(true);
     this.panel.style.visibility = '';
   }
@@ -191,14 +198,15 @@ export class PopupMenu {
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
     const floor = this.root().floor, pad = MENU_PAD;
-    this.panel.style.maxHeight = floor === null ? '' : `${menuCap(floor)}px`;
+    const z = rootZoom(), wide = window.innerWidth / z;
+    this.panel.style.maxHeight = floor === null ? '' : `${menuCap(floor, z)}px`;
     this.list.scrollTop = 0;
     const w = this.panel.offsetWidth, h = this.panel.offsetHeight;
-    const right = row.right - 2, left = row.left - w + 2;
+    const right = row.right / z - 2, left = row.left / z - w + 2;
     const x = isRtl()
-      ? (left >= pad ? left : Math.min(right, window.innerWidth - w - pad))
-      : (right + w <= window.innerWidth - pad ? right : Math.max(pad, left));
-    const y = Math.max(floor ?? pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+      ? (left >= pad ? left : Math.min(right, wide - w - pad))
+      : (right + w <= wide - pad ? right : Math.max(pad, left));
+    const y = Math.max(floor ?? pad, Math.min(row.top / z - pad, window.innerHeight / z - h - pad));
     this.panel.style.left = `${Math.round(x)}px`;
     this.panel.style.top = `${Math.round(y)}px`;
     this.showMore(true);

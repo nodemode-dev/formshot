@@ -1,6 +1,6 @@
 # frontend HASHOUT_LOG
 
-Living log for the window side, _v0.34.1. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the window side, _v0.34.2. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -1867,3 +1867,17 @@ The window is a web page, so a right-click on anything without a menu of its own
 - kind: verification
 - logged: v0.34.1 · 2026-12-23
 `npm run build` passes. In headless Chrome on the built page, with a stand-in for the service's answers, Home, nine sections of Preferences, an open list, the workspace, the command palette, the File menu, the agent dock with a terminal and the splash page were right-clicked point by point: the browser's menu opened only on text fields and in the terminal, and a project's own menu on Home still opened. With the listener switched off in the same page, 59 of 96 points of the workspace opened the browser's menu. Not run: the installed app, and FormShot's own menus that need a loaded scene (library tiles, timeline keys, variants, the node editor).
+
+## Unsaved work and autosave (0.34.2)
+
+### shell/unsaved.ts, shell/autosave.ts · ask before replacing, save while working
+- refers-to: src/shell/unsaved.ts; src/shell/autosave.ts; src/dock/; src/shell/menu.ts
+- kind: change
+- logged: v0.34.2 · 2026-12-25
+Every window path that replaces or ends the document asks first. Autosave was a switch nothing read; it is on by default, so projects with a file are now written without Save, never one without a file or inside a history group. The Home thumbnail is not refreshed by it. Dock Quit and logout on a Mac still end without asking. The import window's own confirm was removed; its string in i18n/modules/import is unused. Dock 2.3.2.
+
+### dock/, shell/browser-menu.ts, popups · zoom, selection and the shared dock
+- refers-to: src/dock/; src/shell/browser-menu.ts, menu.ts, home.ts; src/ui/menu-fit.ts, graph/menu.ts, library/details.ts, library/drag.ts, configurator/sheet.ts
+- kind: change
+- logged: v0.34.2 · 2026-12-25
+The dock is now 2.4.2, which replaces the 2.3.2 named above. A right click on selected text gets the system menu. Popups, the library card, its drag label and the option sheet divide window coordinates by the page zoom once; floating windows were not audited for it.

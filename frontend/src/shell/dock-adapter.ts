@@ -191,8 +191,7 @@ function formshotDock(ctx: ModuleContext, dock: () => Dock<AgentKind>, builtin: 
     if (tab === 'chat' && pane) {
       if (pane.isBusy()) return false;
       const chat = pane;
-      await chat.send(text, await projectNote());
-      return true;
+      return chat.send(text, await projectNote());
     }
     const extra = await projectNote();
     return dock().claude(extra ? `${text} (${extra})` : text);

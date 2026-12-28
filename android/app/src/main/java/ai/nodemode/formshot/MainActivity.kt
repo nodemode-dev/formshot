@@ -10,6 +10,7 @@ import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.util.Base64
 import android.view.InputDevice
 import android.view.View
@@ -55,6 +56,8 @@ class MainActivity : AppCompatActivity() {
     private var choosing: ValueCallback<Array<Uri>>? = null
     private var saving: Pair<String, () -> InputStream>? = null
     private var form = ""
+    private var keys = false
+    private var failed = false
     private var platform: ScriptHandler? = null
     private var asking: String? = null
 
@@ -84,9 +87,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val saver = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val (token, source) = saving ?: return@registerForActivityResult
+        val held = saving
         saving = null
         val uri = result.data?.data
+        if (held == null) {
+            if (result.resultCode == RESULT_OK && uri != null) {
+                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show()
+            }
+            return@registerForActivityResult
+        }
+        val (token, source) = held
         if (result.resultCode != RESULT_OK || uri == null) {
             done(token, "")
             return@registerForActivityResult
@@ -94,7 +105,11 @@ class MainActivity : AppCompatActivity() {
         io.execute {
             val ok = Files.copyOut(this, source, uri)
             val label = if (ok) Files.displayName(this, uri) ?: "" else ""
-            runOnUiThread { done(token, label) }
+            if (!ok) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+            runOnUiThread {
+                if (!ok) Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show()
+                done(token, label)
+            }
         }
     }
 
@@ -113,13 +128,21 @@ class MainActivity : AppCompatActivity() {
                 if (view != null && view.canGoBack()) view.goBack() else moveTaskToBack(true)
             }
         })
-        take(intent)
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) take(intent)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             say(getString(R.string.webview_old))
             return
         }
+        start()
+    }
+
+    private fun start() {
         (application as FormshotApp).engine.whenReady { result ->
-            result.onSuccess { open(it) }.onFailure {
+            result.onSuccess {
+                root.removeAllViews()
+                open(it)
+            }.onFailure {
+                failed = true
                 if (it is SecretKeyError) say(it.message.orEmpty())
                 else say(getString(R.string.engine_failed, it.message ?: it.javaClass.simpleName))
             }
@@ -140,6 +163,10 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         (getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(devices, null)
         reform()
+        if (failed) {
+            failed = false
+            start()
+        }
     }
 
     override fun onStop() {
@@ -168,8 +195,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun reform() {
         val now = formFactor()
-        if (now == form) return
+        val typing = keyboard()
+        if (now == form && typing == keys) return
         form = now
+        keys = typing
         val view = web ?: return
         val here = origin ?: return
         platform?.remove()
@@ -250,6 +279,7 @@ class MainActivity : AppCompatActivity() {
         val quoted = JSONObject.quote(address.origin)
         WebViewCompat.addDocumentStartJavaScript(view, "(function(){if(location.origin!==$quoted)return;window.__FORMSHOT_WINDOW_KEY=${JSONObject.quote(address.key)};})();", setOf(address.origin))
         form = formFactor()
+        keys = keyboard()
         platform = WebViewCompat.addDocumentStartJavaScript(view, platformScript(), setOf(address.origin))
         view.addJavascriptInterface(Bridge(), "FormshotAndroid")
         view.webViewClient = object : WebViewClient() {

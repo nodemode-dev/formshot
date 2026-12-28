@@ -33,6 +33,7 @@ ACCESS_DENIED = 5
 NO_WINDOW = 0x08000000
 DETACHED = 0x00000008
 NEW_GROUP = 0x00000200
+BREAKAWAY = 0x01000000
 FREE = "free"
 BUSY = "busy"
 LEFTOVER = "leftover"
@@ -314,17 +315,22 @@ def open_app(app: Path) -> bool:
     try:
         if WINDOWS:
             _kernel().SetDllDirectoryW(None)
-        subprocess.Popen(
-            [str(app)],
-            cwd=str(app.parent),
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            close_fds=True,
-            creationflags=(DETACHED | NEW_GROUP) if WINDOWS else 0,
-            start_new_session=not WINDOWS,
-        )
+        kept = {
+            "cwd": str(app.parent),
+            "env": env,
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": True,
+            "start_new_session": not WINDOWS,
+        }
+        flags = (DETACHED | NEW_GROUP) if WINDOWS else 0
+        try:
+            subprocess.Popen([str(app)], creationflags=(flags | BREAKAWAY) if WINDOWS else 0, **kept)
+        except OSError:
+            if not WINDOWS:
+                raise
+            subprocess.Popen([str(app)], creationflags=flags, **kept)
     except OSError:
         return False
     return True

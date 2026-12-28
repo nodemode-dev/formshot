@@ -60,13 +60,19 @@ fn appimage() -> Option<PathBuf> {
 
 fn quoted(path: &Path) -> String {
     let text = path.to_string_lossy();
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$"))
+    let exec = text.replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$");
+    let through = if text.contains('%') { "env " } else { "" };
+    format!("{through}\"{}\"", exec.replace('\\', "\\\\").replace('%', "%%"))
+}
+
+fn value(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "\\\\")
 }
 
 fn contents(spec: &Spec, image: &Path, wm_class: &str) -> String {
     format!(
         "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={} %U\nTryExec={}\nIcon={}\nCategories={}\nStartupWMClass={}\nTerminal=false\nX-FormAI-AppImage={}\n",
-        spec.name, spec.comment, quoted(image), image.to_string_lossy(), spec.id, spec.categories, wm_class, image.to_string_lossy()
+        spec.name, spec.comment, quoted(image), value(image), spec.id, spec.categories, wm_class, value(image)
     )
 }
 

@@ -120,7 +120,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "render.queue_remove",
-        description: "Remove a job from the queue (a running job is cancelled first). Answers the queue.",
+        description: "Remove a job from the queue (a running job is cancelled first). A finished job whose frame a movie or spin export still being made needs is kept, and the call is refused. Answers the queue.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -136,7 +136,7 @@ pub(super) static COMMANDS: &[ExtCommand] = &[
     },
     ExtCommand {
         name: "render.queue_clear",
-        description: "Remove every done, failed and cancelled job from the queue. Answers the queue.",
+        description: "Remove every done, failed and cancelled job from the queue, keeping the finished frames that a movie or spin export still being made needs. Answers the queue.",
         level: ChangeLevel::None,
         mutates: false,
         read_only: false,
@@ -224,12 +224,12 @@ pub(super) fn dispatch(engine: &Engine, st: &mut State, name: &str, args: &Value
         "render.queue_add" => add(engine, st, args),
         "render.queue_list" => Ok(q.list()),
         "render.queue_cancel" => job_id(args).and_then(|id| q.cancel(id)),
-        "render.queue_remove" => job_id(args).and_then(|id| q.remove(id)),
+        "render.queue_remove" => job_id(args).and_then(|id| q.remove(id, &super::spin::needed_jobs(engine))),
         "render.queue_move" => job_id(args).and_then(|id| {
             let index = get_u32(args, "index")?.ok_or_else(|| EngineError::args("render.queue_move needs index"))?;
             q.move_to(id, index as usize)
         }),
-        "render.queue_clear" => Ok(q.clear()),
+        "render.queue_clear" => Ok(q.clear(&super::spin::needed_jobs(engine))),
         "render.queue_pause" => match get_bool(args, "paused") {
             Some(p) => Ok(q.pause(p)),
             None => Err(EngineError::args("render.queue_pause needs paused (true or false)")),
@@ -343,14 +343,15 @@ fn add(engine: &Engine, st: &mut State, args: &Value) -> Result<Value> {
             let measure = get_bool(args, "measurements").unwrap_or(false).then(|| crate::ext::measure::drawing(doc)).flatten();
             for (k, i) in spec::cameras(doc, &pick)?.into_iter().enumerate() {
                 let (snapshot, samples, denoise, name) = spec::scene(doc, i, &overrides)?;
-                let shown = spec::Prepared { snapshot, env: None, textures: None, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: Vec::new() };
+                let shown = spec::Prepared { snapshot, env: None, textures: None, ies: Vec::new(), samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: Vec::new() };
                 let mut s = spec_for(k, spec::Source::Project(path.clone()), spec::Pick::Index(i));
                 s.output.measure = measure.clone();
                 jobs.push(new_job(s, label, Some(&shown), &title, Some(path.to_string_lossy().into_owned()), (i, name)));
             }
         } else {
             let doc = st.editor.document().clone();
-            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new(), time: None, measure: None }]);
+            let time = st.editor.time();
+            return queue_documents(engine, st, args, vec![Queued { doc, label: label.to_string(), tokens: BTreeMap::new(), time, measure: None }]);
         }
         pushed(engine, jobs)
     }
@@ -373,6 +374,15 @@ pub(crate) struct Queued {
 /// configuration or a frame applied), with render.queue_add's output, settings, camera and device arguments. Frame
 /// numbers count on from `frame` across every job. Answers like render.queue_add.
 pub(crate) fn queue_documents(engine: &Engine, st: &mut State, args: &Value, items: Vec<Queued>) -> Result<Value> {
+    queue_items(engine, st, args, items, false)
+}
+
+/// `queue_documents` for one animation frame: every camera's job keeps `frame` as its number.
+pub(super) fn queue_frame(engine: &Engine, st: &mut State, args: &Value, item: Queued) -> Result<Value> {
+    queue_items(engine, st, args, vec![item], true)
+}
+
+fn queue_items(engine: &Engine, st: &mut State, args: &Value, items: Vec<Queued>, same_frame: bool) -> Result<Value> {
     if cfg!(target_arch = "wasm32") {
         return Err(EngineError::Render { code: "unsupported", message: NO_QUEUE.into() });
     }
@@ -399,16 +409,26 @@ pub(crate) fn queue_documents(engine: &Engine, st: &mut State, args: &Value, ite
         };
         let mut warnings = Vec::new();
         let env = spec::environment(&doc, &st.kept, &mut warnings);
-        for i in spec::cameras(&doc, &pick)? {
+        let cameras = spec::cameras(&doc, &pick)?;
+        let token = |n: usize| doc.cameras().get(n).map(|c| naming::safe(&c.name).to_lowercase());
+        for &i in &cameras {
             let (snapshot, samples, denoise, name) = spec::scene_at(&doc, i, &overrides, item.time)?;
+            let twin = same_frame && cameras.iter().any(|&o| o != i && token(o) == token(i));
+            let name = if twin { format!("{name} {}", i + 1) } else { name };
             let set = crate::textures::lookup(st, &snapshot.textures);
             let textures = (!set.images.is_empty()).then_some(set);
-            let p = spec::Prepared { snapshot, env: env.clone(), textures, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings: warnings.clone() };
+            let (ies, ies_warnings) = crate::ext::lighting::ies_tables(st, &snapshot);
+            let mut warnings = warnings.clone();
+            warnings.extend(ies_warnings);
+            let p = spec::Prepared { snapshot, env: env.clone(), textures, ies, samples, denoise, camera_index: i, camera_name: name.clone(), title: title.clone(), warnings };
             let mut out = output.clone();
             out.frame = output.frame + k;
             out.tokens = item.tokens.clone();
             out.measure = measure.clone();
-            k += 1;
+            if same_frame && cameras.len() > 1 && !out.name.contains("{camera}") {
+                out.name.push_str("_{camera}");
+            }
+            k += u32::from(!same_frame);
             let s = queue::Spec {
                 source: spec::Source::Ready(Box::new(p.clone())),
                 pick: spec::Pick::Index(i),

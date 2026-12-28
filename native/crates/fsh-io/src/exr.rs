@@ -1,5 +1,6 @@
 use crate::error::{IoError, Result};
 use crate::picture::FloatPicture;
+use crate::write::Chromaticities;
 
 fn attr(out: &mut Vec<u8>, name: &str, kind: &str, value: &[u8]) {
     out.extend_from_slice(name.as_bytes());
@@ -32,6 +33,8 @@ pub fn write_exr(p: &FloatPicture) -> Result<Vec<u8>> {
     }
     ch.push(0);
     attr(&mut out, "channels", "chlist", &ch);
+    let primaries: Vec<u8> = Chromaticities::REC709.xy.iter().flatten().flat_map(|f| f.to_le_bytes()).collect();
+    attr(&mut out, "chromaticities", "chromaticities", &primaries);
     attr(&mut out, "compression", "compression", &[0]);
     let mut b = Vec::new();
     for v in [0i32, 0, w as i32 - 1, h as i32 - 1] {

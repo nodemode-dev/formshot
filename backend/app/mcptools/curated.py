@@ -614,7 +614,12 @@ async def render(args: dict, ctx: Context) -> Reply:
         kind = QUEUE_FORMATS.get(target.suffix.lower())
         if kind is None:
             raise ToolError(f"path must end in one of {', '.join(sorted(QUEUE_FORMATS))}")
-        job.update(folder=str(target.parent), name=target.stem, format=args.get("format") or kind, overwrite=True)
+        stem = target.stem
+        if args.get("camera") == "all":
+            if "{" in stem or "}" in stem:
+                raise ToolError("with camera all the file name cannot hold { or }")
+            stem += "_{camera}"
+        job.update(folder=str(target.parent), name=stem, format=args.get("format") or kind, overwrite=True)
     else:
         job.update(folder=str(places.agent_output()), name=args.get("name") or "{project}_{camera}_{date}_{time}", format=args.get("format") or "png")
     added = await run("render.queue_add", job)

@@ -22,11 +22,24 @@ pub fn roughness_from_phong(ns: f32) -> f32 {
     (2.0 / (ns + 2.0)).sqrt().sqrt().clamp(0.0, 1.0)
 }
 
+fn takes_a_name(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    key.starts_with("map_") || matches!(key.as_str(), "usemtl" | "newmtl" | "mtllib" | "o" | "g" | "bump" | "disp" | "decal" | "norm" | "refl")
+}
+
 fn logical_lines(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     for line in text.lines() {
-        let line = line.split('#').next().unwrap_or("");
+        let head = if cur.is_empty() { line } else { cur.as_str() };
+        let named = head.split_whitespace().next().is_some_and(takes_a_name);
+        let line = if line.trim_start().starts_with('#') {
+            ""
+        } else if named {
+            line
+        } else {
+            line.split('#').next().unwrap_or("")
+        };
         if let Some(stripped) = line.trim_end().strip_suffix('\\') {
             cur.push_str(stripped);
             cur.push(' ');

@@ -1,4 +1,5 @@
 import type { DockAdapter, DockSizes, DockStorage } from './adapter';
+import { rootZoom } from './dom';
 import { moveLegacy, readSeen, readState, type DockSide, type DockState } from './state';
 
 export interface PlacementHooks { changed(): void; resizing(): void; settled(): void }
@@ -89,11 +90,13 @@ class OwnPlacement implements Placement {
   shown(): void { return; }
 
   private maxWidth(): number {
-    return Math.min(window.innerWidth * this.z.maxWidthShare, window.innerWidth - (this.z.keepWidth ?? 0), this.z.maxWidth ? this.z.maxWidth() : Infinity);
+    const wide = window.innerWidth / rootZoom();
+    return Math.min(wide * this.z.maxWidthShare, wide - (this.z.keepWidth ?? 0), this.z.maxWidth ? this.z.maxWidth() : Infinity);
   }
 
   private maxHeight(): number {
-    return Math.min(window.innerHeight * this.z.maxHeightShare, window.innerHeight - (this.z.keepHeight ?? 0), this.z.maxHeight ? this.z.maxHeight() : Infinity);
+    const tall = window.innerHeight / rootZoom();
+    return Math.min(tall * this.z.maxHeightShare, tall - (this.z.keepHeight ?? 0), this.z.maxHeight ? this.z.maxHeight() : Infinity);
   }
 
   private width(w: number): number { return Math.round(Math.max(this.z.minWidth, Math.min(this.maxWidth(), w))); }
@@ -123,7 +126,7 @@ class OwnPlacement implements Placement {
       const from = right ? this.width(this.state.w) : this.height(this.state.h);
       const at = right ? e.clientX : e.clientY;
       const move = (ev: PointerEvent): void => {
-        const size = from + at - (right ? ev.clientX : ev.clientY);
+        const size = from + (at - (right ? ev.clientX : ev.clientY)) / rootZoom();
         if (right) this.state.w = this.width(size); else this.state.h = this.height(size);
         if (this.apply()) this.hooks?.resizing();
       };

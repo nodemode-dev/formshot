@@ -299,28 +299,35 @@ pub(super) fn render_sequence(engine: &Engine, st: &mut State, args: &Value) -> 
         None => None,
     };
     let label = crate::util::get_str(args, "label").filter(|l| !l.is_empty()).unwrap_or("Sequence").to_string();
+    let planned = match (&movie, format) {
+        (Some(m), Some(format)) => {
+            let mut settings = video::settings(m, format, fps / step as f32)?;
+            let see_through = doc.environment().background == fsh_scene::BackgroundMode::Transparent;
+            settings.alpha = crate::util::get_bool(m, "alpha").or(crate::util::get_bool(&q, "transparent")).unwrap_or(see_through) && format == video::Format::Mov;
+            let folder = match crate::util::get_str(m, "folder").filter(|f| !f.trim().is_empty()) {
+                Some(f) if std::path::Path::new(f).is_absolute() => std::path::PathBuf::from(f),
+                Some(f) => return Err(crate::error::EngineError::args(format!("video.folder \"{f}\" must be an absolute path"))),
+                None => std::path::PathBuf::from(crate::util::get_str(&q, "folder").unwrap_or_default()),
+            };
+            let name = match crate::util::get_str(m, "name").filter(|n| !n.trim().is_empty()) {
+                Some(n) if n.contains('/') || n.contains('\\') || n.contains("..") => return Err(crate::error::EngineError::args(format!("video.name \"{n}\" must be a file name"))),
+                n => n.map(str::to_string),
+            };
+            Some((format, settings, folder, name))
+        }
+        _ => None,
+    };
     let mut ids: Vec<u64> = Vec::new();
     for f in (first..=last).step_by(step) {
         q["frame"] = serde_json::json!(f);
         let item = super::output::Queued { doc: doc.clone(), label: format!("{label} frame {f:04}"), tokens: Default::default(), time: Some(times[f - 1]), measure: None };
-        let r = super::output::queue_documents(engine, st, &q, vec![item])?;
+        let r = super::output::queue_frame(engine, st, &q, item)?;
         ids.extend(r["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64));
     }
     let mut answer = serde_json::json!({"ok": true, "change": "none", "frames": ids.len(), "range": [first, last], "step": step, "fps": fps, "ids": ids});
-    if let (Some(m), Some(format)) = (movie, format) {
-        let mut settings = video::settings(&m, format, fps / step as f32)?;
-        settings.alpha = crate::util::get_bool(&m, "alpha").or(crate::util::get_bool(&q, "transparent")).unwrap_or(false) && format == video::Format::Mov;
+    if let (Some(m), Some((format, settings, folder, name))) = (movie, planned) {
         let first_job = ids.first().map(|id| engine.queue().job(*id)).transpose()?.unwrap_or(Value::Null);
-        let folder = match crate::util::get_str(&m, "folder").filter(|f| !f.trim().is_empty()) {
-            Some(f) if std::path::Path::new(f).is_absolute() => std::path::PathBuf::from(f),
-            Some(f) => return Err(crate::error::EngineError::args(format!("video.folder \"{f}\" must be an absolute path"))),
-            None => std::path::PathBuf::from(crate::util::get_str(&q, "folder").unwrap_or_default()),
-        };
-        let stem = match crate::util::get_str(&m, "name").filter(|n| !n.trim().is_empty()) {
-            Some(n) if n.contains('/') || n.contains('\\') || n.contains("..") => return Err(crate::error::EngineError::args(format!("video.name \"{n}\" must be a file name"))),
-            Some(n) => n.to_string(),
-            None => format!("{}_{}", video::safe_name(first_job["source"]["title"].as_str().unwrap_or("movie")), video::safe_name(first_job["camera"]["name"].as_str().unwrap_or("camera"))),
-        };
+        let stem = name.unwrap_or_else(|| format!("{}_{}", video::safe_name(first_job["source"]["title"].as_str().unwrap_or("movie")), video::safe_name(first_job["camera"]["name"].as_str().unwrap_or("camera"))));
         let path = video::with_extension(&folder.join(stem), format);
         let movie = Movie {
             frames: MovieFrames::Jobs(ids.clone()),

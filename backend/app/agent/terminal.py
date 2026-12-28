@@ -1,5 +1,6 @@
 import asyncio
 import os
+import queue
 import shutil
 import sys
 import threading
@@ -7,7 +8,7 @@ import uuid
 from collections import deque
 from pathlib import Path
 
-from app.agent import config, events
+from app.agent import agent_lookup, config, events
 
 if os.name == "nt":
     from winpty import PtyProcess
@@ -36,6 +37,7 @@ class Session:
         self.rows = 30
         self.on_close: list = []
         self.on_exit: list = []
+        self.inbox: queue.SimpleQueue | None = None
 
     def describe(self) -> dict:
         return {"id": self.id, "title": self.title, "cwd": self.cwd, "tip": self.cwd, "alive": self.alive, "kind": self.kind}
@@ -86,7 +88,7 @@ def base_env() -> dict:
         env["PATH"] = str(config.REPO_DIR) + os.pathsep + env.get("PATH", "")
     if getattr(sys, "frozen", False):
         for key in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
-            original = env.pop(key + "_ORIG", None)
+            original = env.get(key + "_ORIG")
             if original is None:
                 env.pop(key, None)
             else:
@@ -95,7 +97,7 @@ def base_env() -> dict:
 
 
 def _deliver(q: asyncio.Queue, text: str | None) -> None:
-    if q.qsize() < 4000:
+    if text is None or q.qsize() < 4000:
         q.put_nowait(text)
 
 
@@ -143,6 +145,8 @@ def open_session(cwd: str | None = None, cols: int = 100, rows: int = 30, title:
     if not os.path.isdir(where):
         raise FileNotFoundError(f"No folder {where}")
     sid = uuid.uuid4().hex[:12]
+    if kind == "shell":
+        env = agent_lookup.shell_env(env or base_env())
     session = Session(sid, title or f"Terminal {len(SESSIONS) + 1}", where, argv or login_shell(), env or base_env(), kind)
     session.cols, session.rows = max(10, cols), max(4, rows)
     if banner:
@@ -159,6 +163,7 @@ def restart(sid: str) -> Session:
     session = get(sid)
     old = session.proc
     session.gen += 1
+    _stop_feeding(session)
     try:
         old.terminate(force=True)
     except Exception:
@@ -172,10 +177,30 @@ def restart(sid: str) -> Session:
     return session
 
 
+def _feed(proc, inbox: queue.SimpleQueue) -> None:
+    while (data := inbox.get()) is not None:
+        try:
+            proc.write(data)
+        except Exception:
+            pass
+
+
+def _stop_feeding(session: Session) -> None:
+    with session.lock:
+        inbox, session.inbox = session.inbox, None
+    if inbox is not None:
+        inbox.put(None)
+
+
 def write(sid: str, data: str) -> None:
     session = get(sid)
-    if session.proc is not None and session.alive:
-        session.proc.write(data)
+    if session.proc is None or not session.alive:
+        return
+    with session.lock:
+        if session.inbox is None:
+            session.inbox = queue.SimpleQueue()
+            threading.Thread(target=_feed, args=(session.proc, session.inbox), name=f"pty-in-{sid}", daemon=True).start()
+        session.inbox.put(data)
 
 
 def resize(sid: str, cols: int, rows: int) -> None:
@@ -190,6 +215,7 @@ def close(sid: str) -> None:
     if session is None:
         return
     session.gen += 1
+    _stop_feeding(session)
     try:
         session.proc.terminate(force=True)
     except Exception:

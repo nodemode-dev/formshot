@@ -12,9 +12,9 @@ def all_tools():
     return list(curated.TOOLS.values())
 
 
-def test_the_curated_set_is_the_documented_twenty_five():
+def test_the_curated_set_is_the_documented_twenty_nine():
     names = {t.name for t in all_tools()}
-    assert len(names) == 25
+    assert len(names) == 29
     assert all(name.startswith("formshot_") for name in names)
 
 

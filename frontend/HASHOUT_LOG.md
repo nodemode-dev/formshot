@@ -19,6 +19,7 @@ frontend/
   src/shell/dom.ts              patchList, setText, swapMedia, delayedIndicator, reveal, byId, setAttr, setPressed
   src/shell/window-key.ts       window key fetch patch (X-Formshot-Window-Key)
   src/shell/browser-menu.ts     the family's right-click rule: the browser's menu only where text is typed
+  src/patina/                   the family's Patina window (same bytes in four apps); src/ui/patina/ is FormShot's side
   src/shell/api.ts              fetch helpers, cmd bus, health, catalogue, dispatch, ApiError
   src/shell/events.ts           SSE client with tickets
   src/shell/icons.ts            52 hand-authored currentColor icons, IconName
@@ -196,6 +197,7 @@ frontend/
 - [The render farm in the window](#the-render-farm-in-the-window)
 - [The family's window (0.34.0)](#the-familys-window-0340)
 - [Right-click in the window (0.34.1)](#right-click-in-the-window-0341)
+- [Patina materials and shapes (0.35.0)](#patina-materials-and-shapes-0350)
 
 ## The frame and the shell
 
@@ -1881,3 +1883,29 @@ Every window path that replaces or ends the document asks first. Autosave was a 
 - kind: change
 - logged: v0.34.2 · 2026-12-25
 The dock is now 2.4.2, which replaces the 2.3.2 named above. A right click on selected text gets the system menu. Popups, the library card, its drag label and the option sheet divide window coordinates by the page zoom once; floating windows were not audited for it.
+
+## Patina materials and shapes (0.35.0)
+
+### src/patina · the family's window
+- refers-to: src/patina/patina-window.ts :: PatinaWindow, PatinaHost, PatinaAction; src/patina/patina.css; src/patina/strings.json
+- kind: decision
+- logged: v0.35.0 · 2026-12-28
+The same bytes in four apps. It knows no app: the host gives the overlay, a request function, `t` and the actions its buttons run; an action's `before` says why it cannot run, before anything is drawn. Everything is built once; rows, pictures and texts are patched in place, pictures are decoded before they are shown, and places that come and go keep their room. While it is open, a key pressed outside it goes to it, because a button that is switched off loses the focus to the page.
+
+### src/ui/patina/index.ts · materials and shapes through the engine's own import
+- refers-to: src/ui/patina/index.ts :: mount, toSelection, toProject, toScene; src/modules.ts
+- kind: change
+- logged: v0.35.0 · 2026-12-28
+Two commands in the Scene menu. A material is `material.import_maps` and `material.assign` in one history group, abandoned when either fails, so it is one undo step or nothing. The module sends `document.changed` and `scene.changed` itself, since the window's own dispatches publish no event.
+
+### src/i18n/modules/patina · the new words
+- refers-to: src/i18n/modules/patina/strings.json
+- kind: change
+- logged: v0.35.0 · 2026-12-28
+The window's texts and FormShot's own, in 25 tables. The translations are ours; no native speaker has read them.
+
+### (checks)
+- refers-to: src/patina; src/ui/patina/index.ts
+- kind: verification
+- logged: v0.35.0 · 2026-12-28
+`npm run build` passes. In Chrome at normal speed: the refusal with nothing selected, a material on a selected part, a shape, undo. Not run: CPU and network throttling, the installed app.

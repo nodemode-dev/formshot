@@ -1,6 +1,6 @@
 # MCP tools
 
-FormShot's service answers the Model Context Protocol at `POST /mcp` on 127.0.0.1 (JSON-RPC over HTTP; `./formshot mcp` bridges stdio to it). An agent reaches the engine's document through tools: curated `formshot_*` tools written for agents, and the engine's own catalogue commands under their dotted names. Which tools an agent sees depends on its profile. The endpoint is `backend/app/routers/mcp.py`; the curated tools and the profiles live in `backend/app/mcptools/` (`curated.py`, `profiles.py`, `places.py`). The rationale is in `backend/HASHOUT_LOG.md`.
+FormShot's service answers the Model Context Protocol at `POST /mcp` on 127.0.0.1 (JSON-RPC over HTTP; `./formshot mcp` bridges stdio to it). An agent reaches the engine's document through tools: curated `formshot_*` tools written for agents, and the engine's own catalogue commands under their dotted names. Which tools an agent sees depends on its profile. The endpoint is `backend/app/routers/mcp.py`; the curated tools and the profiles live in `backend/app/mcptools/` (`curated.py`, `patina.py`, `profiles.py`, `places.py`). The rationale is in `backend/HASHOUT_LOG.md`.
 
 ## Profiles
 
@@ -40,6 +40,10 @@ An agent tab of the window (it carries `x-formshot-tab`) is entitled to `full`, 
 | `formshot_export` | `kind` model (glb, obj, stl, ply, usda, usdc, usd, usdz) or picture (png, hdr, exr still), without a path into the agent output folder (not in restricted) | `export.model`, `render.still` | destructive |
 | `formshot_queue` | the render queue | `render.queue_list` | read-only |
 | `formshot_stop` | cancel one job, or every unfinished job and the preview render | `render.queue_cancel`, `render.stop` | destructive, idempotent |
+| `formshot_patina_info` | what Patina has (recipes, guide, nodes, shapes) and whether it is on this computer; see [`PATINA.md`](PATINA.md) | none: the service answers it | read-only |
+| `formshot_patina_preview` | draws a recipe, by id or as text, and answers the picture; a mistake in the text comes back with its line | none | read-only |
+| `formshot_patina_apply` | a Patina material into the document, on `nodes` when given, in one undo step; `name` keeps the recipe among the person's own | `material.import_maps`, `material.assign` | |
+| `formshot_patina_shape` | builds one of Patina's four models and adds it, standing on the floor | `file.import` | |
 
 Every tool in `tools/list` carries all four MCP hints as true or false: `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` (always false: FormShot reaches nothing outside this computer). A curated tool declares the four in its `@tool(...)` line and the module refuses to load when one is missing. Destructive here means a change the document's undo cannot take back: replacing the open document, writing or overwriting a file on disk, or cancelling render work. A change inside the document is one undo step and is not destructive. A catalogue command takes `readOnlyHint` from the engine's catalogue; when the catalogue gives no other hint, a command that is not read-only is destructive and not idempotent (`profiles.hints`).
 

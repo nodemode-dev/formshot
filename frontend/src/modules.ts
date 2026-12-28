@@ -18,6 +18,7 @@ import { mount as plugins } from './ui/plugins/index';
 import { mount as farm } from './ui/farm/index';
 import { mount as lightGroups } from './ui/lightgroups/index';
 import { mount as hdri } from './ui/hdri/index';
+import { mount as patina } from './ui/patina/index';
 
 export const MODULES: readonly ShellModule[] = [
   { id: 'workspace', mount: workspace },
@@ -39,4 +40,5 @@ export const MODULES: readonly ShellModule[] = [
   { id: 'farm', mount: farm },
   { id: 'lightgroups', mount: lightGroups },
   { id: 'hdri', mount: hdri },
+  { id: 'patina', mount: patina },
 ];

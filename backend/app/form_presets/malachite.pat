@@ -1,0 +1,12 @@
+# Polished malachite, 40 cm across: green rings that grew round many centres and met in cusps
+rings_ = 11        # rings from a centre to its border (4 to 20)
+w1   = worley(scale=4, bend=0.35, seed=1)
+w2   = worley(scale=9, bend=0.35, seed=2)
+some = fbm(freq=3, octaves=3, seed=3).smoothstep(0.45, 0.55)
+grow = mix(w1.f1, w2.f1 * 0.7, some) + 0.05 * fbm(freq=10, octaves=5, gain=0.55, seed=4)
+line = 0.5 + 0.5 * sin(grow * 6.2832 * rings_)
+fine = 0.5 + 0.5 * sin(grow * 6.2832 * rings_ * 3.7 + 2)
+slow = 0.5 + 0.5 * sin(grow * 6.2832 * 3.3 + 1)
+d    = fine_detail(size=0.01, specks=0.2, pits=0.04, seed=5)
+green = ramp(0.5 * line + 0.2 * fine + 0.35 * slow, [(0.1, "#04261d"), (0.35, "#0b5a41"), (0.6, "#1d8f67"), (0.85, "#63c398"), (1, "#9fdcb8")]) * (0.8 + 0.4 * d.tone)
+material(relief=0.0004, tile_size=0.4, base=surface(albedo=green, roughness=0.09 + 0.07 * fine, height=0.5 + 0.06 * line + 0.05 * d.height))

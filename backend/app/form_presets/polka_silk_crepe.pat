@@ -1,0 +1,11 @@
+# Polka-dot crepe, 24 cm across: white spots on teal, matt pebbled weave, a whisper of drape
+size_ = 0.42       # size of the dots (0.15 to 0.7)
+s    = shape(shape="disc", size=(size_, size_))
+s2   = shape(shape="disc", size=(size_, size_), center=(0, 0))
+dot  = repeat(max((-s.sdf).smoothstep(0, 0.012), (-s2.sdf).smoothstep(0, 0.012)), count=8)
+peb  = worley(scale=190, bend=0.6, seed=1)
+bump = (1 - peb.f1).clamp()
+yarn = fbm(freq=128, octaves=4, gain=0.95, seed=2)
+drape = warp(waves(shape="sine", freq=(3, 1)), amount=0.06, freq=2, octaves=1, seed=3)
+col  = mix(mix("#125a5e", "#2f8587", 0.5 * bump + 0.5 * yarn), mix("#d9d8cf", "#f4f2ea", yarn), dot)
+material(relief=0.016, tile_size=0.24, base=surface(albedo=col, roughness=0.7 + 0.1 * yarn, height=0.8 * drape + 0.045 * bump + 0.02 * yarn))

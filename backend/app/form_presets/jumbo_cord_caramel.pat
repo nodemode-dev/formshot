@@ -1,0 +1,10 @@
+# Corduroy, 16 cm across: fat ridges of cut pile over a woven ground, worn paler on the crowns
+worn  = 0.35       # rubbed crowns
+v    = waves(shape="sine", freq=(14, 0))
+rib  = v.smoothstep(0.12, 0.62)
+nap  = fbm(freq=128, octaves=4, gain=1.0, seed=1)
+tuft = aniso_noise(scale=(200, 120), octaves=3, gain=0.8, seed=2)
+soft = fbm(freq=5, octaves=6, gain=0.62, seed=3)
+rub  = (v * soft.smoothstep(0.4, 0.7)).smoothstep(0.5, 1) * worn
+col  = mix("#7a4a22", "#c08a52", (0.45 * rib + 0.35 * tuft + 0.2 * soft).clamp()) * (0.55 + 0.35 * rib + 0.25 * nap)
+material(relief=0.012, tile_size=0.16, base=surface(albedo=mix(col, "#c08a52", rub), roughness=0.9, height=0.82 * rib * (0.9 + 0.1 * soft) + 0.1 * tuft + 0.05 * nap))

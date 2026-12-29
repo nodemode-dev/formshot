@@ -1,0 +1,10 @@
+# Honey onyx, 1 m across: glowing amber bands folded round pale centres, milky and brown by turns
+bands = 7          # number of bands from pale to dark (3 to 14)
+flow = vec2(fbm(freq=2, octaves=5, gain=0.5, seed=1) - 0.5, fbm(freq=2, octaves=5, gain=0.5, seed=2) - 0.5)
+hill = warp(fbm(freq=2, octaves=4, gain=0.45, seed=3), by=flow, amount=0.2)
+line = 0.5 + 0.5 * sin(hill * 6.2832 * bands + 1.6 * fbm(freq=12, octaves=6, gain=0.6, seed=4))
+thin = 0.5 + 0.5 * sin(hill * 6.2832 * bands * 5)
+milk = fbm(freq=5, octaves=8, gain=0.62, seed=5)
+d    = fine_detail(size=0.01, specks=0.2, pits=0.03, seed=6)
+glow = ramp(0.55 * line + 0.15 * thin + 0.35 * milk, [(0.12, "#7a3f17"), (0.35, "#b56f2a"), (0.55, "#d99e4e"), (0.75, "#ecca8b"), (0.95, "#f3e6c8")]) * (0.85 + 0.3 * d.tone)
+material(relief=0.0004, tile_size=1.0, base=surface(albedo=glow, roughness=0.06 + 0.05 * milk, height=0.5 + 0.08 * d.height + 0.05 * line))

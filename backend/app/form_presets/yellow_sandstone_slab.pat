@@ -1,0 +1,9 @@
+# Yellow sandstone, 1.8 m across: golden sand in faint beds, polished
+veins = 0.6        # strength of the beds
+gloss = 0.9       # polish of the surface
+d    = fine_detail(size=0.02, specks=0.4, pits=0.08, seed=7)
+beds = warp(aniso_noise(scale=(2, 30), octaves=6, gain=0.62, seed=23), amount=0.012, freq=5, octaves=4, seed=24)
+line = beds.smoothstep(0.52, 0.8) * 0.6
+stone = palette(colors=[(0.0, "#c39a5a"), (0.33, "#d1ab6d"), (0.67, "#debd84"), (1.0, "#b3884a")], size=0.22, speckle=0.3, seed=9) * (0.55 + 0.9 * d.tone)
+stone = mix(stone, "#94682f", (line * veins * 1.6).clamp())
+material(relief=0.0006, tile_size=1.8, base=surface(albedo=stone, roughness=((1.02 - gloss) * 0.9 + 0.07 * d.tone).clamp(), height=0.5 + 0.12 * d.height))

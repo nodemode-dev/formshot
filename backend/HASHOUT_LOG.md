@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.34.2. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.35.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -29,6 +29,9 @@ backend/
   app/mcptools/profiles.py    MCP profiles full, standard, restricted: choice, catalogue filter, restricted refusals
   app/mcptools/curated.py     the formshot_* tools: schemas, argument checks, consent need, handlers over the engine
   app/mcptools/places.py      the agent output folder, the restricted roots, free file names
+  app/mcptools/patina.py      the four formshot_patina_* tools
+  app/form_patina.py          the family's Patina: pinned download, runner, recipes, shapes (same bytes in four apps)
+  app/form_patina_routes.py   the family's /api/patina/* routes; app/routers/patina.py gives them FormShot's guard and events
   app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
   app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its checked download; CLI main()
   app/routers/handoff.py      /api/handoff/*: watched family folders, held offers, per-app choices, inspect and open, sync
@@ -73,6 +76,7 @@ backend/
 - [The farm token is the person's](#the-farm-token-is-the-persons)
 - [Alembic in the projects library (0.27.0)](#alembic-in-the-projects-library-0270)
 - [Start and MCP (0.34.0)](#start-and-mcp-0340)
+- [Patina (0.35.0)](#patina-0350)
 
 ## Layout and names
 
@@ -755,3 +759,30 @@ A command over its time limit now answers 504 and keeps the engine; only one sil
 - kind: change
 - logged: v0.34.2 · 2026-12-25
 The PATH probe and the plain and install shell tabs drop the AppImage's variables and libraries (finder 1.2.2). On Windows the app window opened for an agent asks to leave the engine's job, and Show folder is handed to `explorer`; neither was run on Windows.
+
+## Patina (0.35.0)
+
+### app/form_patina.py · a separate program, downloaded and checked
+- refers-to: app/form_patina.py :: install, status, make, preview, build_shape, told, OWNER, cancel; app/form_patina_routes.py :: make_router
+- kind: decision
+- logged: v0.35.0 · 2026-12-28
+Both files are the family's, the same bytes in four apps. Patina needs its own Python 3.13 with numpy, scipy and wgpu, about 330 MB, so it is fetched when the person asks and never bundled. Only pinned files are taken: uv by SHA-256, Patina's source at commit 57d4a62 by a digest over the files kept, the packages by the hashes in Patina's `uv.lock`. The install ends by drawing a 64 pixel probe, so one that cannot draw says so then. One copy for the family lives in the cache folder; the person's recipes are apart from it, so Remove Patina never deletes them. Apps of different ages share the copy, so each writes a runner of its own beside it, named by a digest of the text.
+Patina says it does not support macOS, because it asks wgpu for Vulkan only; the runner asks for Metal there. That has not been run on a Mac. Left out of the copy: the Blender worker (GPL-3.0-or-later) and the game-engine `.asset` files. `scan(...)` in a recipe is refused, since it reads scanned surfaces from any folder, and only the four shapes that come with Patina can be built, since a shape file is a Python program.
+
+### app/form_patina.py, app/form_patina_routes.py · a drawing ends when nobody waits for it
+- refers-to: app/form_patina.py :: RUNNER follow, _spawn; app/form_patina_routes.py :: _long, _gone
+- kind: decision
+- logged: v0.35.0 · 2026-12-28
+The child holds the reading end of a pipe and ends when the app is gone; `_spawn` looks once a second whether the interpreter is closing; the route stops the child when the window that asked goes away. `request.is_disconnected()` never says yes behind an `@app.middleware("http")`, so `_gone` waits on `receive()`.
+
+### app/mcptools/patina.py, app/routers/patina.py · four curated tools
+- refers-to: app/mcptools/patina.py :: info, preview, apply, shape; app/mcptools/__init__.py
+- kind: change
+- logged: v0.35.0 · 2026-12-28
+The tools register themselves in `curated.TOOLS` when the package loads, so `curated.py` did not change. A material goes in through `material.import_maps` with the folder Patina wrote, whose size file gives the real size, and `material.assign`, in one history group. All four are in the restricted profile too: they take no path. The two readers run without asking; the document's changes ask like any other. Installing is not offered to agents.
+
+### (checks)
+- refers-to: app/form_patina.py; app/mcptools/patina.py; tests/test_mcp_contract.py
+- kind: verification
+- logged: v0.35.0 · 2026-12-28
+Run on Linux with a software Vulkan driver: the install from nothing, apply on a part, a render, one undo, a shape, a client that leaves, the app killed. `test_mcp_contract.py` counts 29 tools, was 25; `test_live_service.py` counts 29, 29 and 25 by profile, was 25, 25 and 21. Not run: Windows, macOS, a graphics card, the frozen service.

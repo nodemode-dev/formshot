@@ -2,6 +2,22 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.35.0 · 2026-12-28
+
+Patina materials and shapes: brick, boards, cloth, stone, rust and more, at their real size.
+
+### New
+
+- Scene > Patina Materials... Patina, by Kim2091 under the Apache License 2.0, draws seamless materials from short recipes. FormShot downloads it when you press its button, about 170 MB once for every Form app on the computer.
+- Put a material on the selected parts or only add it to the project, as one undo step. It is an ordinary material with its pictures in the project, projected at its real size, so parts need no UVs, and the project opens without Patina.
+- Change a recipe, check it, draw it and keep it among your own; or start one from a photo or an old texture.
+- Scene > Patina Shapes... builds one of four detailed models, new or worn, and stands it on the floor.
+- Four tools for agents: `formshot_patina_info`, `formshot_patina_preview`, `formshot_patina_apply` and `formshot_patina_shape`. An agent can write a recipe; only you can download Patina.
+
+### Checked
+
+- The service tests, `formshot-engine selftest`, `./formshot agents check`, `./formshot i18n check` and `npm run build`. In Chrome on Linux with a software Vulkan driver: a material on a selected part, a shape in the scene, undo, a render, and the four tools through MCP. Not run: Patina on macOS (Metal), on Windows and on a graphics card; the installed app; the new texts in 25 language tables have not been read by native speakers.
+
 ## 0.34.2 · 2026-12-25
 
 A fix release: unsaved work is kept, and saved projects and final renders match what is on screen.

@@ -153,7 +153,7 @@ def test_every_listed_tool_has_a_unique_name_a_schema_and_four_boolean_hints(ser
             assert isinstance(tool["annotations"].get(key), bool), f"{profile}: {tool['name']} has no boolean {key}"
         assert not (tool["annotations"]["readOnlyHint"] and tool["annotations"]["destructiveHint"]), tool["name"]
     curated = [n for n in names if n.startswith("formshot_")]
-    assert len(curated) == {"full": 25, "standard": 25, "restricted": 21}[profile]
+    assert len(curated) == {"full": 29, "standard": 29, "restricted": 25}[profile]
     dotted = [t for t in tools if not t["name"].startswith("formshot_")]
     if profile != "full":
         assert all(t["annotations"]["readOnlyHint"] for t in dotted), "a changing engine command is listed outside the full profile"

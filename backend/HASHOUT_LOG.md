@@ -31,7 +31,7 @@ backend/
   app/mcptools/places.py      the agent output folder, the restricted roots, free file names
   app/mcptools/patina.py      the four formshot_formmaterials_* tools
   app/form_patina.py          the family's FormMaterials: pinned download, runner, presets, shapes (same bytes in four apps)
-  app/form_presets/           991 presets of our own: one .pat and one .webp each, index.json with the shelves (same bytes in four apps)
+  app/form_presets/           2,978 presets of our own: one .pat and one .webp each, index.json with the shelves and lines (same bytes in four apps)
   app/form_patina_routes.py   the family's /api/patina/* routes; app/routers/patina.py gives them FormShot's guard and events
   app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
   app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its checked download; CLI main()
@@ -79,6 +79,7 @@ backend/
 - [Start and MCP (0.34.0)](#start-and-mcp-0340)
 - [Patina (0.35.0)](#patina-0350)
 - [FormMaterials (0.36.0)](#formmaterials-0360)
+- [3,000 presets (0.37.0)](#3000-presets-0370)
 
 ## Layout and names
 
@@ -820,3 +821,23 @@ Both add `form_presets`. The batch file had also left out `characterpacks`, whic
 - kind: verification
 - logged: v0.36.0 · 2026-12-29
 Every preset drawn at 512 px, exported and its join compared with the inside of the tile, and every slider drawn at both ends, on a software Vulkan driver: no failures, no seams. Not run: Windows, macOS, a graphics card, the frozen service.
+
+## 3,000 presets (0.37.0)
+
+### app/form_presets · 2,978 presets of our own, no two the same drawing
+- refers-to: app/form_presets/index.json; app/form_patina.py :: _ours
+- kind: decision
+- logged: v0.37.0 · 2026-12-29
+1,987 more presets, so the window lists 3,000 with Patina's 22. A colour is one slider away, so a recolour does not count as a preset: each was compared with all the others by the shape in its picture, at any shift, and by its look, colour and brightness. 256 of the first 991 were another one in a different colour or nearly so; each has a build of its own and keeps its id. What the comparison still names are 16 pairs of different things with the same simple ground, such as bamboo poles and striped cotton. Six new shelves, and some of the first presets moved to them. No brand, artwork, character or sacred sign is among them.
+
+### app/form_patina.py · one file for the whole list
+- refers-to: app/form_patina.py :: _ours, told, INFO_TEXT; app/form_presets/index.json
+- kind: change
+- logged: v0.37.0 · 2026-12-29
+`index.json` holds shelf, id and line of every preset; `_ours` read 3,000 recipe files each time the window opened to get the same lines. `told("recipes")` answers full lines up to 60 found, ids up to 400, and the shelves with their numbers above that. New pictures are kept at quality 50 (41.7 MB in all, 11.7 before); at 90 pixels no difference to 60 was seen.
+
+### (checks)
+- refers-to: app/form_presets
+- kind: verification
+- logged: v0.37.0 · 2026-12-29
+Every new and rebuilt preset drawn at 512 px, exported and its join compared with the inside of the tile, and every slider drawn at both ends, on a software Vulkan driver. The join test names 25 where a joint of the pattern lies on the tile's edge; those were looked at and have no seam. The slider ends were drawn without error but mostly not looked at. Not run: Windows, macOS, a graphics card, the frozen service.

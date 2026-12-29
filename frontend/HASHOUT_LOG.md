@@ -199,6 +199,7 @@ frontend/
 - [Right-click in the window (0.34.1)](#right-click-in-the-window-0341)
 - [Patina materials and shapes (0.35.0)](#patina-materials-and-shapes-0350)
 - [FormMaterials and own presets (0.36.0)](#formmaterials-and-own-presets-0360)
+- [3,000 presets in the window (0.37.0)](#3000-presets-in-the-window-0370)
 
 ## The frame and the shell
 
@@ -1936,3 +1937,12 @@ One list for the window and FormShot's own texts, with FormMaterials in place of
 - kind: verification
 - logged: v0.36.0 · 2026-12-29
 In Chrome with a software Vulkan driver: search, sliders, colours, save under a name, one of the classics recoloured and saved with its credit line, use in the project, My Presets. No layout shift while the controls redraw. Not run: CPU and network throttling, the installed app, macOS, Windows.
+
+## 3,000 presets in the window (0.37.0)
+
+### src/patina/patina-window.ts · shelves with their numbers
+- refers-to: src/patina/patina-window.ts :: load
+- kind: change
+- logged: v0.37.0 · 2026-12-29
+Each shelf in the select box shows how many presets it has. The list is the same plain one: rows off screen are not laid out, and their pictures are not asked for.
+In Chrome with the CPU slowed four times and a software renderer: about 4 s until the window stands with 3,000 rows and nothing moves in it after that, 0.3 s or less for each letter of a search, 0.3 to 0.5 s for a shelf, no blank rows in the pictures taken while scrolling. Not run: a slowed network, the installed app, macOS, Windows.

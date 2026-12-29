@@ -1,8 +1,8 @@
 # FormMaterials
 
-FormMaterials is the material maker of the Form apps: 1,013 seamless material presets on 19 shelves, a maker for presets of your own, and four detailed models. Scene > FormMaterials... opens it, Scene > My Presets... opens the shelf of the presets you saved, and Scene > FormMaterials Shapes... opens the models.
+FormMaterials is the material maker of the Form apps: 3,000 seamless material presets on 25 shelves, a maker for presets of your own, and four detailed models. Scene > FormMaterials... opens it, Scene > My Presets... opens the shelf of the presets you saved, and Scene > FormMaterials Shapes... opens the models.
 
-991 of the presets are the Form apps' own (`backend/app/form_presets/`, Apache-2.0). They, and the 22 on the shelf Classics, are short text recipes drawn by [Patina](https://github.com/Kim2091/patina-toolset), a separate program by Kim2091 under the Apache License 2.0. It is the only place that name appears: here, in `NOTICE.md` and in the small credit at the bottom of the window.
+2,978 of the presets are the Form apps' own (`backend/app/form_presets/`, Apache-2.0). They, and the 22 on the shelf Classics, are short text recipes drawn by [Patina](https://github.com/Kim2091/patina-toolset), a separate program by Kim2091 under the Apache License 2.0. It is the only place that name appears: here, in `NOTICE.md` and in the small credit at the bottom of the window.
 
 ## Getting it
 

@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.36.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.37.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -834,7 +834,7 @@ Every preset drawn at 512 px, exported and its join compared with the inside of 
 - refers-to: app/form_patina.py :: _ours, told, INFO_TEXT; app/form_presets/index.json
 - kind: change
 - logged: v0.37.0 · 2026-12-29
-`index.json` holds shelf, id and line of every preset; `_ours` read 3,000 recipe files each time the window opened to get the same lines. `told("recipes")` answers full lines up to 60 found, ids up to 400, and the shelves with their numbers above that. New pictures are kept at quality 50 (41.7 MB in all, 11.7 before); at 90 pixels no difference to 60 was seen.
+`index.json` holds shelf, id and line of every preset; `_ours` read 3,000 recipe files each time the window opened to get the same lines. `told("recipes")` answers full lines up to 60 found, ids up to 400, and the shelves with their numbers above that. Every picture is 400 px wide at quality 32, which looked the same as 50 side by side; presets and pictures are 28.4 MB in all.
 
 ### (checks)
 - refers-to: app/form_presets

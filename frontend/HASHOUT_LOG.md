@@ -19,7 +19,7 @@ frontend/
   src/shell/dom.ts              patchList, setText, swapMedia, delayedIndicator, reveal, byId, setAttr, setPressed
   src/shell/window-key.ts       window key fetch patch (X-Formshot-Window-Key)
   src/shell/browser-menu.ts     the family's right-click rule: the browser's menu only where text is typed
-  src/patina/                   the family's Patina window (same bytes in four apps); src/ui/patina/ is FormShot's side
+  src/patina/                   the family's FormMaterials window and preset maker (same bytes in four apps); src/ui/patina/ is FormShot's side
   src/shell/api.ts              fetch helpers, cmd bus, health, catalogue, dispatch, ApiError
   src/shell/events.ts           SSE client with tickets
   src/shell/icons.ts            52 hand-authored currentColor icons, IconName
@@ -198,6 +198,7 @@ frontend/
 - [The family's window (0.34.0)](#the-familys-window-0340)
 - [Right-click in the window (0.34.1)](#right-click-in-the-window-0341)
 - [Patina materials and shapes (0.35.0)](#patina-materials-and-shapes-0350)
+- [FormMaterials and own presets (0.36.0)](#formmaterials-and-own-presets-0360)
 
 ## The frame and the shell
 
@@ -1909,3 +1910,29 @@ The window's texts and FormShot's own, in 25 tables. The translations are ours; 
 - kind: verification
 - logged: v0.35.0 · 2026-12-28
 `npm run build` passes. In Chrome at normal speed: the refusal with nothing selected, a material on a selected part, a shape, undo. Not run: CPU and network throttling, the installed app.
+
+## FormMaterials and own presets (0.36.0)
+
+### src/patina/maker.ts · controls read out of the recipe
+- refers-to: src/patina/maker.ts (new) :: knobsOf, coloursOf, applied, Maker; src/patina/patina-window.ts :: tuned, keep, save, rename, share, take
+- kind: decision
+- logged: v0.36.0 · 2026-12-29
+The recipe's text stays the one truth. `knobsOf` finds lines such as `rust = 0.3  # how much rust` and makes a slider of each; `coloursOf` finds the hex colours; hue, strength, lightness, depth, width and shuffle are changes to the same text. So any recipe gets controls, also one a person wrote, and what is saved is a recipe that opens everywhere. A control redraws when it is let go, not while it moves, and one drawing waits at most: the last one wanted.
+
+### src/patina/patina-window.ts, patina.css · a list of a thousand
+- refers-to: src/patina/patina-window.ts :: filter, thumb, toShelf; src/patina/patina.css :: .pt-item, .pt-thumb
+- kind: change
+- logged: v0.36.0 · 2026-12-29
+Shelves in a select box, search over name, line and shelf. Rows keep a fixed height with `content-visibility: auto`, and pictures load as they come into view. A small picture is the middle of the lit ball: the raking view is nearly black for dark glazes and metals.
+
+### src/i18n/modules/materials · the words
+- refers-to: src/i18n/modules/materials (new); src/i18n/modules/patina (removed)
+- kind: change
+- logged: v0.36.0 · 2026-12-29
+One list for the window and FormShot's own texts, with FormMaterials in place of Patina and 25 new texts, in 23 languages. The translations are ours; no native speaker has read them. The presets' own names and lines are English.
+
+### (checks)
+- refers-to: src/patina; src/ui/patina/index.ts
+- kind: verification
+- logged: v0.36.0 · 2026-12-29
+In Chrome with a software Vulkan driver: search, sliders, colours, save under a name, one of the classics recoloured and saved with its credit line, use in the project, My Presets. No layout shift while the controls redraw. Not run: CPU and network throttling, the installed app, macOS, Windows.

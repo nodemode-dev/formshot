@@ -1,4 +1,5 @@
 import './patina.css';
+import { MAKER, Maker } from './maker';
 
 export interface PatinaMaps {
   key: string;
@@ -26,7 +27,7 @@ export interface PatinaAction<T> {
   id: string;
   label: string;
   blocked?: () => string;
-  /** Asked before Patina starts to work: a sentence when the action cannot be done now. */
+  /** Asked before the drawing starts: a sentence when the action cannot be done now. */
   before?: () => Promise<string>;
   /** `numbers` holds what the person typed into the host's own fields; an empty field is left out. */
   run: (made: T, numbers: Record<string, number>) => Promise<string>;
@@ -47,11 +48,11 @@ export interface PatinaHost {
 
 interface Job { state: string; stage: string; fraction: number; message: string }
 interface Status { version: string; homepage: string; supported: boolean; reason: string; installed: boolean; download_mb: number; sizes: number[]; job: Job }
-interface Recipe { id: string; name: string; about: string; yours: boolean; picture: boolean; original?: boolean; changed: number; text?: string }
+interface Recipe { id: string; name: string; about: string; yours: boolean; picture: boolean; original?: boolean; changed: number; text?: string; shelf?: string }
 interface Kind { id: string; name: string; about: string }
 interface Said { severity: string; message: string; hint: string | null; line: number | null }
 interface Picture { key: string; file: string; text?: string }
-type Item = { tab: Tab; id: string; name: string; about: string; yours: boolean; picture: boolean; original: boolean; changed: number };
+type Item = { tab: Tab; id: string; name: string; about: string; yours: boolean; picture: boolean; original: boolean; changed: number; shelf: string };
 type Tab = 'materials' | 'shapes';
 type View = 'wait' | 'none' | 'get' | 'ready';
 
@@ -63,32 +64,40 @@ const ICONS: Record<string, string> = {
   picture: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>',
   brick: '<path d="M3.5 5.5h17v13h-17zM3.5 10h17M3.5 14.5h17M12 5.5V10M8 10v4.5M16 10v4.5M12 14.5v4"/>',
   shape: '<path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.5 7.7L12 12l7.5-4.3M12 12v8.5"/>',
+  file: '<path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4M12 17.5v-6M9.2 14.3L12 11.5l2.8 2.8"/>',
 };
+const YOURS = 'yours';
+/** Patina's preview: two views, and below them a caption that the window leaves out. */
+const SHEET = { wide: 1048, tall: 531 };
 const svg = (name: string): string => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
 const MARKUP = `<div class="pt-scrim" hidden><div class="pt-window" role="dialog" aria-modal="true" aria-labelledby="pt-title" tabindex="-1">
-<header class="pt-head"><h2 id="pt-title" data-no-i18n translate="no">Patina</h2>
+<header class="pt-head"><h2 id="pt-title" data-no-i18n translate="no">FormMaterials</h2>
 <div class="pt-tabs" role="tablist"><button type="button" class="pt-tab" role="tab" data-tab="materials">Materials</button><button type="button" class="pt-tab" role="tab" data-tab="shapes">Shapes</button></div>
 <button type="button" class="pt-x" aria-label="Close" title="Close">${svg('close')}</button></header>
 <section class="pt-get" data-view="get"><div class="pt-get-mark">${svg('brick')}</div>
-<p class="pt-lead">Patina draws seamless materials from short recipes: bricks, boards, cloth, stone, rust and more. It runs on your graphics card as a separate program, and nothing you make is sent anywhere.</p>
+<p class="pt-lead">FormMaterials draws seamless materials from short recipes: bricks, boards, cloth, stone, rust and more. It runs on your graphics card as a separate program, and nothing you make is sent anywhere.</p>
 <p class="pt-note" data-part="size"></p>
 <div class="pt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><p class="pt-stage" data-part="stage" aria-live="polite"></p>
-<button type="button" class="pt-btn is-main" data-do="install">Download Patina</button></section>
+<button type="button" class="pt-btn is-main" data-do="install">Download FormMaterials</button></section>
 <section class="pt-get" data-view="none"><p class="pt-lead" data-part="reason"></p></section>
 <section class="pt-body" data-view="ready">
 <div class="pt-side"><div class="pt-find"><input type="search" class="pt-field" data-part="find" placeholder="Search materials" aria-label="Search materials" spellcheck="false">
-<button type="button" class="pt-btn" data-do="from">${svg('picture')}<span>From a picture</span></button></div>
+<select class="pt-field" data-part="shelf" aria-label="Shelf" data-no-i18n translate="no"></select>
+<div class="pt-start" data-part="start"><button type="button" class="pt-btn" data-do="from">${svg('picture')}<span>From a picture</span></button><button type="button" class="pt-btn" data-do="take">${svg('file')}<span>Add a file</span></button></div>
+<input type="file" data-part="take" accept=".formpreset,.pat,.json,.txt" hidden></div>
+<p class="pt-note pt-none" data-part="none" hidden></p>
 <div class="pt-list" data-part="list" role="listbox" aria-label="Materials" tabindex="0" data-no-i18n translate="no"></div></div>
 <div class="pt-main" data-pane="detail"><div class="pt-picture"><img data-part="picture" alt="" hidden><span class="pt-blank" data-part="blank"></span></div>
 <div class="pt-name"><h3 data-part="name" data-no-i18n translate="no"></h3><p data-part="about" data-no-i18n translate="no"></p></div>
+<div class="pt-row" data-part="tools"><input class="pt-field pt-savename" data-part="savename" maxlength="80" placeholder="Name" aria-label="Name" spellcheck="false"><button type="button" class="pt-btn" data-do="save">Save as my preset</button><button type="button" class="pt-btn" data-do="edit" aria-expanded="false">Edit recipe</button>
+<button type="button" class="pt-btn" data-do="rename">Rename</button><button type="button" class="pt-btn" data-do="share">Share</button><button type="button" class="pt-btn is-danger" data-do="delete">Delete</button><button type="button" class="pt-btn" data-do="compare">Compare with the picture</button></div>
+<p class="pt-said" data-part="said" aria-live="polite"></p>
 <div class="pt-edit" data-part="edit" hidden><textarea class="pt-field pt-text" data-part="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Recipe"></textarea>
-<div class="pt-row"><button type="button" class="pt-btn" data-do="check">Check</button><button type="button" class="pt-btn" data-do="preview">Preview</button><span class="pt-gap"></span>
-<input class="pt-field pt-savename" data-part="savename" maxlength="80" placeholder="Name" aria-label="Name" spellcheck="false"><button type="button" class="pt-btn" data-do="save">Save</button></div></div>
-<div class="pt-row" data-part="tools"><button type="button" class="pt-btn" data-do="edit" aria-expanded="false">Edit recipe</button><button type="button" class="pt-btn is-danger" data-do="delete">Delete</button><button type="button" class="pt-btn" data-do="compare">Compare with the picture</button></div>
-<p class="pt-said" data-part="said" aria-live="polite"></p></div>
+<div class="pt-row"><button type="button" class="pt-btn" data-do="check">Check</button><button type="button" class="pt-btn" data-do="preview">Preview</button></div></div>
+${MAKER}</div>
 <form class="pt-main pt-from" data-pane="from" hidden><h3>From a picture</h3>
-<p class="pt-note">Patina measures the colours and the layout of a photo or an old texture and writes a recipe that starts from them. The picture itself is not used in the material.</p>
+<p class="pt-note">FormMaterials measures the colours and the layout of a photo or an old texture and writes a recipe that starts from them. The picture itself is not used in the material.</p>
 <label class="pt-line"><span>Picture</span><input type="file" class="pt-field" data-part="file" accept="image/png,image/jpeg" required></label>
 <label class="pt-line"><span>Nearest material</span><select class="pt-field" data-part="kind" data-no-i18n translate="no"></select></label>
 <p class="pt-note" data-part="kindabout" data-no-i18n translate="no"></p>
@@ -97,7 +106,7 @@ const MARKUP = `<div class="pt-scrim" hidden><div class="pt-window" role="dialog
 <footer class="pt-foot"><label class="pt-line" data-part="sizeline"><span>Size</span><select class="pt-field" data-part="pixels" data-no-i18n></select></label><span class="pt-numbers" data-part="numbers"></span>
 <label class="pt-line" data-part="wearline"><span>Wear</span><input type="range" min="0" max="1" step="0.05" value="0" data-part="wear"></label>
 <span class="pt-busy" data-part="busy" aria-live="off"></span><button type="button" class="pt-btn pt-stop" data-do="stop">Stop</button><span class="pt-gap"></span><span class="pt-actions" data-part="actions"></span></footer></section>
-<div class="pt-credit"><span data-part="credit"></span><button type="button" class="pt-link" data-do="remove">Remove Patina</button></div>
+<div class="pt-credit"><span data-part="credit"></span><button type="button" class="pt-link" data-do="remove">Remove FormMaterials</button></div>
 </div></div>`;
 
 const text = (node: Element, value: string): void => { if (node.textContent !== value) node.textContent = value; };
@@ -115,6 +124,9 @@ export class PatinaWindow {
   private tab: Tab = 'materials';
   private chosen: Item | null = null;
   private saved = '';
+  private readonly maker: Maker;
+  private live = 0;
+  private again = false;
   private busy = 0;
   private busyTimer = 0;
   private poll = 0;
@@ -129,6 +141,7 @@ export class PatinaWindow {
     this.seen = new IntersectionObserver((entries) => {
       for (const e of entries) if (e.isIntersecting) { this.seen.unobserve(e.target); void this.thumb(e.target as HTMLButtonElement); }
     }, { root: this.part('list'), rootMargin: '120px' });
+    this.maker = new Maker(this.part('make'), () => this.tuned());
     this.actions();
     this.wire();
     this.view('wait');
@@ -138,12 +151,20 @@ export class PatinaWindow {
 
   get isOpen(): boolean { return !this.scrim.hidden; }
 
-  async open(tab: Tab = this.tab): Promise<void> {
+  /** `mine` opens the shelf of the person's own presets. */
+  async open(tab: Tab = this.tab, mine = false): Promise<void> {
     if (!this.isOpen) this.before = document.activeElement;
     hide(this.scrim, false);
     this.scrim.querySelector<HTMLElement>('.pt-window')!.focus();
     this.showTab(tab);
-    try { await this.refresh(); } catch (error) { this.wrong(error); }
+    try { await this.refresh(); } catch (error) { this.wrong(error); return; }
+    if (mine) this.toShelf(YOURS);
+  }
+
+  private toShelf(shelf: string): void {
+    this.part<HTMLSelectElement>('shelf').value = shelf;
+    this.part<HTMLInputElement>('find').value = '';
+    this.filter();
   }
 
   close(): void {
@@ -202,10 +223,15 @@ export class PatinaWindow {
     const does: Record<string, () => unknown> = {
       install: () => this.install(), from: () => this.pane('from'), back: () => this.pane('detail'), stop: () => this.ask('stop', {}).catch(() => undefined),
       edit: () => this.toggleEdit(), check: () => this.check(), preview: () => this.draw(), save: () => this.save(), compare: () => this.compare(),
+      take: () => this.part('take').click(), rename: () => this.rename(), share: () => this.share(),
       delete: () => this.sure('delete', () => this.remove()), remove: () => this.sure('remove', () => this.uninstall()),
     };
     for (const [name, run] of Object.entries(does)) this.doing(name).addEventListener('click', () => void run());
     this.part('find').addEventListener('input', () => this.filter());
+    this.part('shelf').addEventListener('change', () => this.filter());
+    this.part('take').addEventListener('change', () => void this.take());
+    this.part('savename').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void this.save(); } });
+    this.part('text').addEventListener('change', () => this.maker.show(this.part<HTMLTextAreaElement>('text').value, this.saved));
     this.part('list').addEventListener('keydown', (e) => this.listKey(e));
     this.part('text').addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void this.draw(); }
@@ -228,7 +254,7 @@ export class PatinaWindow {
     const answer = await response.json().catch(() => ({})) as T & { detail?: unknown; error?: { message?: unknown }; diagnostics?: Said[] };
     if (response.ok) return answer;
     const hint = answer.diagnostics?.find((d) => d.severity === 'error')?.hint;
-    const why = [answer.detail, answer.error?.message].find((x) => typeof x === 'string') ?? `Patina: ${response.status}`;
+    const why = [answer.detail, answer.error?.message].find((x) => typeof x === 'string') ?? `FormMaterials: ${response.status}`;
     throw new Error(`${why}${hint ? `\n${hint}` : ''}`);
   }
 
@@ -252,8 +278,8 @@ export class PatinaWindow {
   private async refresh(): Promise<void> {
     const now = await this.ask<Status>('status');
     this.status = now;
-    text(this.part('credit'), `Patina ${now.version} by Kim2091, Apache License 2.0: ${now.homepage.replace('https://', '')}`);
-    text(this.part('size'), `The download is about ${now.download_mb} MB, and every Form app shares it. Patina is by Kim2091, under the Apache License 2.0.`);
+    text(this.part('credit'), `Uses Patina ${now.version} by Kim2091, Apache License 2.0: ${now.homepage.replace('https://', '')}`);
+    text(this.part('size'), `The download is about ${now.download_mb} MB, and every Form app shares it. It uses Patina by Kim2091, under the Apache License 2.0.`);
     if (!now.supported) { text(this.part('reason'), now.reason); this.view('none'); return; }
     if (!now.installed) { this.view('get'); this.progress(now.job); return; }
     const pixels = this.part<HTMLSelectElement>('pixels');
@@ -294,9 +320,15 @@ export class PatinaWindow {
   private async load(): Promise<void> {
     const found = await this.ask<{ recipes: Recipe[]; kinds: Kind[]; shapes: Kind[] }>('recipes');
     this.items = [
-      ...found.recipes.map((r) => ({ tab: 'materials' as const, id: r.id, name: r.name, about: r.about, yours: r.yours, picture: r.picture, original: !!r.original, changed: r.changed })),
-      ...found.shapes.map((x) => ({ tab: 'shapes' as const, id: x.id, name: x.name, about: x.about, yours: false, picture: false, original: false, changed: 0 })),
+      ...found.recipes.map((r) => ({ tab: 'materials' as const, id: r.id, name: r.name, about: r.about, yours: r.yours, picture: r.picture, original: !!r.original, changed: r.changed, shelf: r.yours ? YOURS : r.shelf ?? '' })),
+      ...found.shapes.map((x) => ({ tab: 'shapes' as const, id: x.id, name: x.name, about: x.about, yours: false, picture: false, original: false, changed: 0, shelf: '' })),
     ];
+    const shelf = this.part<HTMLSelectElement>('shelf');
+    if (!shelf.options.length) {
+      shelf.add(new Option(this.host.t('Every material'), ''));
+      shelf.add(new Option(this.host.t('My presets'), YOURS));
+      for (const s of new Set(this.items.map((i) => i.shelf))) if (s && s !== YOURS) shelf.add(new Option(s, s));
+    }
     this.kinds = found.kinds;
     const kind = this.part<HTMLSelectElement>('kind');
     if (!kind.options.length) for (const k of this.kinds) kind.add(new Option(k.name, k.id));
@@ -335,10 +367,16 @@ export class PatinaWindow {
 
   private filter(): void {
     const words = this.part<HTMLInputElement>('find').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const shelf = this.tab === 'materials' ? this.part<HTMLSelectElement>('shelf').value : '';
+    let some = false;
     for (const item of this.items) {
-      const hay = `${item.name} ${item.about}`.toLowerCase();
-      hide(this.rows.get(`${item.tab}:${item.id}`)!, item.tab !== this.tab || !words.every((w) => hay.includes(w)));
+      const hay = `${item.name} ${item.about} ${item.shelf}`.toLowerCase();
+      const away = item.tab !== this.tab || (!!shelf && item.shelf !== shelf) || !words.every((w) => hay.includes(w));
+      hide(this.rows.get(`${item.tab}:${item.id}`)!, away);
+      some ||= !away;
     }
+    text(this.part('none'), words.length || shelf !== YOURS ? 'Nothing here has that name.' : 'You have no presets of your own yet. Change any material and press Save as my preset.');
+    hide(this.part('none'), some);
   }
 
   private async thumb(row: HTMLButtonElement): Promise<void> {
@@ -351,7 +389,9 @@ export class PatinaWindow {
       const img = row.querySelector('img')!;
       img.src = url;
       await img.decode();
-      img.classList.toggle('is-strip', !id.startsWith('yours/'));
+      img.classList.toggle('is-strip', id.startsWith('patina/'));
+      img.classList.toggle('is-ball', id.startsWith('form/'));
+      img.classList.toggle('is-sheet', img.naturalWidth === SHEET.wide);
       hide(img, false);
       if (old) URL.revokeObjectURL(old);
     } catch { return; }
@@ -360,7 +400,8 @@ export class PatinaWindow {
   private showTab(tab: Tab): void {
     this.tab = tab;
     for (const b of this.scrim.querySelectorAll<HTMLElement>('.pt-tab')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-    hide(this.doing('from'), tab !== 'materials');
+    hide(this.part('start'), tab !== 'materials');
+    hide(this.part('shelf'), tab !== 'materials');
     const find = this.part<HTMLInputElement>('find');
     find.placeholder = this.host.t(tab === 'shapes' ? 'Search shapes' : 'Search materials');
     find.setAttribute('aria-label', find.placeholder);
@@ -400,14 +441,44 @@ export class PatinaWindow {
     text(this.part('name'), item.name);
     text(this.part('about'), item.about);
     this.say('');
+    window.clearTimeout(this.live);
+    this.again = false;
     this.part<HTMLTextAreaElement>('text').value = '';
-    this.part<HTMLInputElement>('savename').value = item.yours ? item.name : '';
+    this.part<HTMLInputElement>('savename').value = item.yours ? item.name : this.freeName(item.name);
+    text(this.doing('save'), item.yours ? 'Save' : 'Save as my preset');
     hide(this.part('edit'), true);
     this.doing('edit').setAttribute('aria-expanded', 'false');
-    off(this.doing('compare'), !item.original);
-    off(this.doing('delete'), !item.yours);
+    hide(this.doing('compare'), !item.original);
+    for (const name of ['delete', 'rename', 'share']) hide(this.doing(name), !item.yours);
+    if (tab === 'shapes') hide(this.part('make'), true);
     this.pane('detail');
     void this.showOwn(item);
+    if (tab === 'materials') void this.readText(item);
+  }
+
+  private freeName(name: string): string {
+    const taken = new Set(this.items.filter((i) => i.yours).map((i) => i.name.toLowerCase()));
+    let n = 2;
+    while (taken.has(`${name} ${n}`.toLowerCase())) n++;
+    return `${name} ${n}`;
+  }
+
+  private async readText(item: Item): Promise<void> {
+    try {
+      const recipe = await this.ask<Recipe>(`recipe?id=${encodeURIComponent(item.id)}`);
+      if (this.chosen !== item) return;
+      this.saved = recipe.text ?? '';
+      this.part<HTMLTextAreaElement>('text').value = this.saved;
+      this.maker.show(this.saved);
+    } catch (error) { if (this.chosen === item) this.wrong(error); }
+  }
+
+  /** A control of the maker was let go: its recipe goes into the text, and the picture follows. */
+  private tuned(): void {
+    if (!this.saved) return;
+    this.part<HTMLTextAreaElement>('text').value = this.maker.recipe;
+    window.clearTimeout(this.live);
+    this.live = window.setTimeout(() => { if (this.busy) this.again = true; else void this.draw(); }, 250);
   }
 
   private async showOwn(item: Item): Promise<void> {
@@ -428,6 +499,7 @@ export class PatinaWindow {
     if (mine !== this.shown) return;
     const img = this.part<HTMLImageElement>('picture');
     img.src = url;
+    img.style.height = probe.naturalWidth === SHEET.wide ? `${(100 * probe.naturalHeight) / SHEET.tall}%` : '';
     hide(img, false);
     text(this.part('blank'), '');
   }
@@ -438,16 +510,10 @@ export class PatinaWindow {
     text(this.part('blank'), words);
   }
 
-  private async toggleEdit(): Promise<void> {
+  private toggleEdit(): void {
     const box = this.part('edit');
     const open = box.hidden;
-    if (open && this.chosen && !this.saved) {
-      try {
-        const recipe = await this.ask<Recipe>(`recipe?id=${encodeURIComponent(this.chosen.id)}`);
-        this.saved = recipe.text ?? '';
-        this.part<HTMLTextAreaElement>('text').value = this.saved;
-      } catch (error) { this.wrong(error); return; }
-    }
+    if (open && !this.saved) return;
     hide(box, !open);
     this.doing('edit').setAttribute('aria-expanded', String(open));
     if (open) this.part('text').focus();
@@ -483,7 +549,7 @@ export class PatinaWindow {
     this.busy = performance.now();
     this.say('');
     this.enable();
-    const tick = (): void => text(this.part('busy'), `Patina is working: ${Math.round((performance.now() - this.busy) / 1000)} s`);
+    const tick = (): void => text(this.part('busy'), `FormMaterials is working: ${Math.round((performance.now() - this.busy) / 1000)} s`);
     const first = window.setTimeout(() => { tick(); this.busyTimer = window.setInterval(tick, 1000); }, 300);
     try { return await run(); } catch (error) { this.wrong(error); return undefined; } finally {
       window.clearTimeout(first);
@@ -509,6 +575,9 @@ export class PatinaWindow {
       const made = await this.ask<Picture>('preview', this.draft());
       if (this.chosen === item) await this.show(await this.blob(`made/${made.key}/${made.file}`));
     });
+    if (!this.again) return;
+    this.again = false;
+    await this.draw();
   }
 
   private async compare(): Promise<void> {
@@ -520,14 +589,58 @@ export class PatinaWindow {
 
   private async save(): Promise<void> {
     const field = this.part<HTMLInputElement>('savename');
-    if (!field.value.trim()) { field.focus(); return; }
-    await this.working(async () => {
-      const made = await this.ask<Recipe>('save', { id: this.chosen!.id, name: field.value, text: this.part<HTMLTextAreaElement>('text').value });
+    if (!field.value.trim() || !this.saved) { field.focus(); return; }
+    window.clearTimeout(this.live);
+    await this.keep(() => this.ask<Recipe>('save', { id: this.chosen!.id, name: field.value, text: this.part<HTMLTextAreaElement>('text').value }), 'Saved among your presets.');
+  }
+
+  /** Runs something that makes a preset of the person's own, shows it on their shelf and gives it its picture. */
+  private async keep(make: () => Promise<Recipe>, said: string): Promise<void> {
+    const made = await this.working(async () => {
+      const recipe = await make();
       await this.load();
-      this.choose('materials', made.id);
-      this.say('Recipe saved.');
+      return recipe;
     });
-    if (this.chosen?.yours && !this.chosen.picture) await this.draw();
+    if (!made) return;
+    if (this.part<HTMLSelectElement>('shelf').value) this.toShelf(YOURS);
+    this.choose('materials', made.id);
+    this.rows.get(`materials:${made.id}`)?.scrollIntoView({ block: 'nearest' });
+    if (!this.chosen?.picture) {
+      await this.draw();
+      await this.load().catch((error) => this.wrong(error));
+    }
+    if (!this.part('said').textContent) this.say(said);
+  }
+
+  private async rename(): Promise<void> {
+    const name = this.part<HTMLInputElement>('savename').value.trim(), id = this.chosen?.id;
+    if (!name || !id || name === this.chosen?.name) { this.part('savename').focus(); return; }
+    await this.keep(() => this.ask<Recipe>('rename', { id, name }), 'Saved among your presets.');
+  }
+
+  private async share(): Promise<void> {
+    const item = this.chosen;
+    if (!item) return;
+    await this.working(async () => {
+      const held = await this.ask<{ name: string }>(`share?id=${encodeURIComponent(item.id)}`);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(held, null, 1)], { type: 'application/json' }));
+      link.download = `${item.id.replace('yours/', '')}.formpreset`;
+      this.scrim.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      this.say('The preset is saved as a file. Any Form app with FormMaterials can add it.');
+    });
+  }
+
+  private async take(): Promise<void> {
+    const field = this.part<HTMLInputElement>('take');
+    const file = field.files?.[0];
+    if (!file) return;
+    const data = await file.text();
+    field.value = '';
+    await this.keep(() => this.ask<Recipe>('take', { data, name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') }), 'Added to your presets.');
   }
 
   private async remove(): Promise<void> {
@@ -541,13 +654,13 @@ export class PatinaWindow {
     if (b.classList.contains('is-asking')) {
       window.clearTimeout(this.confirming);
       b.classList.remove('is-asking');
-      text(b, name === 'delete' ? 'Delete' : 'Remove Patina');
+      text(b, name === 'delete' ? 'Delete' : 'Remove FormMaterials');
       void run();
       return;
     }
     b.classList.add('is-asking');
     text(b, 'Press again to confirm');
-    this.confirming = window.setTimeout(() => { b.classList.remove('is-asking'); text(b, name === 'delete' ? 'Delete' : 'Remove Patina'); }, 4000);
+    this.confirming = window.setTimeout(() => { b.classList.remove('is-asking'); text(b, name === 'delete' ? 'Delete' : 'Remove FormMaterials'); }, 4000);
   }
 
   private kindAbout(): void {

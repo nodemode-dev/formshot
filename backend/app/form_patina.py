@@ -1,4 +1,5 @@
-"""Patina for the Form apps: fetched when the person asks, checked, run as a program of its own, shared by every Form app.
+"""FormMaterials for the Form apps: Patina, fetched when the person asks, checked, run as a program of its own, shared by every
+Form app, with the presets and the library of the Form apps. People read FormMaterials everywhere; Patina only in the credit.
 
 A family file, the same bytes in FormSurface, FormSculpt, FormShot and FormCraft. Never edit it in one app: change it in all.
 Patina is Kim2091's work under the Apache License 2.0 (https://github.com/Kim2091/patina-toolset). Nothing of it is in this
@@ -6,6 +7,7 @@ repository. Standard library only."""
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -58,6 +60,9 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}\Z")
 KEY = re.compile(r"^[0-9a-f]{24}\Z")
 FILE = re.compile(r"^[a-z0-9_-]{1,80}\.(png|json|glb)\Z")
 SCAN = re.compile(r"\bscan\s*\(")
+MEASURED = re.compile(r"^[a-z0-9_-]{1,60}\.measured\.pat\Z")
+SHARED = "form-preset"
+OURS = Path(__file__).with_name("form_presets")
 PASSED_ON = (
     "PATH", "HOME", "USERPROFILE", "USERNAME", "USER", "LOGNAME", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT",
     "TEMP", "TMP", "TMPDIR", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432",
@@ -225,7 +230,7 @@ def ready() -> dict | None:
 
 
 def supported() -> str:
-    return "" if triple() in UV_FILES else f"Patina has no build for this computer ({triple()})."
+    return "" if triple() in UV_FILES else f"FormMaterials has no build for this computer ({triple()})."
 
 
 def status() -> dict:
@@ -284,7 +289,7 @@ def _spawn(words: list[str], seconds: float, env: dict, cwd: Path) -> tuple[int,
                                    text=True, encoding="utf-8", errors="replace", **own_group)
     except OSError as error:
         os.close(ours)
-        raise PatinaError(f"Patina could not be started ({error}).") from None
+        raise PatinaError(f"FormMaterials could not be started ({error}).") from None
     finally:
         os.close(theirs)
     with _state:
@@ -301,7 +306,7 @@ def _spawn(words: list[str], seconds: float, env: dict, cwd: Path) -> tuple[int,
                     continue
             _end(process)
             process.communicate()
-            raise PatinaError("Stopped." if closing else f"Patina did not finish within {int(seconds // 60)} minutes and was stopped.")
+            raise PatinaError("Stopped." if closing else f"FormMaterials did not finish within {int(seconds // 60)} minutes and was stopped.")
     finally:
         os.close(ours)
         with _state:
@@ -339,9 +344,9 @@ def _tail(text: str) -> str:
 
 def _run(args: list[str], seconds: float = RENDER_SECONDS, wait: float = RENDER_SECONDS) -> tuple[int, str, str]:
     if ready() is None:
-        raise PatinaError("Patina is not on this computer yet. Open Patina in the window and press Download.")
+        raise PatinaError("FormMaterials is not on this computer yet. Open FormMaterials in the window and press Download.")
     if not _one.acquire(timeout=wait):
-        raise PatinaError("Patina is still busy with something else. Try again when it is done.")
+        raise PatinaError("FormMaterials is still busy with something else. Try again when it is done.")
     try:
         return _spawn([str(python()), "-I", _runner(root()), *args], seconds, _environment(), root())
     finally:
@@ -355,7 +360,7 @@ def _json(text: str) -> dict:
     except ValueError:
         value = None
     if not isinstance(value, dict):
-        raise PatinaError("Patina's answer could not be read.")
+        raise PatinaError("The answer of FormMaterials could not be read.")
     return value
 
 
@@ -435,11 +440,11 @@ class _FolderLock:
             except FileExistsError:
                 try:
                     if time.time() - self.path.stat().st_mtime < 1800:
-                        raise PatinaError("Another Form app is installing Patina right now. It will be here too when that is done.")
+                        raise PatinaError("Another Form app is installing FormMaterials right now. It will be here too when that is done.")
                     self.path.unlink()
                 except FileNotFoundError:
                     pass
-        raise PatinaError("Patina's folder is in use. Try again in a minute.")
+        raise PatinaError("The folder of FormMaterials is in use. Try again in a minute.")
 
     def __exit__(self, *_):
         self.path.unlink(missing_ok=True)
@@ -450,7 +455,7 @@ def install(report=lambda stage, fraction, message: None) -> dict:
         raise PatinaError(supported())
     record = ready()
     if record is not None:
-        report("done", 1.0, "Patina is here.")
+        report("done", 1.0, "FormMaterials is here.")
         return record
     base = root()
     work = home() / ".fetch"
@@ -461,22 +466,22 @@ def install(report=lambda stage, fraction, message: None) -> dict:
             work.mkdir(parents=True)
             base.mkdir(parents=True)
             name, want = UV_FILES[triple()]
-            say = "Downloading uv, which sets up Patina's own Python."
+            say = "Downloading uv, which sets up a Python of its own for FormMaterials."
             if _download(f"{UV_BASE}/{name}", work / name, lambda f, m: report("tools", f, m), say) != want:
                 raise PatinaError(f"{name} does not match the SHA-256 pinned for it. Nothing was installed.")
             uv = _unpack_uv(work / name, work)
             archive = work / "patina.tar.gz"
-            _download(SOURCE_URL, archive, lambda f, m: report("source", f, m), f"Downloading Patina {VERSION}.")
+            _download(SOURCE_URL, archive, lambda f, m: report("source", f, m), "Downloading FormMaterials.")
             report("check", 0.0, "Checking every file.")
             if _unpack_source(archive, source()) != TREE_SHA256:
-                raise PatinaError(f"Patina {VERSION} is not the version pinned for this app. Nothing was installed.")
-            report("packages", 0.0, "Setting up Python and Patina's packages.")
+                raise PatinaError("What came is not the version of FormMaterials pinned for this app. Nothing was installed.")
+            report("packages", 0.0, "Setting up Python and packages.")
             env = {**_environment(), "UV_NO_CONFIG": "1", "UV_CACHE_DIR": str(work / "packages"), "UV_PYTHON_INSTALL_DIR": str(base / "python"),
                    "UV_PROJECT_ENVIRONMENT": str(base / "venv"), "UV_LINK_MODE": "copy", "UV_NO_PROGRESS": "1"}
             code, _, err = _spawn([str(uv), "sync", "--frozen", "--no-dev", "--no-install-project", "--managed-python", "--python", PYTHON,
                                    "--project", str(source())], 1800, env, base)
             if code:
-                raise PatinaError(f"Patina's packages could not be set up ({_tail(err)}).")
+                raise PatinaError(f"The packages of FormMaterials could not be set up ({_tail(err)}).")
             report("try", 0.0, "Drawing a first small picture.")
             probe = work / "probe.pat"
             probe.write_text(PROBE, encoding="utf-8")
@@ -486,13 +491,13 @@ def install(report=lambda stage, fraction, message: None) -> dict:
             (base / "ready.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         except OSError as error:
             shutil.rmtree(base, ignore_errors=True)
-            raise PatinaError(f"Patina could not be written to {base} ({error}).") from None
+            raise PatinaError(f"FormMaterials could not be written to {base} ({error}).") from None
         except PatinaError:
             shutil.rmtree(base, ignore_errors=True)
             raise
         finally:
             shutil.rmtree(work, ignore_errors=True)
-    report("done", 1.0, "Patina is here.")
+    report("done", 1.0, "FormMaterials is here.")
     return record
 
 
@@ -520,7 +525,7 @@ def start_install(publish=lambda job: None) -> dict:
         except PatinaError as error:
             _set(publish, "failed", "", 0.0, str(error))
         except Exception as error:
-            _set(publish, "failed", "", 0.0, f"Patina could not be installed ({error}).")
+            _set(publish, "failed", "", 0.0, f"FormMaterials could not be installed ({error}).")
 
     threading.Thread(target=work, name="patina-install", daemon=True).start()
     with _state:
@@ -530,9 +535,9 @@ def start_install(publish=lambda job: None) -> dict:
 def remove() -> None:
     with _state:
         if _job["state"] == "running":
-            raise PatinaError("Patina is being installed. Wait until that is done.")
+            raise PatinaError("FormMaterials is being installed. Wait until that is done.")
     if not _one.acquire(timeout=1):
-        raise PatinaError("Patina is working. Stop it first, or wait until it is done.")
+        raise PatinaError("FormMaterials is working. Stop it first, or wait until it is done.")
     try:
         shutil.rmtree(root(), ignore_errors=True)
         if root().exists():
@@ -575,10 +580,22 @@ def recipes() -> list[dict]:
                             "picture": (folder / "picture.png").is_file(), "original": any((folder / f"original{s}").is_file() for s in PICTURES),
                             "changed": int(path.stat().st_mtime)})
     if ready() is not None:
+        out += _ours()
         for path in sorted((source() / "presets").glob("*.pat")):
-            out.append({"id": f"patina/{path.stem}", "name": _title(path.stem), "about": _about(path), "yours": False,
+            out.append({"id": f"patina/{path.stem}", "name": _title(path.stem), "about": _about(path), "yours": False, "shelf": "Classics",
                         "picture": (source() / "docs" / "cookbook" / f"{path.stem}.png").is_file(), "changed": 0})
     return out
+
+
+@functools.cache
+def _ours() -> list[dict]:
+    """The presets that come with the app, shelf by shelf."""
+    try:
+        shelves = json.loads((OURS / "index.json").read_text(encoding="utf-8"))["shelves"]
+    except (OSError, ValueError, KeyError):
+        return []
+    return [{"id": f"form/{stem}", "name": _title(stem), "about": _about(OURS / f"{stem}.pat"), "yours": False, "shelf": shelf,
+             "picture": (OURS / f"{stem}.webp").is_file(), "changed": 0} for shelf, stems in shelves.items() for stem in stems]
 
 
 def _recipe_path(identity: str) -> Path:
@@ -586,8 +603,8 @@ def _recipe_path(identity: str) -> Path:
     path = None
     if shelf == "yours" and SLUG.match(name):
         path = yours_dir() / name / "recipe.pat"
-    elif shelf == "patina" and re.fullmatch(r"[a-z0-9_]{1,60}", name):
-        path = source() / "presets" / f"{name}.pat"
+    elif shelf in ("patina", "form") and re.fullmatch(r"[a-z0-9_]{1,60}", name):
+        path = (OURS if shelf == "form" else source() / "presets") / f"{name}.pat"
     elif shelf == "draft" and KEY.match(name):
         path = root() / "drafts" / name / "recipe.pat"
     if path is None or not path.is_file():
@@ -603,7 +620,8 @@ def read_recipe(identity: str) -> dict:
 
 def picture(identity: str) -> Path:
     path = _recipe_path(identity)
-    shown = path.with_name("picture.png") if identity.startswith("yours/") else source() / "docs" / "cookbook" / f"{path.stem}.png"
+    shown = (path.with_name("picture.png") if identity.startswith("yours/") else path.with_suffix(".webp") if identity.startswith("form/")
+             else source() / "docs" / "cookbook" / f"{path.stem}.png")
     if not shown.is_file():
         raise PatinaError("That recipe has no picture yet.", code=404)
     return shown
@@ -623,8 +641,20 @@ def _measured(identity: str | None) -> list[Path]:
     return sorted(_recipe_path(identity).parent.glob("*.measured.pat")) if identity and identity.startswith(("yours/", "draft/")) else []
 
 
-def save_recipe(name: str, text: str, identity: str | None = None) -> dict:
-    text = _checked_text(text)
+def _credited(text: str, identity: str | None) -> str:
+    """A preset made from one of Patina's own names it, as the Apache License asks."""
+    if not str(identity).startswith("patina/") or "Apache License 2.0" in text:
+        return text
+    first, _, rest = text.partition("\n")
+    line = f"# Changed from {_title(str(identity).partition('/')[2])!r} in Patina by Kim2091, Apache License 2.0"
+    return f"{first}\n{line}\n{rest}" if first.startswith("#") else f"{line}\n{text}"
+
+
+def save_recipe(name: str, text: str, identity: str | None = None, measured: dict[str, str] | None = None) -> dict:
+    text = _credited(_checked_text(text), identity)
+    beside = {str(k): _checked_text(v) for k, v in (measured or {}).items()}
+    if len(beside) > 8 or not all(MEASURED.match(k) for k in beside):
+        raise PatinaError("That file is not a preset from a Form app.", code=400)
     slug = slug_of(name)
     if not slug:
         raise PatinaError("Give the recipe a name with letters or digits.", code=400)
@@ -635,16 +665,75 @@ def save_recipe(name: str, text: str, identity: str | None = None) -> dict:
     for path in _measured(identity):
         if path.parent != folder:
             shutil.copyfile(path, folder / path.name)
-    temporary = folder / "recipe.tmp"
-    temporary.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
-    os.replace(temporary, folder / "recipe.pat")
-    (folder / "about.json").write_text(json.dumps({"name": name.strip()[:80]}, ensure_ascii=False) + "\n", encoding="utf-8")
+    for file, content in beside.items():
+        (folder / file).write_text(content, encoding="utf-8")
+    whole = text if text.endswith("\n") else text + "\n"
+    try:
+        same = (folder / "recipe.pat").read_text(encoding="utf-8") == whole
+    except OSError:
+        same = False
+    if not same:
+        temporary = folder / "recipe.tmp"
+        temporary.write_text(whole, encoding="utf-8")
+        os.replace(temporary, folder / "recipe.pat")
+        (folder / "picture.png").unlink(missing_ok=True)
+    (folder / "about.json").write_text(json.dumps({**_noted(folder), "name": name.strip()[:80]}, ensure_ascii=False) + "\n", encoding="utf-8")
     return read_recipe(f"yours/{slug}")
+
+
+def _noted(folder: Path) -> dict:
+    try:
+        kept = json.loads((folder / "about.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return kept if isinstance(kept, dict) else {}
+
+
+def rename_recipe(identity: str, name: str) -> dict:
+    if not str(identity).startswith("yours/"):
+        raise PatinaError("Only your own presets can be renamed.", code=400)
+    folder, slug = _recipe_path(identity).parent, slug_of(name)
+    if not slug:
+        raise PatinaError("Give the recipe a name with letters or digits.", code=400)
+    target = yours_dir() / slug
+    if target != folder:
+        if target.exists():
+            raise PatinaError(f"You already have a recipe named {name.strip()[:80]}.")
+        folder.rename(target)
+    (target / "about.json").write_text(json.dumps({**_noted(target), "name": name.strip()[:80]}, ensure_ascii=False) + "\n", encoding="utf-8")
+    return read_recipe(f"yours/{slug}")
+
+
+def share_recipe(identity: str) -> dict:
+    """One file to give to someone else; `take_recipe` reads it on any computer with a Form app."""
+    recipe = read_recipe(identity)
+    return {"format": SHARED, "version": 1, "name": recipe["name"], "recipe": recipe["text"],
+            "measured": {p.name: p.read_text(encoding="utf-8") for p in _measured(identity)}}
+
+
+def take_recipe(data: str, name: str) -> dict:
+    """A shared preset, or the plain text of a recipe, as one of the person's own; a taken name gets a number."""
+    measured: dict = {}
+    if data.lstrip().startswith("{"):
+        try:
+            held = json.loads(data)
+            text, name, measured = held["recipe"], str(held.get("name") or name), held.get("measured") or {}
+        except (ValueError, KeyError, TypeError):
+            held = {}
+        if held.get("format") != SHARED or not isinstance(measured, dict):
+            raise PatinaError("That file is not a preset from a Form app.", code=400)
+    else:
+        text = data
+    name = name.strip()[:74] or "Preset"
+    names, n = name, 2
+    while (yours_dir() / (slug_of(names) or "-")).exists():
+        names, n = f"{name} {n}", n + 1
+    return save_recipe(names, text, None, measured)
 
 
 def delete_recipe(identity: str) -> None:
     if not str(identity).startswith("yours/"):
-        raise PatinaError("Patina's own recipes stay; only yours can be deleted.", code=400)
+        raise PatinaError("The presets that came with the app stay; only yours can be deleted.", code=400)
     shutil.rmtree(_recipe_path(identity).parent)
 
 
@@ -655,7 +744,7 @@ def _draft(identity: str | None, text: str | None) -> tuple[Path, str, str]:
             raise PatinaError("Say which recipe, or give its text.", code=400)
         path = _recipe_path(identity)
         _checked_text(path.read_text(encoding="utf-8"))
-        stem = path.stem if identity.startswith("patina/") else path.parent.name if identity.startswith("yours/") else "material"
+        stem = path.stem if identity.startswith(("patina/", "form/")) else path.parent.name if identity.startswith("yours/") else "material"
         used = [path, *_measured(identity)]
     else:
         text = _checked_text(text)
@@ -705,9 +794,9 @@ def _failed(answer: dict) -> PatinaError:
     said = _said(answer.get("diagnostics") or [])
     first = next((d for d in said if d["severity"] == "error"), None)
     if first is None:
-        return PatinaError("Patina could not draw this recipe.")
+        return PatinaError("FormMaterials could not draw this recipe.")
     if first["code"] == "E503":
-        return PatinaError("Patina found no graphics card it can draw on. It needs a Vulkan driver on Windows and Linux.", said)
+        return PatinaError("FormMaterials found no graphics card it can draw on. It needs a Vulkan driver on Windows and Linux.", said)
     where = f"Line {first['line']}: " if first["line"] else ""
     return PatinaError(f"{where}{first['message']}", said, 422)
 
@@ -715,7 +804,7 @@ def _failed(answer: dict) -> PatinaError:
 def _rendered(code: int, out: str, err: str) -> dict:
     line = next((x for x in reversed(out.splitlines()) if x.startswith("FORM-PATINA ")), "")
     if not line:
-        raise PatinaError(f"Patina could not draw ({_tail(err)}).")
+        raise PatinaError(f"FormMaterials could not draw ({_tail(err)}).")
     answer = _json(line)
     if not answer.get("ok"):
         raise _failed(answer)
@@ -768,7 +857,10 @@ def preview(identity: str | None = None, text: str | None = None, sheet: bool = 
     path, stem, digest = _draft(identity, text)
     key = hashlib.sha256(f"{digest} preview {sheet}".encode()).hexdigest()[:24]
     kept = _record(made_dir() / key)
+    own = path.with_name("picture.png") if text is None and str(identity).startswith("yours/") and not sheet else None
     if kept:
+        if own and not own.is_file():
+            shutil.copyfile(kept["path"], own)
         return {**kept, "id": _drafted(path) or identity, "cached": True}
     folder = _fresh(key)
     name = f"{stem}.png"
@@ -777,10 +869,10 @@ def preview(identity: str | None = None, text: str | None = None, sheet: bool = 
     code, out, err = _run(["sheet", str(path), "--size", "512", *look, "--json", "-o", str(folder / name)])
     if code or not (folder / name).is_file():
         shutil.rmtree(folder, ignore_errors=True)
-        raise _failed(_json(out)) if "{" in out else PatinaError(f"Patina could not draw ({_tail(err)}).")
+        raise _failed(_json(out)) if "{" in out else PatinaError(f"FormMaterials could not draw ({_tail(err)}).")
     answer = _json(out)
-    if text is None and identity and identity.startswith("yours/") and not sheet:
-        shutil.copyfile(folder / name, path.with_name("picture.png"))
+    if own:
+        shutil.copyfile(folder / name, own)
     warnings = _said([w for w in answer.get("warnings") or answer.get("diagnostics") or [] if isinstance(w, dict)])
     return _finish(folder, {"key": key, "id": _drafted(path) or identity, "file": name, "path": str(folder / name), "warnings": warnings, "seconds": round(time.monotonic() - began, 1), "cached": False})
 
@@ -801,14 +893,14 @@ def render(identity: str | None = None, text: str | None = None, size: int = 204
         answer = _rendered(*_run(["form-render", str(path), str(folder), str(size), stem]))
         maps = {f["channel"]: Path(f["path"]).name for f in answer.get("files") or [] if f.get("kind") == "png" and f.get("channel") in CHANNELS}
         if "albedo" not in maps:
-            raise PatinaError("Patina wrote no colour map.")
+            raise PatinaError("FormMaterials wrote no colour map.")
     except PatinaError:
         shutil.rmtree(folder, ignore_errors=True)
         raise
     (folder / "export.json").unlink(missing_ok=True)
     tile = answer.get("tile_size")
     across = float(tile[0] if isinstance(tile, (list, tuple)) else tile or 1.0)
-    facts = {"made_with": f"Patina {VERSION}", "recipe": identity, "name": title, "pixels": size, "relief_m": round(float(answer.get("depth") or 0.0) * across, 6)}
+    facts = {"made_with": f"FormMaterials (Patina {VERSION} by Kim2091)", "recipe": identity, "name": title, "pixels": size, "relief_m": round(float(answer.get("depth") or 0.0) * across, 6)}
     if tile:
         facts["size_m"] = tile
     (folder / f"{stem}.json").write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
@@ -833,7 +925,7 @@ def kinds() -> list[dict]:
 
 def remake(kind: str, name: str, data: bytes) -> dict:
     if kind not in {k["id"] for k in kinds()}:
-        raise PatinaError(f"Patina has no starting material {str(kind)[:60]!r}.", code=400)
+        raise PatinaError(f"FormMaterials has no starting material {str(kind)[:60]!r}.", code=400)
     suffix = next((s for s, magic in PICTURES.items() if data.startswith(magic)), None)
     if suffix is None or len(data) > PICTURE_LIMIT:
         raise PatinaError("Choose a PNG or JPEG picture of at most 64 MB.", code=400)
@@ -851,7 +943,7 @@ def remake(kind: str, name: str, data: bytes) -> dict:
         original.write_bytes(data)
         code, out, err = _run(["start", kind, str(original), "-o", str(work), "--size", "1024", "--force"])
         if code or not (work / "recipe.pat").is_file():
-            raise PatinaError(f"Patina could not measure that picture ({_tail(out or err)}).")
+            raise PatinaError(f"FormMaterials could not measure that picture ({_tail(out or err)}).")
         folder.mkdir(parents=True)
         for path in [work / "recipe.pat", original, *work.glob("*.measured.pat")]:
             shutil.copyfile(path, folder / path.name)
@@ -875,7 +967,7 @@ def compare(identity: str) -> dict:
     code, out, err = _run(["compare", str(path), str(original), "--size", "1024", "-o", str(folder / "compare.png")])
     if code or not (folder / "compare.png").is_file():
         shutil.rmtree(folder, ignore_errors=True)
-        raise PatinaError(f"Patina could not compare them ({_tail(out or err)}).")
+        raise PatinaError(f"FormMaterials could not compare them ({_tail(out or err)}).")
     for extra in folder.iterdir():
         if extra.name != "compare.png":
             shutil.rmtree(extra, ignore_errors=True) if extra.is_dir() else extra.unlink()
@@ -902,7 +994,7 @@ def shapes() -> list[dict]:
 
 def build_shape(identity: str, wear: float = 0.0) -> dict:
     if identity not in {s["id"] for s in shapes()}:
-        raise PatinaError(f"Patina has no shape {str(identity)[:60]!r}. Only the ones that come with it can be built here.", code=404)
+        raise PatinaError(f"FormMaterials has no shape {str(identity)[:60]!r}. Only the ones that come with it can be built here.", code=404)
     if not 0.0 <= wear <= 1.0:
         raise PatinaError("Wear is from 0 (new) to 1 (a wreck).", code=400)
     wear = round(wear, 2)
@@ -922,7 +1014,7 @@ def build_shape(identity: str, wear: float = 0.0) -> dict:
         code, out, err = _run(["export", str(path), "-o", str(folder / "out"), "--format", "glb", "--profile", "remix:metres", "--size", "2048"], SHAPE_SECONDS)
         found = sorted((folder / "out").glob("*.glb")) if (folder / "out").is_dir() else []
         if code or not found:
-            raise PatinaError(f"Patina could not build that shape ({_tail(out or err)}).")
+            raise PatinaError(f"FormMaterials could not build that shape ({_tail(out or err)}).")
         try:
             facts = json.loads((folder / "out" / "export.json").read_text(encoding="utf-8")).get("model") or {}
         except (OSError, ValueError):
@@ -940,12 +1032,20 @@ def build_shape(identity: str, wear: float = 0.0) -> dict:
 
 
 def told(topic: str, name: str | None = None) -> str:
-    """What Patina itself says, as text for an agent: status, recipes, recipe, guide, nodes, node, kinds or shapes."""
+    """What FormMaterials itself says, as text for an agent: status, recipes, recipe, guide, nodes, node, kinds or shapes."""
     if topic == "status":
         now = status()
         return json.dumps({k: now[k] for k in ("version", "installed", "supported", "reason", "adapter", "download_mb", "job", "busy")}, indent=1)
     if topic == "recipes":
-        return "\n".join(f"{r['id']}  {r['name']}. {r['about']}" for r in recipes()) or "No recipes: Patina is not on this computer yet."
+        words = str(name or "").lower().split()
+        found = [r for r in recipes() if all(w in f"{r['id']} {r['name']} {r['about']} {r.get('shelf', 'yours')}".lower() for w in words)]
+        if words or len(found) <= 60:
+            return "\n".join(f"{r['id']}  {r['name']}. {r['about']}" for r in found) or (
+                f"Nothing has all of these words: {' '.join(words)}." if words else "No recipes: FormMaterials is not on this computer yet.")
+        shelves: dict[str, list[str]] = {}
+        for r in found:
+            shelves.setdefault(r.get("shelf", "Yours"), []).append(r["id"])
+        return "Ids by shelf. Give name one or more words, such as a shelf or wood floor, to read what each one is.\n" + "\n".join(f"{k}: {', '.join(v)}" for k, v in shelves.items())
     if topic == "recipe":
         return read_recipe(str(name or ""))["text"]
     if topic == "kinds":
@@ -957,7 +1057,7 @@ def told(topic: str, name: str | None = None) -> str:
         if not page:
             raise PatinaError(f"The guide's longer pages are {', '.join(TOPICS)}.", code=400)
         if ready() is None:
-            raise PatinaError("Patina is not on this computer yet. Open Patina in the window and press Download.")
+            raise PatinaError("FormMaterials is not on this computer yet. Open FormMaterials in the window and press Download.")
         return (source() / "patina" / page).read_text(encoding="utf-8")
     if topic in ("nodes", "node"):
         if topic == "node" and not re.fullmatch(r"[a-z0-9_]{1,40}", str(name or "")):
@@ -970,16 +1070,16 @@ def told(topic: str, name: str | None = None) -> str:
 
 
 INFO_TEXT = (
-    "Read what Patina knows. topic status: whether it is on this computer; recipes: every material, its id and what it is; recipe: one recipe's text (name is its id); "
+    "Read what FormMaterials knows. topic status: whether it is on this computer; recipes: every material by shelf, or with words in name (oak floor, cloth) only those, each with what it is; recipe: one recipe's text (name is its id); "
     "guide: how to write a recipe, on one page (name layers, materials or checks for the longer pages); nodes: every tool a recipe can use; node: one of them in full; "
     "shapes: the models it can build; kinds: the starting materials the person can measure a picture with."
 )
 PREVIEW_TEXT = (
-    "Draw a Patina material and answer the picture: a lit ball and the surface in low light, or with sheet true every map. Give id (from the recipes topic) or text, a recipe you wrote or changed. "
+    "Draw a FormMaterials material and answer the picture: a lit ball and the surface in low light, or with sheet true every map. Give id (from the recipes topic) or text, a recipe you wrote or changed. "
     "A mistake in the text comes back with its line and a hint. Nothing in the document changes. Look at the picture before you use a material."
 )
 RECIPE_PROPS = {
-    "id": {"type": "string", "maxLength": 120, "description": "Recipe id, such as patina/red_brick_wall, yours/my-wall, or the draft/... a preview of your text answered"},
+    "id": {"type": "string", "maxLength": 120, "description": "Recipe id, such as form/oak_plank_oiled, patina/red_brick_wall, yours/my-wall, or the draft/... a preview of your text answered"},
     "text": {"type": "string", "maxLength": TEXT_LIMIT, "description": "The recipe itself, in place of the text of id"},
 }
 SIZE_PROP = {"type": "integer", "enum": list(SIZES), "default": 2048, "description": "Width and height of the maps in pixels"}

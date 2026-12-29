@@ -3,6 +3,7 @@ import { t } from '../../i18n';
 import { PatinaWindow, type PatinaMaps, type PatinaShape } from '../../patina/patina-window';
 
 export const PATINA_COMMAND = 'scene.patinaMaterials';
+const MINE_COMMAND = 'scene.patinaMine';
 const SLOW = { timeoutMs: 600000 };
 
 interface Imported { keys?: string[]; created?: unknown[] }
@@ -50,7 +51,7 @@ export function mount(ctx: ModuleContext): void {
     return t('{name} is in the scene.', { name: made.title });
   };
 
-  const open = (tab: 'materials' | 'shapes'): void => {
+  const open = (tab: 'materials' | 'shapes', mine = false): void => {
     win ??= new PatinaWindow({
       overlay: () => document.getElementById('overlay-root') ?? document.body,
       request: (path, init) => fetch(api.url(path), init),
@@ -62,20 +63,25 @@ export function mount(ctx: ModuleContext): void {
       ],
       shapes: [{ id: 'scene', label: 'Add to the scene', run: toScene }],
     });
-    void win.open(tab);
+    void win.open(tab, mine);
   };
 
   registry.registerCommands([
     {
-      id: PATINA_COMMAND, label: 'Patina Materials...', group: 'Scene', icon: 'material',
+      id: PATINA_COMMAND, label: 'FormMaterials...', group: 'Scene', icon: 'material',
       description: 'Bricks, boards, cloth, stone, rust and more, drawn from recipes you can change, with every map.',
       run: () => open('materials'),
     },
     {
-      id: 'scene.patinaShapes', label: 'Patina Shapes...', group: 'Scene', icon: 'scene',
-      description: 'Detailed models that Patina builds, new or worn.',
+      id: MINE_COMMAND, label: 'My Presets...', group: 'Scene', icon: 'material',
+      description: 'The materials you made and saved yourself.',
+      run: () => open('materials', true),
+    },
+    {
+      id: 'scene.patinaShapes', label: 'FormMaterials Shapes...', group: 'Scene', icon: 'scene',
+      description: 'Detailed models that FormMaterials builds, new or worn.',
       run: () => open('shapes'),
     },
   ]);
-  registry.registerMenu({ id: 'scene', items: [{ command: PATINA_COMMAND, section: 3 }, { command: 'scene.patinaShapes', section: 3 }] });
+  registry.registerMenu({ id: 'scene', items: [{ command: PATINA_COMMAND, section: 3 }, { command: MINE_COMMAND, section: 3 }, { command: 'scene.patinaShapes', section: 3 }] });
 }

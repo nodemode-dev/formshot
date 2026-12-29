@@ -1,0 +1,15 @@
+# Toon waterfall, 2 m across: sheets of falling water in blue bands, long white strands that taper, curls of foam
+foam = 0.5         # how much white water
+sw   = vec2(fbm(freq=3, octaves=2, gain=0.4, seed=461) - 0.5, 0 * fbm(freq=2, seed=462))
+a    = warp(aniso_noise(scale=(22, 2), octaves=2, gain=0.5, seed=463), by=sw, amount=0.12)
+b    = warp(aniso_noise(scale=(46, 3), octaves=2, gain=0.5, seed=464), by=sw, amount=0.12)
+c    = fbm(freq=4, octaves=2, gain=0.4, seed=465)
+base_ = ramp(a, [(0, "#2476ac"), (0.42, "#3492c4"), (0.52, "#52b2d8"), (0.62, "#86d2e8")], interpolation="constant")
+lin  = (b + 0.3 * foam * (c - 0.3)).smoothstep(0.6, 0.63)
+bl   = worley(scale=13, bend=0.2, stretch=2, seed=466)
+puff = warp(bl.border, by=sw, amount=0.12)
+fm   = (c + 0.2 * a - 0.75 + 0.22 * foam).smoothstep(0, 0.015)
+curl = fm * puff.smoothstep(0.05, 0.1)
+col  = mix(mix(base_, "#e6f4f4", lin), "#eef3f0", fm)
+col  = mix(col, "#a9d9ea", fm * (1 - puff.smoothstep(0.08, 0.13)))
+material(relief=0.04, tile_size=2.0, base=surface(albedo=col, roughness=0.12 + 0.5 * max(fm, 0.5 * lin), height=0.45 * a + 0.1 * lin + 0.12 * curl * puff.smoothstep(0, 0.4) + 0.08 * fm))

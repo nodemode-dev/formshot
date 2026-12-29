@@ -1,7 +1,7 @@
-# Pearl glazed tile, 80 cm across: in fish-scale fans, metallic sheen that changes from tile to tile
+# Pearl glazed tile, 80 cm across: in small fish-scale fans, metallic sheen that changes from tile to tile
 vary  = 0.5        # how much one tile differs from the next
 sheen = 0.6        # strength of the lustre
-@pixel(units=7, out="height id uv")
+@pixel(units=9, out="height id uv")
 def lay(x, y):
     for k in range(2):
         j = floor(y * 2) + k
@@ -10,7 +10,7 @@ def lay(x, y):
         dx, dy = x - (i + off + 0.5), y - j * 0.5
         r = hypot(dx, dy)
         if r < 0.5:
-            return smoothstep(0.5 - r, 0.012, 0.012 + 0.065), 1 + (i + 7) % 7 + 7 * ((j + 2 * 7) % (2 * 7)), (dx + 0.5, dy + 0.5)
+            return smoothstep(0.5 - r, 0.014, 0.014 + 0.06), 1 + (i + 9) % 9 + 9 * ((j + 2 * 9) % (2 * 9)), (dx + 0.5, dy + 0.5)
     return 0, 0, (0.5, 0.5)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value

@@ -1,0 +1,17 @@
+# Tropical lagoon, 45 m across: glass-clear turquoise over white sand, light nets, dark coral heads and blue drop-offs from above
+f = vec2(fbm(freq=4, octaves=3, gain=0.5, seed=181) - 0.5, fbm(freq=4, octaves=3, gain=0.5, seed=182) - 0.5)
+reef = 0.5         # number of coral heads
+dep  = fbm(freq=2, octaves=4, gain=0.45, seed=183)
+a    = warp(worley(scale=16, jitter=0.9, seed=184).edge, by=f, amount=0.05)
+b    = warp(worley(scale=27, jitter=0.9, seed=185).edge, by=f, amount=0.05)
+net  = ((1 - a).clamp().pow(8) * 0.8 + (1 - b).clamp().pow(7) * 0.6).clamp()
+cor  = colonies(density=dep.smoothstep(0.35, 0.6), size=0.055, levels=3, amount=0.12 + 0.5 * reef, lobes=0.8, edge=0.8, grain=0.012, seed=186)
+halo = (cor.mask.blur(0.014) - 0.02).smoothstep(0, 0.25) * (1 - cor.mask)
+srip = warp(waves(shape="sine", freq=(31, 12)), amount=0.03, freq=5, octaves=3, seed=187)
+sand = ramp(dep, [(0.28, "#cfe6cf"), (0.42, "#8fd6cb"), (0.55, "#49b5bd"), (0.72, "#2585a5")])
+sand = mix(sand * (0.92 + 0.12 * srip), "#e9f0dc", net * 0.6 * dep.smoothstep(0.75, 0.35))
+co   = mix("#2f5f5c", "#6d8a62", cor.interior) * (0.75 + 0.5 * cor.random)
+col  = mix(mix(sand, "#d8ecd8", halo * 0.4), co, cor.mask * 0.88)
+wav  = fbm(freq=9, octaves=3, gain=0.45, seed=188)
+rip  = fbm(freq=34, octaves=3, gain=0.5, seed=189)
+material(relief=0.006, tile_size=45, base=surface(albedo=col, roughness=0.05, height=wav + 0.35 * rip))

@@ -1,4 +1,4 @@
-# Fine jersey, 12 cm across: plain forest green wool in even rows of V stitches
+# Fine jersey, 12 cm across: forest green wool in broad flat ribs of plain stitches
 fluffy = 0.3       # loose fibres
 @pixel(units=48, out="height id color lift")
 def knit(x, y):
@@ -10,7 +10,7 @@ def knit(x, y):
     f = v - j - 0.5
     h = sqrt(max(1 - (f / 0.56) ** 2, 0)) * (0.5 + 0.5 * sqrt(max(1 - ((u - 0.5) / 0.56) ** 2, 0)))
     jj = (j + 2 * 48) % 48
-    lift = 0
+    lift = 0.8 * (floor(i / 6) % 2) - 0.4
     col = "#2c4a37"
     return h, 1 + i + 48 * jj, col, lift
 k    = knit()

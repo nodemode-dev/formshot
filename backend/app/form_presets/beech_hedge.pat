@@ -1,0 +1,42 @@
+# Beech hedge, 60 cm across: soft bright green pleated leaves with straight veins and silky wavy margins, packed close in sprays
+copper = 0.1       # share of copper leaves
+depth = 0.5        # how deep it is, from flat to strong
+rain = 0.08        # wet after rain
+@pixel(units=7, out="h id vein")
+def foliage(x, y):
+    best, me, ve = 0, 0, 0
+    for lay in range(3):
+        s = 1111 + 20 * lay
+        px, py = x + 0.37 * lay, y + 0.61 * lay
+        for m in range(3):
+            for n in range(3):
+                i, j = floor(px) + m - 1, floor(py) + n - 1
+                a, b = (i + 28) % 7, (j + 28) % 7
+                if rnd(a, b, s) < 1:
+                    dx, dy = px - i - 0.5 - 0.7 * (rnd(a, b, s + 1) - 0.5), py - j - 0.5 - 0.7 * (rnd(a, b, s + 2) - 0.5)
+                    t, c = 1.5708 + 3.2 * (rnd(a, b, s + 3) - 0.5), 0.8 + 0.25 * rnd(a, b, s + 5)
+                    u, v = (dx * cos(t) + dy * sin(t)) / c, (dy * cos(t) - dx * sin(t)) / c
+                    if u * u + v * v < 1.1:
+                        w, e, zz = 0, 0, 0
+                        q = (u + 1) / 2
+                        wide = 0.5 * sin(3.1416 * clamp(q, 0, 1) ** 0.85) ** 0.8 + 0.018 * sin(q * 50)
+                        e = (wide - abs(v))
+                        k = q * 8 - abs(v) * 7
+                        w = max(smoothstep(abs(v), 0.035, 0.012), 0.7 * smoothstep(abs(k - round(k)), 0.13, 0.04))
+                        if q < 0.02 or q > 1:
+                            e = 0
+                        if e > 0:
+                            z = 0.1 + 0.22 * lay + 0.7 * 0.22 * rnd(a, b, s + 9) + zz + 0.06 * (0.5 - abs(k - round(k))) + 0.1 * (rnd(a, b, s + 8) - 0.4) * u + 0.04 * cos(9 * u)
+                            if z > best:
+                                best, me, ve = z, 1 + a + 7 * b + 49 * lay, w
+    return best, me, ve
+f    = foliage()
+r, s = tile_random(f.id, seed=1141).value, tile_random(f.id, seed=1142).value
+d    = fine_detail(id=f.id, size=0.03, specks=0.3, pits=0.15, seed=1143)
+g    = fbm(freq=12, octaves=6, gain=0.65, seed=1144)
+on   = f.h.smoothstep(0.02, 0.09)
+col  = mix(ramp(r, [(0, "#3e6a22"), (0.5, "#5c8a30"), (1, "#8db350")]), mix("#5c2a26", "#8a4a35", s), (copper - tile_random(f.id, seed=1149).value).smoothstep(0, 0.02))
+col  = mix(col, "#b9cf86", f.vein * 0.35) * (0.5 + 0.55 * f.h.smoothstep(0.1, 0.9)) * (0.72 + 0.5 * d.tone)
+base = surface(albedo=mix(mix("#1f2415", "#3a3620", g), col, on), roughness=mix(0.92, 0.42 + 0.12 * d.tone, on), height=mix(0.08 * g + 0.03 * d.height, f.h + 0.02 * d.height, on))
+material(relief=0.045 * (0.5 + depth), tile_size=0.6, base=base, layers=[
+    layer("rain", surface(albedo="#a9aaa6", roughness=0.1), mask=0.8 * rain, blend_albedo="multiply")])

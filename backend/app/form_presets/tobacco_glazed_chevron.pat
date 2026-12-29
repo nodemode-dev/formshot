@@ -1,18 +1,21 @@
-# Tobacco glazed tile, 80 cm across: in chevrons, glaze that ran in streaks
+# Tobacco glazed tile, 80 cm across: in level zigzags of broad and narrow bands, glaze that ran in streaks
 vary  = 0.5        # how much one tile differs from the next
 runs  = 0.6        # streaks in the glaze
-@pixel(units=8, out="height id uv")
+@pixel(units=1, out="height id uv")
 def lay(x, y):
-    c = floor(x)
-    u = x - c
-    s = u
-    if c % 2 > 0.5:
-        s = 1 - u
-    v = (y + s * 0.75) * 2
+    x, y = y, x
+    c = floor(x * 4)
+    u = x * 4 - c
+    w, s, k = 0.68, 0, 0
+    s = u / 0.68
+    if u > 0.68:
+        w, k = 0.32, 1
+        s = 1 - (u - 0.68) / 0.32
+    v = (y + s * w * 0.2) * 14
     j = floor(v)
     f = v - j
-    e = min(min(u, 1 - u), min(f, 1 - f) * 0.4)
-    return smoothstep(e, 0.006, 0.006 + 0.0156), 1 + c + 8 * ((j + 4 * 8) % (2 * 8)), (s, f)
+    e = min(min(s, 1 - s) * w / 4, min(f, 1 - f) / 14 * 0.75)
+    return smoothstep(e, 0.002, 0.0098), 1 + k + 2 * c + 8 * (j % 14), (s, f)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

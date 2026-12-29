@@ -1,0 +1,15 @@
+# Spongy bone, 3 cm across: fine struts and plates of dry ivory-coloured bone round open cells, seen into the depth
+open_ = 0.5        # size of the holes
+w1   = worley(scale=15, bend=0.6, seed=2551)
+w2   = worley(scale=22, bend=0.6, seed=2552)
+w3   = worley(scale=32, bend=0.5, seed=2553)
+t    = 0.13 + 0.16 * (1 - open_)
+a    = (t - w1.border).smoothstep(-0.08, 0.13)
+b    = (t + 0.02 - w2.border).smoothstep(-0.08, 0.13)
+c    = (t + 0.05 - w3.border).smoothstep(-0.08, 0.13)
+h    = max(max(a, 0.62 * b), 0.32 * c)
+fine = fbm(freq=60, octaves=6, gain=0.8, seed=2555)
+soft = fbm(freq=4, octaves=5, gain=0.55, seed=2556)
+bone = mix("#cbb58e", "#efe5cc", 0.45 * soft + 0.35 * fine + 0.3 * h)
+col  = mix("#4b3a28", bone, h.smoothstep(0.02, 0.75))
+material(relief=0.1, tile_size=0.03, base=surface(albedo=col, roughness=0.72 + 0.1 * fine, height=h + 0.04 * fine))

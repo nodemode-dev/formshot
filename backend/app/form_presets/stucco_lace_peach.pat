@@ -1,9 +1,9 @@
-# Lace stucco, 1.2 m across: flattened islands over a rough coat
+# Lace stucco, 1.2 m across: long torn islands dragged one way over a rough coat
 age   = 0.35       # stains and wear
-d    = fine_detail(size=0.02, specks=0.4, pits=0.3, seed=1)
-soft = fbm(freq=4, octaves=9, gain=0.67, seed=2)
-fine = fbm(freq=110, octaves=5, gain=0.92, seed=3)
-bas  = fbm(freq=14, octaves=6, gain=0.62, seed=4)
+d    = fine_detail(size=0.02, specks=0.4, pits=0.3, seed=20)
+soft = fbm(freq=4, octaves=9, gain=0.67, seed=21)
+fine = fbm(freq=110, octaves=5, gain=0.92, seed=22)
+bas  = aniso_noise(scale=(6, 20), octaves=6, gain=0.62, seed=23)
 flat = bas.smoothstep(0.48, 0.56)
 coat = ramp((0.5 * soft + 0.5 * d.tone).clamp(), [(0.0, "#cf9d79"), (0.33, "#dcae8c"), (0.67, "#e6bfa1"), (1.0, "#efd0b6")]) * (0.75 + 0.5 * d.tone)
 coat = mix(coat * 0.9, coat * 1.05, flat)

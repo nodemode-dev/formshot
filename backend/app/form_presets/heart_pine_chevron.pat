@@ -1,4 +1,4 @@
-# Heart pine, 1.4 m across: chevron floor blocks that meet in straight seams, resin-red old timber, oiled
+# Heart pine, 1.4 m across: chevron floor blocks with a straight board between the bands, resin-red old timber, oiled
 grain = 0.6        # contrast of the grain
 vary  = 0.5        # how much one piece differs from the next
 wear  = 0.3        # worn and faded patches
@@ -6,14 +6,19 @@ wear  = 0.3        # worn and faded patches
 def lay(x, y):
     c = floor(x)
     u = x - c
-    s = u
     if c % 2 > 0.5:
+        v = y / 4 + 0.37 * floor(c / 2)
+        j = floor(v)
+        f = v - j
+        return smoothstep(min(min(u, 1 - u), 4 * min(f, 1 - f)), 0.0042, 0.0162), 200 + c + 8 * (j % 2), (f, u)
+    s = u
+    if c % 4 > 1:
         s = 1 - u
     v = (y + s * 0.75) * 2
     j = floor(v)
     f = v - j
     e = min(min(u, 1 - u), min(f, 1 - f) * 0.4)
-    return smoothstep(e, 0.0042, 0.0042 + 0.012), 1 + c + 8 * ((j + 4 * 8) % (2 * 8)), (s, f)
+    return smoothstep(e, 0.0042, 0.0162), 1 + c + 8 * (j % 16), (s, f)
 t    = lay()
 w    = wood_grain(uv=t.uv, id=t.id, ring_scale=12, ring_warp=0.35, fiber_scale=240, fiber_strength=0.45, knots=0.06, checks=0.03, seed=2)
 r, q = tile_random(t.id, seed=3).value, tile_random(t.id, seed=4).value

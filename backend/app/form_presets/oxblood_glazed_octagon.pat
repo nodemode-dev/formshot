@@ -1,16 +1,16 @@
-# Oxblood glazed tile, 80 cm across: in octagons with small dots between, glaze that ran in streaks
+# Oxblood glazed tile, 80 cm across: octagons with large square dots between, glaze that ran in streaks
 vary  = 0.5        # how much one tile differs from the next
 runs  = 0.6        # streaks in the glaze
-@pixel(units=6, out="height id uv")
+@pixel(units=5, out="height id uv")
 def lay(x, y):
     i, j = floor(x), floor(y)
     a, b = x - i - 0.5, y - j - 0.5
-    c = 1 - abs(a) - abs(b) - 0.27
+    c = 1 - abs(a) - abs(b) - 0.35
     e = min(0.5 - max(abs(a), abs(b)), c * 0.7071)
     if c < 0:
-        ci, cj = floor(x + 0.5) % 6, floor(y + 0.5) % 6
-        return smoothstep(-c * 0.7071, 0.012, 0.012 + 0.0208), 1000 + ci + 6 * cj, (0.5, 0.5)
-    return smoothstep(e, 0.012, 0.012 + 0.0208), 1 + i + 6 * j, (a + 0.5, b + 0.5)
+        ci, cj = floor(x + 0.5) % 5, floor(y + 0.5) % 5
+        return smoothstep(-c * 0.7071, 0.012, 0.012 + 0.022), 1000 + ci + 5 * cj, (0.5, 0.5)
+    return smoothstep(e, 0.012, 0.012 + 0.022), 1 + i + 5 * j, (a + 0.5, b + 0.5)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

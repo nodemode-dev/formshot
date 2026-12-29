@@ -1,10 +1,10 @@
-# Pewter, 30 cm across: etched with a field of leaves, satin on polish
+# Pewter, 30 cm across: etched with a few large drifting leaves
 etch = 0.5      # depth of the etching
 dirt = 0.3         # grime in the hollows and finger marks
-v    = scatter(count=260, shape="leaf", size=0.075, scale=(0.6, 1), profile="flat", seed=1)
-r    = tile_random(v.id, seed=2).value
+v    = scatter(count=48, shape="leaf", size=0.17, scale=(0.6, 1), profile="flat", seed=111)
+r    = tile_random(v.id, seed=112).value
 m    = v.height.smoothstep(0.1, 0.3)
-a    = fbm(freq=120, octaves=3, gain=0.9, seed=3)
+a    = fbm(freq=120, octaves=3, gain=0.9, seed=113)
 soil = fbm(freq=5, octaves=8, gain=0.67, seed=9)
 mark = (soil - 0.8 + 0.5 * dirt).smoothstep(0, 0.2)
 col  = mix("#95958f", "#b5b4ae", (0.5 * m * r + 0.3 * a + 0.3 * (1 - m)).clamp())

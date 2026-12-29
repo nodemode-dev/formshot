@@ -1,0 +1,17 @@
+# Glowing surf at night, 10 m across: sea sparkle plankton lighting the broken crests electric blue on black night water
+f = vec2(fbm(freq=3, octaves=3, gain=0.5, seed=231) - 0.5, fbm(freq=3, octaves=3, gain=0.5, seed=232) - 0.5)
+glow = 0.6         # strength of the blue light
+c1   = warp(waves(shape="sine", freq=(1, 4)), by=f, amount=0.2)
+c2   = warp(waves(shape="sine", freq=(-2, 9)), by=f, amount=0.16)
+h    = 0.6 * c1.pow(2.2) + 0.3 * c2.pow(1.8)
+fz   = fbm(freq=34, octaves=6, gain=0.72, seed=233)
+net  = 1 - warp(worley(scale=20, bend=0.3, seed=234).border, by=f, amount=0.1).smoothstep(0, 0.3)
+net2 = 1 - warp(worley(scale=48, bend=0.3, seed=235).border, by=f, amount=0.08).smoothstep(0, 0.35)
+crest = (h - 0.42).smoothstep(0, 0.3)
+beh  = warp(waves(shape="sine", freq=(1, 4), phase=0.14), by=f, amount=0.2).smoothstep(0.4, 0.95)
+fo   = max(crest * (0.35 + 0.9 * fz), beh * (0.6 * net + 0.5 * net2 - 0.45).clamp() * 1.4).clamp()
+sp   = (white_noise(cells=512, seed=236) - 0.985).smoothstep(0, 0.01) * (0.2 + beh)
+lum  = (fo * fo + 0.5 * sp).clamp()
+rip  = fbm(freq=24, octaves=3, gain=0.5, seed=237)
+col  = mix(mix("#1f2530", "#2a3a4c", h), "#7fc4dc", fo * 0.8)
+material(relief=0.045, tile_size=10, base=surface(albedo=col, roughness=0.08 + 0.35 * fo, height=h + 0.06 * rip + 0.05 * fo, emissive=ramp(lum, [(0, "#000000"), (0.3, "#0a3a8a"), (0.7, "#1fa0f0"), (1, "#b8f4ff")]) * (0.4 + 3 * glow)))

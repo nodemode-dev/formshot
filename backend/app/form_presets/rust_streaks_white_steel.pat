@@ -1,0 +1,17 @@
+# Rust streaks from bolts, 1 m across: white-painted steel plate, every bolt head weeping long brown runs, paint cracked round the washers
+age  = 0.6         # length and strength of the streaks
+p    = points([(0.13, 0.12), (0.38, 0.13), (0.62, 0.11), (0.88, 0.12), (0.13, 0.62), (0.38, 0.61), (0.62, 0.63), (0.88, 0.62)], size=0.02, profile="flat", softness=0.1, seed=303)
+hd   = points([(0.13, 0.12), (0.38, 0.13), (0.62, 0.11), (0.88, 0.12), (0.13, 0.62), (0.38, 0.61), (0.62, 0.63), (0.88, 0.62)], size=0.0125, profile="dome", softness=0.4, seed=310)
+seam = offset((0.004 - abs(tiles(count=(1, 2), gap=0, bevel=0).uv.y - 0.5) * 0.5).smoothstep(0, 0.002), shift=(0, 0.05))
+soft = fbm(freq=5, octaves=9, gain=0.68, seed=317)
+run  = trickle(p.height, length=0.15 + 0.35 * age, spacing=0.004, chance=0.75, width=0.01, falloff=0.8, seed=324)
+rs   = trickle(seam, length=0.1 + 0.2 * age, spacing=0.01, chance=0.3, width=0.006, seed=331)
+halo = p.height.blur(0.02).auto_levels()
+k    = peel_off(density=halo + 0.4 * soft, amount=0.03 + 0.08 * age, size=0.02, rough=0.7, seed=338)
+d    = fine_detail(size=0.02, specks=0.35, pits=0.2, seed=345)
+stain = (0.95 * run.out + 0.4 * run.halo + 0.7 * rs.out + 0.35 * halo).clamp() * (0.4 + 0.6 * age)
+white = mix(mix("#d5d4cc", "#ebe9e1", 0.5 * d.tone + 0.5 * soft), "#b9b4a6", soft.smoothstep(0.55, 0.75) * 0.5)
+rust = mix("#5a3220", "#9a5b34", d.tone)
+bolt = (hd.height * soft * 2).smoothstep(0.4, 0.9)
+bare = max(k.gone, bolt)
+material(relief=0.014, tile_size=1, base=surface(albedo=mix(mix(white, "#8f5429", stain * 0.85), rust, bare), metallic=0, roughness=mix(0.4 + 0.14 * d.tone + 0.35 * stain, 0.9, bare), height=0.4 + 0.18 * p.height + 0.6 * hd.height - 0.35 * seam - 0.05 * k.gone + 0.05 * d.height))

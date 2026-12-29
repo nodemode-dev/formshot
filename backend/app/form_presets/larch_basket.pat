@@ -1,17 +1,19 @@
-# Larch, 1 m across: floor blocks laid in pairs like basketwork, honey-red with many small knots, oiled
+# Larch, 1 m across: floor blocks in threes like basketwork, all laid on the slant, honey-red with many small knots, oiled
 grain = 0.6        # contrast of the grain
 vary  = 0.5        # how much one piece differs from the next
 wear  = 0.3        # worn and faded patches
-@pixel(units=6, out="height id uv")
+@pixel(units=4, out="height id uv")
 def lay(x, y):
+    x, y = x + y, x - y
     i, j = floor(x), floor(y)
     a, b = x - i, y - j
     if (i + j) % 2 > 0.5:
         a, b = b, a
-    n = floor(b * 2)
-    f = b * 2 - n
-    e = min(min(a, 1 - a), min(f, 1 - f) / 2)
-    return smoothstep(e, 0.004, 0.004 + 0.0112), 1 + n + 2 * (i + 6 * j), (a, f)
+    n = floor(b * 3)
+    f = b * 3 - n
+    e = min(min(a, 1 - a), min(f, 1 - f) / 3)
+    p, q = i + 4 * floor((j + 8) / 4), (j + 8) % 4
+    return smoothstep(e, 0.004, 0.0132), 1 + n + 3 * ((p + 16) % 8 + 8 * q), (a, f)
 t    = lay()
 w    = wood_grain(uv=t.uv, id=t.id, ring_scale=10, ring_warp=0.35, fiber_scale=240, fiber_strength=0.6, knots=0.15, checks=0.03, seed=2)
 r, q = tile_random(t.id, seed=3).value, tile_random(t.id, seed=4).value

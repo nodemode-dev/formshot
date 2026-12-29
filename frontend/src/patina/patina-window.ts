@@ -327,7 +327,9 @@ export class PatinaWindow {
     if (!shelf.options.length) {
       shelf.add(new Option(this.host.t('Every material'), ''));
       shelf.add(new Option(this.host.t('My presets'), YOURS));
-      for (const s of new Set(this.items.map((i) => i.shelf))) if (s && s !== YOURS) shelf.add(new Option(s, s));
+      const many = new Map<string, number>();
+      for (const i of this.items) if (i.shelf && i.shelf !== YOURS) many.set(i.shelf, (many.get(i.shelf) ?? 0) + 1);
+      for (const [s, n] of many) shelf.add(new Option(`${s} (${n})`, s));
     }
     this.kinds = found.kinds;
     const kind = this.part<HTMLSelectElement>('kind');

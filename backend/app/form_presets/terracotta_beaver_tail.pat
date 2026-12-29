@@ -1,15 +1,15 @@
-# Beaver-tail tiles, 1.4 m across: round-ended tiles laid double, terracotta, lichen and rain marks
+# Beaver-tail tiles, 1.4 m across: little round-ended tiles laid double, terracotta, lichen and rain marks
 lichen = 0.3       # lichen cover
 vary  = 0.6        # how much one tile differs from the next
-@pixel(units=8, out="height id lip u")
+@pixel(units=12, out="height id lip u")
 def lay(x, y):
     best, me, lip, uu = -9, 0, 0, 0
     for k in range(3):
         j = floor(y) + k - 2
-        jj = (j + 8) % 8
+        jj = (j + 12) % 12
         off = 0.5 * (jj % 2)
         i = floor(x / 0.75 * 1.0 - off)
-        n = round(8 / 0.75)
+        n = round(12 / 0.75)
         a, d = x / 0.75 - off - i - 0.5, y - j - 0.06 * (rnd((i + n) % n, jj, 1) - 0.5)
         butt = 1.45 + 0.42 * sqrt(max(1 - 4 * a * a, 0)) + 0.02 * noise(x, y, 0.3, 0.3, 3)
         e = min(butt - d, 0.488 - abs(a))

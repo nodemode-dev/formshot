@@ -1,14 +1,14 @@
-# Sage glazed tile, 80 cm across: in long diamonds, glaze pooled dark along the edges
+# Sage glazed tile, 80 cm across: in very long slender diamonds, glaze pooled dark along the edges
 vary  = 0.5        # how much one tile differs from the next
 pool  = 0.6        # dark glaze along the edges
 @pixel(units=1, out="height id uv")
 def lay(x, y):
-    u, v = x * 5, y * 3
+    u, v = x * 7, y * 2
     i, j = floor(u + v), floor(u - v)
     a, b = u + v - i, u - v - j
     e = min(min(a, 1 - a), min(b, 1 - b))
-    cx, cy = round((i + j + 1) + 2 * 5) % (2 * 5), round((i - j) + 2 * 3) % (2 * 3)
-    return smoothstep(e, 0.02, 0.02 + 0.039), 1 + cx + 2 * 5 * cy, (a, b)
+    cx, cy = round((i + j + 1) + 2 * 7) % (2 * 7), round((i - j) + 2 * 2) % (2 * 2)
+    return smoothstep(e, 0.025, 0.025 + 0.04), 1 + cx + 2 * 7 * cy, (a, b)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

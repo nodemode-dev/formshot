@@ -1,7 +1,19 @@
-# Rose Portugal marble, 1.5 m across: stacked in straight rows, soft rose with plum threads, left rough
+# Rose Portugal marble, 1.5 m across: stacked in straight rows, thick and thin in turn, soft rose with plum threads, left rough
 veins = 0.6        # strength of the veins
 gloss = 0.2       # polish of the surface
-t    = tiles(count=(3, 9), row_offset=0, gap=0.0032, bevel=0.0032, height_var=0.08, wear=0.3, seed=1)
+@pixel(units=1, out="height id uv")
+def lay(x, y):
+    v = y * 4
+    j = floor(v)
+    f, k, h = (v - j) / 0.72, 0, 0.18
+    if v - j > 0.72:
+        f, k, h = (v - j - 0.72) / 0.28, 1, 0.07
+    u = x * 3
+    i = floor(u)
+    a = u - i
+    e = min(min(a, 1 - a) / 3, min(f, 1 - f) * h) + 0.0006 * fbm(x * 9, y * 9, 1, 1, 3)
+    return smoothstep(e, 0.0016, 0.0048), 1 + i % 3 + 3 * k + 6 * j, (a, f)
+t    = lay()
 d    = fine_detail(id=t.id, size=0.02, specks=0.4, pits=0.3, seed=7)
 flow = vec2(fbm(freq=3, octaves=6, gain=0.55, seed=21) - 0.5, fbm(freq=3, octaves=6, gain=0.55, seed=22) - 0.5)
 line = warp(fbm(freq=4, octaves=9, gain=0.57, mode="ridged", seed=23), by=flow, amount=0.22).smoothstep(0.72, 1)

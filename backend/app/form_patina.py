@@ -592,10 +592,10 @@ def _ours() -> list[dict]:
     """The presets that come with the app, shelf by shelf."""
     try:
         shelves = json.loads((OURS / "index.json").read_text(encoding="utf-8"))["shelves"]
-    except (OSError, ValueError, KeyError):
+        return [{"id": f"form/{stem}", "name": _title(stem), "about": about, "yours": False, "shelf": shelf, "picture": True, "changed": 0}
+                for shelf, presets in shelves.items() for stem, about in presets.items()]
+    except (OSError, ValueError, KeyError, AttributeError):
         return []
-    return [{"id": f"form/{stem}", "name": _title(stem), "about": _about(OURS / f"{stem}.pat"), "yours": False, "shelf": shelf,
-             "picture": (OURS / f"{stem}.webp").is_file(), "changed": 0} for shelf, stems in shelves.items() for stem in stems]
 
 
 def _recipe_path(identity: str) -> Path:
@@ -1039,13 +1039,15 @@ def told(topic: str, name: str | None = None) -> str:
     if topic == "recipes":
         words = str(name or "").lower().split()
         found = [r for r in recipes() if all(w in f"{r['id']} {r['name']} {r['about']} {r.get('shelf', 'yours')}".lower() for w in words)]
-        if words or len(found) <= 60:
+        if len(found) <= 60:
             return "\n".join(f"{r['id']}  {r['name']}. {r['about']}" for r in found) or (
                 f"Nothing has all of these words: {' '.join(words)}." if words else "No recipes: FormMaterials is not on this computer yet.")
-        shelves: dict[str, list[str]] = {}
+        if len(found) <= 400:
+            return f"{len(found)} materials. Add a word to read what each one is.\n" + ", ".join(r["id"] for r in found)
+        shelves: dict[str, int] = {}
         for r in found:
-            shelves.setdefault(r.get("shelf", "Yours"), []).append(r["id"])
-        return "Ids by shelf. Give name one or more words, such as a shelf or wood floor, to read what each one is.\n" + "\n".join(f"{k}: {', '.join(v)}" for k, v in shelves.items())
+            shelves[r.get("shelf", "Yours")] = shelves.get(r.get("shelf", "Yours"), 0) + 1
+        return f"{len(found)} materials. Give name a shelf, or words such as oak floor.\n" + "\n".join(f"{k}: {n}" for k, n in shelves.items())
     if topic == "recipe":
         return read_recipe(str(name or ""))["text"]
     if topic == "kinds":
@@ -1070,7 +1072,7 @@ def told(topic: str, name: str | None = None) -> str:
 
 
 INFO_TEXT = (
-    "Read what FormMaterials knows. topic status: whether it is on this computer; recipes: every material by shelf, or with words in name (oak floor, cloth) only those, each with what it is; recipe: one recipe's text (name is its id); "
+    "Read what FormMaterials knows. topic status: whether it is on this computer; recipes: the shelves and how many materials each has, or with words in name (oak floor, a shelf) the materials that have them; recipe: one recipe's text (name is its id); "
     "guide: how to write a recipe, on one page (name layers, materials or checks for the longer pages); nodes: every tool a recipe can use; node: one of them in full; "
     "shapes: the models it can build; kinds: the starting materials the person can measure a picture with."
 )

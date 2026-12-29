@@ -1,4 +1,4 @@
-# Interlocking tiles, 1.6 m across: ribbed tiles with a water channel, charcoal, lichen and rain marks
+# Interlocking tiles, 1.6 m across: ribbed tiles with a water channel, charcoal and old red ones mixed, lichen and rain marks
 lichen = 0.3       # lichen cover
 vary  = 0.6        # how much one tile differs from the next
 @pixel(units=6, out="height id lip u")
@@ -25,4 +25,5 @@ soft = fbm(freq=6, octaves=8, gain=0.67, seed=5)
 grow = colonies(size=0.03, amount=0.02 + 0.25 * lichen, form="rosette", lobes=0.7, porosity=0.3, seed=6)
 body = ramp(r, [(0.0, "#2f3134"), (0.33, "#3c3f43"), (0.67, "#26282b"), (1.0, "#4a4d51")]) * (0.55 + 0.9 * d.tone) * (1 + vary * 0.35 * (q - 0.5))
 body = mix(mix(body, "#2b2723", soft.smoothstep(0.5, 0.8) * 0.4), "#a9ab86", grow.mask * 0.7)
+body = mix(body, mix("#6e3327", "#9a5140", d.tone), tile_random(s.id, seed=31).value.smoothstep(0.62, 0.66))
 material(relief=0.03, tile_size=1.6, base=surface(albedo=mix("#1f1b18", mix(body, "#4a4d51", s.lip * 0.35), s.height.smoothstep(0, 0.1)), roughness=0.8 + 0.12 * d.tone, height=s.height + 0.03 * d.height))

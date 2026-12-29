@@ -1,4 +1,4 @@
-# Awning canvas, 30 cm across: broad navy and white stripes
+# Awning canvas, 30 cm across: one broad and two thin navy stripes on white
 fuzzy = 0.25       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
 @pixel(units=128, out="color height id")
@@ -7,7 +7,7 @@ def threads(x, y):
     top = (i + j) % 2 == 0
     c, f = (0, 0, 0), x - i
     if top:
-        for a, b, col in [(0, 32, "#22355a"), (32, 64, "#e6e2d6")]:
+        for a, b, col in [(0, 28, "#22355a"), (28, 36, "#e6e2d6"), (36, 40, "#22355a"), (40, 52, "#e6e2d6"), (52, 56, "#22355a"), (56, 64, "#e6e2d6")]:
             if i % 64 >= a and i % 64 < b:
                 c = col
     else:

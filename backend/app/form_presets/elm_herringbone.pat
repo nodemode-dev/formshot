@@ -1,17 +1,19 @@
-# Elm, 1.3 m across: herringbone floor blocks, wild swirling grain, waxed and polished by hand
+# Elm, 1.3 m across: double herringbone floor blocks, two side by side, wild swirling grain, waxed and polished by hand
 grain = 0.6        # contrast of the grain
 vary  = 0.5        # how much one piece differs from the next
 wear  = 0.3        # worn and faded patches
-@pixel(units=20, out="height id uv")
+@pixel(units=12, out="height id uv")
 def lay(x, y):
     i, j = floor(x), floor(y)
-    k = (i - j) % 10
-    if k < 5:
+    k = (i - j) % 6
+    if k < 3:
         a, b, s, t, o = x - i + k, y - j, i - k, j, 0
     else:
-        a, b, s, t, o = y - j + 9 - k, x - i, i, j - 9 + k, 1
-    e = min(min(a, 5 - a), min(b, 1 - b))
-    return smoothstep(e, 0.012, 0.012 + 0.035), 1 + o + 2 * ((s + 20) % 20 + 20 * ((t + 20) % 20)), (a / 5, b)
+        a, b, s, t, o = y - j + 5 - k, x - i, i, j - 5 + k, 1
+    n = floor(b * 2)
+    f = b * 2 - n
+    e = min(min(a, 3 - a), min(f, 1 - f) / 2)
+    return smoothstep(e, 0.007, 0.028), 1 + o + 2 * n + 4 * ((s + 12) % 12 + 12 * ((t + 12) % 12)), (a / 3, f)
 t    = lay()
 w    = wood_grain(uv=t.uv, id=t.id, ring_scale=11, ring_warp=0.55, fiber_scale=240, fiber_strength=0.6, knots=0.2, checks=0.03, seed=2)
 r, q = tile_random(t.id, seed=3).value, tile_random(t.id, seed=4).value

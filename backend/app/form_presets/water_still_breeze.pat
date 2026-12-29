@@ -1,0 +1,16 @@
+# Still lake water, 8 m across: dark green mirror with patches of fine cat-paw ripples where a breath of wind touches down
+breeze = 0.5       # how much of the lake the wind touches
+soft = fbm(freq=2, octaves=6, gain=0.6, seed=11)
+pat  = warp(soft, amount=0.06, freq=4, octaves=3, seed=12)
+on   = (pat - 0.66 + 0.36 * breeze).smoothstep(0, 0.12)
+r1   = warp(waves(shape="sine", freq=(9, 47)), amount=0.03, freq=6, octaves=3, seed=13)
+r2   = warp(waves(shape="sine", freq=(-13, 40)), amount=0.03, freq=6, octaves=3, seed=14)
+fine = fbm(freq=60, octaves=2, gain=0.4, seed=15)
+gust = fbm(freq=14, octaves=4, gain=0.6, seed=16)
+rip  = (0.5 * r1 + 0.4 * r2 + 0.5 * fine) * on * gust.smoothstep(0.3, 0.6)
+swell = fbm(freq=3, octaves=1, seed=17)
+leaf = scatter(count=26, shape="leaf", size=0.006, scale=(0.5, 1), aspect=0.5, profile="flat", seed=18)
+lf   = leaf.height.smoothstep(0.1, 0.3)
+deep = ramp(0.6 * soft + 0.4 * swell, [(0.3, "#1f2f2a"), (0.5, "#2b4138"), (0.7, "#3b5548")])
+col  = mix(mix(deep, "#5f7f7c", rip * 0.55), "#a07a3e", lf)
+material(relief=0.004, tile_size=8, base=surface(albedo=col, roughness=0.03 + 0.12 * on + 0.5 * lf, height=0.6 * rip + 0.8 * swell + 0.1 * lf))

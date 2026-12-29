@@ -1,7 +1,17 @@
-# Grey brick, 1.5 m across: long thin bricks, cool grey concrete brick
+# Grey brick, 1.5 m across: long thin bricks set on end, each row a third higher than the last, cool grey concrete brick
 soot  = 0.35       # soot and dirt
 vary  = 0.6        # how much one brick differs from the next
-t    = ashlar(count=(3, 22), course_var=0, length_var=0.35, gap=0.005, bevel=0.003, height_var=0.3, wear=0.6, seed=1)
+@pixel(units=1, out="height id uv")
+def lay(x, y):
+    x, y = y, x
+    v = y * 21
+    j = floor(v)
+    u = x * 3 + 0.3333 * (j % 3)
+    i = floor(u)
+    a, b = u - i, v - j
+    e = min(min(a, 1 - a) / 3, min(b, 1 - b) / 21) + 0.0006 * fbm(x * 9, y * 9, 1, 1, 3)
+    return smoothstep(e, 0.0025, 0.0055), 1 + i % 3 + 3 * j, (a, b)
+t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 d    = fine_detail(id=t.id, size=0.03, specks=0.45, pits=0.45, cracks=0.2, seed=4)
 soft = fbm(freq=5, octaves=8, gain=0.67, seed=5)

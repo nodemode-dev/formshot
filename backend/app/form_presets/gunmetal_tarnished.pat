@@ -1,9 +1,10 @@
-# Gunmetal, 40 cm across: gone dark in clouds, bright where touched
+# Gunmetal, 40 cm across: blotched along worn, wandering edges
 tarnish = 0.5   # dark tarnish
 dirt = 0.3         # grime in the hollows and finger marks
-a    = warp(fbm(freq=5, octaves=9, gain=0.67, seed=1), amount=0.04, freq=6, octaves=3, seed=2)
-b    = scratches(count=700, length=(0.01, 0.12), width=0.0008, angle_spread=180, curve=0.3, seed=3)
-k    = colonies(size=0.03, amount=0.03 + 0.15 * tarnish, edge=0.7, porosity=0.2, seed=4)
+c    = warp(worley(scale=5, bend=0.7, seed=51).border, amount=0.1, freq=5, octaves=5, seed=52)
+a    = 1.0 - 1.5 * c + 0.4 * (fbm(freq=9, octaves=8, gain=0.7, seed=55) - 0.5)
+b    = scratches(count=700, length=(0.01, 0.12), width=0.0008, angle_spread=180, curve=0.3, seed=53)
+k    = colonies(size=0.03, amount=0.03 + 0.15 * tarnish, edge=0.7, porosity=0.2, seed=54)
 soil = fbm(freq=5, octaves=8, gain=0.67, seed=9)
 mark = (soil - 0.8 + 0.5 * dirt).smoothstep(0, 0.2)
 col  = mix("#878a90", "#a2a6ac", (0.6 * a + 0.4 * b).clamp())

@@ -1,14 +1,14 @@
-# Powder blue glazed tile, 80 cm across: in long diamonds, smooth glossy glaze
+# Powder blue glazed tile, 80 cm across: in broad flat diamonds, smooth glossy glaze
 vary  = 0.5        # how much one tile differs from the next
 gloss = 0.8        # shine of the glaze
 @pixel(units=1, out="height id uv")
 def lay(x, y):
-    u, v = x * 5, y * 3
+    u, v = x * 3, y * 4
     i, j = floor(u + v), floor(u - v)
     a, b = u + v - i, u - v - j
     e = min(min(a, 1 - a), min(b, 1 - b))
-    cx, cy = round((i + j + 1) + 2 * 5) % (2 * 5), round((i - j) + 2 * 3) % (2 * 3)
-    return smoothstep(e, 0.02, 0.02 + 0.039), 1 + cx + 2 * 5 * cy, (a, b)
+    cx, cy = round((i + j + 1) + 2 * 3) % (2 * 3), round((i - j) + 2 * 4) % (2 * 4)
+    return smoothstep(e, 0.018, 0.018 + 0.03), 1 + cx + 2 * 3 * cy, (a, b)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

@@ -1,7 +1,16 @@
-# Oatmeal stoneware glazed tile, 60 cm across: in small squares, iron specks in a satin glaze
+# Oatmeal stoneware glazed tile, 60 cm across: in thumb-sized mosaic squares, iron specks in a satin glaze
 vary  = 0.5        # how much one tile differs from the next
 iron  = 0.5        # iron specks
-t    = tiles(count=(9, 9), row_offset=0, gap=0.005, bevel=0.0052, height_var=0.08, wear=0.3, seed=1)
+@pixel(units=1, out="height id uv")
+def lay(x, y):
+    v = y * 12
+    j = floor(v)
+    u = x * 12 + 0 * (j % 1)
+    i = floor(u)
+    a, b = u - i, v - j
+    e = min(min(a, 1 - a) / 12, min(b, 1 - b) / 12) + 0.0006 * fbm(x * 9, y * 9, 1, 1, 3)
+    return smoothstep(e, 0.003, 0.012), 1 + i % 12 + 12 * j, (a, b)
+t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)
 d    = fine_detail(id=t.id, size=0.02, specks=0.35, pits=0.2, seed=5)

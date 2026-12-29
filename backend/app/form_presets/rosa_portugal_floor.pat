@@ -1,13 +1,21 @@
-# Rose Portugal marble, 1.5 m across: laid in a plain grid, soft rose with plum threads, polished
+# Rose Portugal marble, 1.5 m across: square slabs laid on the slant, soft rose with plum threads, polished
 veins = 0.6        # strength of the veins
 gloss = 0.9       # polish of the surface
-t    = tiles(count=(4, 4), row_offset=0, gap=0.0032, bevel=0.0032, height_var=0.08, wear=0.3, seed=1)
-d    = fine_detail(id=t.id, size=0.02, specks=0.4, pits=0.08, seed=7)
-flow = vec2(fbm(freq=3, octaves=6, gain=0.55, seed=21) - 0.5, fbm(freq=3, octaves=6, gain=0.55, seed=22) - 0.5)
-line = warp(fbm(freq=4, octaves=9, gain=0.57, mode="ridged", seed=23), by=flow, amount=0.22).smoothstep(0.72, 1)
-stone = palette(id=t.id, colors=[(0.0, "#d3a598"), (0.33, "#e0b9ab"), (0.67, "#ebcdc0"), (1.0, "#c48f82")], size=0.16, speckle=0.3, seed=9) * (0.55 + 0.9 * d.tone)
+@pixel(units=1, out="height id uv")
+def lay(x, y):
+    u, v = x * 3, y * 3
+    i, j = floor(u + v), floor(u - v)
+    a, b = u + v - i, u - v - j
+    e = min(min(a, 1 - a), min(b, 1 - b))
+    cx, cy = round((i + j + 1) + 2 * 3) % (2 * 3), round((i - j) + 2 * 3) % (2 * 3)
+    return smoothstep(e, 0.012, 0.012 + 0.014), 1 + cx + 2 * 3 * cy, (a, b)
+t    = lay()
+d    = fine_detail(id=t.id, size=0.02, specks=0.4, pits=0.08, seed=47)
+flow = vec2(fbm(freq=3, octaves=6, gain=0.55, seed=61) - 0.5, fbm(freq=3, octaves=6, gain=0.55, seed=62) - 0.5)
+line = warp(fbm(freq=4, octaves=9, gain=0.57, mode="ridged", seed=63), by=flow, amount=0.22).smoothstep(0.72, 1)
+stone = palette(id=t.id, colors=[(0.0, "#d3a598"), (0.33, "#e0b9ab"), (0.67, "#ebcdc0"), (1.0, "#c48f82")], size=0.16, speckle=0.3, seed=49) * (0.55 + 0.9 * d.tone)
 stone = mix(stone, "#9a6a72", (line * veins * 1.6).clamp())
-r    = tile_random(t.id, seed=2).value
+r    = tile_random(t.id, seed=42).value
 joint = mix("#8f8a82", "#b8b0a3", d.tint)
 face = t.height.smoothstep(0.08, 0.5)
 material(relief=0.0022, tile_size=1.5, base=surface(albedo=mix(joint, stone * (0.9 + 0.2 * r), face), roughness=mix(0.9, ((1.02 - gloss) * 0.9 + 0.07 * d.tone).clamp(), face), height=0.75 * t.height + 0.08 * r * face + (0.12 * d.height) * face * 0.35))

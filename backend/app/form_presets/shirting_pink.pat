@@ -1,4 +1,4 @@
-# Striped shirting, 24 cm across: fine pink and white stripes
+# Striped shirting, 24 cm across: pink hairlines in threes on white
 fuzzy = 0.2       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
 @pixel(units=128, out="color height id")
@@ -7,8 +7,8 @@ def threads(x, y):
     top = (i + j) % 2 == 0
     c, f = (0, 0, 0), x - i
     if top:
-        for a, b, col in [(0, 2, "#cf8a97"), (2, 4, "#efebe6")]:
-            if i % 4 >= a and i % 4 < b:
+        for a, b, col in [(0, 2, "#cf8a97"), (2, 4, "#efebe6"), (4, 6, "#cf8a97"), (6, 8, "#efebe6"), (8, 10, "#cf8a97"), (10, 16, "#efebe6")]:
+            if i % 16 >= a and i % 16 < b:
                 c = col
     else:
         f = y - j

@@ -1,7 +1,17 @@
-# Lilac glazed tile, 1 m across: in a brick bond, fine crackle under the gloss
+# Lilac glazed tile, 1 m across: upright in a standing brick bond, fine crackle under the gloss
 vary  = 0.5        # how much one tile differs from the next
 crack = 0.5        # strength of the crackle
-t    = tiles(count=(4, 8), row_offset=0.5, gap=0.004, bevel=0.0052, height_var=0.08, wear=0.3, seed=1)
+@pixel(units=1, out="height id uv")
+def lay(x, y):
+    x, y = y, x
+    v = y * 8
+    j = floor(v)
+    u = x * 3 + 0.5 * (j % 2)
+    i = floor(u)
+    a, b = u - i, v - j
+    e = min(min(a, 1 - a) / 3, min(b, 1 - b) / 8) + 0.0006 * fbm(x * 9, y * 9, 1, 1, 3)
+    return smoothstep(e, 0.002, 0.01), 1 + i % 3 + 3 * j, (a, b)
+t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)
 d    = fine_detail(id=t.id, size=0.02, specks=0.35, pits=0.2, seed=5)

@@ -1,4 +1,4 @@
-# Mattress ticking, 24 cm across: ivory with fine red stripes
+# Mattress ticking, 24 cm across: ivory with red stripes in close pairs
 fuzzy = 0.2       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
 @pixel(units=128, out="color height id")
@@ -7,7 +7,7 @@ def threads(x, y):
     top = (i + j) % 4 < 3
     c, f = (0, 0, 0), x - i
     if top:
-        for a, b, col in [(0, 10, "#e6dfcd"), (10, 12, "#9b3530"), (12, 14, "#e6dfcd"), (14, 20, "#9b3530"), (20, 22, "#e6dfcd"), (22, 24, "#9b3530"), (24, 32, "#e6dfcd")]:
+        for a, b, col in [(0, 14, "#e6dfcd"), (14, 17, "#9b3530"), (17, 20, "#e6dfcd"), (20, 23, "#9b3530"), (23, 32, "#e6dfcd")]:
             if i % 32 >= a and i % 32 < b:
                 c = col
     else:

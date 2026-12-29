@@ -1,0 +1,21 @@
+# Arabescato marble, 1.8 m across: large white islands of every shape outlined by grey ribbons that swell where three of them meet
+
+ribbon = 0.5       # width of the grey ribbons
+flow = vec2(fbm(freq=2, octaves=6, gain=0.5, seed=1091) - 0.5, fbm(freq=2, octaves=6, gain=0.5, seed=1092) - 0.5)
+w = worley(scale=5, bend=0.45, seed=1093)
+v = worley(scale=11, bend=0.5, seed=1094)
+edge = warp(w.edge, by=flow, amount=0.2)
+tri = warp((w.f2 - 0.55).smoothstep(0, 0.5), by=flow, amount=0.2)
+small = warp(v.edge, by=flow, amount=0.2)
+own = warp(tile_random(w.id, seed=1095).value, by=flow, amount=0.2)
+smoke = fbm(freq=9, octaves=8, gain=0.64, seed=1096)
+wide = (0.04 + 0.3 * ribbon) * (0.35 + 0.9 * tri)
+band = (wide * (0.6 + 0.8 * smoke) - edge).smoothstep(0, 0.09)
+line = (0.05 - abs(edge - wide * 0.75)).smoothstep(0, 0.05)
+twig = (0.07 - small).smoothstep(0, 0.06) * smoke.smoothstep(0.42, 0.62)
+d = fine_detail(size=0.012, specks=0.3, pits=0.04, seed=1097)
+white = mix("#e0ddd7", "#f0eeea", 0.6 * own + 0.4 * d.tint)
+grey = mix("#8d9196", "#b9babb", smoke.smoothstep(0.3, 0.7))
+stone = mix(white, grey, max(band, 0.5 * twig))
+stone = mix(stone, "#5f646b", 0.75 * line * smoke.smoothstep(0.38, 0.58)) * (0.7 + 0.6 * d.tone)
+material(relief=0.0005, tile_size=1.8, base=surface(albedo=stone, roughness=0.11 + 0.09 * d.tone, height=0.5 + 0.1 * d.height))

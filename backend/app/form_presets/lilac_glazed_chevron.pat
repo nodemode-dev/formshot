@@ -1,18 +1,18 @@
-# Lilac glazed tile, 80 cm across: in chevrons, fine crackle under the gloss
+# Lilac glazed tile, 80 cm across: in steep narrow chevrons, fine crackle under the gloss
 vary  = 0.5        # how much one tile differs from the next
 crack = 0.5        # strength of the crackle
-@pixel(units=8, out="height id uv")
+@pixel(units=6, out="height id uv")
 def lay(x, y):
     c = floor(x)
     u = x - c
     s = u
     if c % 2 > 0.5:
         s = 1 - u
-    v = (y + s * 0.75) * 2
+    v = (y + s * 1.3333) * 3
     j = floor(v)
     f = v - j
     e = min(min(u, 1 - u), min(f, 1 - f) * 0.4)
-    return smoothstep(e, 0.006, 0.006 + 0.0156), 1 + c + 8 * ((j + 4 * 8) % (2 * 8)), (s, f)
+    return smoothstep(e, 0.006, 0.006 + 0.014), 1 + c + 6 * ((j + 6 * 6) % (3 * 6)), (s, f)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

@@ -1,8 +1,9 @@
-# Powder blue glazed tile, 80 cm across: in a pinwheel of large and small squares, smooth glossy glaze
+# Powder blue glazed tile, 80 cm across: large and small squares in a pinwheel set on the slant, smooth glossy glaze
 vary  = 0.5        # how much one tile differs from the next
 gloss = 0.8        # shine of the glaze
 @pixel(units=10, out="height id uv")
 def lay(x, y):
+    x, y = x + y, x - y
     m0, n0 = floor((2 * x + y) / 5), floor((2 * y - x) / 5)
     for m in range(4):
         for n in range(4):
@@ -11,7 +12,7 @@ def lay(x, y):
                 px, py = x - ox - 2 * (s == 1), y - oy
                 if px >= 0 and px < s and py >= 0 and py < s:
                     e = min(min(px, s - px), min(py, s - py))
-                    return smoothstep(e, 0.014, 0.014 + 0.026), 1 + (ox + 40) % 10 + 10 * ((oy + 40) % 10) + 200 * (s == 1), (px / s, py / s)
+                    return smoothstep(e, 0.014, 0.014 + 0.03), 1 + (ox + 40) % 10 + 10 * ((oy + 40) % 10) + 200 * (s == 1), (px / s, py / s)
     return 0, 0, (0.5, 0.5)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value

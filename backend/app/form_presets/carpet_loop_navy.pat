@@ -1,13 +1,13 @@
-# Loop pile carpet, 30 cm across: low navy loops in tight rows
+# Loop pile carpet, 30 cm across: fat navy loops, every second row taller
 uneven = 0.4       # uneven rows
-@pixel(units=44, out="height id ply")
+@pixel(units=30, out="height id ply")
 def loops(x, y):
     j = floor(y)
     u = x * 0.5 + 0.5 * (j % 2) + 0.06 * noise(x, y, 0.4, 0.4, 3)
     i = floor(u)
     a, b = u - i - 0.5, y - j - 0.5
     h = sqrt(max(1 - (a / 0.52) ** 2, 0)) * sqrt(max(1 - (b / 0.53) ** 2, 0))
-    return h, 1 + (i + 44) % 22 + 44 * j, sin(12 * (a * 2 + b) + 6 * rnd((i + 44) % 22, j, 4))
+    return h * (0.65 + 0.35 * (j % 2)), 1 + (i + 30) % 15 + 30 * j, sin(12 * (a * 2 + b) + 6 * rnd((i + 30) % 15, j, 4))
 l    = loops()
 r    = tile_random(l.id, seed=1).value
 fuzz = fbm(freq=128, octaves=5, gain=1.0, seed=2)

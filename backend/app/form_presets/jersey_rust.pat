@@ -1,4 +1,4 @@
-# Fine jersey, 12 cm across: plain rust wool in even rows of V stitches
+# Fine jersey, 12 cm across: rust wool turned to the purl side, rows of small bumps
 fluffy = 0.3       # loose fibres
 @pixel(units=48, out="height id color lift")
 def knit(x, y):
@@ -10,7 +10,8 @@ def knit(x, y):
     f = v - j - 0.5
     h = sqrt(max(1 - (f / 0.56) ** 2, 0)) * (0.5 + 0.5 * sqrt(max(1 - ((u - 0.5) / 0.56) ** 2, 0)))
     jj = (j + 2 * 48) % 48
-    lift = 0
+    lift = 0.5 * sin(6.2832 * (y - 0.5))
+    h = sqrt(max(1 - ((y - floor(y) - 0.5) / 0.56) ** 2, 0)) * (0.55 + 0.45 * cos(6.2832 * a))
     col = "#a5512d"
     return h, 1 + i + 48 * jj, col, lift
 k    = knit()

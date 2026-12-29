@@ -1,0 +1,32 @@
+# Strapwork plaster ceiling, 3 m across: Jacobean ceiling of moulded ribs, interlocking stars and squares with small bosses at every crossing, chalk white
+coats = 0.4        # edges softened by coats of distemper
+grime = 0.3        # candle smoke
+@pixel(units=4, out="h1 id")
+def lay(x, y):
+    px, py = x - 2 * floor(x / 2) - 1, y - 2 * floor(y / 2) - 1
+    ax, ay = abs(px), abs(py)
+    s1 = abs(max(ax, ay) - 0.62)
+    s2 = abs((ax + ay) * 0.7071 - 0.62)
+    c = abs(hypot(1 - ax, 1 - ay) - 0.40)
+    d0 = min(min(s1, s2), c)
+    lk = min(max(abs(ax - 1), 0), max(abs(ay - 1), 0))
+    lk = lk + 9 * (hypot(1 - ax, 1 - ay) < 0.40) + 9 * (max(ax, ay) < 0.62) + 9 * ((ax + ay) * 0.7071 < 0.62)
+    d0 = min(d0, lk)
+    rib = smoothstep(d0, 0.075, 0.055) * 0.45 + 0.35 * smoothstep(d0, 0.050, 0.030) + 0.2 * smoothstep(d0, 0.022, 0.0)
+    b = min(hypot(ax, ay), hypot(1 - ax, 1 - ay))
+    a = atan2(py, px)
+    pet = 0.17 * (0.75 + 0.25 * cos(8 * a))
+    boss = smoothstep(b, pet, pet - 0.09) * (0.6 + 0.4 * smoothstep(b, 0.03, 0.08))
+    q = min(hypot(ax - 0.62, ay - 0.257), hypot(ax - 0.257, ay - 0.62))
+    stud = sqrt(max(1 - (q / 0.105) ** 2, 0))
+    return max(max(rib, boss), stud * 1.05), 1 + floor(x / 2) + 2 * floor(y / 2)
+w    = lay()
+hh   = mix(w.h1, w.h1.blur(0.004), 0.3 + 0.7 * coats)
+d    = fine_detail(size=0.03, specks=0.25, pits=0.2, cracks=0.35, seed=1331)
+soft = fbm(freq=4, octaves=9, gain=0.66, seed=1332)
+low  = 1 - cavity(hh, radius=0.012, strength=5)
+crk  = fractures(mode="lines", count=3, width=0.0018, wiggle=0.6, branches=0.6, seed=1333).depth * (1 - hh.smoothstep(0.1, 0.3))
+wall = mix("#d6cfbf", "#eae5d9", soft) * (0.72 + 0.56 * d.tone)
+wall = mix(wall, "#857a66", (grime * (low + 0.9 * soft.smoothstep(0.5, 0.8))).clamp(0, 0.7))
+wall = mix(wall, "#6a6152", 0.7 * crk)
+material(relief=0.03, tile_size=3, base=surface(albedo=wall, roughness=0.93, height=hh + 0.04 * soft + 0.02 * d.height - 0.05 * crk))

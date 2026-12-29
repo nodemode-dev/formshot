@@ -1,10 +1,10 @@
-# Monk cloth, 12 cm across: soft blue four by four basket
+# Monk cloth, 12 cm across: soft blue in a deep two by two basket
 fuzzy = 0.3       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
-@pixel(units=64, out="color height id")
+@pixel(units=40, out="color height id")
 def threads(x, y):
     i, j = floor(x), floor(y)
-    top = (floor(i / 4) + floor(j / 4)) % 2 == 0
+    top = (floor(i / 2) + floor(j / 2)) % 2 == 0
     c, f = (0, 0, 0), x - i
     if top:
         for a, b, col in [(0, 8, "#5e7b95")]:

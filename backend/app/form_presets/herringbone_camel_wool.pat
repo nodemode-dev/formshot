@@ -1,12 +1,12 @@
-# Herringbone wool, 16 cm across: camel zigzag twill for coats
+# Herringbone wool, 16 cm across: camel zigzags of two widths in turn
 fuzzy = 0.45       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
 @pixel(units=96, out="color height id")
 def threads(x, y):
     i, j = floor(x), floor(y)
-    k2 = i % 16
-    if k2 >= 8:
-        k2 = 15 - k2
+    k2 = i % 24
+    if k2 >= 16:
+        k2 = 31 - k2 + 0
     top = (k2 + j) % 4 < 2
     c, f = (0, 0, 0), x - i
     if top:

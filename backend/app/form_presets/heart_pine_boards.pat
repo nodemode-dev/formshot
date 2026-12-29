@@ -1,11 +1,11 @@
-# Heart pine, 2 m across: wide floor boards of random length, resin-red old timber, under clear lacquer
+# Heart pine, 2 m across: very wide old floor boards, resin-red old timber, under clear lacquer
 grain = 0.6        # contrast of the grain
 vary  = 0.5        # how much one piece differs from the next
 wear  = 0.15        # worn and faded patches
-t    = planks(count=(2, 8), length_var=0.8, gap=0.002, bevel=0.003, height_var=0.1, wear=0.3, width_var=0.3, seed=1)
-w    = wood_grain(uv=t.uv, id=t.id, ring_scale=12, ring_warp=0.35, fiber_scale=240, fiber_strength=0.45, knots=0.2, checks=0.03, seed=2)
-r, q = tile_random(t.id, seed=3).value, tile_random(t.id, seed=4).value
-soft = fbm(freq=4, octaves=7, gain=0.63, seed=5).smoothstep(0.45, 0.75) * wear
+t    = planks(count=(1, 5), length_var=0.5, gap=0.003, bevel=0.004, height_var=0.12, wear=0.4, width_var=0.25, seed=5)
+w    = wood_grain(uv=t.uv, id=t.id, ring_scale=12, ring_warp=0.35, fiber_scale=240, fiber_strength=0.45, knots=0.2, checks=0.03, seed=6)
+r, q = tile_random(t.id, seed=7).value, tile_random(t.id, seed=8).value
+soft = fbm(freq=4, octaves=7, gain=0.63, seed=9).smoothstep(0.45, 0.75) * wear
 line = (0.5 + (w.grain - 0.5) * (0.4 + grain)).clamp()
 body = ramp(line, [(0.0, "#7a3f1c"), (0.33, "#a25c2a"), (0.67, "#c37d3f"), (1.0, "#d99c5c")]) * (1 + vary * 0.5 * (r - 0.5)) * mix("#f3e4d3", "#ffffff", q)
 body = mix(mix(body, "#7a3f1c", w.knots * 0.7), "#d99c5c", soft * 0.5)

@@ -1,4 +1,4 @@
-# Fair Isle knit, 24 cm across: bands of diamonds and zigzags in moss, cream and gold
+# Fair Isle knit, 24 cm across: bands of eight-armed crosses and slanting bars in moss, cream and gold, cream and gold
 fluffy = 0.3       # loose fibres
 @pixel(units=48, out="height id color lift")
 def knit(x, y):
@@ -11,22 +11,18 @@ def knit(x, y):
     h = sqrt(max(1 - (f / 0.56) ** 2, 0)) * (0.5 + 0.5 * sqrt(max(1 - ((u - 0.5) / 0.56) ** 2, 0)))
     jj = (j + 2 * 48) % 48
     lift = 0
-    k = jj % 24
-    p = i % 12
-    q = abs(p - 5.5)
+    k, p, q = jj % 24, i % 16, abs(i % 16 - 7.5)
     col = "#e2d8bf"
-    if k < 11:
-        d = q + abs(k - 5) * 1.0
-        if d < 5.6 and d > 2.6 or d < 1.6:
+    if k < 14:
+        d = abs(k - 6.5)
+        if abs(q - d) < 1 or q < 1 or d < 1:
             col = "#47593a"
-    elif k == 12 or k == 22:
-        col = "#c2913a"
-    elif k > 13 and k < 21:
-        z = abs((i % 6) - 2.5) + 14
-        if k - z >= 0 and k - z < 2.6:
-            col = "#47593a"
-        elif k - z >= 2.6 and k - z < 4:
+        if q + d < 2:
             col = "#c2913a"
+    elif k == 15 or k == 23:
+        col = "#47593a"
+    elif k > 16 and k < 22 and (i + k) % 4 < 2:
+        col = "#c2913a"
     return h, 1 + i + 48 * jj, col, lift
 k    = knit()
 r    = tile_random(k.id, seed=1).value

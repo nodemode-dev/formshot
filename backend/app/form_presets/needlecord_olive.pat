@@ -1,6 +1,12 @@
-# Corduroy, 16 cm across: fine ridges of cut pile over a woven ground, worn paler on the crowns
+# Corduroy, 16 cm across: fine ridges of cut pile that break off and shift by half in rows, worn paler on the crowns
 worn  = 0.35       # rubbed crowns
-v    = waves(shape="sine", freq=(40, 0))
+@pixel(units=1)
+def cords(x, y):
+    j = floor(y * 8)
+    f = y * 8 - j
+    u = x * 30 + 0.5 * (j % 2)
+    return (0.5 + 0.5 * cos(6.2832 * u)) * smoothstep(min(f, 1 - f), 0.01, 0.06)
+v    = cords()
 rib  = v.smoothstep(0.12, 0.62)
 nap  = fbm(freq=128, octaves=4, gain=1.0, seed=1)
 tuft = aniso_noise(scale=(200, 120), octaves=3, gain=0.8, seed=2)

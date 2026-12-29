@@ -1,14 +1,14 @@
-# Gingham, 30 cm across: navy and white checks in plain weave
+# Gingham, 30 cm across: navy and white checks of two sizes in plain weave
 fuzzy = 0.3       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
 @pixel(units=128, out="color height id")
 def threads(x, y):
     i, j = floor(x), floor(y)
     top = (i + j) % 2 == 0
-    bands = [(0, 8, "#2b4166"), (8, 16, "#ecebe5")]
-    k, f = j % 16, y - j
+    bands = [(0, 10, "#2b4166"), (10, 20, "#ecebe5"), (20, 22, "#2b4166"), (22, 32, "#ecebe5")]
+    k, f = j % 32, y - j
     if top:
-        k, f = i % 16, x - i
+        k, f = i % 32, x - i
     c = (0, 0, 0)
     for a, b, col in bands:
         if k >= a and k < b:

@@ -1,11 +1,11 @@
-# Gingham, 30 cm across: leaf green and white checks in plain weave
+# Gingham, 30 cm across: leaf green checks divided by thinner white lines, plain weave
 fuzzy = 0.3       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
 @pixel(units=128, out="color height id")
 def threads(x, y):
     i, j = floor(x), floor(y)
     top = (i + j) % 2 == 0
-    bands = [(0, 8, "#4b7a4c"), (8, 16, "#ecebe5")]
+    bands = [(0, 11, "#4b7a4c"), (11, 16, "#ecebe5")]
     k, f = j % 16, y - j
     if top:
         k, f = i % 16, x - i

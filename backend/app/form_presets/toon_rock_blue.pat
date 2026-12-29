@@ -1,9 +1,8 @@
-# Cartoon rock, 3 m across: big blue-grey facets with light edges
+# Cartoon rock, 3 m across: small blue-grey cobbled facets with light edges
 edges = 0.6        # light edges
-flow = vec2(fbm(freq=3, octaves=2, gain=0.4, seed=1) - 0.5, fbm(freq=3, octaves=2, gain=0.4, seed=2) - 0.5)
-a    = worley(scale=5, bend=0.1, seed=3)
-b    = worley(scale=9, bend=0.1, seed=4)
-r, q = tile_random(a.id, seed=5).value, tile_random(b.id, seed=6).value
+a    = worley(scale=10, bend=0.1, seed=44)
+b    = worley(scale=21, bend=0.1, seed=45)
+r, q = tile_random(a.id, seed=46).value, tile_random(b.id, seed=47).value
 h    = 0.5 * r + 0.25 * q + 0.35 * a.border.smoothstep(0, 0.25)
 lite = (0.08 - a.border).smoothstep(0, 0.02) * edges
 shade = (0.6 * r + 0.4 * q)

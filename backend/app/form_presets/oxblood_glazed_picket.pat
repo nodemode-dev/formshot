@@ -1,7 +1,16 @@
-# Oxblood glazed tile, 80 cm across: in tall pointed pickets, glaze that ran in streaks
+# Oxblood glazed tile, 80 cm across: tall pickets with a point below and a notch above, every other column dropped by half, glaze that ran in streaks
 vary  = 0.5        # how much one tile differs from the next
 runs  = 0.6        # streaks in the glaze
-t    = hex(count=(10, 4), gap=0.004, bevel=0.0078, height_var=0.08, wear=0.15, seed=1)
+@pixel(units=1, out="height id uv")
+def lay(x, y):
+    c = floor(x * 8)
+    u = x * 8 - c
+    v = y * 3 + 0.36 * abs(u - 0.5) * 2 + 0.5 * (c % 2)
+    j = floor(v)
+    f = v - j
+    e = min(min(u, 1 - u) / 8, min(f, 1 - f) / 3 * 0.75)
+    return smoothstep(e, 0.002, 0.0098), 1 + c + 8 * (j % 3), (u, f)
+t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)
 d    = fine_detail(id=t.id, size=0.02, specks=0.35, pits=0.2, seed=5)

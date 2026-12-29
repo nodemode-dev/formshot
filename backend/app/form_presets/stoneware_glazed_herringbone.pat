@@ -1,16 +1,16 @@
-# Oatmeal stoneware glazed tile, 80 cm across: in herringbone, iron specks in a satin glaze
+# Oatmeal stoneware glazed tile, 80 cm across: little two-to-one tiles in herringbone, iron specks in a satin glaze
 vary  = 0.5        # how much one tile differs from the next
 iron  = 0.5        # iron specks
 @pixel(units=16, out="height id uv")
 def lay(x, y):
     i, j = floor(x), floor(y)
-    k = (i - j) % 8
-    if k < 4:
+    k = (i - j) % 4
+    if k < 2:
         a, b, s, t, o = x - i + k, y - j, i - k, j, 0
     else:
-        a, b, s, t, o = y - j + 7 - k, x - i, i, j - 7 + k, 1
-    e = min(min(a, 4 - a), min(b, 1 - b))
-    return smoothstep(e, 0.02, 0.02 + 0.039), 1 + o + 2 * ((s + 16) % 16 + 16 * ((t + 16) % 16)), (a / 4, b)
+        a, b, s, t, o = y - j + 3 - k, x - i, i, j - 3 + k, 1
+    e = min(min(a, 2 - a), min(b, 1 - b))
+    return smoothstep(e, 0.02, 0.02 + 0.04), 1 + o + 2 * ((s + 16) % 16 + 16 * ((t + 16) % 16)), (a / 2, b)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

@@ -1,14 +1,14 @@
-# Houndstooth, 16 cm across: brown and cream broken checks
+# Houndstooth, 16 cm across: brown and cream broken checks with long tails
 fuzzy = 0.3       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
 @pixel(units=96, out="color height id")
 def threads(x, y):
     i, j = floor(x), floor(y)
     top = (i + j) % 4 < 2
-    bands = [(0, 4, "#5a3d29"), (4, 8, "#dccfb5")]
-    k, f = j % 8, y - j
+    bands = [(0, 8, "#5a3d29"), (8, 12, "#dccfb5"), (12, 16, "#5a3d29"), (16, 24, "#dccfb5")]
+    k, f = j % 24, y - j
     if top:
-        k, f = i % 8, x - i
+        k, f = i % 24, x - i
     c = (0, 0, 0)
     for a, b, col in bands:
         if k >= a and k < b:

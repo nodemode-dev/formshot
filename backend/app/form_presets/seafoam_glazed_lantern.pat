@@ -1,7 +1,7 @@
-# Sea-foam glazed tile, 80 cm across: in lantern shapes, fine crackle under the gloss
+# Sea-foam glazed tile, 80 cm across: in small lantern shapes, fine crackle under the gloss
 vary  = 0.5        # how much one tile differs from the next
 crack = 0.5        # strength of the crackle
-@pixel(units=8, out="height id uv")
+@pixel(units=12, out="height id uv")
 def lay(x, y):
     for k in range(2):
         px, py = (x - k) / 2, (y - k) / 2
@@ -10,7 +10,7 @@ def lay(x, y):
         w = 0.5 + 0.34 * cos(3.14159 * dy) + 0.1 * cos(9.42478 * dy)
         if abs(dx) < w:
             e = (w - abs(dx)) * 0.62
-            return smoothstep(e, 0.02, 0.02 + 0.0585), 1 + k + 2 * ((i + 8) % (8 / 2) + 8 * ((j + 8) % (8 / 2))), (dx / 2 + 0.5, dy / 2 + 0.5)
+            return smoothstep(e, 0.02, 0.02 + 0.05), 1 + k + 2 * ((i + 12) % (12 / 2) + 12 * ((j + 12) % (12 / 2))), (dx / 2 + 0.5, dy / 2 + 0.5)
     return 0, 0, (0.5, 0.5)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value

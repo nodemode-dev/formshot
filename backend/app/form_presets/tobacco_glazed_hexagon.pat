@@ -1,7 +1,7 @@
-# Tobacco glazed tile, 80 cm across: in hexagons, glaze that ran in streaks
+# Tobacco glazed tile, 80 cm across: in palm-sized hexagons, glaze that ran in streaks
 vary  = 0.5        # how much one tile differs from the next
 runs  = 0.6        # streaks in the glaze
-t    = hex(count=(6, 7), gap=0.004, bevel=0.0065, height_var=0.08, wear=0.2, seed=1)
+t    = hex(count=(10, 12), gap=0.004, bevel=0.0055, height_var=0.08, wear=0.2, seed=1)
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)
 d    = fine_detail(id=t.id, size=0.02, specks=0.35, pits=0.2, seed=5)

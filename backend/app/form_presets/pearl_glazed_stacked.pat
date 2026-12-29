@@ -1,7 +1,16 @@
-# Pearl glazed tile, 80 cm across: stacked in straight rows, metallic sheen that changes from tile to tile
+# Pearl glazed tile, 80 cm across: long thin tiles in straight stacks, metallic sheen that changes from tile to tile
 vary  = 0.5        # how much one tile differs from the next
 sheen = 0.6        # strength of the lustre
-t    = tiles(count=(3, 9), row_offset=0, gap=0.004, bevel=0.0052, height_var=0.08, wear=0.3, seed=1)
+@pixel(units=1, out="height id uv")
+def lay(x, y):
+    v = y * 14
+    j = floor(v)
+    u = x * 2 + 0 * (j % 1)
+    i = floor(u)
+    a, b = u - i, v - j
+    e = min(min(a, 1 - a) / 2, min(b, 1 - b) / 14) + 0.0006 * fbm(x * 9, y * 9, 1, 1, 3)
+    return smoothstep(e, 0.002, 0.008), 1 + i % 2 + 2 * j, (a, b)
+t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)
 d    = fine_detail(id=t.id, size=0.02, specks=0.35, pits=0.2, seed=5)

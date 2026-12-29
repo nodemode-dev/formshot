@@ -1,16 +1,16 @@
-# Interlocking tiles, 1.6 m across: ribbed tiles with a water channel, moss green, lichen and rain marks
+# Interlocking tiles, 1.6 m across: large ribbed tiles with a water channel, moss green, lichen and rain marks
 lichen = 0.3       # lichen cover
 vary  = 0.6        # how much one tile differs from the next
-@pixel(units=6, out="height id lip u")
+@pixel(units=4, out="height id lip u")
 def lay(x, y):
     best, me, lip, uu = -9, 0, 0, 0
     for k in range(3):
         j = floor(y) + k - 2
-        jj = (j + 6) % 6
+        jj = (j + 4) % 4
         off = 0.5 * (jj % 2)
-        i = floor(x / 1.0 * 1.0 - off)
-        n = round(6 / 1.0)
-        a, d = x / 1.0 - off - i - 0.5, y - j - 0.06 * (rnd((i + n) % n, jj, 1) - 0.5)
+        i = floor(x / 0.8 * 1.0 - off)
+        n = round(4 / 0.8)
+        a, d = x / 0.8 - off - i - 0.5, y - j - 0.06 * (rnd((i + n) % n, jj, 1) - 0.5)
         butt = 1.6 + 0 * sqrt(max(1 - 4 * a * a, 0)) + 0.02 * noise(x, y, 0.3, 0.3, 3)
         e = min(butt - d, 0.488 - abs(a))
         if d > 0 and e > 0:

@@ -1,12 +1,14 @@
-# Sea-foam glazed tile, 40 cm across: in upright finger sticks, fine crackle under the gloss
+# Sea-foam glazed tile, 40 cm across: fat upright round-ended sticks, every other one dropped by half, fine crackle under the gloss
 vary  = 0.5        # how much one tile differs from the next
 crack = 0.5        # strength of the crackle
-@pixel(units=28, out="height id uv")
+@pixel(units=20, out="height id uv")
 def lay(x, y):
-    i, j = floor(x), floor(y / 7)
-    a, b = x - i - 0.5, y - 7 * j - 7 / 2
-    e = -box(a, b, 0.45, 7 / 2 - 0.08, 0.1)
-    return smoothstep(e, 0, 0.06) * (0.4 + 0.6 * sqrt(max(1 - (a / 0.46) ** 2, 0))), 1 + i + 28 * j, (a + 0.5, b / 7 + 0.5)
+    i = floor(x)
+    v = y / 10 + 0.5 * (i % 2)
+    j = floor(v)
+    a, b = x - i - 0.5, 10 * (v - j) - 5
+    e = -box(a, b, 0.45, 4.92, 0.44)
+    return smoothstep(e, 0, 0.06) * (0.4 + 0.6 * sqrt(max(1 - (a / 0.46) ** 2, 0))), 1 + i + 20 * (j % 2), (a + 0.5, b / 10 + 0.5)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

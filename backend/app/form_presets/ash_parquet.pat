@@ -1,17 +1,20 @@
-# Ash, 1.2 m across: parquet floor, squares of five fingers turned against each other, pale with bold open grain, oiled
+# Ash, 1.2 m across: ladder parquet, short rungs between long rails, pale with bold open grain, oiled
 grain = 0.6        # contrast of the grain
 vary  = 0.5        # how much one piece differs from the next
 wear  = 0.3        # worn and faded patches
-@pixel(units=8, out="height id uv")
+@pixel(units=4, out="height id uv")
 def lay(x, y):
-    i, j = floor(x), floor(y)
-    a, b = x - i, y - j
-    if (i + j) % 2 > 0.5:
-        a, b = b, a
-    n = floor(b * 5)
-    f = b * 5 - n
-    e = min(min(a, 1 - a), min(f, 1 - f) / 5)
-    return smoothstep(e, 0.003, 0.003 + 0.011), 1 + n + 5 * (i + 8 * j), (a, f)
+    c = floor(x)
+    u = x - c
+    if u < 0.2:
+        v = y / 2 + 0.5 * (c % 2)
+        j = floor(v)
+        f = v - j
+        return smoothstep(min(min(u, 0.2 - u), 2 * min(f, 1 - f)), 0.0015, 0.007), 200 + c + 4 * (j % 2), (f, u * 5)
+    v = y * 5
+    j = floor(v)
+    f, a = v - j, (u - 0.2) / 0.8
+    return smoothstep(min(min(a, 1 - a) * 0.8, min(f, 1 - f) / 5), 0.0015, 0.007), 1 + c + 4 * j, (a, f)
 t    = lay()
 w    = wood_grain(uv=t.uv, id=t.id, ring_scale=9, ring_warp=0.35, fiber_scale=240, fiber_strength=0.55, knots=0.015, checks=0.03, seed=2)
 r, q = tile_random(t.id, seed=3).value, tile_random(t.id, seed=4).value

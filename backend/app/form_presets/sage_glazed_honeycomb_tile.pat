@@ -1,7 +1,7 @@
-# Sage glazed tile, 50 cm across: in small hexagons, glaze pooled dark along the edges
+# Sage glazed tile, 50 cm across: in medium hexagons, glaze pooled dark along the edges
 vary  = 0.5        # how much one tile differs from the next
 pool  = 0.6        # dark glaze along the edges
-t    = hex(count=(14, 16), gap=0.005, bevel=0.0065, height_var=0.08, wear=0.15, seed=1)
+t    = hex(count=(10, 11), gap=0.005, bevel=0.008, height_var=0.08, wear=0.2, seed=1)
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)
 d    = fine_detail(id=t.id, size=0.02, specks=0.35, pits=0.2, seed=5)

@@ -1,21 +1,22 @@
-# Teak, 1.3 m across: herringbone floor blocks, golden brown and oily, oiled
+# Teak, 1.3 m across: upright herringbone floor blocks, golden brown and oily, oiled
 grain = 0.6        # contrast of the grain
 vary  = 0.5        # how much one piece differs from the next
 wear  = 0.3        # worn and faded patches
-@pixel(units=20, out="height id uv")
+@pixel(units=16, out="height id uv")
 def lay(x, y):
+    x, y = x + y, x - y
     i, j = floor(x), floor(y)
-    k = (i - j) % 10
-    if k < 5:
+    k = (i - j) % 8
+    if k < 4:
         a, b, s, t, o = x - i + k, y - j, i - k, j, 0
     else:
-        a, b, s, t, o = y - j + 9 - k, x - i, i, j - 9 + k, 1
-    e = min(min(a, 5 - a), min(b, 1 - b))
-    return smoothstep(e, 0.012, 0.012 + 0.035), 1 + o + 2 * ((s + 20) % 20 + 20 * ((t + 20) % 20)), (a / 5, b)
+        a, b, s, t, o = y - j + 7 - k, x - i, i, j - 7 + k, 1
+    e = min(min(a, 4 - a), min(b, 1 - b))
+    return smoothstep(e, 0.012, 0.012 + 0.035), 1 + o + 2 * ((s + 16) % 16 + 16 * ((t + 16) % 16)), (a / 4, b)
 t    = lay()
-w    = wood_grain(uv=t.uv, id=t.id, ring_scale=8, ring_warp=0.35, fiber_scale=240, fiber_strength=0.5, knots=0.03, checks=0.03, seed=2)
-r, q = tile_random(t.id, seed=3).value, tile_random(t.id, seed=4).value
-soft = fbm(freq=4, octaves=7, gain=0.63, seed=5).smoothstep(0.45, 0.75) * wear
+w    = wood_grain(uv=t.uv, id=t.id, ring_scale=8, ring_warp=0.35, fiber_scale=240, fiber_strength=0.5, knots=0.03, checks=0.03, seed=6)
+r, q = tile_random(t.id, seed=7).value, tile_random(t.id, seed=8).value
+soft = fbm(freq=4, octaves=7, gain=0.63, seed=9).smoothstep(0.45, 0.75) * wear
 line = (0.5 + (w.grain - 0.5) * (0.4 + grain)).clamp()
 body = ramp(line, [(0.0, "#6b4522"), (0.33, "#8a5e32"), (0.67, "#a87a45"), (1.0, "#c2965c")]) * (1 + vary * 0.5 * (r - 0.5)) * mix("#f3e4d3", "#ffffff", q)
 body = mix(mix(body, "#6b4522", w.knots * 0.7), "#c2965c", soft * 0.5)

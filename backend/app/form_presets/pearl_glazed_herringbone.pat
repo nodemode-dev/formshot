@@ -1,16 +1,17 @@
-# Pearl glazed tile, 80 cm across: in herringbone, metallic sheen that changes from tile to tile
+# Pearl glazed tile, 80 cm across: long tiles in an upright herringbone, metallic sheen that changes from tile to tile
 vary  = 0.5        # how much one tile differs from the next
 sheen = 0.6        # strength of the lustre
-@pixel(units=16, out="height id uv")
+@pixel(units=12, out="height id uv")
 def lay(x, y):
+    x, y = x + y, x - y
     i, j = floor(x), floor(y)
-    k = (i - j) % 8
-    if k < 4:
+    k = (i - j) % 12
+    if k < 6:
         a, b, s, t, o = x - i + k, y - j, i - k, j, 0
     else:
-        a, b, s, t, o = y - j + 7 - k, x - i, i, j - 7 + k, 1
-    e = min(min(a, 4 - a), min(b, 1 - b))
-    return smoothstep(e, 0.02, 0.02 + 0.039), 1 + o + 2 * ((s + 16) % 16 + 16 * ((t + 16) % 16)), (a / 4, b)
+        a, b, s, t, o = y - j + 11 - k, x - i, i, j - 11 + k, 1
+    e = min(min(a, 6 - a), min(b, 1 - b))
+    return smoothstep(e, 0.02, 0.02 + 0.035), 1 + o + 2 * ((s + 12) % 12 + 12 * ((t + 12) % 12)), (a / 6, b)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

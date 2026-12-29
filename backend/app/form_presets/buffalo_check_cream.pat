@@ -1,11 +1,11 @@
-# Buffalo check, 30 cm across: large cream and charcoal checks
+# Buffalo check, 30 cm across: uneven cream and charcoal checks with a thin line
 fuzzy = 0.3       # wool or cotton fluff over the threads
 faded = 0.25       # paler, washed patches
 @pixel(units=128, out="color height id")
 def threads(x, y):
     i, j = floor(x), floor(y)
     top = (i + j) % 4 < 2
-    bands = [(0, 32, "#ddd3bd"), (32, 64, "#3a3a3d")]
+    bands = [(0, 38, "#ddd3bd"), (38, 52, "#3a3a3d"), (52, 55, "#ddd3bd"), (55, 64, "#3a3a3d")]
     k, f = j % 64, y - j
     if top:
         k, f = i % 64, x - i

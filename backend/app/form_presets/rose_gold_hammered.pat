@@ -1,10 +1,10 @@
-# Rose gold, 30 cm across: covered in round hammer marks
+# Rose gold, 30 cm across: long strokes of a cross-peen hammer
 depth = 0.5     # depth of the hammer marks
 dirt = 0.3         # grime in the hollows and finger marks
-w    = worley(scale=15, bend=0.15, seed=1)
-r    = tile_random(w.id, seed=2).value
-a    = w.f1.pow(1.7)
-b    = aniso_noise(scale=(6, 300), octaves=3, gain=0.8, seed=3)
+w    = worley(scale=14, stretch=4, along="y", bend=0.2, seed=94)
+r    = tile_random(w.id, seed=95).value
+a    = w.f1.pow(1.6)
+b    = aniso_noise(scale=(200, 8), octaves=3, gain=0.8, seed=96)
 soil = fbm(freq=5, octaves=8, gain=0.67, seed=9)
 mark = (soil - 0.8 + 0.5 * dirt).smoothstep(0, 0.2)
 col  = mix("#d3a08c", "#eec4b2", (0.4 * a + 0.3 * b + 0.3 * r).clamp())

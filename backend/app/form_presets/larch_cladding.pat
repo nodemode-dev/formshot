@@ -1,11 +1,11 @@
-# Larch, 1.6 m across: upright boards for a wall or fence, honey-red with many small knots, left bare
+# Larch, 1.6 m across: boards of mixed widths, some set forward, honey-red with many small knots, left bare
 grain = 0.6        # contrast of the grain
 vary  = 0.5        # how much one piece differs from the next
 wear  = 0.3        # worn and faded patches
-t    = planks(count=(11, 1), direction="y", joints=False, gap=0.007, bevel=0.005, height_var=0.12, wear=0.4, width_var=0.25, seed=1)
-w    = wood_grain(uv=t.uv, id=t.id, ring_scale=10, ring_warp=0.35, fiber_scale=240, fiber_strength=0.6, knots=0.5, checks=0.03, direction="y", seed=2)
-r, q = tile_random(t.id, seed=3).value, tile_random(t.id, seed=4).value
-soft = fbm(freq=4, octaves=7, gain=0.63, seed=5).smoothstep(0.45, 0.75) * wear
+t    = planks(count=(8, 1), direction="y", joints=False, gap=0.01, bevel=0.004, height_var=0.7, wear=0.4, width_var=0.75, seed=6)
+w    = wood_grain(uv=t.uv, id=t.id, ring_scale=10, ring_warp=0.35, fiber_scale=240, fiber_strength=0.6, knots=0.5, checks=0.03, direction="y", seed=7)
+r, q = tile_random(t.id, seed=8).value, tile_random(t.id, seed=9).value
+soft = fbm(freq=4, octaves=7, gain=0.63, seed=10).smoothstep(0.45, 0.75) * wear
 line = (0.5 + (w.grain - 0.5) * (0.4 + grain)).clamp()
 body = ramp(line, [(0.0, "#8f5a33"), (0.33, "#b27a49"), (0.67, "#cc9a66"), (1.0, "#deb588")]) * (1 + vary * 0.5 * (r - 0.5)) * mix("#f3e4d3", "#ffffff", q)
 body = mix(mix(body, "#8f5a33", w.knots * 0.7), "#deb588", soft * 0.5)

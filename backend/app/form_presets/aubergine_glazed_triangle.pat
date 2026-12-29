@@ -1,18 +1,22 @@
-# Aubergine glazed tile, 80 cm across: in triangles, glaze pooled dark along the edges
+# Aubergine glazed tile, 80 cm across: large triangles, every other one made of four small ones, glaze pooled dark along the edges
 vary  = 0.5        # how much one tile differs from the next
 pool  = 0.6        # dark glaze along the edges
 @pixel(units=1, out="height id uv")
 def lay(x, y):
-    v = y * 6
+    v = y * 4
     j = floor(v)
     b = v - j
-    s = x * 6 - 0.5 * v
+    s = x * 4 - 0.5 * v
     i = floor(s)
     a = s - i
-    up, e = 0, min(min(a, b), 1 - a - b)
+    n = 1 + 8 * ((i + 16) % 4 + 4 * j)
     if a + b > 1:
-        up, e = 1, min(min(1 - a, 1 - b), a + b - 1)
-    return smoothstep(e, 0.014, 0.014 + 0.026), 1 + up + 2 * ((i + 4 * 6) % 6 + 6 * j), (a, b)
+        e = min(min(1 - a, 1 - b), a + b - 1)
+        return smoothstep(e, 0.012, 0.034), n, (a, b)
+    e = min(min(a, b), 1 - a - b)
+    e = min(e, min(abs(a - 0.5), min(abs(b - 0.5), abs(a + b - 0.5))))
+    k = 1 + (a > 0.5) + 2 * (b > 0.5) + 3 * (a + b < 0.5)
+    return smoothstep(e, 0.012, 0.034), n + k, (a, b)
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)

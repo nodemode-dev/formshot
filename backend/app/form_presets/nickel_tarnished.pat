@@ -1,9 +1,10 @@
-# Nickel, 40 cm across: gone dark in clouds, bright where touched
+# Nickel, 40 cm across: dull rings and tide marks from old drops
 tarnish = 0.5   # dark tarnish
 dirt = 0.3         # grime in the hollows and finger marks
-a    = warp(fbm(freq=5, octaves=9, gain=0.67, seed=1), amount=0.04, freq=6, octaves=3, seed=2)
-b    = scratches(count=700, length=(0.01, 0.12), width=0.0008, angle_spread=180, curve=0.3, seed=3)
-k    = colonies(size=0.03, amount=0.03 + 0.15 * tarnish, edge=0.7, porosity=0.2, seed=4)
+n1   = warp(fbm(freq=4, octaves=3, gain=0.5, seed=51), amount=0.06, freq=5, octaves=3, seed=52)
+a    = 0.35 + 0.4 * (n1 * 9).fract().pow(2) + 0.35 * (fbm(freq=14, octaves=7, gain=0.7, seed=55) - 0.3)
+b    = scratches(count=700, length=(0.01, 0.12), width=0.0008, angle_spread=180, curve=0.3, seed=53)
+k    = colonies(size=0.03, amount=0.03 + 0.15 * tarnish, edge=0.7, porosity=0.2, seed=54)
 soil = fbm(freq=5, octaves=8, gain=0.67, seed=9)
 mark = (soil - 0.8 + 0.5 * dirt).smoothstep(0, 0.2)
 col  = mix("#b3aea3", "#d6d1c6", (0.6 * a + 0.4 * b).clamp())

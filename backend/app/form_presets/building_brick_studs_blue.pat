@@ -1,10 +1,11 @@
-# Toy brick plate, 8 cm across: round studs in a grid, glossy blue
+# Toy brick plate, 8 cm across: round studs in fours on glossy blue bricks, joints between, glossy blue
 dust = 0.3         # dust and scuffs
-@pixel(units=10, out="h")
+@pixel(units=8, out="h")
 def form(x, y):
     a, b = x - floor(x) - 0.5, y - floor(y) - 0.5
     r = hypot(a, b)
-    return 0.25 + 0.75 * smoothstep(0.31 - r, 0, 0.03)
+    e = min(min(x % 4, 4 - x % 4), min(y % 2, 2 - y % 2))
+    return (0.25 + 0.75 * smoothstep(0.31 - r, 0, 0.03)) * smoothstep(e, 0.01, 0.05)
 f    = form()
 soft = fbm(freq=5, octaves=8, gain=0.66, seed=1)
 fine = fbm(freq=120, octaves=4, gain=0.9, seed=2)

@@ -1,16 +1,23 @@
-# Sand-lime brick, 1.2 m across: basketweave of pairs, pale smooth sand-lime
+# Sand-lime brick, 1.2 m across: woven of whole bricks around half ones, pale smooth sand-lime
 soot  = 0.35       # soot and dirt
 vary  = 0.6        # how much one brick differs from the next
-@pixel(units=6, out="height id uv")
+@pixel(units=12, out="height id uv mid")
 def lay(x, y):
-    i, j = floor(x), floor(y)
-    a, b = x - i, y - j
+    i, j = floor(x / 3), floor(y / 3)
+    a, b = x - 3 * i, y - 3 * j
     if (i + j) % 2 > 0.5:
-        a, b = b, a
-    n = floor(b * 2)
-    f = b * 2 - n
-    e = min(min(a, 1 - a), min(f, 1 - f) / 2)
-    return smoothstep(e, 0.016, 0.016 + 0.0224), 1 + n + 2 * (i + 6 * j), (a, f)
+        a = 3 - a
+    k, p, q, w, h = 4, a - 1, b - 1, 1, 1
+    if a < 2 and b < 1:
+        k, p, q, w, h = 0, a, b, 2, 1
+    elif a >= 2 and b < 2:
+        k, p, q, w, h = 1, b, a - 2, 2, 1
+    elif a >= 1 and b >= 2:
+        k, p, q, w, h = 2, a - 1, b - 2, 2, 1
+    elif a < 1 and b >= 1:
+        k, p, q, w, h = 3, b - 1, a, 2, 1
+    e = min(min(p, w - p), min(q, h - q))
+    return smoothstep(e, 0.03, 0.075), 1 + k + 5 * (i + 4 * j), (p / w, q / h), k == 4
 t    = lay()
 r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
 d    = fine_detail(id=t.id, size=0.03, specks=0.45, pits=0.45, cracks=0.2, seed=4)

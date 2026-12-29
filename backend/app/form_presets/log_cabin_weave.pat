@@ -1,0 +1,37 @@
+# Log cabin weave, 14 cm across: blocks of upright and level pin lines that look woven from sticks, brown and cream wool in plain weave
+fluff = 0.45       # soft fibres over the threads
+wcol = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0]
+fcol = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0]
+pal = ["#e6d9bf", "#5a3827"]
+@helper
+def lifted(i, j):
+    return (i + j) % 2
+@pixel(units=72, out="color height id side twist open")
+def cloth(x, y):
+    u, v = x, y * 1
+    i, j = floor(u), floor(v)
+    a, b = u - i - 0.5, v - j - 0.5
+    ra, rb = 0.54, 0.54
+    up = lifted(i, j)
+    warp_ = (up > 0.5 and abs(a) < ra) or abs(b) >= rb
+    c, l, r0, n0, n1, e = a, b, ra, lifted(i, j - 1), lifted(i, j + 1), up
+    if not warp_:
+        c, l, r0, n0, n1, e = b, a, rb, 1 - lifted(i - 1, j), 1 - lifted(i + 1, j), 1 - up
+    low = n0
+    if l > 0:
+        low = n1
+    dip = 0.5 * (1 - low) * 4 * l * l
+    t = sqrt(max(1 - (c / r0) ** 2, 0)) * (1 - dip) * (0.55 + 0.45 * e)
+    on = abs(c) < r0
+    col = pal[fcol[j % 36]]
+    me, tw = 1 + 72 + j % 72, x
+    if warp_:
+        col, me, tw = pal[wcol[i % 36]], 1 + i % 72, y
+    return col, t * on, me * on, 1 - warp_, 0.5 + 0.5 * sin(6.2832 * (2 * tw + 1 * c)), on
+w    = cloth()
+fib  = mix(aniso_noise(scale=(360, 30), octaves=3, gain=0.8, seed=464), aniso_noise(scale=(30, 360), octaves=3, gain=0.8, seed=68), w.side)
+fuzz = fbm(freq=120, octaves=5, gain=1.0, seed=350)
+soft = fbm(freq=5, octaves=6, gain=0.6, seed=716)
+r    = tile_random(w.id, seed=432).value
+body = w.color * (0.5 + 0.3 * w.height + 0.25 * fib + 0.12 * w.twist + 0.15 * r) * (0.88 + 0.24 * mix(fuzz, soft, 0.5))
+material(relief=0.0055, tile_size=0.14, base=surface(albedo=body, roughness=0.86 + 0.08 * fuzz, height=(0.92 - 0.35 * fluff) * w.height + 0.05 * w.twist * w.open + (0.03 + 0.3 * fluff) * fuzz))

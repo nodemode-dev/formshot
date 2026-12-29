@@ -1,7 +1,7 @@
-"""The /api/patina routes, the same in every Form app that has Patina.
+"""The /api/patina routes, the same in every Form app that has FormMaterials.
 
 A family file: the same bytes in FormSurface, FormSculpt, FormShot and FormCraft. The app gives its own guard, its own
-sentence for systems without Patina and its own event stream to `make_router`."""
+sentence for systems without FormMaterials and its own event stream to `make_router`."""
 
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ def make_router(guard: Callable[[Request], None], unavailable: Callable[[], str]
     @router.get("/picture")
     async def picture(id: str = Query(max_length=120)):
         found = await _answer(patina.picture, id)
-        return found if isinstance(found, JSONResponse) else FileResponse(found, media_type="image/png", headers={"cache-control": "no-cache"})
+        return found if isinstance(found, JSONResponse) else FileResponse(found, media_type="image/webp" if found.suffix == ".webp" else "image/png", headers={"cache-control": "no-cache"})
 
     @router.get("/made/{key}/{name}")
     async def made(key: str, name: str):
@@ -110,6 +110,20 @@ def make_router(guard: Callable[[Request], None], unavailable: Callable[[], str]
     async def save(request: Request, name: Name, text: Annotated[str, Body()], id: Text = None):
         allowed(request)
         return await _answer(patina.save_recipe, name, text, id)
+
+    @router.post("/rename")
+    async def rename(request: Request, id: Annotated[str, Body(max_length=120)], name: Name):
+        allowed(request)
+        return await _answer(patina.rename_recipe, id, name)
+
+    @router.get("/share")
+    async def share(id: str = Query(max_length=120)):
+        return await _answer(patina.share_recipe, id)
+
+    @router.post("/take")
+    async def take(request: Request, data: Annotated[str, Body(max_length=4_000_000)], name: Name):
+        allowed(request)
+        return await _answer(patina.take_recipe, data, name)
 
     @router.post("/delete")
     async def delete(request: Request, id: Annotated[str, Body(embed=True, max_length=120)]):

@@ -1,0 +1,16 @@
+# Bagged brick wall, 1.1 m across: brickwork rubbed over with a sack and thin mortar, one soft putty skin, courses still showing as low waves
+worn = 0.35        # brick rubbed through on the high spots
+b    = bricks(id=None, size=0.07143, joint=0.008, variety=0.6, chips=0.3, pits=0.2, recess=0.5, hollow=0.35, smear=0.08, aged=0.25, count=(5, 14), bond="running", seed=491)
+own  = tile_random(b.piece, seed=492)
+clay = ramp(own, [(0, "#9b9487"), (0.5, "#a59e91"), (1, "#918a7e")]) * 4 * mix("#a4a6ab", "#d2ccc5", b.mottle) * mix("#a9a7a5", "#cbcac8", b.speck)
+clay = mix(mix(clay, "#332a28", 0.6 * b.spots), "#b98a70", 0.5 * b.chip) * (0.5 + b.tone)
+lime = "#a69d8c" * (0.5 + b.tone)
+wall = mix(lime, mix(clay, lime, 0.3 * b.film), b.brick)
+rub  = scratches(count=700, bundle_size=6, bundle_width=0.03, length=(0.05, 0.16), width=0.0025, angle_spread=60, curve=0.8, profile="round", seed=493)
+d    = fine_detail(size=0.02, specks=0.45, pits=0.45, seed=494)
+puff = fbm(freq=5, octaves=8, gain=0.66, seed=495)
+low  = b.height.blur(0.0045)
+thin = (b.brick.blur(0.003) * (puff + 0.3 * tile_random(b.piece, seed=497).value) - 0.86 + 0.3 * worn).smoothstep(0, 0.05)
+wall = mix("#a59b88", "#cfc6b4", puff.levels(0.3, 0.7)) * (0.55 + 0.9 * d.tone) * (1 - 0.18 * rub)
+wall = mix(wall, "#94614b" * (0.5 + d.tone), thin)
+material(relief=0.07143, tile_size=1.1, base=surface(albedo=wall, roughness=0.94, height=0.85 * low + 0.12 * d.height - 0.05 * rub - 0.05 * thin))

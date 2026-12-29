@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.35.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.37.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -29,8 +29,9 @@ backend/
   app/mcptools/profiles.py    MCP profiles full, standard, restricted: choice, catalogue filter, restricted refusals
   app/mcptools/curated.py     the formshot_* tools: schemas, argument checks, consent need, handlers over the engine
   app/mcptools/places.py      the agent output folder, the restricted roots, free file names
-  app/mcptools/patina.py      the four formshot_patina_* tools
-  app/form_patina.py          the family's Patina: pinned download, runner, recipes, shapes (same bytes in four apps)
+  app/mcptools/patina.py      the four formshot_formmaterials_* tools
+  app/form_patina.py          the family's FormMaterials: pinned download, runner, presets, shapes (same bytes in four apps)
+  app/form_presets/           2,978 presets of our own: one .pat and one .webp each, index.json with the shelves and lines (same bytes in four apps)
   app/form_patina_routes.py   the family's /api/patina/* routes; app/routers/patina.py gives them FormShot's guard and events
   app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
   app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its checked download; CLI main()
@@ -77,6 +78,8 @@ backend/
 - [Alembic in the projects library (0.27.0)](#alembic-in-the-projects-library-0270)
 - [Start and MCP (0.34.0)](#start-and-mcp-0340)
 - [Patina (0.35.0)](#patina-0350)
+- [FormMaterials (0.36.0)](#formmaterials-0360)
+- [3,000 presets (0.37.0)](#3000-presets-0370)
 
 ## Layout and names
 
@@ -786,3 +789,55 @@ The tools register themselves in `curated.TOOLS` when the package loads, so `cur
 - kind: verification
 - logged: v0.35.0 · 2026-12-28
 Run on Linux with a software Vulkan driver: the install from nothing, apply on a part, a render, one undo, a shape, a client that leaves, the app killed. `test_mcp_contract.py` counts 29 tools, was 25; `test_live_service.py` counts 29, 29 and 25 by profile, was 25, 25 and 21. Not run: Windows, macOS, a graphics card, the frozen service.
+
+## FormMaterials (0.36.0)
+
+### app/form_patina.py, app/form_patina_routes.py · one name for people, one for the program
+- refers-to: app/form_patina.py :: recipes, told, INFO_TEXT, PREVIEW_TEXT; app/mcptools/patina.py; app/routers/patina.py
+- kind: decision
+- logged: v0.36.0 · 2026-12-29
+The owner's name for it is FormMaterials, so every text, message, menu and tool name says that. The program that draws is still Patina by Kim2091 under Apache-2.0, and its licence asks that the credit stays: one line at the bottom of the window, the download page, `NOTICE.md` and the first lines of a preset made from one of its own (`_credited`). File names, routes, recipe ids (`patina/...`) and the two `FORM_PATINA_*` variables keep the old word, because libraries and projects already hold the ids and nobody reads the rest. The agent tools changed name before any release carried them.
+
+### app/form_presets · 991 presets of our own
+- refers-to: app/form_presets/index.json; app/form_patina.py :: _ours, _recipe_path, picture, told
+- kind: decision
+- logged: v0.36.0 · 2026-12-29
+Recipes written for the Form apps, none a copy of Patina's 22; with those the window lists 1,013. Each names what it is and how wide in its first line and opens with values that become sliders. A 448 px picture of each comes along (11.7 MB in all), because drawing a thousand on the person's computer would take most of an hour. They are listed only once the program is installed, since nothing can draw them before. `told("recipes")` answers ids by shelf above 60 and the full lines only for words given in `name`: a thousand lines would fill an agent's context.
+
+### app/form_patina.py · a person's own presets
+- refers-to: app/form_patina.py :: save_recipe, rename_recipe, share_recipe, take_recipe, preview; app/form_patina_routes.py :: rename, share, take
+- kind: change
+- logged: v0.36.0 · 2026-12-29
+A shared preset is one JSON file (`.formpreset`: format, version, name, recipe, and what was measured from a photo); `take_recipe` also reads the plain text of a recipe, checks both like any text and gives a taken name a number. `preview` now writes the picture of a saved preset when the drawing was in the cache too: a preset saved after its last preview had none.
+
+### formshot.bat, setup/freeze_backend · data the frozen service needs
+- refers-to: ../formshot.bat; ../setup/freeze_backend
+- kind: change
+- logged: v0.36.0 · 2026-12-29
+Both add `form_presets`. The batch file had also left out `characterpacks`, which the shell script had; it adds it now. Neither has been run on Windows here.
+
+### (checks)
+- refers-to: app/form_presets; app/form_patina.py
+- kind: verification
+- logged: v0.36.0 · 2026-12-29
+Every preset drawn at 512 px, exported and its join compared with the inside of the tile, and every slider drawn at both ends, on a software Vulkan driver: no failures, no seams. Not run: Windows, macOS, a graphics card, the frozen service.
+
+## 3,000 presets (0.37.0)
+
+### app/form_presets · 2,978 presets of our own, no two the same drawing
+- refers-to: app/form_presets/index.json; app/form_patina.py :: _ours
+- kind: decision
+- logged: v0.37.0 · 2026-12-29
+1,987 more presets, so the window lists 3,000 with Patina's 22. A colour is one slider away, so a recolour does not count as a preset: each was compared with all the others by the shape in its picture, at any shift, and by its look, colour and brightness. 256 of the first 991 were another one in a different colour or nearly so; each has a build of its own and keeps its id. What the comparison still names are 16 pairs of different things with the same simple ground, such as bamboo poles and striped cotton. Six new shelves, and some of the first presets moved to them. No brand, artwork, character or sacred sign is among them.
+
+### app/form_patina.py · one file for the whole list
+- refers-to: app/form_patina.py :: _ours, told, INFO_TEXT; app/form_presets/index.json
+- kind: change
+- logged: v0.37.0 · 2026-12-29
+`index.json` holds shelf, id and line of every preset; `_ours` read 3,000 recipe files each time the window opened to get the same lines. `told("recipes")` answers full lines up to 60 found, ids up to 400, and the shelves with their numbers above that. Every picture is 400 px wide at quality 32, which looked the same as 50 side by side; presets and pictures are 28.4 MB in all.
+
+### (checks)
+- refers-to: app/form_presets
+- kind: verification
+- logged: v0.37.0 · 2026-12-29
+Every new and rebuilt preset drawn at 512 px, exported and its join compared with the inside of the tile, and every slider drawn at both ends, on a software Vulkan driver. The join test names 25 where a joint of the pattern lies on the tile's edge; those were looked at and have no seam. The slider ends were drawn without error but mostly not looked at. Not run: Windows, macOS, a graphics card, the frozen service.

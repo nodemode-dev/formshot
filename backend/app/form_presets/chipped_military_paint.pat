@@ -1,0 +1,15 @@
+# Field paint over primer, 80 cm across: olive drab worn off the high spots to red primer and grey steel, dust in the dents
+wear = 0.45        # how far the edges have worn
+dent = fbm(freq=5, octaves=6, gain=0.55, seed=1)
+hit  = scatter(count=220, size=0.018, scale=(0.2, 1), softness=1, rough=0.8, seed=2)
+h    = 0.6 * dent + 0.4 * (1 - hit.height)
+p1   = peel_off(height=h, amount=0.06 + 0.34 * wear, size=0.035, rough=0.8, curl=0.1, seed=3)
+p2   = peel_off(height=h, amount=0.02 + 0.2 * wear, size=0.035, rough=0.8, curl=0.1, seed=3)
+scr  = scratches(count=160, length=(0.02, 0.16), width=0.0012, angle_spread=180, breakup=0.3, seed=4)
+d    = fine_detail(size=0.02, specks=0.35, pits=0.25, seed=5)
+dust = (1 - h).smoothstep(0.4, 0.7) * fbm(freq=9, octaves=7, gain=0.7, seed=6).smoothstep(0.4, 0.7)
+olive = mix("#474b30", "#646846", 0.6 * d.tone + 0.4 * dent)
+prim = mix("#7a3a2a", "#96503c", d.tone)
+steel = p2.gone.threshold(0.5)
+col  = mix(mix(mix(mix(olive, "#8d8b6d", scr * 0.5), "#a3937a", dust * 0.45), prim, p1.gone * (1 - steel)), mix("#8d9092", "#b3b5b6", d.tone), steel)
+material(relief=0.005, tile_size=0.8, base=surface(albedo=col, metallic=steel, roughness=mix(0.78 - 0.1 * d.tone, 0.42 + 0.14 * d.tone, steel), height=0.5 * h + 0.06 * p1.height + 0.05 * d.height - 0.05 * scr))

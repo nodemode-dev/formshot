@@ -1,0 +1,19 @@
+# Coral glazed tile, 40 cm across: in short round sticks lying down, smooth glossy glaze
+vary  = 0.5        # how much one tile differs from the next
+gloss = 0.8        # shine of the glaze
+@pixel(units=32, out="height id uv")
+def lay(x, y):
+    x, y = y, x
+    i, j = floor(x), floor(y / 4)
+    a, b = x - i - 0.5, y - 4 * j - 4 / 2
+    e = -box(a, b, 0.45, 4 / 2 - 0.08, 0.1)
+    return smoothstep(e, 0, 0.06) * (0.4 + 0.6 * sqrt(max(1 - (a / 0.46) ** 2, 0))), 1 + i + 32 * j, (a + 0.5, b / 4 + 0.5)
+t    = lay()
+r, q = tile_random(t.id, seed=2).value, tile_random(t.id, seed=3).value
+flow = fbm(freq=12, octaves=6, gain=0.62, seed=4)
+d    = fine_detail(id=t.id, size=0.02, specks=0.35, pits=0.2, seed=5)
+face = t.height.smoothstep(0.04, 0.35)
+tone = (0.5 + vary * (r - 0.5) + 0.45 * (flow - 0.5)).clamp()
+glaze = ramp(tone, [(0.0, "#b34a38"), (0.33, "#c95a45"), (0.67, "#db7560"), (1.0, "#e89583")]) * (0.8 + 0.4 * d.tone)
+grout = mix("#8d877c", "#b9b3a6", fbm(freq=110, octaves=4, gain=0.85, seed=8))
+material(relief=0.014, tile_size=0.4, base=surface(albedo=mix(grout, glaze, face), roughness=mix(0.9, (1 - gloss) * 0.6 + 0.02 + 0.1 * flow, face), height=0.82 * t.height + 0.1 * q * face + 0.03 * flow * face))

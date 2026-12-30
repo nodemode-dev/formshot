@@ -20,7 +20,7 @@
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <a href="https://github.com/nodemode-dev/formcompiler/releases"><img alt="Latest release: 0.16.1" src="https://img.shields.io/badge/release-0.16.1-3fb950?style=flat-square"></a>
+  <a href="https://github.com/nodemode-dev/formcompiler/releases"><img alt="Latest release: 0.37.0" src="https://img.shields.io/badge/release-0.37.0-3fb950?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -213,7 +213,7 @@ FormShot for Android (Android 14 and newer, arm64) is the same window and engine
 
 ## Download
 
-FormShot is built and released for macOS, Windows and Linux. The builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler/releases) as `formshot-vX.Y.Z`; the releases so far are 0.15.1, 0.15.2, 0.16.0 and 0.16.1, and an installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; to run it, build from source.
+FormShot is built and released for macOS, Windows and Linux. The builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler/releases) as `formshot-vX.Y.Z`; the newest is 0.37.0, and an installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; to run it, build from source.
 
 ## Run it from source
 

@@ -23,7 +23,7 @@ jobs:
             echo "The wiki is not initialized. Create any first page in the GitHub wiki once, then rerun this workflow."
             exit 1
           fi
-          rsync -a --delete --exclude .git .docs/wiki/ /tmp/wiki/
+          rsync -a --checksum --delete --exclude .git .docs/wiki/ /tmp/wiki/
           cd /tmp/wiki
           git config user.name "nodemode-ai"
           git config user.email "mackin@nodemode.ai"

@@ -42,7 +42,7 @@ For the desktop app from source: `./formshot install-desktop`, then `./formshot 
 
 ## Downloading a release
 
-FormShot's desktop builds for macOS (Apple silicon and Intel), Windows x64 and Linux x64 are built by FormCompiler and published as GitHub releases; the README's Download section links them. Released so far: 0.15.1, 0.15.2, 0.16.0 and 0.16.1. An installed FormShot updates itself from the same feed. `main` (0.24.0 now) may be ahead of the latest release; build from source to run it.
+FormShot's desktop builds for macOS (Apple silicon and Intel), Windows x64 and Linux x64 are built by FormCompiler and published as GitHub releases; the README's Download section links them. The newest release is 0.37.0. An installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; build from source to run it.
 
 ## Android
 

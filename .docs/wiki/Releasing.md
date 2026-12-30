@@ -1,6 +1,6 @@
 # Releasing
 
-FormShot builds no release in this repository. FormCompiler (nodemode-dev/formcompiler) builds, signs and drafts every release from its registry entry apps/formshot.json: contract mode, `./formshot install`, `install-desktop` and `desktop build`, for macOS (arm64 and x64), Linux x64 and Windows x64, with the version read from `src-tauri/tauri.conf.json` and this repository's `.github/workflows/ci.yml` as the gate. Released so far: 0.15.1, 0.15.2, 0.16.0 and 0.16.1.
+FormShot builds no release in this repository. FormCompiler (nodemode-dev/formcompiler) builds, signs and drafts every release from its registry entry apps/formshot.json: contract mode, `./formshot install`, `install-desktop` and `desktop build`, for macOS (arm64 and x64), Linux x64 and Windows x64, with the version read from `src-tauri/tauri.conf.json` and this repository's `.github/workflows/ci.yml` as the gate. The first release was 0.15.1, the newest is 0.37.0.
 
 ## The steps
 

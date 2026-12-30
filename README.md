@@ -211,6 +211,21 @@ FormShot for Android (Android 14 and newer, arm64) is the same window and engine
 | 5301 | the window's production preview (`npm run preview`, loopback only) |
 | 8300 | the FormShot service on 127.0.0.1 (`./formshot backend`) |
 
+<!-- formbench:start -->
+## FormBench
+
+<p>
+  <a href="https://formai.tools/benchmarks/formshot/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://formai.tools/benchmarks/formshot/score-dark.svg">
+      <img src="https://formai.tools/benchmarks/formshot/score.svg" alt="FormShot's current FormBench scores: Parity and Beyond" width="720">
+    </picture>
+  </a>
+</p>
+
+How FormShot compares with what it replaces and with its open rivals, check by check: [formai.tools/benchmarks/formshot](https://formai.tools/benchmarks/formshot/). The picture always shows the newest scores.
+<!-- formbench:end -->
+
 ## Download
 
 FormShot is built and released for macOS, Windows and Linux. The builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler/releases) as `formshot-vX.Y.Z`; the newest is 0.37.0, and an installed FormShot updates itself from the same feed. `main` may be ahead of the latest release; to run it, build from source.

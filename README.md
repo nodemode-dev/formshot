@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <img alt="Status: Live - v0.37.0" src="https://img.shields.io/badge/status-Live%20--%20v0.37.0-2ea043?style=flat-square">
-  <img alt="version 0.37.0" src="https://img.shields.io/badge/version-0.37.0-eef0f4?style=flat-square">
+  <img alt="Status: Live - v0.38.0" src="https://img.shields.io/badge/status-Live%20--%20v0.38.0-2ea043?style=flat-square">
+  <img alt="version 0.38.0" src="https://img.shields.io/badge/version-0.38.0-eef0f4?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/rust-1.99.1-f97316?style=flat-square&logo=rust&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/typescript-vite-3178c6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-Tauri%202-2f7bf5?style=flat-square">
@@ -129,13 +129,13 @@ Every feature in more detail, with rendering on a device and the known limits: [
 
 ## Everything in the box
 
-### Today (0.37.0)
+### Today (0.38.0)
 
 - **Home and projects:** Home and projects, five demo projects as templates, the scene tree, `.fshot` projects, crash recovery commands
 - **Rendering:** the CPU path tracer, the GPU path tracer, the live viewport with raster modes, selection and gizmo, region render on the GPU, device choice and bench, the WebGPU self-check
 - **Light and camera:** lights with spread, softness, IES and linking; environment pins, dome, backplate and background image; the physical sky; studio presets; studio lights (softbox, key disk, close light and flag) sized to the subject; every common lens, bladed apertures and Pick focus
 - **The picture and output:** grade, lens effects and display transforms; OpenColorIO configs; 23 render passes with Cryptomatte; the Final Render window and the render queue; PNG, JPEG, TIFF, OpenEXR and PSD output; our own denoiser on CPU and GPU; Open Image Denoise on request
-- **Import and hand-offs:** import with background jobs and reimport; STEP and IGES through FormCAD's kernel; USD, Rhino 3DM and IFC readers; MaterialX and texture set import; hand-offs from the Form apps, kept in sync
+- **Import and hand-offs:** import with background jobs and reimport; rigged glTF characters posed, at any moment of their clips; STEP and IGES through FormCAD's kernel; USD, Rhino 3DM and IFC readers; MaterialX and texture set import; hand-offs from the Form apps, kept in sync
 - **Materials:** material types, texture slots, the node graph and labels, rendered on both tracers; thin film and dispersion; the material library with 325 presets, skin and eyes included; material templates; the node editor with setups and a live preview; the UV editor; label placement in the viewport; character skin from a pigment state, eye materials with a procedural iris and makeup layers, from form3d's look model; toon rendering with a stylised head, flat toon colours and ink outlines
 - **FormMaterials:** 3,000 seamless material presets on 25 shelves (stone, wood, tiles, brick, cloth, metal, ground and more) at their real size; change one with sliders, colours, depth and scale, save it as your own preset and share it as a file; or start from a photo. Plus four detailed models. The drawing program is downloaded only on request ([`docs/FORMMATERIALS.md`](docs/FORMMATERIALS.md))
 - **Characters:** realistic and stylized bodies, slider bodies and Ellie, with strand hair, brows and lashes, drawn eyes, library poses and playing clips, plus loose base meshes; data packs downloaded only on request

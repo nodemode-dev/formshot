@@ -1,6 +1,6 @@
 # formshot tools
 
-Generated from the engine's command catalogue (formshot 0.37.0) by `./formshot agents sync`; do not edit by hand.
+Generated from the engine's command catalogue (formshot 0.38.0) by `./formshot agents sync`; do not edit by hand.
 
 ## Contents
 
@@ -1108,6 +1108,8 @@ Open a .fshot project, or a model file as a new document with the file.import op
 
 - `cad_quality`: value; Tessellation quality for CAD files (STEP, IGES): a preset or {chord, angle}
 - `center`: boolean; default false; Move the model's footprint centre to the origin
+- `clip`: string; glTF and GLB: pose the model as one of its clips has it, by the clip's name or its number from 0; left out, the model stands as the file has it, with its skeleton and face shapes
+- `clip_time`: number; default 0; range 0 to inf; Seconds into the clip
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
 - `native`: boolean; default true; Restore the FormShot materials a FormShot export wrote into the file (GLB extras, USD custom data); false reads the file's own materials only
@@ -1134,6 +1136,8 @@ Import a model (glb, gltf, obj, stl, ply, 3mf, fbx, step, iges) with clean-up as
 
 - `cad_quality`: value; Tessellation quality for CAD files (STEP, IGES): a preset or {chord, angle}
 - `center`: boolean; default false; Move the model's footprint centre to the origin
+- `clip`: string; glTF and GLB: pose the model as one of its clips has it, by the clip's name or its number from 0; left out, the model stands as the file has it, with its skeleton and face shapes
+- `clip_time`: number; default 0; range 0 to inf; Seconds into the clip
 - `frame`: boolean; Frame the camera on the result (default: only when the document had no parts)
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
@@ -1347,6 +1351,8 @@ Start importing a model in the background with the file.import options and retur
 
 - `cad_quality`: value; Tessellation quality for CAD files (STEP, IGES): a preset or {chord, angle}
 - `center`: boolean; default false; Move the model's footprint centre to the origin
+- `clip`: string; glTF and GLB: pose the model as one of its clips has it, by the clip's name or its number from 0; left out, the model stands as the file has it, with its skeleton and face shapes
+- `clip_time`: number; default 0; range 0 to inf; Seconds into the clip
 - `frame`: boolean; Frame the camera on the result (default: only when the document had no parts)
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
@@ -2773,6 +2779,8 @@ Same as file.open ({path} unchanged).
 
 - `cad_quality`: value; Tessellation quality for CAD files (STEP, IGES): a preset or {chord, angle}
 - `center`: boolean; default false; Move the model's footprint centre to the origin
+- `clip`: string; glTF and GLB: pose the model as one of its clips has it, by the clip's name or its number from 0; left out, the model stands as the file has it, with its skeleton and face shapes
+- `clip_time`: number; default 0; range 0 to inf; Seconds into the clip
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)
 - `native`: boolean; default true; Restore the FormShot materials a FormShot export wrote into the file (GLB extras, USD custom data); false reads the file's own materials only
@@ -2791,6 +2799,8 @@ Same as file.import ({path, name?, options?} unchanged).
 
 - `cad_quality`: value; Tessellation quality for CAD files (STEP, IGES): a preset or {chord, angle}
 - `center`: boolean; default false; Move the model's footprint centre to the origin
+- `clip`: string; glTF and GLB: pose the model as one of its clips has it, by the clip's name or its number from 0; left out, the model stands as the file has it, with its skeleton and face shapes
+- `clip_time`: number; default 0; range 0 to inf; Seconds into the clip
 - `frame`: boolean; Frame the camera on the result (default: only when the document had no parts)
 - `merge`: boolean; default false; Put everything the file holds under one group
 - `name`: string; Name for the imported group (the original file name)

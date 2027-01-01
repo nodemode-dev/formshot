@@ -20,7 +20,7 @@ pub(crate) struct Prepared {
 /// Reads, cleans and converts `path`; touches no document (`doc` only seeds the payload's keys).
 pub(crate) fn prepare(path: &Path, a: &ImportArgs, doc: &Document, watch: &Watch) -> Result<Prepared> {
     watch.set(Stage::Reading, 0.0);
-    let mut raw = fsh_io::read_model(path, watch)?;
+    let mut raw = fsh_io::read_model_at(path, a.moment.as_ref(), watch)?;
     if !a.native {
         raw.drop_native();
     }

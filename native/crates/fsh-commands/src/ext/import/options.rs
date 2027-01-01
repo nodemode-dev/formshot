@@ -2,7 +2,7 @@ use crate::engine::clean_options;
 use crate::error::{EngineError, Result};
 use crate::util::{get_bool, get_f32, get_str};
 use fsh_core::LengthUnit;
-use fsh_io::{CleanOptions, ImportOptions, UpAxis};
+use fsh_io::{CleanOptions, ImportOptions, Moment, UpAxis};
 use serde_json::{json, Map, Value};
 
 pub(crate) const UNITS: &[&str] = &["auto", "mm", "cm", "m", "in", "ft"];
@@ -51,9 +51,10 @@ pub(crate) struct ImportArgs {
     pub geometry: Map<String, Value>,
     pub template: Option<String>,
     pub native: bool,
+    pub moment: Option<Moment>,
 }
 
-const GEOMETRY_KEYS: &[&str] = &["options", "units", "up_axis", "stand_on_floor", "center", "merge", "cad_quality"];
+const GEOMETRY_KEYS: &[&str] = &["options", "units", "up_axis", "stand_on_floor", "center", "merge", "cad_quality", "clip", "clip_time"];
 
 fn unit(s: &str) -> Result<Option<LengthUnit>> {
     if s == "auto" {
@@ -121,6 +122,10 @@ impl ImportArgs {
                 Some(_) => return Err(EngineError::args("template must be a material template id")),
             },
             native: flag(args, "native")?.unwrap_or(true),
+            moment: match get_str(args, "clip").filter(|c| !c.is_empty()) {
+                Some(clip) => Some(Moment { clip: clip.to_string(), time: get_f32(args, "clip_time")?.filter(|t| t.is_finite()).unwrap_or(0.0).max(0.0) }),
+                None => None,
+            },
         })
     }
     /// The options as the reply reports them.
@@ -132,6 +137,8 @@ impl ImportArgs {
             "center": self.clean.centre,
             "merge": self.merge,
             "cad_quality": self.cad_quality.as_ref().map(CadQuality::json),
+            "clip": self.moment.as_ref().map(|m| m.clip.as_str()),
+            "clip_time": self.moment.as_ref().map(|m| m.time),
         })
     }
 }
@@ -152,6 +159,8 @@ pub(crate) fn properties() -> Map<String, Value> {
     p.insert("center".into(), json!({"type": "boolean", "default": false, "description": "Move the model's footprint centre to the origin"}));
     p.insert("frame".into(), json!({"type": "boolean", "description": "Frame the camera on the result (default: only when the document had no parts)"}));
     p.insert("merge".into(), json!({"type": "boolean", "default": false, "description": "Put everything the file holds under one group"}));
+    p.insert("clip".into(), json!({"type": "string", "description": "glTF and GLB: pose the model as one of its clips has it, by the clip's name or its number from 0; left out, the model stands as the file has it, with its skeleton and face shapes"}));
+    p.insert("clip_time".into(), json!({"type": "number", "minimum": 0, "default": 0, "description": "Seconds into the clip"}));
     p.insert("template".into(), json!({"type": "string", "description": "Material template id (template.list) applied to the imported parts when the import finishes, in the same undo step"}));
     p.insert(
         "cad_quality".into(),

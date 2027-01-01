@@ -1,10 +1,11 @@
 use crate::error::{malformed, IoError, Result};
+use crate::gltf_pose::{Moment, Pose, Shape};
 use crate::paths::Siblings;
 use crate::raw::{
     RawLight, RawLightKind, RawMaterial, RawMaterialExtra, RawMesh, RawNative, RawNode, RawScene, RawSlot, RawTexture, UpAxis,
 };
 use crate::watch::{Stage, Watch};
-use fsh_core::{LengthUnit, Mat4, Quat, Vec2, Vec3, Vec4};
+use fsh_core::{LengthUnit, Mat4, Vec2, Vec3, Vec4};
 use fsh_scene::fsh_materials::{ColourSpace, Filter, Wrap};
 use fsh_scene::{Channel, MapProjection, MaterialInput, TextureRole, TextureSlot, UvTransform};
 use serde_json::Value;
@@ -118,7 +119,7 @@ fn data_uri(uri: &str) -> Option<Result<Vec<u8>>> {
     Some(decode_base64(body))
 }
 
-fn idx(v: &Value, key: &str) -> Result<Option<usize>> {
+pub(crate) fn idx(v: &Value, key: &str) -> Result<Option<usize>> {
     match v.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(x) => x
@@ -129,11 +130,11 @@ fn idx(v: &Value, key: &str) -> Result<Option<usize>> {
     }
 }
 
-fn need(v: &Value, key: &str, what: &str) -> Result<usize> {
+pub(crate) fn need(v: &Value, key: &str, what: &str) -> Result<usize> {
     idx(v, key)?.ok_or_else(|| IoError::Malformed(format!("{what} has no \"{key}\"")))
 }
 
-fn arr<'a>(v: &'a Value, key: &str) -> &'a [Value] {
+pub(crate) fn arr<'a>(v: &'a Value, key: &str) -> &'a [Value] {
     v.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
 }
 
@@ -145,7 +146,7 @@ fn num(v: &Value, key: &str, default: f32) -> f32 {
         .unwrap_or(default)
 }
 
-fn floats<const N: usize>(v: &Value, key: &str) -> Result<Option<[f32; N]>> {
+pub(crate) fn floats<const N: usize>(v: &Value, key: &str) -> Result<Option<[f32; N]>> {
     let Some(a) = v.get(key) else { return Ok(None) };
     let a = a.as_array().ok_or_else(|| IoError::Malformed(format!("\"{key}\" must be an array")))?;
     if a.len() != N {
@@ -166,8 +167,8 @@ struct View {
     stride: Option<usize>,
 }
 
-struct Reader<'a> {
-    json: &'a Value,
+pub(crate) struct Reader<'a> {
+    pub(crate) json: &'a Value,
     buffers: Vec<Cow<'a, [u8]>>,
     views: Vec<View>,
     budget: usize,
@@ -188,9 +189,8 @@ fn comps_of(kind: &str) -> Result<usize> {
         "VEC2" => 2,
         "VEC3" => 3,
         "VEC4" => 4,
-        "MAT2" | "MAT3" | "MAT4" => {
-            return Err(IoError::Unsupported(format!("{kind} accessors in mesh attributes")))
-        }
+        "MAT4" => 16,
+        "MAT2" | "MAT3" => return Err(IoError::Unsupported(format!("{kind} accessors"))),
         _ => return malformed(format!("unknown accessor type {kind:?}")),
     })
 }
@@ -286,7 +286,7 @@ impl<'a> Reader<'a> {
         Ok(s)
     }
 
-    fn floats(&self, i: usize) -> Result<(Vec<f32>, usize)> {
+    pub(crate) fn floats(&self, i: usize) -> Result<(Vec<f32>, usize)> {
         let a = self.accessor(i)?;
         let count = need(a, "count", "an accessor")?;
         let ctype = a.get("componentType").and_then(Value::as_u64).unwrap_or(0);
@@ -381,15 +381,20 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn vec3s(f: &[f32], comps: usize, what: &str) -> Result<Vec<Vec3>> {
+pub(crate) fn vec3s(f: &[f32], comps: usize, what: &str) -> Result<Vec<Vec3>> {
     if comps != 3 {
         return malformed(format!("{what} must be VEC3"));
     }
     Ok(f.as_chunks::<3>().0.iter().map(|c| Vec3::new(c[0], c[1], c[2])).collect())
 }
 
-/// Reads glTF 2.0 (JSON or GLB) into a raw scene.
+/// Reads glTF 2.0 (JSON or GLB) into a raw scene, posed as its nodes stand.
 pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -> Result<RawScene> {
+    read_gltf_at(bytes, name, siblings, None, watch)
+}
+
+/// Same as [`read_gltf`], with the model posed as a clip of the file has it at one moment.
+pub fn read_gltf_at(bytes: &[u8], name: &str, siblings: &Siblings, moment: Option<&Moment>, watch: &Watch) -> Result<RawScene> {
     watch.step(Stage::Reading, 0.0)?;
     let (json_bytes, bin) = if is_glb(bytes) { split_glb(bytes)? } else { (bytes, None) };
     let json: Value = serde_json::from_slice(json_bytes).map_err(|e| IoError::Malformed(format!("glTF JSON: {e}")))?;
@@ -478,7 +483,7 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
     let nodes_json = arr(&json, "nodes");
     let mut mesh_map: Vec<Option<Vec<usize>>> = vec![None; meshes_json.len()];
     let mut cameras_seen = !arr(&json, "cameras").is_empty();
-    let mut skins_seen = false;
+    let mut pose = Pose::read(&reader, moment)?;
 
     let roots: Vec<usize> = {
         let scenes = arr(&json, "scenes");
@@ -514,34 +519,32 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
             continue;
         }
         visited[ni] = true;
-        let transform = if let Some(m) = floats::<16>(n, "matrix")? {
-            Mat4::from_cols_array(&m)
-        } else {
-            let t = floats::<3>(n, "translation")?.unwrap_or([0.0; 3]);
-            let r = floats::<4>(n, "rotation")?.unwrap_or([0.0, 0.0, 0.0, 1.0]);
-            let s = floats::<3>(n, "scale")?.unwrap_or([1.0; 3]);
-            Mat4::from_trs(Vec3::from(t), Quat::new(r[0], r[1], r[2], r[3]).normalize(), Vec3::from(s))
-        };
+        let transform = pose.local(ni);
         if n.get("camera").is_some() {
             cameras_seen = true;
         }
-        if n.get("skin").is_some() {
-            skins_seen = true;
-        }
         let mut parts = Vec::new();
+        let mut skinned = false;
         if let Some(mi) = idx(n, "mesh")? {
             let Some(mj) = meshes_json.get(mi) else {
                 return malformed(format!("node {ni} names missing mesh {mi}"));
             };
-            if mesh_map[mi].is_none() {
-                watch.step(Stage::Reading, done as f32 / meshes_json.len().max(1) as f32)?;
-                let list = read_mesh(&reader, mj, mi, &mut scene, watch)?;
-                mesh_map[mi] = Some(list);
+            let shape = pose.shape(&reader, ni, mj)?;
+            watch.step(Stage::Reading, (done as f32 / meshes_json.len().max(1) as f32).min(1.0))?;
+            if !shape.is_plain() {
+                skinned = shape.joints.is_some();
+                parts = read_mesh(&reader, mj, mi, &shape, &mut scene, watch)?;
                 done += 1;
+            } else {
+                if mesh_map[mi].is_none() {
+                    mesh_map[mi] = Some(read_mesh(&reader, mj, mi, &shape, &mut scene, watch)?);
+                    done += 1;
+                }
+                parts = mesh_map[mi].clone().unwrap_or_default();
             }
-            parts = mesh_map[mi].clone().unwrap_or_default();
         }
         let name = n.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("Node {ni}"));
+        let (parent, transform) = if skinned { (None, Mat4::IDENTITY) } else { (parent, transform) };
         scene.nodes.push(RawNode { name, parent, transform, meshes: parts });
         let me = scene.nodes.len() - 1;
         let ext = n.get("extensions");
@@ -567,8 +570,9 @@ pub fn read_gltf(bytes: &[u8], name: &str, siblings: &Siblings, watch: &Watch) -
     if cameras_seen {
         scene.warnings.push("cameras in the file were ignored".into());
     }
-    if skins_seen || !arr(&json, "animations").is_empty() {
-        scene.warnings.push("skins and animations were ignored; meshes are read in their rest pose".into());
+    let clips: Vec<&str> = arr(&json, "animations").iter().filter_map(|a| a.get("name").and_then(Value::as_str)).collect();
+    if moment.is_none() && !clips.is_empty() {
+        scene.warnings.push(format!("the model is read as it stands; import it with clip and clip_time for a moment of one of its clips: {}", clips.join(", ")));
     }
     watch.step(Stage::Reading, 1.0)?;
     Ok(scene)
@@ -600,7 +604,7 @@ fn read_light(x: &Value, i: usize) -> Result<RawLight> {
     Ok(RawLight { name, kind, colour, intensity, native })
 }
 
-fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Watch) -> Result<Vec<usize>> {
+fn read_mesh(r: &Reader, mj: &Value, mi: usize, shape: &Shape, scene: &mut RawScene, watch: &Watch) -> Result<Vec<usize>> {
     let mesh_name = mj.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("Mesh {mi}"));
     let prims = arr(mj, "primitives");
     let mut out = Vec::new();
@@ -610,9 +614,6 @@ fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Wa
         if !(4..=6).contains(&mode) {
             scene.warnings.push(format!("{mesh_name}: primitive {pi} draws points or lines and was skipped"));
             continue;
-        }
-        if !arr(p, "targets").is_empty() {
-            scene.warnings.push(format!("{mesh_name}: morph targets were ignored"));
         }
         let attrs = p.get("attributes").ok_or_else(|| IoError::Malformed(format!("{mesh_name}: primitive without attributes")))?;
         let pos_i = need(attrs, "POSITION", "a primitive")?;
@@ -692,14 +693,20 @@ fn read_mesh(r: &Reader, mj: &Value, mi: usize, scene: &mut RawScene, watch: &Wa
             scene.variant_materials.resize(scene.meshes.len(), Vec::new());
             scene.variant_materials.push(list);
         }
+        let mut tangents: Vec<Vec4> = Vec::new();
         if let Some(ti) = idx(attrs, "TANGENT")? {
             let (f, c) = r.floats(ti)?;
             if c != 4 || f.len() / 4 != n {
                 return malformed(format!("{mesh_name}: TANGENT must be VEC4 with one entry per vertex"));
             }
-            let t: Vec<Vec4> = f.as_chunks::<4>().0.iter().map(|v| Vec4::new(v[0], v[1], v[2], if v[3] < 0.0 { -1.0 } else { 1.0 })).collect();
+            tangents = f.as_chunks::<4>().0.iter().map(|v| Vec4::new(v[0], v[1], v[2], if v[3] < 0.0 { -1.0 } else { 1.0 })).collect();
+        }
+        if !shape.is_plain() {
+            shape.apply(r, p, &mesh_name, &m.indices, &mut m.positions, &mut m.normals, &mut tangents)?;
+        }
+        if !tangents.is_empty() {
             scene.tangents.resize(scene.meshes.len(), Vec::new());
-            scene.tangents.push(t);
+            scene.tangents.push(tangents);
         }
         scene.meshes.push(m);
         out.push(scene.meshes.len() - 1);

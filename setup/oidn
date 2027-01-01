@@ -7,6 +7,5 @@ if fsh_has_venv; then
   py=python
 else
   py="$(fsh_python)" || fsh_die "Python 3.12 or newer is required"
-  "$py" -c 'import fastapi, starlette' 2>/dev/null || fsh_die "backend venv missing, run ./formshot install"
 fi
-exec "$py" -m app.routers.denoise "$@"
+exec "$py" -m app.oidn_fetch "$@"

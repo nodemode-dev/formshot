@@ -15,8 +15,8 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app import android
+from app.cad_fetch import cache_dir
 from app.engine import EngineError, EngineUnavailable, engine
-from app.routers.cad import cache_dir
 
 router = APIRouter(prefix="/api/output", tags=["output"])
 

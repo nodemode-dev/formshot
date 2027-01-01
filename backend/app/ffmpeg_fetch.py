@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from app.routers.cad import FetchError, download, host_triple, sha256_file
+from app.cad_fetch import FetchError, download, host_triple, sha256_file
 
 RELEASE = "7.1.5-2"
 FFMPEG = "7.1.5"

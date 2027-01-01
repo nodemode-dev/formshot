@@ -6,7 +6,7 @@ This page describes how a model gets into a FormShot document: the formats read,
 
 | Format | Extensions | Reader | Notes |
 | --- | --- | --- | --- |
-| glTF, GLB | .gltf, .glb | fsh-io | materials with texture slots, KHR_texture_transform and the material extensions listed below; tangents kept |
+| glTF, GLB | .gltf, .glb | fsh-io | materials with texture slots, KHR_texture_transform and the material extensions listed below; tangents kept; skins and face shapes, as the file stands or at a moment of one of its clips (see [Rigged models](#rigged-models)) |
 | OBJ with MTL | .obj | fsh-io | `o` and `g` groups become nodes, one part per `usemtl`; polygons ear-clipped; MTL maps become slots |
 | STL | .stl | fsh-io | binary facet colours (VisCAM/SolidView and Materialise conventions) become vertex colours |
 | PLY | .ply | fsh-io | polygons ear-clipped; vertex colours |
@@ -35,12 +35,20 @@ Detection looks at content first (3MF a ZIP holding a `.model` part, USD the cra
 | `frame` | frame the camera on the result | when the scene had no parts |
 | `merge` | put everything under one group | false (several roots get a wrap group) |
 | `cad_quality` | draft, medium, high, ultra, or `{chord, angle}` | medium |
+| `clip` | glTF and GLB: the name of a clip in the file, in any case, or its number from 0 | none: the model as it stands |
+| `clip_time` | seconds into the clip | 0 |
 | `native` | read the FormShot materials a GLB from FormShot carries in its extras; false imports the file's plain glTF values instead | true |
 | `options` | the older clean-up object (`unit`, `up_axis`, `centre`, `stand_on_floor`, ...) | read first; top-level names win |
 
 `native` matters only for a GLB that FormShot exported with its material JSON (`export.model` with `native`): by default each such material comes back exactly as it was, and with `native` false the import reads the glTF values alone. How the JSON is written and read is in [`EXPORT.md`](EXPORT.md).
 
 Calls written for earlier engines keep working and give the same documents, apart from the new source metadata. The window's import sheet remembers up axis, the switches and the CAD quality in the browser, and defaults units to the probed unit with a warning when it was guessed.
+
+## Rigged models
+
+A glTF or GLB with a skeleton is read posed. Without `clip` its points stand where the file's nodes put its joints, and its face shapes carry the weights the file gives them. With `clip` (and `clip_time`) the joints and weights are those of that clip at that second, read as the file interpolates them: stepped, linear or cubic. A time past the end is the clip's last moment. A name the file does not have is refused with the list of the clips it has; a clip on any other format is refused too. `import.probe` and an import without `clip` list the clips among the warnings.
+
+The result is a still model. FormShot keeps no skeleton, so for another moment import the file again. The clip and the time are kept on the top node with the other options, and `file.reimport` reads the same moment. A skinned part has its place in its points, at the scene's origin, as glTF asks; the joints arrive as empty groups. Normals and tangents turn with the points. The options are on the command and on agents' tools; the import sheet has no field for them yet.
 
 ## Units and axes
 

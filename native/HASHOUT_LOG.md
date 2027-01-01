@@ -83,6 +83,7 @@ native/
   crates/fsh-scene/src/catalogue/fields.rs  fields::full: schemas read from a type's Deserialize, fields at default included
   crates/fsh-scene/src/command/hooks.rs  forget_nodes, copy_references, renumber_cameras, material_user: references kept consistent
   crates/fsh-io/src/                      raw scene, glTF/GLB, OBJ+MTL, STL, PLY readers, clean-up, convert, GLB writer, deflate, PNG, HDR, EXR
+  crates/fsh-io/src/gltf_pose.rs          a glTF's pose: node transforms, a clip at a moment, skins and face shapes onto the points
   crates/fsh-io/src/zip.rs                in-memory ZIP reader for 3MF packages (stored and deflated, ZIP64 sizes, CRC and bomb checks)
   crates/fsh-io/src/threemf.rs            3MF reader: units, build items, components, materials, colour and texture groups
   crates/fsh-io/src/fbx.rs                FBX reader on ufbx (native only): nodes, meshes, materials, texture slots, embedded images
@@ -2917,3 +2918,17 @@ A replaced document with unsaved changes keeps its journal session (marked `repl
 - kind: decision
 - logged: v0.34.2 · 2026-12-25
 This closes the two open points above. Every render of the open document follows the time shown; a spin turns from the pose shown, and a farm batch that is not a frame range renders the frame shown. The still EXR stays linear sRGB and now names its chromaticities (docs/CLI.md). Because one animation frame now has one number for all cameras, a name without `{camera}` gets it added, and cameras sharing a name get their number.
+
+### fsh-io/src/gltf_pose.rs, gltf.rs, lib.rs · rigged glTF arrives posed
+- refers-to: gltf_pose.rs :: Moment, Pose, Shape, clip_of, Track; gltf.rs :: read_gltf_at, comps_of, read_mesh; lib.rs :: read_model_at
+- kind: decision
+- logged: v0.38.0 · 2026-12-31
+A skinned GLB was read with its points as bound and its skeleton dropped, so a character whose rest joints differ from its bind pose came in out of place, and no clip could be seen without baking it in another program first. `Pose::read` takes every node's transform (a clip's tracks laid over it), `Pose::shape` the weights and joint matrices of one node's mesh, `Shape::apply` moves the points, normals and tangents. The pose is baked and the document keeps no skeleton: parts, materials and the tracers know nothing of it. A skinned node goes to the scene's root with the identity, since glTF ignores its own transform. A mesh that two nodes shape differently is read once per node; plain meshes stay shared. Face shapes carry no normals in many files, so the turn of the welded face normals is added to the file's normals instead of replacing them, which keeps hard edges. `comps_of` takes MAT4 for the bind matrices; MAT2 and MAT3 stay refused. Removed: the warnings "skins and animations were ignored; meshes are read in their rest pose" and "{mesh}: morph targets were ignored". A file without skins, weights and clips reads as before.
+FBX skins and blend shapes are still not read: ufbx can evaluate them, but that is its own piece of work.
+
+### fsh-commands/src/ext/import/options.rs, run.rs · clip and clip_time
+- refers-to: options.rs :: ImportArgs::moment, GEOMETRY_KEYS, properties; run.rs; ext/guide/open-and-frame.md
+- kind: decision
+- logged: v0.38.0 · 2026-12-31
+Both are geometry keys, so `source.options` keeps them and a re-import reads the same moment. A clip on a format without clips, or a name the file does not have, is refused before anything changes; the message names the file's clips. The import sheet has no field: it would need the clips in the probe and strings in every table.
+Ran on Linux: a 133-part GLB with a skeleton, face shapes and twelve clips, imported as it stands, at 2 s of a clip by name and by number, re-imported (133 matched, nothing changed), a name it does not have, a clip on a plain GLB, and the plain GLB alone; the first two rendered and looked at. Not run: the browser engine with a rigged file, macOS, Windows.

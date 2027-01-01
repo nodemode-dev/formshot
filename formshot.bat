@@ -25,6 +25,7 @@ if /i "%CMD%"=="--mcp" goto mcp
 if /i "%CMD%"=="run" if /i "%SUB%"=="mcp" ( shift /1 & goto mcp )
 if /i "%CMD%"=="script" goto script
 if /i "%CMD%"=="cad" goto cad
+if /i "%CMD%"=="oidn" goto oidn
 if /i "%CMD%"=="i18n" goto i18n
 if /i "%CMD%"=="agents" goto agents
 if /i "%CMD%"=="notices" goto notices
@@ -275,13 +276,18 @@ exit /b %errorlevel%
 python setup\script.py %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %errorlevel%
 :cad
+set "FETCH=app.cad_fetch"
+goto fetch
+:oidn
+set "FETCH=app.oidn_fetch"
+:fetch
 set "PY=python"
-if exist backend\venv\Scripts\python.exe set "PY=backend\venv\Scripts\python.exe"
+if exist backend\venv\Scripts\python.exe set "PY=%~dp0backend\venv\Scripts\python.exe"
 pushd backend
-"%PY%" -m app.routers.cad %2 %3 %4 %5 %6 %7 %8 %9
-set "CADRC=%errorlevel%"
+"%PY%" -m %FETCH% %2 %3 %4 %5 %6 %7 %8 %9
+set "FETCHRC=%errorlevel%"
 popd
-exit /b %CADRC%
+exit /b %FETCHRC%
 :i18n
 python -I setup\i18n.py %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %errorlevel%
@@ -304,6 +310,6 @@ exit /b 0
 echo usage: formshot [command]
 echo   boot ^| install ^| install-desktop ^| backend ^| frontend ^| build ^| serve ^| freeze
 echo   engine [build^|check^|wasm] ^| render IN OUT [flags] ^| cli [args] ^| desktop dev^|build ^| app [flags]
-echo   cad [fetch^|status] ^| run mcp [--check] ^| i18n extract^|check ^| agents sync^|check^|install ^| notices [--check] ^| doctor ^| clean [--all] ^| help
+echo   cad [fetch^|status] ^| oidn [fetch^|status] ^| run mcp [--check] ^| i18n extract^|check ^| agents sync^|check^|install ^| notices [--check] ^| doctor ^| clean [--all] ^| help
 :end
 endlocal

@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from app import window_key
-from app.routers.cad import FetchError, cache_dir, download, sha256_file
+from app.cad_fetch import FetchError, cache_dir, download, sha256_file
 
 RECORDS = Path(__file__).resolve().parent.parent / "characterpacks"
 STAMP = ".pack.json"

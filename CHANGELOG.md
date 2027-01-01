@@ -2,6 +2,25 @@
 
 Versions follow `v*.*.*` with dots. Dates are US Eastern time; entries before 0.9.0 give the UTC date. Releases are built by FormCompiler; 0.15.1, 0.15.2, 0.16.0 and 0.16.1 are released, and the versions before them exist in the repository only.
 
+## 0.38.0 · 2026-12-31
+
+Rigged characters come in posed, at any moment of their clips.
+
+### New
+
+- A glTF or GLB with a skeleton or face shapes arrives the way the file poses it. Its skeleton and face shapes used to be dropped, so a character could come in out of place or without its expression.
+- `file.import` and `import.start` take `clip` and `clip_time`: a glTF or GLB is read at that second of one of its clips, by the clip's name or its number. Reimport reads the same moment. The warnings of an import and of `import.probe` list the clips a file has, and a name it does not have is refused with the same list. The import window has no field for it yet.
+- Agents: the guide page on opening a model says how to pose a rigged one.
+
+### Fixed
+
+- `./formshot oidn fetch` and `./formshot cad fetch` run with any Python 3.12. They used to refuse until FormShot's own Python packages were installed, which neither needs.
+- Windows: `formshot oidn` is there, and `formshot cad fetch` works once FormShot is installed. It looked for its Python in the wrong folder.
+
+### Checked
+
+- A character of 133 parts with a skeleton, face shapes and twelve clips, as it stands and at 2 seconds of a clip, rendered and looked at; its reimport; a plain GLB as before; both downloads' commands. All on Linux. Not run: macOS, Windows, a graphics card, the browser engine, the installed app. FBX skins and blend shapes are still not read.
+
 ## 0.37.0 · 2026-12-29
 
 FormMaterials: 3,000 material presets, each a surface of its own.

@@ -14,6 +14,7 @@ mod exr;
 pub mod family;
 mod glb_write;
 mod gltf;
+mod gltf_pose;
 mod hdr;
 pub mod ies;
 pub mod ifc;
@@ -44,7 +45,8 @@ pub use convert::{
 pub use error::{IoError, Result};
 pub use exr::write_exr;
 pub use glb_write::write_glb;
-pub use gltf::{gltf_texture_transform, read_gltf};
+pub use gltf::{gltf_texture_transform, read_gltf, read_gltf_at};
+pub use gltf_pose::Moment;
 pub use hdr::{read_hdr, write_hdr};
 pub use jpeg::{is_jpeg, read_jpeg, JPEG_MAX_SIDE};
 pub use obj::{read_obj, roughness_from_phong};
@@ -259,9 +261,20 @@ pub fn read_model_bytes(format: ModelFormat, bytes: &[u8], name: &str, siblings:
 
 /// Reads a model file, detecting its format; sibling files are read only from the model's own folder.
 pub fn read_model(path: &Path, watch: &Watch) -> Result<RawScene> {
+    read_model_at(path, None, watch)
+}
+
+/// Same as [`read_model`], with a glTF or GLB posed as one of its clips has it at one moment.
+pub fn read_model_at(path: &Path, moment: Option<&Moment>, watch: &Watch) -> Result<RawScene> {
     let bytes = std::fs::read(path)?;
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let format = detect_model(name, &bytes).ok_or_else(|| IoError::UnknownFormat(name.to_string()))?;
+    if moment.is_some() {
+        return match format {
+            ModelFormat::Gltf | ModelFormat::Glb => read_gltf_at(&bytes, &paths::stem(path), &Siblings::of(path), moment, watch),
+            _ => Err(IoError::Unsupported("clip, which is read from glTF and GLB files only".into())),
+        };
+    }
     read_model_bytes(format, &bytes, &paths::stem(path), &Siblings::of(path), watch)
 }
 

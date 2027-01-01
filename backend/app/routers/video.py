@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from app import android, ffmpeg_fetch, window_key
-from app.routers.cad import FetchError
+from app.cad_fetch import FetchError
 
 router = APIRouter(prefix="/api/video", tags=["video"])
 

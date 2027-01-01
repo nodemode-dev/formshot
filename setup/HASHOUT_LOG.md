@@ -1,6 +1,6 @@
 # setup HASHOUT_LOG
 
-Living log for the launcher, the setup suite and the root configuration, _v0.37.0. Entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the launcher, the setup suite and the root configuration, _v0.38.0. Entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -8,8 +8,8 @@ Living log for the launcher, the setup suite and the root configuration, _v0.37.
 formshot, formshot.bat          launcher: boot, install, install-desktop, backend, frontend, engine build|check|wasm,
                                 render, cli, build, serve, freeze, desktop dev|build, app, mcp, i18n, agents, notices,
                                 doctor, clean, help (unknown command exits 2 with usage), cad fetch|status, oidn fetch|status
-setup/cad_worker                fetch or show FormCAD's kernel worker: runs backend/app/routers/cad.py's CLI with the venv
-setup/oidn                      fetch or show Intel Open Image Denoise: runs backend/app/routers/denoise.py's CLI with the venv
+setup/cad_worker                fetch or show FormCAD's kernel worker: runs backend/app/cad_fetch.py with the venv's Python or any 3.12
+setup/oidn                      fetch or show Intel Open Image Denoise: runs backend/app/oidn_fetch.py with the venv's Python or any 3.12
 formshot_oc_install, .bat       one-step install, the same as ./formshot install
 build_app, build_app.bat        start-to-finish desktop build with build_app.log
 setup/lib.sh                    shared helpers: os, python 3.12+, venv, target triple, rust env scrub, pinned toolchain,
@@ -390,3 +390,9 @@ echo [formshot] sidecar ready: src-tauri\binaries\formshot-engine-backend-%TRIPL
 - kind: change
 - logged: v0.34.0 · 2026-12-21
 Both apt steps use FormCompiler's `actions/linux-packages`, which measures the mirrors, takes the fastest, and keeps the packages between runs. Removed: the "Apt mirror fallback" step, which rewrote `/etc/apt/apt-mirrors.txt` to `mirrors.edge.kernel.org` and `archive.ubuntu.com` and set `Acquire::Retries "3"`, and the two `sudo apt-get update` and `sudo apt-get install -y` pairs.
+
+### setup/oidn, setup/cad_worker, formshot.bat · no venv needed, and oidn on Windows
+- refers-to: setup/oidn; setup/cad_worker; formshot.bat :: :cad, :oidn, :fetch
+- kind: change
+- logged: v0.38.0 · 2026-12-31
+Both scripts run `app.oidn_fetch` and `app.cad_fetch` with the venv's Python when there is one and any Python 3.12 otherwise. Removed from both: `"$py" -c 'import fastapi, starlette' 2>/dev/null || fsh_die "backend venv missing, run ./formshot install"`. `formshot.bat` has the `oidn` entry it lacked, in one block with `cad`. That block found the venv with a path relative to the repository and then ran it from `backend\`, where it does not exist, so `formshot cad fetch` failed on Windows as soon as there was a venv; the path is whole now (`%~dp0`). Not run: Windows.

@@ -13,6 +13,7 @@ FormShot reads glTF and GLB, OBJ with MTL, STL, PLY, 3MF, FBX, USD (usda, usdc a
 
 - Parts, groups and their names; repeated parts share one mesh, also when they are rotated or mirrored copies.
 - Materials with their texture maps as texture slots (base colour, roughness, metalness, normal, emission, opacity, bump and more), including glTF's material extensions and texture transforms. PNG, JPEG, HDR and EXR images are stored inside the project, so it can be moved and still find them; other image formats are skipped with a note.
+- A glTF or GLB with a skeleton or face shapes arrives posed, as the file stands. `file.import` takes `clip` (a clip's name or number) and `clip_time` (seconds) for a moment of one of its clips. It is a still model: import again for another moment.
 - Every imported part remembers its file and where it sat in it.
 - From USD files, the hierarchy, transforms, meshes with their uv sets, preview surface and MaterialX materials with their textures (also from inside a USDZ package) and instanced parts. From Rhino 3DM files, meshes, the render meshes of polysurfaces and extrusions, block instances, layers as groups and materials. From IFC files, the building's structure as groups, the elements' geometry, class and style colours and their properties as metadata. [Exchange](Exchange) says what each reader leaves out.
 
@@ -28,4 +29,4 @@ A `.mtlx` document, a folder or ZIP archive of PBR maps, or one map file is not 
 
 ## Limits
 
-glTF materials with masked alpha cut sharply at their cutoff; blended ones fade. FBX NURBS, skins, blend shapes, cameras and lights are not read. USD references to other files are not followed, and cameras and lights in USD are left out with a warning. Rhino curves, points and SubD objects are skipped, and its texture maps are not read; IFC texture maps are not read either. Files given to the desktop app when it starts open in the import sheet; folders given that way do not.
+glTF materials with masked alpha cut sharply at their cutoff; blended ones fade. The import sheet has no field for a glTF clip yet; the command and agents do. FBX NURBS, skins, blend shapes, cameras and lights are not read. USD references to other files are not followed, and cameras and lights in USD are left out with a warning. Rhino curves, points and SubD objects are skipped, and its texture maps are not read; IFC texture maps are not read either. Files given to the desktop app when it starts open in the import sheet; folders given that way do not.

@@ -50,7 +50,7 @@ Intel Open Image Denoise 2.5.1 (Apache-2.0) is a neural denoiser with CPU, CUDA,
 
 ### Where the libraries come from
 
-The service (`POST /api/denoise/oidn/fetch`, window key) and `./formshot oidn fetch` run the same installer (`backend/app/routers/denoise.py`). It carries a pinned record of the release: for each platform the archive's name, SHA-256 and size, and each file to unpack with its own SHA-256.
+The service (`POST /api/denoise/oidn/fetch`, window key) and `./formshot oidn fetch` run the same installer (`backend/app/oidn_fetch.py`). The command needs Python 3.12 and nothing else. The installer carries a pinned record of the release: for each platform the archive's name, SHA-256 and size, and each file to unpack with its own SHA-256.
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |

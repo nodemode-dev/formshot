@@ -1,6 +1,6 @@
 # backend HASHOUT_LOG
 
-Living log for the service side, _v0.37.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
+Living log for the service side, _v0.38.0. Read the map and the TOC first; entries are anchored by file and symbol, and removed code is quoted in full.
 
 ## Org-navi-map
 
@@ -34,12 +34,14 @@ backend/
   app/form_presets/           2,978 presets of our own: one .pat and one .webp each, index.json with the shelves and lines (same bytes in four apps)
   app/form_patina_routes.py   the family's /api/patina/* routes; app/routers/patina.py gives them FormShot's guard and events
   app/routers/imports.py      /api/imports (model uploads, scan of dropped folders), the hourly .imports sweep
-  app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its checked download; CLI main()
+  app/routers/cad.py          /api/cad/worker and /worker/fetch: the CAD worker's status and its download as a job
+  app/cad_fetch.py            the CAD worker's pinned record and checked install, and the helpers the other downloads use; CLI main()
   app/routers/handoff.py      /api/handoff/*: watched family folders, held offers, per-app choices, inspect and open, sync
   app/handoff_watch.py        Keep in sync: watches linked hand-off files and re-imports them with file.reimport
   app/routers/textures.py     /api/textures: texture image uploads for material slots (and .ies light profiles)
   app/routers/library.py      /api/library/*: preset thumbnails from the engine's cache, the index, batch queueing
-  app/routers/denoise.py      /api/denoise/oidn and /oidn/fetch: Open Image Denoise's status and its pinned, checked download; CLI main()
+  app/routers/denoise.py      /api/denoise/oidn and /oidn/fetch: Open Image Denoise's status and its download as a job
+  app/oidn_fetch.py           Open Image Denoise's pinned record (2.5.1) and its checked install; CLI main()
   app/routers/output.py       /api/output/files, /thumbnail, /open: finished render outputs, cached thumbnails, open folder
   app/routers/video.py        /api/video/ffmpeg, /ffmpeg/fetch, /movie: the engine's ffmpeg view, the family download on request, movie files; CLI main()
   app/ffmpeg_fetch.py         the pinned family ffmpeg record (release 7.1.5-2, SHA-256 and size per target file) and its checked install
@@ -80,6 +82,7 @@ backend/
 - [Patina (0.35.0)](#patina-0350)
 - [FormMaterials (0.36.0)](#formmaterials-0360)
 - [3,000 presets (0.37.0)](#3000-presets-0370)
+- [Downloads without the service (0.38.0)](#downloads-without-the-service-0380)
 
 ## Layout and names
 
@@ -841,3 +844,12 @@ Every preset drawn at 512 px, exported and its join compared with the inside of 
 - kind: verification
 - logged: v0.37.0 · 2026-12-29
 Every new and rebuilt preset drawn at 512 px, exported and its join compared with the inside of the tile, and every slider drawn at both ends, on a software Vulkan driver. The join test names 25 where a joint of the pattern lies on the tile's edge; those were looked at and have no seam. The slider ends were drawn without error but mostly not looked at. Not run: Windows, macOS, a graphics card, the frozen service.
+
+## Downloads without the service (0.38.0)
+
+### app/cad_fetch.py, app/oidn_fetch.py, app/routers/cad.py, app/routers/denoise.py · the installers leave the routers
+- refers-to: app/cad_fetch.py :: FetchError, cache_dir, download, host_triple, install, main; app/oidn_fetch.py :: RECORD, install, main; app/ffmpeg_fetch.py; app/routers/video.py, output.py, library.py, packs.py
+- kind: change
+- logged: v0.38.0 · 2026-12-31
+`./formshot oidn fetch` and `cad fetch` are for people without the window, and both refused without FastAPI because the code sat in the routers. The pinned records, the checks, `install`, `installed`, `published` and `main` moved unchanged to `cad_fetch.py` and `oidn_fetch.py`, beside `ffmpeg_fetch.py`, and use the standard library only; the job, the events, the engine's view and the routes stay in the routers. The entries above that name `app/routers/cad.py` and `app/routers/denoise.py` for these names mean the new files. The commands are now `python -m app.cad_fetch` and `python -m app.oidn_fetch`. Keep FastAPI, `app.engine` and anything that imports them out of both.
+Ran on Linux with a Python that has no FastAPI: `oidn status`, `oidn fetch` into an empty cache (every file matched), a wrong word (exit 2), `cad status`; with FastAPI the app starts with the same four routes and both answer their status.
